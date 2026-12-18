@@ -127,6 +127,8 @@ pub struct Jukebox {
     muted: bool,
     /// The clock time until which it makes room for something else ([`Jukebox::dip`]).
     dip: Option<f64>,
+    /// Ducked under spoken companion audio to [`crate::voice::DUCK_SCALE`].
+    voice_ducked: bool,
 }
 
 impl Default for Jukebox {
@@ -158,6 +160,7 @@ impl Jukebox {
             paused: None,
             muted: false,
             dip: None,
+            voice_ducked: false,
         }
     }
 
@@ -174,16 +177,36 @@ impl Jukebox {
         self.volume
     }
 
-    /// The level songs sound at right now: [`Jukebox::volume`], half of it in a dip, or nothing
-    /// while muted.
+    /// The level songs sound at right now: [`Jukebox::volume`], half of it in a dip, 35%
+    /// while companion speech is playing, or nothing while muted.
     fn level(&self) -> f64 {
         if self.muted {
-            0.0
-        } else if self.dip.is_some() {
-            self.volume * DIP
-        } else {
-            self.volume
+            return 0.0;
         }
+        let scale = match (self.dip.is_some(), self.voice_ducked) {
+            (true, true) => DIP.min(crate::voice::DUCK_SCALE),
+            (true, false) => DIP,
+            (false, true) => crate::voice::DUCK_SCALE,
+            (false, false) => 1.0,
+        };
+        self.volume * scale
+    }
+
+    /// Ducks active songs down to 35% while the companion speaks, ramping back over 0.6 s.
+    pub fn set_voice_duck(&mut self, ducked: bool) {
+        if ducked == self.voice_ducked {
+            return;
+        }
+        self.voice_ducked = ducked;
+        if !self.playing() || self.paused.is_some() || !self.out().live() {
+            return;
+        }
+        let secs = if ducked {
+            0.08
+        } else {
+            crate::voice::DUCK_RETURN_SECS
+        };
+        self.ramp(secs);
     }
 
     /// Takes the sounding songs to their level over `secs` seconds.

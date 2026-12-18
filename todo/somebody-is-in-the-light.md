@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: vision
 files: [docs/ambient/presence.md]
-depends: [every-camera-earns-its-say]
+depends: []
 added: 2026-12-15
 ---
 Grows the beam dimming that came with the side camera (crates/lumap-session/src/beam.rs);

@@ -399,7 +399,7 @@ fn turned_since_scan(editor: &Editor, slot: &CameraSlot) -> bool {
     })
 }
 
-/// Sets `slot`'s turn and mirror, and its live picture with it.
+/// Sets `slot`'s turn and mirror, its live picture, and any auxiliary scan map it holds.
 pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
     lumap_sources::live_input::camera::set_view(&slot.hub_key(), view);
     let sid = slot.id.clone();
@@ -408,6 +408,22 @@ pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
             v.view = view;
         }
     });
+    for scan in editor.scans.ready() {
+        let Some(aux) = scan.views.get(&slot.id) else {
+            continue;
+        };
+        if lumap_session::scan::reorient::can_reorient(
+            aux.stats.view,
+            view,
+            (aux.corr.cam_w, aux.corr.cam_h),
+        ) {
+            if let Ok(updated) =
+                lumap_session::scan::reorient::reorient_scan_aux(&scan, &slot.id, view)
+            {
+                editor.scans.put(updated);
+            }
+        }
+    }
 }
 
 /// A camera's problem without the "cannot play video (its address):" in front of it.
@@ -605,6 +621,7 @@ pub fn add_slot(editor: &mut Editor, name: &str, kind: CameraKind, role: CameraR
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -619,5 +636,59 @@ mod tests {
             "Runs 1040 ms behind the projectors (measured by the last scan)."
         );
         assert!(lag_words(None).starts_with("Lag not measured yet"));
+    }
+
+    #[test]
+    fn turning_or_mirroring_a_slot_turns_its_scan_map_too() {
+        let mut p = lumap_core::project::demo_project();
+        let slot = CameraSlot {
+            id: "side".into(),
+            name: "Side".into(),
+            kind: CameraKind::Device {
+                device: "Side cam (slot turn test)".into(),
+            },
+            role: CameraRole::SecondView,
+            view: CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
+        };
+        p.camera.views.push(slot.clone());
+        let mut editor = Editor::new(p, None);
+        let mut scan = crate::editor::wall::tests::leaning_scan("left");
+        let mut aux_stats = scan.stats.clone();
+        aux_stats.camera = "Side cam (slot turn test)".into();
+        scan.views.insert(
+            "side".into(),
+            lumap_session::scan::multicam::AuxScanView {
+                camera_id: "side".into(),
+                camera_name: "Side".into(),
+                role: CameraRole::SecondView,
+                corr: scan.corr.clone(),
+                map: scan.map.clone(),
+                white: scan.white.clone(),
+                black: scan.black.clone(),
+                stats: aux_stats,
+                lag_ms: 0,
+            },
+        );
+        editor.scans.put(scan);
+        let turned = CameraView {
+            turn: 90,
+            mirror: true,
+            ..CameraView::default()
+        };
+        set_slot_view(&mut editor, &slot, turned);
+        let updated_slot = editor
+            .project
+            .camera
+            .views
+            .iter()
+            .find(|v| v.id == "side")
+            .unwrap()
+            .clone();
+        assert!(!turned_since_scan(&editor, &updated_slot));
+        let ready = editor.scans.get("left").unwrap();
+        assert!(ready.eye("Side cam (slot turn test)").is_some());
+        lumap_sources::live_input::camera::set_view(&slot.hub_key(), CameraView::default());
     }
 }

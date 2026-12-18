@@ -125,6 +125,9 @@ pub struct ScanInfo {
     /// Fitted radial lens distortion model (`k1`, `k2`, centre, scale) per camera scan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lens: Option<LensInfo>,
+    /// Fitted relative exposure gains per scan photo (`[white, black, ...]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gains: Vec<f64>,
 }
 
 /// Fitted radial lens distortion model stored inside `scan.toml`.
@@ -289,6 +292,7 @@ impl ScanData {
             lens: lumap_vision::lens::fit_from_scan(&corr)
                 .filter(|fit| !fit.lens.is_identity())
                 .map(LensInfo::from),
+            gains: Vec::new(),
         };
         Self::derive(RawScan {
             projector,
@@ -975,18 +979,13 @@ mod data_tests {
         assert!(!scan.found.is_empty());
         scan.save(&color).unwrap();
         // Overwrite photo.png with blank pixels so load must use camera.png for find::from_camera.
-        save_rgba(
-            &dir.path().join("photo.png"),
-            &Rgba::new(scan.photo.width, scan.photo.height),
-        )
-        .unwrap();
+        let blank = Rgba::new(scan.photo.width, scan.photo.height);
+        save_rgba(&dir.path().join("photo.png"), &blank).unwrap();
         let loaded = ScanData::load("wall", dir.path()).unwrap();
         assert_eq!(loaded.found.len(), scan.found.len());
         for (a, b) in loaded.found.iter().zip(&scan.found) {
-            assert_eq!(
-                (a.kind, &a.label, a.points.len()),
-                (b.kind, &b.label, b.points.len())
-            );
+            let n = a.points.len();
+            assert_eq!((a.kind, &a.label, n), (b.kind, &b.label, b.points.len()));
             assert!(a
                 .points
                 .iter()

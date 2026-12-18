@@ -1167,7 +1167,7 @@ Also: virtual camera.
 
 More about it: [A phone as the camera](../rig/phone-camera.md).
 
-Used on: [Keep the room running](../ambient/after-a-restart.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
+Used on: [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
 
 ### Phone Link
 
@@ -1199,7 +1199,7 @@ How bright a camera takes its picture. Lower it when the lit wall comes out as p
 
 More about it: [An action camera over Wi-Fi](../rig/action-camera.md).
 
-Used on: [A phone as the camera](../rig/phone-camera.md), [Scan the room](../rig/scan.md), [The lab](../developers/lab.md).
+Used on: [A phone as the camera](../rig/phone-camera.md), [Scan the room](../rig/scan.md), [Presence and the manual override](../ambient/presence.md), [The lab](../developers/lab.md).
 
 ### clipped
 
@@ -2282,12 +2282,12 @@ Also: ambient sound.
 
 More about it: [Ambient sound](../ambient/sound.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Pieces and the room canvas](../ambient/pieces.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Pieces and the room canvas](../ambient/pieces.md), [AI Companion](../interactive/companion.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 2 more</summary>
 
-[The companion API](../developers/companion.md).
+[Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -2639,7 +2639,14 @@ A helper inside lumap: ask for a change in your own words, see it first, then ap
 
 More about it: [Co-Pilot](../interactive/co-pilot.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [The camera](../rig/camera.md), [Scan the room](../rig/scan.md), [Surfaces](../design/surfaces.md), [Command line](cli.md), [The companion API](../developers/companion.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [The camera](../rig/camera.md), [Scan the room](../rig/scan.md), [Surfaces](../design/surfaces.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The companion API](../developers/companion.md).
+
+</details>
 
 ### Claude
 
@@ -2796,9 +2803,9 @@ More about it: [Cues and GO](../perform/cues.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Controllers](../rig/controllers.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md).
 
 <details>
-<summary>and 11 more</summary>
+<summary>and 12 more</summary>
 
-[Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md).
+[Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md).
 
 </details>
 

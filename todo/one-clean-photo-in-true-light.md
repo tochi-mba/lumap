@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/features/prepared.rs, crates/lumap-vision/src/align/measure.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/shift.rs, crates/lumap-session/src/scan/workers.rs, crates/lumap-session/src/scan/store.rs]
-depends: [one-exposure-for-all-photos]
+depends: []
 added: 2026-12-15
 ---
 The photo puts strong edges up to 0.9 px too far to the dark side, and no number of photos removes

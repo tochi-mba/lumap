@@ -16,6 +16,7 @@ pub mod camera_hub;
 pub mod clock;
 pub mod companion;
 pub mod companion_rig;
+pub mod content_thread;
 pub mod game_sfx;
 pub mod generator;
 pub mod illusion;
@@ -47,6 +48,7 @@ pub mod status;
 pub mod style_pack;
 pub mod timepiece;
 pub mod video;
+pub mod voice;
 pub mod widget;
 
 use live_input::camera::CameraBackend;

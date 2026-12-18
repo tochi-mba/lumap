@@ -200,11 +200,20 @@ straight up to full for the <em>Greeting pulse</em> and then settles, so the roo
 <em>Resting brightness</em> (a scene with no clock rests as a dim glow of everything). Its sounds
 go quiet with it.</li>
 <li><strong>Presence: Dark</strong>: nobody for <em>Dark after quiet</em>. The pieces go black (the show under them
-stays away) to save the lamp, and the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a> follows.</li>
+stays away) to save the lamp, and the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a> follows, keeping a faint floor glow (6%) so the
+camera can still see whoever walks in.</li>
+<li><strong>Presence: Cannot see</strong>: the camera view is too dark or unavailable to judge presence. The
+room holds its last state instead of going dark by mistake.</li>
 <li><strong>Presence: Manual only</strong>: there is no fresh camera picture (none is set up, it would not
 open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
 then decides nothing: the scene stays as bright as it is set and the room is run by hand.</li>
 </ul>
+<p>When a scan is on the wall, presence subtracts lumap's own projected picture before looking for
+people, and estimates the <a class="term" data-term="phone-camera" href="../rig/phone-camera.html">phone camera</a>'s <a class="term" data-term="exposure" href="../rig/action-camera.html">exposure</a> per frame, so a moving look or blinking clock
+never wakes an empty room. An active hand, controller, or <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> tap also shows <strong>I see
+someone</strong> beside the badge and keeps the room awake. Pick <strong>Less sensitive</strong>, <strong>Normal</strong>, or
+<strong>More sensitive</strong> directly on the card, or open <em>Presence fine tuning</em> for the individual timings and
+thresholds.</p>
 <p>A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
 goes on from where it was once the camera looks at the room again. Only a camera that is gone
 starts it from nothing.</p>

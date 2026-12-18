@@ -540,10 +540,39 @@ mod tests {
         ] {
             let kind: GeneratorKind =
                 serde_json::from_value(serde_json::Value::String(name.into())).unwrap();
-            for (w, h) in [(96, 48), (48, 96)] {
-                let frame = |t| render(kind, t, Canvas::new(w, h), [1.0; 4]).unwrap().rgba;
-                assert_ne!(frame(0.0), frame(1.0));
-                assert_ne!(frame(1.0), frame(4.0));
+            for (w, h) in [(128, 64), (64, 128)] {
+                let frames: Vec<_> = [0.7, 2.3, 4.1]
+                    .into_iter()
+                    .map(|t| render(kind, t, Canvas::new(w, h), [1.0; 4]).unwrap())
+                    .collect();
+                assert_ne!(frames[0].rgba, frames[1].rgba);
+                assert_ne!(frames[1].rgba, frames[2].rgba);
+                for (ti, f) in frames.iter().enumerate() {
+                    for x in 0..w {
+                        assert_eq!(
+                            f.pixel(i64::from(x), 0),
+                            [0, 0, 0, 255],
+                            "{name} top border at {x} ({w}x{h}, t#{ti})"
+                        );
+                        assert_eq!(
+                            f.pixel(i64::from(x), i64::from(h - 1)),
+                            [0, 0, 0, 255],
+                            "{name} bottom border at {x} ({w}x{h}, t#{ti})"
+                        );
+                    }
+                    for y in 0..h {
+                        assert_eq!(
+                            f.pixel(0, i64::from(y)),
+                            [0, 0, 0, 255],
+                            "{name} left border at {y} ({w}x{h}, t#{ti})"
+                        );
+                        assert_eq!(
+                            f.pixel(i64::from(w - 1), i64::from(y)),
+                            [0, 0, 0, 255],
+                            "{name} right border at {y} ({w}x{h}, t#{ti})"
+                        );
+                    }
+                }
             }
         }
     }

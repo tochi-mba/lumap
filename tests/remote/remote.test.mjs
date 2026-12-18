@@ -1028,7 +1028,15 @@ test('the Room tab says what presence sees and resumes automation after an overr
     set: { ambient: { ...showState().ambient, presence_state: 'resting', override: true, override_line: line } },
   });
   assert.equal(h.$('ambient-presence-row').hidden, false);
-  assert.equal(h.$('ambient-presence').textContent, 'Somebody in the room: resting');
+  assert.equal(h.$('ambient-presence').textContent, 'Presence: resting');
+  await h.push('patch', {
+    set: { ambient: { ...showState().ambient, presence_state: 'active', cannot_see: true, seeing_someone: false, override: true, override_line: line } },
+  });
+  assert.equal(h.$('ambient-presence').textContent, 'Presence: cannot see');
+  await h.push('patch', {
+    set: { ambient: { ...showState().ambient, presence_state: 'active', cannot_see: false, seeing_someone: true, override: true, override_line: line } },
+  });
+  assert.equal(h.$('ambient-presence').textContent, 'Presence: active · I see someone');
   assert.equal(h.$('ambient-override-row').hidden, false);
   assert.equal(h.$('ambient-override-line').textContent, line);
   h.tap(h.$('ambient-resume'));

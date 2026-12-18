@@ -38,6 +38,8 @@ pub struct CameraModel {
     pub ambient: f64,
     /// Edge vignette falloff strength.
     pub vignette: f64,
+    /// Relative exposure multiplier applied to the scene before sensor clipping (default `1.0`).
+    pub gain: f64,
     /// Deterministic noise PRNG seed.
     pub seed: u64,
 }
@@ -51,6 +53,7 @@ impl Default for CameraModel {
             gamma: 1.0,
             ambient: 12.0,
             vignette: 0.12,
+            gain: 1.0,
             seed: 1,
         }
     }
@@ -196,12 +199,24 @@ pub fn photograph(room: &Room, projected: &Gray, cam: &CameraModel) -> Rgba {
     photograph_numbered(room, projected, cam, 0)
 }
 
+/// Deterministic per-photo auto-exposure gain in `0.5..=2.0` for synthetic exposure tests.
+#[must_use]
+pub fn photo_gain(seed: u64, number: u64) -> f64 {
+    let mut x = seed ^ number.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0xbf58_476d_1ce4_e5b9;
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^= x >> 31;
+    let u = (x >> 11) as f64 / (u64::MAX >> 11) as f64;
+    0.5 + 1.5 * u
+}
+
 /// Give successive exposures independent, reproducible sensor noise.
 pub fn photograph_numbered(room: &Room, projected: &Gray, cam: &CameraModel, number: u64) -> Rgba {
     let raw = Rgba::from_fn(cam.width, cam.height, |x, y| {
         let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
         let Some((f, p)) = lit_face(room, c) else {
-            return [cam.ambient.clamp(0.0, 255.0) as u8; 4];
+            let v = (cam.ambient * cam.gain).clamp(0.0, 255.0) as u8;
+            return [v, v, v, 255];
         };
         let light = projected.sample(p.x, p.y) / 255.0;
         let nx = (c.x / f64::from(cam.width) - 0.5) * 2.0;
@@ -215,9 +230,8 @@ pub fn photograph_numbered(room: &Room, projected: &Gray, cam: &CameraModel, num
         seed ^= seed >> 7;
         seed ^= seed << 17;
         let noise = ((seed >> 11) as f64 / (u64::MAX >> 11) as f64 - 0.5) * 2.0 * cam.noise;
-        let v =
-            (cam.ambient + 255.0 * (light * f.albedo).powf(1.0 / cam.gamma.max(0.1)) * vig + noise)
-                .clamp(0.0, 255.0) as u8;
+        let signal = cam.ambient + 255.0 * (light * f.albedo).powf(1.0 / cam.gamma.max(0.1)) * vig;
+        let v = (signal * cam.gain + noise).clamp(0.0, 255.0) as u8;
         [v, v, v, 255]
     });
     blur(&raw, cam.blur)
@@ -315,6 +329,77 @@ mod tests {
             assert!(
                 wall_cam.distance(box_cam) > 1.0,
                 "box face {idx} corner {p:?} stayed on wall plane: {wall_cam:?} vs {box_cam:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn random_per_photo_gain_matches_fixed_exposure_decode() {
+        use crate::graycode::{DecodeSettings, Decoder, GrayCode};
+        let (pw, ph, cw, ch) = (128, 72, 256, 144);
+        let code = GrayCode::new(pw, ph);
+
+        for (with_anchor, ambient) in [(true, 26.0), (false, 12.0)] {
+            let mut room = Room::box_on_wall(pw, ph, cw, ch);
+            for f in &mut room.faces {
+                f.albedo *= 0.42;
+            }
+            let base_cam = CameraModel {
+                width: cw,
+                height: ch,
+                ambient,
+                noise: 1.0,
+                blur: 0.4,
+                seed: if with_anchor { 7 } else { 19 },
+                ..Default::default()
+            };
+
+            let run = |random_gain: bool| {
+                let mut dec = Decoder::new(&code, cw, ch);
+                for (i, frame) in code.frames().iter().enumerate() {
+                    let mut cam = base_cam;
+                    if random_gain {
+                        cam.gain = photo_gain(base_cam.seed, i as u64);
+                    }
+                    let shot = Gray::from_rgba(&photograph_numbered(
+                        &room,
+                        &code.render(frame),
+                        &cam,
+                        i as u64,
+                    ));
+                    dec.add(i, &shot);
+                }
+                dec.finish(&DecodeSettings::default())
+            };
+
+            let fixed = run(false);
+            let varied = run(true);
+            assert!(
+                (varied.stats.valid_fraction - fixed.stats.valid_fraction).abs() <= 0.01,
+                "anchor={with_anchor}: fixed={:.4}, varied={:.4}",
+                fixed.stats.valid_fraction,
+                varied.stats.valid_fraction
+            );
+
+            let mut decoded = 0usize;
+            let mut bad = 0usize;
+            for y in 0..ch {
+                for x in 0..cw {
+                    if let Some(got) = varied.correspondence.get(x, y) {
+                        decoded += 1;
+                        if let Some(t) = truth(&room, &base_cam, x, y) {
+                            if got.distance(t) > 8.0 {
+                                bad += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            let bad_frac = bad as f64 / decoded.max(1) as f64;
+            assert!(
+                bad_frac <= 0.001,
+                "anchor={with_anchor}: {bad}/{decoded} ({:.3}%) > 8 px off",
+                bad_frac * 100.0
             );
         }
     }

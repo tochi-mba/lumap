@@ -257,6 +257,7 @@ impl MultiCamCapture {
                 lens: lumap_vision::lens::fit_from_scan(&corr)
                     .filter(|f| !f.lens.is_identity())
                     .map(super::data::LensInfo::from),
+                gains: scan.exposure.gains,
             };
             out.insert(
                 entry.slot.id.clone(),

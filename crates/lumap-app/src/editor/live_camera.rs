@@ -53,7 +53,13 @@ pub(super) fn presence_reading(
     let fresh = seen
         .at
         .is_some_and(|at| now.saturating_duration_since(at) <= PRESENCE_FRESH);
-    let room = seen.presence.filter(|_| wanted && fresh)?;
+    if !(wanted && fresh) {
+        return None;
+    }
+    if seen.cannot_see {
+        return Some(crate::editor::state::ambient_presence::PresenceReading::cannot_see());
+    }
+    let room = seen.presence?;
     Some(crate::editor::state::ambient_presence::PresenceReading {
         motion: room.energy,
         at: room.centre.map(|c| [c.x, c.y]),
@@ -243,12 +249,21 @@ impl LumapApp {
     /// the camera sees them late, so what was lit a moment ago fades from this picture slowly.
     pub(super) fn spot_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
         let camera = self.watching();
+        self.feed_expect(&camera, now);
         let mut out = Vec::new();
         let painters = self.room.spot_projectors();
         let mut projectors = painters.clone();
-        if self.editor.camera_plays_game() {
-            let scans = self.editor.scans.ready();
-            projectors.extend(scans.iter().map(|s| s.projector.clone()));
+        let (game, comp) = (&self.editor.project.game, &self.editor.project.companion);
+        let comp_on =
+            comp.enabled && comp.follow_camera != lumap_core::companion::FollowCameraMode::Off;
+        if self.editor.camera_plays_game() || (game.enabled && game.stream_vision) || comp_on {
+            projectors.extend(
+                self.editor
+                    .scans
+                    .ready()
+                    .into_iter()
+                    .map(|s| s.projector.clone()),
+            );
             projectors.sort();
             projectors.dedup();
         }
@@ -412,6 +427,10 @@ impl LumapApp {
     /// Where the hand points on each scanned projector, and grabbing corners with a pinch.
     pub(super) fn hand_cursor(&mut self, seen: &vision::Seen) {
         self.editor.hand_cursor.clear();
+        if !self.allow_hand_cursor(seen) {
+            self.release_grab();
+            return;
+        }
         let Some(hand) = seen.hands.first() else {
             self.release_grab();
             return;

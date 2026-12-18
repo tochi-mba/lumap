@@ -5,7 +5,6 @@
 //! optional OS text-to-speech, and Drop-in SDK export.
 
 use super::companion_runtime::{clean_f32, surface_norm_rect};
-use super::companion_view::speak_text_async;
 use super::Editor;
 use lumap_core::companion::{
     CompanionCard, CompanionCommand, CompanionConfig, CompanionEvent, CompanionEventKind,
@@ -15,8 +14,10 @@ use lumap_core::companion::{
 };
 use lumap_core::params::ParamValue;
 use lumap_sources::companion::{
-    page_durations, speech_pages, CompanionBubbleSource, CompanionFrameSource, CompanionRenderState,
+    adaptive_font_size_for_bubble, page_durations, speech_pages_for, CompanionBubbleSource,
+    CompanionFrameSource, CompanionRenderState,
 };
+use lumap_sources::voice::{VoicePlayer, VoiceTick};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -88,10 +89,21 @@ pub struct CompanionRuntime {
     events_json_cache: Option<(u64, Value)>,
     /// The *Tell the companion* box: its draft, who answers, what waits for the Co-Pilot.
     pub tell: super::companion_tell::CompanionTell,
+    /// Single safe speech player + 20 ms mouth-openness follower.
+    pub voice: VoicePlayer,
+    /// Latest per-frame voice state (mouth openness, playback progress, completion).
+    pub voice_tick: VoiceTick,
 }
 
 impl Default for CompanionRuntime {
     fn default() -> Self {
+        let voice = if cfg!(test) {
+            VoicePlayer::disabled()
+        } else {
+            VoicePlayer::system(
+                std::env::temp_dir().join(format!("lumap-companion-voice-{}", std::process::id())),
+            )
+        };
         Self {
             position: [0.5, 0.45],
             target: [0.5, 0.45],
@@ -124,6 +136,8 @@ impl Default for CompanionRuntime {
             zones_json_cache: None,
             events_json_cache: None,
             tell: super::companion_tell::CompanionTell::default(),
+            voice,
+            voice_tick: VoiceTick::default(),
         }
     }
 }
@@ -200,9 +214,22 @@ impl Editor {
                 .map(|(_, r)| *r);
             if cur_rect.is_some_and(|r| r[2] < 0.30 || r[3] < 0.12) {
                 let [px, py] = self.companion.position;
+                let stats = self
+                    .companion
+                    .safe_map
+                    .as_ref()
+                    .map(|m| m.surface_stats(&self.project.companion, &surfaces));
                 let fallback = surfaces
                     .iter()
-                    .filter(|(_, r)| r[2] >= 0.32 && r[3] >= 0.12)
+                    .filter(|(sid, r)| {
+                        r[2] >= 0.32
+                            && r[3] >= 0.12
+                            && stats.as_ref().is_none_or(|st| {
+                                st.iter()
+                                    .find(|s| &s.surface == sid)
+                                    .is_some_and(|s| s.allowed && s.clear_cells > 0)
+                            })
+                    })
                     .min_by(|(_, a), (_, b)| {
                         let da = (a[0] + a[2] * 0.5 - px).hypot(a[1] + a[3] * 0.5 - py);
                         let db = (b[0] + b[2] * 0.5 - px).hypot(b[1] + b[3] * 0.5 - py);
@@ -232,10 +259,38 @@ impl Editor {
     }
 
     /// Speaks a short sentence or streaming fragment aloud when Companion voice is enabled.
-    pub fn speak_companion_fragment(&self, text: &str) {
-        if self.project.companion.enabled && self.project.companion.speak_audio {
-            speak_text_async(text);
+    pub fn speak_companion_fragment(&mut self, text: &str) {
+        if self.project.companion.enabled
+            && self.project.companion.speak_audio
+            && !self.project.blackout
+        {
+            self.companion.voice.say_stream(text);
         }
+    }
+
+    /// Speaks a one-shot filler line aloud without overlapping active speech.
+    pub(super) fn speak_companion_filler(&mut self, text: &str) {
+        if self.project.companion.enabled
+            && self.project.companion.speak_audio
+            && !self.project.blackout
+        {
+            self.companion.voice.say(text);
+        }
+    }
+
+    /// Local scan blur radius (projector pixels) at normalised position `pos`, or `0.0` if unknown.
+    #[must_use]
+    pub(super) fn companion_blur_at(&self, pos: [f32; 2]) -> f32 {
+        self.companion
+            .safe_map
+            .as_ref()
+            .and_then(|m| {
+                let idx = ((pos[1].clamp(0.0, 0.9999) * m.height as f32) as usize * m.width
+                    + (pos[0].clamp(0.0, 0.9999) * m.width as f32) as usize)
+                    .min(m.blur_px.len().saturating_sub(1));
+                m.blur_px.get(idx).copied().flatten()
+            })
+            .unwrap_or(0.0)
     }
 
     fn scanned_companion_aspect(&self, out_id: &str) -> Option<f32> {
@@ -462,6 +517,9 @@ impl Editor {
         self.companion.map_stamp = None;
         self.companion.zones_json_cache = None;
         self.remote_dirty = true;
+        if !self.project.companion.enabled || !self.project.companion.speak_audio {
+            self.companion.voice.stop();
+        }
         if (!self.project.companion.enabled || !self.project.companion.vision.enabled)
             && self.remote.is_some()
         {
@@ -564,6 +622,12 @@ impl Editor {
                     self.exit_game_mode_for_content("AI Companion");
                     let home = self.project.companion.home;
                     self.move_companion_to(home, true);
+                    self.companion.voice.warm_up();
+                } else {
+                    self.companion.voice.stop();
+                    self.companion.speech = None;
+                    self.companion.tell.waiting = None;
+                    self.companion.mood = self.companion.turn.finish();
                 }
             }
             CompanionCommand::SetAvatar(path) => {
@@ -624,9 +688,24 @@ impl Editor {
             } => {
                 self.companion.tell.waiting = None;
                 let trimmed = text.trim().to_string();
-                self.companion.pages = speech_pages(&trimmed);
+                let (proj_w, proj_h) = self
+                    .companion_projector()
+                    .as_deref()
+                    .and_then(|id| self.project.output(id))
+                    .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
+                let bw = (self.companion.screen_size[0] * 1.9).clamp(0.44, 0.84);
+                let blur_px = self.companion_blur_at(self.companion.position);
+                let font_sz = adaptive_font_size_for_bubble(
+                    proj_w,
+                    proj_h,
+                    bw,
+                    blur_px,
+                    self.project.companion.far_away,
+                );
+                self.companion.pages = speech_pages_for(&trimmed, font_sz);
                 self.companion.page_durations = page_durations(&self.companion.pages);
                 if trimmed.is_empty() {
+                    self.companion.voice.stop();
                     self.companion.speech = None;
                     let restored = if let Some(m) = mood {
                         self.companion.turn.set_base_mood(m);
@@ -637,21 +716,22 @@ impl Editor {
                     };
                     self.companion.mood = restored;
                 } else {
-                    let secs = duration.unwrap_or_else(|| {
-                        self.companion.page_durations.iter().sum::<f64>().max(1.5)
-                    });
-                    let voice = speak.unwrap_or(self.project.companion.speak_audio);
+                    let voice = speak.unwrap_or(self.project.companion.speak_audio)
+                        && !self.project.blackout;
                     self.companion.speech = Some(SpeechBubble {
                         text: trimmed.clone(),
                         speaking: voice,
                         started_at: now_secs,
-                        expires_at: now_secs + secs,
+                        expires_at: now_secs
+                            + duration.unwrap_or_else(|| {
+                                self.companion.page_durations.iter().sum::<f64>().max(1.5)
+                            }),
                     });
                     match mood {
                         Some(CompanionMood::Alert) => {
                             self.companion
                                 .turn
-                                .ask_you(trimmed.clone(), now_secs + secs);
+                                .ask_you(trimmed.clone(), now_secs + duration.unwrap_or(30.0));
                             self.companion.mood = CompanionMood::Alert;
                         }
                         Some(m) => {
@@ -664,7 +744,7 @@ impl Editor {
                         }
                     }
                     if voice {
-                        speak_text_async(&trimmed);
+                        self.companion.voice.say(&trimmed);
                     }
                 }
             }

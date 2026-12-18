@@ -13,6 +13,9 @@ use crate::room_features::{FeatureKind, RoomFeature};
 use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 
+mod people;
+pub use people::*;
+
 /// A place in the room, in metres.
 pub type P3 = [f64; 3];
 
@@ -149,6 +152,16 @@ pub struct DrawnRoom {
     /// The projector's picture is this blurred at the wall, as a share of the stripes' contrast
     /// left at 4, 8, 16 and 32 px.
     pub focus: [u8; 4],
+    /// People walking or standing in the room.
+    pub people: Vec<Person>,
+    /// Cats or low pets moving across the floor.
+    pub cats: Vec<Cat>,
+    /// Televisions that flicker over time beside the wall.
+    pub tvs: Vec<Television>,
+    /// Mirrors on the wall (`z = 0`).
+    pub mirrors: Vec<Mirror>,
+    /// Optional `(time_s, room_light)` keyframes for sunset or switched lamps.
+    pub light_schedule: Vec<(f64, f64)>,
 }
 
 /// What the scan of a drawn room gives.
@@ -196,25 +209,40 @@ struct Hit {
     tone: f64,
     /// Tells faces, paint and the bare wall apart.
     face: u32,
+    emissive: f64,
+}
+
+fn bx(lo: P3, hi: P3, tone: f64) -> Block {
+    Block { lo, hi, tone }
+}
+fn wt(name: &'static str, ends: [P3; 2]) -> Worth {
+    Worth { name, ends }
 }
 
 impl DrawnRoom {
     fn base(blocks: Vec<Block>, paint: Vec<Paint>, worth: Vec<Worth>, turned: f64) -> Self {
+        let p = Pinhole::new(
+            [-0.12, 1.25, 3.0],
+            [0.0, 1.3, 0.0],
+            2.9,
+            (1920, 1080),
+            turned,
+        );
+        let c = Pinhole::new([0.12, 1.45, 3.1], [0.0, 1.3, 0.0], 3.6, (960, 540), 0.0);
         Self {
             blocks,
             paint,
             worth,
             lamp: [-1.9, 2.7, 2.2],
             room_light: 26.0,
-            projector: Pinhole::new(
-                [-0.12, 1.25, 3.0],
-                [0.0, 1.3, 0.0],
-                2.9,
-                (1920, 1080),
-                turned,
-            ),
-            camera: Pinhole::new([0.12, 1.45, 3.1], [0.0, 1.3, 0.0], 3.6, (960, 540), 0.0),
+            projector: p,
+            camera: c,
             focus: [60, 88, 98, 100],
+            people: vec![],
+            cats: vec![],
+            tvs: vec![],
+            mirrors: vec![],
+            light_schedule: vec![],
         }
     }
 
@@ -222,51 +250,31 @@ impl DrawnRoom {
     /// projector turned by `turned` degrees.
     #[must_use]
     pub fn shelves(turned: f64) -> Self {
-        let shelf = |x0: f64, x1: f64, y: f64, deep: f64| Block {
-            lo: [x0, y - 0.035, 0.0],
-            hi: [x1, y, deep],
-            tone: 0.62,
-        };
+        let sh = |x0, x1, y: f64, d| bx([x0, y - 0.035, 0.0], [x1, y, d], 0.62);
         let mut blocks = vec![
-            shelf(-0.95, 0.62, 1.78, 0.24),
-            shelf(0.20, 1.15, 1.36, 0.22),
-            Block {
-                lo: [-1.15, 0.2, 0.0],
-                hi: [-0.22, 1.02, 0.42],
-                tone: 0.5,
-            },
+            sh(-0.95, 0.62, 1.78, 0.24),
+            sh(0.20, 1.15, 1.36, 0.22),
+            bx([-1.15, 0.2, 0.0], [-0.22, 1.02, 0.42], 0.5),
         ];
         // Clutter on the floor end of the wall: bottles, boxes and leads.
         for i in 0..26u32 {
             let h = |k: u32| (grain(i, k, 7) / 5.0 + 0.5).clamp(0.0, 1.0);
             let (x, y) = (0.42 + 0.62 * h(1), 0.56 + 0.34 * h(2));
-            blocks.push(Block {
-                lo: [x, y, 0.0],
-                hi: [
-                    x + 0.02 + 0.05 * h(3),
-                    y + 0.02 + 0.06 * h(4),
-                    0.06 + 0.1 * h(5),
-                ],
-                tone: 0.15 + 0.75 * h(6),
-            });
+            let hi = [
+                x + 0.02 + 0.05 * h(3),
+                y + 0.02 + 0.06 * h(4),
+                0.06 + 0.1 * h(5),
+            ];
+            blocks.push(bx([x, y, 0.0], hi, 0.15 + 0.75 * h(6)));
         }
         let paint = vec![Paint {
             area: [-1.2, 1.30, -0.05, 1.36],
             tone: 0.45,
         }];
         let worth = vec![
-            Worth {
-                name: "long shelf",
-                ends: [[-0.95, 1.78, 0.24], [0.62, 1.78, 0.24]],
-            },
-            Worth {
-                name: "short shelf",
-                ends: [[0.20, 1.36, 0.22], [1.15, 1.36, 0.22]],
-            },
-            Worth {
-                name: "cabinet top",
-                ends: [[-1.15, 1.02, 0.42], [-0.22, 1.02, 0.42]],
-            },
+            wt("long shelf", [[-0.95, 1.78, 0.24], [0.62, 1.78, 0.24]]),
+            wt("short shelf", [[0.20, 1.36, 0.22], [1.15, 1.36, 0.22]]),
+            wt("cabinet top", [[-1.15, 1.02, 0.42], [-0.22, 1.02, 0.42]]),
         ];
         Self::base(blocks, paint, worth, turned)
     }
@@ -274,38 +282,21 @@ impl DrawnRoom {
     /// A doorway's raised frame and a mantelpiece beside it, with a picture painted between.
     #[must_use]
     pub fn doorway(turned: f64) -> Self {
-        let trim = |x0: f64, x1: f64, y0: f64, y1: f64| Block {
-            lo: [x0, y0, 0.0],
-            hi: [x1, y1, 0.10],
-            tone: 0.9,
-        };
+        let tr = |x0, x1, y0, y1| bx([x0, y0, 0.0], [x1, y1, 0.10], 0.9);
         let blocks = vec![
-            trim(-1.05, -0.93, 0.0, 1.95),
-            trim(-0.23, -0.11, 0.0, 1.95),
-            trim(-1.05, -0.11, 1.95, 2.02),
-            Block {
-                lo: [0.25, 1.12, 0.0],
-                hi: [1.2, 1.17, 0.26],
-                tone: 0.55,
-            },
+            tr(-1.05, -0.93, 0.0, 1.95),
+            tr(-0.23, -0.11, 0.0, 1.95),
+            tr(-1.05, -0.11, 1.95, 2.02),
+            bx([0.25, 1.12, 0.0], [1.2, 1.17, 0.26], 0.55),
         ];
         let paint = vec![Paint {
             area: [0.45, 1.45, 1.0, 1.85],
             tone: 0.35,
         }];
         let worth = vec![
-            Worth {
-                name: "left jamb",
-                ends: [[-0.93, 1.95, 0.10], [-0.93, 0.0, 0.10]],
-            },
-            Worth {
-                name: "right jamb",
-                ends: [[-0.23, 1.95, 0.10], [-0.23, 0.0, 0.10]],
-            },
-            Worth {
-                name: "mantelpiece",
-                ends: [[0.25, 1.17, 0.26], [1.2, 1.17, 0.26]],
-            },
+            wt("left jamb", [[-0.93, 1.95, 0.10], [-0.93, 0.0, 0.10]]),
+            wt("right jamb", [[-0.23, 1.95, 0.10], [-0.23, 0.0, 0.10]]),
+            wt("mantelpiece", [[0.25, 1.17, 0.26], [1.2, 1.17, 0.26]]),
         ];
         Self::base(blocks, paint, worth, turned)
     }
@@ -313,188 +304,107 @@ impl DrawnRoom {
     /// A bare wall with paint on it: nothing here is worth lighting.
     #[must_use]
     pub fn bare(turned: f64) -> Self {
-        let paint = vec![
-            Paint {
-                area: [-1.1, 1.1, 1.1, 1.16],
-                tone: 0.4,
-            },
-            Paint {
-                area: [-0.4, 1.4, 0.5, 1.9],
-                tone: 0.6,
-            },
-        ];
-        Self::base(Vec::new(), paint, Vec::new(), turned)
+        let pt = |area, tone| Paint { area, tone };
+        Self::base(
+            vec![],
+            vec![
+                pt([-1.1, 1.1, 1.1, 1.16], 0.4),
+                pt([-0.4, 1.4, 0.5, 1.9], 0.6),
+            ],
+            vec![],
+            turned,
+        )
     }
 
     /// The same room from a projector with half as many pixels each way: quicker to work on.
     #[must_use]
     pub fn small(mut self) -> Self {
         let p = &mut self.projector;
-        p.size = (p.size.0 / 2, p.size.1 / 2);
-        p.focal /= 2.0;
+        (p.size, p.focal) = ((p.size.0 / 2, p.size.1 / 2), p.focal / 2.0);
         self
     }
 
-    fn hit(&self, from: P3, dir: P3) -> Option<Hit> {
-        let mut best: Option<(f64, Hit)> = None;
-        if dir[2] < -1e-9 {
-            let t = -from[2] / dir[2];
-            let at = add(from, dir, t);
-            let mut tone = 0.85;
-            let mut face = 0;
-            for (i, p) in self.paint.iter().enumerate() {
-                let [l, b, r, top] = p.area;
-                if (l..r).contains(&at[0]) && (b..top).contains(&at[1]) {
-                    tone = p.tone;
-                    face = 1 + i as u32;
-                }
-            }
-            let normal = [0.0, 0.0, 1.0];
-            best = Some((
-                t,
-                Hit {
-                    at,
-                    normal,
-                    tone,
-                    face,
-                },
-            ));
-        }
-        for (i, b) in self.blocks.iter().enumerate() {
-            let Some((t, axis, sign)) = enter(b, from, dir) else {
-                continue;
-            };
-            if best.as_ref().is_some_and(|(d, _)| *d <= t) {
-                continue;
-            }
-            let mut normal = [0.0; 3];
-            normal[axis] = sign;
-            let face = 100 + i as u32 * 6 + axis as u32 * 2 + u32::from(sign > 0.0);
-            let at = add(from, dir, t);
-            best = Some((
-                t,
-                Hit {
-                    at,
-                    normal,
-                    tone: b.tone,
-                    face,
-                },
-            ));
-        }
-        best.map(|(_, h)| h)
-    }
-
     /// Whether nothing stands between `p` and `light`.
-    fn sees(&self, p: P3, light: P3) -> bool {
-        let dir = sub(light, p);
+    fn sees_at(&self, p: P3, light: P3, t: f64) -> bool {
+        let d = sub(light, p);
+        let blk = |e: &Ellipsoid| hit_e(e, p, d).is_some_and(|(u, _)| (1e-6..1.0).contains(&u));
         self.blocks
             .iter()
-            .all(|b| enter(b, p, dir).is_none_or(|(t, _, _)| !(1e-6..1.0).contains(&t)))
-    }
-
-    /// The light on `h`: from the room, and from the projector's white with the projector pixel
-    /// it comes from.
-    fn lit(&self, h: &Hit) -> (f64, f64, Option<Vec2>) {
-        let off = add(h.at, h.normal, 1e-4);
-        let to_lamp = unit(sub(self.lamp, h.at));
-        let lamp = dot(h.normal, to_lamp).max(0.0);
-        let lamp = if lamp > 0.0 && self.sees(off, self.lamp) {
-            lamp
-        } else {
-            0.0
-        };
-        let room = self.room_light * h.tone * (0.45 + 0.75 * lamp);
-        let to = unit(sub(self.projector.at, h.at));
-        let facing = dot(h.normal, to);
-        let (w, hh) = (
-            f64::from(self.projector.size.0),
-            f64::from(self.projector.size.1),
-        );
-        let pixel = (facing > 0.02)
-            .then(|| self.projector.pixel(h.at))
-            .flatten()
-            .filter(|p| (0.0..w).contains(&p.x) && (0.0..hh).contains(&p.y))
-            .filter(|_| self.sees(off, self.projector.at));
-        let light = pixel.map_or(0.0, |p| {
-            let (nx, ny) = (p.x / w * 2.0 - 1.0, p.y / hh * 2.0 - 1.0);
-            FULL * h.tone * facing * (1.0 - 0.14 * (nx * nx + ny * ny))
-        });
-        (room, light + FULL * BOUNCE * h.tone, pixel)
+            .all(|b| enter(b, p, d).is_none_or(|(u, _, _)| !(1e-6..1.0).contains(&u)))
+            && !self
+                .people
+                .iter()
+                .any(|per| per.ellipsoids_at(t).iter().any(blk))
+            && !self.cats.iter().any(|c| blk(&c.ellipsoid_at(t)))
     }
 
     /// Scans the room: the two photos, the map and how sharp the projector is.
     #[must_use]
     pub fn scan(&self) -> DrawnScan {
-        let (w, h) = self.camera.size;
-        let wide = f64::from(self.projector.size.0) / BANDS;
-        let look = |x: f64, y: f64| self.hit(self.camera.at, self.camera.ray(Vec2::new(x, y)));
-        let n = (w * h) as usize;
-        let mut proj = vec![[f32::NAN; 2]; n];
-        let mut light = vec![(0.0f64, 0.0f64); n];
-        let mut mark = vec![0u32; n];
-        for y in 0..h {
-            for x in 0..w {
-                let i = (y * w + x) as usize;
-                let Some(hit) = look(f64::from(x) + 0.5, f64::from(y) + 0.5) else {
-                    continue;
-                };
-                let (room, beam, pixel) = self.lit(&hit);
-                light[i] = (room, beam);
-                mark[i] = hit.face * 4
-                    + u32::from(pixel.is_some()) * 2
-                    + u32::from(room > self.room_light * hit.tone * 0.46);
-                if let Some(p) = pixel.filter(|_| beam > READ_AT) {
-                    let band = |v: f64| ((v / wide).floor() * wide + wide / 2.0) as f32;
-                    proj[i] = [band(p.x), band(p.y)];
-                }
+        let ((w, h), (pw, ph)) = (self.camera.size, self.projector.size);
+        let (wide, n) = (f64::from(pw) / BANDS, (w * h) as usize);
+        let look = |x, y| self.hit_at(self.camera.at, self.camera.ray(Vec2::new(x, y)), 0.0, 1);
+        let (mut proj, mut light, mut mark) =
+            (vec![[f32::NAN; 2]; n], vec![(0.0, 0.0); n], vec![0u32; n]);
+        for i in 0..n {
+            let (x, y) = (i as u32 % w, i as u32 / w);
+            let Some(hit) = look(f64::from(x) + 0.5, f64::from(y) + 0.5) else {
+                continue;
+            };
+            let (r, b, px) = self.lit_with(&hit, None, 0.0);
+            light[i] = (r, b);
+            mark[i] = hit.face * 4
+                + u32::from(px.is_some()) * 2
+                + u32::from(r > self.room_light * hit.tone * 0.46);
+            if let Some(p) = px.filter(|_| b > READ_AT) {
+                let band = |v: f64| ((v / wide).floor() * wide + wide / 2.0) as f32;
+                proj[i] = [band(p.x), band(p.y)];
             }
         }
         // Where a pixel holds more than one thing, the mean of sixteen places in it.
         for y in 1..h.saturating_sub(1) {
             for x in 1..w.saturating_sub(1) {
-                let i = (y * w + x) as usize;
-                let row = w as usize;
+                let (i, row) = ((y * w + x) as usize, w as usize);
                 if [i - 1, i + 1, i - row, i + row]
                     .iter()
                     .all(|j| mark[*j] == mark[i])
                 {
                     continue;
                 }
-                let mut sum = (0.0, 0.0);
-                for k in 0..16 {
-                    let (sx, sy) = (f64::from(k % 4), f64::from(k / 4));
-                    let at = (
-                        f64::from(x) + (sx + 0.5) / 4.0,
-                        f64::from(y) + (sy + 0.5) / 4.0,
+                light[i] = (0..16).fold((0.0, 0.0), |acc, k| {
+                    let (ax, ay) = (
+                        f64::from(x) + (f64::from(k % 4) + 0.5) / 4.0,
+                        f64::from(y) + (f64::from(k / 4) + 0.5) / 4.0,
                     );
-                    if let Some(hit) = look(at.0, at.1) {
-                        let (room, beam, _) = self.lit(&hit);
-                        sum = (sum.0 + room / 16.0, sum.1 + beam / 16.0);
-                    }
-                }
-                light[i] = sum;
+                    look(ax, ay).map_or(acc, |h| {
+                        let (r, b, _) = self.lit_with(&h, None, 0.0);
+                        (acc.0 + r / 16.0, acc.1 + b / 16.0)
+                    })
+                });
             }
         }
-        let photo = |seed: u32, level: &dyn Fn((f64, f64)) -> f64| {
+        let taps = [
+            (0i64, 0i64, 4.0),
+            (1, 0, 1.0),
+            (-1, 0, 1.0),
+            (0, 1, 1.0),
+            (0, -1, 1.0),
+        ];
+        let photo = |seed: u32, lvl: &dyn Fn((f64, f64)) -> f64| {
             Gray::from_fn(w, h, |x, y| {
                 // The lens: a pixel takes a little of its neighbours'.
-                let mut sum = 0.0;
-                for (dx, dy, k) in [
-                    (0i64, 0i64, 4.0),
-                    (1, 0, 1.0),
-                    (-1, 0, 1.0),
-                    (0, 1, 1.0),
-                    (0, -1, 1.0),
-                ] {
-                    let xx = (i64::from(x) + dx).clamp(0, i64::from(w) - 1) as usize;
-                    let yy = (i64::from(y) + dy).clamp(0, i64::from(h) - 1) as usize;
-                    sum += k / 8.0 * level(light[yy * w as usize + xx]);
-                }
-                (sum + grain(x, y, seed)).round().clamp(0.0, 255.0) as u8
+                let s: f64 = taps
+                    .into_iter()
+                    .map(|(dx, dy, k)| {
+                        let xx = (i64::from(x) + dx).clamp(0, i64::from(w) - 1) as usize;
+                        let yy = (i64::from(y) + dy).clamp(0, i64::from(h) - 1) as usize;
+                        k / 8.0 * lvl(light[yy * w as usize + xx])
+                    })
+                    .sum();
+                (s + grain(x, y, seed)).round().clamp(0.0, 255.0) as u8
             })
         };
-        let white = photo(1, &|(room, beam)| room + beam);
-        let black = photo(2, &|(room, _)| room);
+        let (white, black) = (photo(1, &|(r, b)| r + b), photo(2, &|(r, _)| r));
         let color = Rgba::from_fn(w, h, |x, y| {
             let v = f64::from(white.get(x, y));
             [v.min(255.0) as u8, (v * 0.97) as u8, (v * 0.91) as u8, 255]
@@ -510,19 +420,20 @@ impl DrawnRoom {
                 [crate::focus::UNKNOWN; 4]
             }
         });
+        let corr = Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: pw,
+            proj_h: ph,
+            proj,
+            confidence,
+            band: vec![],
+        };
         DrawnScan {
             white,
             black,
             color,
-            corr: Correspondence {
-                cam_w: w,
-                cam_h: h,
-                proj_w: self.projector.size.0,
-                proj_h: self.projector.size.1,
-                proj,
-                confidence,
-                band: Vec::new(),
-            },
+            corr,
             sharp,
         }
     }
@@ -535,11 +446,14 @@ impl DrawnRoom {
             self.projector.pixel(ends[0])?,
             self.projector.pixel(ends[1])?,
         );
-        let size = (
-            f64::from(self.projector.size.0),
-            f64::from(self.projector.size.1),
-        );
-        crate::room_features::clip(a, b, size)
+        crate::room_features::clip(
+            a,
+            b,
+            (
+                f64::from(self.projector.size.0),
+                f64::from(self.projector.size.1),
+            ),
+        )
     }
 
     /// Judges `features` (normalised to the projector's picture) against the room.
@@ -550,12 +464,12 @@ impl DrawnRoom {
             f64::from(self.projector.size.1),
         );
         let px = |p: Vec2| Vec2::new(p.x * w, p.y * h);
-        let lines: Vec<([Vec2; 2], f64)> = features
+        let lines: Vec<_> = features
             .iter()
             .filter(|f| !matches!(f.kind, FeatureKind::Corner | FeatureKind::Clutter))
             .map(|f| (f.ends.map(px), f.thickness((w, h))))
             .collect();
-        let real: Vec<[Vec2; 2]> = self
+        let real: Vec<_> = self
             .blocks
             .iter()
             .flat_map(block_edges)
@@ -566,9 +480,9 @@ impl DrawnRoom {
             let Some(truth) = self.in_projector(want.ends) else {
                 continue;
             };
-            let mut hits: Vec<f64> = lines
+            let mut hits: Vec<_> = lines
                 .iter()
-                .filter(|(l, thick)| along(*l, truth, thick + 10.0) >= 0.5)
+                .filter(|(l, t)| along(*l, truth, t + 10.0) >= 0.5)
                 .map(|(l, _)| ends_apart(*l, truth))
                 .collect();
             hits.sort_by(f64::total_cmp);
@@ -580,7 +494,7 @@ impl DrawnRoom {
         }
         out.invented = lines
             .iter()
-            .filter(|(l, thick)| !real.iter().any(|r| along(*r, *l, thick + 10.0) >= 0.5))
+            .filter(|(l, t)| !real.iter().any(|r| along(*r, *l, t + 10.0) >= 0.5))
             .count();
         out
     }
@@ -588,8 +502,7 @@ impl DrawnRoom {
 
 /// Where a ray enters a box: how far along, through which axis, and from which side.
 fn enter(b: &Block, from: P3, dir: P3) -> Option<(f64, usize, f64)> {
-    let (mut near, mut far) = (f64::MIN, f64::MAX);
-    let (mut axis, mut sign) = (0, 0.0);
+    let (mut near, mut far, mut axis, mut sign) = (f64::MIN, f64::MAX, 0, 0.0);
     for k in 0..3 {
         if dir[k].abs() < 1e-12 {
             if from[k] < b.lo[k] || from[k] > b.hi[k] {
@@ -599,9 +512,7 @@ fn enter(b: &Block, from: P3, dir: P3) -> Option<(f64, usize, f64)> {
         }
         let (a, c) = ((b.lo[k] - from[k]) / dir[k], (b.hi[k] - from[k]) / dir[k]);
         if a.min(c) > near {
-            near = a.min(c);
-            axis = k;
-            sign = if dir[k] > 0.0 { -1.0 } else { 1.0 };
+            (near, axis, sign) = (a.min(c), k, if dir[k] > 0.0 { -1.0 } else { 1.0 });
         }
         far = far.min(a.max(c));
     }
@@ -610,22 +521,21 @@ fn enter(b: &Block, from: P3, dir: P3) -> Option<(f64, usize, f64)> {
 
 /// The twelve edges of a box.
 fn block_edges(b: &Block) -> Vec<[P3; 2]> {
-    let corner = |k: usize| {
+    let c = |k: usize| {
         [
             if k & 1 == 0 { b.lo[0] } else { b.hi[0] },
             if k & 2 == 0 { b.lo[1] } else { b.hi[1] },
             if k & 4 == 0 { b.lo[2] } else { b.hi[2] },
         ]
     };
-    let mut out = Vec::new();
-    for k in 0..8 {
-        for bit in [1, 2, 4] {
-            if k & bit == 0 {
-                out.push([corner(k), corner(k | bit)]);
-            }
-        }
-    }
-    out
+    (0..8)
+        .flat_map(|k| {
+            [1, 2, 4]
+                .into_iter()
+                .filter(move |&bit| k & bit == 0)
+                .map(move |bit| [c(k), c(k | bit)])
+        })
+        .collect()
 }
 
 /// The share of `line` that lies within `reach` of the segment `of`, when the two run the same
@@ -636,14 +546,11 @@ fn along(of: [Vec2; 2], line: [Vec2; 2], reach: f64) -> f64 {
     if (d.cross(e) / (l * m)).abs() > 4f64.to_radians().sin() {
         return 0.0;
     }
-    let near = (0..=40)
-        .filter(|k| {
-            let p = line[0].lerp(line[1], f64::from(*k) / 40.0);
-            let t = ((p - of[0]).dot(d) / (l * l)).clamp(0.0, 1.0);
-            p.distance(of[0].lerp(of[1], t)) <= reach
-        })
-        .count();
-    near as f64 / 41.0
+    let ok = |k| {
+        let p = line[0].lerp(line[1], f64::from(k) / 40.0);
+        p.distance(of[0].lerp(of[1], ((p - of[0]).dot(d) / (l * l)).clamp(0.0, 1.0))) <= reach
+    };
+    (0..=40).filter(|&k| ok(k)).count() as f64 / 41.0
 }
 
 /// How far the worse of a line's ends is from the nearer pairing of the other's, along it.
@@ -665,6 +572,200 @@ fn grain(x: u32, y: u32, seed: u32) -> f64 {
     v = v.wrapping_mul(0x297A_2D39);
     v ^= v >> 15;
     f64::from(v % 401) / 100.0 - 2.0
+}
+
+impl DrawnRoom {
+    /// Room ambient light level at time `t` seconds.
+    #[must_use]
+    pub fn room_light_at(&self, t: f64) -> f64 {
+        if self.light_schedule.is_empty() {
+            return self.room_light;
+        }
+        let mut pts: Vec<_> = self
+            .light_schedule
+            .iter()
+            .map(|&(k, v)| (k, [v, 0.0, 0.0]))
+            .collect();
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        sample_path(&pts, t).0[0]
+    }
+
+    /// Ground truth (3D joints, projector pixels on bodies, faces and shadows) at `t` seconds.
+    #[must_use]
+    pub fn truth_at(&self, t: f64, step: u32) -> RoomTruth {
+        let mut tr = RoomTruth {
+            joints: self.people.iter().map(|p| (p.id, p.joints_at(t))).collect(),
+            ..RoomTruth::default()
+        };
+        let ((pw, ph), st) = (self.projector.size, step.max(1) as usize);
+        for py in (0..ph).step_by(st) {
+            for px in (0..pw).step_by(st) {
+                let ray = self
+                    .projector
+                    .ray(Vec2::new(f64::from(px) + 0.5, f64::from(py) + 0.5));
+                let Some(h) = self.hit_at(self.projector.at, ray, t, 1) else {
+                    continue;
+                };
+                if (1000..2000).contains(&h.face) {
+                    if h.face % 2 == 1 {
+                        tr.face_pixels.push([px, py]);
+                    } else {
+                        tr.body_pixels.push([px, py]);
+                    }
+                }
+                if h.face >= 100 {
+                    tr.shadow_pixels.push([px, py]);
+                }
+            }
+        }
+        tr
+    }
+
+    /// True if point `p` on the wall is occluded from the projector at time `t` seconds.
+    #[must_use]
+    pub fn wall_shadow_at(&self, t: f64, p: P3) -> bool {
+        !self.sees_at(add(p, [0.0, 0.0, 1.0], 1e-4), self.projector.at, t)
+    }
+
+    fn hit_at(&self, from: P3, dir: P3, t: f64, depth: u8) -> Option<Hit> {
+        let mut best: Option<(f64, Hit)> = None;
+        if dir[2] < -1e-9 {
+            let (d, at) = (-from[2] / dir[2], add(from, dir, -from[2] / dir[2]));
+            let inside =
+                |a: [f64; 4]| (a[0]..a[2]).contains(&at[0]) && (a[1]..a[3]).contains(&at[1]);
+            if depth == 0 && self.mirrors.iter().any(|m| inside(m.area)) {
+                if let Some(rh) = self.hit_at(
+                    add(at, [0.0, 0.0, 1.0], 1e-3),
+                    [dir[0], dir[1], -dir[2]],
+                    t,
+                    1,
+                ) {
+                    return Some(rh);
+                }
+            }
+            let (tone, face) = self
+                .paint
+                .iter()
+                .enumerate()
+                .rev()
+                .find(|(_, p)| inside(p.area))
+                .map_or((0.85, 0), |(i, p)| (p.tone, 1 + i as u32));
+            pick(&mut best, d, at, [0.0, 0.0, 1.0], tone, face, 0.0);
+        }
+        let mut pbox = |b: &Block, f0: u32, em: f64| {
+            if let Some((d, ax, s)) = enter(b, from, dir) {
+                let mut n = [0.0; 3];
+                n[ax] = s;
+                pick(
+                    &mut best,
+                    d,
+                    add(from, dir, d),
+                    n,
+                    b.tone,
+                    f0 + ax as u32 * 2 + u32::from(s > 0.0),
+                    em,
+                );
+            }
+        };
+        for (i, b) in self.blocks.iter().enumerate() {
+            pbox(b, 100 + i as u32 * 6, 0.0);
+        }
+        for (i, tv) in self.tvs.iter().enumerate() {
+            let b = Block {
+                lo: [tv.area[0], tv.area[1], 0.0],
+                hi: [tv.area[2], tv.area[3], tv.z],
+                tone: 0.2,
+            };
+            pbox(
+                &b,
+                3000 + i as u32 * 6,
+                70.0 + 55.0 * (t * 4.7 + i as f64).sin(),
+            );
+        }
+        for (pi, p) in self.people.iter().enumerate() {
+            for e in p.ellipsoids_at(t) {
+                if let Some((d, n)) = hit_e(&e, from, dir) {
+                    pick(
+                        &mut best,
+                        d,
+                        add(from, dir, d),
+                        n,
+                        e.tone,
+                        1000 + pi as u32 * 2 + u32::from(e.is_face),
+                        0.0,
+                    );
+                }
+            }
+        }
+        for (ci, c) in self.cats.iter().enumerate() {
+            let e = c.ellipsoid_at(t);
+            if let Some((d, n)) = hit_e(&e, from, dir) {
+                pick(
+                    &mut best,
+                    d,
+                    add(from, dir, d),
+                    n,
+                    e.tone,
+                    2000 + ci as u32,
+                    0.0,
+                );
+            }
+        }
+        best.map(|(_, h)| h)
+    }
+
+    fn lit_with(&self, h: &Hit, projected: Option<&Gray>, t: f64) -> (f64, f64, Option<Vec2>) {
+        let off = add(h.at, h.normal, 1e-4);
+        let l = dot(h.normal, unit(sub(self.lamp, h.at))).max(0.0);
+        let lamp = if l > 0.0 && self.sees_at(off, self.lamp, t) {
+            l
+        } else {
+            0.0
+        };
+        let room = self.room_light_at(t) * h.tone * (0.45 + 0.75 * lamp);
+        let (w, hh) = (
+            f64::from(self.projector.size.0),
+            f64::from(self.projector.size.1),
+        );
+        let facing = dot(h.normal, unit(sub(self.projector.at, h.at)));
+        let px = (facing > 0.02)
+            .then(|| self.projector.pixel(h.at))
+            .flatten()
+            .filter(|p| {
+                (0.0..w).contains(&p.x)
+                    && (0.0..hh).contains(&p.y)
+                    && self.sees_at(off, self.projector.at, t)
+            });
+        let beam = px.map_or(0.0, |p| {
+            let pat = projected.map_or(1.0, |g| g.sample(p.x, p.y) / 255.0);
+            let (nx, ny) = (p.x / w * 2.0 - 1.0, p.y / hh * 2.0 - 1.0);
+            FULL * pat * h.tone * facing * (1.0 - 0.14 * (nx * nx + ny * ny))
+        });
+        (room, beam + FULL * BOUNCE * h.tone, px)
+    }
+}
+
+fn pick(
+    best: &mut Option<(f64, Hit)>,
+    dist: f64,
+    at: P3,
+    normal: P3,
+    tone: f64,
+    face: u32,
+    emissive: f64,
+) {
+    if best.as_ref().is_none_or(|b| dist < b.0) {
+        *best = Some((
+            dist,
+            Hit {
+                at,
+                normal,
+                tone,
+                face,
+                emissive,
+            },
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -704,5 +805,52 @@ mod tests {
             let lean = (b - a).y.atan2((b - a).x).to_degrees();
             assert!((lean.abs() - degrees).abs() < 1.0, "{degrees}: {lean}");
         }
+    }
+
+    #[test]
+    fn walking_person_truth_and_delayed_faulty_cameras_work_without_sleeping() {
+        let mut r = DrawnRoom::bare(0.0).small();
+        r.people.push(Person::new(
+            1,
+            1.75,
+            0.5,
+            vec![(0.0, [-0.6, 0.0, 1.0]), (2.0, [0.6, 0.0, 1.0])],
+        ));
+        r.cats.push(Cat {
+            path: vec![(0.0, [0.4, 0.0, 0.8]), (2.0, [0.5, 0.0, 0.8])],
+            tone: 0.25,
+        });
+        r.tvs.push(Television {
+            area: [-1.4, 0.8, -1.0, 1.2],
+            z: 0.05,
+        });
+        r.mirrors.push(Mirror {
+            area: [0.8, 0.6, 1.2, 1.5],
+        });
+        let tr = r.truth_at(1.0, 8);
+        assert!(tr.joints.len() == 1 && tr.joints[0].1.head[0].abs() < 1e-6);
+        assert!(
+            !tr.body_pixels.is_empty()
+                && !tr.face_pixels.is_empty()
+                && r.wall_shadow_at(1.0, [0.0, 1.0, 0.0])
+        );
+        let proj = Gray::from_fn(r.projector.size.0, r.projector.size.1, |_, _| 255);
+        let mut cam = SimCamera::new(r.camera);
+        (cam.delay_s, cam.block_8x8, cam.mirrored) = (1.0, true, true);
+        assert_eq!(
+            cam.render(&r, &proj, 1.0, 0).map(|i| (i.width, i.height)),
+            Some(r.camera.size)
+        );
+        cam.fault = Some(CameraFault::GoBlackAt(2.0));
+        assert!(cam
+            .render(&r, &proj, 2.5, 5)
+            .unwrap()
+            .data
+            .iter()
+            .all(|&b| b == 0 || b == 255));
+        cam.fault = Some(CameraFault::NudgeAt(2.5, 5.0, 0.0));
+        assert!(cam.render(&r, &proj, 2.6, 5).is_some());
+        cam.fault = Some(CameraFault::UnplugAt(3.0));
+        assert!(cam.render(&r, &proj, 3.5, 6).is_none());
     }
 }

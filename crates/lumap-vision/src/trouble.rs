@@ -44,8 +44,17 @@ const WASHED_SHARE: f64 = 0.5;
 /// black is washed out: the room lights it brightly, and the projector adds a little light
 /// there, too little for stripes to read against the room's.
 pub fn washed(white: u8, black: u8) -> bool {
-    let gain = white.saturating_sub(black);
-    black >= WASHED_BLACK && white < CLIPPED && (WASHED_FROM..WASHED_UNDER).contains(&gain)
+    washed_f32(f32::from(white), f32::from(black), white)
+}
+
+/// Exposure-normalized washed-out test using `f32` brightnesses while checking highlight
+/// clipping on the raw `white` pixel.
+pub fn washed_f32(white: f32, black: f32, raw_white: u8) -> bool {
+    let gain = (white - black).max(0.0);
+    black >= f32::from(WASHED_BLACK)
+        && raw_white < CLIPPED
+        && gain >= f32::from(WASHED_FROM)
+        && gain < f32::from(WASHED_UNDER)
 }
 
 /// What went wrong in an area.
@@ -132,13 +141,27 @@ fn middle(mut values: Vec<u32>) -> u32 {
 /// pictures with the projector white and black; `unread` has, for every camera pixel, how
 /// many of its finest stripe pairs went unread on the worse axis, or [`UNLIT`] where the
 /// projector does not light it (or too faintly to read at all).
-#[allow(clippy::too_many_lines)]
 pub fn troubles(white: &Gray, black: &Gray, unread: &[u8]) -> Vec<Trouble> {
+    troubles_with_gains(white, black, unread, 1.0, 1.0)
+}
+
+/// Same as [`troubles`], dividing raw `white` and `black` by their fitted exposure gains in `f32`
+/// before checking contrast and washout, while checking highlight clipping on raw `white`.
+#[allow(clippy::too_many_lines)]
+pub fn troubles_with_gains(
+    white: &Gray,
+    black: &Gray,
+    unread: &[u8],
+    white_gain: f64,
+    black_gain: f64,
+) -> Vec<Trouble> {
     let (w, h) = (white.width, white.height);
     if w == 0 || h == 0 || unread.len() != white.data.len() || black.data.len() != unread.len() {
         return Vec::new();
     }
-    let washed = |i: usize| washed(white.data[i], black.data[i]);
+    let white_f = crate::exposure::divide_f32(white, white_gain);
+    let black_f = crate::exposure::divide_f32(black, black_gain);
+    let is_washed = |i: usize| washed_f32(white_f[i], black_f[i], white.data[i]);
     let mut ambient: Vec<Vec<u32>> = Vec::new();
     let mut gains: Vec<Vec<u32>> = Vec::new();
     let (cols, rows) = (w.div_ceil(CELL) as usize, h.div_ceil(CELL) as usize);
@@ -151,10 +174,10 @@ pub fn troubles(white: &Gray, black: &Gray, unread: &[u8]) -> Vec<Trouble> {
             let i = (y * w + x) as usize;
             let c = (y / CELL) as usize * cols + (x / CELL) as usize;
             // Faint light counts whether or not anything read under it.
-            if washed(i) {
+            if is_washed(i) {
                 cells[c].washed += 1;
-                ambient[c].push(u32::from(black.data[i]));
-                gains[c].push(u32::from(white.data[i].saturating_sub(black.data[i])));
+                ambient[c].push(black_f[i].round().clamp(0.0, 255.0) as u32);
+                gains[c].push((white_f[i] - black_f[i]).max(0.0).round() as u32);
             }
             if unread[i] == UNLIT {
                 continue;

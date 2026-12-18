@@ -11,11 +11,15 @@
 //! saw the light shift), one camera (it alone saw a shift), or only the daylight.
 
 use super::scan::ScanData;
+use super::vision::{Vision, Wants};
 use super::LumapApp;
+use lumap_core::project::CameraRole;
 use lumap_core::words::count;
+use lumap_session::eyes::NudgeTracker;
 use lumap_sources::Frame;
 use lumap_vision::placed::{CameraObservation, MoveCause};
 use lumap_vision::shift::{self, Shift};
+use lumap_vision::Gray;
 use serde::Serialize;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
@@ -23,6 +27,9 @@ use std::time::{Duration, Instant};
 
 /// How often the camera is compared with the scans.
 pub const EVERY: Duration = Duration::from_secs(15);
+/// How often the 12-patch nudge check runs (twice a second, also in a live show).
+pub const NUDGE_EVERY: Duration = Duration::from_millis(500);
+const EXPECT_EVERY: Duration = Duration::from_millis(50);
 /// The farthest shift looked for, in camera pixels.
 pub const REACH: u32 = 80;
 /// A shift this many camera pixels or more is worth saying.
@@ -67,7 +74,7 @@ impl Seen {
 /// another camera's name are skipped so a secondary desk webcam never triggers a main-camera
 /// movement warning.
 pub fn compare_for_camera(scans: &[Arc<ScanData>], camera: &str, frame: &Frame) -> Vec<Seen> {
-    let now = lumap_vision::Gray::from_rgba(&super::camera::to_rgba(frame));
+    let now = Gray::from_rgba(&super::camera::to_rgba(frame));
     scans
         .iter()
         .filter(|s| s.stats.camera.is_empty() || camera.is_empty() || s.stats.camera == camera)
@@ -175,13 +182,57 @@ pub struct Watch {
     pub multicam_cause: Option<MoveCause>,
     /// Scans being shifted: the notice waits for them.
     pub shifting: bool,
+    nudge_next: Option<Instant>,
+    nudge: NudgeTracker,
+    takeover_note: Option<String>,
+    backup_worker: Option<Vision>,
+    expect_at: Option<Instant>,
 }
 
 impl Watch {
+    /// True if `camera` lost its proof via a live nudge/move check.
+    #[cfg(test)]
+    #[must_use]
+    pub fn lost_proof(&self, camera: &str) -> bool {
+        self.nudge.lost_proof(camera)
+    }
+
+    /// Latest backup camera `Seen` report when a backup camera took over.
+    #[must_use]
+    pub fn backup_seen(&self) -> Option<super::vision::Seen> {
+        self.backup_worker.as_ref().map(Vision::seen)
+    }
+
+    /// Translation `(dx, dy)` to offer `"Re-align"` only when it is safe to move the main
+    /// camera's scan (main camera shifted, not while shifting, and not a projector/aux move).
+    #[must_use]
+    pub fn can_realign(&self) -> Option<(f64, f64)> {
+        if self.shifting || self.takeover_note.is_some() {
+            return None;
+        }
+        if matches!(
+            self.multicam_cause,
+            Some(
+                MoveCause::ProjectorMoved
+                    | MoveCause::DaylightChanged
+                    | MoveCause::MultipleCamerasMoved(_)
+            )
+        ) || matches!(
+            &self.multicam_cause,
+            Some(MoveCause::CameraMoved { camera_id }) if camera_id != MAIN_CAMERA
+        ) {
+            return None;
+        }
+        self.moved.as_ref().map(|m| (m.dx, m.dy))
+    }
+
     /// The status bar's notice, when there is one.
     pub fn notice(&self) -> Option<String> {
         if self.shifting && self.moved.is_some() {
             return Some("Re-aligning the scans to the camera...".into());
+        }
+        if let Some(note) = &self.takeover_note {
+            return Some(note.clone());
         }
         if let Some(cause) = &self.multicam_cause {
             // Daylight is said only when it explains a move the main camera saw.
@@ -221,9 +272,134 @@ impl Watch {
 }
 
 impl LumapApp {
+    /// Feeds 160x90 projector luma snapshots into the running vision worker at ~20 Hz.
+    pub(super) fn feed_expect(&mut self, camera: &str, now: Instant) {
+        let Some(v) = &self.vision else { return };
+        if self
+            .live
+            .moved
+            .expect_at
+            .is_some_and(|t| now.saturating_duration_since(t) < EXPECT_EVERY)
+        {
+            return;
+        }
+        self.live.moved.expect_at = Some(now);
+        let delay = self
+            .editor
+            .seen_delay(camera)
+            .or(self.live.camera_lag)
+            .map(|d| d.as_secs_f64());
+        let room = &self.room;
+        v.feed_expect_from(&mut self.editor, |p| room.shadow_watchers(p), camera, delay);
+    }
+
+    /// Checks whether `seen`'s camera is still trusted to place hands on the wall; if not,
+    /// hands over to a backup camera when available.
+    pub(super) fn allow_hand_cursor(&mut self, seen: &super::vision::Seen) -> bool {
+        if seen.camera.is_empty() || !self.live.moved.nudge.untrusted(&seen.camera) {
+            return true;
+        }
+        if let Some(backup) = self
+            .live
+            .moved
+            .backup_seen()
+            .filter(|b| b.camera != seen.camera && !b.hands.is_empty())
+        {
+            self.hand_cursor(&backup);
+        }
+        false
+    }
+
+    /// Runs the 12-patch nudge & carry check twice a second, including in a live show.
+    fn check_nudges(&mut self, now: Instant) {
+        if self.optical_scan_active() || self.live.moved.nudge_next.is_some_and(|t| now < t) {
+            return;
+        }
+        self.live.moved.nudge_next = Some(now + NUDGE_EVERY);
+        let scans = self.editor.scans.ready();
+        if scans.is_empty() {
+            self.live.moved.backup_worker = None;
+            return;
+        }
+        let main_cam = self.camera_device();
+        let views = self.editor.project.camera.view_cameras();
+        for key in main_cam
+            .iter()
+            .cloned()
+            .chain(views.iter().map(|s| s.hub_key()))
+        {
+            let Some(frame) = (!key.is_empty())
+                .then(|| self.camera.stream(&key)?.latest())
+                .flatten()
+            else {
+                continue;
+            };
+            let gray = Gray::from_rgba(&super::camera::to_rgba(&frame));
+            let Some((ptr, ew, eb, ec)) = scans.iter().find_map(|s| {
+                let e = s.eye(&key)?;
+                (e.white.width == gray.width && e.white.height == gray.height).then_some((
+                    Arc::as_ptr(s) as usize,
+                    e.white,
+                    e.black,
+                    e.corr,
+                ))
+            }) else {
+                continue;
+            };
+            self.live
+                .moved
+                .nudge
+                .update(&key, ptr, ew, eb, ec, gray, now);
+        }
+        if !self.editor.show_mode
+            || !main_cam
+                .as_deref()
+                .is_some_and(|m| self.live.moved.nudge.untrusted(m))
+        {
+            self.live.moved.takeover_note = None;
+            self.live.moved.backup_worker = None;
+            return;
+        }
+        let backup = views.into_iter().find(|s| {
+            let k = s.hub_key();
+            s.role == CameraRole::SecondView
+                && !self.live.moved.nudge.untrusted(&k)
+                && scans.iter().any(|sc| sc.eye(&k).is_some())
+                && self.camera.stream(&k).is_some()
+        });
+        let Some(slot) = backup else {
+            self.live.moved.backup_worker = None;
+            return;
+        };
+        let k = slot.hub_key();
+        let main_name = self.editor.project.camera.main_camera_name();
+        let note = format!("{main_name} was moved. {} has taken over.", slot.name);
+        if self.live.moved.takeover_note.as_deref() != Some(&note) {
+            self.live.moved.takeover_note = Some(note.clone());
+            self.editor.status = note;
+        }
+        if let Some(stream) = self.camera.ensure(&k, now) {
+            let w = &mut self.live.moved;
+            if w.backup_worker
+                .as_ref()
+                .is_none_or(|v| v.camera() != k || !v.watches(&stream))
+            {
+                w.backup_worker = Some(Vision::start(&k, stream, super::vision::models_dir()));
+            }
+            if let Some(v) = &w.backup_worker {
+                v.want(Wants {
+                    hands: true,
+                    spot: true,
+                    ..Wants::default()
+                });
+            }
+        }
+    }
+
     /// Compares the camera with the scans now and then, when the camera is on anyway and no
     /// show or scan is running.
     pub(crate) fn watch_camera(&mut self, now: Instant) {
+        self.check_nudges(now);
         let w = &mut self.live.moved;
         if w.receive() {
             if let Some(why) = w.multicam_cause.as_ref().and_then(diagnosis) {
@@ -316,15 +492,15 @@ impl LumapApp {
 /// Measures one camera's image shift and ambient brightness delta against its scan baseline.
 pub fn observe_camera(
     camera_id: &str,
-    scan_white: &lumap_vision::Gray,
+    scan_white: &Gray,
     now_frame: &Frame,
 ) -> Option<CameraObservation> {
-    let now = lumap_vision::Gray::from_rgba(&super::camera::to_rgba(now_frame));
+    let now = Gray::from_rgba(&super::camera::to_rgba(now_frame));
     if scan_white.width != now.width || scan_white.height != now.height {
         return None;
     }
     let shift = shift::estimate(scan_white, &now, REACH)?;
-    let mean = |g: &lumap_vision::Gray| {
+    let mean = |g: &Gray| {
         let sum: u64 = g.data.iter().map(|&v| u64::from(v)).sum();
         sum as f64 / g.data.len().max(1) as f64
     };
@@ -363,443 +539,5 @@ pub fn says_rig_moved(moved: Option<&Seen>, cause: Option<&MoveCause>) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_real_rig_move_fires_the_projector_moved_rule() {
-        use MoveCause;
-        let m = seen(6.0, 1.0, 0.8);
-        assert!(says_rig_moved(Some(&m), None));
-        assert!(!says_rig_moved(None, None));
-        assert!(says_rig_moved(None, Some(&MoveCause::ProjectorMoved)));
-        assert!(!says_rig_moved(Some(&m), Some(&MoveCause::DaylightChanged)));
-        let one = MoveCause::CameraMoved {
-            camera_id: "side".into(),
-        };
-        assert!(!says_rig_moved(Some(&m), Some(&one)));
-        assert!(says_rig_moved(Some(&m), Some(&MoveCause::Steady)));
-    }
-
-    fn seen(dx: f64, dy: f64, score: f64) -> Seen {
-        Seen::of("p", Shift { dx, dy, score })
-    }
-
-    #[test]
-    fn two_checks_must_agree_on_a_real_move() {
-        let moved = agreed(&[seen(5.0, 1.0, 0.8)], &[seen(5.5, 1.2, 0.7)]).unwrap();
-        assert!((moved.dx - 5.5).abs() < 1e-9 && moved.sure);
-        // They disagree, one is unsure, or the move is too small to matter.
-        assert_eq!(agreed(&[seen(5.0, 1.0, 0.8)], &[seen(9.0, 1.0, 0.8)]), None);
-        assert_eq!(agreed(&[seen(5.0, 1.0, 0.1)], &[seen(5.0, 1.0, 0.8)]), None);
-        assert_eq!(agreed(&[seen(1.0, 0.5, 0.8)], &[seen(1.0, 0.5, 0.8)]), None);
-        assert_eq!(agreed(&[], &[seen(5.0, 1.0, 0.8)]), None);
-    }
-
-    #[test]
-    fn the_notice_comes_after_two_checks_and_goes_with_a_still_one() {
-        let mut w = Watch::default();
-        let feed = |w: &mut Watch, all: Vec<Seen>| {
-            let (tx, rx) = channel();
-            tx.send(Check {
-                seen: all,
-                cause: None,
-            })
-            .unwrap();
-            w.running = Some(rx);
-            w.receive()
-        };
-        assert!(!feed(&mut w, vec![seen(6.0, -3.0, 0.7)]));
-        assert_eq!(w.notice(), None);
-        assert!(feed(&mut w, vec![seen(6.2, -3.1, 0.7)]));
-        assert_eq!(w.notice().unwrap(), "Camera moved 7 px since the scan");
-        w.shifting = true;
-        assert!(w.notice().unwrap().starts_with("Re-aligning"));
-        w.shifting = false;
-        assert!(feed(&mut w, vec![seen(0.2, 0.1, 0.9)]));
-        assert_eq!(w.notice(), None);
-        // Nothing running, nothing to take in.
-        assert!(!w.receive());
-    }
-
-    #[test]
-    fn a_shifted_scan_sees_the_same_projector_pixel_where_the_camera_now_sees_it() {
-        let mut scan = crate::editor::wall::tests::leaning_scan("p");
-        scan.folder = std::env::temp_dir().join(format!("lumap-moved-{}", std::process::id()));
-        let photo = lumap_vision::Rgba::from_gray(&scan.white);
-        scan.save(&photo).unwrap();
-        let moved = scan.shifted(5.2, -2.0).unwrap();
-        for (x, y) in [(60, 40), (100, 30), (40, 60)] {
-            assert_eq!(moved.corr.get(x + 5, y - 2), scan.corr.get(x, y), "{x},{y}");
-        }
-        // What came in from beyond the old picture's edge was not seen.
-        assert_eq!(moved.corr.get(0, 45), None);
-        assert_eq!(moved.white.get(0, 45), 0);
-        assert_eq!(moved.white.get(60, 40), scan.white.get(55, 42));
-        // Saved: it loads back the same.
-        let back = ScanData::load("p", &scan.folder).unwrap();
-        // (The map is kept as 16-bit numbers: a hundredth of a pixel either way.)
-        let near = |a: Option<lumap_core::geom::Vec2>, b: Option<lumap_core::geom::Vec2>| {
-            a.zip(b).is_some_and(|(a, b)| a.distance(b) < 0.05)
-        };
-        assert!(near(back.corr.get(65, 38), scan.corr.get(60, 40)));
-        // The store shifts every ready scan on a thread and takes them back in.
-        let mut store = super::super::scan::ScanStore::default();
-        store.put(back);
-        assert_eq!(store.shift_all(-5.0, 2.0), 1);
-        assert!(store.any_loading());
-        // Shifting is seconds of work on a thread: a debug build under load takes its time.
-        let deadline = Instant::now() + Duration::from_mins(1);
-        while store.any_loading() && Instant::now() < deadline {
-            store.receive();
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(!store.any_loading(), "the shifted scan never came back");
-        let again = store.get("p").unwrap();
-        assert!(near(again.corr.get(60, 40), scan.corr.get(60, 40)));
-        let _ = std::fs::remove_dir_all(&scan.folder);
-    }
-
-    #[test]
-    fn moved_check_uses_main_camera_and_ignores_desk_webcam() {
-        let mut scan = crate::editor::wall::tests::leaning_scan("p");
-        scan.stats.camera = "wall-cam".into();
-        for y in 15..55 {
-            for x in 20..70 {
-                let v = if (35..55).contains(&x) && (25..45).contains(&y) {
-                    40
-                } else {
-                    220
-                };
-                scan.white.set(x, y, v);
-            }
-        }
-        let scans = vec![Arc::new(scan)];
-        let altered_desk = Frame::solid(
-            scans[0].white.width,
-            scans[0].white.height,
-            [200, 10, 10, 255],
-        );
-        assert!(
-            compare_for_camera(&scans, "desk-cam", &altered_desk).is_empty(),
-            "frames from desk-cam must not be compared against wall-cam scans"
-        );
-        let white_rgba = lumap_vision::Rgba::from_gray(&scans[0].white);
-        let matching_wall = Frame {
-            width: white_rgba.width,
-            height: white_rgba.height,
-            rgba: white_rgba.data,
-        };
-        let seen_wall = compare_for_camera(&scans, "wall-cam", &matching_wall);
-        assert_eq!(seen_wall.len(), 1);
-        assert!(seen_wall[0].moved < 0.5);
-    }
-
-    #[test]
-    fn multicam_move_tells_projector_camera_and_daylight_apart() {
-        use lumap_vision::Gray;
-        let mut base = Gray::from_fn(48, 36, |x, y| {
-            if (14..32).contains(&x) && (10..26).contains(&y) {
-                200
-            } else {
-                30
-            }
-        });
-        base.set(16, 12, 50);
-        let shifted = Gray::from_fn(48, 36, |x, y| {
-            base.get(x.saturating_sub(5), y.saturating_sub(1))
-        });
-        let brighter = Gray::from_fn(48, 36, |x, y| base.get(x, y).saturating_add(30));
-
-        let to_frame = |g: &Gray| {
-            let rgba = lumap_vision::Rgba::from_gray(g);
-            Frame {
-                width: rgba.width,
-                height: rgba.height,
-                rgba: rgba.data,
-            }
-        };
-
-        // 1. Both shifted -> projector moved.
-        let both = vec![
-            observe_camera("main", &base, &to_frame(&shifted)).unwrap(),
-            observe_camera("side", &base, &to_frame(&shifted)).unwrap(),
-        ];
-        assert_eq!(diagnose_multicam_move(&both), MoveCause::ProjectorMoved);
-
-        // 2. Only side shifted -> side camera moved.
-        let one = vec![
-            observe_camera("main", &base, &to_frame(&base)).unwrap(),
-            observe_camera("side", &base, &to_frame(&shifted)).unwrap(),
-        ];
-        assert_eq!(
-            diagnose_multicam_move(&one),
-            MoveCause::CameraMoved {
-                camera_id: "side".into()
-            }
-        );
-
-        // 3. Neither shifted, room brightness rose -> daylight.
-        let day = vec![
-            observe_camera("main", &base, &to_frame(&brighter)).unwrap(),
-            observe_camera("side", &base, &to_frame(&brighter)).unwrap(),
-        ];
-        assert_eq!(diagnose_multicam_move(&day), MoveCause::DaylightChanged);
-    }
-}
-
-/// The watch through the app with two camera streams, a main camera and a side one, each
-/// against its own view in the scan.
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod multicam_tests {
-    use super::*;
-    use crate::editor::scan::multicam::AuxScanView;
-    use crate::editor::Editor;
-    use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot};
-    use lumap_sources::live_input::camera::{CameraBackend, CameraInfo, FakeCamera, FakeRig};
-    use lumap_vision::graycode::ScanStats;
-    use lumap_vision::{Gray, Rgba};
-    use std::sync::Mutex;
-
-    const W: u32 = 200;
-    const H: u32 = 120;
-
-    /// A room with plenty to match on, seen moved by `(dx, dy)` camera pixels.
-    fn room(dx: i64, dy: i64) -> Gray {
-        Gray::from_fn(W, H, |x, y| {
-            let (bx, by) = (
-                (i64::from(x) - dx).div_euclid(6),
-                (i64::from(y) - dy).div_euclid(5),
-            );
-            let h = (bx.wrapping_mul(2_654_435_761) ^ by.wrapping_mul(40_503))
-                .wrapping_mul(2_246_822_519);
-            (30 + (h >> 7).rem_euclid(200)) as u8
-        })
-    }
-
-    fn frame(g: &Gray) -> Frame {
-        let rgba = Rgba::from_gray(g);
-        Frame {
-            width: rgba.width,
-            height: rgba.height,
-            rgba: rgba.data,
-        }
-    }
-
-    fn nothing_mapped() -> lumap_vision::correspondence::Correspondence {
-        lumap_vision::correspondence::Correspondence {
-            cam_w: W,
-            cam_h: H,
-            proj_w: 160,
-            proj_h: 90,
-            proj: vec![[f32::NAN; 2]; (W * H) as usize],
-            confidence: vec![255; (W * H) as usize],
-            band: Vec::new(),
-        }
-    }
-
-    fn scan_of(folder: std::path::PathBuf, camera: &str) -> ScanData {
-        let white = room(0, 0);
-        ScanData::build(
-            "left",
-            folder,
-            camera,
-            nothing_mapped(),
-            white.clone(),
-            white.clone(),
-            &Rgba::from_gray(&white),
-            &ScanStats {
-                valid_fraction: 1.0,
-                mean_contrast: 0.8,
-                bits_x: 7,
-                bits_y: 6,
-            },
-        )
-    }
-
-    struct TwoCameras {
-        app: LumapApp,
-        rig: Arc<FakeRig>,
-        main: Arc<Mutex<Frame>>,
-        side: Arc<Mutex<Frame>>,
-        _dirs: (tempfile::TempDir, tempfile::TempDir),
-    }
-
-    /// The app with a scan of `left` seen by both cameras, both cameras on.
-    fn two_cameras(main_name: &str, side_name: &str) -> TwoCameras {
-        let dirs = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let mut scan = scan_of(dirs.0.path().to_path_buf(), main_name);
-        let side_scan = scan_of(dirs.1.path().to_path_buf(), side_name);
-        scan.views.insert(
-            "side".into(),
-            AuxScanView {
-                camera_id: "side".into(),
-                camera_name: "Side".into(),
-                role: CameraRole::SecondView,
-                corr: side_scan.corr.clone(),
-                map: side_scan.map.clone(),
-                white: side_scan.white.clone(),
-                black: side_scan.black.clone(),
-                stats: side_scan.stats.clone(),
-                lag_ms: 0,
-            },
-        );
-        let mut p = demo_project();
-        p.camera.device = main_name.into();
-        p.camera.views.push(CameraSlot {
-            id: "side".into(),
-            name: "Side".into(),
-            kind: CameraKind::Device {
-                device: side_name.into(),
-            },
-            role: CameraRole::SecondView,
-            view: lumap_core::camview::CameraView::default(),
-            beam_dimming: false,
-            looks_at: None,
-        });
-        let mut e = Editor::new(p, None);
-        e.scans.put(scan);
-        let mut app = crate::editor::ui_tests::app(e);
-
-        let still = frame(&room(0, 0));
-        let main = Arc::new(Mutex::new(still.clone()));
-        let side = Arc::new(Mutex::new(still));
-        let camera = |name: &str, shown: &Arc<Mutex<Frame>>| {
-            let shown = Arc::clone(shown);
-            FakeCamera::stepped(
-                vec![CameraInfo::new(name, name)],
-                Arc::new(move |_| shown.lock().unwrap().clone()),
-            )
-        };
-        let rig = Arc::new(FakeRig::new(vec![
-            camera(main_name, &main),
-            camera(side_name, &side),
-        ]));
-        let backend: Arc<dyn CameraBackend> = rig.clone();
-        app.editor.cameras = Arc::clone(&backend);
-        app.camera =
-            crate::editor::camera::fakes::listed(crate::editor::camera::CameraHub::new(backend));
-        let opened = crate::editor::camera::fakes::eventually(|| {
-            let now = Instant::now();
-            let a = app.camera.ensure(main_name, now).is_some();
-            let b = app.camera.ensure(side_name, now).is_some();
-            a && b
-        });
-        assert!(opened, "the cameras never opened");
-        TwoCameras {
-            app,
-            rig,
-            main,
-            side,
-            _dirs: dirs,
-        }
-    }
-
-    impl TwoCameras {
-        /// Both cameras now see the room moved as given, and send that picture.
-        fn see(&self, main: (i64, i64), side: (i64, i64)) {
-            *self.main.lock().unwrap() = frame(&room(main.0, main.1));
-            *self.side.lock().unwrap() = frame(&room(side.0, side.1));
-            self.rig.camera(0).advance();
-            self.rig.camera(1).advance();
-        }
-
-        /// Runs one check at `at` and takes in what it found.
-        fn check(&mut self, at: Instant) {
-            self.app.watch_camera(at);
-            assert!(self.app.live.moved.running.is_some(), "no check started");
-            let deadline = Instant::now() + Duration::from_secs(30);
-            while self.app.live.moved.running.is_some() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(5));
-                self.app.watch_camera(at);
-            }
-            assert!(
-                self.app.live.moved.running.is_none(),
-                "the check never ended"
-            );
-        }
-
-        /// Two checks in a row, as the watch needs to believe a move.
-        fn two_checks(&mut self) {
-            let t0 = Instant::now();
-            self.check(t0);
-            self.check(t0 + EVERY);
-        }
-    }
-
-    #[test]
-    fn both_cameras_seeing_the_light_move_say_the_projector_shifted() {
-        let mut t = two_cameras("Main cam, projector bumped", "Side cam, projector bumped");
-        t.see((6, 1), (6, 1));
-        t.two_checks();
-        let w = &t.app.live.moved;
-        assert!(w.moved.is_some(), "the main camera saw the move");
-        assert_eq!(w.multicam_cause, Some(MoveCause::ProjectorMoved));
-        assert!(w.notice().unwrap().starts_with("Projector shifted"));
-    }
-
-    #[test]
-    fn only_the_main_camera_seeing_a_move_says_it_was_bumped() {
-        let mut t = two_cameras("Main cam, bumped itself", "Side cam, held still");
-        t.see((6, 1), (0, 0));
-        t.two_checks();
-        let w = &t.app.live.moved;
-        assert_eq!(
-            w.multicam_cause,
-            Some(MoveCause::CameraMoved {
-                camera_id: MAIN_CAMERA.into()
-            })
-        );
-        assert!(w.notice().unwrap().starts_with("Main camera bumped"));
-        assert!(
-            !says_rig_moved(w.moved.as_ref(), w.multicam_cause.as_ref()),
-            "a bumped camera is not a moved projector"
-        );
-    }
-
-    #[test]
-    fn only_the_side_camera_seeing_a_move_says_the_side_camera_was_bumped() {
-        let mut t = two_cameras("Main cam, side bumped", "Side cam, bumped itself");
-        t.see((0, 0), (-5, 2));
-        t.two_checks();
-        let w = &t.app.live.moved;
-        assert_eq!(w.moved, None, "the main camera is where it was");
-        assert_eq!(
-            w.multicam_cause,
-            Some(MoveCause::CameraMoved {
-                camera_id: "Side".into()
-            })
-        );
-        assert!(w.notice().unwrap().starts_with("Side camera bumped: Side"));
-    }
-
-    #[test]
-    fn every_cause_has_a_plain_sentence_and_daylight_alone_says_nothing() {
-        assert_eq!(diagnosis(&MoveCause::Steady), None);
-        assert!(diagnosis(&MoveCause::MultipleCamerasMoved(vec![
-            "A".into(),
-            "B".into()
-        ]))
-        .unwrap()
-        .contains("A, B"));
-        assert!(diagnosis(&MoveCause::DaylightChanged)
-            .unwrap()
-            .starts_with("Daylight changed"));
-        let mut w = Watch {
-            multicam_cause: Some(MoveCause::DaylightChanged),
-            ..Watch::default()
-        };
-        assert_eq!(w.notice(), None, "nothing moved, nothing to say");
-        w.moved = Some(Seen::of(
-            "p",
-            Shift {
-                dx: 5.0,
-                dy: 0.0,
-                score: 0.9,
-            },
-        ));
-        assert!(w.notice().unwrap().starts_with("Daylight changed"));
-    }
-}
+#[path = "moved_tests.rs"]
+mod moved_tests;

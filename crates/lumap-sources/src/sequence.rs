@@ -137,10 +137,7 @@ impl Clip {
             );
             files.truncate(MAX_FRAMES);
         }
-        let mut frames = Vec::with_capacity(files.len());
-        for f in &files {
-            frames.push(Arc::new(fit_width(Frame::load(f)?)));
-        }
+        let frames = decode_folder_frames(&files)?;
         if frames.is_empty() {
             return Err(SourceError::Image(
                 dir.to_path_buf(),
@@ -149,6 +146,50 @@ impl Clip {
         }
         Ok(Self::constant_rate(frames, fps))
     }
+}
+
+fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceError> {
+    if files.len() <= 4 {
+        let mut frames = Vec::with_capacity(files.len());
+        for f in files {
+            frames.push(Arc::new(fit_width(Frame::load(f)?)));
+        }
+        return Ok(frames);
+    }
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(crate::MOST_WORKERS)
+        .min(files.len());
+    if workers < 2 {
+        let mut frames = Vec::with_capacity(files.len());
+        for f in files {
+            frames.push(Arc::new(fit_width(Frame::load(f)?)));
+        }
+        return Ok(frames);
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut slots: Vec<Option<Result<Arc<Frame>, SourceError>>> =
+        (0..files.len()).map(|_| None).collect();
+    let slots_ref = std::sync::Mutex::new(&mut slots);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if idx >= files.len() {
+                    break;
+                }
+                let res = Frame::load(&files[idx]).map(|f| Arc::new(fit_width(f)));
+                if let Ok(mut guard) = slots_ref.lock() {
+                    guard[idx] = Some(res);
+                }
+            });
+        }
+    });
+    let mut frames = Vec::with_capacity(files.len());
+    for res in slots.into_iter().flatten() {
+        frames.push(res?);
+    }
+    Ok(frames)
 }
 
 /// Scales a frame down to at most [`MAX_WIDTH`] wide (nearest neighbour; frames this large
@@ -360,5 +401,25 @@ mod tests {
         let small = fit_width(big);
         assert_eq!((small.width, small.height), (1920, 480));
         assert_eq!(fit_width(Frame::solid(10, 10, [0; 4])).width, 10);
+    }
+
+    #[test]
+    fn parallel_folder_load_preserves_frame_order_and_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let seq = dir.path().join("many");
+        std::fs::create_dir(&seq).unwrap();
+        for i in 0..8u8 {
+            image::RgbaImage::from_pixel(2, 2, image::Rgba([i * 20, i, 0, 255]))
+                .save(seq.join(format!("frame_{i:03}.png")))
+                .unwrap();
+        }
+        let mut s = SequenceSource::open(&seq, 10.0, Playback::default()).unwrap();
+        for i in 0..8u8 {
+            let f = s.frame(f64::from(i) * 0.1 + 0.01).unwrap();
+            assert_eq!(f.pixel(0, 0), [i * 20, i, 0, 255]);
+        }
+        // Corrupt file in the middle reports error cleanly.
+        std::fs::write(seq.join("frame_005.png"), b"not a png").unwrap();
+        assert!(SequenceSource::open(&seq, 10.0, Playback::default()).is_err());
     }
 }

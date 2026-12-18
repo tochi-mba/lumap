@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-session/src/vision.rs, crates/lumap-core/src/presence.rs, crates/lumap-core/src/cammap.rs, crates/lumap-session/src/state/companion_runtime.rs, installer/fetch-models.ps1]
-depends: [what-the-camera-should-see]
+depends: []
 added: 2026-12-15
 ---
 The plan: Somebody, not something.

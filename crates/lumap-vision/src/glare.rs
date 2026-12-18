@@ -134,8 +134,8 @@ fn projector_bounds_in_rect(
 }
 
 /// Analyzes `lit_photo - dark_photo` against `corr` and `surfaces` (`(surface_id, proj_norm_quad)`).
+/// When an unlit anchor is present, `lit_photo` is normalized against `dark_photo` in `f32` first.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn analyze(
     projector: &str,
     lit_photo: &Gray,
@@ -143,6 +143,25 @@ pub fn analyze(
     corr: &Correspondence,
     surfaces: &[(String, [Vec2; 4])],
     settings: GlareSettings,
+) -> GlareReport {
+    let g_lit = crate::exposure::anchor_white_gain(lit_photo, dark_photo).unwrap_or(1.0);
+    analyze_with_gains(
+        projector, lit_photo, dark_photo, corr, surfaces, settings, g_lit, 1.0,
+    )
+}
+
+/// Same as [`analyze`], dividing `lit_photo` and `dark_photo` by explicit exposure gains in `f32`.
+#[must_use]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+pub fn analyze_with_gains(
+    projector: &str,
+    lit_photo: &Gray,
+    dark_photo: &Gray,
+    corr: &Correspondence,
+    surfaces: &[(String, [Vec2; 4])],
+    settings: GlareSettings,
+    lit_gain: f64,
+    dark_gain: f64,
 ) -> GlareReport {
     let w = lit_photo.width.min(corr.cam_w);
     let h = lit_photo.height.min(corr.cam_h);
@@ -155,11 +174,13 @@ pub fn analyze(
         };
     }
 
+    let lit_f = crate::exposure::divide_f32(lit_photo, lit_gain);
+    let dark_f = crate::exposure::divide_f32(dark_photo, dark_gain);
     let lift: Vec<f32> = (0..(w * h) as usize)
         .map(|i| {
-            let l = lit_photo.data.get(i).copied().unwrap_or(0);
-            let d = dark_photo.data.get(i).copied().unwrap_or(0);
-            f32::from(l.saturating_sub(d)) / 255.0
+            let l = lit_f.get(i).copied().unwrap_or(0.0);
+            let d = dark_f.get(i).copied().unwrap_or(0.0);
+            ((l - d) / 255.0).clamp(0.0, 1.0)
         })
         .collect();
 

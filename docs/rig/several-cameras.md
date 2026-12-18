@@ -21,7 +21,7 @@ Every camera is equal to the main one:
 
 - *Rotate left*, *Rotate right* and *Mirror* turn and flip its own picture, kept
   in the show with the camera (`[[camera.views]]` `view`), so a phone on its side is upright in
-  scans, checks and the room view;
+  scans, checks and the room view (even an existing extra camera scan map reorients automatically);
 - *Look through it* shows its live picture, to aim it, and turns into *Stop looking*. When the
   camera stops, its last picture stays, dimmed, with its age over it (*Last picture, 2 min ago*);
 - under it, its lag behind the projectors as the last scan measured it (*Runs 640 ms behind
@@ -109,7 +109,8 @@ What each role does today:
 
 - *Main*: becomes the show's camera in place of the one chosen at the top of the card.
 - Only a camera with its own map from the scan places a hand, a light or a shadow on the wall. If
-  you turn or mirror an extra camera afterwards, its card says to scan again first.
+  you turn or mirror an extra camera afterwards, its saved scan views reorient with it automatically;
+  if the main camera is nudged during a live show, a scanned backup camera can take over hand tracking.
 - *Second view* and *Audience view*: join every scan. The projector shows its patterns once and
   every such camera is photographed with the main one; the scan sheet lists them under
   *Participating cameras:*. Each one's scan is kept in `<show>.scan/<projector>/views/<camera>/`.

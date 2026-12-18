@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-vision/src/shadow.rs, crates/lumap-session/src/vision.rs, crates/lumap-session/src/room.rs]
-depends: [what-the-camera-should-see]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **Shadows are judged against the wall of now, with the light of the day of the

@@ -45,20 +45,7 @@ impl ScanSession {
             };
             let mut scan = decoder.finish(&settings);
             let result = match (kind, old) {
-                (Kind::Drift, Some(old)) => {
-                    let drift = realign::drift(&old.map, &scan.correspondence);
-                    // The extra cameras' coarse readings: Place by light judges a new spot by them.
-                    let views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
-                    Ok(Finished::Drift(
-                        DriftReport {
-                            projector: id,
-                            mean: drift.mean,
-                            max: drift.max,
-                            camera_moved: realign::camera_moved(&old.white, &scan.white),
-                        },
-                        views,
-                    ))
-                }
+                (Kind::Drift, Some(old)) => Ok(finish_drift(id, &old, &scan, multicam)),
                 (Kind::Drift, None) => Err(format!("{id} has no scan to compare with.")),
                 (Kind::Full | Kind::Realign, old) => {
                     // A re-align is for a projector that moved: its old readings are wrong now.
@@ -71,8 +58,26 @@ impl ScanSession {
                              {id} shines, and check the camera is in focus."
                         ))
                     } else {
-                        let troubles =
-                            lumap_vision::trouble::troubles(&scan.white, &scan.black, &scan.unread);
+                        if scan.exposure.fallback {
+                            log::warn!(
+                                target: "lumap::scan",
+                                "{id}: anchor {:.1}% < 1% and sum-rule spread {:.1}% > 10%; \
+                                 falling back to balanced-pair exposure gains",
+                                scan.exposure.anchor_fraction * 100.0,
+                                scan.exposure.spread * 100.0
+                            );
+                        }
+                        let [g_w, g_b] = [
+                            scan.exposure.gains.first().copied().unwrap_or(1.0),
+                            scan.exposure.gains.get(1).copied().unwrap_or(1.0),
+                        ];
+                        let troubles = lumap_vision::trouble::troubles_with_gains(
+                            &scan.raw_white,
+                            &scan.raw_black,
+                            &scan.unread,
+                            g_w,
+                            g_b,
+                        );
                         let mut data = ScanData::build(
                             &id,
                             folder,
@@ -86,10 +91,9 @@ impl ScanSession {
                         data.stats.troubles = troubles.iter().map(Into::into).collect();
                         data.stats.careful = careful;
                         data.stats.merged = merged;
+                        data.stats.gains = scan.exposure.gains;
                         data.set_sharp(scan.sharp);
-                        if let Some(mc) = multicam {
-                            data.views = mc.finish();
-                        }
+                        data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
                         for t in &data.stats.troubles {
                             log::warn!("{id}'s scan: {}", t.text);
                         }
@@ -149,4 +153,24 @@ impl ScanSession {
             editor.scans.note_lag(&key, lag, How::Scan);
         }
     }
+}
+
+fn finish_drift(
+    id: String,
+    old: &ScanData,
+    scan: &lumap_vision::graycode::Scan,
+    multicam: Option<MultiCamCapture>,
+) -> Finished {
+    let drift = realign::drift(&old.map, &scan.correspondence);
+    // The extra cameras' coarse readings: Place by light judges a new spot by them.
+    let views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
+    Finished::Drift(
+        DriftReport {
+            projector: id,
+            mean: drift.mean,
+            max: drift.max,
+            camera_moved: realign::camera_moved(&old.white, &scan.white),
+        },
+        views,
+    )
 }

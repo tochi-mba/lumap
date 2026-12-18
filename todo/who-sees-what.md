@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/steps/map_views.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs]
-depends: [every-camera-earns-its-say]
+depends: []
 added: 2026-12-15
 ---
 The half that shows which camera sees which part of the wall needs only the scan and can be built

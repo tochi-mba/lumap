@@ -1,16 +1,16 @@
 //! A render-ready description of one output.
 
+use crate::mask_raster::{
+    fit_mask_budget, surface_mask_size, MASK_BUDGET_BYTES, MASK_DRAG_RESOLUTION,
+};
+pub use crate::mask_raster::{MaskRaster, MASK_RESOLUTION};
 use crate::tile::FinishTile;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
-use lumap_core::mask::combined_coverage;
 use lumap_core::project::{BlendMode, ColorAdjust, Crop, Overlay, Project, SourceKind};
 use lumap_core::warp::{Quad, Warp, WarpError, WarpKind, WarpMesh};
 use lumap_sources::{Frame, SourceSet};
 use std::sync::{Arc, OnceLock};
-
-/// Side length of the rasterised mask texture, in texels.
-pub const MASK_RESOLUTION: u32 = 256;
 
 /// Default subdivision per Bezier patch.
 pub const DEFAULT_MESH_DENSITY: u32 = 16;
@@ -24,73 +24,6 @@ pub enum SceneError {
     /// A surface's warp could not be tessellated.
     #[error("surface {0:?}: {1}")]
     Warp(String, WarpError),
-}
-
-/// Coverage of a surface's masks, rasterised in surface space so both renderers sample the
-/// same texels.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MaskRaster {
-    /// Side length.
-    pub size: u32,
-    /// Row-major coverage, `255` is fully visible.
-    pub data: Vec<u8>,
-}
-
-impl MaskRaster {
-    /// Fully visible.
-    pub fn full(size: u32) -> Self {
-        Self {
-            size,
-            data: vec![255; (size * size) as usize],
-        }
-    }
-
-    /// Rasterises `masks` at `size × size` texel centres.
-    pub fn from_masks(masks: &[lumap_core::mask::Mask], size: u32) -> Self {
-        if masks.is_empty() {
-            return Self::full(size);
-        }
-        let mut data = Vec::with_capacity((size * size) as usize);
-        for j in 0..size {
-            for i in 0..size {
-                let p = Vec2::new(
-                    (f64::from(i) + 0.5) / f64::from(size),
-                    (f64::from(j) + 0.5) / f64::from(size),
-                );
-                data.push((combined_coverage(masks, p).clamp(0.0, 1.0) * 255.0).round() as u8);
-            }
-        }
-        Self { size, data }
-    }
-
-    /// Bilinear sample at normalised `(u, v)`, in `[0,1]`.
-    pub fn sample(&self, u: f64, v: f64) -> f64 {
-        let n = f64::from(self.size);
-        let fx = u.clamp(0.0, 1.0) * n - 0.5;
-        let fy = v.clamp(0.0, 1.0) * n - 0.5;
-        let (x0, y0) = (fx.floor(), fy.floor());
-        let (tx, ty) = (fx - x0, fy - y0);
-        let at = |x: f64, y: f64| {
-            let xi = (x.max(0.0) as u32).min(self.size - 1);
-            let yi = (y.max(0.0) as u32).min(self.size - 1);
-            f64::from(self.data[(yi * self.size + xi) as usize]) / 255.0
-        };
-        let top = at(x0, y0) * (1.0 - tx) + at(x0 + 1.0, y0) * tx;
-        let bottom = at(x0, y0 + 1.0) * (1.0 - tx) + at(x0 + 1.0, y0 + 1.0) * tx;
-        top * (1.0 - ty) + bottom * ty
-    }
-
-    /// True when no texel hides anything.
-    pub fn is_full(&self) -> bool {
-        self.data.iter().all(|&v| v == 255)
-    }
-
-    /// Shared 1×1 fully visible raster used by unmasked surfaces and overlays.
-    #[must_use]
-    pub fn shared_unit_full() -> Arc<Self> {
-        static UNIT: OnceLock<Arc<MaskRaster>> = OnceLock::new();
-        Arc::clone(UNIT.get_or_init(|| Arc::new(Self::full(1))))
-    }
 }
 
 /// One surface, ready to draw.
@@ -209,13 +142,28 @@ impl Post {
 /// overlays per surface/size so unchanged geometry costs nothing per frame.
 #[derive(Debug, Default)]
 pub struct MaskCache {
-    entries: std::collections::HashMap<String, (Vec<lumap_core::mask::Mask>, Arc<MaskRaster>)>,
+    entries: std::collections::HashMap<
+        String,
+        (Vec<lumap_core::mask::Mask>, (u32, u32), Arc<MaskRaster>),
+    >,
     warps: std::collections::HashMap<String, (WarpKind, u32, Arc<WarpMesh>)>,
     source_maps: std::collections::HashMap<String, ([Vec2; 4], [f64; 9])>,
     overlays: std::collections::HashMap<(Overlay, u32, u32), Arc<Frame>>,
+    dragging: bool,
 }
 
 impl MaskCache {
+    /// Caps newly rasterised masks at [`MASK_DRAG_RESOLUTION`] while dragging a handle.
+    pub fn set_dragging(&mut self, dragging: bool) {
+        self.dragging = dragging;
+    }
+
+    /// True when interactive drag capping is active.
+    #[must_use]
+    pub fn is_dragging(&self) -> bool {
+        self.dragging
+    }
+
     /// Returns the overlay frame at `width × height`, generating it once.
     pub fn overlay(&mut self, kind: Overlay, width: u32, height: u32) -> Arc<Frame> {
         Arc::clone(
@@ -225,21 +173,40 @@ impl MaskCache {
         )
     }
 
-    /// Returns the raster for `masks`, rasterising only when they changed since last time.
+    /// Returns the raster for `masks` at [`MASK_RESOLUTION`], rasterising only when changed.
     pub fn get(&mut self, surface_id: &str, masks: &[lumap_core::mask::Mask]) -> Arc<MaskRaster> {
+        self.get_sized(surface_id, masks, (MASK_RESOLUTION, MASK_RESOLUTION))
+    }
+
+    /// Returns the raster for `masks` at `target` `(width, height)` (capped during drag),
+    /// rasterising only when the masks or effective size changed since last time.
+    pub fn get_sized(
+        &mut self,
+        surface_id: &str,
+        masks: &[lumap_core::mask::Mask],
+        target: (u32, u32),
+    ) -> Arc<MaskRaster> {
         if masks.is_empty() {
             self.entries.remove(surface_id);
             return MaskRaster::shared_unit_full();
         }
-        if let Some((cached_masks, raster)) = self.entries.get(surface_id) {
-            if cached_masks.as_slice() == masks {
+        let size = if self.dragging {
+            (
+                target.0.clamp(1, MASK_DRAG_RESOLUTION),
+                target.1.clamp(1, MASK_DRAG_RESOLUTION),
+            )
+        } else {
+            (target.0.max(1), target.1.max(1))
+        };
+        if let Some((cached_masks, cached_size, raster)) = self.entries.get(surface_id) {
+            if *cached_size == size && cached_masks.as_slice() == masks {
                 return Arc::clone(raster);
             }
         }
-        let raster = Arc::new(MaskRaster::from_masks(masks, MASK_RESOLUTION));
+        let raster = Arc::new(MaskRaster::from_masks_sized(masks, size.0, size.1));
         self.entries.insert(
             surface_id.to_string(),
-            (masks.to_vec(), Arc::clone(&raster)),
+            (masks.to_vec(), size, Arc::clone(&raster)),
         );
         raster
     }
@@ -444,7 +411,10 @@ impl Scene {
         let output = project
             .output(output_id)
             .ok_or_else(|| SceneError::UnknownOutput(output_id.to_string()))?;
-        let mut draws = Vec::new();
+        let (width, height) = (output.width.max(1), output.height.max(1));
+        let mut pending = Vec::new();
+        let mut mask_sizes = Vec::new();
+        let mut masked_slots = Vec::new();
         for s in project.surfaces_for_output(output_id) {
             if !s.visible || s.opacity <= 0.0 {
                 continue;
@@ -468,22 +438,43 @@ impl Scene {
                     .warp(&s.id, &s.warp, mesh_density)
                     .map_err(|e| SceneError::Warp(s.id.clone(), e))?,
             };
+            if !s.masks.is_empty() {
+                let mut sz = surface_mask_size(&mesh, width, height);
+                if cache.is_dragging() {
+                    sz = (
+                        sz.0.min(MASK_DRAG_RESOLUTION),
+                        sz.1.min(MASK_DRAG_RESOLUTION),
+                    );
+                }
+                masked_slots.push(pending.len());
+                mask_sizes.push(sz);
+            }
+            let source_id = room
+                .as_ref()
+                .map_or_else(|| s.source.clone(), |r| r.0.to_string());
+            let source_map = s.source_quad.and_then(|q| cache.source_map(&s.id, q));
+            pending.push((s, mesh, frame, source_id, source_map));
+        }
+        fit_mask_budget(&mut mask_sizes, MASK_BUDGET_BYTES);
+        let mut slot_sizes = vec![(1, 1); pending.len()];
+        for (&slot, &sz) in masked_slots.iter().zip(&mask_sizes) {
+            slot_sizes[slot] = sz;
+        }
+        let mut draws = Vec::with_capacity(pending.len() + 1);
+        for ((s, mesh, frame, source_id, source_map), sz) in pending.into_iter().zip(slot_sizes) {
             draws.push(SurfaceDraw {
                 id: s.id.clone(),
                 mesh,
                 frame: Arc::clone(frame),
-                source_id: room
-                    .as_ref()
-                    .map_or_else(|| s.source.clone(), |r| r.0.to_string()),
+                source_id,
                 opacity: s.opacity.clamp(0.0, 1.0),
                 level: s.level.clamp(0.0, 1.0),
                 blend_mode: s.blend_mode,
                 crop: s.crop,
-                source_map: s.source_quad.and_then(|q| cache.source_map(&s.id, q)),
-                mask: cache.get(&s.id, &s.masks),
+                source_map,
+                mask: cache.get_sized(&s.id, &s.masks, sz),
             });
         }
-        let (width, height) = (output.width.max(1), output.height.max(1));
         if let Some(kind) = output.overlay.filter(|_| overlays) {
             draws.push(SurfaceDraw {
                 id: format!("overlay:{kind:?}"),
@@ -585,7 +576,10 @@ impl Scene {
         let (mesh, mask) = match self.draws.iter().find(|d| d.id == s.id) {
             Some(d) => (Arc::clone(&d.mesh), Arc::clone(&d.mask)),
             None => match cache.warp(&s.id, &s.warp, mesh_density) {
-                Ok(mesh) => (mesh, cache.get(&s.id, &s.masks)),
+                Ok(mesh) => {
+                    let sz = surface_mask_size(&mesh, self.width, self.height);
+                    (mesh, cache.get_sized(&s.id, &s.masks, sz))
+                }
                 Err(_) => return,
             },
         };

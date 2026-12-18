@@ -82,12 +82,24 @@ pub fn card(
     if let crate::editor::state::stage::CompanionStatus::SuppressedBy(by) =
         editor.stage_state().companion_status
     {
-        ui.label(
-            RichText::new(format!(
-                "AI Companion is suppressed while {by} owns the wall."
-            ))
-            .color(crate::theme::LIVE)
-            .small(),
+        crate::theme::notice(
+            ui,
+            &format!("Paused while {by} is using the wall."),
+            crate::theme::LIVE,
+        );
+    }
+    if let Some(warn) = editor.companion.voice.status_warning() {
+        crate::theme::notice(
+            ui,
+            &format!("{warn} — showing speech bubbles only until voice recovers."),
+            crate::theme::WARNING,
+        );
+    }
+    if editor.companion_bubble_suppressed() {
+        crate::theme::notice(
+            ui,
+            "Speech bubbles are paused here — no mapped surface is wide enough to read comfortably.",
+            crate::theme::WARNING,
         );
     }
 
@@ -146,7 +158,12 @@ pub(super) fn identity_and_avatar_section(
         {
             actions.pick_companion_avatar = true;
         }
-        if !cfg.avatar_path.trim().is_empty() && ui.small_button("Clear face").clicked() {
+        if !cfg.avatar_path.trim().is_empty()
+            && ui
+                .small_button("Clear face")
+                .on_hover_text("Return to the procedural animated avatar face")
+                .clicked()
+        {
             editor.apply_companion_command(CompanionCommand::SetAvatar(String::new()));
         }
         let mut style = cfg.avatar_style;
@@ -156,12 +173,18 @@ pub(super) fn identity_and_avatar_section(
                 for s in AvatarStyle::ALL {
                     ui.selectable_value(&mut style, s, s.label());
                 }
-            });
+            })
+            .response
+            .on_hover_text("Choose how the procedural avatar face looks");
         if style != cfg.avatar_style {
             editor.companion_settings(|c| c.avatar_style = style);
         }
+        let accent_lbl = ui.label("Accent colour");
         let mut col = cfg.accent;
-        let col_r = ui.color_edit_button_rgba_unmultiplied(&mut col);
+        let col_r = ui
+            .color_edit_button_rgba_unmultiplied(&mut col)
+            .labelled_by(accent_lbl.id)
+            .on_hover_text("Tint colour for the companion's glow ring, eyes, and bubble border");
         if col_r.changed() {
             editor.companion_settings_live(false, |c| c.accent = col);
         }
@@ -369,7 +392,18 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.label(RichText::new(legibility_text).color(status_color).small());
 
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button("Move to clearest spot").clicked() {
+        let has_spots = !editor.companion.safe_spots.is_empty();
+        if ui
+            .add_enabled(
+                has_spots,
+                egui::Button::new("Move to clearest spot").small(),
+            )
+            .on_hover_text("Move to the sharpest, unshadowed spot on a mapped surface")
+            .on_disabled_hover_text(
+                "No clear spot found yet; scan a surface or widen what it avoids",
+            )
+            .clicked()
+        {
             if let Some(spot) = editor.companion.safe_spots.first().cloned() {
                 editor.apply_companion_command(CompanionCommand::Move {
                     x: Some(spot.x),
@@ -380,7 +414,11 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
                 });
             }
         }
-        if ui.small_button("Return home").clicked() {
+        if ui
+            .small_button("Return home")
+            .on_hover_text("Send the companion back to its home position")
+            .clicked()
+        {
             let [hx, hy] = cfg.home;
             editor.apply_companion_command(CompanionCommand::Move {
                 x: Some(hx),
@@ -560,7 +598,11 @@ pub(super) fn boundaries_section(
                 reason: DeadZoneReason::UserBlocked,
             });
         }
-        if !cfg.dead_zones.is_empty() && ui.small_button("Clear dead zones").clicked() {
+        if !cfg.dead_zones.is_empty()
+            && crate::theme::danger_button(ui, "Clear dead zones")
+                .on_hover_text("Remove every keep-out rectangle (undo brings them back)")
+                .clicked()
+        {
             editor.apply_companion_command(CompanionCommand::ClearDeadZones);
         }
     });
@@ -686,8 +728,24 @@ pub(super) fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &m
             actions.export_companion_sdk = true;
         }
         if let Some(url) = editor.remote_plain_base_url() {
-            if ui.button("Copy Companion API URL").clicked() {
-                ui.ctx().copy_text(format!("{url}/api/companion"));
+            let copied_key = ui.make_persistent_id("lumap-companion-copied-url");
+            if ui
+                .button("Copy Companion API URL")
+                .on_hover_text("Copy the local HTTP address for external companion scripts")
+                .clicked()
+            {
+                let full = format!("{url}/api/companion");
+                ui.ctx().copy_text(full.clone());
+                ui.data_mut(|d| d.insert_temp(copied_key, (std::time::Instant::now(), full)));
+            }
+            if let Some((at, copied)) = ui.data(|d| d.get_temp::<(std::time::Instant, String)>(copied_key)) {
+                if at.elapsed().as_secs_f32() < 4.0 {
+                    ui.label(
+                        RichText::new(format!("Copied {copied}"))
+                            .color(crate::theme::SIGNAL)
+                            .small(),
+                    );
+                }
             }
         }
     });

@@ -104,14 +104,12 @@ impl Tools {
         (Self { ffmpeg, ffprobe }, origin)
     }
 
-    /// True when `ffmpeg -version` runs.
+    /// True when `ffmpeg -version` runs within [`PROBE_TIMEOUT`].
     pub fn available(&self) -> bool {
-        crate::live_input::background(&self.ffmpeg)
-            .arg("-version")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+        let mut cmd = crate::live_input::background(&self.ffmpeg);
+        cmd.arg("-version").stdin(Stdio::null());
+        run_with_timeout(&mut cmd, PROBE_TIMEOUT, Path::new(""), &self.ffmpeg)
+            .is_ok_and(|out| out.status.success())
     }
 }
 
@@ -201,28 +199,109 @@ fn parse_rate(s: &str) -> Option<f64> {
     (v.is_finite() && v > 0.0 && v < 1000.0).then_some(v)
 }
 
-/// Runs ffprobe on a file.
-pub fn probe(tools: &Tools, path: &Path) -> Result<VideoInfo, SourceError> {
-    let out = crate::live_input::background(&tools.ffprobe)
-        .args([
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "stream=width,height,avg_frame_rate:format=duration",
-            "-of",
-            "csv=p=0",
-        ])
-        .arg(path)
-        .stdin(Stdio::null())
-        .output()
+/// Maximum time `ffprobe` is allowed to run before being killed so a sleeping network drive
+/// or stalled subprocess cannot hang content opening forever.
+pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+fn read_pipe<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut r) = pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    })
+}
+
+fn run_with_timeout(
+    command: &mut std::process::Command,
+    timeout: std::time::Duration,
+    path: &Path,
+    program: &Path,
+) -> Result<std::process::Output, SourceError> {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| {
             SourceError::Video(
                 path.to_path_buf(),
-                format!("cannot run {}: {e}", tools.ffprobe.display()),
+                format!("cannot run {}: {e}", program.display()),
             )
         })?;
+    let stdout_thread = read_pipe(child.stdout.take());
+    let stderr_thread = read_pipe(child.stderr.take());
+    let deadline = std::time::Instant::now() + timeout;
+    let mut sleep_ms = 1u64;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                let now = std::time::Instant::now();
+                if now >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = stdout_thread.join();
+                    let _ = stderr_thread.join();
+                    return Err(SourceError::Video(
+                        path.to_path_buf(),
+                        format!(
+                            "{} timed out after {:.1} s",
+                            program.display(),
+                            timeout.as_secs_f64()
+                        ),
+                    ));
+                }
+                let rem = deadline.saturating_duration_since(now);
+                std::thread::sleep(std::time::Duration::from_millis(sleep_ms).min(rem));
+                sleep_ms = (sleep_ms * 2).min(10);
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_thread.join();
+                let _ = stderr_thread.join();
+                return Err(SourceError::Video(
+                    path.to_path_buf(),
+                    format!("cannot wait for {}: {e}", program.display()),
+                ));
+            }
+        }
+    };
+    let stdout = stdout_thread.join().unwrap_or_default();
+    let stderr = stderr_thread.join().unwrap_or_default();
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
+/// Runs ffprobe on a file with a [`PROBE_TIMEOUT`] limit.
+pub fn probe(tools: &Tools, path: &Path) -> Result<VideoInfo, SourceError> {
+    probe_with_timeout(tools, path, PROBE_TIMEOUT)
+}
+
+/// Runs ffprobe on a file, killing it if it exceeds `timeout`.
+pub fn probe_with_timeout(
+    tools: &Tools,
+    path: &Path,
+    timeout: std::time::Duration,
+) -> Result<VideoInfo, SourceError> {
+    let mut cmd = crate::live_input::background(&tools.ffprobe);
+    cmd.args([
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=width,height,avg_frame_rate:format=duration",
+        "-of",
+        "csv=p=0",
+    ])
+    .arg(path)
+    .stdin(Stdio::null());
+    let out = run_with_timeout(&mut cmd, timeout, path, &tools.ffprobe)?;
     if !out.status.success() {
         return Err(SourceError::Video(
             path.to_path_buf(),
@@ -705,3 +784,42 @@ impl FrameSource for VideoSource {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod timeout_tests {
+    use super::*;
+
+    #[test]
+    fn run_with_timeout_kills_hung_process() {
+        if std::env::var_os("LUMAP_VIDEO_PROBE_HANG_HELPER").is_some() {
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            return;
+        }
+        let exe = std::env::current_exe().unwrap();
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.env("LUMAP_VIDEO_PROBE_HANG_HELPER", "1")
+            .args([
+                "--exact",
+                "video::timeout_tests::run_with_timeout_kills_hung_process",
+            ])
+            .stdin(Stdio::null());
+        let started = std::time::Instant::now();
+        let err = run_with_timeout(
+            &mut cmd,
+            std::time::Duration::from_millis(80),
+            Path::new("hung.mp4"),
+            &exe,
+        )
+        .unwrap_err();
+        let elapsed = started.elapsed();
+        assert!(
+            err.to_string().contains("timed out"),
+            "unexpected error: {err}"
+        );
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "must kill hung child quickly, took {elapsed:?}"
+        );
+    }
+}

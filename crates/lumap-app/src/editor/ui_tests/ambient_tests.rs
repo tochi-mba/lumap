@@ -475,9 +475,26 @@ fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override(
     click(&mut h, "Wake on camera motion");
     assert!(h.state().editor.project.ambient.presence.enabled);
     // The badge says what presence makes of the room (Manual only with no camera picture).
-    assert!(["Manual only", "Active", "Greeting", "Resting", "Dark"]
-        .iter()
-        .any(|s| h.query_by_label(&format!("Presence: {s}")).is_some()));
+    assert!([
+        "Manual only",
+        "Cannot see",
+        "Active",
+        "Greeting",
+        "Resting",
+        "Dark"
+    ]
+    .iter()
+    .any(|s| h.query_by_label(&format!("Presence: {s}")).is_some()));
+    assert!(h.query_by_label("Less sensitive").is_some());
+    assert!(h.query_by_label("Normal").is_some());
+    assert!(h.query_by_label("More sensitive").is_some());
+    click(&mut h, "More sensitive");
+    assert!((h.state().editor.project.ambient.presence.motion_threshold - 0.03).abs() < 1e-6);
+    click(&mut h, "Less sensitive");
+    assert!((h.state().editor.project.ambient.presence.motion_threshold - 0.12).abs() < 1e-6);
+    click(&mut h, "Normal");
+    assert!((h.state().editor.project.ambient.presence.motion_threshold - 0.06).abs() < 1e-6);
+    click(&mut h, "Presence fine tuning");
     assert!(h.query_by_label("Rest after quiet").is_some());
     assert!(h.query_by_label("Override ends after empty").is_some());
 

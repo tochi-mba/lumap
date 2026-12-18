@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: media
 files: [crates/lumap-sources/src/generator/scenes_odyssey.rs, crates/lumap-core/src/project/source_types.rs]
-depends: [scenes-drawn-first-four]
+depends: []
 added: 2026-12-15
 ---
 ghibli_workshop (Clockmaker workshop), neon_subway, paper_forest, ukiyoe_storm, stained_glass_waltz and stopmotion_village were copied from an AI tool's folder on 2026-12-09. Same choice as scenes-drawn-first-four.

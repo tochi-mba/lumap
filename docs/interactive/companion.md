@@ -43,6 +43,13 @@ rows and columns, or separate pictures: the *Head layer* and the eyes and mouth 
 *Idle sleep (s)* is how many seconds without anything happening make it look sleepy; 0 turns that off.
 On the canvas, *Best AI spot* marks the place lumap would choose for it.
 
+When you send a message, the companion nods at once while thinking and shows a speech bubble scaled
+to the projector and wall blur (or hides crowded bubbles on tiny surfaces while speaking aloud).
+The persistent speech helper starts when AI Companion turns on, says curly apostrophes and quotes
+cleanly without popping a window, ducks songs and ambient sounds underneath it, and stops the
+moment you mute, clear speech, switch AI Companion off, or blackout the room. If the speech helper
+cannot run, the card warns *Voice is not working* and keeps speaking via bubbles.
+
 ## What your AI may see
 
 Nothing reaches your assistant from the wall unless *Enable AI vision feed* is ticked. These shape

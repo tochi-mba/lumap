@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/story.rs, crates/lumap-session/src/scan/data.rs, docs/rig/scan.md, crates/lumap-vision/src/focus.rs]
-depends: [one-exposure-for-all-photos]
+depends: []
 added: 2026-12-15
 ---
 Two studies wrote a shot list. Where they differ the second wins: 4 photos that complete the

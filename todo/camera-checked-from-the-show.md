@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: vision
 files: [crates/lumap-session/src/room/shadows.rs, crates/lumap-session/src/follow.rs]
-depends: [what-the-camera-should-see]
+depends: []
 added: 2026-12-15
 ---
 The last part of the camera check. The store of what was shown when belongs to

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: perf
 files: [docs/developers/lab.md, crates/lumap-app/src/editor/mod.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/outputs_paint.rs, crates/lumap-render/src/gpu.rs, crates/lumap-render/src/gpu_context.rs, crates/lumap-render/src/scene.rs]
-depends: [content-drawn-off-the-frame-loop]
+depends: []
 added: 2026-12-15
 ---
 It replaces overhaul-p8-decoupled-3plane-engine, which asked for things the window library cannot

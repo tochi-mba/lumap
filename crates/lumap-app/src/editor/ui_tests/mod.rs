@@ -245,6 +245,7 @@ pub(super) fn full_show() -> Editor {
             title: "Room Hum".into(),
             seconds: 42.0,
         });
+    e.project.companion.enabled = true;
     e.project
         .companion
         .dead_zones

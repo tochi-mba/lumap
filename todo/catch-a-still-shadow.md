@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/shadowplay.rs, crates/lumap-app/src/editor/live_camera.rs]
-depends: [what-the-camera-should-see]
+depends: []
 added: 2026-12-15
 ---
 Groundwork for the shadow effects. Fault, read in the code: shadows are judged against what the

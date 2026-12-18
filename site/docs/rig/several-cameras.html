@@ -200,7 +200,7 @@ its purpose (<em>Second view</em>, <em><a class="term" data-term="audience-view"
 <ul>
 <li><em>Rotate left</em>, <em>Rotate right</em> and <em>Mirror</em> turn and flip its own picture, kept
 in the show with the camera (<code>[[camera.views]]</code> <code>view</code>), so a phone on its side is upright in
-scans, checks and the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a>;</li>
+scans, checks and the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a> (even an existing extra camera scan map reorients automatically);</li>
 <li><em>Look through it</em> shows its live picture, to aim it, and turns into <em>Stop looking</em>. When the
 camera stops, its last picture stays, dimmed, with its age over it (<em>Last picture, 2 min ago</em>);</li>
 <li>under it, its lag behind the projectors as the last scan measured it (<em>Runs 640 ms behind
@@ -272,7 +272,8 @@ camera</em> and <em>Remove this camera</em> (undo brings it back).</p>
 <ul>
 <li><em>Main</em>: becomes the show's camera in place of the one chosen at the top of the card.</li>
 <li>Only a camera with its own map from the scan places a hand, a light or a shadow on the wall. If
-you turn or mirror an extra camera afterwards, its card says to scan again first.</li>
+you turn or mirror an extra camera afterwards, its saved scan views reorient with it automatically;
+if the main camera is nudged during a live show, a scanned backup camera can take over hand tracking.</li>
 <li><em>Second view</em> and <em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em>: join every scan. The projector shows its patterns once and
 every such camera is photographed with the main one; the scan sheet lists them under
 <em>Participating cameras:</em>. Each one's scan is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/views/&lt;camera&gt;/</code>.</li>

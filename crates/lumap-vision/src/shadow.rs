@@ -62,6 +62,36 @@ pub fn mask(observed: &Gray, expected: &Gray, s: &ShadowSettings) -> Gray {
     clean_blobs(morph(&morph(&raw, false), true), s.min_area)
 }
 
+/// Produces a cleaned binary shadow mask against the exposure-fitted lower expected bound
+/// [`crate::expect::ExpectedRange::lo`], ignoring pixels outside projector reach.
+pub fn mask_expected(
+    observed: &Gray,
+    expected: &crate::expect::ExpectedRange,
+    s: &ShadowSettings,
+) -> Gray {
+    let n = observed.width as usize * observed.height as usize;
+    if expected.width != observed.width
+        || expected.height != observed.height
+        || expected.lo.len() != n
+    {
+        return Gray::new(observed.width, observed.height);
+    }
+    let raw = Gray::from_fn(observed.width, observed.height, |x, y| {
+        let i = y as usize * observed.width as usize + x as usize;
+        if !expected.reach[i] {
+            return 0;
+        }
+        let o = observed.data[i];
+        let e = expected.lo[i];
+        if o.saturating_add(s.margin) < e && f64::from(o) < f64::from(e) * s.ratio {
+            255
+        } else {
+            0
+        }
+    });
+    clean_blobs(morph(&morph(&raw, false), true), s.min_area)
+}
+
 fn clean_blobs(mut clean: Gray, min_area: u32) -> Gray {
     let mut seen = vec![false; clean.data.len()];
     for start in 0..clean.data.len() {

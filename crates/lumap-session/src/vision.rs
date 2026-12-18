@@ -9,6 +9,8 @@ use lumap_core::cammap::{PRESS_AT, RELEASE_AT};
 use lumap_core::geom::Vec2;
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::Frame;
+use lumap_vision::correspondence::Correspondence;
+use lumap_vision::expect::{Expect, ExpectedRange, ScanView};
 use lumap_vision::gestures::{GestureClassifier, GestureReading, HandPose};
 use lumap_vision::motion::{MotionDetector, Stay};
 use lumap_vision::spots::{SpotSettings, SpotTracker};
@@ -185,6 +187,10 @@ pub struct Seen {
     /// When the camera last sent a picture unlike the one before. A frozen phone sends its
     /// last one again and again.
     pub changed: Option<Instant>,
+    /// True when the picture was too dark to judge whether anyone is in the room.
+    pub cannot_see: bool,
+    /// True when the camera delay past the projector exceeded 6 seconds.
+    pub expect_too_late: bool,
 }
 
 /// How long the camera may say nothing new before what it held is let go, beside the delay it
@@ -213,6 +219,25 @@ impl Seen {
     }
 }
 
+/// A newly rendered projector picture pushed into the shared expectation history.
+#[derive(Clone)]
+pub struct ShownUpdate {
+    /// Projector identifier.
+    pub projector: String,
+    /// Low-resolution (`160x90`) steady luma shown by the projector.
+    pub luma: Gray,
+    /// Scan camera white view for this camera.
+    pub white: Arc<Gray>,
+    /// Scan camera black view for this camera.
+    pub black: Arc<Gray>,
+    /// Scan camera-to-projector correspondence for this camera.
+    pub corr: Arc<Correspondence>,
+    /// Optional initial delay in seconds from the last scan/check.
+    pub initial_delay: Option<f64>,
+    /// Explicit timestamp in worker seconds (`None` stamps from the worker clock).
+    pub t: Option<f64>,
+}
+
 /// Shared between the editor (writes wants, reads reports) and the worker.
 #[derive(Default)]
 pub struct Shared {
@@ -223,6 +248,8 @@ pub struct Shared {
     stop: AtomicBool,
     /// How far behind the camera's picture always is, milliseconds.
     delay_ms: AtomicU64,
+    shown_queue: Mutex<Vec<ShownUpdate>>,
+    active_projectors: Mutex<Option<Vec<String>>>,
 }
 
 impl Shared {
@@ -237,6 +264,7 @@ pub struct Vision {
     shared: Arc<Shared>,
     camera: String,
     stream: Arc<dyn CameraStream>,
+    started: Instant,
 }
 
 impl Vision {
@@ -250,9 +278,10 @@ impl Vision {
         let worker = Arc::clone(&shared);
         let by = camera.to_string();
         let watched = Arc::clone(&stream);
+        let started_at = Instant::now();
         let started = std::thread::Builder::new()
             .name("lumap-vision".into())
-            .spawn(move || run(&worker, &by, &watched, models.as_deref()));
+            .spawn(move || run(&worker, &by, &watched, models.as_deref(), started_at));
         if let Err(e) = started {
             log::error!("nothing can watch the camera: {e}");
         }
@@ -260,7 +289,62 @@ impl Vision {
             shared,
             camera: camera.to_string(),
             stream,
+            started: started_at,
         }
+    }
+
+    /// Records a newly shown projector luma frame for the shared expectation store.
+    pub fn push_shown(&self, mut update: ShownUpdate) {
+        if update.t.is_none() {
+            update.t = Some(self.started.elapsed().as_secs_f64());
+        }
+        self.shared
+            .shown_queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(update);
+    }
+
+    /// Restricts stored projector expectations to `projectors`.
+    pub fn retain_expect_projectors(&self, projectors: Vec<String>) {
+        *self
+            .shared
+            .active_projectors
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(projectors);
+    }
+
+    /// Pushes steady 160x90 projector luma expectations for every ready scan seen by `camera`.
+    pub fn feed_expect_from(
+        &self,
+        editor: &mut crate::Editor,
+        watchers_of: impl Fn(&str) -> Vec<(String, bool)>,
+        camera: &str,
+        initial_delay: Option<f64>,
+    ) {
+        let ready = editor.scans.ready();
+        let mut active = Vec::with_capacity(ready.len());
+        for scan in &ready {
+            let Some(eye) = scan.eye(camera) else {
+                continue;
+            };
+            active.push(scan.projector.clone());
+            let watchers = watchers_of(&scan.projector);
+            let luma = crate::helpers::scene_for(editor, &scan.projector).map_or_else(
+                || Gray::new(160, 90),
+                |scene| crate::room::expectation(&scene, &watchers, (160, 90)).steady,
+            );
+            self.push_shown(ShownUpdate {
+                projector: scan.projector.clone(),
+                luma,
+                white: Arc::new(eye.white.clone()),
+                black: Arc::new(eye.black.clone()),
+                corr: Arc::new(eye.corr.clone()),
+                initial_delay,
+                t: None,
+            });
+        }
+        self.retain_expect_projectors(active);
     }
 
     /// True while `stream` is the one it watches. A camera that stopped and started again is
@@ -368,28 +452,88 @@ pub fn hands_missing(models: Option<&std::path::Path>) -> Option<String> {
         })
 }
 
+struct VisionDetectors<'a> {
+    shared: &'a Shared,
+    camera: &'a str,
+    models: Option<&'a std::path::Path>,
+    started: Instant,
+    spots: SpotTracker,
+    motion: Option<MotionDetector>,
+    stays: HashMap<String, Stay>,
+    expect: Expect,
+    changed: Instant,
+    classifier: GestureClassifier,
+    hands: HandRunner,
+    handless: Option<String>,
+    rgba: Rgba,
+    grey: Gray,
+    hand_rgba: Rgba,
+    fps: f32,
+}
+
+fn sync_expect_queue(shared: &Shared, expect: &mut Expect, started: Instant) {
+    let queued = std::mem::take(
+        &mut *shared
+            .shown_queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner),
+    );
+    for u in queued {
+        let t_u = u.t.unwrap_or_else(|| started.elapsed().as_secs_f64());
+        expect.set_scan(
+            &u.projector,
+            ScanView {
+                corr: u.corr,
+                white: u.white,
+                black: u.black,
+            },
+            u.initial_delay,
+        );
+        expect.push_shown(&u.projector, &u.luma, t_u);
+    }
+    if let Some(active) = shared
+        .active_projectors
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+    {
+        let refs: Vec<&str> = active.iter().map(String::as_str).collect();
+        expect.retain_projectors(&refs);
+    }
+}
+
 fn run(
     shared: &Shared,
     camera: &str,
     stream: &Arc<dyn CameraStream>,
     models: Option<&std::path::Path>,
+    started: Instant,
 ) {
-    let mut handless = hands_missing(models);
+    let mut det = VisionDetectors {
+        shared,
+        camera,
+        models,
+        started,
+        spots: SpotTracker::new(SpotSettings::default()),
+        motion: None,
+        stays: HashMap::new(),
+        expect: Expect::new(),
+        changed: Instant::now(),
+        classifier: GestureClassifier::new(),
+        hands: HandRunner::default(),
+        handless: hands_missing(models),
+        rgba: Rgba::default(),
+        grey: Gray::default(),
+        hand_rgba: Rgba::default(),
+        fps: 0.0,
+    };
     let mut last = 0u64;
-    let mut spots = SpotTracker::new(SpotSettings::default());
-    let mut motion: Option<MotionDetector> = None;
-    let mut stays: HashMap<String, Stay> = HashMap::new();
-    let mut changed = Instant::now();
-    let mut classifier = GestureClassifier::new();
-    let mut hands = HandRunner::default();
-    let started = Instant::now();
     let mut count = 0u32;
     let mut window = Instant::now();
-    let mut fps = 0.0f32;
-    let mut rgba = Rgba::default();
-    let mut grey = Gray::default();
     let mut rested = Instant::now();
     while !shared.stop.load(Ordering::Relaxed) {
+        sync_expect_queue(shared, &mut det.expect, started);
+
         let seen = stream.frames_seen();
         let Some(frame) = (seen != last).then(|| stream.latest()).flatten() else {
             std::thread::sleep(Duration::from_millis(5));
@@ -406,74 +550,152 @@ fn run(
         }
         rested = Instant::now();
         last = seen;
-        let t = started.elapsed().as_secs_f64();
-        if rgba.data != frame.rgba {
-            changed = Instant::now();
-        }
-        rgba.width = frame.width;
-        rgba.height = frame.height;
-        rgba.data.clear();
-        rgba.data.extend_from_slice(&frame.rgba);
-        grey.fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
-        let mut report = Seen {
-            camera: camera.to_string(),
-            size: (frame.width, frame.height),
-            changed: Some(changed),
-            ..Seen::default()
-        };
-        if wants.spot {
-            let floor = lit_floor(&wants.lit, (frame.width, frame.height));
-            report.spot = spots
-                .update(&rgba, floor.as_ref(), t)
-                .map(|s| (s.pos, s.strength));
-        }
-        if !wants.zones.is_empty() || wants.presence {
-            // One detector, updated once a frame, serves the zones and presence alike.
-            let m = motion.get_or_insert_with(|| MotionDetector::new(frame.width, frame.height));
-            m.update(&grey);
-            report.zones = wants
-                .zones
-                .iter()
-                .map(|(id, poly, sens)| (id.clone(), m.zone(poly, *sens)))
-                .collect();
-            stays.retain(|id, _| wants.zones.iter().any(|z| z.0 == *id));
-            for ((id, poly, sens), (_, value)) in wants.zones.iter().zip(&report.zones) {
-                let stay = stays.entry(id.clone()).or_default();
-                if stay.update(m, (poly, *sens), *value, (PRESS_AT, RELEASE_AT), t) {
-                    report.staying.push(id.clone());
-                }
-            }
-            if wants.presence {
-                let (energy, centre) = m.presence();
-                report.presence = Some(RoomMotion { energy, centre });
-            }
-        }
-        for s in &wants.shadows {
-            if s.white.width != grey.width || s.white.height != grey.height {
-                continue;
-            }
-            let expected = shadow::expected(&s.white, &s.black, &s.projected);
-            let mask = shadow::mask(&grey, &expected, &shadow::ShadowSettings::default());
-            report.shadows.insert(s.projector.clone(), Arc::new(mask));
-        }
-        if wants.hands {
-            if let Some(why) = handless.take() {
-                // Said once: something asked for hands, and none will ever be seen.
-                log::warn!("hands are wanted and cannot be followed: {why}");
-            }
-            report.hands = hands.track(&rgba, models);
-            report.gestures = classifier.update(report.hands.first(), t);
-        }
         count += 1;
         let dt = window.elapsed().as_secs_f32();
         if dt >= 1.0 {
-            fps = count as f32 / dt;
+            det.fps = count as f32 / dt;
             count = 0;
             window = Instant::now();
         }
-        report.fps = fps;
-        report.at = Some(Instant::now());
-        *shared.seen.lock().unwrap_or_else(PoisonError::into_inner) = report;
+        process_vision_frame(&mut det, &frame, &wants);
+    }
+}
+
+fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wants) {
+    let t = det.started.elapsed().as_secs_f64();
+    if det.rgba.data != frame.rgba {
+        det.changed = Instant::now();
+    }
+    det.rgba.width = frame.width;
+    det.rgba.height = frame.height;
+    det.rgba.data.clear();
+    det.rgba.data.extend_from_slice(&frame.rgba);
+    det.grey
+        .fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
+    let expected_range = det.expect.observe(&det.grey, t);
+    let mut report = Seen {
+        camera: det.camera.to_string(),
+        size: (frame.width, frame.height),
+        changed: Some(det.changed),
+        cannot_see: lumap_vision::expect::too_dark_to_judge(&det.grey),
+        expect_too_late: det.expect.any_too_late(),
+        ..Seen::default()
+    };
+    if wants.spot {
+        let floor = lit_floor(&wants.lit, (frame.width, frame.height));
+        report.spot = det
+            .spots
+            .update_expected(&det.rgba, expected_range.as_ref(), floor.as_ref(), t)
+            .map(|s| (s.pos, s.strength));
+    }
+    if !wants.zones.is_empty() || wants.presence {
+        // One detector, updated once a frame, serves the zones and presence alike.
+        let m = det
+            .motion
+            .get_or_insert_with(|| MotionDetector::new(frame.width, frame.height));
+        m.update_expected(&det.grey, expected_range.as_ref(), t);
+        report.cannot_see = m.cannot_see();
+        report.zones = wants
+            .zones
+            .iter()
+            .map(|(id, poly, sens)| (id.clone(), m.zone(poly, *sens)))
+            .collect();
+        det.stays
+            .retain(|id, _| wants.zones.iter().any(|z| z.0 == *id));
+        for ((id, poly, sens), (_, value)) in wants.zones.iter().zip(&report.zones) {
+            let stay = det.stays.entry(id.clone()).or_default();
+            if stay.update(m, (poly, *sens), *value, (PRESS_AT, RELEASE_AT), t) {
+                report.staying.push(id.clone());
+            }
+        }
+        if wants.presence {
+            let (energy, centre) = m.presence();
+            report.presence = Some(RoomMotion { energy, centre });
+        }
+    }
+    for s in &wants.shadows {
+        if s.white.width != det.grey.width || s.white.height != det.grey.height {
+            continue;
+        }
+        let mask = match expected_range.as_ref() {
+            Some(exp) if det.expect.has_projector(&s.projector) => {
+                shadow::mask_expected(&det.grey, exp, &shadow::ShadowSettings::default())
+            }
+            _ => {
+                let expected = shadow::expected(&s.white, &s.black, &s.projected);
+                shadow::mask(&det.grey, &expected, &shadow::ShadowSettings::default())
+            }
+        };
+        report.shadows.insert(s.projector.clone(), Arc::new(mask));
+    }
+    if wants.hands {
+        if let Some(why) = det.handless.take() {
+            // Said once: something asked for hands, and none will ever be seen.
+            log::warn!("hands are wanted and cannot be followed: {why}");
+        }
+        let hand_input = if let Some(exp) = expected_range.as_ref() {
+            mask_for_hands(&det.rgba, &det.grey, exp, &mut det.hand_rgba);
+            &det.hand_rgba
+        } else {
+            &det.rgba
+        };
+        report.hands = det.hands.track(hand_input, det.models);
+        report.gestures = det.classifier.update(report.hands.first(), t);
+    }
+    report.fps = det.fps;
+    report.at = Some(Instant::now());
+    *det.shared
+        .seen
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = report;
+}
+
+/// Keeps `rgba` intact outside projector reach and around pixels differing from `exp`, while
+/// muting pure projected background far from any foreground change so projected graphics never
+/// confuse hand tracking.
+fn mask_for_hands(rgba: &Rgba, grey: &Gray, exp: &ExpectedRange, out: &mut Rgba) {
+    out.width = rgba.width;
+    out.height = rgba.height;
+    out.data.clone_from(&rgba.data);
+    let (w, h) = (grey.width as usize, grey.height as usize);
+    if w == 0 || h == 0 || exp.width != grey.width || exp.height != grey.height {
+        return;
+    }
+    let n = w * h;
+    let mut active = vec![false; n];
+    for (i, slot) in active.iter_mut().enumerate() {
+        let (x, y) = ((i % w) as u32, (i / w) as u32);
+        if !exp.reach[i] || exp.outside(x, y, grey.data[i]) > 10 {
+            *slot = true;
+        }
+    }
+    // Dilate active regions by 12 px on a coarse 4x4 grid so hand palms stay completely intact.
+    let (cw, ch) = (w.div_ceil(4), h.div_ceil(4));
+    let mut coarse = vec![false; cw * ch];
+    for y in 0..h {
+        for x in 0..w {
+            if active[y * w + x] {
+                let (cx, cy) = (x / 4, y / 4);
+                for dy in -3isize..=3 {
+                    for dx in -3isize..=3 {
+                        let (nx, ny) = (cx as isize + dx, cy as isize + dy);
+                        if nx >= 0 && ny >= 0 && nx < cw as isize && ny < ch as isize {
+                            coarse[ny as usize * cw + nx as usize] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            if !coarse[(y / 4) * cw + (x / 4)] {
+                let k = (y * w + x) * 4;
+                out.data[k] = 0;
+                out.data[k + 1] = 0;
+                out.data[k + 2] = 0;
+            }
+        }
     }
 }
 

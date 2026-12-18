@@ -301,26 +301,35 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
     });
 }
 
-/// "Camera moved N px since the scan", with the two ways out. Quiet when it has not.
+/// "Camera moved N px since the scan", with safe recovery choices. Quiet when it has not.
 fn camera_moved(ui: &mut egui::Ui, moved: &crate::editor::moved::Watch, actions: &mut Actions) {
-    let (Some(text), Some(m)) = (moved.notice(), moved.moved.as_ref()) else {
+    let Some(text) = moved.notice() else {
         return;
     };
-    crate::theme::pill(ui, &text, false);
+    let tone = if moved.shifting {
+        crate::theme::PillTone::Live
+    } else {
+        crate::theme::PillTone::Warning
+    };
+    crate::theme::pill_tone(ui, &text, tone);
     if moved.shifting {
+        ui.separator();
         return;
     }
-    if ui
-        .button("Re-align")
-        .on_hover_text("Move the scans to where the camera stands now: nothing is projected")
-        .clicked()
-    {
-        actions.follow_camera = Some((m.dx, m.dy));
+    if let Some((dx, dy)) = moved.can_realign() {
+        if ui
+            .button("Re-align")
+            .on_hover_text("Move the scans to where the camera stands now: nothing is projected")
+            .clicked()
+        {
+            actions.follow_camera = Some((dx, dy));
+        }
     }
-    if ui
-        .button("Scan the room again")
-        .on_hover_text("Scan the room again with the camera where it is")
-        .clicked()
+    if (moved.moved.is_some() || moved.can_realign().is_some())
+        && ui
+            .button("Scan the room again")
+            .on_hover_text("Scan the room again with the camera where it is")
+            .clicked()
     {
         actions.scan = Some((crate::editor::scan::Kind::Full, None));
     }

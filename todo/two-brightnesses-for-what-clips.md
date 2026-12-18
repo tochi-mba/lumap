@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/correspondence.rs, crates/lumap-vision/src/trouble.rs]
-depends: [one-exposure-for-all-photos, one-second-pass]
+depends: [one-second-pass]
 added: 2026-12-15
 ---
 The dimmer stripes are a wish of the one second pass, not a second set of 36 photos. What is left

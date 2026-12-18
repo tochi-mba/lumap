@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/shift.rs, crates/lumap-session/src/scan/checks.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/story.rs]
-depends: [one-exposure-for-all-photos]
+depends: []
 added: 2026-12-15
 ---
 The plan: Check each pair and shoot it again at once.

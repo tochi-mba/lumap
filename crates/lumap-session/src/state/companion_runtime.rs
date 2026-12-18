@@ -13,9 +13,29 @@ use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
 impl Editor {
+    /// True when speech bubbles are hidden because no mapped surface is wide enough to read comfortably.
+    #[must_use]
+    pub fn companion_bubble_suppressed(&self) -> bool {
+        self.companion
+            .shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .suppress_bubble
+    }
+
     /// Advances companion animation, camera person tracking, speech expiry, and render sync.
     pub fn tick_companion(&mut self, now_inst: Instant, now_secs: f64, seen: Option<&Seen>) {
         self.companion.turn_clock = now_secs;
+        if self.project.blackout
+            || !self.project.companion.enabled
+            || !self.project.companion.speak_audio
+        {
+            self.companion.voice.stop();
+        }
+        self.companion.voice_tick = self.companion.voice.tick();
+        let duck = self.companion.voice.ducking();
+        self.jukebox.set_voice_duck(duck);
+        self.ambient_sound.set_voice_duck(duck);
         if !self.project.companion.enabled {
             self.companion.last_tick = Some(now_inst);
             return;
@@ -139,8 +159,11 @@ impl Editor {
     }
 
     fn tick_companion_speech_and_idle(&mut self, now_inst: Instant, now_secs: f64) {
-        if let Some(sp) = self.companion.speech.take() {
-            if now_secs > sp.expires_at {
+        let vt = self.companion.voice_tick;
+        if let Some(mut sp) = self.companion.speech.take() {
+            let voice_active = sp.speaking && vt.speaking;
+            let voice_ended = sp.speaking && vt.finished;
+            if !voice_active && (voice_ended || now_secs > sp.expires_at) {
                 let text = sp.text;
                 let restored = self.companion.turn.finish();
                 if matches!(
@@ -157,6 +180,9 @@ impl Editor {
                 );
                 self.companion.last_activity_at = Some(now_inst);
             } else {
+                if voice_active && now_secs > sp.expires_at {
+                    sp.expires_at = now_secs + 0.25;
+                }
                 self.companion.speech = Some(sp);
                 self.companion.last_activity_at = Some(now_inst);
             }
@@ -164,7 +190,7 @@ impl Editor {
         let fx = self.companion.turn.tick(now_secs);
         if let Some(filler) = fx.speak_filler {
             if self.companion.speech.is_none() {
-                super::companion_view::speak_text_async(filler);
+                self.speak_companion_filler(filler);
             }
         }
         if let Some(sent) = self.companion.tell.waiting {
@@ -210,8 +236,19 @@ impl Editor {
         let fx = &self.companion.turn_effects;
         match &self.companion.speech {
             Some(s) if !self.companion.pages.is_empty() => {
+                let vt = self.companion.voice_tick;
                 let durs = &self.companion.page_durations;
-                let idx = if durs.len() == self.companion.pages.len() {
+                let idx = if let (true, true, Some(dur), Some(el)) =
+                    (s.speaking, vt.speaking, vt.duration_secs, vt.elapsed_secs)
+                {
+                    if dur > 0.05 {
+                        let frac = (el / dur).clamp(0.0, 0.999);
+                        ((frac * self.companion.pages.len() as f64) as usize)
+                            .min(self.companion.pages.len().saturating_sub(1))
+                    } else {
+                        0
+                    }
+                } else if durs.len() == self.companion.pages.len() {
                     let elapsed = (now_secs - s.started_at).max(0.0);
                     let mut acc = 0.0;
                     let mut chosen = durs.len().saturating_sub(1);
@@ -269,22 +306,15 @@ impl Editor {
             .as_deref()
             .and_then(|id| self.project.output(id))
             .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
-        let blur_px = self
-            .companion
-            .safe_map
-            .as_ref()
-            .and_then(|m| {
-                let idx = ((self.companion.position[1].clamp(0.0, 0.9999) * m.height as f32)
-                    as usize
-                    * m.width
-                    + (self.companion.position[0].clamp(0.0, 0.9999) * m.width as f32) as usize)
-                    .min(m.blur_px.len().saturating_sub(1));
-                m.blur_px.get(idx).copied().flatten()
-            })
-            .unwrap_or(0.0);
+        let blur_px = self.companion_blur_at(self.companion.position);
         let separate_bubble = out_id
             .as_deref()
             .is_some_and(|id| self.companion_bubble_rect(id).is_some());
+        let suppress_bubble = !separate_bubble
+            && cfg.stay_on_mapped_surfaces
+            && out_id
+                .as_deref()
+                .is_some_and(|id| !self.companion_surface_rects(id).is_empty());
         let next = CompanionRenderState {
             name: cfg.name.clone(),
             avatar_path: cfg.avatar_path.clone(),
@@ -312,7 +342,10 @@ impl Editor {
             far_away: cfg.far_away,
             page_index,
             page_count,
+            bubble_width: (self.companion.screen_size[0] * 1.9).clamp(0.44, 0.84),
             separate_bubble,
+            suppress_bubble,
+            mouth_open: self.companion.voice_tick.mouth_open,
         };
         if *guard != next {
             *guard = next;

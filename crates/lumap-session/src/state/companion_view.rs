@@ -48,26 +48,6 @@ impl Command<Project> for SetCompanion {
     }
 }
 
-/// Non-blocking OS speech synthesis (Windows SAPI, macOS `say`, Linux `spd-say`/`espeak`).
-pub(super) fn speak_text_async(text: &str) {
-    if cfg!(test) {
-        return;
-    }
-    let clean: String = text
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    if clean.trim().is_empty() {
-        return;
-    }
-    std::thread::Builder::new()
-        .name("lumap-companion-tts".into())
-        .spawn(move || {
-            lumap_sources::live_input::os::speak_text(&clean);
-        })
-        .ok();
-}
-
 /// True when `source_id` refers only to built-in/procedural/public art rather than personal media.
 fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
     use lumap_core::companion::{COMPANION_BUBBLE_SOURCE_ID, COMPANION_SOURCE_ID};

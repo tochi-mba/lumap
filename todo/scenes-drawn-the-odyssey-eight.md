@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: media
 files: [crates/lumap-sources/src/generator/scenes_odyssey.rs]
-depends: [scenes-drawn-first-four]
+depends: []
 added: 2026-12-15
 ---
 abyssal_hallway, orbital_airlock, escher_stairwell, biolum_jellyfish, monolith_rift, floating_saturn, nocturnal_alley and tesseract_prism were copied from an AI tool's folder on 2026-12-09. Same choice as scenes-drawn-first-four.

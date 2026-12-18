@@ -132,7 +132,8 @@ pub(super) struct CachedTexture {
 pub(super) struct CachedMask {
     pub(super) texture: wgpu::Texture,
     pub(super) view: wgpu::TextureView,
-    pub(super) size: u32,
+    pub(super) width: u32,
+    pub(super) height: u32,
     pub(super) gen: u64,
     /// When a picture last used it, on the caches' clock.
     pub(super) used: Duration,

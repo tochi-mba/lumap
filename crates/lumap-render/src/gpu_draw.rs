@@ -153,19 +153,26 @@ impl GpuRenderer {
 
     fn mask_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {
         let m = &draw.mask;
-        if m.size == 1 && m.data.as_slice() == [255] {
+        if m.width == 1 && m.height == 1 && m.data.as_slice() == [255] {
             return (self.white_mask_view.clone(), 0);
         }
         let action = match self.masks.get(&draw.id) {
             Some(c) if Arc::ptr_eq(&c.mask, m) => TextureUpdate::Reuse,
-            Some(c) if c.size == m.size => TextureUpdate::WriteInPlace,
+            Some(c) if c.width == m.width && c.height == m.height => TextureUpdate::WriteInPlace,
             _ => TextureUpdate::Recreate,
         };
         match action {
             TextureUpdate::Reuse => {}
             TextureUpdate::WriteInPlace => {
                 if let Some(c) = self.masks.get_mut(&draw.id) {
-                    Self::write_texture_bytes(&self.queue, &c.texture, m.size, m.size, 1, &m.data);
+                    Self::write_texture_bytes(
+                        &self.queue,
+                        &c.texture,
+                        m.width,
+                        m.height,
+                        1,
+                        &m.data,
+                    );
                     c.mask = Arc::clone(m);
                 }
             }
@@ -175,7 +182,7 @@ impl GpuRenderer {
                     &self.device,
                     &self.queue,
                     "lumap mask",
-                    (m.size, m.size),
+                    (m.width, m.height),
                     wgpu::TextureFormat::R8Unorm,
                     1,
                     &m.data,
@@ -186,7 +193,8 @@ impl GpuRenderer {
                     CachedMask {
                         texture,
                         view,
-                        size: m.size,
+                        width: m.width,
+                        height: m.height,
                         gen,
                         used: self.clock.now(),
                         mask: Arc::clone(m),

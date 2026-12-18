@@ -62,6 +62,27 @@ impl SimTouchMode {
     }
 }
 
+/// Person dimensions and position for the `SimTouchMode::ShadowBlob` drag simulator.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SimPerson {
+    /// Person height in metres (`0.8..=2.1`).
+    pub height_m: f32,
+    /// Distance in front of the wall in metres (`0.15..=2.6`).
+    pub distance_m: f32,
+    /// Active normalized drag position `[u, v]` inside the simulated picture.
+    pub pos_uv: Option<[f32; 2]>,
+}
+
+impl Default for SimPerson {
+    fn default() -> Self {
+        Self {
+            height_m: 1.70,
+            distance_m: 1.00,
+            pos_uv: None,
+        }
+    }
+}
+
 /// Ephemeral runtime state for the Offline Simulated Wall Mini-Window.
 pub struct WallSimState {
     /// True while the Mini-Window is visible.
@@ -80,6 +101,8 @@ pub struct WallSimState {
     pub pan: Vec2,
     /// Offline shadow / spot pointer simulator tool.
     pub sim_touch_mode: SimTouchMode,
+    /// Height, distance and drag position of the simulated person in the beam.
+    pub sim_person: SimPerson,
     /// Current offline pointer payload forwarded to `room::Runtime` when dragging.
     pub sim_pointer: Option<(String, [f32; 2], bool)>,
     /// Prompt dismissal key (`Some("")` = untitled, `Some(path)` = project) for unplugged prompt.
@@ -111,6 +134,7 @@ impl Default for WallSimState {
             zoom: 1.0,
             pan: Vec2::ZERO,
             sim_touch_mode: SimTouchMode::Off,
+            sim_person: SimPerson::default(),
             sim_pointer: None,
             prompt_dismissed_for: None,
             reveal_tex: None,
@@ -214,6 +238,7 @@ impl LumapApp {
     ) {
         if !self.wall_sim.open {
             self.wall_sim.sim_pointer = None;
+            self.wall_sim.sim_person.pos_uv = None;
             return;
         }
         self.wall_sim.sync_from_settings(&self.settings.wall_sim);
@@ -334,6 +359,9 @@ fn show_embedded_pip(
                         now,
                     );
                     changed |= bar::bottom_micro_bar(ui, editor, canvas, state, cfg);
+                    if state.sim_touch_mode == SimTouchMode::ShadowBlob {
+                        sim_person_strip(ui, &mut state.sim_person);
+                    }
                     Some(canvas_h)
                 });
             // The grip is drawn in the window's own layer, last, so it stays on top of the
@@ -518,6 +546,9 @@ fn detached_contents(
         now,
     );
     changed |= bar::bottom_micro_bar(ui, editor, canvas, state, cfg);
+    if state.sim_touch_mode == SimTouchMode::ShadowBlob {
+        sim_person_strip(ui, &mut state.sim_person);
+    }
     state.bar_h = ui.min_rect().bottom() - sim_rect.bottom();
     changed
 }
@@ -598,6 +629,7 @@ fn render_and_interact(
     if !bar::touch_sim_available(cfg.mode) && state.sim_touch_mode != SimTouchMode::Off {
         state.sim_touch_mode = SimTouchMode::Off;
         state.sim_pointer = None;
+        state.sim_person.pos_uv = None;
     }
 
     if let Some(pos) = resp.hover_pos().filter(|p| view_rect.contains(*p)) {
@@ -625,13 +657,28 @@ fn render_and_interact(
             && (resp.dragged() || resp.is_pointer_button_down_on())
         {
             let is_spot = state.sim_touch_mode == SimTouchMode::LightSpot;
+            state.sim_person.pos_uv = (!is_spot).then_some([u, v]);
             state.sim_pointer = view_uv_to_projector_uv(editor, &eff, [u, v])
                 .map(|(proj, puv)| (proj, puv, is_spot));
         } else {
             state.sim_pointer = None;
+            state.sim_person.pos_uv = None;
         }
     } else if !resp.is_pointer_button_down_on() {
         state.sim_pointer = None;
+        state.sim_person.pos_uv = None;
+    }
+
+    if state.sim_touch_mode == SimTouchMode::ShadowBlob {
+        if let Some(uv) = state.sim_person.pos_uv {
+            paint_sim_person(
+                &ui.painter_at(view_rect),
+                view_rect,
+                &eff,
+                state.sim_person,
+                uv,
+            );
+        }
     }
 
     if resp.hovered() {
@@ -704,4 +751,92 @@ pub(super) fn pin_virtual_controller(
         editor.pad_name(id)
     };
     super::lamp_marks::put(editor, id, &name, loc);
+}
+
+fn sim_person_strip(ui: &mut egui::Ui, person: &mut SimPerson) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().slider_width = 64.0;
+        ui.label(RichText::new("Height").weak().small());
+        let h_slider = ui
+            .add(egui::Slider::new(&mut person.height_m, 0.8..=2.1).suffix(" m"))
+            .on_hover_text("Height of the simulated person standing in the beam.");
+        h_slider.widget_info(|| {
+            egui::WidgetInfo::slider(true, f64::from(person.height_m), "Simulated person height")
+        });
+        ui.label(RichText::new("Distance").weak().small());
+        let d_slider = ui
+            .add(egui::Slider::new(&mut person.distance_m, 0.15..=2.6).suffix(" m"))
+            .on_hover_text("How far in front of the wall the simulated person stands.");
+        d_slider.widget_info(|| {
+            egui::WidgetInfo::slider(
+                true,
+                f64::from(person.distance_m),
+                "Simulated person distance",
+            )
+        });
+    });
+}
+
+fn paint_sim_person(
+    painter: &egui::Painter,
+    rect: Rect,
+    view: &WallSimView,
+    sim: SimPerson,
+    uv: [f32; 2],
+) {
+    use lumap_vision::testroom::{DrawnRoom, Person};
+    let room = DrawnRoom::bare(0.0);
+    let z = f64::from(sim.distance_m);
+    let h = f64::from(sim.height_m);
+    let person = Person::new(
+        1,
+        h,
+        0.5,
+        vec![(0.0, [(f64::from(uv[0]) - 0.5) * 2.9, 0.45, z])],
+    );
+    let eye = match view {
+        WallSimView::SingleProjector(_) => room.projector,
+        WallSimView::AllProjectors(_) | WallSimView::FollowCanvas => room.camera,
+    };
+    let to_screen = |p3: [f64; 3], proj: &lumap_vision::testroom::Pinhole| -> Option<Pos2> {
+        let px = proj.pixel(p3)?;
+        Some(Pos2::new(
+            rect.min.x + (px.x as f32 / proj.size.0 as f32) * rect.width(),
+            rect.min.y + (px.y as f32 / proj.size.1 as f32) * rect.height(),
+        ))
+    };
+    let wall_shadow = |c: [f64; 3]| -> [f64; 3] {
+        let p = room.projector.at;
+        let t = if (p[2] - c[2]).abs() > 1e-4 {
+            p[2] / (p[2] - c[2])
+        } else {
+            1.0
+        };
+        [p[0] + (c[0] - p[0]) * t, p[1] + (c[1] - p[1]) * t, 0.0]
+    };
+    for e in person.ellipsoids_at(0.0) {
+        if let Some(sp) = to_screen(wall_shadow(e.center), &eye) {
+            let rx = (e.radii[0] as f32 / 2.9) * rect.width() * 1.15;
+            let ry = (e.radii[1] as f32 / 1.65) * rect.height() * 1.15;
+            painter.rect_filled(
+                Rect::from_center_size(sp, egui::vec2(rx * 2.0, ry * 2.0)),
+                rx.min(ry),
+                egui::Color32::from_rgba_unmultiplied(0, 0, 0, 145),
+            );
+        }
+        if let Some(bp) = to_screen(e.center, &eye) {
+            let rx = (e.radii[0] as f32 / 2.9) * rect.width();
+            let ry = (e.radii[1] as f32 / 1.65) * rect.height();
+            let fill = if e.is_face {
+                egui::Color32::from_rgba_unmultiplied(235, 195, 165, 210)
+            } else {
+                egui::Color32::from_rgba_unmultiplied(120, 160, 210, 190)
+            };
+            painter.rect_filled(
+                Rect::from_center_size(bp, egui::vec2(rx * 2.0, ry * 2.0)),
+                rx.min(ry),
+                fill,
+            );
+        }
+    }
 }

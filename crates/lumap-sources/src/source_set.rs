@@ -1,54 +1,51 @@
 //! Project source registry and frame polling.
 
+use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};
 use crate::live_input::camera::CameraBackend;
 use crate::{
-    ambient_post, instep, live_input, open_source_with, room_light, AudioPulse, Frame, FrameSource,
-    SongPlace, SourceError, Standby, StaticSource,
+    ambient_post, instep, live_input, open_source_with, pool, room_light, AudioPulse, Frame,
+    FrameSource, SongPlace, SourceError, Standby, StaticSource,
 };
 use lumap_core::project::{Project, SourceKind};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
+/// Core source-owning state shared between direct [`SourceSet`] execution and `lumap-content`.
+pub(crate) struct SourceCore {
+    pub sources: HashMap<String, Box<dyn FrameSource>>,
+    pub time: f64,
+    pub cameras: HashMap<String, String>,
+    pub opened_kinds: HashMap<String, SourceKind>,
+    pub backend: Arc<dyn CameraBackend>,
+    pub source_ms: HashMap<String, f32>,
+    pub room_light: Option<room_light::LightAdaptation>,
+    pub style_pack: Option<lumap_core::style_pack::PackStyle>,
+    pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
+    pub pulse: AudioPulse,
+    pub song_place: Option<SongPlace>,
+    pub bands: Option<crate::bands::Bands>,
+    pub post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
+}
+
 /// All of a project's sources, opened and ready to be polled each frame.
 pub struct SourceSet {
-    sources: HashMap<String, Box<dyn FrameSource>>,
+    pub(crate) core: SourceCore,
     pub(crate) cache: HashMap<String, Arc<Frame>>,
-    time: f64,
-    /// The camera each camera source shows, by source id.
-    cameras: HashMap<String, String>,
-    /// Last opened [`SourceKind`] by source id, used by [`SourceSet::reload_diff`].
-    opened_kinds: HashMap<String, SourceKind>,
-    /// Where cameras are reached, for a camera source that has to change camera.
-    backend: Arc<dyn CameraBackend>,
     /// Each scanned projector's share of the room view, by output id (see
     /// [`SourceSet::set_room_mesh`]).
     room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
-    /// Smoothed frame-render time in milliseconds per source id.
-    source_ms: HashMap<String, f32>,
-    /// Active ambient room-light adaptation (`None` when disabled or unmeasured).
-    room_light: Option<room_light::LightAdaptation>,
-    /// Cohesive ambient style pack across widgets (`None` disables).
-    style_pack: Option<lumap_core::style_pack::PackStyle>,
-    /// Per-source style pack overrides keyed by source id.
-    source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
-    /// What the music is doing this frame (see [`SourceSet::set_audio_pulse`]).
-    pulse: AudioPulse,
-    /// Where the song that is heard is (see [`SourceSet::set_song_place`]).
-    song_place: Option<SongPlace>,
-    /// How loud each band of the music is this frame (see [`SourceSet::set_audio_bands`]).
-    bands: Option<crate::bands::Bands>,
-    /// The last restyle of each ambient widget, so an unchanged frame keeps its `Arc`.
-    post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
     /// The computer's sound meter read without a widget, while the show asks for it (see
     /// [`SourceSet::listen_outside`]).
     outside: crate::now_playing::OutsideMeter,
+    /// Optional background `lumap-content` thread owning `core` off the frame loop.
+    content: Option<ContentMirror>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
 /// (the camera chosen in Setup). Still empty when the show has chosen none either, which opens
 /// the first camera the system lists.
-fn camera_shown<'a>(project: &'a Project, device: &'a str) -> &'a str {
+pub(crate) fn camera_shown<'a>(project: &'a Project, device: &'a str) -> &'a str {
     if device.is_empty() {
         &project.camera.device
     } else {
@@ -56,96 +53,49 @@ fn camera_shown<'a>(project: &'a Project, device: &'a str) -> &'a str {
     }
 }
 
-impl SourceSet {
-    /// Opens every source in the project. Sources that fail to open are reported and
-    /// replaced with a magenta "missing" frame so the show keeps running.
-    ///
-    /// Cameras are the exception: one can take seconds to answer, so it is opened on a thread
-    /// of its own once the set is polled, shows black until its first picture arrives, and is
-    /// tried again by itself for as long as it will not open. It is never reported here. A
-    /// camera source that names no camera shows the show's camera (`project.camera.device`),
-    /// and [`SourceSet::sync`] moves it along when the show chooses another.
-    pub fn open(project: &Project, base_dir: &Path) -> (Self, Vec<SourceError>) {
-        Self::open_with(project, base_dir, &live_input::camera::backend())
-    }
+struct PollJob {
+    id: String,
+    src: Box<dyn FrameSource>,
+    memo: Option<ambient_post::PostMemo>,
+    pack: Option<lumap_core::style_pack::PackStyle>,
+    room_light: Option<room_light::LightAdaptation>,
+    kind: Option<SourceKind>,
+    time: f64,
+}
 
-    /// [`SourceSet::open`] with cameras reached through `cameras` instead of the platform's own.
-    pub fn open_with(
-        project: &Project,
-        base_dir: &Path,
-        cameras: &Arc<dyn CameraBackend>,
-    ) -> (Self, Vec<SourceError>) {
-        let mut sources: HashMap<String, Box<dyn FrameSource>> = HashMap::new();
-        let mut errors = Vec::new();
-        let mut shown = HashMap::new();
-        let mut opened_kinds = HashMap::new();
-        for s in &project.sources {
-            opened_kinds.insert(s.id.clone(), s.kind.clone());
-            let opened = if let SourceKind::Camera { device } = &s.kind {
-                let device = camera_shown(project, device);
-                shown.insert(s.id.clone(), device.to_string());
-                Ok(live_input::camera::open_source_with(
-                    Arc::clone(cameras),
-                    device,
-                ))
-            } else {
-                open_source_with(s, base_dir, cameras)
-            };
-            match opened {
-                Ok(mut src) => {
-                    src.set_shown_aspect(crate::shown_aspect(project, &s.id));
-                    sources.insert(s.id.clone(), src);
-                }
-                Err(e) => {
-                    log::warn!("source {:?}: {e}", s.id);
-                    errors.push(e);
-                    sources.insert(
-                        s.id.clone(),
-                        Box::new(StaticSource(Arc::new(missing_frame()))),
-                    );
-                }
-            }
+struct PollResult {
+    id: String,
+    src: Box<dyn FrameSource>,
+    memo: Option<ambient_post::PostMemo>,
+    frame: Option<Arc<Frame>>,
+    elapsed_ms: f32,
+}
+
+impl SourceCore {
+    pub(crate) fn empty(backend: Arc<dyn CameraBackend>) -> Self {
+        Self {
+            sources: HashMap::new(),
+            time: 0.0,
+            cameras: HashMap::new(),
+            opened_kinds: HashMap::new(),
+            backend,
+            source_ms: HashMap::new(),
+            room_light: None,
+            style_pack: None,
+            source_style_overrides: HashMap::new(),
+            pulse: AudioPulse::QUIET,
+            song_place: None,
+            bands: None,
+            post_memo: HashMap::new(),
         }
-        (
-            Self {
-                sources,
-                cache: HashMap::new(),
-                time: 0.0,
-                cameras: shown,
-                opened_kinds,
-                backend: Arc::clone(cameras),
-                room_meshes: HashMap::new(),
-                source_ms: HashMap::new(),
-                room_light: None,
-                style_pack: None,
-                source_style_overrides: HashMap::new(),
-                pulse: AudioPulse::QUIET,
-                song_place: None,
-                bands: None,
-                post_memo: HashMap::new(),
-                outside: crate::now_playing::OutsideMeter::default(),
-            },
-            errors,
-        )
     }
 
-    /// Removes a source and its cached frame, timing stats, and camera binding.
-    pub fn remove(&mut self, id: &str) {
-        self.sources.remove(id);
-        self.cache.remove(id);
-        self.cameras.remove(id);
-        self.opened_kinds.remove(id);
-        self.source_ms.remove(id);
-    }
-
-    /// Incrementally updates this [`SourceSet`] to match `project`, keeping unchanged open sources
-    /// (preserving running video decoders, cameras, generators, and widgets) and only opening
-    /// sources whose id or [`SourceKind`] changed.
-    pub fn reload_diff(
+    pub(crate) fn reload_diff(
         &mut self,
         project: &Project,
         base_dir: &Path,
         cameras: &Arc<dyn CameraBackend>,
+        cache: &mut HashMap<String, Arc<Frame>>,
     ) -> Vec<SourceError> {
         self.backend = Arc::clone(cameras);
         let stale_ids: Vec<String> = self
@@ -155,7 +105,11 @@ impl SourceSet {
             .cloned()
             .collect();
         for id in stale_ids {
-            self.remove(&id);
+            self.sources.remove(&id);
+            cache.remove(&id);
+            self.cameras.remove(&id);
+            self.opened_kinds.remove(&id);
+            self.source_ms.remove(&id);
         }
 
         let mut errors = Vec::new();
@@ -170,7 +124,7 @@ impl SourceSet {
                 }
                 self.cameras.insert(s.id.clone(), device.to_string());
                 self.opened_kinds.insert(s.id.clone(), s.kind.clone());
-                self.cache.remove(&s.id);
+                cache.remove(&s.id);
                 self.source_ms.remove(&s.id);
                 self.sources.insert(
                     s.id.clone(),
@@ -178,13 +132,11 @@ impl SourceSet {
                 );
                 continue;
             }
-
             if self.opened_kinds.get(&s.id) == Some(&s.kind) && self.sources.contains_key(&s.id) {
                 continue;
             }
-
             self.cameras.remove(&s.id);
-            self.cache.remove(&s.id);
+            cache.remove(&s.id);
             self.source_ms.remove(&s.id);
             self.opened_kinds.insert(s.id.clone(), s.kind.clone());
             match open_source_with(s, base_dir, cameras) {
@@ -206,120 +158,80 @@ impl SourceSet {
         errors
     }
 
-    /// Takes over from `old`, the set this one replaces, every camera source this set shows the
-    /// same way (same source id, same camera): its running stream and its last picture move
-    /// across, so reopening a show's sources after an edit elsewhere does not restart a camera
-    /// that is already sending pictures.
-    pub fn keep_cameras(&mut self, old: &mut Self) {
-        for (id, device) in &self.cameras {
-            if old.cameras.get(id) != Some(device) {
-                continue;
+    pub(crate) fn sync_one(
+        id: &str,
+        src: &mut Box<dyn FrameSource>,
+        project: &Project,
+        opened_kinds: &mut HashMap<String, SourceKind>,
+        cache: &mut HashMap<String, Arc<Frame>>,
+        time: f64,
+    ) {
+        let Some(s) = project.sources.iter().find(|s| s.id == id) else {
+            return;
+        };
+        let kind_changed = opened_kinds.get(id) != Some(&s.kind);
+        if kind_changed {
+            opened_kinds.insert(id.to_string(), s.kind.clone());
+        }
+        if let Some(pb) = s.kind.playback() {
+            src.set_playback(pb);
+        }
+        if kind_changed {
+            src.configure(&s.kind);
+            if matches!(s.kind, SourceKind::Spout { .. }) {
+                cache.remove(id);
             }
-            if let Some(source) = old.sources.remove(id) {
-                old.cameras.remove(id);
-                self.sources.insert(id.clone(), source);
-                if let Some(frame) = old.cache.remove(id) {
-                    self.cache.insert(id.clone(), frame);
+            if !src.is_live() {
+                cache.remove(id);
+                if let Some(frame) = src.frame(time) {
+                    cache.insert(id.to_string(), frame);
                 }
             }
         }
-    }
-
-    /// Why a source shows a stand-in instead of its own picture: a camera that is still
-    /// starting, or one that is away and being tried again. `None` for every source that has
-    /// its picture, and for unknown ids.
-    pub fn standby(&self, id: &str) -> Option<Standby> {
-        self.sources.get(id).and_then(|s| s.standby())
-    }
-
-    /// How late a source's picture is, in seconds (see [`FrameSource::behind`]); zero for
-    /// unknown ids.
-    pub fn behind(&self, id: &str) -> f64 {
-        self.sources.get(id).map_or(0.0, |s| s.behind())
-    }
-
-    /// Sources whose picture is more than [`instep::LATE`] seconds behind their clock, sorted
-    /// worst-first as `(id, behind_seconds)`.
-    #[must_use]
-    pub fn lagging_videos(&self) -> Vec<(String, f64)> {
-        let mut out: Vec<(String, f64)> = self
-            .sources
-            .iter()
-            .filter_map(|(id, src)| {
-                let behind = src.behind();
-                (behind > instep::LATE).then(|| (id.clone(), behind))
-            })
-            .collect();
-        out.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        out
-    }
-
-    /// Moves a source's playhead (see [`FrameSource::seek`]); `None` for an unknown id or a
-    /// source that cannot seek.
-    pub fn seek(&mut self, id: &str, seconds: f64) -> Option<f64> {
-        if !seconds.is_finite() {
-            return None;
-        }
-        self.sources.get_mut(id)?.seek(seconds)
-    }
-
-    /// A source's playhead and length, in seconds (see [`FrameSource::playhead`]).
-    pub fn playhead(&self, id: &str) -> Option<(f64, Option<f64>)> {
-        self.sources.get(id)?.playhead()
-    }
-
-    /// Sets the frame-clock time (seconds) that the next poll renders at.
-    pub fn set_time(&mut self, t: f64) {
-        self.time = t;
-    }
-
-    /// Frame-clock time of the last poll.
-    pub fn time(&self) -> f64 {
-        self.time
-    }
-
-    /// Polls every source once; call at the start of each rendered frame.
-    pub fn poll(&mut self) {
-        self.poll_shown(|_| true);
-    }
-
-    /// Polls the sources `shown` says are on show, and every source that has to be kept going
-    /// whether it is seen or not, or has no picture yet. A source that
-    /// [rests](FrameSource::rests) while nothing shows it keeps its last picture: a show with
-    /// dozens of looks stacked dark on a surface only pays for the ones that are lit.
-    pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
-        let ids: Vec<String> = self.sources.keys().cloned().collect();
-        for id in ids {
-            let is_shown = shown(&id);
-            self.poll_entry(&id, is_shown);
+        src.configure_project(project);
+        if matches!(
+            s.kind,
+            SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
+        ) && src.set_shown_aspect(crate::shown_aspect(project, id))
+            && !src.is_live()
+        {
+            if let Some(frame) = src.frame(time) {
+                cache.insert(id.to_string(), frame);
+            }
         }
     }
 
-    /// Polls a single named source in place without touching unrelated sources.
-    pub fn poll_one(&mut self, id: &str) {
-        if self.sources.contains_key(id) {
-            self.poll_entry(id, true);
+    pub(crate) fn sync(&mut self, project: &Project, cache: &mut HashMap<String, Arc<Frame>>) {
+        for s in &project.sources {
+            if let SourceKind::Camera { device } = &s.kind {
+                let device = camera_shown(project, device);
+                if self.cameras.get(&s.id).is_some_and(|shown| shown != device) {
+                    self.cameras.insert(s.id.clone(), device.to_string());
+                    self.sources.insert(
+                        s.id.clone(),
+                        live_input::camera::open_source_with(Arc::clone(&self.backend), device),
+                    );
+                }
+                continue;
+            }
+            if let Some(src) = self.sources.get_mut(&s.id) {
+                Self::sync_one(
+                    &s.id,
+                    src,
+                    project,
+                    &mut self.opened_kinds,
+                    cache,
+                    self.time,
+                );
+            }
         }
     }
 
-    /// Removes a runtime source and clears its cached frame/timing state.
-    pub fn remove_source(&mut self, id: &str) -> bool {
-        self.cache.remove(id);
-        self.source_ms.remove(id);
-        self.opened_kinds.remove(id);
-        self.sources.remove(id).is_some()
-    }
-
-    fn poll_entry(&mut self, id: &str, shown_flag: bool) {
+    pub(crate) fn poll_one(&mut self, id: &str, cache: &mut HashMap<String, Arc<Frame>>) {
         let Some(src) = self.sources.get_mut(id) else {
             return;
         };
-        if !src.is_live() && !src.rests() && self.cache.contains_key(id) {
-            self.source_ms.remove(id);
-            return;
-        }
-        if src.rests() && self.cache.contains_key(id) && !shown_flag {
-            src.rest(self.time);
+        if !src.is_live() && !src.rests() && cache.contains_key(id) {
             self.source_ms.remove(id);
             return;
         }
@@ -337,15 +249,460 @@ impl SourceSet {
             let memo = self.post_memo.entry(id.to_string()).or_default();
             let kind = self.opened_kinds.get(id);
             f = ambient_post::post_process(kind, f, pack, self.room_light, self.time, memo);
-            self.cache.insert(id.to_string(), f);
+            cache.insert(id.to_string(), f);
         }
     }
 
-    /// Returns the heaviest polled sources `(id, ms_per_frame)` sorted slowest-first (minimum
-    /// `0.5 ms` so trivial static/resting sources stay quiet).
+    pub(crate) fn poll_shown(
+        &mut self,
+        cache: &mut HashMap<String, Arc<Frame>>,
+        shown: impl Fn(&str) -> bool,
+    ) {
+        let ids: Vec<String> = self.sources.keys().cloned().collect();
+        let mut jobs = Vec::with_capacity(ids.len());
+        for id in ids {
+            let is_shown = shown(&id);
+            let Some(src) = self.sources.get_mut(&id) else {
+                continue;
+            };
+            if !src.is_live() && !src.rests() && cache.contains_key(&id) {
+                self.source_ms.remove(&id);
+                continue;
+            }
+            if src.rests() && cache.contains_key(&id) && !is_shown {
+                src.rest(self.time);
+                self.source_ms.remove(&id);
+                continue;
+            }
+            if let Some(src) = self.sources.remove(&id) {
+                let memo = self.post_memo.remove(&id).flatten();
+                let pack = self
+                    .source_style_overrides
+                    .get(&id)
+                    .or(self.style_pack.as_ref())
+                    .copied();
+                let kind = self.opened_kinds.get(&id).cloned();
+                jobs.push(PollJob {
+                    id,
+                    src,
+                    memo,
+                    pack,
+                    room_light: self.room_light,
+                    kind,
+                    time: self.time,
+                });
+            }
+        }
+
+        let results = pool::run_batch(jobs, |mut job| {
+            let started = std::time::Instant::now();
+            let frame = job.src.frame(job.time).map(|f| {
+                ambient_post::post_process(
+                    job.kind.as_ref(),
+                    f,
+                    job.pack.as_ref(),
+                    job.room_light,
+                    job.time,
+                    &mut job.memo,
+                )
+            });
+            let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
+            PollResult {
+                id: job.id,
+                src: job.src,
+                memo: job.memo,
+                frame,
+                elapsed_ms,
+            }
+        });
+
+        for res in results {
+            self.sources.insert(res.id.clone(), res.src);
+            self.post_memo.insert(res.id.clone(), res.memo);
+            if let Some(f) = res.frame {
+                self.source_ms
+                    .entry(res.id.clone())
+                    .and_modify(|prev| *prev = *prev * 0.8 + res.elapsed_ms * 0.2)
+                    .or_insert(res.elapsed_ms);
+                cache.insert(res.id, f);
+            }
+        }
+    }
+}
+
+impl SourceSet {
+    /// Opens every source in the project. Sources that fail to open are reported and
+    /// replaced with a magenta "missing" frame so the show keeps running.
+    pub fn open(project: &Project, base_dir: &Path) -> (Self, Vec<SourceError>) {
+        Self::open_with(project, base_dir, &live_input::camera::backend())
+    }
+
+    /// [`SourceSet::open`] with cameras reached through `cameras` instead of the platform's own.
+    pub fn open_with(
+        project: &Project,
+        base_dir: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+    ) -> (Self, Vec<SourceError>) {
+        let mut core = SourceCore::empty(Arc::clone(cameras));
+        let mut errors = Vec::new();
+        for s in &project.sources {
+            core.opened_kinds.insert(s.id.clone(), s.kind.clone());
+            let opened = if let SourceKind::Camera { device } = &s.kind {
+                let device = camera_shown(project, device);
+                core.cameras.insert(s.id.clone(), device.to_string());
+                Ok(live_input::camera::open_source_with(
+                    Arc::clone(cameras),
+                    device,
+                ))
+            } else {
+                open_source_with(s, base_dir, cameras)
+            };
+            match opened {
+                Ok(mut src) => {
+                    src.set_shown_aspect(crate::shown_aspect(project, &s.id));
+                    core.sources.insert(s.id.clone(), src);
+                }
+                Err(e) => {
+                    log::warn!("source {:?}: {e}", s.id);
+                    errors.push(e);
+                    core.sources.insert(
+                        s.id.clone(),
+                        Box::new(StaticSource(Arc::new(missing_frame()))),
+                    );
+                }
+            }
+        }
+        (
+            Self {
+                core,
+                cache: HashMap::new(),
+                room_meshes: HashMap::new(),
+                outside: crate::now_playing::OutsideMeter::default(),
+                content: None,
+            },
+            errors,
+        )
+    }
+
+    /// Moves source drawing onto a dedicated `lumap-content` thread so [`Self::poll`] and
+    /// [`Self::poll_shown`] never stall the frame loop. Idempotent.
+    pub fn enable_content_thread(&mut self) {
+        if self.content.is_some() {
+            return;
+        }
+        let backend = Arc::clone(&self.core.backend);
+        let moved = std::mem::replace(&mut self.core, SourceCore::empty(backend));
+        self.core.time = moved.time;
+        self.core.room_light = moved.room_light;
+        self.core.style_pack = moved.style_pack;
+        self.core
+            .source_style_overrides
+            .clone_from(&moved.source_style_overrides);
+        self.core.pulse = moved.pulse;
+        self.core.song_place = moved.song_place;
+        self.core.bands = moved.bands;
+        self.core.cameras.clone_from(&moved.cameras);
+        self.core.opened_kinds.clone_from(&moved.opened_kinds);
+        self.core.source_ms.clone_from(&moved.source_ms);
+        self.content = Some(ContentMirror::start(moved, self.cache.clone()));
+    }
+
+    /// True when content is drawn on the dedicated `lumap-content` thread.
+    #[must_use]
+    pub fn content_thread_enabled(&self) -> bool {
+        self.content.is_some()
+    }
+
+    /// True when the background content thread is still drawing or has an unread snapshot.
+    #[must_use]
+    pub fn has_pending_content(&self) -> bool {
+        self.content
+            .as_ref()
+            .is_some_and(ContentMirror::has_pending_work)
+    }
+
+    /// Sources that were still drawing past the last batch deadline on `lumap-content`.
+    #[must_use]
+    pub fn late_sources(&self) -> &[String] {
+        self.content
+            .as_ref()
+            .map_or(&[], |c| c.state.late_sources.as_slice())
+    }
+
+    /// Drains any asynchronous source-open errors reported by the background content thread.
+    pub fn take_open_errors(&mut self) -> Vec<SourceError> {
+        self.content
+            .as_mut()
+            .map_or_else(Vec::new, ContentMirror::take_errors)
+    }
+
+    fn disable_content_thread(&mut self) {
+        if let Some(c) = self.content.take() {
+            if let Some((mut core, cache)) = c.extract() {
+                core.time = self.core.time;
+                self.core = core;
+                self.cache = cache;
+            }
+        }
+    }
+
+    fn tick_request(&self, shown: Option<HashSet<String>>) -> TickRequest {
+        TickRequest {
+            time: self.core.time,
+            shown,
+            pulse: self.core.pulse,
+            song_place: self.core.song_place,
+            bands: self.core.bands,
+            room_light: self.core.room_light,
+            style_pack: self.core.style_pack,
+            source_style_overrides: self.core.source_style_overrides.clone(),
+        }
+    }
+
+    /// Removes a source and its cached frame, timing stats, and camera binding.
+    pub fn remove(&mut self, id: &str) {
+        self.cache.remove(id);
+        self.core.cameras.remove(id);
+        self.core.opened_kinds.remove(id);
+        self.core.source_ms.remove(id);
+        if let Some(c) = &mut self.content {
+            c.forget_source(id);
+            let epoch = c.bump_epoch();
+            c.min_source_epoch.insert(id.to_string(), epoch);
+            c.send_cmd(ContentCmd::Remove {
+                id: id.to_string(),
+                epoch,
+            });
+        } else {
+            self.core.sources.remove(id);
+            self.core.post_memo.remove(id);
+        }
+    }
+
+    /// Incrementally updates this [`SourceSet`] to match `project`, keeping unchanged open sources.
+    pub fn reload_diff(
+        &mut self,
+        project: &Project,
+        base_dir: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+    ) -> Vec<SourceError> {
+        self.core.backend = Arc::clone(cameras);
+        if let Some(c) = &mut self.content {
+            let epoch = c.prepare_reload(project, &mut self.core, &mut self.cache);
+            c.send_cmd(ContentCmd::Reload {
+                project: Box::new(project.clone()),
+                base_dir: base_dir.to_path_buf(),
+                cameras: Arc::clone(cameras),
+                epoch,
+            });
+            return Vec::new();
+        }
+        self.core
+            .reload_diff(project, base_dir, cameras, &mut self.cache)
+    }
+
+    /// Takes over from `old`, the set this one replaces, every camera source this set shows the
+    /// same way (same source id, same camera).
+    pub fn keep_cameras(&mut self, old: &mut Self) {
+        if old.content.is_some() {
+            old.disable_content_thread();
+        }
+        let self_threaded = self.content.is_some();
+        if self_threaded {
+            self.disable_content_thread();
+        }
+        for (id, device) in &self.core.cameras {
+            if old.core.cameras.get(id) != Some(device) {
+                continue;
+            }
+            if let Some(source) = old.core.sources.remove(id) {
+                old.core.cameras.remove(id);
+                self.core.sources.insert(id.clone(), source);
+                if let Some(frame) = old.cache.remove(id) {
+                    self.cache.insert(id.clone(), frame);
+                }
+            }
+        }
+        if self_threaded {
+            self.enable_content_thread();
+        }
+    }
+
+    /// Why a source shows a stand-in instead of its own picture.
+    pub fn standby(&self, id: &str) -> Option<Standby> {
+        if let Some(c) = &self.content {
+            c.state.standby_map.get(id).cloned()
+        } else {
+            self.core.sources.get(id).and_then(|s| s.standby())
+        }
+    }
+
+    /// How late a source's picture is, in seconds (see [`FrameSource::behind`]).
+    pub fn behind(&self, id: &str) -> f64 {
+        if let Some(c) = &self.content {
+            c.state.behind_map.get(id).copied().unwrap_or(0.0)
+        } else {
+            self.core.sources.get(id).map_or(0.0, |s| s.behind())
+        }
+    }
+
+    /// Sources whose picture is more than [`instep::LATE`] seconds behind their clock.
+    #[must_use]
+    pub fn lagging_videos(&self) -> Vec<(String, f64)> {
+        let mut out: Vec<(String, f64)> = if let Some(c) = &self.content {
+            c.state
+                .behind_map
+                .iter()
+                .filter(|&(_, &behind)| behind > instep::LATE)
+                .map(|(id, &behind)| (id.clone(), behind))
+                .collect()
+        } else {
+            self.core
+                .sources
+                .iter()
+                .filter_map(|(id, src)| {
+                    let behind = src.behind();
+                    (behind > instep::LATE).then(|| (id.clone(), behind))
+                })
+                .collect()
+        };
+        out.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        out
+    }
+
+    /// Moves a source's playhead (see [`FrameSource::seek`]).
+    pub fn seek(&mut self, id: &str, seconds: f64) -> Option<f64> {
+        if !seconds.is_finite() {
+            return None;
+        }
+        if let Some(c) = &mut self.content {
+            c.send_cmd(ContentCmd::Seek {
+                id: id.to_string(),
+                seconds,
+            });
+            if let Some((pos, dur)) = c.state.playhead_map.get_mut(id) {
+                let max_pos = dur.map_or(f64::MAX, |d| (d - 1e-6).max(0.0));
+                let clamped = seconds.clamp(0.0, max_pos);
+                *pos = clamped;
+                return Some(clamped);
+            }
+            return None;
+        }
+        self.core.sources.get_mut(id)?.seek(seconds)
+    }
+
+    /// A source's playhead and length, in seconds (see [`FrameSource::playhead`]).
+    pub fn playhead(&self, id: &str) -> Option<(f64, Option<f64>)> {
+        if let Some(c) = &self.content {
+            c.state.playhead_map.get(id).copied()
+        } else {
+            self.core.sources.get(id)?.playhead()
+        }
+    }
+
+    /// Sets the frame-clock time (seconds) that the next poll renders at.
+    pub fn set_time(&mut self, t: f64) {
+        self.core.time = t;
+    }
+
+    /// Frame-clock time of the last poll.
+    pub fn time(&self) -> f64 {
+        self.core.time
+    }
+
+    /// Polls every source once; call at the start of each rendered frame.
+    pub fn poll(&mut self) {
+        self.poll_shown(|_| true);
+    }
+
+    /// Polls the sources `shown` says are on show, and every source that has to be kept going.
+    pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
+        if self.content.is_some() {
+            let shown_set: HashSet<String> = self
+                .content
+                .as_ref()
+                .map(|c| {
+                    c.state
+                        .known_ids
+                        .iter()
+                        .filter(|id| shown(id))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            let req = self.tick_request(Some(shown_set));
+            if let Some(c) = &mut self.content {
+                c.drain(&mut self.core, &mut self.cache);
+                c.post_tick(req);
+            }
+            return;
+        }
+        self.core.poll_shown(&mut self.cache, shown);
+    }
+
+    /// Synchronous waiting poll of all sources at [`Self::time`] for tests, headless renders, and
+    /// optical captures that need this exact time.
+    pub fn poll_now(&mut self) {
+        self.poll_shown_now(|_| true);
+    }
+
+    /// Synchronous waiting variant of [`Self::poll_shown`] for callers that need frames at this
+    /// exact time.
+    pub fn poll_shown_now(&mut self, shown: impl Fn(&str) -> bool) {
+        if self.content.is_some() {
+            let shown_set: HashSet<String> = self
+                .content
+                .as_ref()
+                .map(|c| {
+                    c.state
+                        .known_ids
+                        .iter()
+                        .filter(|id| shown(id))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            let req = self.tick_request(Some(shown_set));
+            let snap = self.content.as_ref().and_then(|c| c.poll_now(req, None));
+            if let (Some(snap), Some(c)) = (snap, &mut self.content) {
+                c.apply_snapshot(snap, &mut self.core, &mut self.cache);
+            }
+            return;
+        }
+        self.core.poll_shown(&mut self.cache, shown);
+    }
+
+    /// Polls a single named source in place without touching unrelated sources.
+    pub fn poll_one(&mut self, id: &str) {
+        if let Some(c) = &self.content {
+            if c.state.known_ids.contains(id) {
+                let req = self.tick_request(None);
+                let snap = c.poll_now(req, Some(id.to_string()));
+                if let (Some(snap), Some(c)) = (snap, &mut self.content) {
+                    c.apply_snapshot(snap, &mut self.core, &mut self.cache);
+                }
+            }
+            return;
+        }
+        self.core.poll_one(id, &mut self.cache);
+    }
+
+    /// Removes a runtime source and clears its cached frame/timing state.
+    pub fn remove_source(&mut self, id: &str) -> bool {
+        let existed = if let Some(c) = &self.content {
+            c.state.known_ids.contains(id)
+        } else {
+            self.core.sources.contains_key(id)
+        };
+        self.remove(id);
+        existed
+    }
+
+    /// Returns the heaviest polled sources `(id, ms_per_frame)` sorted slowest-first.
     #[must_use]
     pub fn heaviest_sources(&self, limit: usize) -> Vec<(&str, f32)> {
         let mut ranked: Vec<(&str, f32)> = self
+            .core
             .source_ms
             .iter()
             .filter_map(|(id, &ms)| (ms >= 0.5).then_some((id.as_str(), ms)))
@@ -361,62 +718,22 @@ impl SourceSet {
         self.poll();
     }
 
-    /// Pushes the project's current transport and generator settings into every live
-    /// source, so inspector, OSC and cue changes take effect without reopening files.
-    ///
-    /// Camera content follows its camera here too: when the show chooses another camera (or
-    /// the source names another), the source lets the old one go and starts the new one, on a
-    /// thread of its own like any camera, black until its first picture arrives.
+    /// Pushes the project's current transport and generator settings into every live source.
     pub fn sync(&mut self, project: &Project) {
-        for s in &project.sources {
-            if let SourceKind::Camera { device } = &s.kind {
-                let device = camera_shown(project, device);
-                if self.cameras.get(&s.id).is_some_and(|shown| shown != device) {
-                    self.cameras.insert(s.id.clone(), device.to_string());
-                    self.sources.insert(
-                        s.id.clone(),
-                        live_input::camera::open_source_with(Arc::clone(&self.backend), device),
-                    );
-                }
-                continue;
+        if let Some(c) = &mut self.content {
+            let stamp = SyncStamp::of(project);
+            if c.last_sync.as_ref() == Some(&stamp) {
+                return;
             }
-            let kind_changed = self.opened_kinds.get(&s.id) != Some(&s.kind);
-            if kind_changed {
-                self.opened_kinds.insert(s.id.clone(), s.kind.clone());
-            }
-            if let Some(src) = self.sources.get_mut(&s.id) {
-                if let Some(pb) = s.kind.playback() {
-                    src.set_playback(pb);
-                }
-                if kind_changed {
-                    src.configure(&s.kind);
-                    // A live input that now listens to another sender must not go on showing
-                    // the last picture the old one sent.
-                    if matches!(s.kind, SourceKind::Spout { .. }) {
-                        self.cache.remove(&s.id);
-                    }
-                    if !src.is_live() {
-                        self.cache.remove(&s.id);
-                        if let Some(frame) = src.frame(self.time) {
-                            self.cache.insert(s.id.clone(), frame);
-                        }
-                    }
-                }
-                src.configure_project(project);
-                // A picture that takes the shape of the place it is shown in follows it as
-                // its surface is reshaped; a still one is drawn again at once.
-                if matches!(
-                    s.kind,
-                    SourceKind::Generator { .. } | SourceKind::TestPattern { .. }
-                ) && src.set_shown_aspect(crate::shown_aspect(project, &s.id))
-                    && !src.is_live()
-                {
-                    if let Some(frame) = src.frame(self.time) {
-                        self.cache.insert(s.id.clone(), frame);
-                    }
-                }
-            }
+            c.last_sync = Some(stamp);
+            let epoch = c.prepare_sync(project, &mut self.core, &mut self.cache);
+            c.send_cmd(ContentCmd::SyncProject {
+                project: Box::new(project.clone()),
+                epoch,
+            });
+            return;
         }
+        self.core.sync(project, &mut self.cache);
     }
 
     /// Latest frame for a source id, if it has produced one.
@@ -426,33 +743,48 @@ impl SourceSet {
 
     /// Ids of sources that change over time.
     pub fn live_ids(&self) -> Vec<String> {
-        self.sources
-            .iter()
-            .filter(|(_, s)| s.is_live())
-            .map(|(id, _)| id.clone())
-            .collect()
+        if let Some(c) = &self.content {
+            c.state.live_ids.iter().cloned().collect()
+        } else {
+            self.core
+                .sources
+                .iter()
+                .filter(|(_, s)| s.is_live())
+                .map(|(id, _)| id.clone())
+                .collect()
+        }
     }
 
     /// Zero-allocation check for whether any open source changes over time.
     #[must_use]
     pub fn has_live(&self) -> bool {
-        self.sources.values().any(|s| s.is_live())
+        if let Some(c) = &self.content {
+            !c.state.live_ids.is_empty()
+        } else {
+            self.core.sources.values().any(|s| s.is_live())
+        }
     }
 
     /// True when the source changes over time by itself (a film, a camera, a generator).
     #[must_use]
     pub fn is_live(&self, id: &str) -> bool {
-        self.sources.get(id).is_some_and(|s| s.is_live())
+        if let Some(c) = &self.content {
+            c.state.live_ids.contains(id)
+        } else {
+            self.core.sources.get(id).is_some_and(|s| s.is_live())
+        }
     }
 
     /// True when the source exists in this set.
     pub fn contains(&self, id: &str) -> bool {
-        self.sources.contains_key(id)
+        if let Some(c) = &self.content {
+            c.state.known_ids.contains(id)
+        } else {
+            self.core.sources.contains_key(id)
+        }
     }
 
-    /// Sets the mesh a room view draws through on output `output`: projector positions with
-    /// camera texture coordinates, built from that projector's scan. `None` forgets it, and a
-    /// room view then shows nothing there.
+    /// Sets the mesh a room view draws through on output `output`.
     pub fn set_room_mesh(&mut self, output: &str, mesh: Option<Arc<lumap_core::warp::WarpMesh>>) {
         match mesh {
             Some(m) => {
@@ -472,33 +804,39 @@ impl SourceSet {
     /// Replaces or adds a source at runtime (used by the editor when a source is edited).
     pub fn insert(&mut self, id: String, mut source: Box<dyn FrameSource>) {
         self.cache.remove(&id);
-        self.cameras.remove(&id);
-        self.source_ms.remove(&id);
-        source.set_room_light(self.room_light);
-        source.set_audio_pulse(self.pulse);
-        source.set_song_place(self.song_place);
-        source.set_audio_bands(self.bands);
-        self.sources.insert(id, source);
+        self.core.cameras.remove(&id);
+        self.core.source_ms.remove(&id);
+        source.set_room_light(self.core.room_light);
+        source.set_audio_pulse(self.core.pulse);
+        source.set_song_place(self.core.song_place);
+        source.set_audio_bands(self.core.bands);
+        if let Some(c) = &mut self.content {
+            c.forget_source(&id);
+            let epoch = c.bump_epoch();
+            c.state.known_ids.insert(id.clone());
+            if source.is_live() {
+                c.state.live_ids.insert(id.clone());
+            }
+            c.min_source_epoch.insert(id.clone(), epoch);
+            c.send_cmd(ContentCmd::Insert { id, source, epoch });
+        } else {
+            self.core.sources.insert(id, source);
+        }
     }
 
-    /// Tells every source what the music is doing this frame, before it is polled:
-    /// [`AudioPulse::QUIET`] while nothing plays. Only a generator whose `audio_reactive`
-    /// switch is on draws anything different for it. Every source is told every time, so one
-    /// opened since the last pulse hears the music too.
+    /// Tells every source what the music is doing this frame, before it is polled.
     pub fn set_audio_pulse(&mut self, pulse: AudioPulse) {
         let pulse = pulse.clamped();
-        self.pulse = pulse;
-        for src in self.sources.values_mut() {
+        self.core.pulse = pulse;
+        for src in self.core.sources.values_mut() {
             src.set_audio_pulse(pulse);
         }
     }
 
-    /// Tells every source where the song that is heard is, in beats, before it is polled:
-    /// `None` while no song with known beats is heard. The looks that keep the song's beat
-    /// take their place from it.
+    /// Tells every source where the song that is heard is, in beats, before it is polled.
     pub fn set_song_place(&mut self, place: Option<SongPlace>) {
-        self.song_place = place;
-        for src in self.sources.values_mut() {
+        self.core.song_place = place;
+        for src in self.core.sources.values_mut() {
             src.set_song_place(place);
         }
     }
@@ -506,12 +844,10 @@ impl SourceSet {
     /// Where the song was at the last [`SourceSet::set_song_place`].
     #[must_use]
     pub fn song_place(&self) -> Option<SongPlace> {
-        self.song_place
+        self.core.song_place
     }
 
-    /// Tells every source how loud each frequency band of the music is this frame: `None`
-    /// while only a level meter is known (music played outside lumap, a player with no
-    /// samples) or nothing plays. Only the Audio scope draws anything different for it.
+    /// Tells every source how loud each frequency band of the music is this frame.
     pub fn set_audio_bands(&mut self, bands: Option<crate::bands::Bands>) {
         let bands = bands.map(|b| {
             b.map(|v| {
@@ -522,32 +858,32 @@ impl SourceSet {
                 }
             })
         });
-        self.bands = bands;
-        for src in self.sources.values_mut() {
+        self.core.bands = bands;
+        for src in self.core.sources.values_mut() {
             src.set_audio_bands(bands);
         }
     }
 
-    /// How loud the computer's sound output is as the operating system meters it, from the
-    /// louder of the sources that already read that meter (a Now Playing widget being drawn);
-    /// `None` when none does. Music played outside lumap reaches the beat bus through it.
+    /// How loud the computer's sound output is as the operating system meters it.
     #[must_use]
     pub fn outside_peak(&self) -> Option<f32> {
-        self.sources
-            .values()
-            .filter_map(|s| s.outside_peak())
-            .reduce(f32::max)
+        if let Some(c) = &self.content {
+            c.state.outside_peak_val
+        } else {
+            self.core
+                .sources
+                .values()
+                .filter_map(|s| s.outside_peak())
+                .reduce(f32::max)
+        }
     }
 
-    /// Keeps the computer's sound meter open (`on`) for [`SourceSet::hear_outside`] even
-    /// when no Now Playing widget is drawn, or closes it. The meter shares the one system
-    /// reader the widgets use (see [`crate::now_playing::OutsideMeter`]).
+    /// Keeps the computer's sound meter open (`on`) for [`SourceSet::hear_outside`].
     pub fn listen_outside(&mut self, on: bool) {
         self.outside.set_open(on);
     }
 
-    /// Opens the meter [`SourceSet::listen_outside`] keeps on `feed` instead of the system's
-    /// (a test's fake). [`SourceSet::listen_outside`] with `true` keeps it.
+    /// Opens the meter [`SourceSet::listen_outside`] keeps on `feed` instead of the system's.
     pub fn listen_outside_with(&mut self, feed: Box<dyn live_input::now_playing::MediaFeed>) {
         self.outside.open_with(feed);
     }
@@ -558,9 +894,7 @@ impl SourceSet {
         self.outside.is_open()
     }
 
-    /// How loud the computer's sound output is: from a Now Playing widget being drawn (see
-    /// [`SourceSet::outside_peak`]), else from the meter [`SourceSet::listen_outside`] keeps
-    /// open, else `None`. The meter is not read while a widget is, so one reading serves.
+    /// How loud the computer's sound output is.
     pub fn hear_outside(&mut self) -> Option<f32> {
         if let Some(peak) = self.outside_peak() {
             return Some(peak);
@@ -571,34 +905,42 @@ impl SourceSet {
     /// What the music was doing at the last [`SourceSet::set_audio_pulse`].
     #[must_use]
     pub fn audio_pulse(&self) -> AudioPulse {
-        self.pulse
+        self.core.pulse
     }
 
     /// Sets the active room-light adaptation across clocks and ambient widgets (`None` disables).
     pub fn set_room_light(&mut self, adapt: Option<room_light::LightAdaptation>) {
         let adapt = adapt.filter(|a| !a.is_neutral());
-        if self.room_light == adapt {
+        if self.core.room_light == adapt {
             return;
         }
-        self.room_light = adapt;
-        for src in self.sources.values_mut() {
-            src.set_room_light(adapt);
+        self.core.room_light = adapt;
+        if let Some(c) = &mut self.content {
+            c.min_global_epoch = c.bump_epoch();
+        } else {
+            for src in self.core.sources.values_mut() {
+                src.set_room_light(adapt);
+            }
         }
         self.cache.clear();
     }
 
-    /// Sets the active ambient style pack (plus any per-source overrides) and invalidates cached widgets.
+    /// Sets the active ambient style pack and invalidates cached widgets.
     pub fn set_style_pack(
         &mut self,
         pack: Option<lumap_core::style_pack::PackStyle>,
         overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
     ) {
-        if self.style_pack == pack && self.source_style_overrides == overrides {
+        if self.core.style_pack == pack && self.core.source_style_overrides == overrides {
             return;
         }
-        self.style_pack = pack;
-        self.source_style_overrides = overrides;
+        self.core.style_pack = pack;
+        self.core.source_style_overrides = overrides;
+        if let Some(c) = &mut self.content {
+            c.min_global_epoch = c.bump_epoch();
+        }
         let widget_ids: Vec<String> = self
+            .core
             .opened_kinds
             .iter()
             .filter(|(_, kind)| ambient_post::restyled(kind))

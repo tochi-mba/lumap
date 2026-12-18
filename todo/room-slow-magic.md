@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: vision
 files: [crates/lumap-vision/src/paint/mod.rs]
-depends: [what-the-camera-should-see]
+depends: []
 added: 2026-12-15
 ---
 The plan: Slow magic.

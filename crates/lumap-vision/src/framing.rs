@@ -156,8 +156,17 @@ const DIM: u8 = 28;
 const HOLES: f64 = 0.06;
 
 /// Checks a camera's framing from its photos of the projector white and black.
-#[allow(clippy::too_many_lines)]
+/// When an unlit anchor is present, `white` is normalized against `black` in `f32` first so an
+/// exposure shift between the two photos does not make the projector look blind or dim.
 pub fn check(white: &Gray, black: &Gray) -> Framing {
+    let g_white = crate::exposure::anchor_white_gain(white, black).unwrap_or(1.0);
+    check_with_gains(white, black, g_white, 1.0)
+}
+
+/// Checks framing using explicit relative exposure gains `(white_gain, black_gain)` divided in
+/// `f32`, while testing highlight clipping on raw `white`.
+#[allow(clippy::too_many_lines)]
+pub fn check_with_gains(white: &Gray, black: &Gray, white_gain: f64, black_gain: f64) -> Framing {
     let (w, h) = (white.width, white.height);
     let empty = Framing {
         problems: vec![Problem::Blind],
@@ -169,19 +178,20 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
     if w == 0 || h == 0 || black.width != w || black.height != h {
         return empty;
     }
-    let diff: Vec<u8> = white
-        .data
+    let white_f = crate::exposure::divide_f32(white, white_gain);
+    let black_f = crate::exposure::divide_f32(black, black_gain);
+    let diff: Vec<f32> = white_f
         .iter()
-        .zip(&black.data)
-        .map(|(a, b)| a.saturating_sub(*b))
+        .zip(&black_f)
+        .map(|(a, b)| (*a - *b).max(0.0))
         .collect();
     let mut sorted = diff.clone();
-    sorted.sort_unstable();
+    sorted.sort_by(f32::total_cmp);
     let p99 = sorted[sorted.len() * 99 / 100];
-    if p99 < 15 {
+    if p99 < 15.0 {
         return empty;
     }
-    let threshold = (f64::from(p99) * 0.35).max(12.0) as u8;
+    let threshold = (f64::from(p99) * 0.35).max(12.0) as f32;
     let mut footprint = Gray::new(w, h);
     let mut lit = 0usize;
     for (i, d) in diff.iter().enumerate() {
@@ -289,7 +299,7 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
     for (i, f) in footprint.data.iter().enumerate() {
         if *f > 0 {
             clear += 1;
-        } else if crate::trouble::washed(white.data[i], black.data[i]) {
+        } else if crate::trouble::washed_f32(white_f[i], black_f[i], white.data[i]) {
             washed += 1;
         }
     }
@@ -298,30 +308,29 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
         problems.push(Problem::Washed(washed_share));
     }
     // Dim: the typical brightening inside the footprint.
-    let mut inside_diff: Vec<u8> = diff
+    let mut inside_diff: Vec<f32> = diff
         .iter()
         .zip(&footprint.data)
         .filter(|(_, f)| **f > 0)
         .map(|(d, _)| *d)
         .collect();
-    inside_diff.sort_unstable();
+    inside_diff.sort_by(f32::total_cmp);
     let brightening = inside_diff.get(inside_diff.len() / 2).copied();
-    if brightening.is_some_and(|m| m < DIM) {
+    if brightening.is_some_and(|m| m < f32::from(DIM)) {
         problems.push(Problem::Dim);
     }
-    let mut inside_black: Vec<u8> = black
-        .data
+    let mut inside_black: Vec<f32> = black_f
         .iter()
         .zip(&footprint.data)
         .filter(|(_, f)| **f > 0)
         .map(|(b, _)| *b)
         .collect();
-    inside_black.sort_unstable();
+    inside_black.sort_by(f32::total_cmp);
     let room = inside_black
         .get(inside_black.len() / 2)
         .copied()
-        .unwrap_or(0);
-    let room_light = f64::from(room) / f64::from(brightening.unwrap_or(0).max(1));
+        .unwrap_or(0.0);
+    let room_light = f64::from(room) / f64::from(brightening.unwrap_or(0.0).max(1.0));
     Framing {
         problems,
         footprint,

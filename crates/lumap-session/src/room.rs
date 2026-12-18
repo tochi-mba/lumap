@@ -349,21 +349,18 @@ fn render(
             fade_seconds,
             ..
         } => {
-            let canvas = state.canvas.get_or_insert_with(|| paint::Canvas::new(w, h));
-            if wipe != state.cleared {
-                canvas.clear();
-                state.cleared = wipe;
-            }
-            // The pen draws the way the source is set now; what is already on the wall stays
-            // the way it was drawn.
-            canvas.set_style(paint::Style {
-                brush: *brush,
-                color: *color,
-                size: *stroke / SCALE as f32,
-            });
-            let pen = pen_position(inputs, *input, size);
-            canvas.pen(pen, t);
-            canvas.render(&mut state.out, *fade_seconds, t);
+            render_paint(
+                state,
+                inputs,
+                size,
+                *input,
+                *brush,
+                *color,
+                *stroke,
+                *fade_seconds,
+                t,
+                wipe,
+            );
         }
         _ => {}
     }
@@ -371,6 +368,47 @@ fn render(
         width: w,
         height: h,
         rgba: state.out.data.clone(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_paint(
+    state: &mut State,
+    inputs: &Inputs,
+    size: (u32, u32),
+    input: PaintInput,
+    brush: Brush,
+    color: [f32; 4],
+    stroke: f32,
+    fade_seconds: f32,
+    t: f64,
+    wipe: u64,
+) {
+    let (w, h) = size;
+    let canvas = state.canvas.get_or_insert_with(|| paint::Canvas::new(w, h));
+    if wipe != state.cleared {
+        canvas.clear();
+        state.cleared = wipe;
+    }
+    // The pen draws the way the source is set now; what is already on the wall stays
+    // the way it was drawn.
+    canvas.set_style(paint::Style {
+        brush,
+        color,
+        size: stroke / SCALE as f32,
+    });
+    let pen = pen_position(inputs, input, size);
+    canvas.pen(pen, t);
+    canvas.render(&mut state.out, fade_seconds, t);
+    if input == PaintInput::Hand {
+        if let Some(pos) = pen {
+            lumap_vision::expect::lift_hand_light(
+                &mut state.out,
+                pos,
+                (w.min(h) as f32 * 0.14).max(16.0),
+                lumap_vision::expect::MIN_HAND_LIGHT,
+            );
+        }
     }
 }
 

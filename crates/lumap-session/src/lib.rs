@@ -15,6 +15,7 @@ pub mod autosave;
 pub mod beam;
 pub mod camera;
 pub mod displays;
+pub mod eyes;
 pub mod follow;
 pub mod helpers;
 pub mod lab;

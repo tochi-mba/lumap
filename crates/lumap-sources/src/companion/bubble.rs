@@ -18,22 +18,37 @@ pub const MAX_WORDS_PER_PAGE: usize = 12;
 pub const MAX_LINES_PER_PAGE: usize = 3;
 
 /// Computes readable bubble font size (px in [`BUBBLE_WIDTH`] canvas space) from projector pixel
-/// dimensions, local scan blur radius (`px`), and `far_away` viewing mode.
+/// dimensions, normalised bubble width, local scan blur radius (`px`), and `far_away` mode.
 ///
-/// Assuming sans-serif lowercase x-height ~`0.52 * font_size`, this guarantees lowercase x-height
-/// stays `>= 12 px` on `1080p`+ displays and `>= 2 * blur_px`.
+/// Guarantees lowercase x-height on the projector stays `>= 12 px` on `1080p`+ displays and
+/// `>= 2 * blur_px`.
+#[must_use]
+pub fn adaptive_font_size_for_bubble(
+    proj_w: u32,
+    proj_h: u32,
+    bubble_w_norm: f32,
+    blur_px: f32,
+    far_away: bool,
+) -> f32 {
+    let x_height = SafeMap::adaptive_x_height_px(proj_h, blur_px, far_away);
+    let bw = bubble_w_norm.clamp(0.44, 0.84);
+    let bubble_proj_w = bw * (proj_w.max(1) as f32);
+    let proj_per_canvas_px = (bubble_proj_w / BUBBLE_WIDTH as f32).clamp(0.35, 1.5);
+    let res_bump = if proj_w > 2400 { 1.1 } else { 1.0 };
+    ((x_height / 0.52) / proj_per_canvas_px.min(1.0) * res_bump).clamp(26.0, 84.0)
+}
+
+/// Computes readable bubble font size (px in [`BUBBLE_WIDTH`] canvas space) from projector pixel
+/// dimensions, local scan blur radius (`px`), and `far_away` viewing mode.
 #[must_use]
 pub fn adaptive_font_size(proj_w: u32, proj_h: u32, blur_px: f32, far_away: bool) -> f32 {
-    let x_height = SafeMap::adaptive_x_height_px(proj_h, blur_px, far_away);
-    // Keep wall scale in mind: if projector is wider than BUBBLE_WIDTH * 2, bump slightly.
-    let res_bump = if proj_w > 2400 { 1.1 } else { 1.0 };
-    (x_height / 0.52 * res_bump).clamp(26.0, 62.0)
+    adaptive_font_size_for_bubble(proj_w, proj_h, 0.44, blur_px, far_away)
 }
 
 /// Splits `text` into pages of at most [`MAX_WORDS_PER_PAGE`] words and at most
-/// [`MAX_LINES_PER_PAGE`] wrapped lines without dropping any characters or words.
+/// [`MAX_LINES_PER_PAGE`] wrapped lines at `font_size`, without dropping any characters or words.
 #[must_use]
-pub fn speech_pages(text: &str) -> Vec<String> {
+pub fn speech_pages_for(text: &str, font_size: f32) -> Vec<String> {
     let clean: Vec<&str> = text.split_whitespace().collect();
     if clean.is_empty() {
         return Vec::new();
@@ -44,7 +59,7 @@ pub fn speech_pages(text: &str) -> Vec<String> {
             .map(|c| c.join(" "))
             .collect();
     };
-    let font_size = 44.0;
+    let font_size = font_size.clamp(26.0, 84.0);
     let max_w = BUBBLE_WIDTH as f32 - 84.0;
     let mut pages = Vec::new();
     let mut i = 0;
@@ -73,6 +88,13 @@ pub fn speech_pages(text: &str) -> Vec<String> {
         i = best_end;
     }
     pages
+}
+
+/// Splits `text` into pages of at most [`MAX_WORDS_PER_PAGE`] words and at most
+/// [`MAX_LINES_PER_PAGE`] wrapped lines without dropping any characters or words.
+#[must_use]
+pub fn speech_pages(text: &str) -> Vec<String> {
+    speech_pages_for(text, 44.0)
 }
 
 /// Reading duration in seconds for each speech page: `0.35 * words + 1.0`.
@@ -161,9 +183,15 @@ fn render_bubble_into(state: &CompanionRenderState, t: f64, canvas: &mut Canvas)
     let mut plates = Vec::new();
 
     if let (Some(text), Some(font)) = (text, &regular_font().or_else(bold_font)) {
-        let raw_size = adaptive_font_size(
+        let bw = if state.bubble_width > 0.05 {
+            state.bubble_width
+        } else {
+            0.44
+        };
+        let raw_size = adaptive_font_size_for_bubble(
             state.proj_size.0,
             state.proj_size.1,
+            bw,
             state.blur_px,
             state.far_away,
         );
@@ -226,10 +254,10 @@ fn fit_three_lines(
     let mut size = start_size;
     loop {
         let lines = wrap_lines(font, text, max_w, size);
-        if lines.len() <= MAX_LINES_PER_PAGE || size <= 24.0 {
+        if lines.len() <= MAX_LINES_PER_PAGE || size <= 26.0 {
             return (size, lines.into_iter().take(MAX_LINES_PER_PAGE).collect());
         }
-        size = (size - 3.0).max(24.0);
+        size = (size - 3.0).max(26.0);
     }
 }
 

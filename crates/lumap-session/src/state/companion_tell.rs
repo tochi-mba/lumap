@@ -156,6 +156,7 @@ impl Editor {
         let fx = self.companion.turn.tick(clock);
         self.companion.mood = fx.mood;
         self.companion.turn_effects = fx;
+        self.push_companion_render_state(clock);
         self.remote_dirty = true;
         self.status = format!("Told the companion. {}", who.says());
         Some(who)
@@ -326,5 +327,115 @@ mod tests {
             e.companion.mood,
             lumap_core::companion::CompanionMood::Happy
         );
+        assert_eq!(
+            e.companion.turn.turn,
+            lumap_core::companion::CompanionTurn::Idle
+        );
+    }
+
+    #[test]
+    fn turn_returns_to_idle_after_success_failure_and_stop_with_no_early_filler() {
+        use lumap_core::companion::{CompanionCommand, CompanionMood, CompanionTurn};
+        use lumap_sources::audio::player::FakeOut;
+        use lumap_sources::voice::{FakeSpeaker, FakeSpeakerLog, VoicePlayer};
+        use std::sync::{Arc, Mutex};
+
+        let dir = tempfile::tempdir().unwrap();
+        let log = Arc::new(Mutex::new(FakeSpeakerLog::default()));
+        let out = FakeOut::new(0.0);
+        let mut e = on();
+        e.companion.tell.copilot_ready = true;
+        e.companion.voice = VoicePlayer::new(
+            Box::new(FakeSpeaker::new(dir.path().to_path_buf(), Arc::clone(&log))),
+            Arc::new(out.clone()),
+            dir.path().to_path_buf(),
+        );
+        let base_t = Instant::now();
+
+        // 1. Success path: no filler before 2.5 s, filler at 2.5 s, answer speaks, returns to Idle.
+        assert_eq!(e.tell_companion("move the globe"), Some(Listener::CoPilot));
+        e.tick_companion(base_t + Duration::from_millis(100), 0.1, None);
+        assert_eq!(log.lock().unwrap().spoken.len(), 0);
+        e.tick_companion(base_t + Duration::from_secs(2), 2.0, None);
+        assert_eq!(
+            log.lock().unwrap().spoken.len(),
+            0,
+            "no filler before 2.5 s"
+        );
+        e.tick_companion(base_t + Duration::from_millis(2600), 2.6, None);
+        assert_eq!(
+            log.lock().unwrap().spoken.len(),
+            1,
+            "one filler at >= 2.5 s"
+        );
+        out.set_now(1.0);
+        e.tick_companion(base_t + Duration::from_secs(4), 4.0, None);
+        e.apply_companion_command(CompanionCommand::Say {
+            text: "Moved it.".into(),
+            mood: None,
+            duration: Some(1.5),
+            speak: Some(true),
+        });
+        assert_eq!(e.companion.turn.turn, CompanionTurn::Speaking);
+        out.set_now(2.0);
+        e.tick_companion(base_t + Duration::from_secs(6), 6.0, None);
+        assert_eq!(e.companion.turn.turn, CompanionTurn::Idle);
+
+        // 2. Failure / empty / stop paths all return cleanly to Idle and stop active voice.
+        e.tell_companion("fail test");
+        e.tick_companion(base_t + Duration::from_secs(7), 7.0, None);
+        assert_ne!(e.companion.turn.turn, CompanionTurn::Idle);
+        e.apply_companion_command(CompanionCommand::Say {
+            text: "I could not do that.".into(),
+            mood: None,
+            duration: Some(1.0),
+            speak: Some(false),
+        });
+        e.tick_companion(base_t + Duration::from_secs(9), 9.0, None);
+        assert_eq!(e.companion.turn.turn, CompanionTurn::Idle);
+
+        // Stop via empty say, mute, blackout, and SetEnabled(false).
+        e.apply_companion_command(CompanionCommand::Say {
+            text: "Still talking".into(),
+            mood: None,
+            duration: Some(10.0),
+            speak: Some(true),
+        });
+        e.tick_companion(base_t + Duration::from_secs(10), 10.0, None);
+        assert!(e.companion.voice.is_speaking());
+        e.apply_companion_command(CompanionCommand::Say {
+            text: String::new(),
+            mood: Some(CompanionMood::Neutral),
+            duration: None,
+            speak: Some(false),
+        });
+        assert!(!e.companion.voice.is_speaking());
+        assert_eq!(e.companion.turn.turn, CompanionTurn::Idle);
+
+        // Blackout stops voice immediately.
+        e.apply_companion_command(CompanionCommand::Say {
+            text: "Before blackout".into(),
+            mood: None,
+            duration: Some(10.0),
+            speak: Some(true),
+        });
+        e.tick_companion(base_t + Duration::from_secs(11), 11.0, None);
+        assert!(e.companion.voice.is_speaking());
+        e.project.blackout = true;
+        e.tick_companion(base_t + Duration::from_secs(12), 12.0, None);
+        assert!(!e.companion.voice.is_speaking());
+        e.project.blackout = false;
+
+        // Off stops voice and returns to Idle.
+        e.apply_companion_command(CompanionCommand::Say {
+            text: "Before off".into(),
+            mood: None,
+            duration: Some(10.0),
+            speak: Some(true),
+        });
+        e.tick_companion(base_t + Duration::from_secs(13), 13.0, None);
+        e.apply_companion_command(CompanionCommand::SetEnabled(false));
+        assert!(!e.companion.voice.is_speaking());
+        assert_eq!(e.companion.turn.turn, CompanionTurn::Idle);
     }
 }

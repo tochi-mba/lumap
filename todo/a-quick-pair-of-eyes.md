@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: camera
 files: [crates/lumap-app/src/editor/panels/steps/camera_slots.rs, crates/lumap-app/src/editor/panels/scan/place_by_light.rs]
-depends: [every-camera-earns-its-say, aim-a-camera-by-the-wall]
+depends: [aim-a-camera-by-the-wall]
 added: 2026-12-15
 ---
 The owner's phone was measured 1.5 to 4 seconds late. Nothing in code makes that quick; a webcam

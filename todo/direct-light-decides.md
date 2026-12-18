@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/unreached.rs, crates/lumap-vision/src/trouble.rs, crates/lumap-vision/src/doubt.rs]
-depends: [one-exposure-for-all-photos]
+depends: []
 added: 2026-12-15
 ---
 The plan: Direct light decides, not brightness.

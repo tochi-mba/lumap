@@ -132,11 +132,11 @@ impl GrayCode {
 pub struct DecodeSettings {
     /// White-minus-black brightness a camera pixel needs to be lit by the projector at all.
     pub min_contrast: u8,
-    /// Pattern-minus-inverse brightness a stripe needs to be read.
+    /// Noise floor in brightness levels added to [`Self::min_bit_ratio`] when gating stripes.
     pub min_bit_contrast: u8,
-    /// Share of the pixel's own white-minus-black contrast a stripe must reach to be read. Light
-    /// bounced off the room changes a little with every pattern; light from the projector
-    /// changes by about the whole contrast.
+    /// Additional share of the pixel's own white-minus-black contrast a stripe must exceed
+    /// above [`Self::min_bit_contrast`] to be read (`need = min_bit_contrast + contrast *
+    /// min_bit_ratio`).
     pub min_bit_ratio: f64,
     /// Stripes per axis that must be read, coarsest first, for the pixel to count at all.
     pub min_bits: u32,
@@ -146,7 +146,7 @@ impl Default for DecodeSettings {
         Self {
             min_contrast: 20,
             min_bit_contrast: 6,
-            min_bit_ratio: 0.3,
+            min_bit_ratio: 0.08,
             min_bits: 3,
         }
     }
@@ -167,10 +167,16 @@ pub struct ScanStats {
 pub struct Scan {
     /// Decoded camera-to-projector correspondence map.
     pub correspondence: Correspondence,
-    /// Camera image under solid white projection.
+    /// Exposure-normalized camera image under solid white projection.
     pub white: Gray,
-    /// Camera image under solid black projection.
+    /// Exposure-normalized camera image under solid black projection.
     pub black: Gray,
+    /// Raw camera image under solid white projection (for highlight clipping checks).
+    pub raw_white: Gray,
+    /// Raw camera image under solid black projection.
+    pub raw_black: Gray,
+    /// Fitted relative exposure gains and sum-rule diagnostics.
+    pub exposure: crate::exposure::Exposure,
     /// Summary statistics of the decode.
     pub stats: ScanStats,
     /// For every camera pixel, how many of its finest stripe pairs went unread on the worse
@@ -210,30 +216,18 @@ impl Decoder {
     /// Decodes all camera pixels.
     #[allow(clippy::too_many_lines)]
     pub fn finish(&self, s: &DecodeSettings) -> Scan {
-        let white = self
+        let raw_white = self
             .photos
             .first()
             .and_then(Clone::clone)
             .unwrap_or_else(|| Gray::new(self.cw, self.ch));
-        let black = self
+        let raw_black = self
             .photos
             .get(1)
             .and_then(Clone::clone)
             .unwrap_or_else(|| Gray::new(self.cw, self.ch));
-        // A pattern and its inverse each light half the projection, so they should be equally
-        // bright overall. A camera that changes its exposure between them (a phone streamed as a
-        // webcam does, all the time) makes one darker; scale each inverse to its pattern.
-        let means: Vec<f64> = self
-            .photos
-            .iter()
-            .map(|p| {
-                p.as_ref().map_or(0.0, |g| {
-                    g.data.iter().map(|&v| f64::from(v)).sum::<f64>() / g.data.len().max(1) as f64
-                })
-            })
-            .collect();
-        // Only patterns that really light about half the projector can be matched that way:
-        // with 1080 rows in an 11-bit code, the coarsest row stripe lights just the bottom 56.
+        // Only patterns that really light about half the projector can be matched by mean alone
+        // in the rare fallback when no anchor exists and the sum rule leaves high spread.
         let lit = |axis: Axis, bit: u32| {
             let n = match axis {
                 Axis::X => self.code.w,
@@ -255,17 +249,34 @@ impl Decoder {
                 slot += 2;
             }
         }
-        let gains: Vec<f64> = (0..self.photos.len())
-            .map(|at| {
-                let (a, b) = (
-                    means.get(at).copied().unwrap_or(0.0),
-                    means.get(at + 1).copied().unwrap_or(0.0),
-                );
-                if balanced.get(at).copied().unwrap_or(false) && a > 1.0 && b > 1.0 {
-                    (a / b).clamp(0.25, 4.0)
-                } else {
-                    1.0
-                }
+        let exposure = crate::exposure::solve(&self.photos, &balanced);
+        let g_white = exposure.gains.first().copied().unwrap_or(1.0);
+        let g_black = exposure.gains.get(1).copied().unwrap_or(1.0);
+        let white_f32 = crate::exposure::divide_f32(&raw_white, g_white);
+        let black_f32 = crate::exposure::divide_f32(&raw_black, g_black);
+        let white = Gray {
+            width: raw_white.width,
+            height: raw_white.height,
+            data: white_f32
+                .iter()
+                .map(|&v| v.round().clamp(0.0, 255.0) as u8)
+                .collect(),
+        };
+        let black = Gray {
+            width: raw_black.width,
+            height: raw_black.height,
+            data: black_f32
+                .iter()
+                .map(|&v| v.round().clamp(0.0, 255.0) as u8)
+                .collect(),
+        };
+        let photos_f32: Vec<Option<Vec<f32>>> = self
+            .photos
+            .iter()
+            .enumerate()
+            .map(|(k, p)| {
+                let g = exposure.gains.get(k).copied().unwrap_or(1.0);
+                p.as_ref().map(|img| crate::exposure::divide_f32(img, g))
             })
             .collect();
         let mut proj = vec![[f32::NAN; 2]; self.cw as usize * self.ch as usize];
@@ -285,15 +296,13 @@ impl Decoder {
         };
         let (mut valid, mut sum) = (0usize, 0.0);
         for i in 0..proj.len() {
-            let contrast = white.data[i].saturating_sub(black.data[i]);
+            let contrast = (white_f32[i] - black_f32[i]).max(0.0);
             sum += f64::from(contrast);
-            if contrast < s.min_contrast {
+            if contrast < f32::from(s.min_contrast) {
                 continue;
             }
             let (mut gx, mut gy) = (0.0f32, 0.0f32);
-            let need = (f64::from(contrast) * s.min_bit_ratio)
-                .max(f64::from(s.min_bit_contrast))
-                .round() as u8;
+            let need = f32::from(s.min_bit_contrast) + contrast * s.min_bit_ratio as f32;
             let mut readable = true;
             let mut missed = 0u32;
             // The widest band left unread on either axis, counted from the finest stripe of a
@@ -306,19 +315,16 @@ impl Decoder {
             ] {
                 let base = axis_at;
                 axis_at += 2 * n as usize;
-                let reading = decode_axis(start, n, need, |step| {
+                let reading = decode_axis_f32(start, n, need, |step| {
                     let at = base + 2 * step;
-                    let a = self
-                        .photos
+                    let a = photos_f32
                         .get(at)
                         .and_then(Option::as_ref)
-                        .map_or(0, |p| p.data[i]);
-                    let b = self
-                        .photos
+                        .map_or(0.0, |p| p[i]);
+                    let b = photos_f32
                         .get(at + 1)
                         .and_then(Option::as_ref)
-                        .map_or(0, |p| p.data[i]);
-                    let b = (f64::from(b) * gains[at]).round().clamp(0.0, 255.0) as u8;
+                        .map_or(0.0, |p| p[i]);
                     (a, b)
                 });
                 let unknown = reading.unknown;
@@ -339,8 +345,8 @@ impl Decoder {
                 crate::focus::pixel(
                     |width| {
                         let at = slot_of(axis, width)?;
-                        let a = f64::from(self.photos.get(at)?.as_ref()?.data[i]);
-                        let b = f64::from(self.photos.get(at + 1)?.as_ref()?.data[i]) * gains[at];
+                        let a = f64::from(photos_f32.get(at)?.as_ref()?[i]);
+                        let b = f64::from(photos_f32.get(at + 1)?.as_ref()?[i]);
                         Some((a - b).abs())
                     },
                     f64::from(s.min_bit_contrast),
@@ -350,7 +356,7 @@ impl Decoder {
             sharp.data[i * 4..i * 4 + 4].copy_from_slice(&px);
             if readable && gx < self.code.w as f32 && gy < self.code.h as f32 {
                 proj[i] = [gx, gy];
-                confidence[i] = contrast;
+                confidence[i] = contrast.round().clamp(0.0, 255.0) as u8;
                 band[i] = coarsest.min(254) as u8;
                 valid += 1;
             }
@@ -369,6 +375,9 @@ impl Decoder {
             correspondence,
             white,
             black,
+            raw_white,
+            raw_black,
+            exposure,
             stats: ScanStats {
                 valid_fraction: valid as f64 / total as f64,
                 mean_contrast: sum / total as f64,
@@ -434,22 +443,34 @@ pub(crate) fn decode_axis(
     need: u8,
     mut pair: impl FnMut(usize) -> (u8, u8),
 ) -> AxisReading {
+    decode_axis_f32(start, n, f32::from(need), |step| {
+        let (a, b) = pair(step);
+        (f32::from(a), f32::from(b))
+    })
+}
+
+pub(crate) fn decode_axis_f32(
+    start: u32,
+    n: u32,
+    need: f32,
+    mut pair: impl FnMut(usize) -> (f32, f32),
+) -> AxisReading {
     let mut g = 0u32;
     let top = start + n;
     for step in 0..n as usize {
         let bit = top - 1 - step as u32;
         let (a, b) = pair(step);
-        if a.abs_diff(b) < need {
+        if (a - b).abs() < need {
             if bit > start {
                 let (a1, b1) = pair(step + 1);
-                if a1.abs_diff(b1) >= need && a1 > b1 {
+                if (a1 - b1).abs() >= need && a1 > b1 {
                     let mut edge_unknown = start;
                     let mut blur_hit = false;
                     let mut contradicted = false;
                     for finer in (step + 2)..n as usize {
                         let j = top - 1 - finer as u32;
                         let (aj, bj) = pair(finer);
-                        if aj.abs_diff(bj) >= need {
+                        if (aj - bj).abs() >= need {
                             if aj > bj {
                                 contradicted = true;
                                 break;

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/live_camera.rs, crates/lumap-app/src/editor/panels/steps/watch.rs, crates/lumap-app/src/editor/panels/steps/residents.rs, crates/lumap-core/src/cammap.rs]
-depends: [what-the-camera-should-see]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **Learning takes the first thing that moves. Seen in the code.**

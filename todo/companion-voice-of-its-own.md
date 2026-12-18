@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: companion
 files: []
-depends: [companion-one-safe-voice]
+depends: []
 added: 2026-12-15
 ---
 Check the licences of the program and of every voice before anything ships.

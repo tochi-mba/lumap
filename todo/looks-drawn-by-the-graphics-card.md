@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: render
 files: [crates/lumap-render/src/software.rs]
-depends: [missed-pictures-counted, content-drawn-off-the-frame-loop]
+depends: [missed-pictures-counted]
 added: 2026-12-15
 ---
 The plan: Looks drawn by the graphics card, one family at a time.

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/sync.rs, crates/lumap-session/src/scan/extra_cams.rs]
-depends: [one-exposure-for-all-photos]
+depends: []
 added: 2026-12-15
 ---
 The plan: Patterns that say their number.

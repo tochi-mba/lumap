@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-app/src/editor/live.rs, crates/lumap-sources/src/live_input/awake.rs]
-depends: [what-the-camera-should-see]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: ***Dark* "to save the lamp" does not. Seen in code.**

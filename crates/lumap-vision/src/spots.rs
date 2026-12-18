@@ -138,11 +138,41 @@ impl SpotTracker {
     /// both that and the background the tracker has learned, so a projected picture, the
     /// paint the spot itself has drawn included, is never taken for the spot.
     pub fn update(&mut self, f: &Rgba, expected: Option<&Gray>, t: f64) -> Option<Spot> {
+        self.update_inner(f, None, expected, t)
+    }
+
+    /// Analyses one frame using both the shared [`crate::expect::ExpectedRange`] (exposure-fitted)
+    /// and any extra per-pixel `floor` (e.g. live light-paint strokes or saturated colours).
+    pub fn update_expected(
+        &mut self,
+        f: &Rgba,
+        expected: Option<&crate::expect::ExpectedRange>,
+        extra_floor: Option<&Gray>,
+        t: f64,
+    ) -> Option<Spot> {
+        self.update_inner(f, expected, extra_floor, t)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn update_inner(
+        &mut self,
+        f: &Rgba,
+        expected_range: Option<&crate::expect::ExpectedRange>,
+        expected: Option<&Gray>,
+        t: f64,
+    ) -> Option<Spot> {
         let n = f.width as usize * f.height as usize;
         if self.size != (f.width, f.height) || self.background.len() != n {
             self.size = (f.width, f.height);
             self.background = vec![0.0; n];
         }
+        let max_area = if self.s.max_area == SpotSettings::default().max_area {
+            self.s.max_area.max((n / 200) as u32)
+        } else {
+            self.s.max_area
+        };
+        let range = expected_range
+            .filter(|r| r.width == f.width && r.height == f.height && r.hi.len() == n);
         self.hot.fill(false);
         self.hot.resize(n, false);
         self.seen.fill(false);
@@ -151,10 +181,14 @@ impl SpotTracker {
         for (i, is_hot) in self.hot.iter_mut().enumerate() {
             let p = &f.data[i * 4..i * 4 + 3];
             let bright = *p.iter().max().unwrap_or(&0);
-            let known = expected
+            let known_gray = expected
                 .and_then(|g| g.data.get(i))
                 .copied()
                 .map_or(0.0, f32::from);
+            let known_range = range
+                .filter(|r| r.reach[i])
+                .map_or(0.0, |r| f32::from(r.hi[i]));
+            let known = known_gray.max(known_range);
             let base = self.background[i].max(known);
             let color_ok = self.s.prefer_color.is_none_or(|want| {
                 let d = (0..3)
@@ -162,8 +196,12 @@ impl SpotTracker {
                     .sum::<u32>();
                 d < 280
             });
-            *is_hot =
-                bright >= self.s.min_brightness && f32::from(bright) > base + OUTSHINE && color_ok;
+            let min_b = if range.is_some_and(|r| r.reach[i]) {
+                self.s.min_brightness.min(180)
+            } else {
+                self.s.min_brightness
+            };
+            *is_hot = bright >= min_b && f32::from(bright) > base + OUTSHINE && color_ok;
             self.background[i] = if self.background[i] == 0.0 {
                 f32::from(bright)
             } else {
@@ -197,7 +235,7 @@ impl SpotTracker {
                     }
                 }
             }
-            if count >= self.s.min_area as usize && count <= self.s.max_area as usize {
+            if count >= self.s.min_area as usize && count <= max_area as usize {
                 let score = weight / (count as f64).sqrt();
                 if best.is_none_or(|b| score > b.0) {
                     best = Some((score, Vec2::new(sx / weight, sy / weight), count));
@@ -207,7 +245,7 @@ impl SpotTracker {
         if let Some((_, p, count)) = best {
             let spot = Spot {
                 pos: Vec2::new(self.fx.filter(p.x, t), self.fy.filter(p.y, t)),
-                strength: (count as f64 / f64::from(self.s.max_area.max(1)))
+                strength: (count as f64 / f64::from(max_area.max(1)))
                     .sqrt()
                     .clamp(0.0, 1.0),
             };
@@ -225,11 +263,31 @@ impl SpotTracker {
         let since = t - last.t;
         // Gone over light the camera cannot see past (bright paint saturating it): the spot
         // may well still be there, so it is held for a few frames rather than lifted.
-        let unknown = expected.is_some_and(|g| unknown_near(g, last.raw, last.radius));
+        let unknown = expected.is_some_and(|g| unknown_near(g, last.raw, last.radius))
+            || range.is_some_and(|r| unknown_near_range(r, last.raw, last.radius));
         let held =
             since <= KEEP || (unknown && last.missed <= HOLD_FRAMES && since <= HOLD_SECONDS);
         held.then_some(last.spot)
     }
+}
+
+fn unknown_near_range(range: &crate::expect::ExpectedRange, at: Vec2, radius: f64) -> bool {
+    if range.width == 0 || range.height == 0 {
+        return false;
+    }
+    let (w, h) = (i64::from(range.width), i64::from(range.height));
+    let r = radius.ceil() as i64;
+    let (cx, cy) = (at.x.floor() as i64, at.y.floor() as i64);
+    for y in (cy - r).max(0)..=(cy + r).min(h - 1) {
+        for x in (cx - r).max(0)..=(cx + r).min(w - 1) {
+            let (dx, dy) = ((x - cx) as f64, (y - cy) as f64);
+            let idx = (y * w + x) as usize;
+            if dx.hypot(dy) <= radius && range.reach[idx] && range.hi[idx] >= UNKNOWN_FLOOR {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// True when some pixel of `floor` within `radius` of `at` is too bright for a spot to be seen
@@ -489,5 +547,22 @@ mod tracker_tests {
         // Forgotten, it is new again; and a picture with no pixels expects nothing of any.
         tracker.reset();
         assert!(tracker.update(&lamp, Some(&Gray::default()), 5.0).is_some());
+    }
+
+    #[test]
+    fn bloomed_torch_in_hd_frame_is_kept_by_picture_scaled_limits() {
+        let mut f = Rgba::new(640, 360);
+        // 30x30 = 900 pixel bloomed torch (> 400 px old cap, < 640*360/200 = 1152).
+        for y in 100..130 {
+            for x in 200..230 {
+                f.set(x, y, [255, 255, 255, 255]);
+            }
+        }
+        let mut tracker = SpotTracker::new(SpotSettings::default());
+        let spot = tracker
+            .update(&f, None, 0.0)
+            .expect("900px bloomed torch in 640x360 frame should be found");
+        assert!((spot.pos.x - 215.0).abs() < 0.1);
+        assert!((spot.pos.y - 115.0).abs() < 0.1);
     }
 }

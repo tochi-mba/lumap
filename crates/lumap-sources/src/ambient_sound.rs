@@ -88,6 +88,8 @@ enum Ready {
 struct Sounding {
     piece: String,
     key: u64,
+    /// Un-ducked target volume (`0..=1`) used when voice ducking ramps back up.
+    base_volume: f64,
     /// The volume it was started or last ramped at, in hundredths.
     volume: i64,
     voice: Box<dyn Voice>,
@@ -116,6 +118,8 @@ pub struct AmbientSound {
     /// Current presence brightness scale (`0..=1`) and normalized room position `person_xy`.
     presence_level: f64,
     person_xy: Option<[f64; 2]>,
+    /// Ducked to [`crate::voice::DUCK_SCALE`] while companion speech is playing.
+    voice_ducked: bool,
     /// Whether the player is there, once asked.
     able: std::sync::OnceLock<bool>,
 }
@@ -156,7 +160,32 @@ impl AmbientSound {
             trouble: None,
             presence_level: 1.0,
             person_xy: None,
+            voice_ducked: false,
             able: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// Ducks active ambient sounds down to 35% while the companion speaks, ramping back over 0.6 s.
+    pub fn set_voice_duck(&mut self, ducked: bool) {
+        if ducked == self.voice_ducked {
+            return;
+        }
+        self.voice_ducked = ducked;
+        let scale = if ducked {
+            crate::voice::DUCK_SCALE
+        } else {
+            1.0
+        };
+        let secs = if ducked {
+            0.08
+        } else {
+            crate::voice::DUCK_RETURN_SECS
+        };
+        for s in &mut self.sounding {
+            let target = (s.base_volume * scale).clamp(0.0, 1.0);
+            if s.voice.set_volume_over(target, secs) {
+                s.volume = hundredths(target);
+            }
         }
     }
 
@@ -348,7 +377,14 @@ impl AmbientSound {
                     pres_xy,
                     pres_level,
                 );
-                let target = (adj.gain * effective_mix).clamp(0.0, 1.0);
+                let base_target = (adj.gain * effective_mix).clamp(0.0, 1.0);
+                s.base_volume = base_target;
+                let duck = if self.voice_ducked {
+                    crate::voice::DUCK_SCALE
+                } else {
+                    1.0
+                };
+                let target = (base_target * duck).clamp(0.0, 1.0);
                 let target_h = hundredths(target);
                 if target_h != s.volume {
                     if s.voice.set_volume(target) {
@@ -393,10 +429,10 @@ impl AmbientSound {
                     pres_xy,
                     pres_level,
                 );
-                let target = (adj.gain * effective_mix).clamp(0.0, 1.0);
+                let base_target = (adj.gain * effective_mix).clamp(0.0, 1.0);
                 self.start_at(
                     w,
-                    target,
+                    base_target,
                     if self.fading_out.is_empty() { 0.0 } else { 0.8 },
                 );
             }
@@ -449,20 +485,27 @@ impl AmbientSound {
         false
     }
 
-    fn start_at(&mut self, w: &Want, volume: f64, fade_in: f64) {
+    fn start_at(&mut self, w: &Want, base_volume: f64, fade_in: f64) {
+        let duck = if self.voice_ducked {
+            crate::voice::DUCK_SCALE
+        } else {
+            1.0
+        };
+        let initial = (base_volume * duck).clamp(0.0, 1.0);
         let play = Play {
             from: 0.0,
             end: f64::INFINITY,
             fade_in,
             fade_out: 0.0,
             looping: true,
-            volume,
+            volume: initial,
         };
         match self.out.start(&w.job.output, &play) {
             Ok(voice) => self.sounding.push(Sounding {
                 piece: w.piece.clone(),
                 key: w.key,
-                volume: hundredths(volume),
+                base_volume,
+                volume: hundredths(initial),
                 voice,
             }),
             Err(why) => {
@@ -843,5 +886,55 @@ mod tests {
         mgr.tick_mix(&p, dir.path(), 1.0, false, 0.5, None, None);
         assert!(mgr.sounding().is_empty());
         assert!(out.volume_changes().contains(&0.0));
+    }
+
+    #[test]
+    fn voice_ducking_attenuates_ambient_to_35_percent_and_returns_smoothly() {
+        let out = Arc::new(crate::audio::player::FakeOut::default());
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("rain.wav");
+        std::fs::write(&wav, b"RIFF").unwrap();
+        let mut mgr = AmbientSound::new(
+            out.clone(),
+            Arc::new(|j| {
+                std::fs::create_dir_all(j.output.parent().unwrap()).unwrap();
+                std::fs::write(&j.output, b"RIFF").unwrap();
+                Ok(())
+            }),
+            dir.path().join("cache"),
+        );
+        let mut p = demo_project();
+        p.ambient.sound_level = 1.0;
+        let sid = p.surfaces[0].id.clone();
+        let src = p.sources[0].id.clone();
+        let mut piece = Piece::new("rain", &sid, &src);
+        let mut ps = PieceSound::new(wav.to_string_lossy().as_ref());
+        ps.level = 1.0;
+        piece.sound = Some(ps);
+        p.ambient.put(piece);
+
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        for _ in 0..50 {
+            if !out.started().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        }
+        assert_eq!(out.started().len(), 1);
+        mgr.set_voice_duck(true);
+        assert!(
+            out.volume_changes()
+                .iter()
+                .any(|v| (*v - crate::voice::DUCK_SCALE).abs() < 0.02),
+            "{:?}",
+            out.volume_changes()
+        );
+        mgr.set_voice_duck(false);
+        assert!(
+            out.volume_changes().iter().any(|v| (*v - 1.0).abs() < 0.02),
+            "{:?}",
+            out.volume_changes()
+        );
     }
 }

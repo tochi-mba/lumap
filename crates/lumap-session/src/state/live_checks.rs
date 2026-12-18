@@ -228,13 +228,111 @@ impl Editor {
         camera: impl Fn(&str) -> CameraStatus,
     ) -> Vec<Check> {
         let mut out = self.preflight_levels();
-        out.extend(self.preflight_files());
-        out.extend(self.preflight_ambient_sound());
+        out.extend(self.preflight_files_cached());
+        out.extend(self.preflight_ambient_sound_cached());
         out.extend(self.preflight_osc());
         out.extend(self.preflight_midi(midi_ports));
         out.extend(self.preflight_power());
         out.extend(self.preflight_cameras(camera));
         out
+    }
+
+    /// [`Self::preflight_files`], cached for two seconds per show/file-list so the Go live sheet
+    /// does not stat every picture and video sixty times a second.
+    fn preflight_files_cached(&self) -> Option<Check> {
+        type FilesKey = (std::path::PathBuf, Vec<(String, String)>);
+        type FilesEntry = (std::time::Instant, FilesKey, Option<Check>);
+        const DISK_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+        static FILES_CHECK: std::sync::Mutex<Vec<(u64, FilesEntry)>> =
+            std::sync::Mutex::new(Vec::new());
+
+        let shown: Vec<(String, String)> = self
+            .project
+            .sources
+            .iter()
+            .filter(|s| self.project.surfaces.iter().any(|f| f.source == s.id))
+            .filter_map(|s| s.kind.path().map(|path| (s.id.clone(), path.to_string())))
+            .collect();
+        if shown.is_empty() {
+            return None;
+        }
+        let key = (self.base_dir(), shown);
+        let now = std::time::Instant::now();
+        {
+            let cache = FILES_CHECK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some((_, (at, cached_key, check))) =
+                cache.iter().find(|(sid, _)| *sid == self.session_id)
+            {
+                if *cached_key == key && now.saturating_duration_since(*at) < DISK_CHECK_EVERY {
+                    return check.clone();
+                }
+            }
+        }
+        let check = self.preflight_files();
+        let mut cache = FILES_CHECK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, entry)) = cache.iter_mut().find(|(sid, _)| *sid == self.session_id) {
+            *entry = (now, key, check.clone());
+        } else {
+            if cache.len() >= 64 {
+                cache.remove(0);
+            }
+            cache.push((self.session_id, (now, key, check.clone())));
+        }
+        check
+    }
+
+    /// [`Self::preflight_ambient_sound`], cached for two seconds per show/sound-list so the Go
+    /// live sheet does not stat every sound file sixty times a second.
+    fn preflight_ambient_sound_cached(&self) -> Option<Check> {
+        type SoundKey = (std::path::PathBuf, Vec<(String, std::path::PathBuf)>, bool);
+        type SoundEntry = (std::time::Instant, SoundKey, Option<Check>);
+        const DISK_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+        static SOUND_CHECK: std::sync::Mutex<Vec<(u64, SoundEntry)>> =
+            std::sync::Mutex::new(Vec::new());
+
+        let ambient = &self.project.ambient;
+        if !ambient.sound {
+            return None;
+        }
+        let sounds: Vec<(String, std::path::PathBuf)> = ambient
+            .pieces
+            .iter()
+            .filter_map(|p| p.sound.as_ref().map(|s| (p.id.clone(), s.path.clone())))
+            .collect();
+        if sounds.is_empty() {
+            return None;
+        }
+        let key = (self.base_dir(), sounds, self.ambient_sound.can_play());
+        let now = std::time::Instant::now();
+        {
+            let cache = SOUND_CHECK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some((_, (at, cached_key, check))) =
+                cache.iter().find(|(sid, _)| *sid == self.session_id)
+            {
+                if *cached_key == key && now.saturating_duration_since(*at) < DISK_CHECK_EVERY {
+                    return check.clone();
+                }
+            }
+        }
+        let check = self.preflight_ambient_sound();
+        let mut cache = SOUND_CHECK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, entry)) = cache.iter_mut().find(|(sid, _)| *sid == self.session_id) {
+            *entry = (now, key, check.clone());
+        } else {
+            if cache.len() >= 64 {
+                cache.remove(0);
+            }
+            cache.push((self.session_id, (now, key, check.clone())));
+        }
+        check
     }
 }
 
@@ -580,5 +678,37 @@ mod tests {
         assert!(texts[0].starts_with("Blackout is on"));
         assert!(texts[1].starts_with("OSC is not listening: port 9000 is taken"));
         assert!(texts[2].starts_with("Eco is on"));
+    }
+
+    #[test]
+    fn preflight_live_caches_disk_checks_within_two_seconds() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = editor();
+        e.path = Some(dir.path().join("show.lumap.toml"));
+        let img = dir.path().join("here.png");
+        std::fs::write(&img, b"png").unwrap();
+        e.project.sources.push(Source {
+            id: "here".into(),
+            kind: SourceKind::Image {
+                path: "here.png".into(),
+            },
+        });
+        e.project.surfaces[0].source = "here".into();
+
+        let off = |_: &str| CameraStatus::Off;
+        let first = e.preflight_live(None, off);
+        assert!(first
+            .iter()
+            .any(|c| c.ok && c.text == "1 media file is on the disk"));
+
+        // Removing the file does not re-stat disk within the 2 s cache window.
+        std::fs::remove_file(&img).unwrap();
+        let cached = e.preflight_live(None, off);
+        assert!(cached
+            .iter()
+            .any(|c| c.ok && c.text == "1 media file is on the disk"));
+
+        // Direct check sees it immediately.
+        assert!(!e.preflight_files().unwrap().ok);
     }
 }

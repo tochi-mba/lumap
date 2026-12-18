@@ -4,8 +4,8 @@
 pub mod bubble;
 
 pub use bubble::{
-    adaptive_font_size, page_durations, render_bubble, speech_pages, CompanionBubbleSource,
-    BUBBLE_HEIGHT, BUBBLE_WIDTH,
+    adaptive_font_size, adaptive_font_size_for_bubble, page_durations, render_bubble, speech_pages,
+    speech_pages_for, CompanionBubbleSource, BUBBLE_HEIGHT, BUBBLE_WIDTH,
 };
 
 use crate::banner::layout::{BOLD, REGULAR};
@@ -79,8 +79,15 @@ pub struct CompanionRenderState {
     pub page_index: usize,
     /// Total number of pages for the current speech utterance.
     pub page_count: usize,
+    /// Normalized projector width (`0.44..=0.84`) reserved for the companion's speech bubble.
+    pub bubble_width: f32,
     /// True when words render on the separate [`CompanionBubbleSource`] surface rather than inline.
     pub separate_bubble: bool,
+    /// True when no surface can fit a readable bubble (speak only, do not draw cramped text).
+    pub suppress_bubble: bool,
+    /// Live mouth openness (`0.0..=1.0`) measured in 20 ms steps from the spoken WAV, or `None`
+    /// when speaking silently without an audio waveform.
+    pub mouth_open: Option<f32>,
 }
 
 impl Default for CompanionRenderState {
@@ -106,7 +113,10 @@ impl Default for CompanionRenderState {
             far_away: false,
             page_index: 0,
             page_count: 1,
+            bubble_width: 0.44,
             separate_bubble: false,
+            suppress_bubble: false,
+            mouth_open: None,
         }
     }
 }
@@ -206,7 +216,10 @@ impl FrameSource for CompanionFrameSource {
                 return Some(Arc::clone(frame));
             }
         }
-        let is_speaking = state.speaking || matches!(state.mood, CompanionMood::Speaking);
+        let is_speaking = state.mouth_open.map_or_else(
+            || state.speaking || matches!(state.mood, CompanionMood::Speaking),
+            |lvl| lvl > 0.01,
+        );
         let rig_frame = state
             .avatar_rig
             .as_ref()
@@ -246,7 +259,10 @@ impl FrameSource for CompanionFrameSource {
 pub fn render(state: &CompanionRenderState, avatar: Option<(u32, u32, &[u8])>, t: f64) -> Frame {
     let mut canvas = Canvas::new(RENDER_SIZE, RENDER_SIZE);
     let mut rgba = Vec::new();
-    let is_speaking = state.speaking || matches!(state.mood, CompanionMood::Speaking);
+    let is_speaking = state.mouth_open.map_or_else(
+        || state.speaking || matches!(state.mood, CompanionMood::Speaking),
+        |lvl| lvl > 0.01,
+    );
     let owned_rig = state
         .avatar_rig
         .as_ref()
@@ -280,6 +296,7 @@ fn render_into(
     let mood_color = mood_rgb(state);
 
     let has_inline_bubble = !state.separate_bubble
+        && !state.suppress_bubble
         && (state
             .speech
             .as_deref()
@@ -380,8 +397,8 @@ fn render_into(
         }
     }
 
-    // Inline speech bubble or thinking dots only when separate wide bubble is disabled.
-    if !state.separate_bubble {
+    // Inline speech bubble or thinking dots only when separate wide bubble is disabled and allowed.
+    if !state.separate_bubble && !state.suppress_bubble {
         if let (Some(_), Some(font)) = (
             state.speech.as_deref().filter(|s| !s.trim().is_empty()),
             &regular,
@@ -480,6 +497,7 @@ fn render_into(
     plates
 }
 
+#[allow(clippy::too_many_lines)]
 fn draw_procedural_avatar(
     canvas: &mut Canvas,
     state: &CompanionRenderState,
@@ -558,10 +576,17 @@ fn draw_procedural_avatar(
         }
     }
 
-    // Mouth driven by mood / speaking pulse.
+    // Mouth driven by 20 ms audio loudness envelope when present, else mood / speaking pulse.
     let my = cy + r * 0.30;
     let mouth_ink = Ink::new(color, 0.95).glow(0.3, 6.0);
-    if state.speaking || state.mood == CompanionMood::Speaking {
+    if let Some(level) = state.mouth_open {
+        if level <= 0.01 {
+            canvas.line((cx - r * 0.20, my), (cx + r * 0.20, my), 4.0, mouth_ink);
+        } else {
+            let open = level.clamp(0.0, 1.0) * r * 0.16 + 2.0;
+            canvas.rounded_outline(cx, my, r * 0.24, open, open, 4.0, mouth_ink);
+        }
+    } else if state.speaking {
         let open = (t * 13.0).sin().abs() * r * 0.12 + 4.0;
         canvas.rounded_outline(cx, my, r * 0.24, open, open, 4.0, mouth_ink);
     } else {
@@ -583,10 +608,12 @@ fn draw_procedural_avatar(
             CompanionMood::Alert => {
                 canvas.arc(cx, my + r * 0.16, r * 0.22, 4.5, 3.6, 2.2, mouth_ink);
             }
-            CompanionMood::Sleepy | CompanionMood::Neutral | CompanionMood::Listening => {
+            CompanionMood::Sleepy
+            | CompanionMood::Neutral
+            | CompanionMood::Listening
+            | CompanionMood::Speaking => {
                 canvas.line((cx - r * 0.20, my), (cx + r * 0.20, my), 4.0, mouth_ink);
             }
-            CompanionMood::Speaking => {}
         }
     }
 }
@@ -741,8 +768,174 @@ mod tests {
         let bubble = render_bubble(&face_talking, 1.0).unwrap();
         assert_eq!((bubble.width, bubble.height), (BUBBLE_WIDTH, BUBBLE_HEIGHT));
         let font_sz = adaptive_font_size(1920, 1080, 0.0, false);
-        assert!(font_sz * 0.52 >= 12.0, "x-height must be >= 12px on 1080p");
-        assert!(adaptive_font_size(1920, 1080, 10.0, false) * 0.52 >= 20.0);
+        assert!(
+            font_sz * 0.88 * 0.52 >= 12.0,
+            "x-height must be >= 12px on 1080p"
+        );
+        assert!(adaptive_font_size(1920, 1080, 10.0, false) * 0.88 * 0.52 >= 20.0);
         assert!(adaptive_font_size(1920, 1080, 0.0, true) > font_sz);
+    }
+
+    #[test]
+    fn answers_from_1_to_600_chars_drop_no_text_and_mouth_is_shut_in_silence() {
+        use std::fmt::Write;
+        let min_sz = adaptive_font_size(1920, 1080, 0.0, false);
+        for len in [1usize, 12, 60, 240, 450, 600] {
+            let mut text = String::new();
+            let mut word_idx = 1;
+            while text.len() < len {
+                if !text.is_empty() {
+                    text.push(' ');
+                }
+                let _ = write!(text, "w{word_idx}");
+                word_idx += 1;
+            }
+            let text: String = text.chars().take(len).collect();
+            let expected: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let pages = speech_pages_for(&text, min_sz);
+            assert_eq!(pages.join(" "), expected, "dropped text at len={len}");
+        }
+
+        // Silent voice (mouth_open = Some(0.0)) keeps the mouth line shut just like closed Neutral.
+        let closed = CompanionRenderState {
+            mood: CompanionMood::Neutral,
+            speaking: false,
+            mouth_open: None,
+            ..Default::default()
+        };
+        let silent_voice = CompanionRenderState {
+            mood: CompanionMood::Neutral,
+            speaking: false,
+            mouth_open: Some(0.0),
+            ..Default::default()
+        };
+        assert_eq!(
+            render(&closed, None, 0.5).rgba,
+            render(&silent_voice, None, 0.5).rgba
+        );
+        let speaking_silent = CompanionRenderState {
+            mood: CompanionMood::Speaking,
+            speaking: true,
+            mouth_open: Some(0.0),
+            ..Default::default()
+        };
+        let speaking_open = CompanionRenderState {
+            mood: CompanionMood::Speaking,
+            speaking: true,
+            mouth_open: Some(0.75),
+            ..Default::default()
+        };
+        assert_ne!(
+            render(&speaking_silent, None, 0.5).rgba,
+            render(&speaking_open, None, 0.5).rgba
+        );
+    }
+
+    #[test]
+    fn voice_queue_stop_silence_restart_and_curly_quotes_work() {
+        use crate::audio::player::FakeOut;
+        use crate::voice::{
+            format_worker_line, FakeSpeaker, FakeSpeakerLog, VoicePlayer, VOICE_NOT_WORKING,
+        };
+        use std::path::Path;
+
+        let dir = tempfile::tempdir().unwrap();
+        let log = Arc::new(Mutex::new(FakeSpeakerLog::default()));
+        let out = FakeOut::new(0.0);
+        let mut player = VoicePlayer::new(
+            Box::new(FakeSpeaker::new(dir.path().to_path_buf(), Arc::clone(&log))),
+            Arc::new(out.clone()),
+            dir.path().to_path_buf(),
+        );
+        player.say("First.");
+        assert!(player.tick().speaking);
+        assert_eq!(out.started().len(), 1);
+        player.say("Second.");
+        player.say("Third.");
+        assert!(player.tick().speaking);
+        assert_eq!(out.started().len(), 1, "two sayings must never overlap");
+        out.set_now(0.6);
+        let t2 = player.tick();
+        let t2 = if out.started().len() < 2 {
+            player.tick()
+        } else {
+            t2
+        };
+        assert!(t2.speaking && !t2.finished);
+        assert_eq!(out.stopped(), 1);
+        assert_eq!(out.started().len(), 2);
+        let spoken: Vec<String> = log
+            .lock()
+            .unwrap()
+            .spoken
+            .iter()
+            .map(|(_, s)| s.clone())
+            .collect();
+        assert_eq!(spoken, vec!["First.", "Third."]);
+        out.set_now(1.2);
+        let t3 = player.tick();
+        assert!(t3.finished && !t3.speaking);
+
+        // Stop drops active Voice and clears waiting slot.
+        player.say("Talking now.");
+        player.tick();
+        player.say("Queued next.");
+        let stopped_before = out.stopped();
+        player.stop();
+        assert_eq!(out.stopped(), stopped_before + 1);
+        assert!(!player.is_speaking());
+        assert!(!player.tick().speaking);
+
+        // Mouth is shut in silence and opens with audio loudness.
+        log.lock().unwrap().silent_wav = true;
+        player.say("Silent.");
+        assert_eq!(player.tick().mouth_open, Some(0.0));
+        player.stop();
+        log.lock().unwrap().silent_wav = false;
+        player.say("Loud.");
+        out.set_now(1.3);
+        let loud = player.tick();
+        assert!(loud.mouth_open.is_some_and(|m| m > 0.2), "{loud:?}");
+        player.stop();
+
+        // Restarts once if helper dies, then shows "Voice is not working".
+        let log2 = Arc::new(Mutex::new(FakeSpeakerLog {
+            fail_starts: 1,
+            ..Default::default()
+        }));
+        let mut p2 = VoicePlayer::new(
+            Box::new(FakeSpeaker::new(
+                dir.path().to_path_buf(),
+                Arc::clone(&log2),
+            )),
+            Arc::new(FakeOut::new(0.0)),
+            dir.path().to_path_buf(),
+        );
+        p2.warm_up();
+        assert_eq!(p2.status_warning(), None);
+        assert_eq!(log2.lock().unwrap().starts, 2);
+        log2.lock().unwrap().dead = true;
+        p2.tick();
+        assert_eq!(p2.status_warning(), Some(VOICE_NOT_WORKING));
+
+        let mut bp = VoicePlayer::new(
+            Box::new(FakeSpeaker::new(
+                dir.path().to_path_buf(),
+                Arc::new(Mutex::new(FakeSpeakerLog::default())),
+            )),
+            Arc::new(FakeOut::broken("no audio")),
+            dir.path().to_path_buf(),
+        );
+        bp.say("Hello.");
+        bp.tick();
+        assert_eq!(bp.status_warning(), Some(VOICE_NOT_WORKING));
+
+        let line = format_worker_line(
+            7,
+            Path::new("C:\\temp\\voice-7.wav"),
+            "I don\u{2019}t think '$(calc)' works!",
+        );
+        assert_eq!(line.split('|').count(), 3);
+        assert!(!line.contains("don") && !line.contains("calc"));
     }
 }

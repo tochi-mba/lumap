@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: vision
 files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-vision/src/gestures.rs, crates/lumap-session/src/vision.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-session/src/state/game_input.rs]
-depends: [every-camera-earns-its-say, one-clock-for-all-cameras, drawn-room-with-people]
+depends: [one-clock-for-all-cameras]
 added: 2026-12-15
 ---
 The owner's words: if one camera can see my hand and one cannot, the one that sees it must still

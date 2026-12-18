@@ -155,6 +155,8 @@ impl Editor {
                 .presence
                 .enabled
                 .then(|| self.presence_state().name().to_string()),
+            cannot_see: a.presence.enabled && self.presence.cannot_see,
+            seeing_someone: a.presence.enabled && self.presence.seeing_someone,
             override_on: self.presence.takeover.is_some(),
             override_line: self.takeover_line(),
         })

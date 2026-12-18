@@ -21,7 +21,12 @@ impl LumapApp {
             self.sync_ambient_room_light(now);
         }
         if !optical || self.lab.photographing_live_show() {
-            self.editor.poll_sources(false);
+            if self.lab.photographing_live_show() {
+                self.editor.poll_sources_now(false);
+            } else {
+                self.editor.enable_content_thread();
+                self.editor.poll_sources(false);
+            }
         }
         self.part("the battery and the rules");
         let sources = &self.editor.project.sources;
@@ -766,6 +771,7 @@ impl LumapApp {
         // stripe cadence stays fast.
         let optical = self.optical_scan_active();
         if (self.editor.sources.has_live() && !self.panels.home)
+            || self.editor.sources.has_pending_content()
             || self.editor.show_mode
             || optical
             || self.editor.identify_until.is_some()

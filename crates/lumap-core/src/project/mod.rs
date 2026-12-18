@@ -656,7 +656,49 @@ impl Project {
             (f64::from(o.width.max(1)), f64::from(o.height.max(1)))
         });
         let mut w_norm = f64::from(size[0].clamp(0.06, 0.8));
-        let mut h_norm = w_norm * (proj_w / proj_h);
+        let mut h_norm = if (size[0] - size[1]).abs() > 1e-4 {
+            f64::from(size[1].clamp(0.06, 0.8))
+        } else {
+            w_norm * (proj_w / proj_h)
+        };
+        if h_norm > 0.8 {
+            w_norm *= 0.8 / h_norm;
+            h_norm = 0.8;
+        }
+        let hw = w_norm * 0.5;
+        let hh = h_norm * 0.5;
+        let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
+        let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        self.with_overlay_quad(
+            output,
+            crate::companion::COMPANION_SURFACE_ID,
+            crate::companion::COMPANION_SOURCE_ID,
+            [cx - hw, cy - hh, cx + hw, cy + hh],
+            50,
+        )
+    }
+
+    /// Returns a display copy with the floating AI Companion overlay sized from `width` and
+    /// `wall_aspect` (`dx / dy` from scan correspondence) on `output` so circles stay round
+    /// even on tilted walls.
+    #[must_use]
+    pub fn with_companion_aspect(
+        &self,
+        output: &str,
+        center: [f32; 2],
+        width: f32,
+        wall_aspect: f32,
+    ) -> Self {
+        let (proj_w, proj_h) = self.output(output).map_or((16.0, 9.0), |o| {
+            (f64::from(o.width.max(1)), f64::from(o.height.max(1)))
+        });
+        let aspect = if wall_aspect.is_finite() {
+            f64::from(wall_aspect.clamp(0.5, 2.0))
+        } else {
+            1.0
+        };
+        let mut w_norm = f64::from(width.clamp(0.06, 0.8));
+        let mut h_norm = w_norm * (proj_w / proj_h) * aspect;
         if h_norm > 0.8 {
             w_norm *= 0.8 / h_norm;
             h_norm = 0.8;
@@ -833,3 +875,41 @@ mod tests;
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
 mod tests_features;
+
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used)]
+mod companion_shape_tests {
+    use super::*;
+
+    #[test]
+    fn with_companion_respects_scanned_wall_aspect_and_preserves_width() {
+        let mut p = demo_project();
+        p.outputs[0].width = 1920;
+        p.outputs[0].height = 1080;
+        let out_id = p.outputs[0].id.clone();
+
+        // When a scan gives a tilted-wall aspect (e.g., 1.25), height follows width * proj * aspect.
+        let tilted = p.with_companion_aspect(&out_id, [0.5, 0.5], 0.24, 1.25);
+        let s = tilted
+            .surface(crate::companion::COMPANION_SURFACE_ID)
+            .unwrap();
+        let WarpKind::Quad(q) = &s.warp else {
+            panic!("companion surface should be a quad");
+        };
+        let w_norm = q.corners[1].x - q.corners[0].x;
+        let h_norm = q.corners[2].y - q.corners[0].y;
+        assert!((w_norm - 0.24).abs() < 1e-6);
+        let expected_h = 0.24 * (1920.0 / 1080.0) * 1.25;
+        assert!((h_norm - expected_h).abs() < 1e-6);
+
+        // Passing the aspect-corrected [w_norm, h_norm] to with_companion preserves it.
+        let kept = p.with_companion(&out_id, [0.5, 0.5], [w_norm as f32, h_norm as f32]);
+        let ks = kept
+            .surface(crate::companion::COMPANION_SURFACE_ID)
+            .unwrap();
+        let WarpKind::Quad(kq) = &ks.warp else {
+            panic!("companion surface should be a quad");
+        };
+        assert!(((kq.corners[2].y - kq.corners[0].y) - expected_h).abs() < 1e-5);
+    }
+}

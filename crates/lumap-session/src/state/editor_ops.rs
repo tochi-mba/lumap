@@ -47,61 +47,92 @@ impl Editor {
         }
     }
 
+    /// Moves source drawing onto the dedicated `lumap-content` thread so [`Editor::poll_sources`]
+    /// never blocks the frame loop. Idempotent.
+    pub fn enable_content_thread(&mut self) {
+        self.sources.enable_content_thread();
+    }
+
     /// Draws the content for this frame (or all sources when `everything` is set), after
     /// telling it what the music is doing (see [`Editor::hear_music`]).
     pub fn poll_sources(&mut self, everything: bool) {
+        self.poll_sources_with(everything, false);
+    }
+
+    /// Synchronous waiting variant of [`Editor::poll_sources`] for callers (such as optical
+    /// lab captures) that need content drawn for this exact instant.
+    pub fn poll_sources_now(&mut self, everything: bool) {
+        self.poll_sources_with(everything, true);
+    }
+
+    fn poll_sources_with(&mut self, everything: bool, wait: bool) {
         self.hear_music(std::time::Instant::now());
         if everything {
-            self.sources.poll();
-            return;
-        }
-        let sun = self.today_sun();
-        let mut shown: std::collections::HashSet<&str> = self
-            .project
-            .surfaces
-            .iter()
-            .filter(|s| s.visible && s.opacity > 0.0)
-            .map(|s| s.source.as_str())
-            .collect();
-        if self.ambient.showing() {
-            let pieces = self
-                .project
-                .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
-            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
-        }
-        if self.preview_hour.is_some() {
-            let pieces = self
-                .project
-                .ambient_pieces_at_with_sun(self.preview_hour, sun);
-            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
-        }
-        if self.project.companion.enabled {
-            shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
-            shown.insert(lumap_core::companion::COMPANION_BUBBLE_SOURCE_ID);
-        }
-        if self.project.game.enabled || self.builtin_game_active() {
-            shown.insert(lumap_core::game::GAME_SOURCE_ID);
-        }
-        match &self.selection {
-            Selection::Source(id) => {
-                shown.insert(id);
+            if wait {
+                self.sources.poll_now();
+            } else {
+                self.sources.poll();
             }
-            Selection::Surface { id, .. } => {
-                if let Some(s) = self.project.surface(id) {
-                    shown.insert(&s.source);
+        } else {
+            let sun = self.today_sun();
+            let mut shown: std::collections::HashSet<&str> = self
+                .project
+                .surfaces
+                .iter()
+                .filter(|s| s.visible && s.opacity > 0.0)
+                .map(|s| s.source.as_str())
+                .collect();
+            if self.ambient.showing() {
+                let pieces = self
+                    .project
+                    .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
+                shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+            }
+            if self.preview_hour.is_some() {
+                let pieces = self
+                    .project
+                    .ambient_pieces_at_with_sun(self.preview_hour, sun);
+                shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+            }
+            if self.project.companion.enabled {
+                shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
+                shown.insert(lumap_core::companion::COMPANION_BUBBLE_SOURCE_ID);
+            }
+            if self.project.game.enabled || self.builtin_game_active() {
+                shown.insert(lumap_core::game::GAME_SOURCE_ID);
+            }
+            match &self.selection {
+                Selection::Source(id) => {
+                    shown.insert(id);
+                }
+                Selection::Surface { id, .. } => {
+                    if let Some(s) = self.project.surface(id) {
+                        shown.insert(&s.source);
+                    }
+                }
+                Selection::None | Selection::Output(_) => {}
+            }
+            // A room view shows its content.
+            for s in &self.project.sources {
+                if let SourceKind::RoomView { content } = &s.kind {
+                    if shown.contains(s.id.as_str()) {
+                        shown.insert(content);
+                    }
                 }
             }
-            Selection::None | Selection::Output(_) => {}
-        }
-        // A room view shows its content.
-        for s in &self.project.sources {
-            if let SourceKind::RoomView { content } = &s.kind {
-                if shown.contains(s.id.as_str()) {
-                    shown.insert(content);
-                }
+            if wait {
+                self.sources.poll_shown_now(|id| shown.contains(id));
+            } else {
+                self.sources.poll_shown(|id| shown.contains(id));
             }
         }
-        self.sources.poll_shown(|id| shown.contains(id));
+        let errors = self.sources.take_open_errors();
+        if !errors.is_empty() {
+            self.status = format!(
+                "{pieces} of content failed to open",
+                pieces = count(errors.len(), "piece")
+            );
+        }
     }
 
     /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music
@@ -677,6 +708,79 @@ mod tests {
             "expected ambient subtraction to lower green gain ({} < {})",
             gain_from_scan[1],
             gain_unsubtracted[1]
+        );
+    }
+
+    #[test]
+    fn slow_source_leaves_other_sources_on_time_and_poll_sources_under_1ms() {
+        use lumap_sources::{Frame, FrameSource};
+        use std::sync::atomic::{AtomicU32, Ordering};
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        struct Sleepy(Arc<AtomicU32>);
+        impl FrameSource for Sleepy {
+            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+                std::thread::sleep(Duration::from_millis(300));
+                let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
+                Some(Arc::new(Frame::solid(2, 2, [(n & 0xff) as u8, 0, 0, 255])))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        struct Fast(Arc<AtomicU32>);
+        impl FrameSource for Fast {
+            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+                let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
+                Some(Arc::new(Frame::solid(2, 2, [0, (n & 0xff) as u8, 0, 255])))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let sleepy_calls = Arc::new(AtomicU32::new(0));
+        let fast_calls = Arc::new(AtomicU32::new(0));
+        let s0 = e.project.surfaces[0].id.clone();
+        let s1 = e.project.surfaces[1].id.clone();
+        e.project.surface_mut(&s0).unwrap().source = "sleepy".into();
+        e.project.surface_mut(&s1).unwrap().source = "fast".into();
+        e.sources
+            .insert("fast".into(), Box::new(Fast(Arc::clone(&fast_calls))));
+        e.enable_content_thread();
+
+        // Warm once so thread wakeup settles before starting the sleepy source.
+        e.sources.set_time(0.0);
+        e.poll_sources_now(false);
+        fast_calls.store(0, Ordering::Relaxed);
+        e.sources
+            .insert("sleepy".into(), Box::new(Sleepy(Arc::clone(&sleepy_calls))));
+
+        let mut max_poll = Duration::ZERO;
+        for i in 1..=6u32 {
+            e.sources.set_time(f64::from(i) * 0.016);
+            let started = Instant::now();
+            e.poll_sources(false);
+            max_poll = max_poll.max(started.elapsed());
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        assert!(
+            max_poll < Duration::from_millis(1),
+            "poll_sources(false) must stay under 1 ms, took {max_poll:?}"
+        );
+        e.poll_sources(false);
+        assert!(
+            fast_calls.load(Ordering::Relaxed) >= 4,
+            "fast source must stay on time while sleepy sleeps 300ms: {}",
+            fast_calls.load(Ordering::Relaxed)
+        );
+        assert!(e.sources.frame("fast").is_some());
+        assert!(
+            e.sources.frame("sleepy").is_none(),
+            "sleepy source has not finished 300ms sleep yet"
         );
     }
 }

@@ -11,6 +11,8 @@ pub mod closeup;
 pub mod correspondence;
 pub mod depth;
 pub mod doubt;
+pub mod expect;
+pub mod exposure;
 pub mod facets;
 pub mod features;
 pub mod feed;

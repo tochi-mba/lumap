@@ -22,10 +22,20 @@ the whole picture, and the badge beside the switch says what it decided:
   *Resting brightness* (a scene with no clock rests as a dim glow of everything). Its sounds
   go quiet with it.
 - **Presence: Dark**: nobody for *Dark after quiet*. The pieces go black (the show under them
-  stays away) to save the lamp, and the room lamp follows.
+  stays away) to save the lamp, and the room lamp follows, keeping a faint floor glow (6%) so the
+  camera can still see whoever walks in.
+- **Presence: Cannot see**: the camera view is too dark or unavailable to judge presence. The
+  room holds its last state instead of going dark by mistake.
 - **Presence: Manual only**: there is no fresh camera picture (none is set up, it would not
   open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
   then decides nothing: the scene stays as bright as it is set and the room is run by hand.
+
+When a scan is on the wall, presence subtracts lumap's own projected picture before looking for
+people, and estimates the phone camera's exposure per frame, so a moving look or blinking clock
+never wakes an empty room. An active hand, controller, or phone remote tap also shows **I see
+someone** beside the badge and keeps the room awake. Pick **Less sensitive**, **Normal**, or
+**More sensitive** directly on the card, or open *Presence fine tuning* for the individual timings and
+thresholds.
 
 A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
 goes on from where it was once the camera looks at the room again. Only a camera that is gone

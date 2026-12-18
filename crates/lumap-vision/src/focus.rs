@@ -232,7 +232,27 @@ pub fn field(sharp: &Rgba, map: &ProjectorMap, cells: u32) -> BlurField {
 /// Computes the 90th-percentile projector white-minus-black difference on directly read pixels.
 #[must_use]
 pub fn reference_contrast(map: &ProjectorMap, white: &Gray, black: &Gray) -> f32 {
-    if white.width == 0 || white.height == 0 || black.width == 0 || black.height == 0 {
+    reference_contrast_f32(
+        map,
+        white.width,
+        white.height,
+        &crate::exposure::divide_f32(white, 1.0),
+        black.width,
+        black.height,
+        &crate::exposure::divide_f32(black, 1.0),
+    )
+}
+
+fn reference_contrast_f32(
+    map: &ProjectorMap,
+    ww: u32,
+    wh: u32,
+    white_f: &[f32],
+    bw: u32,
+    bh: u32,
+    black_f: &[f32],
+) -> f32 {
+    if ww == 0 || wh == 0 || bw == 0 || bh == 0 {
         return 32.0;
     }
     let (pw, ph) = (map.proj_w.max(1), map.proj_h.max(1));
@@ -247,21 +267,19 @@ pub fn reference_contrast(map: &ProjectorMap, white: &Gray, black: &Gray) -> f32
             let Some(c) = map.get(x, y) else {
                 continue;
             };
-            let cx = (c.x.round().max(0.0) as u32)
-                .min(white.width - 1)
-                .min(black.width - 1);
-            let cy = (c.y.round().max(0.0) as u32)
-                .min(white.height - 1)
-                .min(black.height - 1);
-            diffs.push(white.get(cx, cy).saturating_sub(black.get(cx, cy)));
+            let cx = (c.x.round().max(0.0) as u32).min(ww - 1).min(bw - 1);
+            let cy = (c.y.round().max(0.0) as u32).min(wh - 1).min(bh - 1);
+            let wi = (cy * ww + cx) as usize;
+            let bi = (cy * bw + cx) as usize;
+            diffs.push((white_f[wi] - black_f[bi]).max(0.0));
         }
     }
     if diffs.is_empty() {
         return 32.0;
     }
-    diffs.sort_unstable();
+    diffs.sort_by(f32::total_cmp);
     let idx = (diffs.len() * 9) / 10;
-    f32::from(diffs[idx.min(diffs.len() - 1)]).max(32.0)
+    diffs[idx.min(diffs.len() - 1)].max(32.0)
 }
 
 /// Computes focus blur, cast-shadow attenuation, and ambient washout across a projector's picture
@@ -273,6 +291,20 @@ pub fn room_optics(
     white: &Gray,
     black: &Gray,
     cells: u32,
+) -> RoomOptics {
+    room_optics_with_gains(sharp, map, white, black, cells, 1.0, 1.0)
+}
+
+/// Same as [`room_optics`], dividing `white` and `black` by their exposure gains in `f32`.
+#[must_use]
+pub fn room_optics_with_gains(
+    sharp: &Rgba,
+    map: &ProjectorMap,
+    white: &Gray,
+    black: &Gray,
+    cells: u32,
+    white_gain: f64,
+    black_gain: f64,
 ) -> RoomOptics {
     let (pw, ph) = (map.proj_w.max(1), map.proj_h.max(1));
     let width = cells.clamp(1, pw);
@@ -287,7 +319,17 @@ pub fn room_optics(
         }
     };
     let has_photos = white.width > 0 && white.height > 0 && black.width > 0 && black.height > 0;
-    let ref_diff = reference_contrast(map, white, black);
+    let white_f = crate::exposure::divide_f32(white, white_gain);
+    let black_f = crate::exposure::divide_f32(black, black_gain);
+    let ref_diff = reference_contrast_f32(
+        map,
+        white.width,
+        white.height,
+        &white_f,
+        black.width,
+        black.height,
+        &black_f,
+    );
     let (cw, ch) = (
         f64::from(pw) / f64::from(width),
         f64::from(ph) / f64::from(height),
@@ -318,14 +360,15 @@ pub fn room_optics(
                     let cy = (c.y.round().max(0.0) as u32)
                         .min(white.height - 1)
                         .min(black.height - 1);
-                    let blk = black.get(cx, cy);
-                    let diff = f32::from(white.get(cx, cy).saturating_sub(blk));
+                    let blk = black_f[(cy * black.width + cx) as usize];
+                    let wht = white_f[(cy * white.width + cx) as usize];
+                    let diff = (wht - blk).max(0.0);
                     let norm = (diff / ref_diff).clamp(0.0, 1.0);
                     let mut l = (0.08 + 0.92 * norm.powf(0.55)).clamp(0.08, 1.0);
                     if map.is_guessed(px, py) {
                         l = (l * if norm < 0.25 { 0.45 } else { 0.72 }).max(0.08);
                     }
-                    let amb = ((f32::from(blk) / 255.0 - 0.14).max(0.0) * 0.40).clamp(0.0, 0.30);
+                    let amb = ((blk / 255.0 - 0.14).max(0.0) * 0.40).clamp(0.0, 0.30);
                     l_sum += l;
                     a_sum += amb;
                 }

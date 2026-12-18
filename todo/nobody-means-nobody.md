@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-core/src/presence.rs, crates/lumap-session/src/state/ambient_presence.rs, crates/lumap-app/src/editor/panels/steps/ambient/presence.rs]
-depends: [what-the-camera-should-see, somebody-not-something]
+depends: [somebody-not-something]
 added: 2026-12-15
 ---
 The plan: Nobody means nobody.

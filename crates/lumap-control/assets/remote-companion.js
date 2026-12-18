@@ -144,8 +144,10 @@ function renderAmbient() {
   $('ambient-sound').hidden = !sound;
   $('ambient-sound-level-row').hidden = !sound;
   $('ambient-empty').hidden = !!a;
-  $('ambient-presence-row').hidden = !(a && a.presence_state);
-  $('ambient-presence').textContent = a && a.presence_state ? `Somebody in the room: ${a.presence_state}` : '';
+  $('ambient-presence-row').hidden = !(a && (a.presence_state || a.cannot_see));
+  const presWord = a && a.cannot_see ? 'cannot see' : (a && a.presence_state) || '';
+  const seeingSuffix = a && a.seeing_someone ? ' · I see someone' : '';
+  $('ambient-presence').textContent = presWord ? `Presence: ${presWord}${seeingSuffix}` : '';
   $('ambient-override-row').hidden = !(a && a.override);
   $('ambient-override-line').textContent = a && a.override
     ? (a.override_line || 'Manual override active -- automation paused.') : '';

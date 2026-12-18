@@ -11,10 +11,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ### Added
 
 - Plain-language status feedback on the phone remote: every non-slider tap sends an action ID, shows `"sent"` until the app finishes or refuses it, and warns `"lumap is busy"` after 2 seconds if unacknowledged.
+- Safe OS text-to-speech voice for the AI Companion (`Speak aloud (TTS)`) that automatically ducks background music while speaking and shows an inline warning if speech fails.
+- Multi-camera bump & nudge takeover diagnostics (`Re-align` shown only for main-camera shifts; live 1-second backup camera handoff in Show mode) plus a room-wide *I see someone* indicator and *Less sensitive / Normal / More sensitive* presence presets under *Presence fine tuning*.
 
 ### Changed
 
 - Unified the Studio visual palette, tokens, and controls across Welcome, Rig, Design, Ambient, Interactive, Perform, Show mode, Scan, Walkaround, Companion, Projectors, Chooser, and Dialogs with custom accessible toggle switches, clear hover/focus/active states, compact `<960px` panel restore, Escape modal handling, and a machine-checked UI control audit (`every_control_tests`).
+- Upgraded the AI Companion face, speech bubbles, and Co-Pilot feedback (square face projection, readable adaptive bubble font sizing without dropping words, clear listening/thinking/timeout turn pills, larger `18x18` canvas dead-zone handles, and one-click *Copy Companion API URL*).
+- Improved projection rendering and playback smoothness: crisp projector-resolution feathered mask edges, fixed the first four generative scenes (`Rainbow`, `Sparks`, `Lava`, `Stardust`), moved source decoding off the main frame loop with a cached blank frame on stalls, unified grey-code + photo exposure calibration, and added synthetic people/daylight occlusion cases in the simulated room.
 - Hardened the phone remote web server (atomic per-connection TLS relay headers, strict slow-request / chunked-body guards, isolated guest pairing rate limits, early SSE/upload cleanup so stalled connections never hang live control, cached LAN interface lookup, active contact summary, and fixed PIN backoff) and aligned every phone remote control with app display names, hold guards, `aria-pressed` state, lamp hiding when absent, and Say retry preservation.
 - Added `"My phone can't open it"` diagnostics in Controllers with one-click Private-network Windows Firewall repair/removal, Windows Mobile Hotspot shortcut, installer firewall opt-in task + uninstall cleanup, and unchecked PATH opt-in by default.
 - Improved projector calibration, surface finding, and safety checks: normalized weighted IRLS homography fitting with unified pixel centers, ray-occluded studio box shadows, interior plane mapping for `from_camera`, walkaround spot safety checks without stalling, and tighter `xtask screen-words` prose/wrap gap detection.

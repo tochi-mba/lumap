@@ -133,6 +133,12 @@ pub struct RemoteAmbient {
     /// runs the room; `None` when presence is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presence_state: Option<String>,
+    /// True when the camera view is too dark or unavailable to judge presence.
+    #[serde(default)]
+    pub cannot_see: bool,
+    /// True when presence or another live sign sees someone in the room right now.
+    #[serde(default)]
+    pub seeing_someone: bool,
     /// A manual override holds: automation (presence, the clock, the rules) is paused until
     /// Resume Auto (`/ambient/resume`).
     #[serde(default, rename = "override")]

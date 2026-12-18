@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: companion
 files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-session/src/state/notify.rs]
-depends: [companion-one-safe-voice]
+depends: []
 added: 2026-12-15
 ---
 The plan: Shh, and good manners.

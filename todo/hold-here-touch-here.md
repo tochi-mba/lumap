@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-session/src/vision.rs]
-depends: [what-the-camera-should-see, things-that-answer-people]
+depends: [things-that-answer-people]
 added: 2026-12-15
 ---
 The plan: Hold here, then touch here.

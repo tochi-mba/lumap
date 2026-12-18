@@ -11,6 +11,8 @@ static NEXT_FAKE_SCOPE: AtomicU64 = AtomicU64::new(1);
 
 /// Draws frame number `n` (counting from 0) of a fake camera.
 pub type FrameFn = Arc<dyn Fn(u64) -> Frame + Send + Sync>;
+/// Draws frame number `n` at simulated elapsed time `elapsed` of a stepped fake camera.
+pub type TimedFrameFn = Arc<dyn Fn(u64, Duration) -> Frame + Send + Sync>;
 
 /// Frames per second of [`FakeCamera::solid`].
 const SOLID_FPS: u32 = 30;
@@ -27,6 +29,7 @@ pub struct FakeCamera {
     cameras: Vec<CameraInfo>,
     frames: FrameFn,
     fps: Option<u32>,
+    elapsed: Arc<Mutex<Duration>>,
     streams: Mutex<Vec<Weak<FakeStream>>>,
     opens: AtomicUsize,
     /// What opening says while it refuses to.
@@ -36,12 +39,29 @@ pub struct FakeCamera {
 impl FakeCamera {
     /// Cameras whose frames a background thread draws `fps` times a second (at least once).
     pub fn new(cameras: Vec<CameraInfo>, fps: u32, frames: FrameFn) -> Self {
-        Self::build(cameras, Some(fps.max(1)), frames)
+        Self::build(
+            cameras,
+            Some(fps.max(1)),
+            frames,
+            Arc::new(Mutex::new(Duration::ZERO)),
+        )
     }
 
     /// Cameras whose frames move on only when [`FakeCamera::advance`] is called.
     pub fn stepped(cameras: Vec<CameraInfo>, frames: FrameFn) -> Self {
-        Self::build(cameras, None, frames)
+        Self::build(cameras, None, frames, Arc::new(Mutex::new(Duration::ZERO)))
+    }
+
+    /// Stepped cameras whose frame function receives the simulated clock set by
+    /// [`FakeCamera::advance_by`] or [`FakeCamera::advance_to`] (with no real-time waiting).
+    pub fn stepped_timed(cameras: Vec<CameraInfo>, frames: TimedFrameFn) -> Self {
+        let elapsed = Arc::new(Mutex::new(Duration::ZERO));
+        let clock = Arc::clone(&elapsed);
+        let f: FrameFn = Arc::new(move |n| {
+            let t = *lock(&clock);
+            frames(n, t)
+        });
+        Self::build(cameras, None, f, elapsed)
     }
 
     /// One camera called `name` showing a single colour, 30 frames a second.
@@ -54,16 +74,39 @@ impl FakeCamera {
         )
     }
 
-    fn build(cameras: Vec<CameraInfo>, fps: Option<u32>, frames: FrameFn) -> Self {
+    fn build(
+        cameras: Vec<CameraInfo>,
+        fps: Option<u32>,
+        frames: FrameFn,
+        elapsed: Arc<Mutex<Duration>>,
+    ) -> Self {
         Self {
             scope: NEXT_FAKE_SCOPE.fetch_add(1, Ordering::Relaxed),
             cameras,
             frames,
             fps,
+            elapsed,
             streams: Mutex::new(Vec::new()),
             opens: AtomicUsize::new(0),
             refusal: Mutex::new(None),
         }
+    }
+
+    /// Current simulated elapsed time for [`FakeCamera::stepped_timed`].
+    pub fn elapsed(&self) -> Duration {
+        *lock(&self.elapsed)
+    }
+
+    /// Advances the simulated clock by `dt` and delivers one frame to every open stream.
+    pub fn advance_by(&self, dt: Duration) -> usize {
+        *lock(&self.elapsed) += dt;
+        self.advance()
+    }
+
+    /// Sets the simulated clock to `elapsed` and delivers one frame to every open stream.
+    pub fn advance_to(&self, elapsed: Duration) -> usize {
+        *lock(&self.elapsed) = elapsed;
+        self.advance()
     }
 
     fn live_streams(&self) -> Vec<Arc<FakeStream>> {
@@ -166,6 +209,31 @@ impl FakeRig {
     pub fn camera(&self, index: usize) -> &FakeCamera {
         &self.cameras[index]
     }
+
+    /// Number of cameras in the rig.
+    pub fn len(&self) -> usize {
+        self.cameras.len()
+    }
+
+    /// True when the rig contains no cameras.
+    pub fn is_empty(&self) -> bool {
+        self.cameras.is_empty()
+    }
+
+    /// Advances every camera in the rig by one frame, returning total frames delivered.
+    pub fn advance(&self) -> usize {
+        self.cameras.iter().map(FakeCamera::advance).sum()
+    }
+
+    /// Advances every camera's simulated clock by `dt` and delivers a frame to each open stream.
+    pub fn advance_by(&self, dt: Duration) -> usize {
+        self.cameras.iter().map(|c| c.advance_by(dt)).sum()
+    }
+
+    /// Sets every camera's simulated clock to `elapsed` and delivers a frame to each open stream.
+    pub fn advance_to(&self, elapsed: Duration) -> usize {
+        self.cameras.iter().map(|c| c.advance_to(elapsed)).sum()
+    }
 }
 
 impl CameraBackend for FakeRig {
@@ -224,5 +292,36 @@ impl CameraStream for FakeStream {
     }
     fn stop(&self, why: &str) {
         self.slot.fail(why.to_string());
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stepped_timed_and_fake_rig_advance_without_waiting() {
+        let fast = FakeCamera::stepped_timed(
+            vec![CameraInfo::new("fast", "fast")],
+            Arc::new(|_, t| Frame::solid(4, 2, [t.as_secs() as u8, 0, 0, 255])),
+        );
+        let delayed = FakeCamera::stepped_timed(
+            vec![CameraInfo::new("slow", "slow")],
+            Arc::new(|_, t| {
+                let seen = t.saturating_sub(Duration::from_secs(1));
+                Frame::solid(4, 2, [seen.as_secs() as u8, 0, 0, 255])
+            }),
+        );
+        let rig = FakeRig::new(vec![fast, delayed]);
+        assert_eq!(rig.len(), 2);
+        let s0 = rig.open("fast", &CaptureSettings::default()).unwrap();
+        let s1 = rig.open("slow", &CaptureSettings::default()).unwrap();
+        assert_eq!(rig.advance_to(Duration::from_secs(2)), 2);
+        assert_eq!(s0.latest().unwrap().pixel(0, 0)[0], 2);
+        assert_eq!(s1.latest().unwrap().pixel(0, 0)[0], 1);
+        assert_eq!(rig.advance_by(Duration::from_secs(1)), 2);
+        assert_eq!(s0.latest().unwrap().pixel(0, 0)[0], 3);
+        assert_eq!(s1.latest().unwrap().pixel(0, 0)[0], 2);
     }
 }

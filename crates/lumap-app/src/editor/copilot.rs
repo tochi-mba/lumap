@@ -3,10 +3,11 @@
 //! one in the Lab activity list, and point the presenter ring at what changed.
 
 use super::lab::{guard, presenter};
-use super::LumapApp;
+use super::{Editor, LumapApp};
 use lumap_control::lab::Action;
 use lumap_core::command::Command;
 use lumap_core::params::ParamValue;
+use lumap_session::assistant::ServicedStep;
 use std::time::Instant;
 
 /// Who the Lab activity list says made a Co-Pilot step.
@@ -26,7 +27,7 @@ impl LumapApp {
             clock,
             busy,
         );
-        for step in steps {
+        for step in &steps {
             let _ = self.panels.lab.record(
                 COPILOT_WHO,
                 step.summary.clone(),
@@ -47,12 +48,13 @@ impl LumapApp {
         self.canvas
             .ghost
             .sync(self.live.assistant.pending_approval.as_ref());
-        self.answer_companion(clock);
+        self.answer_companion(clock, &steps);
     }
 
     /// Hands what was typed to the companion to the Co-Pilot when it is the one to answer (see
-    /// `state::companion_tell`), streams sentences as they arrive, and restores mood cleanly.
-    fn answer_companion(&mut self, clock: f64) {
+    /// `state::companion_tell`), streams sentences as they arrive, looks at modified wall places
+    /// while acting (`Doing`), and restores mood cleanly.
+    fn answer_companion(&mut self, clock: f64, serviced: &[ServicedStep]) {
         self.editor.companion.tell.copilot_ready = self.settings.assistant.enabled;
         if !self.live.assistant.running && self.live.assistant.pending_approval.is_none() {
             if let Some(text) = self.editor.take_companion_message() {
@@ -61,6 +63,15 @@ impl LumapApp {
                     &self.settings.assistant,
                     &text,
                 );
+            }
+        }
+        if self.live.assistant.companion.active {
+            for step in serviced.iter().filter(|s| s.ok) {
+                let target = step
+                    .command
+                    .as_ref()
+                    .and_then(|cmd| command_wall_target(&self.editor, cmd));
+                self.editor.companion.turn.doing(&step.summary, target);
             }
         }
         for (title, detail) in self.live.assistant.take_companion_steps() {
@@ -107,6 +118,51 @@ impl LumapApp {
                     speak: speak_now,
                 });
         }
+    }
+}
+
+/// Normalised `[x, y]` centre on the companion's projector for the surface/place modified by
+/// `cmd`, so the companion looks at what it is changing (`Doing`).
+#[must_use]
+pub fn command_wall_target(editor: &Editor, cmd: &Command) -> Option<[f32; 2]> {
+    let out_id = editor.companion_projector()?;
+    let rects = editor.companion_surface_rects(&out_id);
+    let find_surface = |name: &str| {
+        let lower = name.trim().to_ascii_lowercase();
+        if let Some((_, r)) = rects
+            .iter()
+            .find(|(id, _)| id.to_ascii_lowercase() == lower)
+        {
+            return Some([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]);
+        }
+        editor
+            .project
+            .surfaces_for_output(&out_id)
+            .into_iter()
+            .find(|s| {
+                s.nicknames
+                    .iter()
+                    .any(|n| n.eq_ignore_ascii_case(name.trim()))
+            })
+            .and_then(|s| rects.iter().find(|(id, _)| id == &s.id))
+            .map(|(_, r)| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5])
+    };
+    match cmd {
+        Command::SelectSurface { id } => find_surface(id),
+        Command::ApplyLook { surface, .. } => surface.as_deref().and_then(find_surface),
+        Command::SetParam { address, .. } => address
+            .strip_prefix("/surface/")
+            .and_then(|rest| rest.split('/').next())
+            .and_then(find_surface),
+        Command::AmbientAddPiece { place, .. } => find_surface(place),
+        Command::AmbientMovePiece { to, .. } => find_surface(to),
+        Command::AmbientRemovePiece { piece, place, .. }
+        | Command::AmbientReplacePiece { piece, place, .. } => piece
+            .as_deref()
+            .and_then(|id| editor.project.ambient.piece(id))
+            .and_then(|p| find_surface(&p.surface))
+            .or_else(|| place.as_deref().and_then(find_surface)),
+        _ => None,
     }
 }
 
