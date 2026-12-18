@@ -281,7 +281,8 @@ pub(super) fn decide(input: &LookInput) -> OneLookDecision {
         let info_gain = 1.65 * baseline * (0.45 + 0.85 * side_align) + uncover_share * 8.0;
         let projected_doubt = worst_doubt / (1.0 + info_gain);
 
-        let halves_doubt = worst_doubt >= CORNER_DOUBT_LIMIT_PX && projected_doubt <= worst_doubt * 0.5;
+        let halves_doubt =
+            worst_doubt >= CORNER_DOUBT_LIMIT_PX && projected_doubt <= worst_doubt * 0.5;
         let uncovers_enough = uncover_share >= MIN_UNCOVER_SHARE;
         if !halves_doubt && !uncovers_enough {
             continue;
@@ -345,7 +346,10 @@ pub(super) fn summarize_scan(scan: &ScanData, labels: &[String]) -> LookInput {
     let shadow_share = scan.unreached.unreached_fraction.clamp(0.0, 1.0);
     let glare_share = measure_glare_share(scan);
     let hidden_shares = measure_hidden_strips(scan);
-    let base_rms = scan.stats.lens.map_or(0.35, |l| l.rms_after.clamp(0.1, 4.0));
+    let base_rms = scan
+        .stats
+        .lens
+        .map_or(0.35, |l| l.rms_after.clamp(0.1, 4.0));
     let corners = estimate_corners(scan, labels, proj_to_cam, base_rms, hidden_shares);
 
     LookInput {
@@ -468,10 +472,7 @@ fn measure_hidden_strips(scan: &ScanData) -> [f64; 4] {
                 let cy = (gy as f64 + 0.5) * spacing;
                 let px = (cx as u32).min(scan.corr.cam_w.saturating_sub(1));
                 let py = (cy as u32).min(scan.corr.cam_h.saturating_sub(1));
-                match (
-                    scan.corr.get(px, py),
-                    wall.to_projector(Vec2::new(cx, cy)),
-                ) {
+                match (scan.corr.get(px, py), wall.to_projector(Vec2::new(cx, cy))) {
                     (Some(p), Some(q)) => q.distance(p),
                     _ => 0.0,
                 }
@@ -515,7 +516,10 @@ fn estimate_corners(
 ) -> Vec<CornerDoubt> {
     let total_hidden = hidden_shares.iter().sum::<f64>().max(1e-6);
     let side_weights = hidden_shares.map(|v| (v / total_hidden).clamp(0.0, 1.0));
-    let (pw, ph) = (f64::from(scan.corr.proj_w.max(1)), f64::from(scan.corr.proj_h.max(1)));
+    let (pw, ph) = (
+        f64::from(scan.corr.proj_w.max(1)),
+        f64::from(scan.corr.proj_h.max(1)),
+    );
     let mut out = Vec::with_capacity(scan.found.len());
     for (i, surface) in scan.found.iter().enumerate() {
         let name = labels
@@ -527,8 +531,16 @@ fn estimate_corners(
             let px = pt.x.round().clamp(0.0, pw - 1.0) as u32;
             let py = pt.y.round().clamp(0.0, ph - 1.0) as u32;
             if let Some(cam) = scan.map.get(px, py) {
-                let cx = cam.x.round().clamp(0.0, f64::from(scan.corr.cam_w.saturating_sub(1))) as u32;
-                let cy = cam.y.round().clamp(0.0, f64::from(scan.corr.cam_h.saturating_sub(1))) as u32;
+                let cx = cam
+                    .x
+                    .round()
+                    .clamp(0.0, f64::from(scan.corr.cam_w.saturating_sub(1)))
+                    as u32;
+                let cy = cam
+                    .y
+                    .round()
+                    .clamp(0.0, f64::from(scan.corr.cam_h.saturating_sub(1)))
+                    as u32;
                 let band = scan.corr.band((cy * scan.corr.cam_w + cx) as usize);
                 let band_err = Correspondence::band_sigma(band) * proj_to_cam * 0.25;
                 let wall_err = scan
@@ -652,10 +664,7 @@ mod tests {
             FitOutcome::DidNotFit
         );
         let ok = evaluate_follow_up_fit(28, 0.7, "Box 2", 3.4, 0.9, 2.0);
-        assert_eq!(
-            ok.message(),
-            "Better: Box 2 is now sure to 2 mm."
-        );
+        assert_eq!(ok.message(), "Better: Box 2 is now sure to 2 mm.");
         let flat = evaluate_follow_up_fit(24, 0.9, "Box 2", 3.4, 3.2, 12.0);
         assert_eq!(flat.message(), "That look changed nothing.");
     }

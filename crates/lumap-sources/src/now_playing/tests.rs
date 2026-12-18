@@ -234,7 +234,10 @@ fn outside_meter_reads_live_bands_and_flags_protected_streams() {
         ..MediaReading::default()
     }));
     let mut meter = OutsideMeter::default();
-    meter.open_sound_with_feed(Box::new(fake_sound.clone()), Box::new(Direct::new(fake_media.clone())));
+    meter.open_sound_with_feed(
+        Box::new(fake_sound.clone()),
+        Box::new(Direct::new(fake_media.clone())),
+    );
 
     // Feed a low kick tone and verify low bands light while high bands stay quiet.
     let kick: Vec<f32> = (0..2048)

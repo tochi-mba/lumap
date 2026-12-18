@@ -187,17 +187,7 @@ fn compact_blob_in_one_pair_is_found_named_and_repeated() {
     let (blob_p, blob_q) = occlude_pair(p, q, 110, 50, 175, 115, 60);
     let c_bad = sync::pair_contrast(&blob_p, &blob_q, &white, &black, &fp).unwrap();
     let out = check_one(
-        &mut state,
-        *axis,
-        *bit,
-        6,
-        c_bad,
-        coarser,
-        &blob_p,
-        &blob_q,
-        &white,
-        &black,
-        &fp,
+        &mut state, *axis, *bit, 6, c_bad, coarser, &blob_p, &blob_q, &white, &black, &fp,
     );
     assert_eq!(
         out,
@@ -327,16 +317,24 @@ fn late_photo_is_found_named_and_bumps_wait_multiplier() {
     let (ax0, bit0, p0, q0) = &pairs[0];
     let c0 = sync::pair_contrast(p0, q0, &white, &black, &fp).unwrap();
     assert_eq!(
-        check_one(
-            &mut state, *ax0, *bit0, 2, c0, None, p0, q0, &white, &black, &fp
-        ),
+        check_one(&mut state, *ax0, *bit0, 2, c0, None, p0, q0, &white, &black, &fp),
         Outcome::Accept
     );
     // Pair 1 pattern photo was late and still showed pair 0's pattern.
     let (ax1, bit1, p1, q1) = &pairs[1];
     let c_late = sync::pair_contrast(p0, q1, &white, &black, &fp).unwrap();
     let out = check_one(
-        &mut state, *ax1, *bit1, 4, c_late, Some(c0), p0, q1, &white, &black, &fp,
+        &mut state,
+        *ax1,
+        *bit1,
+        4,
+        c_late,
+        Some(c0),
+        p0,
+        q1,
+        &white,
+        &black,
+        &fp,
     );
     assert_eq!(
         out,
@@ -349,7 +347,17 @@ fn late_photo_is_found_named_and_bumps_wait_multiplier() {
     // Also check collapsed inverse (Q == P) on pair 1 retry.
     let c_coll = sync::pair_contrast(p1, p1, &white, &black, &fp).unwrap();
     let out2 = check_one(
-        &mut state, *ax1, *bit1, 4, c_coll, Some(c0), p1, p1, &white, &black, &fp,
+        &mut state,
+        *ax1,
+        *bit1,
+        4,
+        c_coll,
+        Some(c0),
+        p1,
+        p1,
+        &white,
+        &black,
+        &fp,
     );
     assert_eq!(
         out2,
@@ -419,21 +427,15 @@ fn repeat_caps_and_auto_disable_work_as_specified() {
     let (bad_p, bad_q) = occlude_pair(p, q, 110, 50, 175, 115, 60);
     let c = sync::pair_contrast(&bad_p, &bad_q, &white, &black, &fp).unwrap();
     assert!(matches!(
-        check_one(
-            &mut state, *axis, *bit, 2, c, None, &bad_p, &bad_q, &white, &black, &fp
-        ),
+        check_one(&mut state, *axis, *bit, 2, c, None, &bad_p, &bad_q, &white, &black, &fp),
         Outcome::Repeat { .. }
     ));
     assert!(matches!(
-        check_one(
-            &mut state, *axis, *bit, 2, c, None, &bad_p, &bad_q, &white, &black, &fp
-        ),
+        check_one(&mut state, *axis, *bit, 2, c, None, &bad_p, &bad_q, &white, &black, &fp),
         Outcome::Repeat { .. }
     ));
     assert_eq!(
-        check_one(
-            &mut state, *axis, *bit, 2, c, None, &bad_p, &bad_q, &white, &black, &fp
-        ),
+        check_one(&mut state, *axis, *bit, 2, c, None, &bad_p, &bad_q, &white, &black, &fp),
         Outcome::Accept
     );
     assert_eq!(state.suspect_pairs.len(), 1);
@@ -468,9 +470,7 @@ fn repeat_caps_and_auto_disable_work_as_specified() {
     let (bad6_p, bad6_q) = occlude_pair(pp, qq, 110, 50, 175, 115, 60);
     let c6 = sync::pair_contrast(&bad6_p, &bad6_q, &white, &black, &fp).unwrap();
     assert_eq!(
-        check_one(
-            &mut s2, *ax, *bt, 14, c6, None, &bad6_p, &bad6_q, &white, &black, &fp
-        ),
+        check_one(&mut s2, *ax, *bt, 14, c6, None, &bad6_p, &bad6_q, &white, &black, &fp),
         Outcome::Accept
     );
 }

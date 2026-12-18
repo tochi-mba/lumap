@@ -307,7 +307,11 @@ fn find_spec(code: &str) -> Option<&'static RefusalSpec> {
     SPECS.iter().find(|spec| spec.code == code)
 }
 
-fn detail_from_spec(spec: &RefusalSpec, message: &str, fix_override: Option<Value>) -> RefusalDetail {
+fn detail_from_spec(
+    spec: &RefusalSpec,
+    message: &str,
+    fix_override: Option<Value>,
+) -> RefusalDetail {
     let fix = fix_override.unwrap_or_else(|| {
         serde_json::from_str::<Value>(spec.fix_json)
             .unwrap_or_else(|_| json!({ "method": "GET", "path": "/lab/ping" }))
@@ -361,8 +365,13 @@ pub fn classify_error(status: u16, message: &str) -> Option<RefusalDetail> {
         .strip_prefix("Projector ")
         .and_then(|s| s.strip_suffix("'s window is not open."))
     {
-        return find_spec("window_not_open")
-            .map(|s| detail_from_spec(s, message, Some(json!({ "do": "open_window", "projector": id }))));
+        return find_spec("window_not_open").map(|s| {
+            detail_from_spec(
+                s,
+                message,
+                Some(json!({ "do": "open_window", "projector": id })),
+            )
+        });
     }
     if lower.contains("window is not open") {
         return find_spec("window_not_open").map(|s| detail_from_spec(s, message, None));
@@ -482,10 +491,17 @@ pub fn nearest_names(needle: &str, candidates: &[&str], limit: usize) -> Vec<Str
             (bonus, dist, cand)
         })
         .collect();
-    ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(b.2)));
+    ranked.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1.cmp(&b.1))
+            .then_with(|| a.2.cmp(b.2))
+    });
     let mut out = Vec::with_capacity(limit.min(ranked.len()));
     for (_, _, name) in ranked {
-        if !out.iter().any(|existing: &String| existing.eq_ignore_ascii_case(name)) {
+        if !out
+            .iter()
+            .any(|existing: &String| existing.eq_ignore_ascii_case(name))
+        {
             out.push(name.to_string());
             if out.len() == limit {
                 break;
@@ -503,9 +519,7 @@ fn levenshtein(a: &str, b: &str) -> usize {
         curr[0] = i + 1;
         for (j, &bc) in b_chars.iter().enumerate() {
             let cost = usize::from(ac != bc);
-            curr[j + 1] = (prev[j + 1] + 1)
-                .min(curr[j] + 1)
-                .min(prev[j] + cost);
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
         }
         std::mem::swap(&mut prev, &mut curr);
     }
@@ -607,7 +621,11 @@ mod tests {
         assert!(catalog().len() >= 20);
         for spec in catalog() {
             assert!(!spec.code.is_empty(), "empty code");
-            assert!(!spec.because.is_empty(), "missing because for {}", spec.code);
+            assert!(
+                !spec.because.is_empty(),
+                "missing because for {}",
+                spec.code
+            );
             let fix: Value = serde_json::from_str(spec.fix_json)
                 .unwrap_or_else(|e| panic!("invalid fix JSON for {}: {e}", spec.code));
             let obj = fix
@@ -626,7 +644,10 @@ mod tests {
         let cam = classify_error(503, "camera 1 has sent no picture").unwrap();
         assert_eq!(cam.code, "camera_asleep");
         assert_eq!(cam.retry_after_ms, Some(3000));
-        assert!(cam.fix["ask_person"].as_str().unwrap().contains("wake the phone"));
+        assert!(cam.fix["ask_person"]
+            .as_str()
+            .unwrap()
+            .contains("wake the phone"));
 
         let scan = classify_error(409, "Scan is waiting for advice").unwrap();
         assert_eq!(scan.code, "scan_waiting_advice");

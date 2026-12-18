@@ -115,7 +115,12 @@ fn slow_camera_over_half_second_behind_never_steers_same_spot() {
     let mut world = WorldClock::default();
     for i in 0..20 {
         let t = i as f64 * 0.1;
-        world.push_sight(sight("quick", t, 0.1, Vec2::new(1.0 + 0.02 * i as f64, 0.0)));
+        world.push_sight(sight(
+            "quick",
+            t,
+            0.1,
+            Vec2::new(1.0 + 0.02 * i as f64, 0.0),
+        ));
         world.push_sight(sight("slow", t, 0.9, Vec2::new(1.0 + 0.02 * i as f64, 0.0)));
     }
     let tracks = world.evaluate(2.0);
@@ -195,7 +200,11 @@ fn carry_on_is_capped_at_0_4_seconds() {
     let tracks = world.evaluate(0.65);
     assert_eq!(tracks.len(), 1);
     assert_eq!(tracks[0].state, TrackState::Guessed);
-    assert!((tracks[0].sharp.x - 0.6).abs() < 1e-6, "sharp={:?}", tracks[0].sharp);
+    assert!(
+        (tracks[0].sharp.x - 0.6).abs() < 1e-6,
+        "sharp={:?}",
+        tracks[0].sharp
+    );
 
     // Past 0.5 s without any arrival, the track is gone.
     assert!(world.evaluate(0.75).is_empty());

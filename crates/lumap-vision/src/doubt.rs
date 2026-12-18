@@ -303,7 +303,10 @@ impl Input<'_> {
                 } else if gain < DARK_GAIN {
                     count[2] += 1;
                 }
-                if self.glow.is_some_and(|g| g.data.get(i).copied().unwrap_or(0) > 0) {
+                if self
+                    .glow
+                    .is_some_and(|g| g.data.get(i).copied().unwrap_or(0) > 0)
+                {
                     count[7] += 1;
                 }
                 let step = self.steps.is_some_and(|st| st.is_step(c));

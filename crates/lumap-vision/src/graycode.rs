@@ -346,8 +346,7 @@ impl Decoder {
             indirect_f32[i] = ds.indirect;
             direct_img.data[i] = ds.direct.round().clamp(0.0, 255.0) as u8;
             indirect_img.data[i] = ds.indirect.round().clamp(0.0, 255.0) as u8;
-            let washed =
-                crate::trouble::washed_f32(white_f32[i], black_f32[i], raw_white.data[i]);
+            let washed = crate::trouble::washed_f32(white_f32[i], black_f32[i], raw_white.data[i]);
             if (washed && contrast < f32::from(s.min_contrast)) || !ds.reached {
                 continue;
             }
@@ -370,7 +369,10 @@ impl Decoder {
                 unknown: 0,
                 on_edge: false,
             }; 2];
-            for (slot_idx, (axis, layout)) in [(Axis::X, x_axis), (Axis::Y, y_axis)].into_iter().enumerate() {
+            for (slot_idx, (axis, layout)) in [(Axis::X, x_axis), (Axis::Y, y_axis)]
+                .into_iter()
+                .enumerate()
+            {
                 let reading = decode_axis_direct(
                     layout,
                     &photos_f32,
@@ -546,8 +548,8 @@ impl Decoder {
             };
             let cx = (i as u32) % self.cw;
             let cy = (i as u32) / self.cw;
-            let tidx = ((cy / crate::focus::BLUR_TILE) * cols
-                + (cx / crate::focus::BLUR_TILE)) as usize;
+            let tidx =
+                ((cy / crate::focus::BLUR_TILE) * cols + (cx / crate::focus::BLUR_TILE)) as usize;
             let mut coarsest = 0u32;
             let mut missed = 0u32;
             for (axis_idx, (layout, rough, axis_size, prof_key)) in [
@@ -742,7 +744,9 @@ fn decode_axis_direct(
             direct::BitVote::Undecided => {
                 // Only attempt Gray-code transition recovery when direct light dominates so
                 // bounced light cannot masquerade as a sharp stripe seam.
-                if direct_l > indirect_l && bit > axis.start && vote(step + 1) == direct::BitVote::On
+                if direct_l > indirect_l
+                    && bit > axis.start
+                    && vote(step + 1) == direct::BitVote::On
                 {
                     let mut edge_unknown = axis.start;
                     let mut blur_hit = false;

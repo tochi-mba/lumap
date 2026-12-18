@@ -494,7 +494,14 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         return;
     }
     if method == "POST" && path == photo_upload::UPLOAD_PATH {
-        photo_upload::handle_http(request, served.gate, served.wake, served.photos_in, &meta, role);
+        photo_upload::handle_http(
+            request,
+            served.gate,
+            served.wake,
+            served.photos_in,
+            &meta,
+            role,
+        );
         return;
     }
     let allowed = meta.may_post();

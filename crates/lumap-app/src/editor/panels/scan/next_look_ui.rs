@@ -48,23 +48,17 @@ fn status_line(ui: &mut egui::Ui, text: &str, weak: bool) {
 
 /// Draws the post-scan "one more look" prompt or calm "One look was enough." line.
 /// Returns `true` only while the offer card is actively shown with its primary button.
-pub(super) fn show(
-    ui: &mut egui::Ui,
-    scan: &ScanData,
-    labels: &[String],
-    scan_key: usize,
-) -> bool {
+pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, labels: &[String], scan_key: usize) -> bool {
     let decision = evaluate_scan(scan, labels);
     let now = ui.input(|i| i.time);
     let state_id = egui::Id::unique(("lumap-next-look-prompt", scan_key));
     let mut prompt = ui.ctx().data_mut(|d| {
-        d.get_temp::<PromptState>(state_id)
-            .unwrap_or(PromptState {
-                shown_at: now,
-                dismissed: false,
-                taking: None,
-                outcome: None,
-            })
+        d.get_temp::<PromptState>(state_id).unwrap_or(PromptState {
+            shown_at: now,
+            dismissed: false,
+            taking: None,
+            outcome: None,
+        })
     });
 
     if let Some(outcome) = &prompt.outcome {
@@ -138,8 +132,7 @@ fn draw_offer_card(
 
             match prompt.taking {
                 None => {
-                    ui.ctx()
-                        .request_repaint_after(Duration::from_millis(500));
+                    ui.ctx().request_repaint_after(Duration::from_millis(500));
                     ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
                         let take = theme::named(
@@ -151,9 +144,8 @@ fn draw_offer_card(
                             prompt.taking = Some(TakeMode::ThisCamera);
                         }
                         let skip = theme::named(
-                            ui.button("Good enough").on_hover_text(
-                                "Keep the scan as it is and hide this question.",
-                            ),
+                            ui.button("Good enough")
+                                .on_hover_text("Keep the scan as it is and hide this question."),
                             "Good enough, keep this scan",
                         );
                         if skip.clicked() {
@@ -206,8 +198,7 @@ fn draw_offer_card(
                         {
                             prompt.taking = Some(TakeMode::AnotherPhone);
                         }
-                        if theme::named(ui.small_button("Cancel"), "Cancel extra photo").clicked()
-                        {
+                        if theme::named(ui.small_button("Cancel"), "Cancel extra photo").clicked() {
                             prompt.taking = None;
                         }
                     });
@@ -235,8 +226,7 @@ fn draw_offer_card(
                         {
                             prompt.taking = Some(TakeMode::ThisCamera);
                         }
-                        if theme::named(ui.small_button("Cancel"), "Cancel extra photo").clicked()
-                        {
+                        if theme::named(ui.small_button("Cancel"), "Cancel extra photo").clicked() {
                             prompt.taking = None;
                         }
                     });
@@ -248,8 +238,8 @@ fn draw_offer_card(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::*;
     use super::super::next_look_decide::CandidateView;
+    use super::*;
     use egui_kittest::kittest::Queryable as _;
 
     fn sample_offer() -> NextLookOffer {
@@ -326,7 +316,8 @@ mod tests {
                 (offer, prompt),
             );
         h.run_steps(2);
-        h.get_by_label("Take one more look with another phone").click();
+        h.get_by_label("Take one more look with another phone")
+            .click();
         h.run_steps(2);
         assert_eq!(h.state().1.taking, Some(TakeMode::AnotherPhone));
         assert!(h.query_by_label("Switch to this camera").is_some());

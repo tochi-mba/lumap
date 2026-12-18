@@ -264,9 +264,8 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
             }
         }
         if crate::theme::named(
-            crate::theme::primary_button(ui, TAKE_PHOTO).on_hover_text(
-                "Saves what the camera sees from where it stands now.",
-            ),
+            crate::theme::primary_button(ui, TAKE_PHOTO)
+                .on_hover_text("Saves what the camera sees from where it stands now."),
             TAKE_PHOTO,
         )
         .clicked()

@@ -295,11 +295,20 @@ mod tests {
             }
         });
         let old = compute(&white, &black, None);
-        assert_eq!(old.mask.get(5, 15), 0, "brightness-only misses glowing shadow");
+        assert_eq!(
+            old.mask.get(5, 15),
+            0,
+            "brightness-only misses glowing shadow"
+        );
         assert_eq!(old.mask.get(20, 15), 255, "brightness-only drops dark wood");
 
-        let by_direct = compute_with_direct(&white, &black, Some(&direct), None, DEFAULT_MIN_DIRECT);
-        assert_eq!(by_direct.mask.get(5, 15), 255, "glowing shadow is unreached");
+        let by_direct =
+            compute_with_direct(&white, &black, Some(&direct), None, DEFAULT_MIN_DIRECT);
+        assert_eq!(
+            by_direct.mask.get(5, 15),
+            255,
+            "glowing shadow is unreached"
+        );
         assert_eq!(by_direct.occluder_edges.get(14, 15), 255);
         assert_eq!(by_direct.mask.get(20, 15), 0, "dark wood is reached");
         assert_eq!(by_direct.mask.get(30, 15), 0);

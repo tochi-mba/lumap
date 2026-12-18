@@ -303,7 +303,8 @@ pub(super) fn residual_stats(
     let mut valid = vec![false; n];
     let mut e = vec![0.0f64; n];
     let mut alarm = vec![false; n];
-    let (mut lit_count, mut alarm_count, mut pos_count, mut neg_count) = (0usize, 0usize, 0usize, 0usize);
+    let (mut lit_count, mut alarm_count, mut pos_count, mut neg_count) =
+        (0usize, 0usize, 0usize, 0usize);
     let (mut peak_error, mut sum_abs_e) = (0.0f64, 0.0f64);
     let mut grads_valid = Vec::with_capacity(n);
     for i in 0..n {
@@ -497,7 +498,8 @@ pub(super) fn is_compact_blob(stats: &ResidualStats) -> bool {
         }
         seen[start] = true;
         stack.push(start);
-        let (mut count, mut min_x, mut max_x, mut min_y, mut max_y) = (0usize, tw, 0usize, th, 0usize);
+        let (mut count, mut min_x, mut max_x, mut min_y, mut max_y) =
+            (0usize, tw, 0usize, th, 0usize);
         while let Some(idx) = stack.pop() {
             let (x, y) = (idx % tw, idx / tw);
             count += 1;

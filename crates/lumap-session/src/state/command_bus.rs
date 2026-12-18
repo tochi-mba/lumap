@@ -604,8 +604,12 @@ impl Editor {
             }
             Command::SelectSurface { id } => {
                 if self.project.surface(&id).is_none() {
-                    let names: Vec<&str> =
-                        self.project.surfaces.iter().map(|s| s.id.as_str()).collect();
+                    let names: Vec<&str> = self
+                        .project
+                        .surfaces
+                        .iter()
+                        .map(|s| s.id.as_str())
+                        .collect();
                     return Err(format!("No surface {id:?}{}", did_you_mean(&id, &names)));
                 }
                 self.selection = Selection::Surface { id, mask: None };

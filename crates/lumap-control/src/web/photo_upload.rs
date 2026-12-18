@@ -308,7 +308,7 @@ pub fn accept_stream(
     role: RemoteRole,
     headers: &PhotoHeaders<'_>,
     declared_len: Option<usize>,
-    reader: &mut impl Read,
+    reader: &mut dyn Read,
 ) -> (PhotoUploadReply, Option<UploadedPhoto>) {
     accept_stream_to(
         role,
@@ -325,7 +325,7 @@ pub fn accept_stream_to(
     role: RemoteRole,
     headers: &PhotoHeaders<'_>,
     declared_len: Option<usize>,
-    reader: &mut impl Read,
+    reader: &mut dyn Read,
     dir: &std::path::Path,
 ) -> (PhotoUploadReply, Option<UploadedPhoto>) {
     if !role_may_upload(role) {
@@ -499,7 +499,14 @@ pub(super) fn handle_http(
     };
     if !post_same_origin(&meta.method, meta.header("Origin"), meta.header("Host")) {
         gate.close_upload(peer_addr);
-        send_http_text_opt(request, 403, "application/json", FORBIDDEN.into(), None, true);
+        send_http_text_opt(
+            request,
+            403,
+            "application/json",
+            FORBIDDEN.into(),
+            None,
+            true,
+        );
         return;
     }
     let headers = PhotoHeaders {
@@ -587,8 +594,7 @@ mod tests {
 
         // Missing or oversized Content-Length is refused with 413.
         let mut r = Cursor::new(MIN_JPEG);
-        let (rep, item) =
-            accept_stream_to(RemoteRole::Full, &headers, None, &mut r, dir.path());
+        let (rep, item) = accept_stream_to(RemoteRole::Full, &headers, None, &mut r, dir.path());
         assert_eq!(rep.status, 413);
         assert!(item.is_none());
         let mut r = Cursor::new(MIN_JPEG);

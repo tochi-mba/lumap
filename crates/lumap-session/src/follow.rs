@@ -14,7 +14,9 @@ use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
 use lumap_core::words::count;
-use lumap_vision::follow::{classify_slide, propose_redesign, CandidateFace, RedesignProposal, SlideVerdict};
+use lumap_vision::follow::{
+    classify_slide, propose_redesign, CandidateFace, RedesignProposal, SlideVerdict,
+};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -525,7 +527,10 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
         let scan = editor.scans.get(&alert.projector);
         proposals
             .iter()
-            .map(|prop| scan.as_ref().and_then(|s| camera_quad_for(s, prop.target_quad)))
+            .map(|prop| {
+                scan.as_ref()
+                    .and_then(|s| camera_quad_for(s, prop.target_quad))
+            })
             .collect()
     };
     editor.edit(|p| {

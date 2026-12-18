@@ -321,8 +321,8 @@ impl ScanSession {
         match outcome {
             verify::Outcome::Accept => {
                 self.pair_contrast[usize::from(axis == Axis::Y)] = Some(contrast);
-                let reshot = std::mem::take(&mut self.reshot)
-                    || self.story.verify.current_pair_repeats > 0;
+                let reshot =
+                    std::mem::take(&mut self.reshot) || self.story.verify.current_pair_repeats > 0;
                 let repeat_reason = self.story.verify.current_pair_reason;
                 self.story.pair(super::story::Pair {
                     axis,

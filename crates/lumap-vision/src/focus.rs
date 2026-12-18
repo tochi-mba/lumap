@@ -410,8 +410,12 @@ impl TileContrast {
         Self {
             cols,
             rows,
-            x: (0..n).map(|_| std::array::from_fn(|_| Vec::new())).collect(),
-            y: (0..n).map(|_| std::array::from_fn(|_| Vec::new())).collect(),
+            x: (0..n)
+                .map(|_| std::array::from_fn(|_| Vec::new()))
+                .collect(),
+            y: (0..n)
+                .map(|_| std::array::from_fn(|_| Vec::new()))
+                .collect(),
         }
     }
 
@@ -426,14 +430,23 @@ impl TileContrast {
     }
 
     /// Records one unclipped camera pixel's kept contrast ratios on both axes.
-    pub fn push_pixel(&mut self, cx: u32, cy: u32, x_kept: [Option<f64>; 4], y_kept: [Option<f64>; 4]) {
+    pub fn push_pixel(
+        &mut self,
+        cx: u32,
+        cy: u32,
+        x_kept: [Option<f64>; 4],
+        y_kept: [Option<f64>; 4],
+    ) {
         if self.cols == 0 || self.rows == 0 {
             return;
         }
         let tx = (cx / BLUR_TILE).min(self.cols - 1);
         let ty = (cy / BLUR_TILE).min(self.rows - 1);
         let idx = (ty * self.cols + tx) as usize;
-        for (dst, src) in [(self.x[idx].iter_mut(), x_kept), (self.y[idx].iter_mut(), y_kept)] {
+        for (dst, src) in [
+            (self.x[idx].iter_mut(), x_kept),
+            (self.y[idx].iter_mut(), y_kept),
+        ] {
             for (bucket, val) in dst.zip(src) {
                 if let Some(v) = val.filter(|v| v.is_finite()) {
                     bucket.push(v.clamp(0.0, 1.2) as f32);
@@ -715,9 +728,21 @@ mod tests {
         ];
         let gx = tc.global_p80(false);
         let gy = tc.global_p80(true);
-        assert_eq!(TileContrast::best_sigma_index(tc.tile_p80(0, 0, false), gx, &expected), 0);
-        assert_eq!(TileContrast::best_sigma_index(tc.tile_p80(0, 0, true), gy, &expected), 4);
-        assert_eq!(TileContrast::best_sigma_index(tc.tile_p80(1, 0, false), gx, &expected), 3);
-        assert_eq!(TileContrast::best_sigma_index(tc.tile_p80(1, 0, true), gy, &expected), 3);
+        assert_eq!(
+            TileContrast::best_sigma_index(tc.tile_p80(0, 0, false), gx, &expected),
+            0
+        );
+        assert_eq!(
+            TileContrast::best_sigma_index(tc.tile_p80(0, 0, true), gy, &expected),
+            4
+        );
+        assert_eq!(
+            TileContrast::best_sigma_index(tc.tile_p80(1, 0, false), gx, &expected),
+            3
+        );
+        assert_eq!(
+            TileContrast::best_sigma_index(tc.tile_p80(1, 0, true), gy, &expected),
+            3
+        );
     }
 }

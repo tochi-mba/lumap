@@ -235,7 +235,12 @@ impl Closeup {
                                 f64::from(self.min_diff),
                             )
                         };
-                        tile_contrast.push_pixel(x - rx, y - ry, stripes(Axis::X), stripes(Axis::Y));
+                        tile_contrast.push_pixel(
+                            x - rx,
+                            y - ry,
+                            stripes(Axis::X),
+                            stripes(Axis::Y),
+                        );
                         roughs.push((li, rx_read, ry_read));
                         out.push(Reading {
                             cam: (x, y),
@@ -266,7 +271,11 @@ impl Closeup {
         region: [u32; 4],
         local_proj: &[[f32; 2]],
         tile_contrast: &crate::focus::TileContrast,
-        roughs: &[(usize, crate::graycode::AxisReading, crate::graycode::AxisReading)],
+        roughs: &[(
+            usize,
+            crate::graycode::AxisReading,
+            crate::graycode::AxisReading,
+        )],
         out: &mut [Reading],
     ) {
         use crate::graycode::softread;
@@ -357,7 +366,8 @@ impl Closeup {
                 if let Some(refined) =
                     softread::refine_axis(profile, query, &pairs_buf, &mut scores_buf)
                 {
-                    reading.proj[axis_idx] = (f64::from(self.area[axis_idx]) + f64::from(refined)) as f32;
+                    reading.proj[axis_idx] =
+                        (f64::from(self.area[axis_idx]) + f64::from(refined)) as f32;
                 }
             }
         }

@@ -446,13 +446,17 @@ fn a_job_shows_stripes_only_in_its_box_at_its_level_on_its_surround() {
 fn bounced_light_glow_flags_tile_and_uses_black_surround() {
     let clean = room(|_, _| WALL);
     // Camera 40..64, 24..48 covers projector 160..256, 96..192 (tiles (2..4, 1..3)).
-    let glow = Gray::from_fn(CW, CH, |x, y| {
-        if inside(x, y, 40, 24, 64, 48) {
-            255
-        } else {
-            0
-        }
-    });
+    let glow = Gray::from_fn(
+        CW,
+        CH,
+        |x, y| {
+            if inside(x, y, 40, 24, 64, 48) {
+                255
+            } else {
+                0
+            }
+        },
+    );
     let input = Input {
         glow: Some(&glow),
         ..clean.input(&[])

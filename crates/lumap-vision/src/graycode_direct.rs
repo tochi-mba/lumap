@@ -547,8 +547,14 @@ mod tests {
     #[test]
     fn vote_bit_applies_direct_and_indirect_thresholds() {
         // Direct dominates: brighter photo wins once |a - b| >= need.
-        assert_eq!(vote_bit(120.0, 80.0, 10.0, 40.0, 5.0, 8.0, 0.5), BitVote::On);
-        assert_eq!(vote_bit(80.0, 120.0, 10.0, 40.0, 5.0, 8.0, 0.5), BitVote::Off);
+        assert_eq!(
+            vote_bit(120.0, 80.0, 10.0, 40.0, 5.0, 8.0, 0.5),
+            BitVote::On
+        );
+        assert_eq!(
+            vote_bit(80.0, 120.0, 10.0, 40.0, 5.0, 8.0, 0.5),
+            BitVote::Off
+        );
         assert_eq!(
             vote_bit(102.0, 98.0, 10.0, 40.0, 5.0, 8.0, 0.5),
             BitVote::Undecided
@@ -556,8 +562,14 @@ mod tests {
 
         // Indirect dominates (d = 10, i = 40, black = 20):
         // "on" only over max(d, i) = 40 (+ margin), "off" only under min(d, i) = 10 (- margin).
-        assert_eq!(vote_bit(70.0, 20.0, 20.0, 10.0, 40.0, 6.0, 0.5), BitVote::On);
-        assert_eq!(vote_bit(20.0, 70.0, 20.0, 10.0, 40.0, 6.0, 0.5), BitVote::Off);
+        assert_eq!(
+            vote_bit(70.0, 20.0, 20.0, 10.0, 40.0, 6.0, 0.5),
+            BitVote::On
+        );
+        assert_eq!(
+            vote_bit(20.0, 70.0, 20.0, 10.0, 40.0, 6.0, 0.5),
+            BitVote::Off
+        );
         assert_eq!(
             vote_bit(30.0, 60.0, 20.0, 10.0, 40.0, 6.0, 0.5),
             BitVote::Undecided
@@ -587,7 +599,11 @@ mod tests {
                     let base = match *frame {
                         PatternFrame::White => 65.0,
                         PatternFrame::Black => 15.0,
-                        PatternFrame::Bit { axis: Axis::X, bit, inverted } if bit >= 5 => {
+                        PatternFrame::Bit {
+                            axis: Axis::X,
+                            bit,
+                            inverted,
+                        } if bit >= 5 => {
                             let inv_on = if inverted { 1.0 } else { 0.0 };
                             15.0 + 50.0 * inv_on
                         }
@@ -629,7 +645,11 @@ mod tests {
                     let bounced_on = match *frame {
                         PatternFrame::White => 1.0,
                         PatternFrame::Black => 0.0,
-                        PatternFrame::Bit { axis: Axis::X, bit: 6, .. } => 1.0 - direct_on,
+                        PatternFrame::Bit {
+                            axis: Axis::X,
+                            bit: 6,
+                            ..
+                        } => 1.0 - direct_on,
                         PatternFrame::Bit { .. } => 0.5,
                     };
                     (15.0 + 20.0 * direct_on + 60.0 * bounced_on).round() as u8

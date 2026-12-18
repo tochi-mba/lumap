@@ -416,7 +416,8 @@ impl VerifyState {
         let scale = 255.0 / max_s;
         let s0_full = scaled_sum_gray(input.white, g_w, input.black, g_b, scale);
         let pair_full = scaled_sum_gray(input.pattern, g_p, input.inverse, g_q, scale);
-        let measured = shift::estimate(&s0_full, &pair_full, SHIFT_REACH).filter(shift::Shift::sure);
+        let measured =
+            shift::estimate(&s0_full, &pair_full, SHIFT_REACH).filter(shift::Shift::sure);
         let Some(m) = measured else {
             if can_repeat {
                 self.current_pair_repeats += 1;

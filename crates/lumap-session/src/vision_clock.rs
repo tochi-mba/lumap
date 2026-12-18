@@ -95,9 +95,12 @@ pub fn resolve_delay(
     explicit: (Duration, DelaySource),
     expect_secs: Option<f64>,
 ) -> (Duration, DelaySource) {
-    let from_expect = expect_secs
-        .filter(|d| d.is_finite() && *d >= 0.0)
-        .map(|d| (Duration::from_secs_f64(d.min(HISTORY_SECS)), DelaySource::Expect));
+    let from_expect = expect_secs.filter(|d| d.is_finite() && *d >= 0.0).map(|d| {
+        (
+            Duration::from_secs_f64(d.min(HISTORY_SECS)),
+            DelaySource::Expect,
+        )
+    });
     match from_expect {
         Some(exp) if !explicit.1.is_known() || explicit.1 < exp.1 => exp,
         _ => {
@@ -530,7 +533,12 @@ impl WorldClock {
             return;
         }
         for sight in self.sights.drain(..split) {
-            apply_sight(&mut self.base_tracks, &mut self.next_id, &sight, &self.config);
+            apply_sight(
+                &mut self.base_tracks,
+                &mut self.next_id,
+                &sight,
+                &self.config,
+            );
         }
         self.base_tracks
             .retain(|tr| cutoff - tr.last_arrived <= self.config.history_secs);
@@ -600,12 +608,7 @@ fn can_steer_at(tr: &ReplayTrack, sight: &Sight, cfg: &WorldConfig) -> bool {
     true
 }
 
-fn apply_sight(
-    tracks: &mut Vec<ReplayTrack>,
-    next_id: &mut u64,
-    sight: &Sight,
-    cfg: &WorldConfig,
-) {
+fn apply_sight(tracks: &mut Vec<ReplayTrack>, next_id: &mut u64, sight: &Sight, cfg: &WorldConfig) {
     let matched = find_matching_track(tracks, sight, cfg);
     let Some(idx) = matched else {
         let mut per_camera = HashMap::new();
@@ -641,26 +644,29 @@ fn apply_sight(
     };
 
     let tr = &mut tracks[idx];
-    let cam_vel = tr.per_camera.get(&sight.camera).map_or(Vec2::new(0.0, 0.0), |prev| {
-        let dt = sight.taken - prev.taken;
-        if (0.02..=1.0).contains(&dt) {
-            let inst = Vec2::new((sight.pos.x - prev.pos.x) / dt, (sight.pos.y - prev.pos.y) / dt);
-            Vec2::new(
-                prev.vel.x + 0.5 * (inst.x - prev.vel.x),
-                prev.vel.y + 0.5 * (inst.y - prev.vel.y),
-            )
-        } else {
-            prev.vel
-        }
-    });
+    let cam_vel = tr
+        .per_camera
+        .get(&sight.camera)
+        .map_or(Vec2::new(0.0, 0.0), |prev| {
+            let dt = sight.taken - prev.taken;
+            if (0.02..=1.0).contains(&dt) {
+                let inst = Vec2::new(
+                    (sight.pos.x - prev.pos.x) / dt,
+                    (sight.pos.y - prev.pos.y) / dt,
+                );
+                Vec2::new(
+                    prev.vel.x + 0.5 * (inst.x - prev.vel.x),
+                    prev.vel.y + 0.5 * (inst.y - prev.vel.y),
+                )
+            } else {
+                prev.vel
+            }
+        });
 
     let steer_ok = can_steer_at(tr, sight, cfg);
     if !steer_ok && sight.delay_known && tr.has_placed_pos {
         let dt_pred = (sight.taken - tr.last_steer_taken).clamp(0.0, cfg.carry_on_secs);
-        let expected = Vec2::new(
-            tr.pos.x + tr.vel.x * dt_pred,
-            tr.pos.y + tr.vel.y * dt_pred,
-        );
+        let expected = Vec2::new(tr.pos.x + tr.vel.x * dt_pred, tr.pos.y + tr.vel.y * dt_pred);
         let samples = tr.drift_samples.entry(sight.camera.clone()).or_default();
         samples.push((expected, sight.pos, tr.vel));
         if samples.len() > MAX_DRIFT_HISTORY {
