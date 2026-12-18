@@ -5,7 +5,7 @@
 //! process loopback excludes lumap's own process tree; otherwise it captures the default output
 //! endpoint (which lumap's own beat bus ignores while lumap's own songs sound). When the default
 //! output device changes, the helper reopens on the new endpoint. More than 0.25 s without
-//! non-silent packets reports [`SoundState::Silent`]. Other platforms use [`StubSystemSound`],
+//! non-silent packets reports [`SoundState::Silent`]. Other platforms use `StubSystemSound`,
 //! and [`FakeSystemSound`] drives deterministic tests.
 
 use std::collections::VecDeque;

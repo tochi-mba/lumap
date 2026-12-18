@@ -1,7 +1,7 @@
 //! Session state for picking, starting, taking off, and guarding live windows and displays
 //! (`SourceKind::Screen`).
 //!
-//! Opening a show never starts a capture: a screen source stays black in [`ScreenStatus::Waiting`]
+//! Opening a show never starts a capture: a screen source stays black in `ScreenStatus::Waiting`
 //! until the person picks a window/display or clicks **Show it**.
 
 use super::{Editor, Snapshot};
@@ -35,7 +35,7 @@ struct PreviewSlot {
 pub struct ScreenPickerState {
     /// True while the picker window is open.
     pub open: bool,
-    /// Target surface ids to assign when pressing **Put on <Surface>**.
+    /// Target surface ids to assign when pressing `Put on <Surface>`.
     pub target_surfaces: Vec<String>,
     /// Existing screen source id being retargeted (**Choose again** / **Show it**), if any.
     pub retarget_source: Option<String>,

@@ -595,7 +595,7 @@ impl Editor {
     }
 
     /// Adds a wall-anchored spatial memory pin on `surface_or_place` (exact id or room noun),
-    /// snapping via [`SafeMap`] clear of light switches, doorknobs, shadows, and clutter.
+    /// snapping via `SafeMap` clear of light switches, doorknobs, shadows, and clutter.
     pub fn add_memory_pin(
         &mut self,
         surface_or_place: &str,

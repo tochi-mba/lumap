@@ -1,6 +1,6 @@
 //! Background content-drawing thread decoupling slow frame drawing from the editor frame loop.
 //!
-//! When enabled on a [`crate::SourceSet`], [`ContentMirror`] moves the live [`FrameSource`] objects
+//! When enabled on a [`crate::SourceSet`], `ContentMirror` moves the live [`FrameSource`] objects
 //! onto a dedicated `lumap-content` thread with its own small worker pool so a slow look or file
 //! open slows only itself and never stalls other looks or the frame loop.
 

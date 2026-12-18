@@ -5,7 +5,7 @@
 //! - In `web/mod.rs`: `pub mod cast;`
 //! - In `web/routes.rs`: route `GET /api/cast/rules`, `POST /api/cast/rules`, `POST /api/cast`,
 //!   `POST /api/cast/upload`, `POST /api/cast/pin`, and `POST /api/cast/undo` through
-//!   [`handle_cast_json_route`] / [`parse_cast_upload_header`].
+//!   [`handle_cast_json_route`] / [`validate_cast_upload_http`].
 
 use super::roles::RemoteRole;
 use super::routes::ParsedWebRequest;

@@ -89,6 +89,9 @@ fn named(h: &Harness<'static, LumapApp>, want: impl Fn(&str) -> bool) -> Vec<Str
 fn into_view(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
     h.get_by_label(label).scroll_to_me();
     h.run_steps(25);
+    // Wrapped library rows can move again after the first scroll.
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(6);
     h.get_by_label(label).rect()
 }
 
@@ -198,7 +201,13 @@ fn the_glow_on_the_wall_goes_when_the_list_the_focus_or_editing_does() {
         let at = into_view(&mut h, &label).center();
         h.hover_at(at);
         h.run_steps(10);
-        assert!(!h.state().editor.edge_glow_on("left").is_empty(), "{what}");
+        assert!(
+            !h.state().editor.edge_glow_on("left").is_empty(),
+            "{what}: pointer {at:?}, row {:?}, preview {:?}, glow rule {:?}",
+            h.get_by_label(&label).rect(),
+            h.state().canvas.preview.is_some(),
+            h.state().editor.edge_glow_rule()
+        );
         end(&mut h);
         h.run_steps(40);
         assert!(h.state().editor.edge_glow_on("left").is_empty(), "{what}");

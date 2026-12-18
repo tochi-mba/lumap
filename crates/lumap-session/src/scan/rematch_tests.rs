@@ -232,6 +232,17 @@ fn twin_doors_ask_instead_of_guessing() {
 }
 
 #[test]
+fn no_matching_faces_keeps_the_old_places() {
+    let frame = rect(0.2, 0.2, 0.6, 0.6);
+    let old = make_face("door", "door", frame, [50.0; 3]);
+    let surface = make_surface("poster", WarpKind::Quad(Quad { corners: frame }), None);
+    let plan = build_plan("main", &[old], &[], None, &[&surface], 1000, 1000);
+    assert!(plan.fallback_no_match);
+    assert!(plan.actions.is_empty());
+    assert!(!plan.has_changes());
+}
+
+#[test]
 fn bezier_mesh_stays_a_mesh_when_moved() {
     let q0 = rect(0.2, 0.2, 0.6, 0.6);
     let q1 = rect(0.25, 0.22, 0.65, 0.62);

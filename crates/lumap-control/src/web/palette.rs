@@ -43,7 +43,7 @@ pub struct PaletteApplyRequest {
     pub apply_ambient: bool,
 }
 
-/// Validated 3-colour palette ready for [`lumap_session::state::Editor::apply_room_palette`].
+/// Validated 3-colour palette ready for `lumap_session::state::Editor::apply_room_palette`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ValidatedPalette {
     /// Normalised lowercase `#rrggbb` primary colour.

@@ -310,7 +310,10 @@ impl LumapApp {
     /// A scan, drift check or re-align is under way. One that has finished but whose sheet is
     /// still open is not: the wall is free again.
     pub(crate) fn scan_running(&self) -> bool {
-        self.scan.as_ref().is_some_and(|s| !s.finished()) || self.live.closer.busy()
+        self.scan
+            .as_ref()
+            .is_some_and(|s| !s.finished() || !s.proposals().is_empty())
+            || self.live.closer.busy()
     }
 
     /// Starts a scan, drift check or re-align of one projector, or of every projector that is

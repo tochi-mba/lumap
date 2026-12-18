@@ -2,7 +2,7 @@
 //! [`LiveEar`] with the [`MediaFeed`] metadata/meter fallback.
 //!
 //! When the real system audio stream is active, [`OutsideMeter`] reports real 16-band
-//! spectrum levels, predicted beats, and a [`SongPlace`] once 8 beats agree. If an app
+//! spectrum levels, predicted beats, and a `SongPlace` once 8 beats agree. If an app
 //! blocks loopback capture (`SoundState::Refused`) or produces silent loopback samples while
 //! the system peak meter continues moving, it surfaces [`PROTECTED_STREAM_NOTICE`] and falls
 //! back to the peak meter level.

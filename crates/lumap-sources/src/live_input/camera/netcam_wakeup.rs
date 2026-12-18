@@ -3,7 +3,7 @@
 //! Cameras based on Viidure / Roadcam (`ZC_M11_*`) or Novatek chipsets often require a quick
 //! HTTP GET request (for example `/app/getmediainfo` or `/?custom=1&cmd=3001&par=1`) before their
 //! RTSP server starts accepting connections. All TCP connects go through
-//! [`super::actioncam_connect::connect`] so multi-adapter hotspot binding is respected.
+//! `super::actioncam_connect::connect` so multi-adapter hotspot binding is respected.
 
 use super::actioncam_connect;
 use lumap_core::project::{redact_url, WifiCamProtocol};

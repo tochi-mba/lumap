@@ -298,6 +298,9 @@ impl RematchPlan {
     /// Missing surfaces are never deleted: they keep content/cues and go dark.
     /// New faces are never added automatically.
     pub fn apply_edits(&self, project: &mut Project) {
+        if self.fallback_no_match {
+            return;
+        }
         for action in &self.actions {
             match action {
                 SurfaceAction::MoveUntouched {
@@ -530,7 +533,10 @@ pub fn build_plan(
         }
     }
 
-    let fallback_no_match = face_pairs.is_empty() && !old_slice.is_empty() && !new_slice.is_empty();
+    let fallback_no_match = face_pairs.is_empty();
+    if fallback_no_match {
+        actions.clear();
+    }
     let mut plan = RematchPlan {
         projector: projector.to_string(),
         camera_same,

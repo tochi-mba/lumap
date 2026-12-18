@@ -32,7 +32,7 @@ impl ScanSession {
                         return None;
                     }
                     let plan = crate::scan::rematch::plan_rematch(&editor.project, &old, new);
-                    (!plan.fallback_no_match && !plan.actions.is_empty()).then_some(plan)
+                    Some(plan)
                 })
                 .collect()
         });

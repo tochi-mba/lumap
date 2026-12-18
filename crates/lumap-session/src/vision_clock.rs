@@ -752,7 +752,7 @@ fn find_matching_track(tracks: &[ReplayTrack], sight: &Sight, cfg: &WorldConfig)
 ///
 /// Each tuple is `(track_pos, sight_pos, track_vel)`. Returns `None` when there are too few
 /// moving samples, when the offset is sideways rather than along the path, or when the median
-/// timing offset is below [`MIN_DRIFT_OFFSET_SECS`].
+/// timing offset is below `MIN_DRIFT_OFFSET_SECS`.
 #[must_use]
 pub fn suggest_delay_offset(samples: &[(Vec2, Vec2, Vec2)]) -> Option<f64> {
     let mut along_dt = Vec::new();

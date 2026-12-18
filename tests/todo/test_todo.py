@@ -32,6 +32,10 @@ depends: [{depends}]
 added: 2026-12-01
 ---
 What is wanted, and what done looks like.
+
+## Docs & ADRs to update
+
+No documentation changes for this internal test task.
 """
 
 
@@ -241,6 +245,12 @@ class Writing(Repo):
 
 
 class Checking(Repo):
+    def test_check_requires_a_documentation_section(self) -> None:
+        self.write("first", task_text("first").split("## Docs & ADRs to update")[0])
+        code, _, err = self.run_todo("check")
+        self.assertEqual(code, 1)
+        self.assertIn("todo/first.md: add a '## Docs & ADRs to update' section", err)
+
     def test_check_names_every_problem(self) -> None:
         self.assertEqual(self.run_todo("check")[0], 0)
         bad = {
@@ -322,10 +332,11 @@ class Remote(Repo):
         self.commit("not pushed yet", where=clone)
         self.assertEqual(todo.base_ref(clone), "main")
         todo.base_ref.cache_clear()
-        with unittest.mock.patch.dict(os.environ, {"LUMAP_TODO_BASE": "origin/main"}):
+        # Restoring the whole process environment drops empty Git config values on Windows.
+        with unittest.mock.patch.object(todo.os, "environ", {**os.environ, "LUMAP_TODO_BASE": "origin/main"}):
             self.assertEqual(todo.base_ref(clone), "origin/main")
         todo.base_ref.cache_clear()
-        with unittest.mock.patch.dict(os.environ, {"LUMAP_TODO_BASE": "nowhere"}):
+        with unittest.mock.patch.object(todo.os, "environ", {**os.environ, "LUMAP_TODO_BASE": "nowhere"}):
             code, _, err = self.run_todo("list", where=clone)
         self.assertEqual(code, 1)
         self.assertIn("LUMAP_TODO_BASE", err)
