@@ -80,6 +80,7 @@ impl Room {
             map: &self.map,
             white: &self.white,
             black: &self.black,
+            glow: None,
             steps: Some(&self.steps),
             surfaces,
         }
@@ -439,4 +440,33 @@ fn a_job_shows_stripes_only_in_its_box_at_its_level_on_its_surround() {
         .scan(SIZE),
         None
     );
+}
+
+#[test]
+fn bounced_light_glow_flags_tile_and_uses_black_surround() {
+    let clean = room(|_, _| WALL);
+    // Camera 40..64, 24..48 covers projector 160..256, 96..192 (tiles (2..4, 1..3)).
+    let glow = Gray::from_fn(CW, CH, |x, y| {
+        if inside(x, y, 40, 24, 64, 48) {
+            255
+        } else {
+            0
+        }
+    });
+    let input = Input {
+        glow: Some(&glow),
+        ..clean.input(&[])
+    };
+    let tiles = input.tiles();
+    let t = tiles.at(3, 2).unwrap();
+    assert!(t.shares.glow > 0.9, "{t:?}");
+    assert_eq!(tiles.doubtful(3, 2), Some(Reason::Glow));
+    assert_eq!(tiles.doubtful(0, 0), None);
+    let jobs = candidates(&input);
+    let j = job_at(&jobs, 210, 150).expect("a job on the glowing tile");
+    assert_eq!(j.reason, Reason::Glow);
+    assert_eq!(j.settings.surround, 0);
+    assert_eq!(j.settings.low, 0);
+    assert_eq!(j.settings.frames, 7);
+    assert_eq!(Reason::Glow.code(), "glow");
 }

@@ -123,17 +123,15 @@ impl Correspondence {
         let p = self.proj[y as usize * self.cam_w as usize + x as usize];
         (p[0].is_finite() && p[1].is_finite()).then(|| Vec2::new(f64::from(p[0]), f64::from(p[1])))
     }
-    /// Samples the map at camera coordinates (pixel `i` covers `[i, i + 1)`).
+    /// Bilinearly samples the map at camera coordinates (pixel centres at `+0.5`), falling back
+    /// to the containing pixel at borders, missing neighbours, or depth discontinuities.
     pub fn sample(&self, p: Vec2) -> Option<Vec2> {
-        if !p.is_finite() {
-            return None;
-        }
-        self.get(
-            p.x.floor()
-                .clamp(0.0, f64::from(self.cam_w.saturating_sub(1))) as u32,
-            p.y.floor()
-                .clamp(0.0, f64::from(self.cam_h.saturating_sub(1))) as u32,
-        )
+        let scale = (f64::from(self.proj_w) / f64::from(self.cam_w.max(1)))
+            .max(f64::from(self.proj_h) / f64::from(self.cam_h.max(1)))
+            .max(1.0);
+        bilinear_sample(self.cam_w, self.cam_h, p, 8.0 * scale, |x, y| {
+            self.get(x, y)
+        })
     }
     /// Whether a camera pixel's reading matches its neighbourhood: a stripe misread near a
     /// boundary lands far from where the pixels around it do, and would paint a stray band.
@@ -423,18 +421,10 @@ impl ProjectorMap {
     pub fn reading(&self, x: u32, y: u32) -> Option<Vec2> {
         self.get(x, y).filter(|_| !self.is_filled(x, y))
     }
-    /// Samples at projector coordinates, readings only (see [`Self::reading`]).
+    /// Bilinearly samples at projector coordinates using readings only (see [`Self::reading`]),
+    /// falling back to the containing pixel at borders, filled neighbours, or jumps.
     pub fn sample_reading(&self, p: Vec2) -> Option<Vec2> {
-        if !p.is_finite() {
-            return None;
-        }
-        let x =
-            p.x.floor()
-                .clamp(0.0, f64::from(self.proj_w.saturating_sub(1))) as u32;
-        let y =
-            p.y.floor()
-                .clamp(0.0, f64::from(self.proj_h.saturating_sub(1))) as u32;
-        self.reading(x, y)
+        bilinear_sample(self.proj_w, self.proj_h, p, 8.0, |x, y| self.reading(x, y))
     }
     /// The share of the projector pixels with a value that were filled in.
     pub fn filled_fraction(&self) -> f64 {
@@ -458,17 +448,10 @@ impl ProjectorMap {
         let p = self.cam[y as usize * self.proj_w as usize + x as usize];
         (p[0].is_finite() && p[1].is_finite()).then(|| Vec2::new(f64::from(p[0]), f64::from(p[1])))
     }
-    /// Samples at projector coordinates (pixel `i` covers `[i, i + 1)`).
+    /// Bilinearly samples at projector coordinates (pixel centres at `+0.5`), falling back to
+    /// the containing pixel at borders, missing neighbours, or jumps.
     pub fn sample(&self, p: Vec2) -> Option<Vec2> {
-        if !p.is_finite() {
-            return None;
-        }
-        self.get(
-            p.x.floor()
-                .clamp(0.0, f64::from(self.proj_w.saturating_sub(1))) as u32,
-            p.y.floor()
-                .clamp(0.0, f64::from(self.proj_h.saturating_sub(1))) as u32,
-        )
+        bilinear_sample(self.proj_w, self.proj_h, p, 8.0, |x, y| self.get(x, y))
     }
     /// Fraction of projector pixels visible to the camera.
     pub fn coverage(&self) -> f64 {
@@ -529,6 +512,48 @@ impl ProjectorMap {
             .map(|(e, _)| e)
             .collect()
     }
+}
+
+/// Bilinearly samples a grid of pixel centres at `(x + 0.5, y + 0.5)` with discontinuity guard
+/// `max_jump`, falling back to the containing pixel at edges, missing neighbours, or jumps.
+fn bilinear_sample(
+    w: u32,
+    h: u32,
+    p: Vec2,
+    max_jump: f64,
+    get: impl Fn(u32, u32) -> Option<Vec2>,
+) -> Option<Vec2> {
+    if !p.is_finite() || w == 0 || h == 0 {
+        return None;
+    }
+    let nearest = |q: Vec2| {
+        get(
+            q.x.floor().clamp(0.0, f64::from(w - 1)) as u32,
+            q.y.floor().clamp(0.0, f64::from(h - 1)) as u32,
+        )
+    };
+    if w < 2 || h < 2 {
+        return nearest(p);
+    }
+    let (fx, fy) = (p.x - 0.5, p.y - 0.5);
+    let (mw, mh) = (f64::from(w - 1), f64::from(h - 1));
+    if fx < 0.0 || fy < 0.0 || fx >= mw || fy >= mh {
+        return nearest(p);
+    }
+    let (x0, y0) = (fx.floor() as u32, fy.floor() as u32);
+    let (Some(a), Some(b), Some(c), Some(d)) = (
+        get(x0, y0),
+        get(x0 + 1, y0),
+        get(x0, y0 + 1),
+        get(x0 + 1, y0 + 1),
+    ) else {
+        return nearest(p);
+    };
+    if a.distance(b).max(a.distance(c)).max(a.distance(d)) > max_jump {
+        return nearest(p);
+    }
+    let (tx, ty) = (fx - f64::from(x0), fy - f64::from(y0));
+    Some(a.lerp(b, tx).lerp(c.lerp(d, tx), ty))
 }
 
 /// The share of a projector edge the camera must miss for the edge to count as cut off.

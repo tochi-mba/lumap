@@ -254,6 +254,7 @@ impl From<&lumap_vision::trouble::Trouble> for Trouble {
                 lumap_vision::trouble::Kind::Clipped => "clipped",
                 lumap_vision::trouble::Kind::Blurred => "blurred",
                 lumap_vision::trouble::Kind::Washed => "washed",
+                lumap_vision::trouble::Kind::Glow => "glow",
             }
             .into(),
             area: t.area,

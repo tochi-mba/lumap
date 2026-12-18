@@ -27,8 +27,10 @@ pub(super) const MIN_UNCOVER_SHARE: f64 = 0.02;
 /// Seconds before an unanswered prompt hides itself (the scan is already kept).
 pub(super) const PROMPT_TIMEOUT_SECS: f64 = 20.0;
 /// Fewest tag detections required for a follow-up photo to be accepted.
+#[allow(dead_code)]
 pub(super) const MIN_TAGS_FOR_FIT: usize = 12;
 /// Maximum reprojection fit error (camera px) allowed for a follow-up photo.
+#[allow(dead_code)]
 pub(super) const MAX_FIT_ERR_PX: f64 = 2.0;
 
 /// One of the eight candidate camera positions evaluated around the main scan camera.
@@ -163,15 +165,10 @@ impl OneLookDecision {
             Self::Ask(offer) => offer.headline.clone(),
         }
     }
-
-    /// True when the user should be asked for one more photo.
-    #[must_use]
-    pub(super) const fn asks(&self) -> bool {
-        matches!(self, Self::Ask(_))
-    }
 }
 
 /// Result reported after a follow-up photo is evaluated.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum FitOutcome {
     /// Fewer than 12 tags or fit residual above 2 px.
@@ -202,6 +199,7 @@ impl FitOutcome {
 }
 
 /// Checks a follow-up photo's tag count, fit residual, and depth/doubt improvement.
+#[allow(dead_code)]
 #[must_use]
 pub(super) fn evaluate_follow_up_fit(
     tags_read: usize,
@@ -265,8 +263,8 @@ pub(super) fn decide(input: &LookInput) -> OneLookDecision {
 
         // Hidden strips uncovered past known steps along this camera displacement.
         let mut uncover_share = 0.0_f64;
-        for (i, w) in dir_weights.into_iter().enumerate() {
-            uncover_share += input.hidden_shares[i] * w;
+        for (hidden, w) in input.hidden_shares.into_iter().zip(dir_weights) {
+            uncover_share += hidden * w;
         }
         uncover_share = uncover_share.clamp(0.0, 1.0);
 
@@ -275,8 +273,8 @@ pub(super) fn decide(input: &LookInput) -> OneLookDecision {
         let baseline = (yaw_deg.hypot(pitch_deg) / 35.0).clamp(0.0, 1.5);
         let side_align = worst.map_or(0.0, |c| {
             let mut dot = 0.0_f64;
-            for (i, w) in dir_weights.into_iter().enumerate() {
-                dot += c.side_weights[i] * w;
+            for (side, w) in c.side_weights.into_iter().zip(dir_weights) {
+                dot += side * w;
             }
             dot.clamp(0.0, 1.0)
         });
@@ -500,8 +498,8 @@ fn measure_hidden_strips(scan: &ScanData) -> [f64; 4] {
                     }
                 }
             }
-            for i in 0..4 {
-                shares[i] = (shares[i] + step_counts[i] / cell_area * 0.6).clamp(0.0, 1.0);
+            for (share, count) in shares.iter_mut().zip(step_counts) {
+                *share = (*share + count / cell_area * 0.6).clamp(0.0, 1.0);
             }
         }
     }

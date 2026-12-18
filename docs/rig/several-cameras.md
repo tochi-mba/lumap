@@ -68,15 +68,16 @@ result says what the new camera adds (*Sees 18% the wall camera cannot; agrees w
 
 ## Walkaround
 
-*Use walkaround* (Rig's Camera card) builds a view of the room from one camera carried to
-several spots. *Take photo from here* keeps what the camera sees; a photo from where the last
-one was taken is refused (*carry it to the next spot first*). A spot that matches the room's
+At the end of a scan lumap now asks for **one** extra photo automatically only when it knows it
+will help (see [Scan the room](scan.md#one-more-look-only-when-it-helps)). *Use walkaround* (Rig's
+Camera card) remains available when you want to add extra views by hand from around the room, with
+no fixed count of three. *Take photo from here* keeps what the camera sees; a photo from where the
+last one was taken is refused (*carry it to the next spot first*). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers *Scan from this spot*, which scans
-from there and gives the spot its own map. The room scan stays in place. Only mapped spots
-count towards the target. You can retry a stopped scan with *Scan from this spot* or choose
-*Remove* beside a spot to forget its photo and map. The spots with a map are fused into one view (lines
-under the card say what each spot adds), and the room map counts for each part of the wall how
-many spots saw it.
+from there and gives the spot its own map. The room scan stays in place. You can retry a stopped
+scan with *Scan from this spot* or choose *Remove* beside a spot to forget its photo and map. The
+spots with a map are fused into one view (lines under the card say what each spot adds), and the
+room map counts for each part of the wall how many spots saw it.
 
 Once two spots have a map (or two cameras scanned together), lumap works out where the two
 cameras stood and draws the room map with its depth: what stands off the wall stands off it. The
@@ -136,6 +137,16 @@ slows the scan down while the scan waits for it to catch up: give extra cameras 
 can. An extra camera added after a scan has no scan until you scan again. With more than one
 camera, the check before going live names any camera that has no picture or is frozen (*Camera
 trouble:*).
+
+**One clock for all cameras.** Every distinct camera picture is dated to when it was taken
+(`arrived - delay`), along with a timing spread equal to half a frame interval plus measured
+arrival unevenness. Delays come from the scan, the sighting proof, or live projector expectation
+matching; a camera with no known delay may still count people, never place them on the wall. If a
+camera sends the exact same picture twice, lumap skips analysing it and leaves its timestamps
+unchanged so a stuck camera ages out instead of being believed forever. When multiple cameras see
+the same spot, a camera more than 0.5 s behind the quickest one never steers; it confirms, counts,
+and keeps the track number alive, while drawn positions glide over 0.15 s and pointing stays sharp
+(carried forward for at most 0.4 s).
 
 ## Two cameras vs an active depth sensor
 

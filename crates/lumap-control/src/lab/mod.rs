@@ -32,6 +32,7 @@
 
 mod actions;
 pub mod alias;
+mod errors;
 mod routes;
 mod server;
 
@@ -44,6 +45,7 @@ mod route_wire_tests;
 #[cfg(test)]
 mod tests;
 
+pub use errors::{brief_state, catalog, classify_error, nearest_names, RefusalDetail, RefusalSpec};
 pub use routes::route;
 pub use server::{session_dir, LabServer, DEFAULT_PORT};
 
@@ -634,8 +636,12 @@ pub enum Reply {
         /// Camera stream frame counter (`frames_seen`) at capture.
         frame_seq: u64,
     },
-    /// An error status and a message, sent as `{"error": message}`.
+    /// An error status and a message, sent as `{"error": message}` (and enriched with `code`,
+    /// `because`, `fix` and `retry_after_ms` when the message matches a known refusal).
     Error(u16, String),
+    /// An error status with an explicit structured refusal payload:
+    /// `{"error", "code", "because", "fix", "retry_after_ms"}`.
+    Structured(u16, RefusalDetail),
 }
 
 impl Reply {
@@ -644,8 +650,12 @@ impl Reply {
     pub fn status(&self) -> u16 {
         match self {
             Self::Json(_) | Self::Png(_) | Self::Photo { .. } => 200,
-            Self::Error(status, _) if (400..=599).contains(status) => *status,
-            Self::Error(..) => 500,
+            Self::Error(status, _) | Self::Structured(status, _)
+                if (400..=599).contains(status) =>
+            {
+                *status
+            }
+            Self::Error(..) | Self::Structured(..) => 500,
         }
     }
 }

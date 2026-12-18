@@ -176,7 +176,8 @@ impl Closeup {
 
     /// Reads the photos (one for each of [`Closeup::shots`], in order) inside `region` of the
     /// camera's picture: left, top, width, height. A pixel counts when it read at least
-    /// [`MIN_PAIRS`] stripe pairs on both axes; it keeps the finest it read.
+    /// [`MIN_PAIRS`] stripe pairs on both axes; it keeps the finest band it read and refines the
+    /// projector coordinate from stripe grey values via `graycode::softread` when unambiguous.
     pub fn decode(&self, photos: &[Gray], region: [u32; 4]) -> Vec<Reading> {
         let shots = self.shots();
         let Some(first) = photos.first() else {
@@ -186,11 +187,23 @@ impl Closeup {
         if photos.len() != shots.len() || photos.iter().any(|p| p.width != cw || p.height != ch) {
             return Vec::new();
         }
-        let [rx, ry, rw, rh] = region;
+        let [rx, ry, req_w, req_h] = region;
+        let x_end = rx.saturating_add(req_w).min(cw);
+        let y_end = ry.saturating_add(req_h).min(ch);
+        let rw = x_end.saturating_sub(rx);
+        let rh = y_end.saturating_sub(ry);
+        if rw == 0 || rh == 0 {
+            return Vec::new();
+        }
+        let n_reg = rw as usize * rh as usize;
+        let mut local_proj = vec![[f32::NAN; 2]; n_reg];
+        let mut tile_contrast = crate::focus::TileContrast::new(rw, rh);
         let mut out = Vec::new();
-        for y in ry..(ry + rh).min(ch) {
-            for x in rx..(rx + rw).min(cw) {
+        let mut roughs = Vec::new();
+        for y in ry..y_end {
+            for x in rx..x_end {
                 let i = (y * cw + x) as usize;
+                let li = ((y - ry) * rw + (x - rx)) as usize;
                 let mut at = 1;
                 let mut read = [None; 2];
                 for (slot, axis) in [Axis::X, Axis::Y].into_iter().enumerate() {
@@ -206,23 +219,148 @@ impl Closeup {
                     if resolved < MIN_PAIRS.min(top + 1) {
                         continue;
                     }
-                    read[slot] = Some((f64::from(reading.coord()), 1u32 << reading.unknown));
+                    read[slot] = Some(reading);
                 }
-                if let [Some((px, bx)), Some((py, by))] = read {
-                    if px < f64::from(self.area[2]) && py < f64::from(self.area[3]) {
+                if let [Some(rx_read), Some(ry_read)] = read {
+                    let (px, py) = (rx_read.coord(), ry_read.coord());
+                    if px < self.area[2] as f32 && py < self.area[3] as f32 {
+                        local_proj[li] = [px, py];
+                        let stripes = |axis: Axis| {
+                            crate::focus::pixel(
+                                |width| {
+                                    let slot = self.slot(axis, crate::focus::bit_of(width))?;
+                                    let (a, b) = (photos[slot].data[i], photos[slot + 1].data[i]);
+                                    Some(f64::from(a.abs_diff(b)))
+                                },
+                                f64::from(self.min_diff),
+                            )
+                        };
+                        tile_contrast.push_pixel(x - rx, y - ry, stripes(Axis::X), stripes(Axis::Y));
+                        roughs.push((li, rx_read, ry_read));
                         out.push(Reading {
                             cam: (x, y),
                             proj: [
-                                (f64::from(self.area[0]) + px) as f32,
-                                (f64::from(self.area[1]) + py) as f32,
+                                (f64::from(self.area[0]) + f64::from(px)) as f32,
+                                (f64::from(self.area[1]) + f64::from(py)) as f32,
                             ],
-                            band: [bx, by],
+                            band: [1u32 << rx_read.unknown, 1u32 << ry_read.unknown],
                         });
                     }
                 }
             }
         }
+        self.refine_readings(
+            photos,
+            [rx, ry, rw, rh],
+            &local_proj,
+            &tile_contrast,
+            &roughs,
+            &mut out,
+        );
         out
+    }
+
+    fn refine_readings(
+        &self,
+        photos: &[Gray],
+        region: [u32; 4],
+        local_proj: &[[f32; 2]],
+        tile_contrast: &crate::focus::TileContrast,
+        roughs: &[(usize, crate::graycode::AxisReading, crate::graycode::AxisReading)],
+        out: &mut [Reading],
+    ) {
+        use crate::graycode::softread;
+        let [rx, ry, rw, rh] = region;
+        let cols = tile_contrast.cols();
+        let rows = tile_contrast.rows();
+        let n_tiles = cols as usize * rows as usize;
+        if out.is_empty() || n_tiles == 0 {
+            return;
+        }
+        let (slopes_x, slopes_y) =
+            softread::estimate_tile_slopes(local_proj, rw, rh, self.area[2], self.area[3]);
+        let gx_p80 = tile_contrast.global_p80(false);
+        let gy_p80 = tile_contrast.global_p80(true);
+        let mut cache = softread::ProfileCache::default();
+        let mut tx_prof = vec![(0usize, 0usize); n_tiles];
+        let mut ty_prof = vec![(0usize, 0usize); n_tiles];
+        for ty in 0..rows {
+            for tx in 0..cols {
+                let tidx = (ty * cols + tx) as usize;
+                let (cx, exp_x) = cache.get_or_build_indexed(slopes_x[tidx]);
+                let sx = crate::focus::TileContrast::best_sigma_index(
+                    tile_contrast.tile_p80(tx, ty, false),
+                    gx_p80,
+                    exp_x,
+                );
+                tx_prof[tidx] = (cx, sx);
+                let (cy, exp_y) = cache.get_or_build_indexed(slopes_y[tidx]);
+                let sy = crate::focus::TileContrast::best_sigma_index(
+                    tile_contrast.tile_p80(tx, ty, true),
+                    gy_p80,
+                    exp_y,
+                );
+                ty_prof[tidx] = (cy, sy);
+            }
+        }
+        let (tx_top, tx_finest) = self.span(Axis::X);
+        let (ty_top, ty_finest) = self.span(Axis::Y);
+        let nx = tx_top - tx_finest + 1;
+        let ny = ty_top - ty_finest + 1;
+        let x_base = 1usize;
+        let y_base = 1usize + 2 * nx as usize;
+        let cw = photos[0].width;
+        let mut pairs_buf = Vec::with_capacity(nx.max(ny) as usize);
+        let mut scores_buf = Vec::with_capacity(128);
+        for (reading, &(li, r_x, r_y)) in out.iter_mut().zip(roughs) {
+            let (x, y) = reading.cam;
+            let pi = (y * cw + x) as usize;
+            let tidx = (((y - ry) / crate::focus::BLUR_TILE) * cols
+                + ((x - rx) / crate::focus::BLUR_TILE)) as usize;
+            let mut direct = 0.0f32;
+            for (base, n) in [(x_base, nx), (y_base, ny)] {
+                for step in 0..n as usize {
+                    let k = base + 2 * step;
+                    let (a, b) = (photos[k].data[pi], photos[k + 1].data[pi]);
+                    if a < softread::CLIPPED && b < softread::CLIPPED {
+                        direct = direct.max(f32::from(a.abs_diff(b)));
+                    }
+                }
+            }
+            for (axis_idx, (base, top, n, rough, axis_size, prof_key)) in [
+                (x_base, tx_top, nx, r_x, self.area[2], tx_prof[tidx]),
+                (y_base, ty_top, ny, r_y, self.area[3], ty_prof[tidx]),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                pairs_buf.clear();
+                for step in 0..n as usize {
+                    let k = base + 2 * step;
+                    let (a, b) = (photos[k].data[pi], photos[k + 1].data[pi]);
+                    let ok = a < softread::CLIPPED && b < softread::CLIPPED;
+                    pairs_buf.push(softread::PairObs {
+                        bit: top - step as u32,
+                        obs: f32::from(a) - f32::from(b),
+                        weight: if ok { 1.0 } else { 0.0 },
+                    });
+                }
+                let profile = cache.profile(prof_key.0, prof_key.1);
+                let query = softread::AxisQuery {
+                    rough_coord: local_proj[li][axis_idx],
+                    rough_value: rough.value,
+                    rough_unknown: rough.unknown,
+                    rough_on_edge: rough.on_edge,
+                    axis_size,
+                    direct,
+                };
+                if let Some(refined) =
+                    softread::refine_axis(profile, query, &pairs_buf, &mut scores_buf)
+                {
+                    reading.proj[axis_idx] = (f64::from(self.area[axis_idx]) + f64::from(refined)) as f32;
+                }
+            }
+        }
     }
 }
 

@@ -45,7 +45,15 @@ pub trait FileDialogs {
     }
 }
 
-/// Native picker used on a worker thread.
+/// Runs a native file dialog, telling the stall guard we are waiting for a person when the OS
+/// requires the dialog to block the main thread.
+fn run_native<T>(open: impl FnOnce() -> T) -> T {
+    let _waiting = lumap_sources::live_input::os::file_dialogs_require_main_thread()
+        .then(crate::watchdog::ForAPerson::wait);
+    open()
+}
+
+/// Native picker used on a worker thread (or on the main thread when the OS requires it).
 #[derive(Debug, Default)]
 pub struct NativeDialogs;
 
@@ -54,79 +62,101 @@ impl FileDialogs for NativeDialogs {
         !lumap_sources::live_input::os::file_dialogs_require_main_thread()
     }
     fn pick_project(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("lumap project", &["toml"])
-            .pick_file()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("lumap project", &["toml"])
+                .pick_file()
+        })
     }
     fn save_project(&mut self, suggested: Option<&Path>) -> Option<PathBuf> {
-        let mut d = rfd::FileDialog::new().add_filter("lumap project", &["toml"]);
-        if let Some(p) = suggested {
-            if let Some(dir) = p.parent() {
-                d = d.set_directory(dir);
+        run_native(|| {
+            let mut d = rfd::FileDialog::new().add_filter("lumap project", &["toml"]);
+            if let Some(p) = suggested {
+                if let Some(dir) = p.parent() {
+                    d = d.set_directory(dir);
+                }
+                if let Some(name) = p.file_name() {
+                    d = d.set_file_name(name.to_string_lossy());
+                }
+            } else {
+                d = d.set_file_name("show.lumap.toml");
             }
-            if let Some(name) = p.file_name() {
-                d = d.set_file_name(name.to_string_lossy());
-            }
-        } else {
-            d = d.set_file_name("show.lumap.toml");
-        }
-        d.save_file()
+            d.save_file()
+        })
     }
     fn pick_media(&mut self) -> Vec<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("media", super::super::state::MEDIA_EXTENSIONS)
-            .pick_files()
-            .unwrap_or_default()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("media", super::super::state::MEDIA_EXTENSIONS)
+                .pick_files()
+                .unwrap_or_default()
+        })
     }
     fn pick_folder(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new().pick_folder()
+        run_native(|| rfd::FileDialog::new().pick_folder())
     }
     fn pick_songs(&mut self) -> Vec<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("songs", &lumap_sources::audio::EXTENSIONS)
-            .pick_files()
-            .unwrap_or_default()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("songs", &lumap_sources::audio::EXTENSIONS)
+                .pick_files()
+                .unwrap_or_default()
+        })
     }
     fn pick_mapping(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("lumap mapping", &["toml"])
-            .pick_file()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("lumap mapping", &["toml"])
+                .pick_file()
+        })
     }
     fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf> {
         let slug = crate::mappings::slugify(suggested_name);
-        rfd::FileDialog::new()
-            .add_filter("lumap mapping", &["toml"])
-            .set_file_name(format!("{slug}.lumap-map.toml"))
-            .save_file()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("lumap mapping", &["toml"])
+                .set_file_name(format!("{slug}.lumap-map.toml"))
+                .save_file()
+        })
     }
     fn pick_sound(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("sound", &lumap_sources::audio::EXTENSIONS)
-            .pick_file()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("sound", &lumap_sources::audio::EXTENSIONS)
+                .pick_file()
+        })
     }
     fn pick_track(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("track json", &["json"])
-            .pick_file()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("track json", &["json"])
+                .pick_file()
+        })
     }
     fn pick_text_file(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("text, calendar or lyrics", &["txt", "md", "ics", "lrc"])
-            .pick_file()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("text, calendar or lyrics", &["txt", "md", "ics", "lrc"])
+                .pick_file()
+        })
     }
     fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new().pick_file()
+        run_native(|| rfd::FileDialog::new().pick_file())
     }
     fn pick_setlist(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("lumap setlist", &["toml"])
-            .pick_file()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("lumap setlist", &["toml"])
+                .pick_file()
+        })
     }
     fn save_setlist(&mut self, suggested_name: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("lumap setlist", &["toml"])
-            .set_file_name(suggested_name)
-            .save_file()
+        run_native(|| {
+            rfd::FileDialog::new()
+                .add_filter("lumap setlist", &["toml"])
+                .set_file_name(suggested_name)
+                .save_file()
+        })
     }
 }
 

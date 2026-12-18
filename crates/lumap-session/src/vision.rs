@@ -5,6 +5,14 @@
 //! The worker only runs while something wants it (a paint or room source, a zone or gesture
 //! mapping, the lab), so an ordinary show pays nothing for the camera.
 
+#[path = "vision_clock.rs"]
+pub mod clock;
+
+pub use clock::{
+    DelaySource, FrameClock, Sight, TakenStamp, Track, TrackState, WorldClock, WorldConfig,
+    CARRY_ON_MAX_SECS, GLIDE_SECS, HISTORY_SECS, STEER_LAG_MAX_SECS,
+};
+
 use lumap_core::cammap::{PRESS_AT, RELEASE_AT};
 use lumap_core::geom::Vec2;
 use lumap_sources::live_input::camera::CameraStream;
@@ -18,7 +26,7 @@ use lumap_vision::motion::{MotionDetector, Stay};
 use lumap_vision::spots::{SpotSettings, SpotTracker};
 use lumap_vision::{shadow, Gray, Rgba};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -184,11 +192,24 @@ pub struct Seen {
     pub size: (u32, u32),
     /// Frames analysed per second.
     pub fps: f32,
-    /// When the report was made.
+    /// When the report was made (arrival time of the last distinct picture).
     pub at: Option<Instant>,
     /// When the camera last sent a picture unlike the one before. A frozen phone sends its
     /// last one again and again.
     pub changed: Option<Instant>,
+    /// When the last distinct picture was taken (`arrived - delay`).
+    pub taken: Option<Instant>,
+    /// Relative worker seconds when the last distinct picture was taken (`arrived_secs - delay`).
+    pub taken_secs: Option<f64>,
+    /// Time spread around `taken`: half a picture interval plus measured arrival unevenness.
+    pub taken_spread: Option<Duration>,
+    /// True when the delay used to compute `taken` came from scan, proof, or live expectation.
+    /// Cameras with unknown delay may count people, not place them on the wall.
+    pub delay_known: bool,
+    /// Where the delay used to compute `taken` came from.
+    pub delay_source: DelaySource,
+    /// Count of duplicate pictures skipped because they matched the previous frame exactly.
+    pub skipped_duplicates: u64,
     /// True when the picture was too dark to judge whether anyone is in the room.
     pub cannot_see: bool,
     /// True when the camera delay past the projector exceeded 6 seconds.
@@ -252,6 +273,8 @@ pub struct Shared {
     stop: AtomicBool,
     /// How far behind the camera's picture always is, milliseconds.
     delay_ms: AtomicU64,
+    /// Where `delay_ms` came from ([`DelaySource`] encoded as `u8`).
+    delay_source: AtomicU8,
     shown_queue: Mutex<Vec<ShownUpdate>>,
     active_projectors: Mutex<Option<Vec<String>>>,
     /// Optional external depth/body bridge receiver polled each frame.
@@ -262,6 +285,14 @@ impl Shared {
     /// How far behind the camera's picture always is.
     pub fn delay(&self) -> Duration {
         Duration::from_millis(self.delay_ms.load(Ordering::Relaxed))
+    }
+
+    /// Explicit camera delay and where it came from.
+    pub fn delay_and_source(&self) -> (Duration, DelaySource) {
+        (
+            self.delay(),
+            DelaySource::from_u8(self.delay_source.load(Ordering::Relaxed)),
+        )
     }
 }
 
@@ -383,9 +414,33 @@ impl Vision {
     }
 
     /// Sets how far behind the camera's picture always is (see [`Seen::stale`]).
+    /// A positive duration is treated as a known scan delay; zero clears the explicit delay so
+    /// live expectation fitting can supply one instead.
     pub fn set_delay(&self, delay: Duration) {
+        let source = if delay.is_zero() {
+            DelaySource::Unknown
+        } else {
+            DelaySource::Scan
+        };
+        self.set_delay_with_source(delay, source);
+    }
+
+    /// Sets the camera's delay together with the [`DelaySource`] that measured it.
+    pub fn set_delay_with_source(&self, delay: Duration, source: DelaySource) {
         let ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
         self.shared.delay_ms.store(ms, Ordering::Relaxed);
+        self.shared
+            .delay_source
+            .store(source as u8, Ordering::Relaxed);
+    }
+
+    /// Clears any explicit camera delay so live expectation fitting or [`DelaySource::Unknown`]
+    /// applies.
+    pub fn clear_delay(&self) {
+        self.shared.delay_ms.store(0, Ordering::Relaxed);
+        self.shared
+            .delay_source
+            .store(DelaySource::Unknown as u8, Ordering::Relaxed);
     }
 
     /// The shared state, for sources that read reports from their own threads.
@@ -458,16 +513,47 @@ pub fn hands_missing(models: Option<&std::path::Path>) -> Option<String> {
         })
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct WantsKey {
+    spot: bool,
+    hands: bool,
+    presence: bool,
+    zones: Vec<String>,
+    shadows: Vec<String>,
+}
+
+impl WantsKey {
+    fn from_wants(w: &Wants) -> Self {
+        Self {
+            spot: w.spot,
+            hands: w.hands,
+            presence: w.presence,
+            zones: w.zones.iter().map(|(id, _, _)| id.clone()).collect(),
+            shadows: w.shadows.iter().map(|s| s.projector.clone()).collect(),
+        }
+    }
+}
+
 struct VisionDetectors<'a> {
     shared: &'a Shared,
     camera: &'a str,
     models: Option<&'a std::path::Path>,
     started: Instant,
+    clock: FrameClock,
     spots: SpotTracker,
     motion: Option<MotionDetector>,
     stays: HashMap<String, Stay>,
     expect: Expect,
+    expect_projectors: Vec<String>,
     changed: Instant,
+    has_frame: bool,
+    last_wants_key: WantsKey,
+    last_taken: Option<Instant>,
+    last_taken_secs: Option<f64>,
+    last_taken_spread: Option<Duration>,
+    last_delay_known: bool,
+    last_delay_source: DelaySource,
+    skipped_duplicates: u64,
     classifier: GestureClassifier,
     hands: HandRunner,
     handless: Option<String>,
@@ -478,16 +564,30 @@ struct VisionDetectors<'a> {
     depth: DepthIngestState,
 }
 
-fn sync_expect_queue(shared: &Shared, expect: &mut Expect, started: Instant) {
+fn expect_delay(det: &VisionDetectors<'_>) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for proj in &det.expect_projectors {
+        if let Some(d) = det.expect.delay(proj) {
+            best = Some(best.map_or(d, |cur| cur.min(d)));
+        }
+    }
+    best
+}
+
+fn sync_expect_queue(det: &mut VisionDetectors<'_>) {
     let queued = std::mem::take(
-        &mut *shared
+        &mut *det
+            .shared
             .shown_queue
             .lock()
             .unwrap_or_else(PoisonError::into_inner),
     );
     for u in queued {
-        let t_u = u.t.unwrap_or_else(|| started.elapsed().as_secs_f64());
-        expect.set_scan(
+        let t_u = u.t.unwrap_or_else(|| det.started.elapsed().as_secs_f64());
+        if !det.expect_projectors.iter().any(|p| p == &u.projector) {
+            det.expect_projectors.push(u.projector.clone());
+        }
+        det.expect.set_scan(
             &u.projector,
             ScanView {
                 corr: u.corr,
@@ -496,16 +596,18 @@ fn sync_expect_queue(shared: &Shared, expect: &mut Expect, started: Instant) {
             },
             u.initial_delay,
         );
-        expect.push_shown(&u.projector, &u.luma, t_u);
+        det.expect.push_shown(&u.projector, &u.luma, t_u);
     }
-    if let Some(active) = shared
+    if let Some(active) = det
+        .shared
         .active_projectors
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .take()
     {
         let refs: Vec<&str> = active.iter().map(String::as_str).collect();
-        expect.retain_projectors(&refs);
+        det.expect.retain_projectors(&refs);
+        det.expect_projectors.retain(|id| active.contains(id));
     }
 }
 
@@ -521,11 +623,21 @@ fn run(
         camera,
         models,
         started,
+        clock: FrameClock::new(),
         spots: SpotTracker::new(SpotSettings::default()),
         motion: None,
         stays: HashMap::new(),
         expect: Expect::new(),
+        expect_projectors: Vec::new(),
         changed: Instant::now(),
+        has_frame: false,
+        last_wants_key: WantsKey::default(),
+        last_taken: None,
+        last_taken_secs: None,
+        last_taken_spread: None,
+        last_delay_known: false,
+        last_delay_source: DelaySource::Unknown,
+        skipped_duplicates: 0,
         classifier: GestureClassifier::new(),
         hands: HandRunner::default(),
         handless: hands_missing(models),
@@ -540,7 +652,7 @@ fn run(
     let mut window = Instant::now();
     let mut rested = Instant::now();
     while !shared.stop.load(Ordering::Relaxed) {
-        sync_expect_queue(shared, &mut det.expect, started);
+        sync_expect_queue(&mut det);
 
         let seen = stream.frames_seen();
         let Some(frame) = (seen != last).then(|| stream.latest()).flatten() else {
@@ -558,14 +670,15 @@ fn run(
         }
         rested = Instant::now();
         last = seen;
-        count += 1;
-        let dt = window.elapsed().as_secs_f32();
-        if dt >= 1.0 {
-            det.fps = count as f32 / dt;
-            count = 0;
-            window = Instant::now();
+        if process_vision_frame(&mut det, &frame, &wants) {
+            count += 1;
+            let dt = window.elapsed().as_secs_f32();
+            if dt >= 1.0 {
+                det.fps = count as f32 / dt;
+                count = 0;
+                window = Instant::now();
+            }
         }
-        process_vision_frame(&mut det, &frame, &wants);
     }
 }
 
@@ -586,23 +699,86 @@ fn poll_depth_bridge(det: &mut VisionDetectors<'_>, t: f64) {
     }
 }
 
-fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wants) {
-    let t = det.started.elapsed().as_secs_f64();
-    if det.rgba.data != frame.rgba {
-        det.changed = Instant::now();
-    }
+fn ingest_fresh_frame(
+    det: &mut VisionDetectors<'_>,
+    frame: &Frame,
+    arrived: Instant,
+    t_arrived: f64,
+) -> (Option<ExpectedRange>, TakenStamp) {
+    det.has_frame = true;
+    det.changed = arrived;
+    det.clock.record_arrival(t_arrived);
     det.rgba.width = frame.width;
     det.rgba.height = frame.height;
     det.rgba.data.clear();
     det.rgba.data.extend_from_slice(&frame.rgba);
     det.grey
         .fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
-    let expected_range = det.expect.observe(&det.grey, t);
-    poll_depth_bridge(det, t);
+    let expected_range = det.expect.observe(&det.grey, t_arrived);
+    let explicit = det.shared.delay_and_source();
+    let (delay, source) = clock::resolve_delay(explicit, expect_delay(det));
+    let stamp = det.clock.stamp(arrived, t_arrived, delay, source);
+    det.last_taken = Some(stamp.taken);
+    det.last_taken_secs = Some(stamp.taken_secs);
+    det.last_taken_spread = Some(stamp.spread);
+    det.last_delay_known = stamp.delay_known;
+    det.last_delay_source = stamp.source;
+    poll_depth_bridge(det, t_arrived);
+    (expected_range, stamp)
+}
+
+#[allow(clippy::too_many_lines)]
+fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wants) -> bool {
+    let wants_key = WantsKey::from_wants(wants);
+    let same_picture = det.has_frame
+        && det.rgba.width == frame.width
+        && det.rgba.height == frame.height
+        && det.rgba.data == frame.rgba;
+    if same_picture {
+        det.skipped_duplicates = det.skipped_duplicates.saturating_add(1);
+        if wants_key == det.last_wants_key {
+            det.shared
+                .seen
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .skipped_duplicates = det.skipped_duplicates;
+            return false;
+        }
+    }
+    det.last_wants_key = wants_key;
+
+    let arrived = Instant::now();
+    let t_arrived = det.started.elapsed().as_secs_f64();
+    let (expected_range, stamp) = if same_picture {
+        (None, None)
+    } else {
+        let (exp, s) = ingest_fresh_frame(det, frame, arrived, t_arrived);
+        (exp, Some(s))
+    };
+    let t_det = match stamp {
+        Some(s) => det.clock.next_detector_secs(s.taken_secs),
+        None => det.last_taken_secs.unwrap_or(t_arrived).max(0.0),
+    };
+    let report_at = if same_picture {
+        det.shared
+            .seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .at
+    } else {
+        Some(arrived)
+    };
     let mut report = Seen {
         camera: det.camera.to_string(),
         size: (frame.width, frame.height),
+        at: report_at,
         changed: Some(det.changed),
+        taken: det.last_taken,
+        taken_secs: det.last_taken_secs,
+        taken_spread: det.last_taken_spread,
+        delay_known: det.last_delay_known,
+        delay_source: det.last_delay_source,
+        skipped_duplicates: det.skipped_duplicates,
         cannot_see: lumap_vision::expect::too_dark_to_judge(&det.grey),
         expect_too_late: det.expect.any_too_late(),
         depth: det.depth.report(),
@@ -612,7 +788,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         let floor = lit_floor(&wants.lit, (frame.width, frame.height));
         report.spot = det
             .spots
-            .update_expected(&det.rgba, expected_range.as_ref(), floor.as_ref(), t)
+            .update_expected(&det.rgba, expected_range.as_ref(), floor.as_ref(), t_det)
             .map(|s| (s.pos, s.strength));
     }
     if !wants.zones.is_empty() || wants.presence {
@@ -620,7 +796,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         let m = det
             .motion
             .get_or_insert_with(|| MotionDetector::new(frame.width, frame.height));
-        m.update_expected(&det.grey, expected_range.as_ref(), t);
+        m.update_expected(&det.grey, expected_range.as_ref(), t_det);
         report.cannot_see = m.cannot_see();
         report.zones = wants
             .zones
@@ -631,7 +807,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
             .retain(|id, _| wants.zones.iter().any(|z| z.0 == *id));
         for ((id, poly, sens), (_, value)) in wants.zones.iter().zip(&report.zones) {
             let stay = det.stays.entry(id.clone()).or_default();
-            if stay.update(m, (poly, *sens), *value, (PRESS_AT, RELEASE_AT), t) {
+            if stay.update(m, (poly, *sens), *value, (PRESS_AT, RELEASE_AT), t_det) {
                 report.staying.push(id.clone());
             }
         }
@@ -667,7 +843,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
             &det.rgba
         };
         report.hands = det.hands.track(hand_input, det.models);
-        report.gestures = det.classifier.update(report.hands.first(), t);
+        report.gestures = det.classifier.update(report.hands.first(), t_det);
     }
     report.fps = det.fps;
     if let Some((energy, centre)) = det.depth.fallback_presence() {
@@ -676,11 +852,11 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
             report.presence = Some(RoomMotion { energy, centre });
         }
     }
-    report.at = Some(Instant::now());
     *det.shared
         .seen
         .lock()
         .unwrap_or_else(PoisonError::into_inner) = report;
+    !same_picture
 }
 
 /// Keeps `rgba` intact outside projector reach and around pixels differing from `exp`, while
@@ -789,211 +965,5 @@ pub fn models_dir() -> Option<std::path::PathBuf> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_sources::live_input::camera::{CameraBackend, CaptureSettings, FakeCamera};
-
-    #[test]
-    fn the_worker_reports_zones_and_stops_when_dropped() {
-        let fake = FakeCamera::solid("cam", 32, 24, [40, 40, 40, 255]);
-        let stream = fake.open("cam", &CaptureSettings::default()).unwrap();
-        let v = Vision::start("cam", stream, None);
-        assert_eq!(v.camera(), "cam");
-        v.want(Wants {
-            zones: vec![(
-                "door".into(),
-                vec![
-                    Vec2::new(0.0, 0.0),
-                    Vec2::new(1.0, 0.0),
-                    Vec2::new(1.0, 1.0),
-                    Vec2::new(0.0, 1.0),
-                ],
-                1.0,
-            )],
-            spot: true,
-            presence: true,
-            ..Wants::default()
-        });
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut seen = v.seen();
-        while seen.zones.is_empty() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-            seen = v.seen();
-        }
-        assert_eq!(seen.zones.len(), 1);
-        assert!(seen.zones[0].1 < 0.2, "a still picture has no motion");
-        let room = seen.presence.unwrap();
-        assert!(room.energy < 0.2 && room.centre.is_none(), "{room:?}");
-        assert_eq!(seen.size, (32, 24));
-        drop(v);
-    }
-
-    #[test]
-    fn the_spot_floor_is_the_brightest_any_projector_lights_each_pixel() {
-        let flat = |v: u8| Arc::new(Gray::from_fn(4, 2, |_, _| v));
-        let input = |projected: Gray| ShadowInput {
-            projector: "p".into(),
-            white: flat(200),
-            black: flat(20),
-            projected: Arc::new(projected),
-            paint: Vec::new(),
-        };
-        // One projector lights the left half in full, the other the right at half.
-        let left = input(Gray::from_fn(4, 2, |x, _| if x < 2 { 255 } else { 0 }));
-        let right = input(Gray::from_fn(4, 2, |x, _| if x < 2 { 0 } else { 127 }));
-        let floor = lit_floor(&[left.clone(), right], (4, 2)).unwrap();
-        assert_eq!(floor.get(0, 0), 200);
-        assert_eq!(floor.get(3, 1), 109);
-        // A scan through a camera of another size says nothing about this one.
-        assert!(lit_floor(&[left], (8, 4)).is_none());
-        assert!(lit_floor(&[], (4, 2)).is_none());
-    }
-
-    /// A 128 by 64 camera looking square at a 128 by 64 paint canvas, a white band of paint
-    /// down columns 24 to 39 that saturates the camera there, and a torch, a 4 pixel square,
-    /// crossing it from left to right 3 pixels a frame.
-    fn painted_wall(n: u64) -> Frame {
-        let x0 = 3 + 3 * n as u32;
-        let mut f = Frame::solid(128, 64, [30, 30, 30, 255]);
-        for y in 0..64u32 {
-            for x in 0..128u32 {
-                let band = (24..40).contains(&x);
-                let torch = n > 0 && (x0..x0 + 4).contains(&x) && (30..34).contains(&y);
-                if band || torch {
-                    let i = (y as usize * 128 + x as usize) * 4;
-                    f.rgba[i..i + 3].copy_from_slice(&[255, 255, 255]);
-                }
-            }
-        }
-        f
-    }
-
-    #[test]
-    fn a_torch_crossing_bright_paint_draws_one_unbroken_stroke() {
-        let fake = FakeCamera::stepped(
-            vec![lumap_sources::live_input::camera::CameraInfo::new(
-                "cam", "cam",
-            )],
-            Arc::new(painted_wall),
-        );
-        let stream = fake.open("cam", &CaptureSettings::default()).unwrap();
-        let v = Vision::start("cam", stream, None);
-        // The paint source's canvas: the white band, nothing else.
-        let mut canvas = Frame::solid(128, 64, [0, 0, 0, 0]);
-        for y in 0..64usize {
-            for x in 24..40usize {
-                let i = (y * 128 + x) * 4;
-                canvas.rgba[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
-            }
-        }
-        let paint = PaintFloor {
-            frame: Arc::new(Mutex::new(Some(Arc::new(canvas)))),
-            canvas_px: Arc::new((0..128 * 64).collect()),
-            canvas: (128, 64),
-        };
-        v.want(Wants {
-            spot: true,
-            lit: vec![ShadowInput {
-                projector: "p".into(),
-                white: Arc::new(Gray::from_fn(128, 64, |_, _| 255)),
-                black: Arc::new(Gray::from_fn(128, 64, |_, _| 20)),
-                // The coarse picture leaves the paint out: the canvas speaks for it.
-                projected: Arc::new(Gray::new(128, 64)),
-                paint: vec![paint],
-            }],
-            ..Wants::default()
-        });
-        let mut strokes = lumap_vision::paint::Canvas::new(128, 64);
-        let mut at = None;
-        let mut found = 0;
-        for n in 0..19u64 {
-            fake.advance();
-            let deadline = Instant::now() + Duration::from_secs(5);
-            let seen = loop {
-                let seen = v.seen();
-                if seen.at.is_some() && seen.at != at {
-                    break seen;
-                }
-                assert!(Instant::now() < deadline, "no report for frame {n}");
-                std::thread::sleep(Duration::from_millis(2));
-            };
-            at = seen.at;
-            if n == 0 {
-                // The room before the torch comes on.
-                continue;
-            }
-            assert!(seen.spot.is_some(), "the pen lifted at frame {n}");
-            found += 1;
-            strokes.pen(seen.spot.map(|(p, _)| p), n as f64 / 30.0);
-        }
-        assert_eq!(found, 18);
-        assert_eq!(strokes.strokes(), 1, "one stroke across the paint");
-        drop(v);
-    }
-
-    #[test]
-    fn missing_hand_tracking_is_said_in_words() {
-        // No folder at all: a build without hand tracking says that, one with it asks for
-        // the models.
-        let none = hands_missing(None).unwrap();
-        assert_eq!(none.contains("models"), cfg!(feature = "hands"), "{none}");
-        // A folder without the models names the first one it misses.
-        let dir = tempfile::tempdir().unwrap();
-        let empty = hands_missing(Some(dir.path())).unwrap();
-        assert_eq!(empty.contains(HAND_MODELS[0]), cfg!(feature = "hands"));
-        // With both in place only a build without hand tracking still has something to say.
-        for name in HAND_MODELS {
-            std::fs::write(dir.path().join(name), b"model").unwrap();
-        }
-        let full = hands_missing(Some(dir.path()));
-        assert_eq!(full.is_none(), cfg!(feature = "hands"), "{full:?}");
-    }
-
-    #[test]
-    fn hand_models_come_from_the_environment_first() {
-        std::env::set_var("LUMAP_MODELS", "/somewhere/models");
-        assert_eq!(
-            models_dir(),
-            Some(std::path::PathBuf::from("/somewhere/models"))
-        );
-        std::env::remove_var("LUMAP_MODELS");
-    }
-
-    /// A camera whose picture takes a second to be handed over.
-    struct Slow(Arc<dyn CameraStream>);
-
-    impl CameraStream for Slow {
-        fn latest(&self) -> Option<Arc<Frame>> {
-            std::thread::sleep(Duration::from_secs(1));
-            self.0.latest()
-        }
-        fn frames_seen(&self) -> u64 {
-            1
-        }
-        fn size(&self) -> (u32, u32) {
-            self.0.size()
-        }
-        fn name(&self) -> &str {
-            self.0.name()
-        }
-        fn error(&self) -> Option<String> {
-            None
-        }
-        fn stop(&self, why: &str) {
-            self.0.stop(why);
-        }
-    }
-
-    #[test]
-    fn letting_a_worker_go_waits_for_nothing() {
-        let camera = FakeCamera::solid("slow", 16, 9, [9, 9, 9, 255]);
-        let stream = camera.open("slow", &CaptureSettings::default()).unwrap();
-        let v = Vision::start("slow", Arc::new(Slow(stream)), None);
-        std::thread::sleep(Duration::from_millis(50));
-        let before = Instant::now();
-        drop(v);
-        let took = before.elapsed();
-        assert!(took < Duration::from_millis(200), "{took:?}");
-    }
-}
+#[path = "vision_tests.rs"]
+mod tests;

@@ -51,10 +51,14 @@ fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
     unplaced.unwrap_or_else(|| walkaround_sample::sample(live.as_ref(), None))
 }
 
-/// How many walkaround spots give a good 3D view of the room.
-const TARGET_SPOTS: usize = 3;
 /// Button label for saving the camera's current spot.
 const TAKE_PHOTO: &str = "Take photo from here";
+
+/// Renders an accessible status line readable by screen readers.
+fn status_line(ui: &mut egui::Ui, text: &str) {
+    let resp = ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+}
 
 /// Renders the Walkaround controls and the top-down room map inside Setup.
 pub fn section(
@@ -72,9 +76,9 @@ pub fn section(
             ui.add(
                 egui::Label::new(
                     RichText::new(
-                        "Only one camera? Take it to a few places around the room. Each photo \
-                         shows lumap the wall from a new side, so it can see around furniture \
-                         and judge depth.",
+                        "lumap asks for one more look at the end of a scan only when it helps. \
+                         Turn this on only if you want to add extra views by hand from around \
+                         the room.",
                     )
                     .weak()
                     .small(),
@@ -104,7 +108,7 @@ pub fn section(
             capture_row(ui, editor, hub, wk);
             scan_here_row(ui, wk, actions);
             if !wk.status.is_empty() {
-                ui.add(egui::Label::new(RichText::new(&wk.status).weak().small()).wrap());
+                status_line(ui, &wk.status);
             }
             check_result(ui, wk);
             for line in &wk.fused {
@@ -118,7 +122,7 @@ pub fn section(
                     .request_repaint_after(std::time::Duration::from_millis(250));
             }
             draw_3d_preview(ui, wk);
-            ui.add(egui::Label::new(RichText::new(depth.says()).weak().small()).wrap());
+            status_line(ui, &depth.says());
             legend(ui);
         });
 }
@@ -135,7 +139,18 @@ fn spot_list_rows(
     for spot in &wk.spots {
         ui.horizontal_wrapped(|ui| {
             ui.label(&spot.label);
-            if spot.coverage <= 0.0 && ui.small_button("Map this spot").clicked() {
+            if spot.coverage > 0.0 {
+                ui.label(
+                    RichText::new(format!("{:.0}% seen", spot.coverage * 100.0))
+                        .weak()
+                        .small(),
+                );
+            } else if crate::theme::named(
+                ui.small_button("Map this spot"),
+                &format!("Map {}", spot.label),
+            )
+            .clicked()
+            {
                 wk.pending_scan = Some((spot.id.clone(), 0));
             }
             if crate::theme::named(ui.small_button("Remove"), &format!("Remove {}", spot.label))
@@ -221,23 +236,24 @@ fn room_depth(editor: &Editor, wk: &mut WalkaroundState, kept: &mut WalkDepth) -
     said
 }
 
-/// Progress line, then the two capture buttons.
+/// Extra-view count, then the two capture buttons.
 fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut WalkaroundState) {
     let done = wk.spots.iter().filter(|s| s.coverage > 0.0).count();
-    let progress = if done >= TARGET_SPOTS {
-        format!("{done} spots mapped")
-    } else {
-        format!("Map spot {} of {TARGET_SPOTS}", done + 1)
+    let progress = match done {
+        0 => "No extra views yet".to_string(),
+        1 => "1 extra view saved".to_string(),
+        n => format!("{n} extra views saved"),
     };
     ui.label(RichText::new(progress).strong());
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Test this spot")
-            .on_hover_text(
+        if crate::theme::named(
+            ui.button("Test this spot").on_hover_text(
                 "Checks that the camera here has a live picture from a new spot. \
                  Nothing is saved.",
-            )
-            .clicked()
+            ),
+            "Test this spot",
+        )
+        .clicked()
         {
             let spot = sample_spot_frames(editor, hub);
             if spot.white.width == 0 || spot.white.height == 0 {
@@ -247,12 +263,13 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
                 check_live_spot(wk, &spot.white);
             }
         }
-        if crate::theme::primary_button(ui, TAKE_PHOTO)
-            .on_hover_text(
-                "Saves what the camera sees from where it stands now. Then move to the next \
-                 spot shown below.",
-            )
-            .clicked()
+        if crate::theme::named(
+            crate::theme::primary_button(ui, TAKE_PHOTO).on_hover_text(
+                "Saves what the camera sees from where it stands now.",
+            ),
+            TAKE_PHOTO,
+        )
+        .clicked()
         {
             let seen = sample_spot_frames(editor, hub);
             if seen.white.width == 0
@@ -506,19 +523,23 @@ fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
             }
         }
         let first_seat = wk.spots.iter().find(|s| s.is_seat).map(|s| s.id.clone());
-        let fly = ui
-            .add_enabled(first_seat.is_some(), egui::Button::new("View from seat"))
-            .on_hover_text("Turn the map below to look from your seat.")
-            .on_disabled_hover_text("Tick \"I watch from here\" on a spot first.");
+        let fly = crate::theme::named(
+            ui.add_enabled(first_seat.is_some(), egui::Button::new("View from seat"))
+                .on_hover_text("Turn the map below to look from your seat.")
+                .on_disabled_hover_text("Tick \"I watch from here\" on a spot first."),
+            "View from seat",
+        );
         if fly.clicked() {
             if let Some(seat_id) = first_seat {
                 wk.preview.fly_to_seat(&seat_id, &wk.spots);
             }
         }
-        if ui
-            .small_button("Spin the view")
-            .on_hover_text("Turns the map below by 30 degrees. You can also drag it.")
-            .clicked()
+        if crate::theme::named(
+            ui.small_button("Spin the view")
+                .on_hover_text("Turns the map below by 30 degrees. You can also drag it."),
+            "Spin the view",
+        )
+        .clicked()
         {
             wk.preview.step_turntable(30.0);
         }

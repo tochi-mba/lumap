@@ -91,6 +91,7 @@ fn surface(warp: WarpKind, masks: Vec<Mask>) -> Surface {
         face_anchor: None,
         nicknames: Vec::new(),
         room_edge: None,
+        made_from: None,
     }
 }
 

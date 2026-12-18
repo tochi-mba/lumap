@@ -274,6 +274,16 @@ pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'sta
     lab_rule(action).refuses(wall_free)
 }
 
+/// Appends up to three nearest known names to an unknown-name refusal.
+fn did_you_mean(needle: &str, candidates: &[&str]) -> String {
+    let near = lumap_control::lab::nearest_names(needle, candidates, 3);
+    if near.is_empty() {
+        String::new()
+    } else {
+        format!(" Did you mean {}?", near.join(", "))
+    }
+}
+
 impl Editor {
     /// Centralized typed command funnel enforcing authorization scopes, live Show Mode safety,
     /// hardware optical busy guards, dry-run checks, audit logging, and event broadcast.
@@ -413,7 +423,13 @@ impl Editor {
             }
             Command::GoCue { id: Some(id) } => {
                 if !self.cue_go_id(&id, now) {
-                    return Err(format!("No cue {id}"));
+                    let names: Vec<&str> = self
+                        .project
+                        .cues
+                        .iter()
+                        .flat_map(|c| [c.id.as_str(), c.name.as_str()])
+                        .collect();
+                    return Err(format!("No cue {id}{}", did_you_mean(&id, &names)));
                 }
             }
             Command::GoCue { id: None } => {
@@ -588,7 +604,9 @@ impl Editor {
             }
             Command::SelectSurface { id } => {
                 if self.project.surface(&id).is_none() {
-                    return Err(format!("No surface {id:?}"));
+                    let names: Vec<&str> =
+                        self.project.surfaces.iter().map(|s| s.id.as_str()).collect();
+                    return Err(format!("No surface {id:?}{}", did_you_mean(&id, &names)));
                 }
                 self.selection = Selection::Surface { id, mask: None };
                 self.extra_selected.clear();
@@ -619,7 +637,10 @@ impl Editor {
                 message = Some(done);
             }
             Command::ApplyLook { look, surface } => {
-                let found = looks::find(&look).ok_or_else(|| format!("Unknown look {look:?}"))?;
+                let found = looks::find(&look).ok_or_else(|| {
+                    let names: Vec<&str> = looks::LOOKS.iter().map(|l| l.name).collect();
+                    format!("Unknown look {look:?}{}", did_you_mean(&look, &names))
+                })?;
                 let targets: Vec<String> = match surface {
                     Some(s) => vec![s],
                     None => self.project.surfaces.iter().map(|s| s.id.clone()).collect(),
@@ -640,7 +661,12 @@ impl Editor {
             }
             Command::OpenWindow { output } => {
                 if self.project.output(&output).is_none() {
-                    return Err(format!("Unknown output {output:?}"));
+                    let names: Vec<&str> =
+                        self.project.outputs.iter().map(|o| o.id.as_str()).collect();
+                    return Err(format!(
+                        "Unknown output {output:?}{}",
+                        did_you_mean(&output, &names)
+                    ));
                 }
                 if !self.open_outputs.contains(&output) {
                     self.open_outputs.push(output);
@@ -889,6 +915,16 @@ mod tests {
             )
             .is_ok());
         e.exit_show_mode();
+
+        // Unknown names suggest the nearest candidates.
+        let bad_surf = e
+            .dispatch(
+                CommandEnvelope::new(Actor::Lab, Command::SelectSurface { id: "wal".into() }),
+                2.5,
+            )
+            .unwrap_err();
+        assert!(bad_surf.contains("No surface"), "{bad_surf}");
+        assert!(bad_surf.contains("Did you mean"), "{bad_surf}");
 
         // BusyGuard blocks HardwareOptical scans while scan_pattern is active.
         e.scan_pattern = Some((

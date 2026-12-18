@@ -58,3 +58,18 @@ infinity. Near-upright lines across the room share one *up* ray; non-upright lin
 (at least 3 lines or 25 % of the face's width, within 3 degrees of square to *up*) give that face's
 *level* ray and plane normal `n = K^-1 v_level x K^-1 v_up`, used by *Square to the object* and
 *Make level* (`square_on_wall` / `level_on_wall`).
+
+## Reading sub-pixel positions from grey values
+
+After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines
+that position from the exposure-normalized pair differences `P_b/g_b - Q_b/h_b`. For each 32 px
+camera tile and axis, `focus::TileContrast` estimates the local Gaussian blur (from eight levels)
+from how fast contrast drops between coarse and fine stripes, while local slope sets the width of
+a one-camera-pixel box. Quarter-pixel template correlation (`graycode_softread.rs`) scores
+switching, unclipped pairs weighted by `1 / noise^2` within `max(0.75 * band, 12)` projector px
+of the rough reading, then fits a parabola through the best three steps. A refined reading is kept
+only when its positive correlation exceeds `0.9`, no competing peak more than 4 px away comes
+close, and it agrees with the rough bits; otherwise the rough reading stays marked coarse.
+Close-up scans reuse the same reader, and `Correspondence::sample` / `ProjectorMap::sample`
+interpolate bilinearly between pixel centres while falling back to the containing pixel across
+depth jumps, holes, and borders.

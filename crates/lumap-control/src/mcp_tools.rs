@@ -81,14 +81,36 @@ impl BusWait {
                 json!({"content": [{"type": "text", "text": text}]})
             }
             Ok(Err(refusal)) => {
-                json!({"isError": true, "content": [{"type": "text", "text": refusal}]})
+                let detail = refusal_payload(409, "command_refused", &refusal);
+                json!({
+                    "isError": true,
+                    "structuredContent": detail,
+                    "content": [{"type": "text", "text": refusal}]
+                })
             }
             Err(_) => {
-                json!({"isError": true, "content": [{"type": "text", "text": BUS_NO_ANSWER}]})
+                let detail = refusal_payload(504, "mcp_timeout", BUS_NO_ANSWER);
+                json!({
+                    "isError": true,
+                    "structuredContent": detail,
+                    "content": [{"type": "text", "text": BUS_NO_ANSWER}]
+                })
             }
         };
         json!({"jsonrpc": "2.0", "id": self.rpc_id, "result": result})
     }
+}
+
+fn refusal_payload(status: u16, fallback_code: &str, message: &str) -> Value {
+    crate::lab::classify_error(status, message)
+        .unwrap_or_else(|| crate::lab::RefusalDetail {
+            error: message.to_string(),
+            code: fallback_code.to_string(),
+            because: "The editor refused the command in the current show state.".to_string(),
+            fix: json!({"method": "GET", "path": "/lab/state?brief=1"}),
+            retry_after_ms: None,
+        })
+        .to_json()
 }
 
 /// Starts a bus command call: the command to queue for the editor and what waits for its outcome.
@@ -124,7 +146,7 @@ impl McpProfile {
             "show" => Ok(Self::Show),
             "studio" => Ok(Self::Studio),
             other => Err(format!(
-                "unknown MCP profile {other:?}; expected companion, show or studio"
+                "Unknown MCP profile {other:?} because only companion, show and studio are defined. Use companion, show or studio."
             )),
         }
     }
@@ -268,7 +290,9 @@ pub fn call_query(
     };
     if let Some(v) = query {
         if profile == McpProfile::Companion {
-            return Err(format!("{name} needs the show or studio MCP profile"));
+            return Err(format!(
+                "{name} is refused because the companion MCP profile hides read-only show queries. Restart the MCP server with the show or studio profile."
+            ));
         }
         return Ok(Some(read(v)));
     }
@@ -289,13 +313,15 @@ pub fn parse_command(
     obj.insert("cmd".into(), Value::String(tag.to_string()));
     let Ok(cmd) = serde_json::from_value::<Command>(Value::Object(obj)) else {
         if command_examples().iter().any(|c| variant_name(c) == tag) {
-            return Err(format!("bad arguments for {name}"));
+            return Err(format!(
+                "Bad arguments for {name} because the input does not match its schema. Call lumap_query_command_schema to check the required fields."
+            ));
         }
         return Ok(None);
     };
     if !profile.offers(&cmd) {
         return Err(format!(
-            "{name} is not available in the {} MCP profile",
+            "{name} is not available in the {} MCP profile because that profile restricts its tool scope. Restart the MCP server with the show or studio profile.",
             profile.as_str()
         ));
     }
@@ -428,6 +454,12 @@ mod tests {
             refused_resp["result"]["content"][0]["text"],
             json!("No next cue")
         );
+        assert_eq!(
+            refused_resp["result"]["structuredContent"]["code"],
+            json!("unknown_cue")
+        );
+        assert!(refused_resp["result"]["structuredContent"]["fix"].is_object());
+        assert!(refused_resp["result"]["structuredContent"]["because"].is_string());
 
         // Dropped without reply times out / disconnects as isError: true.
         let dropped_call = crate::mcp::handle_json_rpc_profile(
@@ -441,6 +473,14 @@ mod tests {
         assert_eq!(
             dropped_resp["result"]["content"][0]["text"],
             json!(BUS_NO_ANSWER)
+        );
+        assert_eq!(
+            dropped_resp["result"]["structuredContent"]["code"],
+            json!("mcp_timeout")
+        );
+        assert_eq!(
+            dropped_resp["result"]["structuredContent"]["retry_after_ms"],
+            json!(1000)
         );
         // The preview tool is offered with the generated tools, never to the companion.
         let has_preview = |p: McpProfile| {

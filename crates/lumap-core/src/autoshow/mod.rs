@@ -589,6 +589,7 @@ impl Stage<'_> {
             face_anchor: None,
             nicknames: Vec::new(),
             room_edge: None,
+            made_from: None,
         };
         self.add_source(source);
         self.add_layer(surface)

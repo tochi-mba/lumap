@@ -212,16 +212,21 @@ fn wall_the_camera_never_saw_is_guessed_and_a_gap_it_saw_is_not() {
 }
 
 #[test]
-fn sample_floors_to_containing_pixel_and_clean_drops_shared_piles() {
+fn sample_interpolates_between_pixel_centres_and_clean_drops_shared_piles() {
     let mut c = straight(20, 20);
     // Pixel (3, 4) has (7.0, 9.0); pixel (4, 5) has (9.0, 11.0).
-    // Coordinates inside [3, 4) x [4, 5) (including 3.5..3.9) must floor to (3, 4).
+    // Pixel centres sit at +0.5, so sample() interpolates smoothly between them.
     assert_eq!(c.sample(Vec2::new(3.5, 4.5)), Some(Vec2::new(7.0, 9.0)));
-    assert_eq!(c.sample(Vec2::new(3.99, 4.99)), Some(Vec2::new(7.0, 9.0)));
+    assert_eq!(c.sample(Vec2::new(4.0, 5.0)), Some(Vec2::new(8.0, 10.0)));
+    assert_eq!(c.sample(Vec2::new(3.75, 4.5)), Some(Vec2::new(7.5, 9.0)));
     let map = c.invert();
-    let at_3_4 = map.get(7, 9);
-    assert_eq!(map.sample(Vec2::new(7.9, 9.9)), at_3_4);
-    assert_eq!(map.sample_reading(Vec2::new(7.9, 9.9)), at_3_4);
+    let at_7_9 = map.get(7, 9);
+    assert_eq!(map.sample(Vec2::new(7.5, 9.5)), at_7_9);
+    assert_eq!(map.sample_reading(Vec2::new(7.5, 9.5)), at_7_9);
+    // A depth discontinuity falls back to the containing pixel instead of blending.
+    let mut jump = straight(20, 20);
+    jump.proj[4 * 20 + 4] = [100.0, 100.0];
+    assert_eq!(jump.sample(Vec2::new(3.75, 4.5)), Some(Vec2::new(7.0, 9.0)));
 
     // 31 camera pixels sharing (32.0, 16.0) are dropped by clean(); 30 sharing (20.0, 10.0) stay.
     for x in 0..20 {

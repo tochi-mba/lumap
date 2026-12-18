@@ -897,14 +897,15 @@ impl LumapApp {
 
     /// Save under a new name through the file dialog.
     pub fn save_as(&mut self) {
+        self.save_as_for(false);
+    }
+
+    /// Save under a new name; when `finish_pending`, carry on with any deferred action once saved.
+    fn save_as_for(&mut self, finish_pending: bool) {
         let suggested = self.editor.path.clone();
         self.choose(
             move |dialogs| dialogs.save_project(suggested.as_deref()),
-            move |app, answer| {
-                if let Some(path) = answer {
-                    app.save_to(&path);
-                }
-            },
+            move |app, answer| app.save_as_reply(answer, finish_pending),
         );
     }
 

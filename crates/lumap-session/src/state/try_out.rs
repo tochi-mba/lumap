@@ -81,6 +81,7 @@ impl Editor {
                 face_anchor: None,
                 nicknames: Vec::new(),
                 room_edge: None,
+                made_from: None,
             });
             on.sources.push(source);
             on.surfaces.push(surface);

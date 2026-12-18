@@ -153,6 +153,36 @@ pub struct Surface {
     /// the room's edges tells from that the light is on (see [`RoomEdge`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room_edge: Option<RoomEdge>,
+    /// The room face this surface was made from and its original corners, so a rescan recognises
+    /// untouched and hand-changed surfaces cleanly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_from: Option<MadeFrom>,
+}
+
+/// The room face a surface was made from and the corners it had when made (normalised projector
+/// coordinates `[0, 1]^2`: top-left, top-right, bottom-right, bottom-left).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MadeFrom {
+    /// Id of the room face in `room.toml`.
+    pub face_id: String,
+    /// Corners in normalised projector coordinates when made or last moved from a scan.
+    pub corners: [Vec2; 4],
+    /// True when the last rescan did not see this face (`"not seen this time"`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_seen: bool,
+}
+
+impl MadeFrom {
+    /// True when every corner in `current` is within half a pixel of [`Self::corners`] on a
+    /// `proj_w x proj_h` projector.
+    #[must_use]
+    pub fn is_untouched(&self, current: &[Vec2; 4], proj_w: u32, proj_h: u32) -> bool {
+        let (w, h) = (f64::from(proj_w.max(1)), f64::from(proj_h.max(1)));
+        self.corners
+            .iter()
+            .zip(current)
+            .all(|(a, b)| ((a.x - b.x) * w).hypot((a.y - b.y) * h) < 0.5)
+    }
 }
 
 /// Physical room face anchor captured in camera space when an ambient piece is placed.
@@ -802,6 +832,7 @@ impl Project {
             face_anchor: None,
             nicknames: Vec::new(),
             room_edge: None,
+            made_from: None,
         });
         Self {
             schema_version: self.schema_version,

@@ -57,6 +57,26 @@ changing your show (no undo step). Press the same tile again, pick another, pres
 the sheet to take it off; *Keep it in my show* adds it in one undo step. While a show is live,
 they stay disabled with *Stop the show first*.
 
+## One more look, only when it helps
+
+At the end of a scan, lumap checks whether one extra photo from another spot is worth taking:
+
+1. If one flat plane explains at least 95 % of the readings within noise and neither shadow nor glare
+   covers more than 2 % of the picture, it says *One look was enough: this wall is flat.*
+2. If every found surface corner is already known within 1 camera pixel, it says *One look was enough.*
+3. Otherwise it tests eight viewpoints around the camera (20 and 35 degrees to each side, plus
+   lower and higher) and offers the best one only when it at least halves the worst corner's doubt
+   or uncovers at least 2 % of the picture behind known steps.
+
+When it asks, it names the gain in plain words (for example: *One photo from the left would show
+the side of Box 2 and set its size.*) with one highlighted button (**Take one more look**) and a
+plain **Good enough**. If ignored for 20 seconds, the prompt hides itself and the scan stays saved.
+Choose **With this camera** to hold the scanning camera still in the suggested spot, or **With
+another phone** to send one photo over your home network through `POST /api/photo/upload` (which
+also works on the plain `http://` link without trusting the self-signed certificate). A follow-up
+photo needs at least 12 tags and a fit error of 2 px or less; otherwise lumap says *That photo did
+not fit. Nothing was changed.*
+
 ## Put the scan right
 
 The result says where it could not read the wall, as numbered spots. Point at one to see what to do.
@@ -66,6 +86,7 @@ The result says where it could not read the wall, as numbered spots. Point at on
 | *Too-bright* | The camera saw pure white. | Less camera exposure or projector brightness, then scan again. |
 | *Washed-out* | The room's light was stronger than the projector. | Close the curtains or dim the lights, then scan again. |
 | *Blurry* | The finest stripes were too soft to read. | Focus the projector or the camera, or press *Sharpen unsure spots*. |
+| *Bounced-light glow* | Light bounced off a bright wall or object nearby and flipped wide stripes. | Aim the projector more straight on, cover the reflecting wall, or scan that area again on its own. |
 
 *Fix it with Claude* asks the [Co-Pilot](../interactive/co-pilot.md) to look at the scan, say what
 went wrong and propose changes. It needs an API key, and nothing changes before you say yes.
@@ -109,3 +130,26 @@ within three degrees of square to *up*. Squaring then happens on the wall's own 
 in the camera's perspective; *Square as I see it* stays available in the same menu when you want a
 surface rectangular from the camera's viewpoint instead. If a face has too few straight edges,
 lumap falls back cleanly to camera-view squaring.
+
+## Checking each stripe pair as it runs
+
+After each stripe pair is photographed, lumap checks on a small thumbnail that the pattern plus
+its inverse still equals the white plus black baseline after adjusting for exposure
+(`e(x) = (P/g + Q/h) / S - 1`). When at least 2 % of the lit view is off by 15 % or more, lumap
+names the cause and acts right away instead of waiting for the decode:
+
+- **A late camera frame** (collapsed contrast or residual shaped like the previous pattern):
+  repeats the pair and waits longer for later patterns.
+- **The camera moved** (errors of both signs along strong edges): measures the shift in camera
+  pixels. Under 1 px carries on; from 1 to 4 px corrects the later photos and repeats the pair;
+  over 4 px starts the stripes over from white and black.
+- **The room's light changed** (smooth residual growing over several pairs or a large instant
+  shift): photographs black and white again in place and keeps the baseline snapshot nearest in
+  time.
+- **Something moved in the light** (a compact blob): repeats the pair.
+
+Each pair is repeated at most twice, and a projector scan repeats at most eight pairs in all.
+Any pair still off after its repeats is recorded as suspect for the next stage. If over a third
+of checked pairs fail (after at least six pairs), lumap turns the check off for that scan, logs
+it, and finishes as usual. At the end of the projector's stripes, closing black and white photos
+are compared with the opening pair in the same way.

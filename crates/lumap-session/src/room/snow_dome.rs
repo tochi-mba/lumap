@@ -113,6 +113,7 @@ pub fn apply_snow_dome(editor: &mut Editor, target_surface: &str) -> Option<Stri
                 face_anchor: None,
                 nicknames: Vec::new(),
                 room_edge: None,
+                made_from: None,
             });
         }
     });

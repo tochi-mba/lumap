@@ -10,14 +10,11 @@
 
 use super::scan::ScanData;
 use super::Editor;
-use lumap_core::geom::Vec2;
+use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
 use lumap_core::words::count;
-use lumap_vision::follow::{
-    apply_refit_shift, classify_slide, propose_redesign, CandidateFace, RedesignProposal,
-    SlideVerdict,
-};
+use lumap_vision::follow::{classify_slide, propose_redesign, CandidateFace, RedesignProposal, SlideVerdict};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -338,6 +335,41 @@ fn surface_area_norm(quad: &[Vec2; 4]) -> f64 {
     (sum.abs() * 0.5).clamp(0.001, 1.0)
 }
 
+fn shift_unclamped(points: &mut [Vec2], dx_proj: f64, dy_proj: f64, proj_w: u32, proj_h: u32) {
+    let sx = -dx_proj / f64::from(proj_w.max(1));
+    let sy = -dy_proj / f64::from(proj_h.max(1));
+    for point in points {
+        point.x += sx;
+        point.y += sy;
+    }
+}
+
+fn warp_to_quad(warp: &WarpKind, target: [Vec2; 4]) -> WarpKind {
+    match warp {
+        WarpKind::Quad(_) => WarpKind::Quad(lumap_core::warp::Quad { corners: target }),
+        WarpKind::Bezier(b) => {
+            let src = b.outer_quad().corners;
+            if let Ok(h) = Homography::from_points(src, target) {
+                let mut next = b.clone();
+                let mut ok = true;
+                for pt in &mut next.control_points {
+                    match h.map(*pt) {
+                        Some(m) if m.is_finite() => *pt = m,
+                        _ => {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                if ok {
+                    return WarpKind::Bezier(next);
+                }
+            }
+            WarpKind::Quad(lumap_core::warp::Quad { corners: target })
+        }
+    }
+}
+
 /// Evaluates a projector slide `(dx_proj, dy_proj)` against anchored ambient pieces:
 /// - `< 2 px`: [`FollowOutcome::Unchanged`]
 /// - `2..=20 px` with all faces kept: silently shifts anchored surfaces in-place
@@ -376,7 +408,7 @@ pub fn evaluate_slide(
                         WarpKind::Quad(q) => &mut q.corners,
                         WarpKind::Bezier(b) => &mut b.control_points,
                     };
-                    apply_refit_shift(points, dx_proj, dy_proj, pw, ph);
+                    shift_unclamped(points, dx_proj, dy_proj, pw, ph);
                     moved_ids.push(s.id.clone());
                 }
             });
@@ -460,7 +492,7 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
                 WarpKind::Quad(q) => &mut q.corners,
                 WarpKind::Bezier(b) => &mut b.control_points,
             };
-            apply_refit_shift(points, dx, dy, pw, ph);
+            shift_unclamped(points, dx, dy, pw, ph);
         }
         for pc in &mut p.ambient.pieces {
             if pieces.contains(&pc.id) {
@@ -489,26 +521,20 @@ fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {
 pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
     let proposals = alert.proposals.clone();
     let stopped = alert.stopped_pieces.clone();
-    let cam_quads: Vec<[Vec2; 4]> = {
+    let cam_quads: Vec<Option<[Vec2; 4]>> = {
         let scan = editor.scans.get(&alert.projector);
         proposals
             .iter()
-            .map(|prop| {
-                scan.as_ref()
-                    .and_then(|s| camera_quad_for(s, prop.target_quad))
-                    .unwrap_or(prop.target_quad)
-            })
+            .map(|prop| scan.as_ref().and_then(|s| camera_quad_for(s, prop.target_quad)))
             .collect()
     };
     editor.edit(|p| {
         for (prop, camera_quad) in proposals.iter().zip(cam_quads) {
             if let Some(s) = p.surface_mut(&prop.surface_id) {
-                s.warp = WarpKind::Quad(lumap_core::warp::Quad {
-                    corners: prop.target_quad,
-                });
-                s.face_anchor = Some(FaceAnchor {
+                s.warp = warp_to_quad(&s.warp, prop.target_quad);
+                s.face_anchor = camera_quad.map(|cq| FaceAnchor {
                     name: prop.target_face.clone(),
-                    camera_quad,
+                    camera_quad: cq,
                     area: surface_area_norm(&prop.target_quad),
                 });
             }

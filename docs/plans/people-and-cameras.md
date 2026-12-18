@@ -96,6 +96,14 @@ overlap a little, with 8 % of sights missing:
 The 65 cm is where only the slow camera sees: about a second old, and nothing repairs that. So the two quick answers are kept
 apart: **pointing and dimming use the sharp one, drawings use the gliding one.**
 
+Implementation note (`one-clock-for-all-cameras`, foundation in `lumap-session::vision` and `vision_clock.rs`): every distinct
+camera frame is dated to `taken = arrived - delay(camera)` with spread equal to half a frame interval plus measured arrival
+unevenness, using delay priority `Scan > Proof > Expect > Unknown` (an unknown-delay camera may count people, not place them).
+Identical consecutive frames are skipped without refreshing `at`, `changed`, or `taken` so a stuck camera grows old instead of
+being believed forever. The shared `WorldClock` retains 6 s of sights, inserts late sights in chronological order, caps
+carry-on at 0.4 s, prevents a camera over 0.5 s behind the quickest one seeing the same spot from steering (it confirms, counts,
+and keeps track numbers alive), glides drawn positions over 0.15 s, and exposes `suggest_delay_offset` for along-path drift.
+
 **Which camera to believe at a spot.** `trust = how well it sees that spot (merged()) x size of the thing in its picture (a hand under
 40 px counts less) x how fresh x well lit, not burnt out x its proof`. The best one steers. Others join only when they are at
 least half as good. A similar rule is used in large systems: another camera's reading is taken only if it sees the target

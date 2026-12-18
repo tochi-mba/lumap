@@ -83,6 +83,7 @@ fn single_surface_project(source: Source) -> Project {
         face_anchor: None,
         nicknames: Vec::new(),
         room_edge: None,
+        made_from: None,
     });
     project
 }

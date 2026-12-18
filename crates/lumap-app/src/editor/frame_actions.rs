@@ -641,16 +641,12 @@ impl LumapApp {
         if let Some(choice) = actions.resolve_pending {
             match choice {
                 panels::PendingChoice::Save => {
-                    self.save();
-                    // Cancelled Save As or a failed write must never drop the pending work.
-                    if !self.editor.dirty {
-                        if let Some(action) = self.editor.resolve_pending(true) {
-                            self.perform(action);
-                        }
-                        if std::mem::take(&mut self.panels.leave_home_after_pending) {
-                            self.panels.home = false;
-                            self.set_initial_workspace();
-                        }
+                    if self.editor.path.is_none() && !self.editor.show_mode {
+                        self.save_as_for(true);
+                    } else {
+                        self.save();
+                        // Cancelled Save As or a failed write must never drop the pending work.
+                        self.finish_pending_after_save();
                     }
                 }
                 panels::PendingChoice::Discard => {
@@ -669,6 +665,33 @@ impl LumapApp {
                     }
                     self.editor.resolve_pending(false);
                 }
+            }
+        }
+    }
+
+    /// Handles the answer from a Save As dialog, optionally finishing any deferred action.
+    pub(super) fn save_as_reply(
+        &mut self,
+        answer: Option<std::path::PathBuf>,
+        finish_pending: bool,
+    ) {
+        if let Some(path) = answer {
+            self.save_to(&path);
+            if finish_pending {
+                self.finish_pending_after_save();
+            }
+        }
+    }
+
+    /// Runs the deferred action once saving cleared `dirty` (cancelled or failed saves keep it).
+    pub(super) fn finish_pending_after_save(&mut self) {
+        if !self.editor.dirty {
+            if let Some(action) = self.editor.resolve_pending(true) {
+                self.perform(action);
+            }
+            if std::mem::take(&mut self.panels.leave_home_after_pending) {
+                self.panels.home = false;
+                self.set_initial_workspace();
             }
         }
     }
@@ -856,4 +879,78 @@ pub(super) fn open_placed_outputs(editor: &mut Editor, monitors: &[super::Monito
         }
     }
     ids.len()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::panels::FakeDialogs;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn pending_save_as_reply_keeps_work_on_cancel_and_finishes_on_save() {
+        let _settings = crate::editor::ui_tests::settings_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("saved.lumap.toml");
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor.dirty = true;
+        app.editor.pending = Some(Pending::New);
+        app.panels.leave_home_after_pending = true;
+        assert!(!app.editor.project.surfaces.is_empty());
+
+        // Cancelling Save As leaves the pending action intact.
+        app.save_as_reply(None, true);
+        assert!(app.editor.dirty);
+        assert_eq!(app.editor.pending, Some(Pending::New));
+        assert!(app.panels.leave_home_after_pending);
+        assert!(!dest.exists());
+
+        // Answering Save As saves the show and then completes the pending action.
+        app.save_as_reply(Some(dest.clone()), true);
+        assert!(dest.exists());
+        assert_eq!(app.editor.pending, None);
+        assert!(!app.panels.leave_home_after_pending);
+        assert!(app.editor.project.surfaces.is_empty());
+        assert!(!app.panels.home);
+    }
+
+    #[test]
+    fn pending_save_choice_runs_save_as_when_untitled() {
+        let _settings = crate::editor::ui_tests::settings_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("untitled-saved.lumap.toml");
+        let ctx = egui::Context::default();
+
+        // Cancelled dialog keeps the prompt and unsaved work.
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor.dirty = true;
+        app.editor.pending = Some(Pending::New);
+        app.panels.dialogs = Box::new(FakeDialogs::default());
+        app.run_actions(
+            panels::Actions {
+                resolve_pending: Some(panels::PendingChoice::Save),
+                ..panels::Actions::default()
+            },
+            &ctx,
+        );
+        assert!(app.editor.dirty);
+        assert_eq!(app.editor.pending, Some(Pending::New));
+
+        // Answering dialog saves the file and carries out Pending::New.
+        app.panels.dialogs = Box::new(FakeDialogs {
+            save: Some(dest.clone()),
+            ..FakeDialogs::default()
+        });
+        app.run_actions(
+            panels::Actions {
+                resolve_pending: Some(panels::PendingChoice::Save),
+                ..panels::Actions::default()
+            },
+            &ctx,
+        );
+        assert!(dest.exists());
+        assert_eq!(app.editor.pending, None);
+        assert!(app.editor.project.surfaces.is_empty());
+    }
 }

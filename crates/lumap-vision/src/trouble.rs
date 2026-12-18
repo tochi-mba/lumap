@@ -39,6 +39,8 @@ pub const WASHED_FROM: u8 = 4;
 pub const WASHED_UNDER: u8 = 24;
 /// A square is washed out when this share of it is.
 const WASHED_SHARE: f64 = 0.5;
+/// A square is lit by bounced-light glow when this share of it has switched-sign wide stripes.
+pub const GLOW_SHARE: f64 = 0.25;
 
 /// True when a camera pixel that reads `white` with the projector white and `black` with it
 /// black is washed out: the room lights it brightly, and the projector adds a little light
@@ -66,6 +68,8 @@ pub enum Kind {
     Blurred,
     /// The room's own light swamps the projector's there.
     Washed,
+    /// Bounced light beat direct light there (a wide stripe switched sign).
+    Glow,
 }
 
 /// An area of the camera's picture the scan could not read well.
@@ -85,6 +89,8 @@ pub struct Trouble {
     pub ambient: u8,
     /// How much the projector's white adds there, typically.
     pub gain: u8,
+    /// The share of its pixels flagged as bounced-light glow, 0 to 1.
+    pub glow: f64,
 }
 
 impl Trouble {
@@ -116,6 +122,12 @@ impl Trouble {
                 "{at} is washed out by the room's light: it reads {} with the projector black and the projector adds only {} to that, too little for stripes to show. Close the curtains or scan after dark; darker and shaded surfaces were read.",
                 self.ambient, self.gain
             ),
+            Kind::Glow => format!(
+                "{at} is lit by bounced light over {:.0} % of it, strong enough to flip wide stripes. \
+                 Something bright beside or opposite is glowing onto it: aim the projector more straight \
+                 on, cover the reflecting wall, or scan that area again on its own.",
+                self.glow * 100.0
+            ),
         }
     }
 }
@@ -126,6 +138,7 @@ struct Cell {
     clipped: u32,
     unread: u32,
     washed: u32,
+    glow: u32,
     kind: Option<Kind>,
 }
 
@@ -147,7 +160,6 @@ pub fn troubles(white: &Gray, black: &Gray, unread: &[u8]) -> Vec<Trouble> {
 
 /// Same as [`troubles`], dividing raw `white` and `black` by their fitted exposure gains in `f32`
 /// before checking contrast and washout, while checking highlight clipping on raw `white`.
-#[allow(clippy::too_many_lines)]
 pub fn troubles_with_gains(
     white: &Gray,
     black: &Gray,
@@ -155,10 +167,26 @@ pub fn troubles_with_gains(
     white_gain: f64,
     black_gain: f64,
 ) -> Vec<Trouble> {
+    troubles_with_glow(white, black, unread, white_gain, black_gain, &[])
+}
+
+/// Same as [`troubles_with_gains`], also flagging areas where bounced light switched the sign of
+/// wide stripes (`glow` has non-zero entries where [`crate::graycode::Scan::glow`] marked a
+/// switched pixel).
+#[allow(clippy::too_many_lines)]
+pub fn troubles_with_glow(
+    white: &Gray,
+    black: &Gray,
+    unread: &[u8],
+    white_gain: f64,
+    black_gain: f64,
+    glow: &[u8],
+) -> Vec<Trouble> {
     let (w, h) = (white.width, white.height);
     if w == 0 || h == 0 || unread.len() != white.data.len() || black.data.len() != unread.len() {
         return Vec::new();
     }
+    let has_glow = glow.len() == unread.len();
     let white_f = crate::exposure::divide_f32(white, white_gain);
     let black_f = crate::exposure::divide_f32(black, black_gain);
     let is_washed = |i: usize| washed_f32(white_f[i], black_f[i], white.data[i]);
@@ -173,6 +201,10 @@ pub fn troubles_with_gains(
         for x in 0..w {
             let i = (y * w + x) as usize;
             let c = (y / CELL) as usize * cols + (x / CELL) as usize;
+            // Bounced-light sign reversals count whether or not the pixel decoded.
+            if has_glow && glow[i] > 0 {
+                cells[c].glow += 1;
+            }
             // Faint light counts whether or not anything read under it.
             if is_washed(i) {
                 cells[c].washed += 1;
@@ -201,8 +233,12 @@ pub fn troubles_with_gains(
             .collect(),
     );
     for cell in &mut cells {
-        // A square washed out over half of it, most of which did not read.
         let size = f64::from(CELL * CELL);
+        if f64::from(cell.glow) >= size * GLOW_SHARE {
+            cell.kind = Some(Kind::Glow);
+            continue;
+        }
+        // A square washed out over half of it, most of which did not read.
         if f64::from(cell.washed) >= size * WASHED_SHARE
             && (cell.lit < enough || cell.unread >= usual + BLURRED_MORE)
         {
@@ -233,20 +269,21 @@ pub fn troubles_with_gains(
         seen[start] = true;
         let mut stack = vec![start];
         let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
-        let (mut lit, mut clipped, mut unread) = (0u32, 0u32, Vec::new());
+        let (mut lit, mut clipped, mut glow_px, mut unread) = (0u32, 0u32, 0u32, Vec::new());
         let (mut dark, mut gain) = (Vec::new(), Vec::new());
         while let Some(c) = stack.pop() {
             let (cx, cy) = (c % cols, c / cols);
             (x0, y0, x1, y1) = (x0.min(cx), y0.min(cy), x1.max(cx), y1.max(cy));
             dark.extend_from_slice(&ambient[c]);
             gain.extend_from_slice(&gains[c]);
-            // A washed-out area is as big as the room's light made it, read or not.
-            lit += if kind == Kind::Washed {
-                cells[c].washed
-            } else {
-                cells[c].lit
+            // A washed-out or glowing area is as big as that light made it, read or not.
+            lit += match kind {
+                Kind::Washed => cells[c].washed,
+                Kind::Glow => cells[c].glow,
+                Kind::Clipped | Kind::Blurred => cells[c].lit,
             };
             clipped += cells[c].clipped;
+            glow_px += cells[c].glow;
             unread.push(cells[c].unread);
             let mut visit = |n: usize| {
                 if !seen[n] && cells[n].kind == Some(kind) {
@@ -270,6 +307,7 @@ pub fn troubles_with_gains(
         let (left, top) = (x0 as u32 * CELL, y0 as u32 * CELL);
         let right = ((x1 as u32 + 1) * CELL).min(w);
         let bottom = ((y1 as u32 + 1) * CELL).min(h);
+        let area_px = f64::from((right - left) * (bottom - top)).max(1.0);
         found.push((
             lit,
             Trouble {
@@ -280,6 +318,7 @@ pub fn troubles_with_gains(
                 usual,
                 ambient: u8::try_from(middle(dark)).unwrap_or(u8::MAX),
                 gain: u8::try_from(middle(gain)).unwrap_or(u8::MAX),
+                glow: f64::from(glow_px) / area_px,
             },
         ));
     }
@@ -416,6 +455,36 @@ mod tests {
         assert_eq!(
             troubles(&dimmer, &black, &vec![UNLIT; (w * h) as usize]),
             []
+        );
+    }
+
+    #[test]
+    fn bounced_light_glow_is_named_and_scattered_pixels_are_ignored() {
+        let (white, unread) = scan(|_, _| None);
+        let black = dark(&white);
+        let (w, h) = (white.width, white.height);
+        let mut glow = vec![0u8; (w * h) as usize];
+        // A glowing 64 x 32 patch at x 64..128, y 32..64.
+        for y in 32..64 {
+            for x in 64..128 {
+                glow[(y * w + x) as usize] = 255;
+            }
+        }
+        // Scattered few pixels in another cell (< GLOW_SHARE).
+        for y in 0..8 {
+            for x in 0..8 {
+                glow[(y * w + x) as usize] = 255;
+            }
+        }
+        let found = troubles_with_glow(&white, &black, &unread, 1.0, 1.0, &glow);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].kind, Kind::Glow);
+        assert_eq!(found[0].area, [64, 32, 64, 32]);
+        assert!(found[0].glow > 0.99);
+        let said = found[0].say();
+        assert!(
+            said.contains("bounced light") && said.contains("100 %"),
+            "{said}"
         );
     }
 }

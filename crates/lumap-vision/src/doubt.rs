@@ -71,6 +71,8 @@ const MERGE_S: f64 = 3.0;
 pub enum Reason {
     /// So bright it clips or bleeds: a glossy or pale thing.
     Glare,
+    /// Bounced light beat direct light there (a wide stripe switched sign).
+    Glow,
     /// The room's light swamps the projector's there (daylight on pale paint).
     Washed,
     /// The projector adds too little light to read.
@@ -87,8 +89,9 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, the order settings are chosen in when several apply.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Glare,
+        Self::Glow,
         Self::Washed,
         Self::Dark,
         Self::Unread,
@@ -101,6 +104,7 @@ impl Reason {
     pub fn code(self) -> &'static str {
         match self {
             Self::Glare => "glare",
+            Self::Glow => "glow",
             Self::Washed => "washed",
             Self::Dark => "dark",
             Self::Unread => "unread",
@@ -114,6 +118,7 @@ impl Reason {
     pub fn say(self) -> &'static str {
         match self {
             Self::Glare => "glare",
+            Self::Glow => "bounced light glow",
             Self::Washed => "washed out by daylight",
             Self::Dark => "too dark",
             Self::Unread => "unread",
@@ -126,7 +131,7 @@ impl Reason {
     /// How much a full share of this reason counts toward a tile's doubt.
     fn weight(self) -> f64 {
         match self {
-            Self::Glare | Self::Unread | Self::Uneven => 1.0,
+            Self::Glare | Self::Glow | Self::Unread | Self::Uneven => 1.0,
             Self::Washed | Self::Dark => 0.8,
             Self::Coarse => 0.6,
             Self::Edge => 0.5,
@@ -145,6 +150,8 @@ pub struct Shares {
     pub uneven: f64,
     /// Clipped, or glossy.
     pub glare: f64,
+    /// Bounced light beat direct light (wide stripe switched sign).
+    pub glow: f64,
     /// Washed out by the room's light.
     pub washed: f64,
     /// Too dark.
@@ -159,6 +166,7 @@ impl Shares {
     pub fn of(&self, reason: Reason) -> f64 {
         match reason {
             Reason::Glare => self.glare,
+            Reason::Glow => self.glow,
             Reason::Washed => self.washed,
             Reason::Dark => self.dark,
             Reason::Unread => self.unread,
@@ -219,6 +227,8 @@ pub struct Input<'a> {
     pub white: &'a Gray,
     /// ...and black.
     pub black: &'a Gray,
+    /// Camera-resolution mask (`> 0`) where bounced light switched the sign of wide stripes.
+    pub glow: Option<&'a Gray>,
     /// Where the room steps back, when known.
     pub steps: Option<&'a Steps>,
     /// Each surface's id and outline, projector pixels.
@@ -264,7 +274,7 @@ impl Input<'_> {
         let (x1, y1) = (x1.min(self.map.proj_w), y1.min(self.map.proj_h));
         let mut seen = 0usize;
         let mut read = 0usize;
-        let mut count = [0usize; 7];
+        let mut count = [0usize; 8];
         let (mut whites, mut blacks) = (Vec::new(), Vec::new());
         let at = |x: i64, y: i64| {
             (x >= 0 && y >= 0)
@@ -292,6 +302,9 @@ impl Input<'_> {
                     count[1] += 1;
                 } else if gain < DARK_GAIN {
                     count[2] += 1;
+                }
+                if self.glow.is_some_and(|g| g.data.get(i).copied().unwrap_or(0) > 0) {
+                    count[7] += 1;
                 }
                 let step = self.steps.is_some_and(|st| st.is_step(c));
                 if step {
@@ -336,6 +349,7 @@ impl Input<'_> {
         Some(Stats {
             shares: Shares {
                 glare: of(count[0], seen),
+                glow: of(count[7], seen),
                 washed: of(count[1], seen),
                 dark: of(count[2], seen),
                 unread: of(count[3], seen),
@@ -547,6 +561,16 @@ pub fn choose(reason: Reason, stats: &Stats) -> Settings {
                 min_diff: 4,
             }
         }
+        Reason::Glow => Settings {
+            // Black surround keeps the reflecting wall dark while re-scanning the glowing tile.
+            level: lit,
+            low: 0,
+            surround: 0,
+            finest: crate::closeup::FINEST,
+            frames: 7,
+            settle_ms: 1500,
+            min_diff: 4,
+        },
         Reason::Washed => Settings {
             level: 255,
             low: 0,
@@ -743,6 +767,7 @@ fn candidates_for(input: &Input<'_>, tiles: &Tiles) -> Vec<Job> {
                     coarse: weighted(|s| s.coarse),
                     uneven: weighted(|s| s.uneven),
                     glare: weighted(|s| s.glare),
+                    glow: weighted(|s| s.glow),
                     washed: weighted(|s| s.washed),
                     dark: weighted(|s| s.dark),
                     edge: weighted(|s| s.edge),
