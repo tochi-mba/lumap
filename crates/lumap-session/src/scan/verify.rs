@@ -350,11 +350,11 @@ impl VerifyState {
 
         log::warn!(
             target: "lumap::scan",
-            "{}: {:?} bit {} still suspect after {} repeat(s) ({})",
+            "{}: {:?} bit {} still suspect after {} ({})",
             input.id,
             input.axis,
             input.bit,
-            self.current_pair_repeats,
+            lumap_core::words::count(usize::from(self.current_pair_repeats), "repeat"),
             reason.words()
         );
         self.mark_suspect(input, reason, &stats);

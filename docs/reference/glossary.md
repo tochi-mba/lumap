@@ -944,7 +944,7 @@ Also: Vinyl platter, Radial spectrum, Oscilloscope ribbon.
 
 More about it: [Room and studio widgets](../design/room-widgets.md).
 
-Used on: [Widgets](../design/widgets.md), [Atmospheres](../ambient/atmospheres.md).
+Used on: [Widgets](../design/widgets.md), [Atmospheres](../ambient/atmospheres.md), [Music](../perform/music.md).
 
 ### System HUD
 
@@ -1203,6 +1203,13 @@ More about it: [A phone as the camera](../rig/phone-camera.md).
 
 Used on: [The camera](../rig/camera.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
 
+<details>
+<summary>and 1 more</summary>
+
+[The lab](../developers/lab.md).
+
+</details>
+
 ### Phone Link
 
 The Windows app that links your phone to the computer. lumap reads the phone's battery through it.
@@ -1257,12 +1264,12 @@ A shiny patch that throws the projector's light straight back, so it dazzles and
 
 More about it: [The Calibration Studio](../rig/calibration-studio.md).
 
-Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [How a scan works](../rig/scan-details.md), [Check the alignment](../rig/alignment.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [Style packs](../design/style-packs.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Check the alignment](../rig/alignment.md), [Pick surfaces from the scan](../design/picking-surfaces.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 3 more</summary>
 
-[Mote and 3D illusions](../design/creatures-and-illusions.md), [The ambient scene](../ambient/room-switch.md).
+[Style packs](../design/style-packs.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [The ambient scene](../ambient/room-switch.md).
 
 </details>
 
@@ -2372,12 +2379,12 @@ The light on your game controller, used as a small lamp that glows with the room
 
 More about it: [The room lamp](../ambient/room-lamp.md).
 
-Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Controllers](../rig/controllers.md), [Room and studio widgets](../design/room-widgets.md), [Atmospheres](../ambient/atmospheres.md), [Pieces and the room canvas](../ambient/pieces.md).
+Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Scan in daylight](../rig/scan-daylight.md), [Controllers](../rig/controllers.md), [Room and studio widgets](../design/room-widgets.md), [Atmospheres](../ambient/atmospheres.md).
 
 <details>
-<summary>and 9 more</summary>
+<summary>and 10 more</summary>
 
-[Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Cues and GO](../perform/cues.md), [OSC addresses](osc.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
+[Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Cues and GO](../perform/cues.md), [OSC addresses](osc.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2725,7 +2732,7 @@ The door through which one program asks another to do something.
 
 More about it: [Co-Pilot](../interactive/co-pilot.md).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [Command line](cli.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md).
 
 ### zone
 
@@ -2857,12 +2864,12 @@ Everything dark at once, until you lift it. The B key does it.
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Controllers](../rig/controllers.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Scan the room](../rig/scan.md), [Controllers](../rig/controllers.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md).
 
 <details>
-<summary>and 13 more</summary>
+<summary>and 14 more</summary>
 
-[Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md).
+[Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md).
 
 </details>
 
@@ -2912,6 +2919,14 @@ One thing fades out while the next fades in.
 More about it: [Music](../perform/music.md).
 
 Used on: [Projector colour](../rig/colour.md), [The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Record the show](../perform/recording.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+### React to any music this computer plays
+
+Listens to the computer's live sound output in bands with its beat so looks, the Audio scope and Now Playing move with other apps.
+
+More about it: [Music](../perform/music.md).
+
+Used on: [Platforms](platforms.md).
 
 ### BPM
 
@@ -3064,6 +3079,8 @@ Also: Push to talk.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
+Used on: [Troubleshooting](troubleshooting.md).
+
 ### Screen stays on
 
 The phone remote keeping the phone's screen awake, so you need not unlock it in the middle of a show.
@@ -3079,6 +3096,8 @@ The proof a web page shows of who it is. lumap makes its own, so the phone warns
 Also: certificate.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
+
+Used on: [Scan the room](../rig/scan.md), [Troubleshooting](troubleshooting.md).
 
 ### VPN
 
@@ -3303,7 +3322,7 @@ A common way for AI apps to use other programs as tools. Through it, such an app
 
 More about it: [MCP](../developers/mcp.md).
 
-Used on: [Automations](../ambient/automations.md), [Command line](cli.md), [The companion API](../developers/companion.md).
+Used on: [Automations](../ambient/automations.md), [Command line](cli.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 ### HTTP
 
@@ -3701,3 +3720,23 @@ Steps through your cues, waits out fades, photographs the wall through the camer
 Also: Show me how it looks.
 
 More about it: [The lab](../developers/lab.md#post-labproof-proof-sheet).
+
+## The rig
+
+### It looks wrong
+
+Checks what is stopping the picture without a camera, or lets you pick what you see from six small drawings with one-click fixes.
+
+More about it: [Scan the room](../rig/scan.md#it-looks-wrong).
+
+## Perform
+
+### Keep audio and video locked (wait on buffer)
+
+Show sync mode that keeps soundtrack audio, cues, and surface videos locked together within 20 ms, with a 2 s pre-roll barrier and two-way buffer hold (or live DJ mode to keep audio running).
+
+Also: Never pause audio (live DJ), Syncing audio & video....
+
+More about it: [Music](../perform/music.md#audio-and-video-sync).
+
+Used on: [Go live](../perform/go-live.md).

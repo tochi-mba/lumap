@@ -86,7 +86,7 @@ The result says where it could not read the wall, as numbered spots. Point at on
 | *Too-bright* | The camera saw pure white. | Less camera exposure or projector brightness, then scan again. |
 | *Washed-out* | The room's light was stronger than the projector. | Close the curtains or dim the lights, then scan again. |
 | *Blurry* | The finest stripes were too soft to read. | Focus the projector or the camera, or press *Sharpen unsure spots*. |
-| *Bounced-light glow* | Light bounced off a bright wall or object nearby and flipped wide stripes. | Aim the projector more straight on, cover the reflecting wall, or scan that area again on its own. |
+| *lit by bounced light* | Light bounced off a bright wall or object nearby and flipped wide stripes. | Aim the projector more straight on, cover the reflecting wall, or scan that area again on its own. |
 
 *Fix it with Claude* asks the [Co-Pilot](../interactive/co-pilot.md) to look at the scan, say what
 went wrong and propose changes. It needs an API key, and nothing changes before you say yes.
