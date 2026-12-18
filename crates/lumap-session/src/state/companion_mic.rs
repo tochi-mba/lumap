@@ -193,7 +193,7 @@ fn set_dl_progress(sid: u64, step: &str, progress: f32) {
         e.models_override = Some(VoiceModelStage::Downloading {
             step: step.into(),
             progress,
-        })
+        });
     });
 }
 
@@ -205,7 +205,7 @@ pub fn voice_models_search_dirs() -> Vec<PathBuf> {
         let b = PathBuf::from(env_dir);
         dirs.extend([b.join("voice"), b]);
     }
-    if let Some(exe) = std::env::current_exe().ok() {
+    if let Ok(exe) = std::env::current_exe() {
         if let Some(p) = exe.parent() {
             dirs.push(p.join("models/voice"));
         }
@@ -497,9 +497,11 @@ pub struct CompanionMicHub {
 
 impl Default for CompanionMicHub {
     fn default() -> Self {
-        let mut s = HubState::default();
-        s.ptt_tracker = SoundIntervalTracker::new(PTT_PRE_ROLL_SECS, PTT_POST_ROLL_SECS);
-        s.deaf_tracker = SoundIntervalTracker::new(0.0, SELF_SPEECH_DEAF_TAIL_SECS);
+        let s = HubState {
+            ptt_tracker: SoundIntervalTracker::new(PTT_PRE_ROLL_SECS, PTT_POST_ROLL_SECS),
+            deaf_tracker: SoundIntervalTracker::new(0.0, SELF_SPEECH_DEAF_TAIL_SECS),
+            ..HubState::default()
+        };
         Self {
             push_to_talk_active: false,
             bridge: Box::new(SystemMicStt::default()),
@@ -629,7 +631,7 @@ impl Editor {
     /// Updates UI push-to-talk hold state immediately for this session.
     pub fn set_ears_ui_ptt(&mut self, active: bool) {
         with_ears(self.session_id, |e| {
-            (e.ui_ptt_active, e.snapshot.ptt_active) = (active, active)
+            (e.ui_ptt_active, e.snapshot.ptt_active) = (active, active);
         });
     }
 
@@ -787,7 +789,7 @@ impl Editor {
                 }
                 UtteranceDecision::OpenFollowUp => hub.open_follow_up_window(),
                 UtteranceDecision::Drop if hub.s.follow_up_until_s.is_some_and(|u| now_s <= u) => {
-                    hub.s.follow_up_until_s = None
+                    hub.s.follow_up_until_s = None;
                 }
                 UtteranceDecision::Drop => {}
             }

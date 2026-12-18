@@ -126,7 +126,7 @@ fn discovered_row(ui: &mut egui::Ui, w: &mut WifiUi, cam: &DiscoveredLanCamera) 
 
 fn apply_discovered_camera(w: &mut WifiUi, cam: &DiscoveredLanCamera) {
     w.net_url = cam.stream_url.clone().unwrap_or_else(|| cam.host.clone());
-    w.net_name = cam.name.clone();
+    w.net_name.clone_from(&cam.name);
     w.net_protocol = if cam.stream_url.is_some() {
         WifiCamProtocol::Rtsp
     } else {
@@ -138,6 +138,7 @@ fn apply_discovered_camera(w: &mut WifiUi, cam: &DiscoveredLanCamera) {
     });
 }
 
+#[allow(clippy::too_many_lines)]
 fn render_url_form(ui: &mut egui::Ui, editor: &mut Editor, w: &mut WifiUi) {
     ui.horizontal_wrapped(|ui| {
         let lbl = ui.label("Stream URL");

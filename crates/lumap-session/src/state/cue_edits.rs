@@ -667,7 +667,7 @@ fn set_hit_cue_lit(cue: &mut Cue, enabled: bool) {
 }
 
 fn current_cue_rgb(project: &Project, cue: &Cue) -> Option<[f64; 3]> {
-    for src in &project.sources {
+    if let Some(src) = project.sources.first() {
         let r = cue
             .values
             .get(&format!("/source/{}/color/r", src.id))?

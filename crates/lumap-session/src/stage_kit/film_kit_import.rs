@@ -348,7 +348,7 @@ fn blend_hint_from_name(name: &str) -> BlendMode {
 
 fn normalize_key(s: &str) -> String {
     s.chars()
-        .filter(|c| c.is_ascii_alphanumeric())
+        .filter(char::is_ascii_alphanumeric)
         .collect::<String>()
         .to_ascii_lowercase()
 }
@@ -366,11 +366,7 @@ fn find_best_candidate<'a>(
             continue;
         }
         let rank = if cand.stem_lower == sid_lower {
-            if cand.is_video {
-                0
-            } else {
-                1
-            }
+            u8::from(!cand.is_video)
         } else if !sid_norm.is_empty() && normalize_key(&cand.stem_lower) == sid_norm {
             if cand.is_video {
                 2
@@ -457,25 +453,26 @@ pub fn apply_creator_film_import(
     path: &Path,
 ) -> anyhow::Result<CreatorFilmImportReport> {
     let plan = plan_creator_film_import(&editor.project, path)?;
-    let relative_entries: Vec<(String, String, SourceKind, BlendMode, Option<[[f32; 2]; 4]>)> =
-        plan.matched
-            .iter()
-            .filter_map(|m| {
-                let rel = editor.relative_path(&m.path);
-                let kind = source_kind_for_rel(&m.path, &rel)?;
-                let src_base = match plan.mode {
-                    ImportMode::MasterComposite => "film_master".to_string(),
-                    _ => format!("film_{}", m.surface_id),
-                };
-                Some((
-                    m.surface_id.clone(),
-                    src_base,
-                    kind,
-                    m.blend_mode,
-                    m.stage_quad,
-                ))
-            })
-            .collect();
+    type RelativeEntry = (String, String, SourceKind, BlendMode, Option<[[f32; 2]; 4]>);
+    let relative_entries: Vec<RelativeEntry> = plan
+        .matched
+        .iter()
+        .filter_map(|m| {
+            let rel = editor.relative_path(&m.path);
+            let kind = source_kind_for_rel(&m.path, &rel)?;
+            let src_base = match plan.mode {
+                ImportMode::MasterComposite => "film_master".to_string(),
+                _ => format!("film_{}", m.surface_id),
+            };
+            Some((
+                m.surface_id.clone(),
+                src_base,
+                kind,
+                m.blend_mode,
+                m.stage_quad,
+            ))
+        })
+        .collect();
 
     let markers_to_import = plan.markers.clone();
     let mode = plan.mode;

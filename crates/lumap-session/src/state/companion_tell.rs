@@ -149,6 +149,7 @@ pub struct PendingOutsideAi {
 
 /// The unified box's state on the companion runtime.
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CompanionTell {
     /// What is typed in the box and not yet sent.
     pub draft: String,

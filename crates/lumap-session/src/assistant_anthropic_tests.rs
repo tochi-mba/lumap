@@ -196,17 +196,17 @@ fn cached_input_is_billed_at_one_twentieth_and_guide_prices_match() {
 
     // Cache read tokens in SSE must NOT be folded into full-price input_tokens.
     let stream = [
-        r#"event: message_start"#,
+        r"event: message_start",
         r#"data: {"type":"message_start","message":{"id":"m1","usage":{"input_tokens":1000,"cache_creation_input_tokens":2000,"cache_read_input_tokens":100000,"output_tokens":1}}}"#,
-        r#"event: content_block_start"#,
+        r"event: content_block_start",
         r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
-        r#"event: content_block_delta"#,
+        r"event: content_block_delta",
         r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#,
-        r#"event: content_block_stop"#,
+        r"event: content_block_stop",
         r#"data: {"type":"content_block_stop","index":0}"#,
-        r#"event: message_delta"#,
+        r"event: message_delta",
         r#"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":100}}"#,
-        r#"event: message_stop"#,
+        r"event: message_stop",
         r#"data: {"type":"message_stop"}"#,
     ]
     .join("\n");

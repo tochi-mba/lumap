@@ -465,11 +465,11 @@ fn missing_map_fraction(
     let steps = 10;
     let (mut total, mut missing) = (0usize, 0usize);
     for iy in 0..steps {
-        let v = (iy as f64 + 0.5) / steps as f64;
+        let v = (f64::from(iy) + 0.5) / f64::from(steps);
         let left = quad[0].lerp(quad[3], v);
         let right = quad[1].lerp(quad[2], v);
         for ix in 0..steps {
-            let u = (ix as f64 + 0.5) / steps as f64;
+            let u = (f64::from(ix) + 0.5) / f64::from(steps);
             let n = left.lerp(right, u);
             total += 1;
             let p = Vec2::new(n.x * f64::from(map.proj_w), n.y * f64::from(map.proj_h));

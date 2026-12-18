@@ -214,6 +214,7 @@ fn combo_of(
         .widget_info(move || egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name));
 }
 
+#[allow(clippy::too_many_lines)]
 fn edit_trigger_params(
     ui: &mut egui::Ui,
     rule_id: &str,

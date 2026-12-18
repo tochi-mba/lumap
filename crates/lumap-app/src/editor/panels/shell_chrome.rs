@@ -306,7 +306,7 @@ pub fn toasts(
 }
 
 /// The error, when there is one, until it is dismissed.
-fn error_toast(ui: &mut egui::Ui, state: &mut PanelState, mut actions: Option<&mut Actions>) {
+fn error_toast(ui: &mut egui::Ui, state: &mut PanelState, actions: Option<&mut Actions>) {
     let Some(e) = state.error.clone() else {
         return;
     };
@@ -314,7 +314,7 @@ fn error_toast(ui: &mut egui::Ui, state: &mut PanelState, mut actions: Option<&m
         ui.horizontal_wrapped(|ui| {
             crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Danger);
             if e.contains("in Rig") || e.contains("Add a projector") {
-                if let Some(act) = actions.as_deref_mut() {
+                if let Some(act) = actions {
                     if ui
                         .small_button("Go to Rig")
                         .on_hover_text("Open Rig stage view to add or place a projector")

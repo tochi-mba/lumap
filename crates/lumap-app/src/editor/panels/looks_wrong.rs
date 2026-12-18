@@ -485,7 +485,7 @@ fn apply_free_fix(
             state.workspace = Workspace::Rig;
             state.looks_wrong.open = false;
         }
-        CameraFreeFix::Readiness(Fix::Map) => {
+        CameraFreeFix::Readiness(Fix::Map) | CameraFreeFix::LightenContent => {
             state.workspace = Workspace::Design;
             state.design_tab = DesignTab::Surfaces;
             state.looks_wrong.open = false;
@@ -540,11 +540,6 @@ fn apply_free_fix(
         }
         CameraFreeFix::OpenPracticeWall => {
             actions.open_wall_sim = Some(true);
-            state.looks_wrong.open = false;
-        }
-        CameraFreeFix::LightenContent => {
-            state.workspace = Workspace::Design;
-            state.design_tab = DesignTab::Surfaces;
             state.looks_wrong.open = false;
         }
     }

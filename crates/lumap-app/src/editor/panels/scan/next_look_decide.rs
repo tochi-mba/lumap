@@ -382,7 +382,7 @@ fn measure_flat_inliers(scan: &ScanData, base_tol: f64) -> f64 {
             let band = scan.corr.band(idx);
             let tol = base_tol.max(Correspondence::band_tolerance(band));
             total += 1;
-            let c = Vec2::new(x as f64 + 0.5, y as f64 + 0.5);
+            let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
             if wall.to_projector(c).is_some_and(|q| q.distance(p) <= tol) {
                 inliers += 1;
             }

@@ -544,6 +544,7 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
 }
 
 /// The `"+ Add camera"` button, or the inline sheet it opens.
+#[allow(clippy::too_many_lines)]
 fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, names: &[String]) {
     if !state.cameras_ui.adding {
         if ui

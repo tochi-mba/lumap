@@ -1,5 +1,5 @@
 //! Film & Story Kit export dialog and 1-click Import Creator Film / Folder dialog for Blender,
-//! After Effects, DaVinci Resolve, Premiere, TouchDesigner, and AI-video creators.
+//! After Effects, `DaVinci` Resolve, Premiere, `TouchDesigner`, and AI-video creators.
 
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
@@ -178,7 +178,7 @@ fn poll_picker(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUiSt
                 run_import(editor, state, &path);
             }
         },
-        Some(Ok(None)) | Some(Err(TryRecvError::Disconnected)) | None => {}
+        Some(Ok(None) | Err(TryRecvError::Disconnected)) | None => {}
     }
 }
 

@@ -323,7 +323,12 @@ fn rig_fixture() -> (Editor, String, Vec<GuardSpot>, Gray, Gray, Homography) {
         p.surfaces.push(s2);
     });
     let spots = select_guard_spots_for_editor(&e, &out.id, 24);
-    let (pp, mp) = dot_patterns(pw, ph, &spots, &Default::default());
+    let (pp, mp) = dot_patterns(
+        pw,
+        ph,
+        &spots,
+        &lumap_vision::realign::DotPatternConfig::default(),
+    );
     let render = |pat: &Gray| {
         Gray::from_fn(cw, ch, |x, y| {
             let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);

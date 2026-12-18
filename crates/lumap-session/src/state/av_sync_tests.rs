@@ -219,7 +219,9 @@ fn broken_video_trips_bounded_safety_cap_instead_of_deadlocking() {
     ));
     assert!(cap.soft_resume_audio);
     assert!(!cap.clock_frozen);
-    let warn = cap.warning.expect("expected safety-cap warning");
+    let warn = cap
+        .warning
+        .unwrap_or_else(|| panic!("expected safety-cap warning"));
     assert!(warn.contains("broken_clip"), "{warn}");
     assert!(warn.contains("8 s"), "{warn}");
 
@@ -290,6 +292,7 @@ fn mode_persists_in_project_extra_with_default_omitted() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn editor_wiring_handles_video_stall_audio_stall_live_dj_and_safety_cap() {
     use crate::state::Editor;
     use lumap_core::cues::Cue;

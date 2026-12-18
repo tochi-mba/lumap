@@ -668,7 +668,7 @@ fn execute_action(
             editor.redo();
         }
         CommandOp::PlayRoomBreaker => actions.quick_play_game = true,
-        CommandOp::AmbientPreset(preset) => actions.ambient_preset = Some(preset.clone()),
+        CommandOp::AmbientPreset(preset) => actions.ambient_preset = Some(*preset),
         CommandOp::ApplySnow => {
             actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
         }

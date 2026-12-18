@@ -90,6 +90,7 @@ pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, labels: &[String], scan_k
     showing_offer
 }
 
+#[allow(clippy::too_many_lines)]
 fn draw_offer_card(
     ui: &mut egui::Ui,
     offer: &NextLookOffer,

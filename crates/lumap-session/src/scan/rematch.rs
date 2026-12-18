@@ -421,6 +421,7 @@ pub fn plan_rematch(project: &Project, old_scan: &ScanData, new_scan: &ScanData)
 
 /// Core planner operating on pre-extracted faces (also directly unit-testable without full scans).
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn build_plan(
     projector: &str,
     old_faces: &[FaceDescriptor],
@@ -468,16 +469,26 @@ pub fn build_plan(
 
     for (oi, ni) in assigned {
         let best = costs[oi][ni];
-        if !best.is_finite() {
+        // A rectangular assignment can force a vanished face onto an unrelated new one.
+        if !best.is_finite() || best > ACCEPT_MAX_COST {
             continue;
         }
         used_new[ni] = true;
         let second = second_best_cost(&costs, oi, ni);
-        let accepted = best <= ACCEPT_MAX_COST
-            && (!second.is_finite()
-                || (second >= SECOND_BEST_RATIO * best && (second - best) >= MIN_COST_MARGIN));
         let of = &old_slice[oi];
         let nf = &new_slice[ni];
+        // Neighbour position alone cannot disambiguate identical doors after a camera move.
+        let twin = cam_h.is_none()
+            && new_slice.iter().enumerate().any(|(i, candidate)| {
+                i != ni
+                    && candidate.kind == nf.kind
+                    && (candidate.aspect / nf.aspect - 1.0).abs() < MIN_COST_MARGIN
+                    && (candidate.area_norm / nf.area_norm - 1.0).abs() < MIN_COST_MARGIN
+                    && rgb_distance(candidate.color, nf.color) < MIN_COST_MARGIN
+            });
+        let accepted = !twin
+            && (!second.is_finite()
+                || (second >= SECOND_BEST_RATIO * best && (second - best) >= MIN_COST_MARGIN));
         let label = of.display_label();
         let confidence = if accepted {
             MatchConfidence::Accepted
@@ -641,21 +652,7 @@ pub fn extract_faces(scan: &ScanData) -> Vec<FaceDescriptor> {
     let cam = scan.camera_photo();
     let model = scan.room_model();
 
-    let mut raw: Vec<(String, String, String, [Vec2; 4])> = if !model.face.is_empty() {
-        model
-            .face
-            .iter()
-            .map(|f| {
-                let q = [
-                    Vec2::new(f.frame[0][0], f.frame[0][1]),
-                    Vec2::new(f.frame[1][0], f.frame[1][1]),
-                    Vec2::new(f.frame[2][0], f.frame[2][1]),
-                    Vec2::new(f.frame[3][0], f.frame[3][1]),
-                ];
-                (f.id.clone(), f.name.clone(), f.kind.clone(), q)
-            })
-            .collect()
-    } else {
+    let mut raw: Vec<(String, String, String, [Vec2; 4])> = if model.face.is_empty() {
         scan.found
             .iter()
             .enumerate()
@@ -667,6 +664,20 @@ pub fn extract_faces(scan: &ScanData) -> Vec<FaceDescriptor> {
                     "face".to_string(),
                     q,
                 ))
+            })
+            .collect()
+    } else {
+        model
+            .face
+            .iter()
+            .map(|f| {
+                let q = [
+                    Vec2::new(f.frame[0][0], f.frame[0][1]),
+                    Vec2::new(f.frame[1][0], f.frame[1][1]),
+                    Vec2::new(f.frame[2][0], f.frame[2][1]),
+                    Vec2::new(f.frame[3][0], f.frame[3][1]),
+                ];
+                (f.id.clone(), f.name.clone(), f.kind.clone(), q)
             })
             .collect()
     };
@@ -695,10 +706,10 @@ pub fn extract_faces(scan: &ScanData) -> Vec<FaceDescriptor> {
                 0.5 * (proj_quad[0].distance(proj_quad[3]) + proj_quad[1].distance(proj_quad[2]));
             let aspect = (width / height.max(1e-6)).clamp(0.05, 20.0);
             let centroid_norm = quad_centroid(&proj_norm);
-            let color = cam_quad
-                .as_ref()
-                .map(|cq| sample_mean_rgb(&cam, cq))
-                .unwrap_or_else(|| sample_mean_rgb(&scan.photo, &proj_quad));
+            let color = cam_quad.as_ref().map_or_else(
+                || sample_mean_rgb(&scan.photo, &proj_quad),
+                |cq| sample_mean_rgb(&cam, cq),
+            );
             FaceDescriptor {
                 id,
                 name,
@@ -951,8 +962,7 @@ pub fn hungarian_assign(costs: &[Vec<f64>]) -> Vec<(usize, usize)> {
         }
     }
     let mut pairs = Vec::new();
-    for j in 1..=n {
-        let i = p[j];
+    for (j, &i) in p.iter().enumerate().take(n + 1).skip(1) {
         if i >= 1 && i <= rows && j <= cols {
             pairs.push((i - 1, j - 1));
         }
@@ -963,7 +973,11 @@ pub fn hungarian_assign(costs: &[Vec<f64>]) -> Vec<(usize, usize)> {
 
 #[path = "rematch_geometry.rs"]
 mod geometry;
-use geometry::*;
+use geometry::{
+    convex_quad_iou, map_quad, outer_corners, point_in_quad, proj_to_cam_quad, quad_area,
+    quad_centroid, quad_from_points, resize_gray, sample_mean_rgb, transport_warp_to_quad,
+    warp_centroid,
+};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

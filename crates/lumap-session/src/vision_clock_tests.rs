@@ -46,7 +46,10 @@ fn taken_stamp_subtracts_delay_and_measures_spread() {
     assert!(stamp.delay_known);
     assert_eq!(stamp.source, DelaySource::Scan);
     assert!((stamp.taken_secs - 1.36).abs() < 1e-9);
-    assert_eq!(stamp.taken, arrived - Duration::from_millis(640));
+    assert_eq!(
+        stamp.taken,
+        arrived.checked_sub(Duration::from_millis(640)).unwrap()
+    );
     assert!((stamp.spread.as_secs_f64() - expected_spread).abs() < 1e-6);
 }
 
@@ -114,14 +117,19 @@ fn echo_test_ten_minutes_never_two_people() {
 fn slow_camera_over_half_second_behind_never_steers_same_spot() {
     let mut world = WorldClock::default();
     for i in 0..20 {
-        let t = i as f64 * 0.1;
+        let t = f64::from(i) * 0.1;
         world.push_sight(sight(
             "quick",
             t,
             0.1,
-            Vec2::new(1.0 + 0.02 * i as f64, 0.0),
+            Vec2::new(1.0 + 0.02 * f64::from(i), 0.0),
         ));
-        world.push_sight(sight("slow", t, 0.9, Vec2::new(1.0 + 0.02 * i as f64, 0.0)));
+        world.push_sight(sight(
+            "slow",
+            t,
+            0.9,
+            Vec2::new(1.0 + 0.02 * f64::from(i), 0.0),
+        ));
     }
     let tracks = world.evaluate(2.0);
     assert_eq!(tracks.len(), 1);
@@ -214,7 +222,7 @@ fn carry_on_is_capped_at_0_4_seconds() {
 fn frozen_camera_stops_steering_and_healthy_camera_takes_over() {
     let mut world = WorldClock::default();
     for i in 0..10 {
-        let t = i as f64 * 0.1;
+        let t = f64::from(i) * 0.1;
         world.push_sight(sight("fast", t, 0.1, Vec2::new(1.0, 0.0)));
         world.push_sight(sight("slow", t, 0.8, Vec2::new(1.0, 0.0)));
     }
@@ -224,7 +232,7 @@ fn frozen_camera_stops_steering_and_healthy_camera_takes_over() {
     // Now fast stops delivering new sights (frozen frames are skipped before entering the world)
     // while slow keeps sending fresh pictures.
     for i in 10..20 {
-        let t = i as f64 * 0.1;
+        let t = f64::from(i) * 0.1;
         world.push_sight(sight("slow", t, 0.8, Vec2::new(1.0, 0.0)));
     }
     let after = world.evaluate(2.7);
@@ -271,7 +279,7 @@ fn delay_offset_suggestion_detects_along_path_drift_only() {
     // True delay is 0.2 s larger than assumed, so sight lags behind track by 0.2 m along vel.
     let along_samples: Vec<(Vec2, Vec2, Vec2)> = (0..8)
         .map(|i| {
-            let x = i as f64 * 0.2;
+            let x = f64::from(i) * 0.2;
             (Vec2::new(x, 0.0), Vec2::new(x - 0.2, 0.0), vel)
         })
         .collect();
@@ -281,7 +289,7 @@ fn delay_offset_suggestion_detects_along_path_drift_only() {
     // Sideways offset is calibration error, not delay error.
     let sideways: Vec<(Vec2, Vec2, Vec2)> = (0..8)
         .map(|i| {
-            let x = i as f64 * 0.2;
+            let x = f64::from(i) * 0.2;
             (Vec2::new(x, 0.0), Vec2::new(x, 0.3), vel)
         })
         .collect();

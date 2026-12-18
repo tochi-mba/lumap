@@ -666,7 +666,7 @@ impl LumapApp {
         if self.panels.scan_sheet {
             if let Some(session) = self.scan.as_mut() {
                 if !session.proposals().is_empty() {
-                    panels::scan::review_places(ctx, session);
+                    panels::scan::review_places(ctx, session, &self.editor);
                     return;
                 }
             }

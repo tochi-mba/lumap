@@ -294,6 +294,7 @@ struct CardInfo<'a> {
     now: f64,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn moment_card(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -945,7 +946,7 @@ mod tests {
             .accesskit_node()
             .label()
             .unwrap()
-            .to_string();
+            .clone();
         assert!(first_badge.ends_with(": On"), "{first_badge}");
         click(&mut h, &first_badge);
         let off_label = first_badge.replace(": On", ": Off");

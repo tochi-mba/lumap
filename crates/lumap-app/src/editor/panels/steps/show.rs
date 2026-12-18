@@ -782,6 +782,101 @@ fn when_row(ui: &mut egui::Ui, editor: &mut Editor, cue_id: &str, i: usize) {
     });
 }
 
+/// Minimal Perform proof-sheet trigger ("Show me how it looks") and worst-first summary card.
+fn proof_controls(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let has_open_output = !editor.open_outputs.is_empty();
+    ui.add_space(2.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(!state.lab.busy, egui::Button::new("Show me how it looks"))
+            .on_hover_text(
+                "Step through cues, wait out fades, photograph the wall, and score every surface worst-first.",
+            )
+            .on_disabled_hover_text("A lab check is already running")
+            .clicked()
+        {
+            actions.proof_sheet = true;
+        }
+        if !has_open_output {
+            ui.label(RichText::new("open a projector first").weak().small());
+        }
+    });
+    let Some(summary) = state.proof_summary.clone() else {
+        return;
+    };
+    ui.add_space(4.0);
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.strong("Proof sheet");
+            ui.label(RichText::new(&summary.mode).weak().small());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button("Dismiss").clicked() {
+                    actions.proof_dismiss = true;
+                }
+            });
+        });
+        if summary.sheet_image.width > 0 && summary.sheet_image.height > 0 {
+            let needs_upload = state
+                .proof_tex
+                .as_ref()
+                .is_none_or(|(p, _)| *p != summary.sheet_path);
+            if needs_upload {
+                let img = egui::ColorImage::from_rgba_unmultiplied(
+                    [
+                        summary.sheet_image.width as usize,
+                        summary.sheet_image.height as usize,
+                    ],
+                    &summary.sheet_image.data,
+                );
+                let tex =
+                    ui.ctx()
+                        .load_texture("lumap-proof-sheet", img, egui::TextureOptions::LINEAR);
+                state.proof_tex = Some((summary.sheet_path.clone(), tex));
+            }
+            if let Some((_, tex)) = &state.proof_tex {
+                let max_w = ui.available_width().clamp(120.0, 260.0);
+                let aspect =
+                    summary.sheet_image.height as f32 / summary.sheet_image.width.max(1) as f32;
+                ui.add(egui::Image::new((
+                    tex.id(),
+                    egui::vec2(max_w, (max_w * aspect).max(48.0)),
+                )));
+            }
+        }
+        for warn in &summary.warnings {
+            ui.label(RichText::new(warn).small().color(crate::theme::WARNING));
+        }
+        for mark in summary.marks.iter().take(5) {
+            ui.horizontal_wrapped(|ui| {
+                let col = if mark.mark == crate::editor::lab::proof::ProofMarkKind::Ok {
+                    crate::theme::SIGNAL
+                } else {
+                    crate::theme::LIVE
+                };
+                ui.label(
+                    RichText::new(format!("{}: {}", mark.surface, mark.summary))
+                        .small()
+                        .color(col),
+                );
+                if let Some(fix) = &mark.fix {
+                    if ui
+                        .small_button("Apply fix")
+                        .on_hover_text("Run this fix action now")
+                        .clicked()
+                    {
+                        actions.proof_apply_fix = Some(fix.clone());
+                    }
+                }
+            });
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -879,99 +974,4 @@ mod tests {
         assert!(!is_hit(&cue("show-a", "Dawn")));
         assert!(!is_hit(&cue("mine", "Hit")));
     }
-}
-
-/// Minimal Perform proof-sheet trigger ("Show me how it looks") and worst-first summary card.
-fn proof_controls(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
-    let has_open_output = !editor.open_outputs.is_empty();
-    ui.add_space(2.0);
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(!state.lab.busy, egui::Button::new("Show me how it looks"))
-            .on_hover_text(
-                "Step through cues, wait out fades, photograph the wall, and score every surface worst-first.",
-            )
-            .on_disabled_hover_text("A lab check is already running")
-            .clicked()
-        {
-            actions.proof_sheet = true;
-        }
-        if !has_open_output {
-            ui.label(RichText::new("open a projector first").weak().small());
-        }
-    });
-    let Some(summary) = state.proof_summary.clone() else {
-        return;
-    };
-    ui.add_space(4.0);
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.strong("Proof sheet");
-            ui.label(RichText::new(&summary.mode).weak().small());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("Dismiss").clicked() {
-                    actions.proof_dismiss = true;
-                }
-            });
-        });
-        if summary.sheet_image.width > 0 && summary.sheet_image.height > 0 {
-            let needs_upload = state
-                .proof_tex
-                .as_ref()
-                .is_none_or(|(p, _)| *p != summary.sheet_path);
-            if needs_upload {
-                let img = egui::ColorImage::from_rgba_unmultiplied(
-                    [
-                        summary.sheet_image.width as usize,
-                        summary.sheet_image.height as usize,
-                    ],
-                    &summary.sheet_image.data,
-                );
-                let tex =
-                    ui.ctx()
-                        .load_texture("lumap-proof-sheet", img, egui::TextureOptions::LINEAR);
-                state.proof_tex = Some((summary.sheet_path.clone(), tex));
-            }
-            if let Some((_, tex)) = &state.proof_tex {
-                let max_w = ui.available_width().clamp(120.0, 260.0);
-                let aspect =
-                    summary.sheet_image.height as f32 / summary.sheet_image.width.max(1) as f32;
-                ui.add(egui::Image::new((
-                    tex.id(),
-                    egui::vec2(max_w, (max_w * aspect).max(48.0)),
-                )));
-            }
-        }
-        for warn in &summary.warnings {
-            ui.label(RichText::new(warn).small().color(crate::theme::WARNING));
-        }
-        for mark in summary.marks.iter().take(5) {
-            ui.horizontal_wrapped(|ui| {
-                let col = if mark.mark == crate::editor::lab::proof::ProofMarkKind::Ok {
-                    crate::theme::SIGNAL
-                } else {
-                    crate::theme::LIVE
-                };
-                ui.label(
-                    RichText::new(format!("{}: {}", mark.surface, mark.summary))
-                        .small()
-                        .color(col),
-                );
-                if let Some(fix) = &mark.fix {
-                    if ui
-                        .small_button("Apply fix")
-                        .on_hover_text("Run this fix action now")
-                        .clicked()
-                    {
-                        actions.proof_apply_fix = Some(fix.clone());
-                    }
-                }
-            });
-        }
-    });
 }

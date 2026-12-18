@@ -1,5 +1,5 @@
-//! Export a self-contained Film & Story Kit for Blender 4.x/5.x, After Effects, DaVinci
-//! Resolve, Premiere, TouchDesigner, and AI-video creators, plus 1-click round-trip import.
+//! Export a self-contained Film & Story Kit for Blender 4.x/5.x, After Effects, `DaVinci`
+//! Resolve, Premiere, `TouchDesigner`, and AI-video creators, plus 1-click round-trip import.
 
 #[path = "film_kit_blender.rs"]
 mod blender;
@@ -114,10 +114,10 @@ pub struct FilmSurface {
     pub mask_file: String,
 }
 
-/// Legible text/character placement spots from the companion SafeMap.
+/// Legible text/character placement spots from the companion `SafeMap`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FilmSafeMap {
-    /// Projector id covered by the SafeMap.
+    /// Projector id covered by the `SafeMap`.
     pub output_id: String,
     /// Grid columns.
     pub width: u32,
@@ -222,7 +222,7 @@ pub struct FilmKitManifest {
     /// Scanned architectural features (`ledge`, `lip`, `corner`, `clutter`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub room_features: Vec<StageFeature>,
-    /// Companion SafeMap readable text/character spots when present.
+    /// Companion `SafeMap` readable text/character spots when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub safe_map: Option<FilmSafeMap>,
     /// Soundtrack beats, sections, and lyric/hit markers when present.
@@ -244,7 +244,7 @@ pub struct FilmKitReport {
 }
 
 /// Builds a privacy-safe [`FilmKitManifest`] from the live editor state (project, scans,
-/// SafeMap, soundtrack, and cues).
+/// `SafeMap`, soundtrack, and cues).
 #[must_use]
 pub fn build_film_kit_manifest(editor: &Editor) -> FilmKitManifest {
     let stage_kit = editor.stage_kit_for_engines();
@@ -341,7 +341,7 @@ pub fn write_film_kit(editor: &Editor, dir: &Path) -> anyhow::Result<FilmKitRepo
 pub fn write_film_kit_with(
     project: &Project,
     manifest: &FilmKitManifest,
-    scans: &HashMap<String, &ScanData>,
+    scans: &HashMap<String, &ScanData, impl std::hash::BuildHasher>,
     dir: &Path,
 ) -> anyhow::Result<FilmKitReport> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
@@ -746,7 +746,10 @@ fn parse_lrc_line_into(line: &str, out: &mut Vec<FilmMarker>) {
     });
 }
 
-fn collect_camera_names(project: &Project, scans: &HashMap<String, &ScanData>) -> Vec<String> {
+fn collect_camera_names(
+    project: &Project,
+    scans: &HashMap<String, &ScanData, impl std::hash::BuildHasher>,
+) -> Vec<String> {
     let mut names = BTreeSet::new();
     let push_if_nonempty = |s: &str, set: &mut BTreeSet<String>| {
         let t = s.trim();

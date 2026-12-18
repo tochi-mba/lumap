@@ -695,7 +695,7 @@ mod tests {
         e.sources.listen_outside_sound(Box::new(sound.clone()));
 
         let kick: Vec<f32> = (0..2048)
-            .map(|i| (0.7 * (TAU * 70.0 * i as f64 / 48_000.0).sin()) as f32)
+            .map(|i| (0.7 * (TAU * 70.0 * f64::from(i) / 48_000.0).sin()) as f32)
             .collect();
         sound.push(&kick, SoundState::Playing);
         let now = std::time::Instant::now();

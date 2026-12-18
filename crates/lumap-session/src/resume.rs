@@ -275,11 +275,11 @@ pub fn resume_last_night(
         .and_then(|id| editor.project.cues.iter().position(|c| c.id == id));
     if let Some(idx) = cue_idx {
         editor.selected_cue = Some(idx);
-        if !last.ambient_enabled {
+        if last.ambient_enabled {
+            editor.cues.current = Some(idx);
+        } else {
             let clock = editor.sources.time();
             editor.cue_go(idx, clock);
-        } else {
-            editor.cues.current = Some(idx);
         }
     }
     editor.project.ambient.enabled = last.ambient_enabled;

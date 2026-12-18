@@ -76,16 +76,13 @@ impl LumapApp {
                 self.live.assistant.last_try_ok = true;
                 self.panels.claude_key_status = Some((true, "Saved in password store.".into()));
             }
-            ClaudeKeyJob::Saved(Err(e)) => {
+            ClaudeKeyJob::Saved(Err(e)) | ClaudeKeyJob::Forgotten(Err(e)) => {
                 self.panels.claude_key_status = Some((false, e));
             }
             ClaudeKeyJob::Forgotten(Ok(())) => {
                 self.panels.claude_key_stored = Some(false);
                 self.live.assistant.api_key = None;
                 self.panels.claude_key_status = Some((true, "Removed from password store.".into()));
-            }
-            ClaudeKeyJob::Forgotten(Err(e)) => {
-                self.panels.claude_key_status = Some((false, e));
             }
             ClaudeKeyJob::Tested { key, saved, result } => {
                 if saved && !key.trim().is_empty() {
@@ -126,6 +123,7 @@ impl LumapApp {
     /// Hands what was typed to the companion to the Co-Pilot when it is the one to answer (see
     /// `state::companion_tell`), streams sentences as they arrive, looks at modified wall places
     /// while acting (`Doing`), and restores mood cleanly.
+    #[allow(clippy::too_many_lines)]
     fn answer_companion(&mut self, now: Instant, clock: f64, serviced: &[ServicedStep]) {
         let key_present = self
             .editor
@@ -146,19 +144,19 @@ impl LumapApp {
             self.editor.companion.mood = self.editor.companion.turn.finish();
             return;
         }
-        if !self.live.assistant.running && self.live.assistant.pending_approval.is_none() {
-            if !self
+        if !self.live.assistant.running
+            && self.live.assistant.pending_approval.is_none()
+            && !self
                 .live
                 .assistant
                 .drain_queued_run(&self.editor, &self.settings.assistant)
-            {
-                if let Some(text) = self.editor.take_companion_message() {
-                    self.live.assistant.start_companion_run(
-                        &self.editor,
-                        &self.settings.assistant,
-                        &text,
-                    );
-                }
+        {
+            if let Some(text) = self.editor.take_companion_message() {
+                self.live.assistant.start_companion_run(
+                    &self.editor,
+                    &self.settings.assistant,
+                    &text,
+                );
             }
         }
         if self.live.assistant.clear_companion_waiting_if_resolved() {

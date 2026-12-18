@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Maximum companion conversation exchanges kept in short-term memory.
 pub const COMPANION_HISTORY_MAX: usize = 6;
 /// Maximum age of the newest companion exchange before short-term memory expires (10 minutes).
-pub const COMPANION_HISTORY_MAX_AGE: Duration = Duration::from_secs(600);
+pub const COMPANION_HISTORY_MAX_AGE: Duration = Duration::from_mins(10);
 
 /// One completed companion small-talk exchange kept in short-term memory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -320,6 +320,7 @@ impl AssistantSidecar for FakeSidecar {
 }
 
 /// UI + runtime state for the Lumap Co-Pilot drawer on `live::LiveState`.
+#[allow(clippy::struct_excessive_bools)]
 pub struct AssistantState {
     /// True while the Co-Pilot drawer is visible.
     pub open: bool,

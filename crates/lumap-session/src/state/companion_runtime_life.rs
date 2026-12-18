@@ -232,6 +232,7 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    #[allow(clippy::too_many_lines, clippy::float_cmp)]
     fn simulated_evening_wakes_on_speech_and_greeting_looks_at_new_clock_and_restores_say_mood() {
         let mut e = Editor::new(demo_project(), None);
         e.companion_settings(|c| {

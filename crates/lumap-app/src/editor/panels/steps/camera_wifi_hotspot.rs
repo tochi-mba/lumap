@@ -30,11 +30,7 @@ struct ConnectedHotspot {
 fn is_known_camera_gateway(ip: Ipv4Addr) -> bool {
     matches!(
         ip.octets(),
-        [192, 168, 100, 1]
-            | [192, 168, 169, 1]
-            | [192, 168, 42, 1]
-            | [192, 168, 1, 254]
-            | [10, 5, 5, 1]
+        [192, 168, 100 | 169 | 42, 1] | [192, 168, 1, 254] | [10, 5, 5, 1]
     )
 }
 
@@ -167,7 +163,7 @@ fn render_connected_fast_path(
                         .map_or_else(|| default_gateway_for_ssid(&hs.ssid), |ip| ip.to_string());
                     w.probe_adapter = Some(hs.adapter.clone());
                     w.probe_bind_addr = hs.ipv4;
-                    w.probe_name = hs.ssid.clone();
+                    w.probe_name.clone_from(&hs.ssid);
                     w.probe_role = CameraRole::SecondView;
                     w.start_probe(ProbeOrigin::Hotspot, None);
                 }
@@ -176,6 +172,7 @@ fn render_connected_fast_path(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn render_scan_results(
     ui: &mut egui::Ui,
     editor: &Editor,

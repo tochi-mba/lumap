@@ -14,6 +14,7 @@ mod film_kit_tests {
     use lumap_core::warp::{BezierMesh, Quad, WarpKind};
     use std::collections::BTreeMap;
 
+    #[allow(clippy::too_many_lines)]
     fn sample_film_project() -> Project {
         let mut p = demo_project();
         p.name = "Alley Story".into();
@@ -38,7 +39,7 @@ mod film_kit_tests {
             level: 1.0,
             source_quad: None,
             blend_mode: BlendMode::Normal,
-            crop: Default::default(),
+            crop: lumap_core::project::Crop::default(),
             warp: WarpKind::Quad(Quad {
                 corners: [
                     Vec2::new(0.40, 0.12),
@@ -131,6 +132,7 @@ mod film_kit_tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn export_film_kit_writes_manifest_masks_guides_blender_and_redacts_cameras() {
         let dir = tempfile::tempdir().unwrap();
         let mut p = sample_film_project();

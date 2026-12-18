@@ -771,10 +771,10 @@ fn bring_projector_windows_front(ctx: &egui::Context, editor: &Editor) {
 }
 
 fn play_aim_tick(got_it: bool) {
+    static MIXER: std::sync::OnceLock<MixedAudioOut> = std::sync::OnceLock::new();
     if cfg!(test) {
         return;
     }
-    static MIXER: std::sync::OnceLock<MixedAudioOut> = std::sync::OnceLock::new();
     let mixer = MIXER.get_or_init(MixedAudioOut::open_system);
     if !mixer.available() {
         return;

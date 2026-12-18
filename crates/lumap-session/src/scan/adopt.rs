@@ -40,8 +40,25 @@ impl ScanSession {
     }
 
     /// Proposed moves while the old scan is still active.
-    pub fn proposals(&mut self) -> &mut [crate::scan::rematch::RematchPlan] {
-        self.rematches.as_deref_mut().unwrap_or_default()
+    pub fn proposals(&self) -> &[crate::scan::rematch::RematchPlan] {
+        self.rematches.as_deref().unwrap_or_default()
+    }
+
+    /// New scan for comparison with the currently active scan.
+    pub fn proposed_scan(&self, projector: &str) -> Option<&ScanData> {
+        self.scans.iter().find(|scan| scan.projector == projector)
+    }
+
+    /// Confirm or reject one uncertain pairing before adoption.
+    pub fn answer_match(&mut self, projector: &str, id: &str, yes: bool) {
+        if let Some(plan) = self
+            .rematches
+            .iter_mut()
+            .flatten()
+            .find(|p| p.projector == projector)
+        {
+            plan.answer_question(id, yes);
+        }
     }
 
     /// Commit the choice with the scan on the next tick.

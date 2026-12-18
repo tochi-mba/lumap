@@ -38,6 +38,7 @@ pub struct CameraFreeIssue {
 impl Editor {
     /// Runs every check that needs no camera (`wall_says` blockers, missing files, master = 0,
     /// slow drawing, dead sound, and an unloaded or turned scan), ordered most likely first.
+    #[allow(clippy::too_many_lines)]
     pub fn camera_free_issues(
         &self,
         monitors: &[MonitorInfo],
@@ -347,7 +348,7 @@ mod tests {
         let sid = e.project.surfaces[0].id.clone();
         let vid = e.add_source(SourceKind::Video {
             path: "missing-film.mp4".into(),
-            playback: Default::default(),
+            playback: lumap_core::project::Playback::default(),
         });
         e.project.surface_mut(&sid).unwrap().source = vid.clone();
         let missing = e.camera_free_issues(&m, Some(60.0), false);

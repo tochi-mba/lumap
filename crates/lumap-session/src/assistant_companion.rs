@@ -27,6 +27,7 @@ pub const OFFLINE_COMPANION_REPLY: &str =
 
 /// State carried while the Co-Pilot answers one message typed to the companion.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CompanionRun {
     /// The current run answers the companion.
     pub active: bool,

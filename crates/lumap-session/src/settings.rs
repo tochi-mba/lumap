@@ -354,6 +354,7 @@ fn default_companion_day_limit() -> f64 {
 /// User preferences for the Claude room assistant sidecar and scan-review panel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct AssistantSettings {
     /// Master toggle allowing the assistant sidecar to run.
     pub enabled: bool,

@@ -41,7 +41,7 @@ pub enum ProofMarkKind {
 }
 
 impl ProofMarkKind {
-    /// Stable snake_case identifier for JSON output.
+    /// Stable `snake_case` identifier for JSON output.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -387,7 +387,7 @@ impl Run {
                     &meant_proj,
                     scan.as_deref(),
                     &photo,
-                )?;
+                );
                 self.captures.push(capture);
                 self.advance_cursor(app)
             }
@@ -402,7 +402,7 @@ impl Run {
         meant_proj: &Rgba,
         scan: Option<&ScanData>,
         captured_cam: &Rgba,
-    ) -> Result<SceneCapture, String> {
+    ) -> SceneCapture {
         let mut warnings = std::mem::take(&mut self.scene_warnings);
         let (meant_image, marks) = if let Some(scan) = scan {
             score_scanned_scene(
@@ -426,7 +426,7 @@ impl Run {
         let photo_path =
             save_local_photo(&self.out_dir, self.captures.len(), projector, captured_cam).ok();
 
-        Ok(SceneCapture {
+        SceneCapture {
             index: self.captures.len(),
             cue_id: step.cue_id.clone(),
             cue_name: step.cue_name.clone(),
@@ -438,7 +438,7 @@ impl Run {
             captured_image: captured_cam.clone(),
             camera_photo_path: photo_path,
             marks,
-        })
+        }
     }
 
     fn advance_cursor(&mut self, app: &mut LumapApp) -> Result<Option<Value>, String> {

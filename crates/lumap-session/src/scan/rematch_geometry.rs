@@ -1,4 +1,4 @@
-use super::*;
+use super::{Gray, Homography, Rgba, ScanData, Vec2, WarpKind};
 
 pub(super) fn outer_corners(warp: &WarpKind) -> [Vec2; 4] {
     match warp {

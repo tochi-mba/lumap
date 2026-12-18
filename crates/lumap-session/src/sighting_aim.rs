@@ -23,7 +23,7 @@ use std::time::{Duration, Instant, SystemTime};
 /// How long **Got it** stays on the wall before aiming ends by itself.
 pub const GOT_IT_HOLD: Duration = Duration::from_secs(3);
 /// Maximum length of one aiming session.
-pub const AIM_TIMEOUT: Duration = Duration::from_secs(180);
+pub const AIM_TIMEOUT: Duration = Duration::from_mins(3);
 /// Wall pattern resolution: sharp squares plus crisp dots, rings, arrow, and words.
 const WALL_W: u32 = 640;
 const WALL_H: u32 = 360;
@@ -102,7 +102,7 @@ impl fmt::Debug for AimSession {
             .field("projector", &self.status.projector)
             .field("kind", &self.status.primary.kind)
             .field("elapsed", &self.status.elapsed)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -428,8 +428,8 @@ impl AimWatching {
                 self.judge.push(self.size, &picture.rgba, at);
             }
         }
-        match self.thinking.take() {
-            Some(rx) => match rx.try_recv() {
+        if let Some(rx) = self.thinking.take() {
+            match rx.try_recv() {
                 Ok(res) => {
                     if let Some(g) = res.guide {
                         self.guide = g;
@@ -443,8 +443,7 @@ impl AimWatching {
                     return;
                 }
                 Err(TryRecvError::Disconnected) => {}
-            },
-            None => {}
+            }
         }
         if at - self.asked < AIM_ASK_EVERY {
             return;

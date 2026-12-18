@@ -576,8 +576,7 @@ impl LastNightRecorder {
             editor
                 .path
                 .as_deref()
-                .map(clean_show_stem)
-                .unwrap_or_else(|| "Untitled show".into())
+                .map_or_else(|| "Untitled show".into(), clean_show_stem)
         } else {
             editor.project.name.trim().to_string()
         };

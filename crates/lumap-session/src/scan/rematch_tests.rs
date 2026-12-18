@@ -135,13 +135,15 @@ fn untouched_hand_changed_freehand_missing_and_new_work() {
     assert_eq!(plan.new_count, 1);
     assert_eq!(plan.summary(), "3 moved, 1 not seen, 1 new");
 
-    let mut p = Project::default();
-    p.surfaces = vec![
-        s_door.clone(),
-        s_shelf.clone(),
-        s_free.clone(),
-        s_gone.clone(),
-    ];
+    let mut p = Project {
+        surfaces: vec![
+            s_door.clone(),
+            s_shelf.clone(),
+            s_free.clone(),
+            s_gone.clone(),
+        ],
+        ..Project::default()
+    };
     plan.apply_edits(&mut p);
     s_door = p.surface("door-surf").unwrap().clone();
     s_shelf = p.surface("shelf-surf").unwrap().clone();

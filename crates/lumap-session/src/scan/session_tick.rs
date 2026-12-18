@@ -427,6 +427,7 @@ impl ScanSession {
     /// than the camera can see change nothing, and count once the camera's lag has passed.
     /// Then two frames in a row must agree (auto-exposure settling). A camera that does not
     /// react when its projector goes from white to black cannot see it.
+    #[allow(clippy::too_many_lines)]
     pub(super) fn ready(
         &mut self,
         fresh: &Arc<Frame>,

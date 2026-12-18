@@ -206,6 +206,7 @@ pub(super) fn wifi_cam_meta_row(ui: &mut egui::Ui, slot: &CameraSlot) {
 }
 
 /// Renders the `"Edit / Re-test"` toggle button and inline edit drawer for a `WifiCam` slot.
+#[allow(clippy::too_many_lines)]
 pub(super) fn edit_retest_row(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -236,7 +237,7 @@ pub(super) fn edit_retest_row(
         egui::WidgetInfo::labeled(
             egui::Role::Button,
             true,
-            &format!("Edit or re-test {}", slot.name),
+            format!("Edit or re-test {}", slot.name),
         )
     });
     if btn.clicked() {

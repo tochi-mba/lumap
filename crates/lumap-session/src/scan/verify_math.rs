@@ -273,6 +273,7 @@ pub(super) fn pair_gains(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 pub(super) fn residual_stats(
     base: &Baseline,
     p: &Thumb,
@@ -285,8 +286,9 @@ pub(super) fn residual_stats(
     );
     let n = tw * th;
     let mut s0 = vec![0.0f64; n];
-    for i in 0..n {
-        s0[i] = f64::from(base.white.gray.data[i]) / g_w + f64::from(base.black.gray.data[i]) / g_b;
+    for (i, value) in s0.iter_mut().enumerate().take(n) {
+        *value =
+            f64::from(base.white.gray.data[i]) / g_w + f64::from(base.black.gray.data[i]) / g_b;
     }
     let mut grad = vec![0.0f64; n];
     for y in 0..th {
@@ -541,10 +543,10 @@ pub(super) fn signed_diff(
 ) -> Vec<f64> {
     let n = base.white.gray.data.len();
     let mut out = vec![0.0f64; n];
-    for i in 0..n {
+    for (i, value) in out.iter_mut().enumerate().take(n) {
         let s = f64::from(base.white.gray.data[i]) / g_w + f64::from(base.black.gray.data[i]) / g_b;
         if s >= MIN_SUM {
-            out[i] = (f64::from(p.gray.data[i]) / g_p - f64::from(q.gray.data[i]) / g_q) / s;
+            *value = (f64::from(p.gray.data[i]) / g_p - f64::from(q.gray.data[i]) / g_q) / s;
         }
     }
     out

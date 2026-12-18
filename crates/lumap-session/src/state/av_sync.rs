@@ -54,7 +54,7 @@ impl ShowAvSyncMode {
     /// Every mode in display order.
     pub const ALL: [Self; 2] = [Self::StrictLock, Self::NeverPauseAudio];
 
-    /// Parses a persisted snake_case token, falling back to `StrictLock`.
+    /// Parses a persisted `snake_case` token, falling back to `StrictLock`.
     #[must_use]
     pub fn from_token(token: &str) -> Self {
         match token.trim() {
@@ -63,7 +63,7 @@ impl ShowAvSyncMode {
         }
     }
 
-    /// Persisted snake_case token.
+    /// Persisted `snake_case` token.
     #[must_use]
     pub const fn token(self) -> &'static str {
         match self {
@@ -293,6 +293,7 @@ impl AvSyncCoordinator {
     }
 
     /// Advances the coordinator by one frame and returns the authoritative clock and actions.
+    #[allow(clippy::too_many_lines)]
     pub fn step(&mut self, input: &AvSyncInput) -> AvSyncStep {
         let mut step = AvSyncStep {
             show_clock: self.master_clock,
@@ -322,7 +323,7 @@ impl AvSyncCoordinator {
         {
             if !input.active {
                 self.clear_hold();
-                step.warning = join_warnings(warnings);
+                step.warning = join_warnings(&warnings);
                 return step;
             }
             let started_at = *started_at;
@@ -346,7 +347,7 @@ impl AvSyncCoordinator {
                     step.soft_pause_audio = true;
                     self.audio_held = true;
                 }
-                step.warning = join_warnings(warnings);
+                step.warning = join_warnings(&warnings);
                 return step;
             }
             if !still_waiting.is_empty() {
@@ -363,7 +364,7 @@ impl AvSyncCoordinator {
                 self.audio_held = false;
             }
             step.show_clock = self.master_clock;
-            step.warning = join_warnings(warnings);
+            step.warning = join_warnings(&warnings);
             return step;
         }
 
@@ -376,7 +377,7 @@ impl AvSyncCoordinator {
                 self.audio_held = false;
             }
             self.last_wall_now = Some(input.now);
-            step.warning = join_warnings(warnings);
+            step.warning = join_warnings(&warnings);
             return step;
         }
 
@@ -391,7 +392,7 @@ impl AvSyncCoordinator {
             step.clock_frozen = true;
             step.show_clock = self.master_clock;
             step.status = Some("Waiting for audio...".to_string());
-            step.warning = join_warnings(warnings);
+            step.warning = join_warnings(&warnings);
             return step;
         }
 
@@ -428,12 +429,24 @@ impl AvSyncCoordinator {
                     self.live_dj_stalled.remove(&id);
                     step.resync_videos.push((id, step.show_clock));
                 }
-                step.warning = join_warnings(warnings);
+                step.warning = join_warnings(&warnings);
                 return step;
             }
             ShowAvSyncMode::StrictLock => {
                 self.live_dj_stalled.clear();
-                if !stalled.is_empty() {
+                if stalled.is_empty() {
+                    self.video_stall_since = None;
+                    if self.audio_held {
+                        step.soft_resume_audio = true;
+                        self.audio_held = false;
+                        self.phase = AvSyncPhase::Locked;
+                        self.last_wall_now = Some(input.now);
+                        step.show_clock = self.master_clock;
+                        step.status = Some("Playing on.".to_string());
+                        step.warning = join_warnings(&warnings);
+                        return step;
+                    }
+                } else {
                     let since = *self.video_stall_since.get_or_insert(input.now);
                     let waited = (input.now - since).max(0.0);
                     if waited >= BUFFER_HOLD_TIMEOUT_SECS {
@@ -453,7 +466,7 @@ impl AvSyncCoordinator {
                         }
                         self.last_wall_now = Some(input.now);
                         self.advance_clock(input, &mut step);
-                        step.warning = join_warnings(warnings);
+                        step.warning = join_warnings(&warnings);
                         return step;
                     }
                     if waited >= VIDEO_STALL_GRACE_SECS {
@@ -470,19 +483,7 @@ impl AvSyncCoordinator {
                             step.soft_pause_audio = true;
                             self.audio_held = true;
                         }
-                        step.warning = join_warnings(warnings);
-                        return step;
-                    }
-                } else {
-                    self.video_stall_since = None;
-                    if self.audio_held {
-                        step.soft_resume_audio = true;
-                        self.audio_held = false;
-                        self.phase = AvSyncPhase::Locked;
-                        self.last_wall_now = Some(input.now);
-                        step.show_clock = self.master_clock;
-                        step.status = Some("Playing on.".to_string());
-                        step.warning = join_warnings(warnings);
+                        step.warning = join_warnings(&warnings);
                         return step;
                     }
                 }
@@ -497,7 +498,7 @@ impl AvSyncCoordinator {
             step.status = Some("Playing on.".to_string());
         }
         self.advance_clock(input, &mut step);
-        step.warning = join_warnings(warnings);
+        step.warning = join_warnings(&warnings);
         step
     }
 
@@ -523,7 +524,7 @@ impl AvSyncCoordinator {
     }
 }
 
-fn join_warnings(warnings: Vec<String>) -> Option<String> {
+fn join_warnings(warnings: &[String]) -> Option<String> {
     if warnings.is_empty() {
         None
     } else {

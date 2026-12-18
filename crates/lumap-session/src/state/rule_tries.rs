@@ -126,7 +126,7 @@ impl Editor {
         if elapsed >= PUT_BACK_FOR {
             None
         } else {
-            Some(PUT_BACK_FOR - elapsed)
+            PUT_BACK_FOR.checked_sub(elapsed)
         }
     }
 

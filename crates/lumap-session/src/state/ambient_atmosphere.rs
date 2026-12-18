@@ -581,7 +581,7 @@ impl Editor {
             started_unix_secs: saved.started_unix_secs,
         };
         if self.takeover_expired(&restored, now) {
-            self.finish_restored_expired(restored);
+            self.finish_restored_expired(&restored);
             return;
         }
         match &restored.kind {
@@ -610,7 +610,7 @@ impl Editor {
         self.invalidate_frame_scenes();
     }
 
-    fn finish_restored_expired(&mut self, restored: super::ambient_presence::Takeover) {
+    fn finish_restored_expired(&mut self, restored: &super::ambient_presence::Takeover) {
         let prev_lvl = match &restored.kind {
             TakeoverKind::Brightness { previous_level } => Some(*previous_level),
             _ => restored.previous_level,
@@ -626,10 +626,8 @@ impl Editor {
                     self.ambient_show(false);
                 }
             }
-            TakeoverKind::Scene { on_now: true, .. } => {
-                if self.ambient.asked_for() {
-                    self.ambient_show(false);
-                }
+            TakeoverKind::Scene { on_now: true, .. } if self.ambient.asked_for() => {
+                self.ambient_show(false);
             }
             _ => {}
         }

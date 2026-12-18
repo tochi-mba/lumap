@@ -384,6 +384,7 @@ fn pump_companion(
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn lightweight_companion_run_has_no_paths_no_checklist_and_carries_short_term_memory() {
     use crate::assistant::NativeSidecar;
     use crate::assistant_anthropic::{sse_script, COMPANION_MAX_TOKENS, COMPANION_MODEL};
@@ -478,7 +479,9 @@ fn lightweight_companion_run_has_no_paths_no_checklist_and_carries_short_term_me
     );
 
     // Expire history (> 10 minutes old) and run again.
-    let stale = Instant::now() - Duration::from_secs(601);
+    let stale = Instant::now()
+        .checked_sub(Duration::from_secs(601))
+        .unwrap();
     for ex in &mut s.companion_history {
         ex.at = stale;
     }

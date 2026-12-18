@@ -36,6 +36,9 @@ pub enum WifiSetupTab {
     Network,
 }
 
+type CameraProbe =
+    fn(&str, Option<Ipv4Addr>, Option<&CameraCredentials>, &mut dyn FnMut(&str)) -> ProbeReport;
+
 /// Which tab started the current background probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProbeOrigin {
@@ -55,8 +58,7 @@ pub struct WifiTools {
     /// Joins `ssid` on `adapter` with an optional WPA2 password.
     pub join: fn(&str, &str, Option<&str>) -> Result<String, String>,
     /// Probes an IP/hostname or stream URL and returns a redaction-safe report.
-    pub probe:
-        fn(&str, Option<Ipv4Addr>, Option<&CameraCredentials>, &mut dyn FnMut(&str)) -> ProbeReport,
+    pub probe: CameraProbe,
     /// Discovers ONVIF cameras on the local network.
     pub discover_lan: fn(Option<Ipv4Addr>) -> Result<Vec<DiscoveredLanCamera>, String>,
 }
@@ -99,6 +101,7 @@ pub(super) struct ProbeOutcome {
 
 /// UI state for the `Wi-Fi cameras` setup section.
 #[derive(Clone)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct WifiUi {
     /// System or fake Wi-Fi/probe tools.
     pub tools: WifiTools,
@@ -276,16 +279,16 @@ impl WifiUi {
                 self.probe_target = gw;
                 self.probe_adapter = Some(outcome.adapter.clone());
                 self.probe_bind_addr = bind;
-                self.probe_name = outcome.ssid.clone();
+                self.probe_name.clone_from(&outcome.ssid);
                 self.joined = Some((outcome.ssid, outcome.adapter, Ok(msg)));
                 self.start_probe(ProbeOrigin::Hotspot, None);
             }
             Err(why) => {
                 if self.confirm.is_some() {
-                    self.join_drawer_note = Some(if !outcome.had_password {
-                        format!("Needs the Wi-Fi password printed on the camera ({why})")
-                    } else {
+                    self.join_drawer_note = Some(if outcome.had_password {
                         why.clone()
+                    } else {
+                        format!("Needs the Wi-Fi password printed on the camera ({why})")
                     });
                 }
                 self.joined = Some((outcome.ssid, outcome.adapter, Err(why)));
@@ -307,10 +310,10 @@ impl WifiUi {
         if outcome.origin == ProbeOrigin::Network {
             if let Some(cand) = &outcome.report.working_candidate {
                 if self.net_name.trim().is_empty() {
-                    self.net_name = outcome.report.host.clone();
+                    self.net_name.clone_from(&outcome.report.host);
                 }
                 if self.net_url.trim().is_empty() || !self.net_url.contains("://") {
-                    self.net_url = cand.url.clone();
+                    self.net_url.clone_from(&cand.url);
                 }
                 if self.net_protocol == WifiCamProtocol::Auto {
                     self.net_protocol = cand.protocol;

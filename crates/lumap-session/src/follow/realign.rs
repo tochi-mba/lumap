@@ -15,7 +15,6 @@ use lumap_vision::room_model::RoomModel;
 use lumap_vision::shift as vision_shift;
 use lumap_vision::{Gray, Rgba};
 use std::path::PathBuf;
-use std::sync::Arc;
 
 /// Snapshot enabling clean single-step undo of a post-bump realignment.
 #[derive(Debug, Clone)]
@@ -247,7 +246,7 @@ pub fn realign_after_bump(
         minus_now,
         settings,
     );
-    apply_bump_verdict(editor, projector, scan, verdict)
+    apply_bump_verdict(editor, projector, &scan, verdict)
 }
 
 /// Fallback bump recovery using two plain photos (`now_white`, `now_black`).
@@ -270,18 +269,18 @@ pub fn realign_after_bump_white_black(
         now_black,
         settings,
     );
-    apply_bump_verdict(editor, projector, scan, verdict)
+    apply_bump_verdict(editor, projector, &scan, verdict)
 }
 
 fn no_change_report(editor: &mut Editor, verdict: RealignVerdict) -> BumpedRealignReport {
     match &verdict {
         RealignVerdict::Unchanged(_) => {
-            editor.status = "Projector has not moved; nothing changed".into()
+            editor.status = "Projector has not moved; nothing changed".into();
         }
         RealignVerdict::ObjectMoved(_) => {
-            editor.status = "An object moved in the room; map left unchanged".into()
+            editor.status = "An object moved in the room; map left unchanged".into();
         }
-        RealignVerdict::ScanAgain { reason } => editor.status = reason.clone(),
+        RealignVerdict::ScanAgain { reason } => editor.status.clone_from(reason),
         RealignVerdict::Repaired(_) => {}
     }
     BumpedRealignReport {
@@ -296,7 +295,7 @@ fn no_change_report(editor: &mut Editor, verdict: RealignVerdict) -> BumpedReali
 fn apply_bump_verdict(
     editor: &mut Editor,
     projector: &str,
-    scan: Arc<ScanData>,
+    scan: &ScanData,
     verdict: RealignVerdict,
 ) -> BumpedRealignReport {
     let RealignVerdict::Repaired(res) = verdict else {

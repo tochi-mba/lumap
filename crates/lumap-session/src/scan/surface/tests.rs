@@ -349,7 +349,8 @@ fn square_and_level_surface_on_wall_use_photo_edges_and_reject_insufficient_line
         }
     });
 
-    let squared = square_surface_on_wall(&scan, &s_panel).expect("wall directions found");
+    let squared =
+        square_surface_on_wall(&scan, &s_panel).unwrap_or_else(|| panic!("wall directions found"));
     let face = lumap_vision::calib::directions::FacePlane::from_directions(
         &k,
         u_axis,
@@ -360,7 +361,8 @@ fn square_and_level_surface_on_wall_use_photo_edges_and_reject_insufficient_line
     let shape = face.measure_quad(&k, squared.in_camera).unwrap();
     assert!(shape.max_angle_err_deg < 1.0, "{shape:?}");
 
-    let leveled = level_surface_on_wall(&scan, &s_panel).expect("level succeeds");
+    let leveled =
+        level_surface_on_wall(&scan, &s_panel).unwrap_or_else(|| panic!("level succeeds"));
     let (px, _, _) = quad_corners_px(&scan, &s_panel).unwrap();
     let (plane, _, _) = lumap_vision::square::seen(&scan.map, px).unwrap();
     let cam_lvl = leveled.map(|[x, y]| {

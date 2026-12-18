@@ -58,6 +58,7 @@ pub(super) fn toggle_snow_dome_off(
 }
 
 /// Settings card for Dome over Your Mug when a dome source or its target surface is selected.
+#[allow(clippy::too_many_lines)]
 pub(in crate::editor::panels) fn snow_dome_controls(ui: &mut egui::Ui, editor: &mut Editor) {
     let active = match &editor.selection {
         crate::editor::Selection::Surface { id, .. } => snow_dome_for_surface(&editor.project, id),

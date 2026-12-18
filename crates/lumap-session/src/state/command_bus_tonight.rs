@@ -301,6 +301,7 @@ impl Editor {
         }
     }
 
+    #[allow(clippy::float_cmp)]
     pub(super) fn record_companion_dispatch_tonight(
         &mut self,
         env: &CommandEnvelope,
@@ -318,9 +319,9 @@ impl Editor {
             | Command::AmbientRemovePiece { .. }
             | Command::AmbientReplacePiece { .. }
             | Command::AmbientMovePiece { .. }
-            | Command::AmbientSetPiece { .. } => out_msg
-                .map(capitalize_first)
-                .unwrap_or_else(|| capitalize_first(meta_says)),
+            | Command::AmbientSetPiece { .. } => {
+                out_msg.map_or_else(|| capitalize_first(meta_says), capitalize_first)
+            }
             _ => capitalize_first(meta_says),
         };
         let revert = if self.project != *before_proj || self.history.undo_len() > before_undo_len {
@@ -518,6 +519,7 @@ impl Editor {
 
     /// Reverses every ticked companion action belonging to `evening` newest first, never rolling
     /// back owner edits made in between.
+    #[allow(clippy::too_many_lines)]
     pub fn undo_tonight_for_evening(&mut self, evening: i64) -> TonightUndoReport {
         if self.show_mode {
             let msg = "Leave show mode to undo.".to_string();

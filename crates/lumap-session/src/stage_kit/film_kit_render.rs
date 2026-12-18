@@ -32,8 +32,8 @@ pub fn render_surface_mask_l8(surface: &Surface, out_w: u32, out_h: u32) -> Vec<
     let Ok(mesh) = surface.warp.tessellate(density) else {
         return buf;
     };
-    let wf = w as f64;
-    let hf = h as f64;
+    let wf = f64::from(w);
+    let hf = f64::from(h);
     for tri in mesh.indices.chunks_exact(3) {
         let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
         let p = [
@@ -70,7 +70,7 @@ fn rasterize_mask_tri(
         .map(|v| v.0)
         .fold(f64::NEG_INFINITY, f64::max)
         .ceil()
-        .min((w - 1) as f64) as i32;
+        .min(f64::from(w - 1)) as i32;
     let min_y = p
         .iter()
         .map(|v| v.1)
@@ -82,7 +82,7 @@ fn rasterize_mask_tri(
         .map(|v| v.1)
         .fold(f64::NEG_INFINITY, f64::max)
         .ceil()
-        .min((h - 1) as f64) as i32;
+        .min(f64::from(h - 1)) as i32;
     for y in min_y..=max_y {
         for x in min_x..=max_x {
             let pt = (f64::from(x) + 0.5, f64::from(y) + 0.5);
@@ -242,8 +242,8 @@ fn draw_perspective_grid(
     proj_surf: Option<&Surface>,
     col: [u8; 4],
 ) {
-    let wf = w as f64;
-    let hf = h as f64;
+    let wf = f64::from(w);
+    let hf = f64::from(h);
     let stage_pts = surf
         .stage_corners_norm
         .map(|c| Vec2::new(f64::from(c[0]), f64::from(c[1])));
@@ -256,7 +256,7 @@ fn draw_perspective_grid(
             }),
             surf.bezier.as_ref().map(|_| ()),
         ) {
-            let _ = out_rect;
+            let () = out_rect;
             let p = b.evaluate(u, v);
             let mapped = if let Some(hg) = &homography {
                 // Use corner homography fallback if no direct rect; Bezier stage points:
@@ -336,7 +336,7 @@ fn bernstein3(t: f64) -> [f64; 4] {
 pub fn render_room_backdrop_rgba(
     project: &Project,
     manifest: &FilmKitManifest,
-    scans: &HashMap<String, &ScanData>,
+    scans: &HashMap<String, &ScanData, impl std::hash::BuildHasher>,
 ) -> (u32, u32, Vec<u8>) {
     let _ = project;
     let (w, h) = guide_canvas_size(manifest);
