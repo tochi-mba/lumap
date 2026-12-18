@@ -3,13 +3,15 @@
 use lumap_core::haptics::RumblePulse;
 use lumap_core::rules::RuleAction;
 use lumap_core::spatial_menu::{
-    actions_for_target, compute_menu_layout, gamepad_stick_to_screen, hit_test_menu_layout,
-    hit_test_wall_buttons, resolve_modality, select_radial_slice_stick, ControllerGlyphStyle,
-    DwellConfig, DwellStepInput, DwellTimer, GamepadButtonId, HandSelectMode, InputModality,
-    InputOwner, LayoutInput, MenuActionItem, MenuActionKind, MenuAnimState, MenuLayout,
-    MenuTargetKind, SpatialMenuBindings, SpatialMenuConfig, WallButton, WallButtonsConfig,
-    DEFAULT_HAND_GRACE_MS, POST_CLICK_COOLDOWN_MS,
+    actions_for_target, compute_menu_layout, compute_menu_layout_for_actions,
+    gamepad_stick_to_screen, hit_test_menu_layout, hit_test_wall_buttons, resolve_modality,
+    select_radial_slice_stick, ControllerGlyphStyle, DwellConfig, DwellStepInput, DwellTimer,
+    GamepadButtonId, HandSelectMode, InputModality, InputOwner, LayoutInput, MenuActionItem,
+    MenuActionKind, MenuAnimState, MenuLayout, MenuTargetKind, SpatialMenuBindings,
+    SpatialMenuConfig, WallButton, WallButtonsConfig, DEFAULT_HAND_GRACE_MS,
+    POST_CLICK_COOLDOWN_MS,
 };
+use lumap_core::widget_controls::{WallTransportHud, WidgetActionKind, WidgetControlDeck};
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons, GamepadState};
 
 const QUICK_PIN_DEFAULT_TEXT: &str = "Quick note";
@@ -97,6 +99,13 @@ pub enum SpatialMenuEffect {
         /// Target item id.
         target_id: String,
     },
+    /// Executed a widget/media-specific semantic control action.
+    WidgetAction {
+        /// Target item descriptor.
+        target: MenuTargetKind,
+        /// Semantic widget action kind.
+        action: WidgetActionKind,
+    },
     /// Closed the contextual menu.
     ClosedMenu,
     /// Emitted a named sound cue (`"menu_open"`, `"menu_hover"`, `"menu_confirm"`, `"menu_cancel"`, `"wall_button_press"`).
@@ -163,6 +172,12 @@ pub struct SpatialMenuSnapshot {
     pub focus_active: bool,
     /// Detected hardware controller glyph family.
     pub detected_glyph_style: ControllerGlyphStyle,
+    /// Active item-specific control deck, if menu is open.
+    pub active_deck: Option<WidgetControlDeck>,
+    /// True while viewing the `Arrange...` sub-ring.
+    pub arrange_submenu: bool,
+    /// Active 1.5 s calm on-wall transport status pill, if any.
+    pub transport_hud: Option<WallTransportHud>,
 }
 
 /// Pure deterministic runtime controller for contextual menus and unified wall button dwell.
@@ -197,6 +212,12 @@ pub struct SpatialMenuRuntime {
     pub focus_active: bool,
     /// True while paused for a show or wall game.
     pub paused_for_show: bool,
+    /// Item-specific semantic control deck for the active menu target.
+    pub active_deck: Option<WidgetControlDeck>,
+    /// True when browsing the `Arrange...` sub-ring.
+    pub arrange_submenu: bool,
+    /// Active 1.5 s on-wall transport HUD status pill.
+    pub transport_hud: Option<WallTransportHud>,
     prev_buttons: GamepadButtons,
     prev_stick_active: bool,
     prev_gyro_trigger: bool,
@@ -229,6 +250,12 @@ impl SpatialMenuRuntime {
         let buttons_cfg = buttons_cfg.sanitised();
         let mut effects = Vec::new();
         self.paused_for_show = paused_for_show;
+        let dt_s = input.dt_ms as f32 / 1000.0;
+        if let Some(hud) = &mut self.transport_hud {
+            if !hud.step(dt_s) {
+                self.transport_hud = None;
+            }
+        }
 
         if !cfg.enabled || paused_for_show {
             if self.menu_open {
@@ -349,14 +376,7 @@ impl SpatialMenuRuntime {
         };
         self.last_pointer = pointer_pos;
 
-        let layout = compute_menu_layout(&LayoutInput {
-            target: &target,
-            modality,
-            config: &cfg,
-            pointer_pos,
-            prev_menu_center: self.prev_menu_center,
-            follow_lerp: 0.35,
-        });
+        let layout = self.layout_for_target(&target, modality, &cfg, pointer_pos);
         self.prev_menu_center = Some(layout.menu_center);
 
         let prev_hover = self.hovered_index;
@@ -636,6 +656,40 @@ impl SpatialMenuRuntime {
         }
     }
 
+    /// Computes modality-adapted layout using the active [`WidgetControlDeck`] if matching.
+    #[must_use]
+    pub fn layout_for_target(
+        &self,
+        target: &MenuTargetKind,
+        modality: InputModality,
+        cfg: &SpatialMenuConfig,
+        pointer_pos: Option<[f32; 2]>,
+    ) -> MenuLayout {
+        let input = LayoutInput {
+            target,
+            modality,
+            config: cfg,
+            pointer_pos,
+            prev_menu_center: self.prev_menu_center,
+            follow_lerp: 0.35,
+        };
+        if let Some(deck) = self
+            .active_deck
+            .as_ref()
+            .filter(|d| target.item_id().is_some_and(|id| id == d.item_id))
+        {
+            let slices = if self.arrange_submenu {
+                deck.arrange_slices(&cfg.bindings)
+            } else if modality == InputModality::Hand {
+                deck.hand_big_tiles(&cfg.bindings)
+            } else {
+                deck.radial_primary_slices(&cfg.bindings)
+            };
+            return compute_menu_layout_for_actions(&input, slices);
+        }
+        compute_menu_layout(&input)
+    }
+
     fn open_menu_on(
         &mut self,
         target: MenuTargetKind,
@@ -645,6 +699,7 @@ impl SpatialMenuRuntime {
         self.prev_menu_center = Some(target.anchor());
         self.target = Some(target);
         self.menu_open = true;
+        self.arrange_submenu = false;
         self.hovered_index = None;
         self.dwell.clear_hover();
         self.dwell_progress = 0.0;
@@ -669,6 +724,8 @@ impl SpatialMenuRuntime {
         effects: &mut Vec<SpatialMenuEffect>,
     ) {
         self.menu_open = false;
+        self.arrange_submenu = false;
+        self.active_deck = None;
         self.hovered_index = None;
         self.dwell.clear_hover();
         self.dwell_progress = 0.0;
@@ -707,9 +764,53 @@ impl SpatialMenuRuntime {
     ) {
         match action.kind {
             MenuActionKind::Back => {
-                self.close_menu(cfg, true, effects);
-                return;
+                if self.arrange_submenu {
+                    self.arrange_submenu = false;
+                    self.hovered_index = None;
+                } else {
+                    self.close_menu(cfg, true, effects);
+                }
             }
+            MenuActionKind::OpenArrange => {
+                self.arrange_submenu = true;
+                self.hovered_index = None;
+            }
+            MenuActionKind::Widget(wa) => {
+                self.fire_widget_action(target, wa, cfg, effects);
+            }
+            _ => {
+                self.push_menu_action_effect(target, action.kind, surface_rects, effects);
+                push_confirm_cues(cfg, effects);
+                self.close_menu(cfg, false, effects);
+            }
+        }
+    }
+
+    fn fire_widget_action(
+        &mut self,
+        target: &MenuTargetKind,
+        wa: WidgetActionKind,
+        cfg: &SpatialMenuConfig,
+        effects: &mut Vec<SpatialMenuEffect>,
+    ) {
+        effects.push(SpatialMenuEffect::WidgetAction {
+            target: target.clone(),
+            action: wa,
+        });
+        push_confirm_cues(cfg, effects);
+        if matches!(wa, WidgetActionKind::Remove | WidgetActionKind::GrabMove) {
+            self.close_menu(cfg, false, effects);
+        }
+    }
+
+    fn push_menu_action_effect(
+        &mut self,
+        target: &MenuTargetKind,
+        kind: MenuActionKind,
+        surface_rects: &[(String, [f32; 4])],
+        effects: &mut Vec<SpatialMenuEffect>,
+    ) {
+        match kind {
             MenuActionKind::SnoozePin15m => {
                 if let MenuTargetKind::MemoryPin { id, .. } = target {
                     effects.push(SpatialMenuEffect::SnoozedPin {
@@ -789,21 +890,24 @@ impl SpatialMenuRuntime {
                     enabled: self.focus_active,
                 });
             }
+            MenuActionKind::Back | MenuActionKind::OpenArrange | MenuActionKind::Widget(_) => {}
         }
-        if cfg.haptics {
-            effects.push(SpatialMenuEffect::HapticPulse(RumblePulse {
-                left: 0.30,
-                right: 0.50,
-                duration_ms: 60,
-                rate_hz: 0.0,
-            }));
-        }
-        if cfg.sound_cues {
-            effects.push(SpatialMenuEffect::SoundCue {
-                event: "menu_confirm",
-            });
-        }
-        self.close_menu(cfg, false, effects);
+    }
+}
+
+fn push_confirm_cues(cfg: &SpatialMenuConfig, effects: &mut Vec<SpatialMenuEffect>) {
+    if cfg.haptics {
+        effects.push(SpatialMenuEffect::HapticPulse(RumblePulse {
+            left: 0.30,
+            right: 0.50,
+            duration_ms: 60,
+            rate_hz: 0.0,
+        }));
+    }
+    if cfg.sound_cues {
+        effects.push(SpatialMenuEffect::SoundCue {
+            event: "menu_confirm",
+        });
     }
 }
 

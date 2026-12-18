@@ -85,3 +85,12 @@ or a card. Studio opens a few sections that Starter leaves folded: *OSC addresse
 developers*. You can still open any of them by hand in Starter. Studio also shows the MIDI learn
 chip and the raw OSC addresses beside a video's or generator's speed; in Starter the address is in
 the slider's tooltip. In a narrow window the two buttons become one that switches between them.
+
+## Settings -> Speakers
+
+Under **Settings -> Speakers**, lumap detects your Windows audio endpoint topology (`Mono`,
+`Stereo`, `4.0`, `5.1`, or `7.1` surround) and shows an honest notice of what speaker placement your
+hardware actually supports. Use **"Find my speakers"** to send three gentle calibrated knocks to
+each speaker on the top-down room diagram, swap Front/Rear or L/R channels if cables are backwards,
+confirm with a round-the-room chime check, and toggle **Spread stereo songs to surround** (*Songs all
+round*). Profiles save automatically per computer and audio device configuration.

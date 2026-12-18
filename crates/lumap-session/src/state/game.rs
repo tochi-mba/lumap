@@ -5,9 +5,14 @@ use super::game_dev::at_brightness;
 use super::room_games::SharedGame;
 use super::Editor;
 use lumap_core::arcade::{ArcadeHud, ArcadeInput, GameKind, GameSound, MAX_PLAYERS};
-use lumap_core::game::{GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
-use lumap_core::haptics::resolve_lamp_moving;
-use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
+use lumap_core::game::{
+    build_live_audio_features, GameConfig, LightbarConfig, LiveAudioFeatures, RumblePulse,
+    GAME_SOURCE_ID,
+};
+use lumap_core::haptics::{
+    apply_power_dim, gate_light_bridge, resolve_lamp_moving, HapticClip, LampMotion,
+    DEFAULT_LIGHTBAR_RGB,
+};
 use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
 use lumap_core::undo::Command;
@@ -35,13 +40,10 @@ impl Command<Project> for SetGame {
         Some(String::from("game"))
     }
     fn merge(&mut self, later: &dyn Command<Project>) -> bool {
-        match later.as_any().downcast_ref::<Self>() {
-            Some(l) => {
-                self.after.clone_from(&l.after);
-                true
-            }
-            _ => false,
-        }
+        later.as_any().downcast_ref::<Self>().is_some_and(|l| {
+            self.after.clone_from(&l.after);
+            true
+        })
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -122,13 +124,14 @@ impl FrameSource for ArcadeFrameSource {
         let idx = (self.slot + 1) % self.pool.len();
         self.slot = idx;
         self.drawn = Some(revision);
-        if let Some(arc) = self.pool[idx].as_mut().and_then(Arc::get_mut) {
-            if (arc.width, arc.height) == (width, height) && arc.rgba.len() == needed {
-                guard.render_rgba(width, height, &mut arc.rgba);
-                self.dark.put_out(width, height, &mut arc.rgba);
-                drop(guard);
-                return self.pool[idx].clone();
-            }
+        let reused = self.pool[idx]
+            .as_mut()
+            .and_then(Arc::get_mut)
+            .filter(|a| (a.width, a.height) == (width, height) && a.rgba.len() == needed);
+        if let Some(arc) = reused {
+            guard.render_rgba(width, height, &mut arc.rgba);
+            self.dark.put_out(width, height, &mut arc.rgba);
+            return self.pool[idx].clone();
         }
         let mut rgba = vec![0u8; needed];
         guard.render_rgba(width, height, &mut rgba);
@@ -346,27 +349,19 @@ impl Editor {
     #[must_use]
     pub fn game_standing(&self) -> GameStanding {
         let cfg = &self.project.game;
-        let spout_available = Provider::Spout.available();
         let builtin_active = self.builtin_game_active();
-        let phase = if builtin_active {
-            GamePhase::Live
-        } else if !cfg.enabled {
-            GamePhase::Off
-        } else {
-            let live = self.sources.frame(GAME_SOURCE_ID).is_some()
-                && self.sources.standby(GAME_SOURCE_ID).is_none();
-            if live {
-                GamePhase::Live
-            } else if cfg.fallback_to_ambient && self.current_ambient_drawable() {
-                GamePhase::Fallback
-            } else {
-                GamePhase::Waiting
-            }
+        let live = self.sources.frame(GAME_SOURCE_ID).is_some()
+            && self.sources.standby(GAME_SOURCE_ID).is_none();
+        let phase = match (builtin_active, cfg.enabled, live) {
+            (true, _, _) | (false, true, true) => GamePhase::Live,
+            (false, false, _) => GamePhase::Off,
+            _ if cfg.fallback_to_ambient && self.current_ambient_drawable() => GamePhase::Fallback,
+            _ => GamePhase::Waiting,
         };
         GameStanding {
             phase,
             sender: cfg.spout_sender.clone(),
-            spout_available,
+            spout_available: Provider::Spout.available(),
             last_export: self.game.last_export.clone(),
             builtin_active,
         }
@@ -395,19 +390,13 @@ impl Editor {
     }
 
     pub(super) fn stop_builtin_game_runtime(&mut self) {
-        self.game.arcade = None;
-        self.game.shared_control = super::game_input::SharedControl::default();
         self.new_players();
-        self.game.last_tick = None;
-        self.game.queued_input = None;
-        self.game.paused = false;
-        self.game.pointer_x = None;
-        self.game.pointer_y = None;
-        self.game.camera_pointed = None;
-        self.game.camera_lamp = super::game_input::SeenLight::default();
-        self.game.last_manual_input = None;
-        self.game.bound_sender = None;
-        self.game.game_reactive_rgb = None;
+        let g = &mut self.game;
+        g.shared_control = super::game_input::SharedControl::default();
+        g.camera_lamp = super::game_input::SeenLight::default();
+        (g.arcade, g.last_tick, g.queued_input, g.paused) = (None, None, None, false);
+        (g.pointer_x, g.pointer_y, g.camera_pointed) = (None, None, None);
+        (g.last_manual_input, g.bound_sender, g.game_reactive_rgb) = (None, None, None);
         self.sources.remove_source(GAME_SOURCE_ID);
         self.trigger_rumble(RumblePulse::STOP);
         self.invalidate_frame_scenes();
@@ -440,6 +429,7 @@ impl Editor {
     /// Leaves Game Mode cleanly when the user applies normal room effects, looks, or content
     /// in Step 3 so the applied content is immediately visible on the canvas and projectors.
     pub fn exit_game_mode_for_content(&mut self, next_label: &str) -> bool {
+        let _ = next_label;
         if !self.project.game.enabled && self.game.arcade.is_none() {
             return false;
         }
@@ -450,7 +440,6 @@ impl Editor {
             self.toggle_game_mode(false);
         }
         self.invalidate_frame_scenes();
-        let _ = next_label;
         true
     }
 
@@ -463,18 +452,19 @@ impl Editor {
     /// Restarts the built-in game cleanly (Room Breaker at Wave 1, the others' round).
     pub fn restart_builtin_game(&mut self) {
         let title = self.builtin_game_title();
-        if let Some(arcade) = &self.game.arcade {
-            arcade
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .restart();
-            self.game.paused = false;
-            self.game.shared_control = super::game_input::SharedControl::default();
-            self.game.release_focus = true;
-            self.poll_game_source();
-            self.invalidate_frame_scenes();
-            self.status = format!("{title} restarted");
-        }
+        let Some(arcade) = &self.game.arcade else {
+            return;
+        };
+        arcade
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .restart();
+        self.game.paused = false;
+        self.game.shared_control = super::game_input::SharedControl::default();
+        self.game.release_focus = true;
+        self.poll_game_source();
+        self.invalidate_frame_scenes();
+        self.status = format!("{title} restarted");
     }
 
     /// Applies touch gamepad input from the phone remote to both the built-in game and the
@@ -540,37 +530,34 @@ impl Editor {
         let dt = self
             .game
             .last_tick
-            .map_or(1.0 / 60.0, |prev| now.duration_since(prev).as_secs_f32())
+            .map_or(1.0 / 60.0, |p| now.duration_since(p).as_secs_f32())
             .clamp(0.001, 0.05);
         self.game.last_tick = Some(now);
         if self.game.paused {
             // Held still: nothing queued while paused is played when it goes on.
-            self.game.queued_input = None;
-            self.game.phone_launch = false;
-            self.game.phone_restart = false;
+            (
+                self.game.queued_input,
+                self.game.phone_launch,
+                self.game.phone_restart,
+            ) = (None, false, false);
             return;
         }
         self.game.ticks += 1;
-        let mut input = match self.game.queued_input.take() {
-            Some(queued) => super::game_input::merged(queued, input),
-            None => input,
-        };
+        let mut input = self
+            .game
+            .queued_input
+            .take()
+            .map_or(input, |q| super::game_input::merged(q, input));
         self.phone_steers(now, &mut input);
         input.held = self.who_holds(&input);
-        if std::mem::take(&mut self.game.phone_launch) {
-            input.launch = true;
-        }
-        if std::mem::take(&mut self.game.phone_restart) {
-            input.restart = true;
-        }
+        input.launch |= std::mem::take(&mut self.game.phone_launch);
+        input.restart |= std::mem::take(&mut self.game.phone_restart);
         if input.restart {
             self.game.shared_control = super::game_input::SharedControl::default();
         }
         let aims = self.player_aims();
         if input.player2.is_some() {
-            for (place, aim) in input.more.iter_mut().zip(aims) {
-                *place = aim;
-            }
+            input.more.iter_mut().zip(aims).for_each(|(p, a)| *p = a);
         } else {
             input.player2 = aims[0];
             input.more.copy_from_slice(&aims[1..]);
@@ -583,11 +570,11 @@ impl Editor {
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
             guard.set_difficulty(self.project.game.difficulty);
             guard.step(dt, input);
+            let rumbles: [_; MAX_PLAYERS - 1] =
+                std::array::from_fn(|p| guard.take_player_rumble(p + 1));
             (
                 guard.take_rumble(),
-                std::array::from_fn::<_, { MAX_PLAYERS - 1 }, _>(|p| {
-                    guard.take_player_rumble(p + 1)
-                }),
+                rumbles,
                 guard.hud(),
                 guard.light(0),
                 guard.take_sounds(),
@@ -604,13 +591,23 @@ impl Editor {
             self.jukebox.dip();
         }
         if !sfx.is_empty() {
-            let space = 32usize.saturating_sub(self.game.pending_sfx.len());
-            sfx.truncate(space);
+            sfx.truncate(32usize.saturating_sub(self.game.pending_sfx.len()));
             self.game.pending_sfx.extend(sfx);
         }
         self.game.scores.watch(&hud, self.project.game.difficulty);
         self.game_feedback(now, pulse, hud, light);
         self.poll_game_source();
+    }
+
+    fn set_reactive_lamp(&mut self, rgb: [u8; 3], ms: u64, now: Instant, only_changed: bool) {
+        if !self.project.game.lightbar.reactive || self.project.blackout {
+            return;
+        }
+        self.game.game_reactive_rgb = Some((rgb, now + Duration::from_millis(ms)));
+        self.game.lamp_owner = "Game";
+        if !only_changed || self.game.active_lightbar != rgb {
+            self.set_lightbar(rgb, 0, 0);
+        }
     }
 
     /// What a step of the built-in game is felt and seen as on the controller: the rumble it
@@ -623,54 +620,29 @@ impl Editor {
         hud: ArcadeHud,
         light: Option<[u8; 3]>,
     ) {
-        if let Some(rgb) = light {
-            if let Some(pulse) = pulse {
-                self.trigger_rumble(pulse);
+        let rgb = if let Some(rgb) = light {
+            if let Some(p) = pulse {
+                self.trigger_rumble(p);
             }
-            if self.project.game.lightbar.reactive && !self.project.blackout {
-                self.game.game_reactive_rgb = Some((rgb, now + Duration::from_millis(250)));
-                self.game.lamp_owner = "Game";
-                if self.game.active_lightbar != rgb {
-                    self.set_lightbar(rgb, 0, 0);
-                }
-            }
-            return;
-        }
-        if let Some(pulse) = pulse {
+            return self.set_reactive_lamp(rgb, 250, now, true);
+        } else if let Some(pulse) = pulse {
             self.trigger_rumble(pulse);
-            if self.project.game.lightbar.reactive && !self.project.blackout {
-                let rgb = if pulse == RumblePulse::LIFE_LOST {
-                    [239, 68, 68]
-                } else if pulse == RumblePulse::PORTAL {
-                    [168, 85, 247]
-                } else if pulse == RumblePulse::DOOR_BREACH {
-                    [250, 204, 21]
-                } else if pulse == RumblePulse::BRICK {
-                    [56, 189, 248]
-                } else {
-                    self.project.game.lightbar.rgb
-                };
-                self.game.game_reactive_rgb = Some((rgb, now + Duration::from_millis(1400)));
-                self.game.lamp_owner = "Game";
-                self.set_lightbar(rgb, 0, 0);
-            }
-        } else if self.project.game.lightbar.reactive && !self.project.blackout && hud.door_unlocked
-        {
-            self.game.game_reactive_rgb = Some(([250, 204, 21], now + Duration::from_millis(250)));
-            self.game.lamp_owner = "Game";
-            if self.game.active_lightbar != [250, 204, 21] {
-                self.set_lightbar([250, 204, 21], 0, 0);
-            }
-        } else if self.project.game.lightbar.reactive
-            && !self.project.blackout
-            && hud.waiting_launch
-        {
-            self.game.game_reactive_rgb = Some(([235, 235, 245], now + Duration::from_millis(250)));
-            self.game.lamp_owner = "Game";
-            if self.game.active_lightbar != [235, 235, 245] {
-                self.set_lightbar([235, 235, 245], 0, 0);
-            }
-        }
+            let c = match pulse {
+                p if p == RumblePulse::LIFE_LOST => [239, 68, 68],
+                p if p == RumblePulse::PORTAL => [168, 85, 247],
+                p if p == RumblePulse::DOOR_BREACH => [250, 204, 21],
+                p if p == RumblePulse::BRICK => [56, 189, 248],
+                _ => self.project.game.lightbar.rgb,
+            };
+            return self.set_reactive_lamp(c, 1400, now, false);
+        } else if hud.door_unlocked {
+            [250, 204, 21]
+        } else if hud.waiting_launch {
+            [235, 235, 245]
+        } else {
+            return;
+        };
+        self.set_reactive_lamp(rgb, 250, now, true);
     }
 
     /// Drains queued retro sound events emitted by [`Self::tick_builtin_game`].
@@ -689,63 +661,64 @@ impl Editor {
     /// several lamps, the one that is furthest along counts.
     #[must_use]
     pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
-        use lumap_core::game::BridgeReadiness;
+        use lumap_core::game::BridgeReadiness as BR;
         let lamps = self.room_lamps();
-        let each = || {
-            lamps
-                .iter()
-                .map(|l| BridgeReadiness::of(l.here, l.place.as_ref()))
-        };
+        let each = || lamps.iter().map(|l| BR::of(l.here, l.place.as_ref()));
         each()
-            .find(BridgeReadiness::is_ready)
-            .or_else(|| each().find(|r| *r == BridgeReadiness::OutsideBeam))
-            .or_else(|| each().find(|r| *r == BridgeReadiness::NotLocated))
-            .unwrap_or(BridgeReadiness::ControllerOff)
+            .find(BR::is_ready)
+            .or_else(|| each().find(|r| *r == BR::OutsideBeam))
+            .or_else(|| each().find(|r| *r == BR::NotLocated))
+            .unwrap_or(BR::ControllerOff)
+    }
+
+    fn set_lamp_state(
+        &mut self,
+        rgb: [u8; 3],
+        flash: (u8, u8),
+        owner: &'static str,
+    ) -> ([u8; 3], u8, u8) {
+        self.game.active_lightbar = rgb;
+        self.game.active_flash = flash;
+        self.game.lamp_owner = owner;
+        (rgb, flash.0, flash.1)
     }
 
     /// Resolves the live Room Lamp colour, blink state, and owner for this frame.
     pub fn eval_lamp(&mut self, time_s: f64) -> ([u8; 3], u8, u8) {
         self.flash_on_tile_alert();
         let now = Instant::now();
+        let br = self.project.game.lightbar.brightness;
         if !self.project.blackout {
             if let Some((rgb, blink, until)) = self.rules.notice_lightbar {
                 if now < until {
-                    let lit = at_brightness(rgb, self.project.game.lightbar.brightness);
-                    let (on, off) = if blink { (22, 22) } else { (0, 0) };
-                    self.game.active_lightbar = lit;
-                    self.game.active_flash = (on, off);
-                    self.game.lamp_owner = "Notification";
-                    return (lit, on, off);
+                    let fl = if blink { (22, 22) } else { (0, 0) };
+                    return self.set_lamp_state(at_brightness(rgb, br), fl, "Notification");
                 }
                 self.rules.notice_lightbar = None;
             }
             // A running game's own light bar, over the show's lamp but never saved into it.
             if let Some((rgb, on, off)) = self.game.dev.osc_lightbar {
-                let lit = at_brightness(rgb, self.project.game.lightbar.brightness);
-                self.game.active_lightbar = lit;
-                self.game.active_flash = (on, off);
-                self.game.lamp_owner = "Game";
-                return (lit, on, off);
+                return self.set_lamp_state(at_brightness(rgb, br), (on, off), "Game");
             }
         }
         let reactive = self
             .game
             .game_reactive_rgb
             .filter(|&(_, until)| now < until)
-            .map(|(rgb, _)| rgb);
+            .map(|(c, _)| c);
         if reactive.is_none() {
             self.game.game_reactive_rgb = None;
         }
-        let lamp = lumap_core::haptics::gate_light_bridge(
+        let lamp = gate_light_bridge(
             self.project.game.lightbar,
             self.light_bridge_readiness().is_ready(),
         );
-        let motion = lumap_core::haptics::LampMotion {
+        let motion = LampMotion {
             glow: self.lamp_glow(time_s),
             pace: self.wall_breath_pace(),
         };
         #[allow(clippy::cast_possible_truncation)]
-        let raw_eval = resolve_lamp_moving(
+        let raw = resolve_lamp_moving(
             self.project.blackout,
             reactive,
             self.ambient_mix() as f32,
@@ -754,12 +727,9 @@ impl Editor {
             motion,
             &lamp,
         );
-        let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.room_dim());
-        self.game.active_lightbar = eval.rgb;
-        self.game.active_flash = (eval.flash_on, eval.flash_off);
-        self.game.lamp_owner = eval.owner;
+        let eval = apply_power_dim(raw, self.room_dim());
         self.breathe_with_lamp(time_s, eval.owner);
-        (eval.rgb, eval.flash_on, eval.flash_off)
+        self.set_lamp_state(eval.rgb, (eval.flash_on, eval.flash_off), eval.owner)
     }
 
     /// Queues a controller rumble pulse (scaled by `project.game.vibration_percent`),
@@ -788,8 +758,8 @@ impl Editor {
             _ => scaled,
         });
         self.game.active_rumble_motors = (scaled.left, scaled.right);
-        let flash = Duration::from_millis(u64::from(scaled.duration_ms.max(80)));
-        self.game.rumble_flash_until = Some(Instant::now() + flash);
+        let ms = u64::from(scaled.duration_ms.max(80));
+        self.game.rumble_flash_until = Some(Instant::now() + Duration::from_millis(ms));
     }
 
     /// Queues a `DualShock` 4 lightbar RGB & hardware blink update (honouring blackout).
@@ -799,8 +769,7 @@ impl Editor {
         } else {
             (rgb, flash_on, flash_off)
         };
-        self.game.active_lightbar = target_rgb;
-        self.game.active_flash = (on, off);
+        let _ = self.set_lamp_state(target_rgb, (on, off), self.game.lamp_owner);
         self.game.pending_lightbar = Some((target_rgb, on, off));
     }
 
@@ -814,12 +783,17 @@ impl Editor {
             ParamValue::Bool(on) => on.then_some((self.project.game.lightbar.rgb, 0, 0)),
             ParamValue::Number(v) if !v.is_finite() => return false,
             ParamValue::Number(v) => (*v > 0.0).then_some((self.project.game.lightbar.rgb, 0, 0)),
-            ParamValue::Text(spec) => match spec.trim().to_ascii_lowercase().as_str() {
-                "" | "off" | "release" | "room" => None,
-                _ => match LightbarConfig::parse_spec(spec) {
-                    Some(lamp) => Some(lamp),
-                    None => return false,
-                },
+            ParamValue::Text(s)
+                if matches!(
+                    s.trim().to_ascii_lowercase().as_str(),
+                    "" | "off" | "release" | "room"
+                ) =>
+            {
+                None
+            }
+            ParamValue::Text(s) => match LightbarConfig::parse_spec(s) {
+                Some(l) => Some(l),
+                None => return false,
             },
         };
         self.set_game_osc_lightbar(lamp);
@@ -836,13 +810,10 @@ impl Editor {
         let pulse = match value {
             ParamValue::Bool(false) => Some(RumblePulse::STOP),
             ParamValue::Bool(true) => Some(RumblePulse::MAX),
+            ParamValue::Number(v) if *v <= 0.0 => Some(RumblePulse::STOP),
             ParamValue::Number(v) => {
-                if *v <= 0.0 {
-                    Some(RumblePulse::STOP)
-                } else {
-                    let amp = v.clamp(0.0, 1.0) as f32;
-                    Some(RumblePulse::new(amp, amp, 220))
-                }
+                let amp = v.clamp(0.0, 1.0) as f32;
+                Some(RumblePulse::new(amp, amp, 220))
             }
             ParamValue::Text(spec) => {
                 if let Some(name) = spec.trim().strip_prefix("clip:") {
@@ -852,20 +823,19 @@ impl Editor {
                         .game
                         .saved_clip(name)
                         .cloned()
-                        .or_else(|| lumap_core::haptics::HapticClip::preset(name.trim()));
-                    return clip.is_some_and(|clip| {
-                        self.play_haptic_clip(clip, super::pads::PadTarget::Player);
+                        .or_else(|| HapticClip::preset(name.trim()));
+                    return clip.is_some_and(|c| {
+                        self.play_haptic_clip(c, super::pads::PadTarget::Player);
                         true
                     });
                 }
                 RumblePulse::parse_spec(spec)
             }
         };
-        let Some(pulse) = pulse else {
-            return false;
-        };
-        self.trigger_rumble(pulse);
-        true
+        pulse.is_some_and(|p| {
+            self.trigger_rumble(p);
+            true
+        })
     }
 
     /// Merges live [`GamepadState`] (`DS4Windows` / `XInput`) into `input` using rising-edge
@@ -873,8 +843,7 @@ impl Editor {
     pub fn apply_gamepad(&mut self, pad: GamepadState, input: &mut ArcadeInput) {
         self.game.gamepad_state = pad;
         if !pad.connected {
-            self.game.prev_south = false;
-            self.game.prev_start = false;
+            (self.game.prev_south, self.game.prev_start) = (false, false);
             return;
         }
         let south = pad.buttons.has(GamepadButtons::SOUTH);
@@ -886,21 +855,19 @@ impl Editor {
         // Sticks come centred on their measured rest (`set_pads`): this is the one deadzone.
         let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
         let lx = live_input::gamepad::apply_deadzone(pad.left_x, dz);
+        let ly = live_input::gamepad::apply_deadzone(pad.left_y, dz);
         if lx.abs() > input.axis_x.abs() {
             input.axis_x = lx;
         }
-        let ly = live_input::gamepad::apply_deadzone(pad.left_y, dz);
         if ly.abs() > input.axis_y.abs() {
             input.axis_y = ly;
         }
         input.launch |= south && !self.game.prev_south;
         input.restart |= start && !self.game.prev_start;
         if let Some((tx, ty)) = pad.touch {
-            input.pointer_x = Some(tx);
-            input.pointer_y = Some(ty);
+            (input.pointer_x, input.pointer_y) = (Some(tx), Some(ty));
         }
-        self.game.prev_south = south;
-        self.game.prev_start = start;
+        (self.game.prev_south, self.game.prev_start) = (south, start);
     }
 
     /// Switches Game Mode on or off and binds the Spout receiver when enabled.
@@ -943,37 +910,31 @@ impl Editor {
         after.spout_sender = after.spout_sender.trim().to_string();
         after.osc_host = after.osc_host.trim().to_string();
         if after.osc_host.is_empty() {
-            after.osc_host = lumap_core::game::DEFAULT_OSC_HOST.to_string();
+            after.osc_host = lumap_core::game::DEFAULT_OSC_HOST.into();
         }
-        if after == before {
-            if commit {
-                self.history.commit();
+        let changed = after != before;
+        if changed {
+            let cmd = Box::new(SetGame { before, after });
+            self.history
+                .push_named(&mut self.project, "Edit game settings", cmd);
+            self.dirty = true;
+            self.invalidate_frame_scenes();
+            if self.project.game.enabled {
+                self.sync_game_source();
             }
-            return false;
         }
-        self.history.push_named(
-            &mut self.project,
-            "Edit game settings",
-            Box::new(SetGame { before, after }),
-        );
         if commit {
             self.history.commit();
         }
-        self.dirty = true;
-        self.invalidate_frame_scenes();
-        if self.project.game.enabled {
-            self.sync_game_source();
-        }
-        true
+        changed
     }
 
     /// Ensures [`GAME_SOURCE_ID`] is opened in `self.sources` for the configured Spout sender
     /// (unless the built-in Room Breaker game is currently owning that slot).
     pub fn sync_game_source(&mut self) {
-        if !self.project.game.enabled {
-            return;
-        }
-        if self.game.arcade.is_some() && self.sources.contains(GAME_SOURCE_ID) {
+        if !self.project.game.enabled
+            || (self.game.arcade.is_some() && self.sources.contains(GAME_SOURCE_ID))
+        {
             return;
         }
         let sender = self.project.game.spout_sender.clone();
@@ -985,13 +946,19 @@ impl Editor {
         match live_input::open(GAME_SOURCE_ID, Provider::Spout, &sender) {
             Ok(src) => {
                 self.sources.insert(GAME_SOURCE_ID.to_string(), src);
-                self.game.bound_sender = Some(sender);
             }
-            Err(e) => {
-                log::debug!("game spout receiver unavailable: {e}");
-                self.game.bound_sender = Some(sender);
-            }
+            Err(e) => log::debug!("game spout receiver unavailable: {e}"),
         }
+        self.game.bound_sender = Some(sender);
+    }
+
+    /// Live room audio features (`beat`, `energy`, `bands`) for Vision OSC streaming.
+    #[must_use]
+    pub fn live_audio_features(&self) -> LiveAudioFeatures {
+        let j = &self.jukebox;
+        let lv = j.levels().or_else(|| self.ambient_sound.levels());
+        let beat = self.beat_for_game().map(|b| b.since);
+        build_live_audio_features(lv, j.bands(), beat, j.playing())
     }
 }
 

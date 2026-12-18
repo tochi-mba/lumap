@@ -21,6 +21,12 @@ pub struct Ambient {
     pub after_seconds: f64,
     /// Seconds it takes to fade in. It leaves faster, so a GO is never late.
     pub fade_seconds: f64,
+    /// Minutes over which changes of day part crossfade (default 5 min; 0 swaps at once).
+    #[serde(
+        default = "default_part_cross_minutes",
+        skip_serializing_if = "is_default_part_cross_minutes"
+    )]
+    pub part_cross_minutes: f64,
     /// Its own brightness, 0 to 1. The show's master does not touch the ambient scene, so a
     /// show that ends with the master down still gives way to it.
     pub level: f64,
@@ -165,6 +171,7 @@ impl Default for Ambient {
             enabled: false,
             after_seconds: 20.0,
             fade_seconds: 3.0,
+            part_cross_minutes: default_part_cross_minutes(),
             level: 1.0,
             pieces: Vec::new(),
             sound: true,
@@ -264,6 +271,15 @@ pub struct Piece {
 
 fn one() -> f64 {
     1.0
+}
+
+fn default_part_cross_minutes() -> f64 {
+    5.0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_default_part_cross_minutes(v: &f64) -> bool {
+    (*v - 5.0).abs() < 1e-9
 }
 
 fn yes() -> bool {
@@ -470,6 +486,7 @@ impl Ambient {
         use ParamValue::{Bool, Number};
         match rest {
             ["enabled"] => Some(Bool(self.enabled)),
+            ["part_cross_minutes"] => Some(Number(self.part_cross_minutes)),
             ["level"] => Some(Number(self.level)),
             ["sound"] => Some(Bool(self.sound)),
             ["sound_level"] => Some(Number(self.sound_level)),
@@ -512,6 +529,11 @@ impl Ambient {
         let num = || value.as_f64().filter(|v| v.is_finite());
         match rest {
             ["enabled"] => Some(value.as_bool().map(|v| self.enabled = v).is_some()),
+            ["part_cross_minutes"] => Some(
+                num()
+                    .map(|v| self.part_cross_minutes = v.clamp(0.0, 60.0))
+                    .is_some(),
+            ),
             ["level"] => Some(num().map(|v| self.level = v.clamp(0.0, 1.0)).is_some()),
             ["sound"] => Some(value.as_bool().map(|v| self.sound = v).is_some()),
             ["sound_level"] => Some(

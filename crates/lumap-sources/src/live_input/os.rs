@@ -196,6 +196,167 @@ pub enum HostPlatform {
     Other,
 }
 
+/// Detected playback endpoint capability (channels, mask, sample rate).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioOutputFormat {
+    /// OS endpoint friendly name.
+    pub name: String,
+    /// Output channel count (`1`, `2`, `4`, `6`, `8`).
+    pub channels: u16,
+    /// Windows `WAVEFORMATEXTENSIBLE` channel bitmask (`0x3` for stereo, `0x3F` for 5.1, `0x63F` for 7.1).
+    pub channel_mask: u32,
+    /// Mix sample rate in Hz (typically `48_000`).
+    pub sample_rate: u32,
+    /// True when this is the primary default device.
+    pub is_default: bool,
+}
+
+impl AudioOutputFormat {
+    /// Standard 48 kHz stereo fallback.
+    #[must_use]
+    pub fn stereo_default() -> Self {
+        Self {
+            name: "Default output".to_string(),
+            channels: 2,
+            channel_mask: 0x0003,
+            sample_rate: 48_000,
+            is_default: true,
+        }
+    }
+
+    /// Maps channel count and mask to [`lumap_core::room_sound::SpeakerTopology`].
+    #[must_use]
+    pub const fn topology(&self) -> lumap_core::room_sound::SpeakerTopology {
+        lumap_core::room_sound::SpeakerTopology::from_channels_and_mask(
+            self.channels,
+            self.channel_mask,
+        )
+    }
+}
+
+/// Parses a Windows `PROPVARIANT` (`8`-byte header + `WAVEFORMATEX`/`WAVEFORMATEXTENSIBLE`)
+/// registry blob into `(channels, sample_rate, channel_mask)`.
+#[must_use]
+pub fn parse_waveformat_blob(blob: &[u8]) -> Option<(u16, u32, u32)> {
+    if blob.len() < 26 {
+        return None;
+    }
+    let tag = u16::from_le_bytes([blob[8], blob[9]]);
+    let channels = u16::from_le_bytes([blob[10], blob[11]]);
+    let sample_rate = u32::from_le_bytes([blob[12], blob[13], blob[14], blob[15]]);
+    let mask = if tag == 0xFFFE && blob.len() >= 32 {
+        u32::from_le_bytes([blob[28], blob[29], blob[30], blob[31]])
+    } else {
+        match channels {
+            1 => 0x0004,
+            4 => 0x0033,
+            6 => 0x003F,
+            8 => 0x063F,
+            _ => 0x0003,
+        }
+    };
+    (channels > 0 && sample_rate > 0).then_some((channels, sample_rate, mask))
+}
+
+/// Parses `<name>|<channels>|<mask>|<rate>` lines returned by the Windows endpoint probe.
+#[must_use]
+pub fn parse_audio_output_formats(text: &str) -> Vec<AudioOutputFormat> {
+    let mut out = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let mut parts = line.splitn(4, '|');
+        let Some(name) = parts.next().map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let channels = parts
+            .next()
+            .and_then(|s| s.trim().parse::<u16>().ok())
+            .unwrap_or(2);
+        let mask = parts
+            .next()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .unwrap_or(0x0003);
+        let sample_rate = parts
+            .next()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .unwrap_or(48_000);
+        out.push(AudioOutputFormat {
+            name: name.to_string(),
+            channels: channels.max(1),
+            channel_mask: mask,
+            sample_rate: sample_rate.max(8_000),
+            is_default: out.is_empty(),
+        });
+    }
+    out
+}
+
+/// Lists active playback endpoints with their OS mix channel count and mask.
+///
+/// On non-Windows platforms this reports a single standard stereo endpoint.
+#[must_use]
+pub fn audio_output_formats() -> Vec<AudioOutputFormat> {
+    #[cfg(target_os = "windows")]
+    {
+        let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
+            Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Render' -ErrorAction SilentlyContinue | \
+            ForEach-Object { \
+                $st = (Get-ItemProperty $_.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState; \
+                if ($st -eq 1) { \
+                    $p = Get-ItemProperty ($_.PSPath + '\\Properties') -ErrorAction SilentlyContinue; \
+                    $n = $p.'{a45c254e-df1c-4efd-8020-67d146a850e0},2'; \
+                    $f = $p.'{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0'; \
+                    if ($n -and $f -and $f.Length -ge 26) { \
+                        $tag = [BitConverter]::ToUInt16($f, 8); \
+                        $ch = [BitConverter]::ToUInt16($f, 10); \
+                        $sr = [BitConverter]::ToUInt32($f, 12); \
+                        $mk = if ($tag -eq 65534 -and $f.Length -ge 32) { [BitConverter]::ToUInt32($f, 28) } else { 3 }; \
+                        \"$n|$ch|$mk|$sr\" \
+                    } \
+                } \
+            }";
+        let parsed = super::background("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .map(|out| parse_audio_output_formats(&String::from_utf8_lossy(&out.stdout)))
+            .unwrap_or_default();
+        if !parsed.is_empty() {
+            return parsed;
+        }
+    }
+    vec![AudioOutputFormat::stereo_default()]
+}
+
+/// Detects the machine's default audio output format (channels, channel mask, sample rate).
+///
+/// Honors `LUMAP_AUDIO_CHANNELS` (and optional `LUMAP_AUDIO_MASK`) when set.
+#[must_use]
+pub fn default_audio_format() -> AudioOutputFormat {
+    if let Ok(ch_str) = std::env::var("LUMAP_AUDIO_CHANNELS") {
+        if let Ok(channels) = ch_str.trim().parse::<u16>() {
+            let mask = std::env::var("LUMAP_AUDIO_MASK")
+                .ok()
+                .and_then(|s| s.trim().parse::<u32>().ok())
+                .unwrap_or_else(|| {
+                    lumap_core::room_sound::SpeakerTopology::from_channels_and_mask(channels, 0)
+                        .channel_mask()
+                });
+            return AudioOutputFormat {
+                name: "Default output".to_string(),
+                channels: channels.max(1),
+                channel_mask: mask,
+                sample_rate: 48_000,
+                is_default: true,
+            };
+        }
+    }
+    audio_output_formats()
+        .into_iter()
+        .next()
+        .unwrap_or_else(AudioOutputFormat::stereo_default)
+}
+
 /// The platform this binary is built for.
 #[must_use]
 pub const fn host_platform() -> HostPlatform {
@@ -560,5 +721,30 @@ mod tests {
             sup.set_enabled(false);
             assert_eq!(sup.state(), &BridgeSupervisorState::Disabled);
         }
+    }
+
+    #[test]
+    fn audio_output_format_parsers_handle_mono_stereo_51_and_71() {
+        let mut blob = vec![0u8; 48];
+        blob[8..10].copy_from_slice(&0xFFFEu16.to_le_bytes());
+        blob[10..12].copy_from_slice(&6u16.to_le_bytes());
+        blob[12..16].copy_from_slice(&48_000u32.to_le_bytes());
+        blob[28..32].copy_from_slice(&0x003Fu32.to_le_bytes());
+        assert_eq!(parse_waveformat_blob(&blob), Some((6, 48_000, 0x003F)));
+        assert_eq!(parse_waveformat_blob(&[0u8; 10]), None);
+
+        let parsed =
+            parse_audio_output_formats("AVR HDMI|6|63|48000\nSpeakers|2|3|48000\nTiny|1|4|44100\n");
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(
+            parsed[0].topology(),
+            lumap_core::room_sound::SpeakerTopology::Surround51
+        );
+        assert!(parsed[0].is_default);
+        assert!(!parsed[1].is_default);
+        assert_eq!(
+            parsed[2].topology(),
+            lumap_core::room_sound::SpeakerTopology::Mono
+        );
     }
 }

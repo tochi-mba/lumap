@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: control
 files: [crates/lumap-control/src/web/routes.rs, crates/lumap-control/assets/remote.html, crates/lumap-control/assets, crates/lumap-session/src/state/control.rs, tests/remote/room-mode.test.mjs]
-depends: [phone-gyro-pointer-and-touchpad, sound-knock-where-are-your-speakers]
+depends: []
 added: 2026-12-18
 ---
 Setting up surface nicknames (`bed wall`, `desk`, `door`), SafeMap room brightness, and stereo/surround speaker placement normally means walking back and forth between the desk PC and the rest of the room. A guided 3-step **"Walk the Room"** setup mode on the Phone Remote lets someone walk around their actual room once with their phone and finish all three steps comfortably.

@@ -177,12 +177,15 @@ mod tests {
             "unity/LumapWarpOutput.cs",
             "unity/LumapHaptics.cs",
             "unity/LumapBakedWarpBinder.cs",
+            "unity/LumapSpatialAudio.cs",
             "unity/builtin/LumapBakedWarp.shader",
             "unity/urp/LumapBakedWarpURP.shader",
             "unity/hdrp/LumapBakedWarpHDRP.shader",
             "godot/lumap_stage.gd",
             "godot/lumap_osc.gd",
+            "godot/lumap_audio.gd",
             "godot/lumap_baked_warp.gdshader",
+            "unreal/LumapStageAdapter.h",
         ] {
             assert!(dir.path().join(rel).is_file(), "{rel} missing");
             assert!(

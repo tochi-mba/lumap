@@ -8,10 +8,11 @@
 //! is asked to, fades in and out by its place in the file, and can be held, let go and moved
 //! while it plays.
 
-use super::feed::{frames_at, ClipFeed, FfmpegFeed, PcmFeed, SongOpener};
+use super::feed::{frames_at, probe_audio_channels, ClipFeed, FfmpegFeed, PcmFeed, SongOpener};
 use super::player::{AudioOut, Play, Voice};
+use super::sink::{synthesize_knock_mono, MixedVoice, SurroundBus};
 use crate::video::Tools;
-use lumap_core::room_sound::{Layout, Place};
+use lumap_core::room_sound::{Layout, Place, SpeakerSetup, SpeakerTopology};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,7 +22,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 mod spatial;
 use spatial::{step_towards, SpatialState};
 
-pub use super::sink::{CaptureSink, FfplaySink, PcmSink};
+pub use super::sink::{decode_ffmpeg, CaptureSink, FfplaySink, PcmClip, PcmSink};
 
 /// Output sample rate for the mixer (48 kHz).
 pub const SAMPLE_RATE: u32 = 48_000;
@@ -34,77 +35,6 @@ pub const MAX_PLACED_VOICES: usize = 24;
 
 /// 20 ms ramp length in frames at 48 kHz (used for song holds and live spatial gain glides).
 const FLOW_FRAMES: f32 = 960.0;
-
-/// Decoded interleaved stereo `f32` PCM clip at [`SAMPLE_RATE`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct PcmClip {
-    /// Interleaved L/R frames (`len == frames * 2`).
-    pub samples: Arc<Vec<f32>>,
-}
-
-impl PcmClip {
-    /// Creates a [`PcmClip`] from interleaved stereo samples at [`SAMPLE_RATE`].
-    #[must_use]
-    pub fn from_stereo(samples: Vec<f32>) -> Self {
-        Self {
-            samples: Arc::new(samples),
-        }
-    }
-
-    /// Creates a [`PcmClip`] by duplicating mono samples into interleaved stereo.
-    #[must_use]
-    pub fn from_mono(mono: &[f32]) -> Self {
-        let mut samples = Vec::with_capacity(mono.len() * CHANNELS);
-        for &s in mono {
-            samples.extend([s, s]);
-        }
-        Self {
-            samples: Arc::new(samples),
-        }
-    }
-
-    /// Total stereo frame count.
-    #[must_use]
-    pub fn frames(&self) -> usize {
-        self.samples.len() / CHANNELS
-    }
-}
-
-/// Decodes `path` to interleaved stereo `48 kHz` `f32` PCM via `ffmpeg`.
-pub fn decode_ffmpeg(tools: &Tools, path: &Path) -> Result<PcmClip, String> {
-    let out = crate::live_input::background(&tools.ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-i"])
-        .arg(path)
-        .args([
-            "-f",
-            "s16le",
-            "-acodec",
-            "pcm_s16le",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
-            "pipe:1",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("ffmpeg decode failed: {e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("ffmpeg decode failed: {}", err.trim()));
-    }
-    let mut samples: Vec<f32> = out
-        .stdout
-        .chunks_exact(2)
-        .map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 32768.0)
-        .collect();
-    if samples.len() < CHANNELS {
-        samples.resize(CHANNELS, 0.0);
-    }
-    Ok(PcmClip::from_stereo(samples))
-}
 
 struct Song {
     feed: Box<dyn PcmFeed>,
@@ -144,6 +74,7 @@ struct MixerChannel {
     song: Option<Song>,
     live_feed: Option<Box<dyn PcmFeed>>,
     spatial: Option<SpatialState>,
+    direct_channel: Option<usize>,
 }
 
 impl MixerChannel {
@@ -161,12 +92,32 @@ impl MixerChannel {
             song: None,
             live_feed: None,
             spatial: None,
+            direct_channel: None,
         }
     }
 
-    fn mix_sample(&mut self, l: f32, r: f32, dst: &mut [f32], out_ch: usize) {
-        if let Some(sp) = self.spatial.as_mut() {
-            sp.mix_frame(l, r, self.gain, dst, out_ch);
+    fn mix_sample(
+        &mut self,
+        l: f32,
+        r: f32,
+        dst: &mut [f32],
+        out_ch: usize,
+        surround: &SurroundBus,
+    ) {
+        if let Some(dc) = self.direct_channel {
+            let idx = if dc < dst.len() { dc } else { 0 };
+            if let Some(m) = dst.get_mut(idx) {
+                *m += 0.5 * (l + r) * self.gain;
+            }
+        } else if let Some(sp) = self.spatial.as_mut() {
+            if surround.setup.is_some() {
+                let dir_len = sp.gains.len().min(8);
+                let mut tmp = [0.0_f32; 8];
+                sp.mix_frame(l, r, self.gain, &mut tmp[..dir_len], dir_len);
+                surround.mix_placed_frame(dst, &tmp[..dir_len]);
+            } else {
+                sp.mix_frame(l, r, self.gain, dst, out_ch);
+            }
         } else if dst.len() >= 2 {
             dst[0] += l * self.gain;
             dst[1] += r * self.gain;
@@ -182,6 +133,7 @@ impl MixerChannel {
         out_ch: usize,
         accum: &mut [f32],
         scratch: &mut Vec<f32>,
+        surround: &mut SurroundBus,
     ) {
         let Some(song) = self.song.as_mut() else {
             return;
@@ -194,22 +146,22 @@ impl MixerChannel {
         if song.paused {
             want = want.min((song.flow * FLOW_FRAMES).ceil() as usize);
         }
+        let feed_ch = song.feed.channels().max(1);
         scratch.clear();
-        scratch.resize(want * CHANNELS, 0.0);
-        let fed = song.feed.read(scratch);
+        scratch.resize(want * feed_ch, 0.0);
+        let fed = song.feed.read_channels(scratch);
         for f in 0..fed.frames {
             let Some(song) = self.song.as_mut() else {
                 return;
             };
             let level = self.gain * song.envelope(self.cursor) * song.flow;
             let dst = &mut accum[f * out_ch..(f + 1) * out_ch];
-            let (l, r) = (scratch[f * CHANNELS], scratch[f * CHANNELS + 1]);
-            if dst.len() >= 2 {
-                dst[0] += l * level;
-                dst[1] += r * level;
-            } else if let Some(m) = dst.first_mut() {
-                *m += 0.5 * (l + r) * level;
-            }
+            surround.mix_song_frame(
+                dst,
+                &scratch[f * feed_ch..(f + 1) * feed_ch],
+                feed_ch,
+                level,
+            );
             song.flow =
                 (song.flow + if song.paused { -1.0 } else { 1.0 } / FLOW_FRAMES).clamp(0.0, 1.0);
             song.mixed += 1;
@@ -236,6 +188,7 @@ impl MixerChannel {
         out_ch: usize,
         accum: &mut [f32],
         scratch: &mut Vec<f32>,
+        surround: &SurroundBus,
     ) {
         let Some(feed) = self.live_feed.as_mut() else {
             return;
@@ -245,7 +198,13 @@ impl MixerChannel {
         let fed = feed.read(scratch);
         for f in 0..fed.frames {
             let (l, r) = (scratch[f * CHANNELS], scratch[f * CHANNELS + 1]);
-            self.mix_sample(l, r, &mut accum[f * out_ch..(f + 1) * out_ch], out_ch);
+            self.mix_sample(
+                l,
+                r,
+                &mut accum[f * out_ch..(f + 1) * out_ch],
+                out_ch,
+                surround,
+            );
             self.cursor += 1;
         }
         if fed.ended || self.silent_done() {
@@ -253,7 +212,13 @@ impl MixerChannel {
         }
     }
 
-    fn render_clip(&mut self, frames: usize, out_ch: usize, accum: &mut [f32]) {
+    fn render_clip(
+        &mut self,
+        frames: usize,
+        out_ch: usize,
+        accum: &mut [f32],
+        surround: &SurroundBus,
+    ) {
         let clip_frames = self.clip.frames();
         if clip_frames == 0 || self.finished {
             return;
@@ -269,6 +234,7 @@ impl MixerChannel {
                 self.clip.samples[base + 1],
                 &mut accum[f * out_ch..(f + 1) * out_ch],
                 out_ch,
+                surround,
             );
             self.cursor += 1;
             if self.looping && self.cursor >= clip_frames {
@@ -294,6 +260,7 @@ pub struct MixerEngine {
     latency: usize,
     scratch: Vec<f32>,
     meter: Option<Box<crate::bands::BandMeter>>,
+    surround: SurroundBus,
 }
 
 impl Default for MixerEngine {
@@ -314,7 +281,42 @@ impl MixerEngine {
             latency: 0,
             scratch: Vec::new(),
             meter: None,
+            surround: SurroundBus::default(),
         }
+    }
+
+    /// Configures a calibrated [`SpeakerSetup`] for multi-channel surround output (`None` uses [`Self::layout`]).
+    pub fn set_speaker_setup(&mut self, setup: Option<SpeakerSetup>) {
+        if let Some(layout) = self.surround.set_setup(setup) {
+            self.set_layout(layout);
+        }
+    }
+
+    /// Sets the target OS playback device name (`None` = system default).
+    pub fn set_output_device(&mut self, device: Option<String>) {
+        self.surround.device = device.filter(|d| !d.trim().is_empty());
+    }
+
+    /// Active output topology (`Stereo` when no [`SpeakerSetup`] is attached).
+    #[must_use]
+    pub fn output_topology(&self) -> SpeakerTopology {
+        self.surround.topology()
+    }
+
+    /// Active OS playback device override, if any.
+    #[must_use]
+    pub fn output_device(&self) -> Option<&str> {
+        self.surround.device.as_deref()
+    }
+
+    /// Plays a gentle three-knock calibration tone directly on hardware `pcm_channel`.
+    pub fn play_channel_knock(&mut self, pcm_channel: usize, gain: f32) -> u64 {
+        let mono = synthesize_knock_mono(SAMPLE_RATE, gain);
+        let id = self.push_clip(PcmClip::from_mono(&mono), false, 1.0, 0.0, None);
+        if let Some(ch) = self.channels.last_mut() {
+            ch.direct_channel = Some(pcm_channel);
+        }
+        id
     }
 
     /// Updates the speaker [`Layout`] and smoothly glides active placed voices to the new layout.
@@ -338,7 +340,7 @@ impl MixerEngine {
     /// Output channel count produced by [`Self::render_frames`].
     #[must_use]
     pub fn output_channels(&self) -> usize {
-        self.layout.channels().max(1)
+        self.surround.out_channels(&self.layout)
     }
 
     /// Adds a song that plays from `feed` on the front stereo L/R channels.
@@ -674,38 +676,32 @@ impl MixerEngine {
                 continue;
             }
             if ch.song.is_some() {
-                ch.render_song(frames, out_ch, &mut accum, &mut self.scratch);
+                ch.render_song(
+                    frames,
+                    out_ch,
+                    &mut accum,
+                    &mut self.scratch,
+                    &mut self.surround,
+                );
                 if ch.silent_done() {
                     ch.finished = true;
                 }
             } else if ch.live_feed.is_some() {
-                ch.render_live_feed(frames, out_ch, &mut accum, &mut self.scratch);
+                ch.render_live_feed(
+                    frames,
+                    out_ch,
+                    &mut accum,
+                    &mut self.scratch,
+                    &self.surround,
+                );
             } else {
-                ch.render_clip(frames, out_ch, &mut accum);
+                ch.render_clip(frames, out_ch, &mut accum, &self.surround);
             }
         }
         self.channels.retain(|c| !c.finished);
-        let mut peaks = [0.0_f32; 2];
-        for (i, (dst, src)) in out.iter_mut().zip(accum.iter()).enumerate() {
-            let sample = src.clamp(-1.0, 1.0);
-            let ch = i % out_ch;
-            if ch < 2 {
-                peaks[ch] = peaks[ch].max(sample.abs());
-            }
-            *dst = (sample * 32767.0).round() as i16;
-        }
-        if out_ch == 1 {
-            peaks[1] = peaks[0];
-        }
-        self.peaks = peaks;
-        if let Some(m) = &mut self.meter {
-            let inv = 1.0 / out_ch as f32;
-            m.push(
-                accum
-                    .chunks_exact(out_ch)
-                    .map(|f| f.iter().map(|s| s.clamp(-1.0, 1.0)).sum::<f32>() * inv),
-            );
-        }
+        self.peaks = self
+            .surround
+            .finalize_block(&mut accum, out_ch, out, self.meter.as_mut());
     }
 }
 
@@ -762,8 +758,22 @@ impl MixedAudioOut {
     pub fn open_system_songs() -> Self {
         let tools = Tools::from_env();
         let mut out = Self::open_system();
+        let eng = Arc::clone(&out.engine);
         out.songs = Some(Arc::new(move |path: &Path, from: f64| {
-            Ok(Box::new(FfmpegFeed::open(&tools, path, from)) as Box<dyn PcmFeed>)
+            let target_ch = eng
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .output_channels();
+            let feed_ch =
+                if target_ch > 2 && probe_audio_channels(&tools, path).is_some_and(|c| c > 2) {
+                    target_ch
+                } else {
+                    CHANNELS
+                };
+            Ok(
+                Box::new(FfmpegFeed::open_channels(&tools, path, from, feed_ch))
+                    as Box<dyn PcmFeed>,
+            )
         }));
         out
     }
@@ -797,6 +807,28 @@ impl MixedAudioOut {
     pub fn with_layout(self, layout: Layout) -> Self {
         self.engine().set_layout(layout);
         self
+    }
+
+    /// Configures a calibrated [`SpeakerSetup`] on construction.
+    #[must_use]
+    pub fn with_speaker_setup(self, setup: SpeakerSetup) -> Self {
+        self.engine().set_speaker_setup(Some(setup));
+        self
+    }
+
+    /// Updates the calibrated [`SpeakerSetup`] live (`None` reverts to [`Layout`] panning).
+    pub fn set_speaker_setup(&self, setup: Option<SpeakerSetup>) {
+        self.engine().set_speaker_setup(setup);
+    }
+
+    /// Sets the target OS playback device name (`None` = system default).
+    pub fn set_output_device(&self, device: Option<String>) {
+        self.engine().set_output_device(device);
+    }
+
+    /// Plays a gentle three-knock calibration tone directly on hardware `pcm_channel`.
+    pub fn play_channel_knock(&self, pcm_channel: usize, gain: f32) -> u64 {
+        self.engine().play_channel_knock(pcm_channel, gain)
     }
 
     /// Updates the mixer's speaker [`Layout`] live.
@@ -938,58 +970,6 @@ impl AudioOut for MixedAudioOut {
     }
     fn live(&self) -> bool {
         true
-    }
-}
-
-struct MixedVoice {
-    engine: Arc<Mutex<MixerEngine>>,
-    id: u64,
-    song: Option<(SongOpener, PathBuf)>,
-}
-
-impl MixedVoice {
-    fn engine(&self) -> std::sync::MutexGuard<'_, MixerEngine> {
-        self.engine.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-impl Voice for MixedVoice {
-    fn position(&self) -> Option<f64> {
-        self.engine().position(self.id)
-    }
-    fn finished(&mut self) -> bool {
-        self.engine().is_finished(self.id)
-    }
-    fn set_volume(&mut self, volume: f64) -> bool {
-        self.set_volume_over(volume, 0.08)
-    }
-    fn set_volume_over(&mut self, volume: f64, fade_secs: f64) -> bool {
-        self.engine().set_gain(self.id, volume as f32, fade_secs)
-    }
-    fn set_paused(&mut self, paused: bool) -> bool {
-        self.engine().set_paused(self.id, paused)
-    }
-    fn seek(&mut self, seconds: f64) -> bool {
-        let Some((open, path)) = &self.song else {
-            return false;
-        };
-        let seconds = seconds.max(0.0);
-        let Ok(feed) = open(path, seconds) else {
-            return false;
-        };
-        self.engine().move_song(self.id, feed, seconds)
-    }
-    fn set_place(&mut self, place: Place) -> bool {
-        self.engine().set_place(self.id, place)
-    }
-    fn set_lowpass_hz(&mut self, hz: f64) -> bool {
-        self.engine().set_lowpass_hz(self.id, hz)
-    }
-}
-
-impl Drop for MixedVoice {
-    fn drop(&mut self) {
-        self.engine().fade_out(self.id, 0.04);
     }
 }
 

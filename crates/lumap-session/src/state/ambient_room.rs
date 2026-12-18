@@ -3,6 +3,7 @@
 //! the app. Every committed edit to the scene writes the file; the app reads it at start.
 
 use super::Editor;
+use lumap_core::cast_rules::{read_cast_rules_config, write_cast_rules_config, CastRulesConfig};
 use lumap_core::focus::{read_focus_config, write_focus_config, FocusConfig};
 use lumap_core::follower::FollowerConfig;
 use lumap_core::memory_pins::MemoryPinsConfig;
@@ -11,6 +12,9 @@ use lumap_core::project::{Ambient, Output, Project, Source, SourceKind, Surface,
 use lumap_core::spatial_menu::{
     read_spatial_menu_config, read_wall_buttons_config, write_spatial_menu_config,
     write_wall_buttons_config, SpatialMenuConfig, WallButtonsConfig,
+};
+use lumap_core::widget_controls::{
+    read_widget_control_prefs, write_widget_control_prefs, WidgetControlPrefs,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -54,6 +58,12 @@ pub struct RoomAmbient {
     /// Interactive wall action buttons and cooldown.
     #[serde(default, skip_serializing_if = "WallButtonsConfig::is_empty")]
     pub wall_buttons: WallButtonsConfig,
+    /// Per-widget contextual control preferences.
+    #[serde(default, skip_serializing_if = "WidgetControlPrefs::is_empty")]
+    pub widget_control_prefs: WidgetControlPrefs,
+    /// Phone Cast surface drop & conflict rules.
+    #[serde(default, skip_serializing_if = "CastRulesConfig::is_empty")]
+    pub cast_rules: CastRulesConfig,
     /// Surfaces referenced by `ambient.pieces`, followers, or memory pins.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surfaces: Vec<Surface>,
@@ -120,6 +130,8 @@ impl RoomAmbient {
         let focus = read_focus_config(project);
         let spatial_menu = read_spatial_menu_config(project);
         let wall_buttons = read_wall_buttons_config(project);
+        let widget_control_prefs = read_widget_control_prefs(project);
+        let cast_rules = read_cast_rules_config(project);
         if !has_ambient
             && !has_followers
             && !has_night
@@ -128,6 +140,8 @@ impl RoomAmbient {
             && focus.is_empty()
             && spatial_menu.is_empty()
             && wall_buttons.is_empty()
+            && widget_control_prefs.is_empty()
+            && cast_rules.is_empty()
         {
             return None;
         }
@@ -178,6 +192,8 @@ impl RoomAmbient {
             focus,
             spatial_menu,
             wall_buttons,
+            widget_control_prefs,
+            cast_rules,
             surfaces,
             sources,
             outputs,
@@ -226,6 +242,14 @@ impl RoomAmbient {
         }
         if read_wall_buttons_config(project).is_empty() && !self.wall_buttons.is_empty() {
             write_wall_buttons_config(project, &self.wall_buttons);
+            applied = true;
+        }
+        if read_widget_control_prefs(project).is_empty() && !self.widget_control_prefs.is_empty() {
+            write_widget_control_prefs(project, &self.widget_control_prefs);
+            applied = true;
+        }
+        if read_cast_rules_config(project).is_empty() && !self.cast_rules.is_empty() {
+            write_cast_rules_config(project, &self.cast_rules);
             applied = true;
         }
         if !applied {
@@ -308,6 +332,7 @@ impl Editor {
             self.session_id,
             read_spatial_menu_config(&self.project),
             read_wall_buttons_config(&self.project),
+            read_widget_control_prefs(&self.project),
         );
     }
 

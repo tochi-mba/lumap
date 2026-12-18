@@ -14,6 +14,8 @@ const DOMAIN_ID_PATHS = new Set([
   '/remote/assistant/approve',
   '/api/pins/dismiss',
   '/api/ambient/atmospheres/recall',
+  '/api/wall/item/action',
+  '/api/pointer/phone',
 ]);
 const pendingTaps = new Map();
 let tapSeq = 0;
@@ -179,6 +181,8 @@ function renderAmbient() {
       }));
     }
   }
+  const saveAtmoRow = $('ambient-save-atmo-row');
+  if (saveAtmoRow) saveAtmoRow.hidden = !a;
   $('ambient-empty').hidden = !!a;
   $('ambient-presence-row').hidden = !(a && (a.presence_state || a.cannot_see));
   const presWord = a && a.cannot_see ? 'cannot see' : (a && a.presence_state) || '';
@@ -216,6 +220,8 @@ function renderAmbient() {
     setLit($('ambient-grab'), true);
     setButtonText($('ambient-grab'), a.grab_status || 'Grab: On');
   }
+  if (typeof renderPointer === 'function') renderPointer();
+  if (typeof renderWallInventory === 'function') renderWallInventory();
 }
 
 let pinsRendered = '';
@@ -688,4 +694,6 @@ function bindRoom() {
     const title = $('notify-title').value.trim() || topic;
     post('/api/notify', { topic, title, body: $('notify-body').value.trim() }, false, $('notify-send'));
   });
+  if (typeof bindPointer === 'function') bindPointer();
+  if (typeof bindWallInventory === 'function') bindWallInventory();
 }

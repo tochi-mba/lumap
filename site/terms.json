@@ -408,5 +408,12 @@
 "gyro-pointer-audio":["Gyro pointer audio","Velocity-reactive spatial sound that follows where a gyroscope controller aims across stereo or surround walls and fades out when still."],
 "spatial-menus":["Spatial menus","Radial or list action rings over wall items driven by a controller stick, gyro pointer, or camera hand dwell."],
 "wall-buttons":["Wall Buttons","Pinned physical switches on a doorway or bedside wall triggered by pointer dwell, camera tap, or controller hold."],
-"talk-to-companion":["Talk to Companion","One-box natural-language prompt and quick chips on Desktop and Phone Remote to adjust the room, pin notes, or hush the companion."]
+"talk-to-companion":["Talk to Companion","One-box natural-language prompt and quick chips on Desktop and Phone Remote to adjust the room, pin notes, or hush the companion."],
+"day-strip":["Day strip","One 24-hour interactive timeline showing sunrise/sunset markers, day-part edges, piece schedules, wind-down windows, and click-to-preview scrub."],
+"find-my-speakers":["Find my speakers","A guided three-knock speaker setup wizard in Settings -> Speakers that checks left/right and surround positions on a room map honestly."],
+"spread-stereo-songs-to-surround":["Spread stereo songs to surround","Softly mirrors stereo music into rear and side surround speakers (-6 dB, 15 ms delay) when four or more calibrated speakers are connected."],
+"phone-cast--drop-rules":["Phone Cast & drop rules","Send web links, notes, photos, or videos from the Phone Remote onto any mapped wall with configurable occupied-wall conflict policies and 5-second Undo."],
+"gyro-aim--dark-room-touchpad":["Gyro Aim & Dark-Room Touchpad","Turn a phone into an aiming beam in the dark using gyroscope motion (HTTPS) or touchpad swipes to pick, grab, or menu wall items."],
+"revert-when-done":["Revert when done","Rule lifecycle options deciding whether an automation keeps changes, restores prior values after a duration/event, or catches up after sleep."],
+"sunrise-wake":["Sunrise Wake","The morning end of Evening wind-down where warm night dimming gently clears back into daytime luminance."]
 }

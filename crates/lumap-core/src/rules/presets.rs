@@ -1,5 +1,6 @@
 use super::{
-    LampMode, Rule, RuleAction, RuleTrigger, DEFAULT_FLASH_MS, DEFAULT_FLASH_RGB, DEFAULT_TOAST_MS,
+    LampMode, Rule, RuleAction, RuleCondition, RuleEnd, RuleEndEvent, RuleTrigger,
+    DEFAULT_FLASH_MS, DEFAULT_FLASH_RGB, DEFAULT_TOAST_MS,
 };
 
 fn notify_preset(
@@ -98,13 +99,20 @@ fn room_starters() -> Vec<Rule> {
             }],
             60.0,
         ),
-        starter(
-            "nobody_home_blackout",
-            "Nobody home 1h -> Blackout",
-            RuleTrigger::RoomEmpty { minutes: 60 },
-            vec![RuleAction::Blackout { on: true }],
-            60.0,
-        ),
+        Rule {
+            id: "nobody_home_blackout".into(),
+            name: "Nobody home 1h -> Blackout".into(),
+            enabled: true,
+            trigger: RuleTrigger::RoomEmpty { minutes: 60 },
+            conditions: vec![RuleCondition::Until {
+                end: RuleEnd::UntilEvent {
+                    event: RuleEndEvent::RoomActive,
+                },
+            }],
+            run_during_show: false,
+            actions: vec![RuleAction::Blackout { on: true }],
+            cooldown_seconds: 60.0,
+        },
         starter(
             "friday_night_mix",
             "Friday 9 pm -> Start mix",

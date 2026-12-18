@@ -255,6 +255,72 @@ fn phone(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &m
     let role = remote_role_picker(ui, editor);
     remote_network_picker(ui, editor.remote_host, actions);
     pairing_code(ui, editor, role, Some(actions));
+    phone_pointers_status(ui, editor);
+}
+
+/// Live status of connected phone gyro / touchpad pointers (up to 4 slots).
+fn phone_pointers_status(ui: &mut egui::Ui, editor: &Editor) {
+    use lumap_control::web::wire::PhonePointerMode;
+    let pointers = editor.remote_phone_pointers();
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Phone pointers").strong().small());
+        let pill_text = if pointers.is_empty() {
+            "None active".to_string()
+        } else {
+            format!("{} connected", pointers.len())
+        };
+        let tone = if pointers.iter().any(|p| p.active) {
+            crate::theme::PillTone::Signal
+        } else {
+            crate::theme::PillTone::Neutral
+        };
+        crate::theme::pill_tone(ui, &pill_text, tone);
+    });
+    if pointers.is_empty() {
+        ui.label(
+            RichText::new("Open the Room tab on a phone to steer with Gyro Aim or Touchpad.")
+                .weak()
+                .small(),
+        );
+        return;
+    }
+    for ptr in pointers {
+        ui.horizontal_wrapped(|ui| {
+            let (swatch_rect, _) =
+                ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+            let col = Color32::from_rgb(ptr.rgb[0], ptr.rgb[1], ptr.rgb[2]);
+            ui.painter().rect_filled(swatch_rect, 4.0, col);
+            ui.label(RichText::new(&ptr.label).strong().small());
+            let mode_label = match ptr.mode {
+                PhonePointerMode::Gyro => "Gyro",
+                PhonePointerMode::Touchpad => "Touchpad",
+            };
+            crate::theme::pill_tone(ui, mode_label, crate::theme::PillTone::Neutral);
+            let state_label = if ptr.grabbing_id.is_some() {
+                "Moving item"
+            } else if ptr.locked_beam {
+                "Locked beam"
+            } else if ptr.active {
+                "Aiming"
+            } else {
+                "Parked"
+            };
+            let state_tone = if ptr.active {
+                crate::theme::PillTone::Signal
+            } else {
+                crate::theme::PillTone::Neutral
+            };
+            crate::theme::pill_tone(ui, state_label, state_tone);
+            if let Some(target) = ptr
+                .aim_piece_id
+                .as_deref()
+                .or(ptr.aim_surface_id.as_deref())
+            {
+                ui.label(RichText::new(target).weak().small());
+            }
+        });
+    }
 }
 
 pub(in crate::editor::panels) fn pairing_code(

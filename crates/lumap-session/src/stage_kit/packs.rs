@@ -129,6 +129,10 @@ pub fn pack_files(packs: KitPacks, kit: &StageKit) -> Vec<(String, String)> {
                 .iter()
                 .map(|(p, c)| ((*p).to_string(), (*c).to_string())),
         );
+        files.push((
+            "unity/LumapSpatialAudio.cs".into(),
+            lumap_core::game::unity_spatial_audio_helper().to_string(),
+        ));
     }
     if packs.unity_builtin {
         files.push((
@@ -154,6 +158,16 @@ pub fn pack_files(packs: KitPacks, kit: &StageKit) -> Vec<(String, String)> {
                 .iter()
                 .map(|(p, c)| ((*p).to_string(), (*c).to_string())),
         );
+        files.push((
+            "godot/lumap_audio.gd".into(),
+            lumap_core::game::godot_spatial_audio_helper().to_string(),
+        ));
+    }
+    if packs.unity() || packs.godot {
+        files.push((
+            "unreal/LumapStageAdapter.h".into(),
+            lumap_core::game::unreal_adaptive_stage_helper().to_string(),
+        ));
     }
     files
 }

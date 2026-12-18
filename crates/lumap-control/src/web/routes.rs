@@ -5,7 +5,10 @@ use super::companion::{
     companion_events_reply, companion_json_reply, parse_companion_command, parse_companion_tell,
 };
 use super::roles::RemoteRole;
-use super::types::{MemoryPinAddBody, MemoryPinDismissBody};
+use super::types::{
+    MemoryPinAddBody, MemoryPinDismissBody, PhonePointerBody, SaveAtmosphereBody,
+    WallItemActionBody,
+};
 use super::wire::wire_state;
 use super::{
     static_asset, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand,
@@ -243,6 +246,65 @@ fn parse_routes(
                 ok(vec![RemoteCommand::RecallAtmosphere(id)])
             }
         }
+        ("POST", "/api/ambient/atmospheres/save") => {
+            match serde_json::from_str::<SaveAtmosphereBody>(body) {
+                Ok(b) => {
+                    let name: String = b.name.trim().chars().take(80).collect();
+                    if name.is_empty() {
+                        reply(
+                            400,
+                            "application/json",
+                            r#"{"error":"give atmosphere name"}"#.into(),
+                        )
+                    } else {
+                        ok(vec![RemoteCommand::SaveAtmosphere { name }])
+                    }
+                }
+                Err(e) => reply(
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", e.to_string()),
+                ),
+            }
+        }
+        ("POST", "/api/pointer/phone") => match serde_json::from_str::<PhonePointerBody>(body) {
+            Ok(b) => match b.into_input() {
+                Ok(input) => {
+                    let game_on = state.game.as_ref().is_some_and(|g| g.active);
+                    if !role.runs_the_room() && !game_on {
+                        reply(403, "application/json", FORBIDDEN.into())
+                    } else {
+                        ok(vec![RemoteCommand::PhonePointer(input)])
+                    }
+                }
+                Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
+            },
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("POST", "/api/wall/item/action") => match serde_json::from_str::<WallItemActionBody>(body)
+        {
+            Ok(b) => match b.into_action() {
+                Ok(action) => ok(vec![RemoteCommand::WallItemAction(action)]),
+                Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
+            },
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("GET" | "POST", "/api/cast" | "/api/cast/pin" | "/api/cast/undo" | "/api/cast/rules") => {
+            let (mut res, act) =
+                super::cast::handle_cast_json_route(role, method, path, body, &state.cast_rules);
+            if let Some(a) = act {
+                res.commands.push(RemoteCommand::Cast(a));
+            }
+            res
+        }
         ("POST", "/api/game/input") => match serde_json::from_str::<GameInputBody>(body) {
             Ok(g) => match g.validate() {
                 Ok(()) => ok(vec![RemoteCommand::GameInput {
@@ -397,6 +459,11 @@ pub fn extract_action_id(path: &str, body: &str, header_id: Option<&str>) -> Opt
             | "/remote/assistant/approve"
             | "/api/pins/dismiss"
             | "/api/ambient/atmospheres/recall"
+            | "/api/wall/item/action"
+            | "/api/pointer/phone"
+            | "/api/cast"
+            | "/api/cast/pin"
+            | "/api/cast/rules"
     ) {
         return None;
     }
@@ -428,6 +495,19 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
     }
 }
 
+pub fn post_same_origin(method: &str, origin: Option<&str>, host: Option<&str>) -> bool {
+    if method != "POST" {
+        return true;
+    }
+    match origin {
+        None => true,
+        Some(o) => {
+            let o_host = o.split_once("://").map_or(o, |(_, rest)| rest);
+            host.is_some_and(|h| o_host.trim_end_matches('/').eq_ignore_ascii_case(h.trim()))
+        }
+    }
+}
+
 /// Whether a POST may change the show. It must be JSON and, when the browser names where it
 /// came from, come from this page. A web page on another site can send a "simple"
 /// cross-origin POST (`text/plain`, no preflight); requiring `application/json` makes the
@@ -447,14 +527,7 @@ pub fn post_allowed(
             .next()
             .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
     });
-    let same_origin = match origin {
-        None => true,
-        Some(o) => {
-            let o_host = o.split_once("://").map_or(o, |(_, rest)| rest);
-            host.is_some_and(|h| o_host.trim_end_matches('/').eq_ignore_ascii_case(h.trim()))
-        }
-    };
-    json && same_origin
+    json && post_same_origin(method, origin, host)
 }
 
 #[cfg(test)]
@@ -514,6 +587,122 @@ mod tests {
                 None
             ),
             Some("tap-9".into())
+        );
+    }
+
+    #[test]
+    fn phone_pointer_and_wall_item_routes_validate_and_enforce_roles() {
+        let mut st = RemoteState::default();
+        let ptr_body =
+            r#"{"client_id":"phone-a","seq":7,"mode":"gyro","dx":0.04,"dy":-0.02,"active":true}"#;
+        let full = parse_request_as(
+            RemoteRole::Full,
+            "POST",
+            "/api/pointer/phone",
+            ptr_body,
+            &st,
+        );
+        assert_eq!(full.status, 200);
+        assert!(matches!(
+            full.commands.as_slice(),
+            [RemoteCommand::PhonePointer(p)] if p.seq == 7 && p.active
+        ));
+
+        // Guest cannot steer outside Game Mode, and can only steer (not menu/grab) when Game Mode is active.
+        let guest_off = parse_request_as(
+            RemoteRole::Guest,
+            "POST",
+            "/api/pointer/phone",
+            ptr_body,
+            &st,
+        );
+        assert_eq!(guest_off.status, 403);
+
+        st.game = Some(super::super::RemoteGame {
+            active: true,
+            ..Default::default()
+        });
+        let guest_on = parse_request_as(
+            RemoteRole::Guest,
+            "POST",
+            "/api/pointer/phone",
+            ptr_body,
+            &st,
+        );
+        assert_eq!(guest_on.status, 200);
+        let guest_menu = parse_request_as(
+            RemoteRole::Guest,
+            "POST",
+            "/api/pointer/phone",
+            r#"{"client_id":"phone-a","seq":8,"mode":"touchpad","action":"menu"}"#,
+            &st,
+        );
+        assert_eq!(guest_menu.status, 403);
+
+        let bad_ptr = parse_request("POST", "/api/pointer/phone", r#"{"client_id":""}"#, &st);
+        assert_eq!(bad_ptr.status, 400);
+    }
+
+    #[test]
+    fn wall_item_action_and_save_atmosphere_routes_enforce_roles() {
+        let st = RemoteState::default();
+        let wall_act = parse_request_as(
+            RemoteRole::Room,
+            "POST",
+            "/api/wall/item/action",
+            r#"{"kind":"piece","id":"clock","action":"move_wall","surface":"desk","action_id":"tap-11"}"#,
+            &st,
+        );
+        assert_eq!(wall_act.status, 200);
+        assert_eq!(
+            extract_action_id(
+                "/api/wall/item/action",
+                r#"{"kind":"piece","id":"clock","action":"hide"}"#,
+                None
+            ),
+            None
+        );
+        assert_eq!(
+            extract_action_id(
+                "/api/wall/item/action",
+                r#"{"kind":"piece","id":"clock","action":"hide","action_id":"tap-11"}"#,
+                None
+            ),
+            Some("tap-11".into())
+        );
+
+        let guest_wall = parse_request_as(
+            RemoteRole::Guest,
+            "POST",
+            "/api/wall/item/action",
+            r#"{"kind":"piece","id":"clock","action":"hide"}"#,
+            &st,
+        );
+        assert_eq!(guest_wall.status, 403);
+
+        let save_atmo = parse_request_as(
+            RemoteRole::Room,
+            "POST",
+            "/api/ambient/atmospheres/save",
+            r#"{"name":"Evening reading"}"#,
+            &st,
+        );
+        assert_eq!(save_atmo.status, 200);
+        assert_eq!(
+            save_atmo.commands,
+            vec![RemoteCommand::SaveAtmosphere {
+                name: "Evening reading".into()
+            }]
+        );
+        assert_eq!(
+            parse_request(
+                "POST",
+                "/api/ambient/atmospheres/save",
+                r#"{"name":"  "}"#,
+                &st
+            )
+            .status,
+            400
         );
     }
 }

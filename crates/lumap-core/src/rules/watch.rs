@@ -177,6 +177,58 @@ impl MusicWatch {
     }
 }
 
+/// If `trigger` is a `Schedule` that fell in the skipped sleep window `(prev_total_min .. now_total_min - still_runs]`
+/// (capped at 24h), returns how many minutes late it was at `now_total_min`.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn missed_schedule_minutes(
+    trigger: &super::RuleTrigger,
+    prev_total_min: i64,
+    now_total_min: i64,
+    still_runs_min: u32,
+) -> Option<u32> {
+    let super::RuleTrigger::Schedule {
+        weekday,
+        hour,
+        minute,
+    } = trigger
+    else {
+        return None;
+    };
+    let still = i64::from(still_runs_min);
+    if now_total_min - prev_total_min <= still || *hour >= 24 || *minute >= 60 {
+        return None;
+    }
+    let skipped_end = now_total_min - still;
+    let skipped_start = (prev_total_min + 1).max(now_total_min - 1440);
+    if skipped_start >= skipped_end {
+        return None;
+    }
+    let first_day = skipped_start.div_euclid(1440);
+    let last_day = (skipped_end - 1).div_euclid(1440);
+    let sched_mod = i64::from(*hour) * 60 + i64::from(*minute);
+    let mut best_late = None;
+    for day in first_day..=last_day {
+        let day_name = weekday_name(day);
+        let day_ok = weekday.as_deref().is_none_or(|w| {
+            let w = w.trim();
+            w.is_empty()
+                || day_name
+                    .to_ascii_lowercase()
+                    .starts_with(&w.to_ascii_lowercase())
+        });
+        if !day_ok {
+            continue;
+        }
+        let sched_total = day * 1440 + sched_mod;
+        if sched_total >= skipped_start && sched_total < skipped_end {
+            let late = (now_total_min - sched_total) as u32;
+            best_late = Some(best_late.map_or(late, |cur: u32| cur.min(late)));
+        }
+    }
+    best_late
+}
+
 /// How bright a surface flash is `elapsed` seconds into a flash of `total` seconds, `0..=1`:
 /// up in a tenth of a second, a slow pulse while it holds, and down over its last 0.4 s.
 #[must_use]
@@ -374,5 +426,31 @@ mod tests {
         assert!((0.6..=1.0).contains(&held), "{held}");
         let late = flash_level(1.9, 2.0);
         assert!(late < 0.3, "{late}");
+    }
+
+    #[test]
+    fn missed_schedule_detects_older_skipped_minutes_after_sleep() {
+        use crate::rules::RuleTrigger;
+        let trig = RuleTrigger::Schedule {
+            weekday: Some("Friday".into()),
+            hour: 20,
+            minute: 0,
+        };
+        let friday = 20_805_i64 * 1440;
+        // Slept from 19:00 to 21:05 -> 20:00 was missed by 65 min (> 10 min).
+        assert_eq!(
+            missed_schedule_minutes(&trig, friday + 19 * 60, friday + 21 * 60 + 5, 10),
+            Some(65)
+        );
+        // Slept from 20:58 to 21:05 -> 21:00 is within 10 min, not skipped.
+        let nine = RuleTrigger::Schedule {
+            weekday: None,
+            hour: 21,
+            minute: 0,
+        };
+        assert_eq!(
+            missed_schedule_minutes(&nine, friday + 20 * 60 + 58, friday + 21 * 60 + 5, 10),
+            None
+        );
     }
 }

@@ -315,8 +315,11 @@ impl Editor {
         match &outcome {
             Ok(out) => {
                 self.bus.record(&env, &meta, true, out.message.clone());
-                if by_hand && env.actor != Actor::Rule {
-                    self.take_over(&format!("{} by {}", meta.id, env.actor.label()));
+                if env.actor != Actor::Rule {
+                    self.invalidate_rule_holds_for_command(&env.command);
+                    if by_hand {
+                        self.take_over(&format!("{} by {}", meta.id, env.actor.label()));
+                    }
                 }
             }
             Err(why) => {

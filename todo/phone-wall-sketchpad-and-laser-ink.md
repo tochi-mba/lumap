@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: control
 files: [crates/lumap-core/src, crates/lumap-control/src/web/routes.rs, crates/lumap-control/assets/remote.html, crates/lumap-control/assets, crates/lumap-render/src/scene.rs, crates/lumap-session/src/state, crates/lumap-session/src/helpers.rs, tests/remote]
-depends: [phone-wall-inventory-and-item-menu]
+depends: []
 added: 2026-12-18
 ---
 Turn the Phone Remote into a dark-mode **Live Wall Sketchpad** so users can circle something on a projected diagram, trace a cooking step, leave a handwritten wall note, or doodle on a party wall with friends from the sofa -- staying geometrically flat and true on any angled wall.

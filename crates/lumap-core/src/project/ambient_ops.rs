@@ -148,6 +148,89 @@ impl Project {
         self.with_ambient_look(&Look::crossed(mix), hour, today, presence)
     }
 
+    /// Returns `(from_hour, to_hour, t)` when `hour` is inside the day-part crossfade ramp
+    /// just before a boundary where the active ambient pieces change.
+    #[must_use]
+    pub fn day_part_crossing(
+        &self,
+        hour: f64,
+        today: Option<crate::sun::SunTimes>,
+    ) -> Option<(f64, f64, f64)> {
+        if self.ambient.part_cross_minutes <= 0.0
+            || !self.ambient.follows_the_clock()
+            || !hour.is_finite()
+        {
+            return None;
+        }
+        let cross_h = (self.ambient.part_cross_minutes / 60.0).clamp(0.0, 1.0);
+        if cross_h <= 1e-6 {
+            return None;
+        }
+        let parts = self.ambient.effective_day_parts(today);
+        let h = hour.rem_euclid(24.0);
+        for part in parts {
+            let boundary = part.hours.until.rem_euclid(24.0);
+            let dist = (boundary - h).rem_euclid(24.0);
+            if dist > 1e-9 && dist < cross_h {
+                let t = ((cross_h - dist) / cross_h).clamp(0.0, 1.0);
+                let from_h = (boundary - cross_h - 0.01).rem_euclid(24.0);
+                let to_h = (boundary + 0.01).rem_euclid(24.0);
+                let same = self
+                    .ambient_pieces_at_with_sun(Some(from_h), today)
+                    .iter()
+                    .map(|(p, _)| p.id.as_str())
+                    .collect::<Vec<_>>()
+                    == self
+                        .ambient_pieces_at_with_sun(Some(to_h), today)
+                        .iter()
+                        .map(|(p, _)| p.id.as_str())
+                        .collect::<Vec<_>>();
+                if !same {
+                    return Some((from_h, to_h, t));
+                }
+            }
+        }
+        None
+    }
+
+    /// Two sets of ambient pieces (`from_hour` and `to_hour`) crossing by `cross` (`0..=1`).
+    ///
+    /// Pieces present in both hours stay steady at full weight `(1 - cross) + cross = 1`, while
+    /// departing pieces scale by `1 - cross` and arriving pieces scale by `cross` so total light
+    /// never jumps.
+    #[must_use]
+    pub fn with_ambient_crossing(
+        &self,
+        look: &Look,
+        from_hour: Option<f64>,
+        to_hour: Option<f64>,
+        cross: f64,
+        today: Option<crate::sun::SunTimes>,
+        presence: &crate::presence::PresenceOutput,
+    ) -> Self {
+        let t = if cross.is_finite() {
+            cross.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let from_active = self.ambient_pieces_present(from_hour, today, presence);
+        let to_active = self.ambient_pieces_present(to_hour, today, presence);
+        let mut weighted: Vec<(&Piece, &Surface, f64)> = Vec::new();
+        for &(piece, surf) in &from_active {
+            let in_both = to_active.iter().any(|(tp, _)| tp.id == piece.id);
+            let w = if in_both { 1.0 } else { 1.0 - t };
+            if w > 1e-6 {
+                weighted.push((piece, surf, w));
+            }
+        }
+        for &(piece, surf) in &to_active {
+            if !from_active.iter().any(|(fp, _)| fp.id == piece.id) && t > 1e-6 {
+                weighted.push((piece, surf, t));
+            }
+        }
+        self.build_ambient_look_project(look, &weighted, presence)
+    }
+
     /// The wall as `look` says: the show at `look.show`, the pieces drawn at `hour` faded in by
     /// `look.mix` and dimmed by `look.light`. Where neither is drawn the wall is black, so a
     /// scene with nothing for this hour, or at level 0, or saving energy is darker and never
@@ -158,6 +241,30 @@ impl Project {
         look: &Look,
         hour: Option<f64>,
         today: Option<crate::sun::SunTimes>,
+        presence: &crate::presence::PresenceOutput,
+    ) -> Self {
+        if let Some(h) = hour {
+            if let Some((from_h, to_h, t)) = self.day_part_crossing(h, today) {
+                return self.with_ambient_crossing(
+                    look,
+                    Some(from_h),
+                    Some(to_h),
+                    t,
+                    today,
+                    presence,
+                );
+            }
+        }
+        let active = self.ambient_pieces_present(hour, today, presence);
+        let weighted: Vec<(&Piece, &Surface, f64)> =
+            active.into_iter().map(|(p, s)| (p, s, 1.0)).collect();
+        self.build_ambient_look_project(look, &weighted, presence)
+    }
+
+    fn build_ambient_look_project(
+        &self,
+        look: &Look,
+        weighted: &[(&Piece, &Surface, f64)],
         presence: &crate::presence::PresenceOutput,
     ) -> Self {
         let Look { mix, show, light } = look.clamped();
@@ -172,8 +279,9 @@ impl Project {
             .collect();
         let top = self.surfaces.iter().map(|s| s.z).max().unwrap_or(0);
         let mut next_z = top.saturating_add(1);
-        let active = self.ambient_pieces_present(hour, today, presence);
-        for &(piece, on) in &active {
+        let active_pairs: Vec<(&Piece, &Surface)> =
+            weighted.iter().map(|&(p, s, _)| (p, s)).collect();
+        for &(piece, on, weight) in weighted {
             // A piece with a zone is drawn on that part of its surface, with its whole picture.
             let on = &match piece.zone {
                 Some(zone) => Surface {
@@ -188,14 +296,15 @@ impl Project {
             };
             let mut masks = on.masks.clone();
             if piece.backdrop {
-                masks.extend(backdrop_clear_masks(self, &active, piece, on));
+                masks.extend(backdrop_clear_masks(self, &active_pairs, piece, on));
             }
+            let eff_opacity = (piece.opacity.clamp(0.0, 1.0) * mix * weight).clamp(0.0, 1.0);
             surfaces.push(Surface {
                 id: format!("ambient-piece-{}", piece.id),
                 source: piece.source.clone(),
                 z: next_z,
                 visible: true,
-                opacity: piece.opacity.clamp(0.0, 1.0) * mix,
+                opacity: eff_opacity,
                 level: (on.level * self.ambient.level * scale).clamp(0.0, 1.0),
                 blend_mode: piece.blend_mode,
                 locked: true,
@@ -212,7 +321,7 @@ impl Project {
                     source: layer.source.clone(),
                     z: next_z,
                     visible: true,
-                    opacity: (piece.opacity * layer.opacity).clamp(0.0, 1.0) * mix,
+                    opacity: (piece.opacity * layer.opacity * mix * weight).clamp(0.0, 1.0),
                     level: (on.level * self.ambient.level * scale).clamp(0.0, 1.0),
                     blend_mode: layer.blend_mode,
                     locked: true,
@@ -381,6 +490,7 @@ impl Project {
         for (name, v) in [
             ("after_seconds", a.after_seconds),
             ("fade_seconds", a.fade_seconds),
+            ("part_cross_minutes", a.part_cross_minutes),
             ("level", a.level),
         ] {
             if !v.is_finite() || v < 0.0 {
@@ -489,4 +599,67 @@ fn backdrop_clear_masks(
         });
     }
     masks
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod crossing_tests {
+    use super::*;
+    use crate::ambient::Look;
+    use crate::presence::PresenceOutput;
+    use crate::project::{day_part, demo_project};
+
+    #[test]
+    fn halfway_through_day_part_change_both_scenes_are_at_half_and_total_light_never_jumps() {
+        let mut p = demo_project();
+        let surf = p.surfaces[0].id.clone();
+        let src = p.sources[0].id.clone();
+        let mut dusk = Piece::new("dusk-look", &surf, &src);
+        dusk.hours = Some(day_part("dusk").unwrap().hours);
+        let mut eve = Piece::new("eve-look", &surf, &src);
+        eve.hours = Some(day_part("evening").unwrap().hours);
+        let all_day = Piece::new("all-day", &surf, &src);
+        p.ambient.pieces = vec![dusk, eve, all_day];
+        p.ambient.part_cross_minutes = 5.0;
+
+        // Dusk ends at 20:00; 5 min ramp is 19:55..20:00; halfway is 19:57:30 (19 + 57.5/60).
+        let mid_hour = 19.0 + 57.5 / 60.0;
+        let out = p.with_ambient_look(
+            &Look::SCENE,
+            Some(mid_hour),
+            None,
+            &PresenceOutput::default(),
+        );
+        let op = |id: &str| {
+            out.surfaces
+                .iter()
+                .find(|s| s.id == format!("ambient-piece-{id}"))
+                .map_or(0.0, |s| s.opacity)
+        };
+        let d = op("dusk-look");
+        let e = op("eve-look");
+        let a = op("all-day");
+        assert!((d - 0.5).abs() < 1e-6, "dusk opacity = {d}");
+        assert!((e - 0.5).abs() < 1e-6, "evening opacity = {e}");
+        assert!((d + e - 1.0).abs() < 1e-6, "total light steady: {}", d + e);
+        assert!((a - 1.0).abs() < 1e-6, "all-day piece stays steady: {a}");
+
+        // Across the whole ramp, total dusk+evening light stays 1.0 without jumping.
+        for step in 1..10 {
+            let h = 19.0 + (55.0 + f64::from(step) * 0.5) / 60.0;
+            let frame =
+                p.with_ambient_look(&Look::SCENE, Some(h), None, &PresenceOutput::default());
+            let total: f64 = ["dusk-look", "eve-look"]
+                .iter()
+                .filter_map(|id| {
+                    frame
+                        .surfaces
+                        .iter()
+                        .find(|s| s.id == format!("ambient-piece-{id}"))
+                        .map(|s| s.opacity)
+                })
+                .sum();
+            assert!((total - 1.0).abs() < 1e-6, "at {h}: {total}");
+        }
+    }
 }

@@ -257,8 +257,7 @@ pub fn render_spatial_menu_frame(
         hub_r,
     );
 
-    let peak = (0.84 * cap).clamp(0.05, 0.84);
-    let mut frame = canvas.into_frame(peak);
+    let mut frame = canvas.into_frame((0.84 * cap).clamp(0.05, 0.84));
     apply_dark_plates(
         &mut frame,
         &tile_boxes,
@@ -416,7 +415,7 @@ fn draw_menu_tile(
     let cy = tile.center[1] * hf;
 
     let min_hw = if params.layout.mode == MenuLayoutMode::HandBigButtons {
-        (wf * 0.055 * cfg.button_scale).max(28.0)
+        (wf * 0.062 * cfg.button_scale).max(32.0)
     } else {
         26.0 * cfg.button_scale
     };
@@ -635,8 +634,7 @@ pub fn render_wall_button_frame(
         );
     }
 
-    let peak = (0.82 * cap).clamp(0.05, 0.82);
-    let mut frame = canvas.into_frame(peak);
+    let mut frame = canvas.into_frame((0.82 * cap).clamp(0.05, 0.82));
     apply_dark_plates(
         &mut frame,
         &[[cx, cy, hw, hh, rad]],
@@ -737,21 +735,30 @@ impl SpatialMenuSource {
     }
 }
 
+fn cached_source_frame<P: Clone + PartialEq>(
+    shared: &Arc<Mutex<P>>,
+    last: &mut Option<(P, Arc<Frame>)>,
+    render: impl FnOnce(&P) -> Frame,
+) -> Arc<Frame> {
+    let state = shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Some((prev, frame)) = last {
+        if *prev == state {
+            return Arc::clone(frame);
+        }
+    }
+    let frame = Arc::new(render(&state));
+    *last = Some((state, Arc::clone(&frame)));
+    frame
+}
+
 impl FrameSource for SpatialMenuSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
-        let state = self
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        if let Some((prev, frame)) = &self.last {
-            if *prev == state {
-                return Some(Arc::clone(frame));
-            }
-        }
-        let frame = Arc::new(render_spatial_menu_frame(&state, self.font.as_ref()));
-        self.last = Some((state, Arc::clone(&frame)));
-        Some(frame)
+        Some(cached_source_frame(&self.shared, &mut self.last, |s| {
+            render_spatial_menu_frame(s, self.font.as_ref())
+        }))
     }
 
     fn is_live(&self) -> bool {
@@ -784,19 +791,9 @@ impl WallButtonSource {
 
 impl FrameSource for WallButtonSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
-        let state = self
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        if let Some((prev, frame)) = &self.last {
-            if *prev == state {
-                return Some(Arc::clone(frame));
-            }
-        }
-        let frame = Arc::new(render_wall_button_frame(&state, self.font.as_ref()));
-        self.last = Some((state, Arc::clone(&frame)));
-        Some(frame)
+        Some(cached_source_frame(&self.shared, &mut self.last, |s| {
+            render_wall_button_frame(s, self.font.as_ref())
+        }))
     }
 
     fn is_live(&self) -> bool {
@@ -806,6 +803,58 @@ impl FrameSource for WallButtonSource {
     fn rests(&self) -> bool {
         true
     }
+}
+
+/// Renders a calm, translucent 1.5 s on-wall transport status pill (`"|| Paused"`, `"Vol 72%"`, etc.).
+#[must_use]
+pub fn render_transport_hud_frame(
+    hud: &lumap_core::widget_controls::WallTransportHud,
+    width: u32,
+    height: u32,
+    skin: SpatialMenuSkin,
+    custom_accent: [u8; 3],
+    font: Option<&FontRef<'_>>,
+) -> Frame {
+    let op = hud.opacity();
+    if op <= 0.01 {
+        return Frame {
+            width: 1,
+            height: 1,
+            rgba: vec![0, 0, 0, 0],
+        };
+    }
+    let (w, h) = (width.max(128), height.max(48));
+    let (cx, cy, hw, hh) = (
+        w as f32 * 0.5,
+        h as f32 * 0.5,
+        w as f32 * 0.5 - 6.0,
+        h as f32 * 0.5 - 6.0,
+    );
+    let (pal, rad) = (skin_palette(skin, custom_accent), hh.min(18.0));
+    let mut canvas = Canvas::new(w, h);
+    let outline_ink = Ink::new(pal.accent, 0.72 * op).glow(pal.glow * 0.6, 5.0);
+    canvas.rounded_outline(cx, cy, hw, hh, rad, 1.8, outline_ink);
+    if let Some(f) = font {
+        let mut draw_line = |txt: &str, y: f32, sz: f32, col: [f32; 3], a: f32| {
+            let s = trim_to_width(f, txt, hw * 1.75, sz);
+            canvas.text(f, &s, (cx, y), sz, 0.5, 0.02, Ink::new(col, a * op));
+        };
+        let ty = if hud.sublabel.is_some() { cy - 7.0 } else { cy };
+        draw_line(&hud.label, ty, 14.0, pal.text, 0.92);
+        if let Some(sub) = &hud.sublabel {
+            draw_line(sub, cy + 8.0, 10.5, pal.muted, 0.78);
+        }
+    }
+    let cap: f32 = if hud.night_calm { 0.45 } else { 0.85 };
+    let mut frame = canvas.into_frame((0.78 * cap).clamp(0.05, 0.78));
+    apply_dark_plates(
+        &mut frame,
+        &[[cx, cy, hw, hh, rad]],
+        pal.plate_rgb,
+        0.72 * op,
+        cap,
+    );
+    frame
 }
 
 #[cfg(test)]
@@ -918,5 +967,25 @@ mod tests {
         assert_eq!((day_frame.width, day_frame.height), WALL_BUTTON_SIZE);
         assert!(premul_max(&day_frame) < 225);
         assert!(premul_max(&night_frame) < premul_max(&day_frame));
+
+        let hud_d = lumap_core::widget_controls::WallTransportHud::trigger(
+            "wall",
+            "Vol 72%",
+            Some("Ocean".into()),
+            false,
+            false,
+        );
+        let hud_c = lumap_core::widget_controls::WallTransportHud::trigger(
+            "wall",
+            "Vol 72%",
+            Some("Ocean".into()),
+            true,
+            true,
+        );
+        let (sk, acc) = (SpatialMenuSkin::MinimalGlass, [96, 178, 255]);
+        let fd = render_transport_hud_frame(&hud_d, 256, 64, sk, acc, font.as_ref());
+        let fc = render_transport_hud_frame(&hud_c, 256, 64, sk, acc, font.as_ref());
+        assert_eq!((fd.width, fd.height), (256, 64));
+        assert!(premul_max(&fc) < premul_max(&fd));
     }
 }

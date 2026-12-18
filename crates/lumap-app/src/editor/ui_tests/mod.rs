@@ -291,7 +291,7 @@ mod control_tests;
 mod core_tests;
 mod cue_pictures;
 mod disabled_reason_tests;
-mod every_control_tests;
+pub(crate) mod every_control_tests;
 mod game_pictures;
 mod game_tests;
 mod golive_tests;

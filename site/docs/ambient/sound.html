@@ -176,9 +176,15 @@
 <h1 id="ambient-sound">Ambient sound</h1>
 <p>Give a piece a sound that comes from where it is on the wall.</p>
 <p><strong>Sound.</strong> A piece can make a sound (birdsong on the window light, a pet's footsteps, rain on
-the hallway). It is heard from where the piece is: more in the left speaker for a piece on
-the left, and quieter and duller the farther away it is, so a bird down the hallway sounds
-far off. A sound can follow a track (where a character is at each moment of its film), so it
+the hallway). Where you hear it depends honestly on your connected speaker setup (configured under
+<em>Settings -&gt; Speakers</em>, which automatically saves profiles per computer):</p>
+<ul>
+<li><strong>Surround speakers (4.0, 5.1, or 7.1):</strong> Soundscapes, chimes, <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> voice, and spatial <a class="term" data-term="cue" href="../perform/cues.html">cues</a> pan smoothly across front, side, and rear speakers around the room (<code>WAVE_FORMAT_EXTENSIBLE</code> channel mapping + <code>&lt;80 Hz</code> LFE subwoofer crossover). You can also switch on <strong>Spread stereo songs to surround</strong> (<em>Songs all round</em>) to fill room speakers softly at <code>-6 dB</code> behind you.</li>
+<li><strong>Stereo speakers or headphones:</strong> Sounds pan left to right across the front and grow quieter and duller the farther away they are down a hallway (<code>18,000 Hz</code> down to <code>1,500 Hz</code> or muffled to <code>900 Hz</code> behind cover). Front-vs-rear speaker panning is not simulated without rear speakers.</li>
+<li><strong>Mono / Single speaker:</strong> Every sound still plays clearly, centered on your speaker.</li>
+</ul>
+<p>Use <strong>&quot;Find my speakers&quot;</strong> in <em>Settings -&gt; Speakers</em> (a guided 3-knock wizard) whenever plugging into a new room receiver or swapping L/R cables, ending with a clock-direction chime check round the room. Knocks automatically pause during live shows and quiet hours.</p>
+<p>A sound can follow a track (where a character is at each moment of its film), so it
 moves with what is seen and goes muffled while the character is behind a door. This is called
 <strong>spatial sound</strong>. <em>Near to far</em> on a piece sets the distance by hand: 0 is close to the wall, 1 is
 quiet and muffled.</p>

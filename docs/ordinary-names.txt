@@ -69,11 +69,13 @@ Add a surface first
 Add a surface to this projector
 Add a zone
 Add as separate surfaces
+Add drop rule
 Add Follower
 Add frame folder...
 Add keyframe
 Add layer
 Add media...
+Add Phone Cast drop rule
 Add point
 Add projector
 Add songs
@@ -93,6 +95,7 @@ Afternoon
 AI View Mode
 AI zones
 AIM THE CAMERA
+Aiming
 Alert
 Align
 Align all
@@ -128,7 +131,9 @@ Animation speed
 Any camera zone
 Any change
 Any notification
+Any payload
 Any track
+Any wall
 App update
 Appearance
 Apply and check until aligned
@@ -157,6 +162,8 @@ Asset browser
 Assistant
 Assistant budget
 Assistant name
+At sunrise
+At sunset
 Atelier
 Aurora
 Auto (...)
@@ -184,6 +191,7 @@ Bare wall and picture side by side
 Battery flat
 Battery low
 Battery low -> Status panel
+Battery recovers
 Battery threshold
 Bauhaus
 Beat and energy
@@ -278,14 +286,19 @@ Cancel countdown
 Cancel learn
 Cancel locate
 Cancel placing
+Cancel setup
 Cancel the cut
 Candle
 CandleGlow
 Cannot tell
 Card
+Cast / Flick-to-wall
+Catch-up on start/wake: off
+Catch-up on start/wake: on
 Centre
 Centre its sticks
 Change controller glyph style
+Change default drop policy
 Change follower source
 Change gyro menu anchor
 Change gyro pointer audio style
@@ -300,6 +313,7 @@ Changes
 Charging
 Check & fine-tune
 Check again
+Check connected Windows audio outputs again
 Check for updates
 Check in today
 Check my game
@@ -357,6 +371,8 @@ Clip waveform
 Clock
 Clock colour
 Clock glow
+Clock hits evening
+Clock hits morning
 Clock with digits
 Clock with hands
 Close
@@ -452,10 +468,12 @@ Cycle through stacked surfaces under the pointer
 Dark
 Dark after quiet
 Dawn
+Day strip marker
 Daylight
 Daylight (80%)
 Deep water
 Default
+Default drop policy
 Default falling poem
 Degrees across wall
 Delete / Backspace
@@ -500,6 +518,7 @@ Dismiss this note (undoable)
 Dismissed pins
 Displays (add a projector first)
 Distance
+Do it again
 Do something when somebody moves here
 Dock
 Dock as floating editor PiP
@@ -545,6 +564,10 @@ Edges
 Edges and corners
 Edges from
 Edges lumap is less sure of
+Edit cast rule duration
+Edit cast rule payload kind
+Edit cast rule policy
+Edit cast rule wall
 Edit countdown
 Edit in Design
 Edit piece...
@@ -560,6 +583,17 @@ Enable or disable room grab-and-snap movement
 Enabled
 End hour
 End the game
+ENDS
+Ends at sunrise
+Ends at sunset
+Ends when ambient turns off
+Ends when ambient turns on
+Ends when battery recovers
+Ends when condition clears
+Ends when leaving zone
+Ends when music starts
+Ends when music stops
+Ends when someone comes in
 Engine
 Entering controller
 Error
@@ -632,6 +666,7 @@ Fix the camera first
 Fix the scan with Claude
 Fixed hours
 Fixed on surface
+FL
 Flash
 Flash colour
 Flash duration
@@ -676,6 +711,7 @@ Forget centre
 Forget it
 Forget its place
 Forget this control
+FR
 Frame colour
 Frame notification pictures
 Frame-drop grace
@@ -726,6 +762,7 @@ Grid pulse
 Group selected surfaces
 Guess from timezone
 Guest
+Gyro
 Gyro audio volume
 Gyro menu anchor
 Gyro Pointer
@@ -791,6 +828,7 @@ How solid a surface is
 How solid one piece is
 How strongly they vibrate
 Hz
+I heard nothing
 I see someone
 Idle
 Idle sleep (s)
@@ -858,6 +896,8 @@ Keyframe heavy motor
 Keyframe light motor
 Keyframe time
 Kitchen
+Knock again
+L-corner desk
 L1 / LB
 Lab
 Lamp glow
@@ -878,6 +918,7 @@ Lay over the room
 Layer order
 Layered parts
 Layout
+LB
 Leap
 Learn
 Learn address
@@ -889,6 +930,7 @@ Learn fader
 Learn switch
 Learn target
 Leave a note on a wall
+Leave it out
 Leave it where it is
 Leave out blurry zones
 Leave out blurry/shadowed/unmapped zones
@@ -898,6 +940,7 @@ Leave the Pick tool (Esc)
 Leave the Pin tool (Esc)
 Leaving
 Left / Right or A / D
+Left out
 Left stick drifts (rests at +0.15)
 Less
 Let a paused show run on
@@ -951,6 +994,7 @@ Lock Aspect Ratio
 Lock group
 Lock or unlock (L)
 Lock or unlock the selected surface
+Locked beam
 Locked while the show is live
 Lon
 Look & Feel
@@ -969,6 +1013,7 @@ Loop
 Loud Buzz (12 Hz)
 Low
 Low laptop battery threshold
+LS
 LYRICS
 Made
 Main
@@ -1026,6 +1071,7 @@ Missing on the disk: ...
 Mobile devices
 Mobile hotspot
 Monday
+MONO
 Mood
 More
 More sensitive
@@ -1058,6 +1104,7 @@ Move with the music
 Moved since the scan: P1 (12 px)
 Movement or presence in a camera zone
 Movie night
+Moving item
 Multi-controller harmony
 Music
 Music & Soundtrack
@@ -1065,6 +1112,7 @@ Music changes
 Music glow
 Music level
 Music state
+Music stops
 Mute game sounds
 Mute in Focus / Do Not Disturb
 Mute piece chimes
@@ -1098,6 +1146,7 @@ Night garden
 Night sky
 No active memory pins
 No camera detected
+No catch-up on start/wake
 No controller detected
 No edge is lit
 No entrance
@@ -1122,6 +1171,7 @@ No, it is Pad 2
 Nobody could win it
 Noise
 None
+None active
 Normal
 NOT FULL SCREEN
 Not great here - see below
@@ -1155,6 +1205,7 @@ Off (full performance)
 Off (manual only)
 Off the displays (floating)
 Offline
+Omit this speaker from room panning
 On
 On or off
 On P1, top first
@@ -1218,6 +1269,7 @@ Param kind
 Param on
 Param text
 Param value
+Parked
 Part of the day
 Participating cameras
 Party
@@ -1242,6 +1294,7 @@ Permission
 Pet
 Pet colour
 Pet pose
+Phone pointers
 Photo opacity
 Photo spot
 Photographed
@@ -1282,6 +1335,7 @@ Play from this song
 Play music
 Play test sweep (L -> R)
 Play the reveal on the wall
+Play the three gentle knocks again
 Play this game
 Play this piece's sound once
 Play with it
@@ -1359,6 +1413,7 @@ Rainbow
 Ramp
 Ramp time
 Ramp up
+RB
 Re-aligning
 Re-aligning the scans to the camera...
 React to game events
@@ -1392,6 +1447,7 @@ Redo
 Reduce motion
 Reduced motion
 Refresh
+Refresh outputs
 Refresh the camera list
 Release
 Release it back to lumap
@@ -1403,12 +1459,14 @@ Remote port
 Remote: off
 Remote: on
 Remove
+Remove cast rule
 Remove entry from playlist
 Remove from ambient
 Remove from group
 Remove from show
 Remove from the show
 Remove made show
+Remove rule
 Remove saved clip
 Remove the rule
 Remove this action
@@ -1425,17 +1483,20 @@ Rename this surface
 Rename this zone
 Rename wall button
 Rendering preview...
+Replay knock
 Report a problem
 Rescan displays
 Rescan networks
 Rescanning displays...
 Reset colour
 Reset defaults
+Reset drop rules
 Reset filters
 Reset its range to 0 to 1
 Reset its sensitivity
 Reset layout
 Reset path
+Reset Phone Cast drop rules
 Reset surface filters
 Reset this corner
 Reset timer
@@ -1467,6 +1528,7 @@ REX TECHNOLOGIES
 Rich (chip, plate, entrance)
 Right bookshelf, aimed at hallway door
 Right-click on the canvas
+RL
 Role
 Romance
 Room
@@ -1483,6 +1545,7 @@ Room light level
 Room map: drag to turn it
 Room normal
 Room speakers
+Room turns active
 Room zone presets
 Rotate
 Rotate 90°
@@ -1490,6 +1553,8 @@ Rotate left
 Rotate right
 Rotate to match the projector
 Row spacing
+RR
+RS
 Rule name
 Run during show
 Running order
@@ -1545,6 +1610,7 @@ Search commands
 Search effects, looks and media
 Search library
 Seasonal
+Seat
 Seconds per photo
 Seconds without anybody before the room rests
 Secret saved (hidden)
@@ -1646,6 +1712,7 @@ Show room
 Show seconds
 Show shadows
 Show starting
+Show starts
 Show status labels
 Show the ambient room pieces again
 Show the file in the file manager
@@ -1680,6 +1747,7 @@ Simulated
 Simulated person distance
 Simulated person height
 Simulated wall (blur + shadows)
+Single-wall bedroom
 Sit
 Skip
 Skip controller
@@ -1712,6 +1780,9 @@ Sound
 Sound: no player
 Sound: ready
 Sparkle
+Speaker
+Speaker layout
+Speakers face
 Speaking
 Spec
 Speed
@@ -1775,6 +1846,7 @@ Stop playlist
 Stop recording
 Stop remote
 Stop scanning
+Stop speaker setup and keep current assignments
 Stop the check
 Stop the playlist first
 Stop the room game
@@ -1785,6 +1857,7 @@ Strictness
 String
 Studio thresholds
 Style
+Subwoofer (<80 Hz)
 Sun event
 Sun is up
 Sun is up (off: after sunset)
@@ -1795,6 +1868,7 @@ Sunset -> Evening scene
 Surface to block
 Surfaces & layers
 Surfaces and library
+Swap left and right
 Sweep left to right
 Switch camera
 Switch it on
@@ -2021,6 +2095,7 @@ Wall held
 Wall notes
 Wall seen once
 Wall surface
+Wall, door and shelf
 Warm
 Warm 2700K
 Warm amber
@@ -2067,13 +2142,16 @@ Wi-Fi lost
 Wi-Fi lost -> Wall notice
 Wide
 Wide digits
+Wide dual-projector
 Width
 Width (px)
 Width of that part
 WifiTools
 Wildfire
+Wind-down end edge
 Wind-down schedule
 Wind-down scheduled
+Wind-down start edge
 Wipe
 Wipe a wall people paint on
 Wireframe
@@ -2086,6 +2164,7 @@ Working out where every pixel lands...
 Xbox controllers
 Yes
 Yes, join (network)
+Yes, sounds right
 You
 Your own content
 Your photo spots appear here

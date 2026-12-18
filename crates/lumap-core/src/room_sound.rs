@@ -133,6 +133,14 @@ impl Default for Layout {
 }
 
 impl Layout {
+    /// Mono single-speaker layout (`M` at `0°`).
+    #[must_use]
+    pub fn mono() -> Self {
+        Self {
+            speakers: vec![Speaker::new("M", 0.0)],
+        }
+    }
+
     /// Standard two-speaker stereo (`L` at `-30°`, `R` at `+30°`).
     #[must_use]
     pub fn stereo() -> Self {
@@ -338,105 +346,502 @@ pub fn place_on_wall(x: f64, depth: f64, hidden: bool) -> (Place, f64, f64) {
     (Place::at(round, d), gain, lowpass_hz)
 }
 
-#[cfg(test)]
-#[allow(clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use crate::project::ambient_sound::hearing;
+/// Speaker honesty notice for a single mono output.
+pub const HONESTY_MONO: &str = "Single speaker detected (Mono) -- audio plays centered; connect stereo speakers or a surround system to hear sounds move across walls.";
+/// Speaker honesty notice for a stereo pair.
+pub const HONESTY_STEREO: &str =
+    "Stereo (2.0) -- sounds pan cleanly Left to Right across mapped walls.";
+/// Speaker honesty notice for 4.0 / 5.1 / 7.1 surround systems.
+pub const HONESTY_SURROUND: &str =
+    "Surround (360-degree) -- sounds localize front, left, right, and rear walls around the room.";
 
-    fn six_ring() -> Layout {
-        Layout::custom(
-            (0..6)
-                .map(|i| Speaker::new(format!("S{i}"), f64::from(i) * 60.0 - 150.0))
-                .collect(),
-        )
-    }
+/// Detected or selected output channel topology.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeakerTopology {
+    /// Single centered speaker (1.0).
+    Mono,
+    /// Standard left/right pair (2.0).
+    #[default]
+    Stereo,
+    /// Four-corner quadraphonic (4.0).
+    Surround40,
+    /// Five directional speakers plus LFE subwoofer (5.1).
+    Surround51,
+    /// Seven directional speakers plus LFE subwoofer (7.1).
+    Surround71,
+}
 
-    #[test]
-    fn carrying_sound_360_degrees_is_smooth_and_constant_power_away_from_gaps() {
-        let layouts = [Layout::stereo(), Layout::quad(), six_ring()];
-        let steps = 360;
-        for layout in &layouts {
-            let mut prev: Option<Vec<f64>> = None;
-            for step in 0..=steps {
-                let deg = -180.0 + 360.0 * (f64::from(step) / f64::from(steps));
-                let g = shares(Place::at(deg, 0.0), layout);
-                assert_eq!(g.len(), layout.channels());
-                let power: f64 = g.iter().map(|v| v * v).sum();
-                if let Some(p) = &prev {
-                    let max_jump = p
-                        .iter()
-                        .zip(&g)
-                        .map(|(a, b)| (a - b).abs())
-                        .fold(0.0_f64, f64::max);
-                    assert!(
-                        max_jump <= 0.05,
-                        "layout {} ch jumped by {max_jump} at {deg} deg",
-                        layout.channels()
-                    );
-                }
-                // Away from wide back gaps (stereo rear arc > 150 deg), power stays within 1 dB.
-                let in_stereo_back = layout.channels() == 2 && deg.abs() > STEREO_ANGLE_DEG;
-                if in_stereo_back {
-                    assert!(power > 0.4 && power <= 1.0001);
-                } else {
-                    let db = 10.0 * power.log10();
-                    assert!(
-                        db.abs() <= 1.0,
-                        "layout {} ch power {db:.3} dB at {deg} deg",
-                        layout.channels()
-                    );
-                }
-                prev = Some(g);
-            }
+const ROLES_51: [PcmSlotRole; 6] = [
+    PcmSlotRole::FrontLeft,
+    PcmSlotRole::FrontRight,
+    PcmSlotRole::Center,
+    PcmSlotRole::Lfe,
+    PcmSlotRole::BackLeft,
+    PcmSlotRole::BackRight,
+];
+const ROLES_71: [PcmSlotRole; 8] = [
+    PcmSlotRole::FrontLeft,
+    PcmSlotRole::FrontRight,
+    PcmSlotRole::Center,
+    PcmSlotRole::Lfe,
+    PcmSlotRole::BackLeft,
+    PcmSlotRole::BackRight,
+    PcmSlotRole::SideLeft,
+    PcmSlotRole::SideRight,
+];
+
+impl SpeakerTopology {
+    /// All supported topologies in order.
+    pub const ALL: [Self; 5] = [
+        Self::Mono,
+        Self::Stereo,
+        Self::Surround40,
+        Self::Surround51,
+        Self::Surround71,
+    ];
+
+    /// Infers a speaker topology from an OS channel count and optional Windows channel mask.
+    #[must_use]
+    pub const fn from_channels_and_mask(channels: u16, _mask: u32) -> Self {
+        match channels {
+            1 => Self::Mono,
+            4 => Self::Surround40,
+            5 | 6 => Self::Surround51,
+            7.. => Self::Surround71,
+            _ => Self::Stereo,
         }
     }
 
-    #[test]
-    fn spread_blends_smoothly_to_equal_energy_across_all_speakers() {
-        for layout in [
-            Layout::stereo(),
-            Layout::quad(),
-            Layout::surround_5_1(),
-            Layout::surround_7_1(),
-        ] {
-            let n = layout.channels();
-            let point = shares(Place::new(-24.0, 0.0, 0.0), &layout);
-            let half = shares(Place::new(-24.0, 0.0, 0.5), &layout);
-            let full = shares(Place::new(-24.0, 0.0, 1.0), &layout);
-            let expected_equal = 1.0 / (n as f64).sqrt();
-            for g in &full {
-                assert!((g - expected_equal).abs() < 1e-9);
-            }
-            let p_half: f64 = half.iter().map(|v| v * v).sum();
-            assert!((p_half - 1.0).abs() < 1e-9);
-            assert!(half.iter().all(|&v| v > 0.0));
-            assert!(point.iter().filter(|&&v| v > 1e-9).count() <= 2);
+    const fn spec(self) -> (usize, u32, &'static str, &'static [PcmSlotRole]) {
+        use PcmSlotRole as R;
+        match self {
+            Self::Mono => (1, 0x0004, "Mono (1.0)", &[R::Mono]),
+            Self::Stereo => (2, 0x0003, "Stereo (2.0)", &[R::FrontLeft, R::FrontRight]),
+            Self::Surround40 => (
+                4,
+                0x0033,
+                "Surround (4.0)",
+                &[R::FrontLeft, R::FrontRight, R::BackLeft, R::BackRight],
+            ),
+            Self::Surround51 => (6, 0x003F, "Surround (5.1)", &ROLES_51),
+            Self::Surround71 => (8, 0x063F, "Surround (7.1)", &ROLES_71),
         }
     }
 
-    #[test]
-    fn place_on_wall_matches_hearing_within_one_db_on_stereo() {
-        let stereo = Layout::stereo();
-        for &x in &[0.0, 0.25, 0.5, 0.75, 1.0] {
-            for &depth in &[0.0, 0.35, 0.7, 1.0] {
-                for hidden in [false, true] {
-                    let h = hearing(x, depth, hidden);
-                    let (place, gain, lowpass_hz) = place_on_wall(x, depth, hidden);
-                    let diff_db = 20.0 * (gain / h.gain).log10().abs();
-                    assert!(diff_db <= 1.0, "gain diff {diff_db} dB");
-                    assert!((lowpass_hz - h.lowpass_hz).abs() < 1e-6);
+    /// Total PCM channels written to the audio stream (1, 2, 4, 6, or 8).
+    #[must_use]
+    pub const fn pcm_channels(self) -> usize {
+        self.spec().0
+    }
+    /// Windows `WAVEFORMATEXTENSIBLE` channel bitmask (`dwChannelMask`).
+    #[must_use]
+    pub const fn channel_mask(self) -> u32 {
+        self.spec().1
+    }
+    /// True when the WAV stream must use `WAVE_FORMAT_EXTENSIBLE` (`> 2` channels).
+    #[must_use]
+    pub const fn is_extensible_wav(self) -> bool {
+        self.pcm_channels() > 2
+    }
+    /// Short human-readable label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        self.spec().2
+    }
+    /// Ordered hardware PCM channel roles matching WAV extensible channel order.
+    #[must_use]
+    pub const fn pcm_slot_roles(self) -> &'static [PcmSlotRole] {
+        self.spec().3
+    }
 
-                    let g = shares(place, &stereo);
-                    if x < 0.49 {
-                        assert!(g[0] > g[1], "x={x} should favour left speaker: {g:?}");
-                    } else if x > 0.51 {
-                        assert!(g[1] > g[0], "x={x} should favour right speaker: {g:?}");
-                    } else {
-                        assert!((g[0] - g[1]).abs() < 1e-9);
-                    }
-                }
-            }
+    /// Honest plain-English capability description for the UI.
+    #[must_use]
+    pub const fn honesty_notice(self) -> &'static str {
+        match self {
+            Self::Mono => HONESTY_MONO,
+            Self::Stereo => HONESTY_STEREO,
+            Self::Surround40 | Self::Surround51 | Self::Surround71 => HONESTY_SURROUND,
         }
     }
 }
+
+/// Role of one hardware PCM channel in standard WAV order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PcmSlotRole {
+    /// Single mono speaker.
+    Mono,
+    /// Front left (`FL`).
+    FrontLeft,
+    /// Front right (`FR`).
+    FrontRight,
+    /// Front center (`C`).
+    Center,
+    /// Low-frequency effects subwoofer (`LFE`).
+    Lfe,
+    /// Back/surround left (`BL`).
+    BackLeft,
+    /// Back/surround right (`BR`).
+    BackRight,
+    /// Side left (`SL`).
+    SideLeft,
+    /// Side right (`SR`).
+    SideRight,
+}
+
+impl PcmSlotRole {
+    /// `(short_id, plain_name, default_7_1_angle)` metadata for this role.
+    #[must_use]
+    pub const fn meta(self) -> (&'static str, &'static str, f64) {
+        match self {
+            Self::Mono => ("M", "Main speaker", 0.0),
+            Self::FrontLeft => ("FL", "Front left", -STEREO_ANGLE_DEG),
+            Self::FrontRight => ("FR", "Front right", STEREO_ANGLE_DEG),
+            Self::Center => ("C", "Center", 0.0),
+            Self::Lfe => ("LFE", "Subwoofer (Low)", 0.0),
+            Self::BackLeft => ("BL", "Back left", -150.0),
+            Self::BackRight => ("BR", "Back right", 150.0),
+            Self::SideLeft => ("SL", "Side left", -90.0),
+            Self::SideRight => ("SR", "Side right", 90.0),
+        }
+    }
+
+    /// Default horizontal azimuth in degrees for this role under `topology`.
+    #[must_use]
+    pub const fn default_angle_deg(self, topology: SpeakerTopology) -> f64 {
+        match (self, topology) {
+            (Self::FrontLeft, SpeakerTopology::Surround40) => -45.0,
+            (Self::FrontRight, SpeakerTopology::Surround40) => 45.0,
+            (Self::BackLeft, SpeakerTopology::Surround40) => -135.0,
+            (Self::BackLeft, SpeakerTopology::Surround51) => -110.0,
+            (Self::BackRight, SpeakerTopology::Surround40) => 135.0,
+            (Self::BackRight, SpeakerTopology::Surround51) => 110.0,
+            _ => self.meta().2,
+        }
+    }
+}
+
+/// Twelve named positions around the listener's seat (`0`, `+/-30`, ..., `180` deg): `(label, angle_deg)`.
+pub const CLOCK_PLACES: [(&str, f64); 12] = [
+    ("Front", 0.0),
+    ("Front right", 30.0),
+    ("Right front", 60.0),
+    ("Right", 90.0),
+    ("Right back", 120.0),
+    ("Back right", 150.0),
+    ("Behind", 180.0),
+    ("Back left", -150.0),
+    ("Left back", -120.0),
+    ("Left", -90.0),
+    ("Left front", -60.0),
+    ("Front left", -30.0),
+];
+
+/// Closest named `(label, angle_deg)` from [`CLOCK_PLACES`] to `angle_deg`.
+#[must_use]
+pub fn nearest_clock_place(angle_deg: f64) -> (&'static str, f64) {
+    let target = wrap_signed_deg(if angle_deg.is_finite() {
+        angle_deg
+    } else {
+        0.0
+    });
+    *CLOCK_PLACES
+        .iter()
+        .min_by(|a, b| {
+            wrap_signed_deg(a.1 - target)
+                .abs()
+                .total_cmp(&wrap_signed_deg(b.1 - target).abs())
+        })
+        .unwrap_or(&CLOCK_PLACES[0])
+}
+
+/// Which room wall the main speaker pair faces relative to the projected screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomWall {
+    /// Speakers sit by the mapped front wall (`0 deg`).
+    #[default]
+    FrontWall,
+    /// Speakers sit along the right wall (`+90 deg`).
+    RightWall,
+    /// Speakers sit on the rear/projector wall (`180 deg`).
+    RearWall,
+    /// Speakers sit along the left wall (`-90 deg`).
+    LeftWall,
+}
+
+impl RoomWall {
+    /// All four walls.
+    pub const ALL: [Self; 4] = [
+        Self::FrontWall,
+        Self::RightWall,
+        Self::RearWall,
+        Self::LeftWall,
+    ];
+
+    /// Plain-English label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::FrontWall => "Front wall (screen)",
+            Self::RightWall => "Right wall",
+            Self::RearWall => "Back wall (projector)",
+            Self::LeftWall => "Left wall",
+        }
+    }
+
+    /// Rotation offset in degrees.
+    #[must_use]
+    pub const fn azimuth_deg(self) -> f64 {
+        match self {
+            Self::FrontWall => 0.0,
+            Self::RightWall => 90.0,
+            Self::RearWall => 180.0,
+            Self::LeftWall => -90.0,
+        }
+    }
+}
+
+fn default_level_one() -> f64 {
+    1.0
+}
+
+/// One calibrated physical speaker in [`SpeakerSetup`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CalibratedSpeaker {
+    /// Short identifier (`"FL"`, `"FR"`, `"C"`, `"LFE"`, `"BL"`, `"BR"`, `"SL"`, `"SR"`, `"M"`).
+    pub id: String,
+    /// Human-readable name (`"Front left"`, etc.).
+    pub label: String,
+    /// Output device name (`""` = default system device).
+    pub device_name: String,
+    /// Zero-based PCM channel index on the output stream.
+    pub channel_index: usize,
+    /// True when this channel is an LFE subwoofer.
+    pub is_lfe: bool,
+    /// Calibrated angle around the listener (`0` front, `+90` right, `+/-180` behind, `-90` left).
+    pub angle_deg: f64,
+    /// Per-speaker trim level (`0.0..=1.5`, default `1.0`).
+    #[serde(default = "default_level_one")]
+    pub level: f64,
+    /// Excluded from panning ("Leave it out" / "I heard nothing").
+    pub omitted: bool,
+    /// Result from the latest knock check (`None` = untested).
+    pub heard: Option<bool>,
+}
+
+impl Default for CalibratedSpeaker {
+    fn default() -> Self {
+        Self {
+            id: "M".into(),
+            label: "Main speaker".into(),
+            device_name: String::new(),
+            channel_index: 0,
+            is_lfe: false,
+            angle_deg: 0.0,
+            level: 1.0,
+            omitted: false,
+            heard: None,
+        }
+    }
+}
+
+/// Complete calibrated speaker setup stored per machine (never inside show files).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpeakerSetup {
+    /// Channel topology (1.0, 2.0, 4.0, 5.1, or 7.1).
+    pub topology: SpeakerTopology,
+    /// Ordered list of physical speakers for each hardware PCM slot.
+    pub speakers: Vec<CalibratedSpeaker>,
+    /// Mirror left and right azimuths (when speakers sit reversed or opposite the screen).
+    pub flip_lr: bool,
+    /// Wall rotation offset when speakers sit beside another wall.
+    pub wall_anchor: RoomWall,
+    /// Spread front-stereo songs into surround speakers at `-6 dB` and `15 ms` delay.
+    pub songs_all_round: bool,
+    /// Output device names this profile belongs to.
+    pub device_names: Vec<String>,
+    /// True once the user finished knock calibration.
+    pub calibrated: bool,
+}
+
+impl Default for SpeakerSetup {
+    fn default() -> Self {
+        Self::from_topology(SpeakerTopology::Stereo)
+    }
+}
+
+impl SpeakerSetup {
+    /// Builds an uncalibrated default setup for `topology`.
+    #[must_use]
+    pub fn from_topology(topology: SpeakerTopology) -> Self {
+        Self::from_topology_and_devices(topology, &[])
+    }
+
+    /// Builds an uncalibrated default setup for `topology` and `devices`.
+    #[must_use]
+    pub fn from_topology_and_devices(topology: SpeakerTopology, devices: &[String]) -> Self {
+        let dev = devices.first().cloned().unwrap_or_default();
+        let speakers = topology
+            .pcm_slot_roles()
+            .iter()
+            .enumerate()
+            .map(|(idx, role)| {
+                let (id, label, _) = role.meta();
+                CalibratedSpeaker {
+                    id: id.into(),
+                    label: label.into(),
+                    device_name: dev.clone(),
+                    channel_index: idx,
+                    is_lfe: matches!(role, PcmSlotRole::Lfe),
+                    angle_deg: role.default_angle_deg(topology),
+                    level: 1.0,
+                    omitted: false,
+                    heard: None,
+                }
+            })
+            .collect();
+        Self {
+            topology,
+            speakers,
+            flip_lr: false,
+            wall_anchor: RoomWall::FrontWall,
+            songs_all_round: false,
+            device_names: canonical_devices(devices),
+            calibrated: false,
+        }
+    }
+
+    /// Effective horizontal angle in `[-180, 180)` after applying `wall_anchor` and `flip_lr`.
+    #[must_use]
+    pub fn effective_angle(&self, sp: &CalibratedSpeaker) -> f64 {
+        let base = if sp.angle_deg.is_finite() {
+            sp.angle_deg
+        } else {
+            0.0
+        };
+        let rotated = base + self.wall_anchor.azimuth_deg();
+        wrap_signed_deg(if self.flip_lr { -rotated } else { rotated })
+    }
+
+    /// Active directional [`Layout`] paired with `(pcm_channel_index, level)` for each speaker.
+    #[must_use]
+    pub fn to_directional_layout(&self) -> (Layout, Vec<(usize, f32)>) {
+        let mut speakers = Vec::new();
+        let mut map = Vec::new();
+        for sp in &self.speakers {
+            if sp.omitted || sp.is_lfe {
+                continue;
+            }
+            let lvl = if sp.level.is_finite() {
+                sp.level.clamp(0.0, 1.5) as f32
+            } else {
+                1.0
+            };
+            speakers.push(Speaker::new(sp.id.clone(), self.effective_angle(sp)));
+            map.push((sp.channel_index, lvl));
+        }
+        (Layout::custom(speakers), map)
+    }
+
+    /// Multi-channel VBAP panning gains indexed by hardware PCM channel (`0..pcm_channels`).
+    /// LFE and omitted speakers always receive `0.0` directional gain.
+    #[must_use]
+    pub fn vbap_pcm_gains(&self, place: Place) -> Vec<f64> {
+        let pcm_ch = self.topology.pcm_channels().max(
+            self.speakers
+                .iter()
+                .map(|s| s.channel_index + 1)
+                .max()
+                .unwrap_or(0),
+        );
+        let mut out = vec![0.0_f64; pcm_ch];
+        let (layout, map) = self.to_directional_layout();
+        if layout.speakers.is_empty() {
+            return out;
+        }
+        for ((ch_idx, level), gain) in map.into_iter().zip(shares(place, &layout)) {
+            if ch_idx < out.len() {
+                out[ch_idx] += gain * f64::from(level);
+            }
+        }
+        out
+    }
+
+    /// True when this is a standard untouched stereo pair.
+    #[must_use]
+    pub fn is_plain_stereo(&self) -> bool {
+        self.topology == SpeakerTopology::Stereo
+            && !self.flip_lr
+            && self.wall_anchor == RoomWall::FrontWall
+            && self.speakers.len() == 2
+            && self
+                .speakers
+                .iter()
+                .all(|s| !s.omitted && (s.level - 1.0).abs() < 1e-3)
+            && (self.speakers[0].angle_deg + STEREO_ANGLE_DEG).abs() < 1.0
+            && (self.speakers[1].angle_deg - STEREO_ANGLE_DEG).abs() < 1.0
+    }
+}
+
+/// Canonicalizes a slice of output device names (trimmed, sorted, deduplicated).
+#[must_use]
+pub fn canonical_devices(devices: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = devices
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Folds a single multi-channel `frame` down to stereo `[L, R]` using ITU-R BS.775 weights
+/// (`0.707` for center and surrounds; LFE omitted for meter/beat/recorder parity).
+#[must_use]
+pub fn downmix_frame_to_stereo(frame: &[f32], topology: SpeakerTopology) -> [f32; 2] {
+    const W: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    let at = |idx: usize| frame.get(idx).copied().unwrap_or(0.0);
+    let (l, r) = match topology {
+        SpeakerTopology::Mono => (at(0), at(0)),
+        SpeakerTopology::Stereo => (at(0), at(1)),
+        SpeakerTopology::Surround40 => (at(0) + W * at(2), at(1) + W * at(3)),
+        SpeakerTopology::Surround51 => {
+            (at(0) + W * at(2) + W * at(4), at(1) + W * at(2) + W * at(5))
+        }
+        SpeakerTopology::Surround71 => (
+            at(0) + W * at(2) + W * (at(4) + at(6)),
+            at(1) + W * at(2) + W * (at(5) + at(7)),
+        ),
+    };
+    [l.clamp(-1.0, 1.0), r.clamp(-1.0, 1.0)]
+}
+
+/// Safely folds stereo `(l, r)` to mono without clipping (`0.5 * (l + r)`).
+#[must_use]
+pub fn downmix_stereo_to_mono_safe(l: f32, r: f32) -> f32 {
+    (0.5 * (l + r)).clamp(-1.0, 1.0)
+}
+
+/// Safely folds a multi-channel `frame` down to mono without clipping.
+#[must_use]
+pub fn downmix_frame_to_mono(frame: &[f32], topology: SpeakerTopology) -> f32 {
+    let [l, r] = downmix_frame_to_stereo(frame, topology);
+    downmix_stereo_to_mono_safe(l, r)
+}
+
+#[path = "room_sound_active.rs"]
+mod active;
+pub use active::{
+    active_room_layout, active_speaker_setup, active_speaker_setup_version,
+    set_active_speaker_setup,
+};
+
+#[cfg(test)]
+#[allow(clippy::float_cmp)]
+#[path = "room_sound_tests.rs"]
+mod tests;

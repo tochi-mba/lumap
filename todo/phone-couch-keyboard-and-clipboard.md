@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: control
 files: [crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/roles.rs, crates/lumap-control/assets/remote.html, crates/lumap-control/assets, crates/lumap-session/src/state/control.rs, tests/remote]
-depends: [screens-phone-trackpad, phone-cast-media-links-and-flick-to-wall]
+depends: [screens-phone-trackpad]
 added: 2026-12-18
 ---
 Pair the Phone Remote trackpad and cast web/media surfaces with a **Couch Keyboard & 1-Tap Clipboard Drop** so users never have to walk over to their PC keyboard just to search a YouTube video, paste a long URL, or type into a projected search bar.

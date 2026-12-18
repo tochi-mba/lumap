@@ -10,7 +10,7 @@ use lumap_vision::gestures::HandPose;
 use lumap_vision::touch::TouchState;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, OnceLock, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Maximum hands emitted over Vision OSC (`/lumap/hand/<n>` and `/lumap/stage/hand/<n>`).
 pub const MAX_OSC_HANDS: usize = 12;
@@ -20,6 +20,9 @@ pub const MAX_OSC_POINTERS: usize = 8;
 
 /// Exponential smoothing factor for `/lumap/stage/viewer/0` eye pose.
 const VIEWER_SMOOTH_ALPHA: f32 = 0.35;
+
+/// Minimum interval between Vision OSC live audio-reactivity bursts (~30 Hz).
+pub const AUDIO_OSC_INTERVAL: Duration = Duration::from_millis(33);
 
 /// OSC float arguments as the monitor shows them.
 pub(super) fn floats_text(args: &[f32]) -> String {
@@ -145,7 +148,7 @@ pub struct HandOscSample {
     pub confidence: f32,
 }
 
-/// Tracks previous hand/touch/viewer state so disappearances send a clean zero once.
+/// Tracks previous hand/touch/viewer/audio/layout state so disappearances send a clean zero once.
 #[derive(Debug, Default)]
 pub struct OscStreamTracker {
     prev_hands: usize,
@@ -153,6 +156,9 @@ pub struct OscStreamTracker {
     smoothed_viewer: Option<[f32; 5]>,
     viewer_seen: bool,
     prev_pointers: Vec<usize>,
+    last_audio_osc: Option<Instant>,
+    audio_was_active: bool,
+    last_layout_sig: Option<Vec<f32>>,
 }
 
 /// Normalised gyro controller pointer sample prepared for `/lumap/stage/pointer/<n>`.
@@ -296,6 +302,82 @@ impl OscStreamTracker {
             }
         }
         self.prev_pointers = active_seats;
+    }
+
+    /// Streams throttled `/lumap/stage/audio/beat`, `/lumap/stage/audio/energy`, and
+    /// `/lumap/stage/audio/bands` (`[low, mid, high]`), emitting zeros once when audio stops.
+    pub fn emit_stage_audio(
+        &mut self,
+        features: lumap_core::game::LiveAudioFeatures,
+        now: Instant,
+        out: &mut Vec<(String, Vec<f32>)>,
+    ) {
+        if features.active {
+            if self
+                .last_audio_osc
+                .is_some_and(|prev| now.saturating_duration_since(prev) < AUDIO_OSC_INTERVAL)
+            {
+                return;
+            }
+            self.last_audio_osc = Some(now);
+            self.audio_was_active = true;
+            out.push((
+                "/lumap/stage/audio/beat".to_string(),
+                vec![features.beat.clamp(0.0, 1.0)],
+            ));
+            out.push((
+                "/lumap/stage/audio/energy".to_string(),
+                vec![features.energy.clamp(0.0, 1.0)],
+            ));
+            out.push((
+                "/lumap/stage/audio/bands".to_string(),
+                vec![
+                    features.bands[0].clamp(0.0, 1.0),
+                    features.bands[1].clamp(0.0, 1.0),
+                    features.bands[2].clamp(0.0, 1.0),
+                ],
+            ));
+        } else if self.audio_was_active {
+            self.audio_was_active = false;
+            self.last_audio_osc = None;
+            out.push(("/lumap/stage/audio/beat".to_string(), vec![0.0]));
+            out.push(("/lumap/stage/audio/energy".to_string(), vec![0.0]));
+            out.push(("/lumap/stage/audio/bands".to_string(), vec![0.0, 0.0, 0.0]));
+        }
+    }
+
+    /// Emits `/lumap/stage/layout` live summary whenever the stage layout signature changes.
+    pub fn emit_layout_if_changed(
+        &mut self,
+        kit: &lumap_core::game::StageKit,
+        out: &mut Vec<(String, Vec<f32>)>,
+    ) {
+        let (addr, args) = lumap_core::game::stage_layout_osc_args(kit);
+        if self.last_layout_sig.as_deref() != Some(args.as_slice()) {
+            self.last_layout_sig = Some(args.clone());
+            out.push((addr, args));
+        }
+    }
+
+    /// Emits `/lumap/stage/audio/pointer/<n>` when controller gyro pointer audio is enabled.
+    pub fn emit_pointer_audio(
+        pointers: &[ControllerPointerOscSample],
+        params: &lumap_core::game::PointerAudioParams,
+        out: &mut Vec<(String, Vec<f32>)>,
+    ) {
+        if !params.enabled {
+            return;
+        }
+        let layout = lumap_core::room_sound::active_room_layout();
+        for p in pointers
+            .iter()
+            .filter(|p| p.seat < MAX_OSC_POINTERS)
+            .take(MAX_OSC_POINTERS)
+        {
+            out.push(lumap_core::game::pointer_audio_osc_payload(
+                p.seat, p.x, p.y, p.trigger, params, &layout,
+            ));
+        }
     }
 }
 
@@ -456,13 +538,26 @@ impl LumapApp {
             })
             .collect();
         let fallback_point = fallback_controller_point(&pointers);
+        let audio_features = self.editor.live_audio_features();
+        let mut stage_kit = self.editor.stage_kit_for_engines();
+        lumap_core::game::recompute_layout_profile(&mut stage_kit);
+        let now = seen.at.unwrap_or_else(Instant::now);
         let key = std::ptr::from_ref(self) as usize;
-        let mut osc_packets = trackers()
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(key)
-            .or_default()
-            .build_packets_with_pointers(&hands, &touches, seen.depth.viewer, &pointers);
+        let mut osc_packets = {
+            let mut map = trackers().lock().unwrap_or_else(PoisonError::into_inner);
+            let tracker = map.entry(key).or_default();
+            let mut pkts =
+                tracker.build_packets_with_pointers(&hands, &touches, seen.depth.viewer, &pointers);
+            tracker.emit_stage_audio(audio_features, now, &mut pkts);
+            tracker.emit_layout_if_changed(&stage_kit, &mut pkts);
+            OscStreamTracker::emit_pointer_audio(
+                &pointers,
+                &stage_kit.spatial_audio.pointer_audio,
+                &mut pkts,
+            );
+            pkts.extend(self.editor.phone_pointer_osc_packets());
+            pkts
+        };
         if seen.depth.active {
             for j in &seen.depth.joints {
                 osc_packets.push((
@@ -804,5 +899,74 @@ mod tests {
                 .1,
             vec![0.0; 7]
         );
+    }
+
+    #[test]
+    fn vision_osc_throttles_audio_emits_layout_on_change_and_places_sound() {
+        let mut tracker = OscStreamTracker::default();
+        let t0 = Instant::now();
+        let features = lumap_core::game::LiveAudioFeatures {
+            beat: 0.9,
+            energy: 0.65,
+            bands: [0.8, 0.5, 0.3],
+            active: true,
+        };
+        let mut out = Vec::new();
+        tracker.emit_stage_audio(features, t0, &mut out);
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0].0, "/lumap/stage/audio/beat");
+        assert_eq!(out[1].0, "/lumap/stage/audio/energy");
+        assert_eq!(out[2].0, "/lumap/stage/audio/bands");
+        assert_eq!(out[2].1, vec![0.8, 0.5, 0.3]);
+
+        // Within AUDIO_OSC_INTERVAL it is throttled.
+        let mut throttled = Vec::new();
+        tracker.emit_stage_audio(features, t0 + Duration::from_millis(10), &mut throttled);
+        assert!(throttled.is_empty());
+
+        // After AUDIO_OSC_INTERVAL it emits again, then zeroes once when stopped.
+        let mut after = Vec::new();
+        tracker.emit_stage_audio(features, t0 + AUDIO_OSC_INTERVAL, &mut after);
+        assert_eq!(after.len(), 3);
+
+        let mut stopped = Vec::new();
+        tracker.emit_stage_audio(
+            lumap_core::game::LiveAudioFeatures::default(),
+            t0 + AUDIO_OSC_INTERVAL * 2,
+            &mut stopped,
+        );
+        assert_eq!(stopped.len(), 3);
+        assert_eq!(stopped[2].1, vec![0.0, 0.0, 0.0]);
+
+        // Layout emits once until changed.
+        let mut proj = demo_project();
+        let kit1 = lumap_core::game::build_stage_kit(&proj);
+        let mut l1 = Vec::new();
+        tracker.emit_layout_if_changed(&kit1, &mut l1);
+        assert_eq!(l1.len(), 1);
+        assert_eq!(l1[0].0, "/lumap/stage/layout");
+        let mut l2 = Vec::new();
+        tracker.emit_layout_if_changed(&kit1, &mut l2);
+        assert!(l2.is_empty());
+        proj.game.set_surface_role("wall-left", Some("door"));
+        let kit2 = lumap_core::game::build_stage_kit(&proj);
+        tracker.emit_layout_if_changed(&kit2, &mut l2);
+        assert_eq!(l2.len(), 1);
+
+        // /game/sound/place queues spatialized GameSound and OSC mix guidance.
+        let mut ed = Editor::new(demo_project(), None);
+        assert!(
+            ed.game_sound_place_control(&lumap_core::params::ParamValue::Text(
+                "brick 0.15 0.5 0.85".into()
+            ))
+        );
+        let sfx = ed.take_game_sfx();
+        assert_eq!(sfx.len(), 1);
+        assert_eq!(sfx[0].at, Some([0.15, 0.5]));
+        assert!(ed
+            .game
+            .pending_game_osc
+            .iter()
+            .any(|(a, args)| a == "/lumap/stage/audio/mix" && args[0] < -0.5));
     }
 }

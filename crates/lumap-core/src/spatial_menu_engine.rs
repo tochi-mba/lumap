@@ -38,6 +38,10 @@ pub enum MenuActionKind {
     ToggleWindDown,
     /// Toggle Focus mode.
     ToggleFocus,
+    /// Open the `Arrange...` sub-ring for move/pin/hide/remove actions.
+    OpenArrange,
+    /// Semantic widget or media control action.
+    Widget(crate::widget_controls::WidgetActionKind),
     /// Close the contextual menu without mutating anything.
     Back,
 }
@@ -388,9 +392,19 @@ fn clamp_anchor(pt: [f32; 2], pad: f32) -> ([f32; 2], bool) {
 #[must_use]
 pub fn compute_menu_layout(input: &LayoutInput<'_>) -> MenuLayout {
     let cfg = input.config.sanitised();
+    let actions = actions_for_target(input.target, &cfg.bindings);
+    compute_menu_layout_for_actions(input, actions)
+}
+
+/// Computes the modality-adapted menu layout using an explicit semantic action slice list.
+#[must_use]
+pub fn compute_menu_layout_for_actions(
+    input: &LayoutInput<'_>,
+    actions: Vec<MenuActionItem>,
+) -> MenuLayout {
+    let cfg = input.config.sanitised();
     let scale = cfg.button_scale;
     let item_anchor = clamp_anchor(input.target.anchor(), WALL_EDGE_MARGIN).0;
-    let actions = actions_for_target(input.target, &cfg.bindings);
     let arc_span = TAU / actions.len().max(1) as f32;
     let mode = match input.modality {
         InputModality::Controller => MenuLayoutMode::GamepadRadial,
@@ -432,8 +446,8 @@ pub fn compute_menu_layout(input: &LayoutInput<'_>) -> MenuLayout {
         MenuLayoutMode::HandBigButtons => (
             (0.19 * scale).clamp(0.16, 0.28),
             [
-                (MIN_HAND_TILE_WIDTH * scale).max(MIN_HAND_TILE_WIDTH) * 0.5,
-                (0.082 * scale).max(0.072) * 0.5,
+                (MIN_HAND_TILE_WIDTH.max(0.125) * scale).max(0.125) * 0.5,
+                (0.088 * scale).max(0.076) * 0.5,
             ],
             item_anchor,
             false,

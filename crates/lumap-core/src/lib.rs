@@ -31,6 +31,7 @@ pub mod beatmap;
 pub mod blend;
 pub mod cammap;
 pub mod camview;
+pub mod cast_rules;
 pub mod command;
 pub mod companion;
 pub mod cues;
@@ -72,6 +73,7 @@ pub mod sun;
 pub mod timeline;
 pub mod undo;
 pub mod warp;
+pub mod widget_controls;
 pub mod words;
 
 pub use geom::{Homography, Mat3, Vec2};

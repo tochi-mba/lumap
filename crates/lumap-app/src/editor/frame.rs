@@ -232,6 +232,7 @@ impl LumapApp {
             &mut self.panels,
             &mut actions,
         );
+        self.sync_speaker_panel_state();
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         panels::command_palette::palette_modal(
@@ -247,6 +248,13 @@ impl LumapApp {
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
         panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
+    }
+
+    fn sync_speaker_panel_state(&mut self) {
+        self.panels.live_show_active = self.editor.show_mode || self.editor.show_running();
+        self.panels.quiet_hours_active =
+            self.editor.is_focus_active() || self.editor.night_status().active;
+        self.panels.ambient_sound_level = self.editor.project.ambient.sound_level as f32;
     }
 
     /// The five-workspace studio editor: 40px top bar, optional coach strip, status bar, workspace
@@ -338,6 +346,7 @@ impl LumapApp {
             &mut actions,
         );
         self.scan_sheet(ctx, &mut actions);
+        self.sync_speaker_panel_state();
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         panels::command_palette::palette_modal(

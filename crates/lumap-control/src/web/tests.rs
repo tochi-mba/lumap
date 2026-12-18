@@ -309,6 +309,9 @@ fn page_never_builds_markup_from_names() {
         ("remote.html", PAGE),
         ("remote.js", PAGE_JS),
         ("remote-companion.js", PAGE_COMPANION_JS),
+        ("remote-pointer.js", assets::PAGE_POINTER_JS),
+        ("remote-wall.js", assets::PAGE_WALL_JS),
+        ("remote-cast.js", assets::PAGE_CAST_JS),
         ("remote-ask.js", PAGE_ASK_JS),
     ] {
         for unsafe_sink in [
@@ -320,8 +323,8 @@ fn page_never_builds_markup_from_names() {
             assert!(!text.contains(unsafe_sink), "{name} uses {unsafe_sink}");
         }
     }
-    // Nothing runs inline, so the page's scripts are exactly the three files it names.
-    assert_eq!(PAGE.matches("<script").count(), 3);
+    // Nothing runs inline, so the page's scripts are exactly the six external files it names.
+    assert_eq!(PAGE.matches("<script").count(), 6);
     assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 

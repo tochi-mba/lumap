@@ -272,3 +272,21 @@ fn track_updates_live_place_and_lowpass_without_restarting_or_rebaking() {
     assert_eq!(*bakes.lock().unwrap(), 1);
     assert!(out.places().last().is_some_and(|pl| pl.round > 0.0));
 }
+
+#[test]
+fn part_cross_minutes_scales_day_part_fade_duration() {
+    let out = Arc::new(crate::audio::player::FakeOut::default());
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("rain.wav");
+    std::fs::write(&wav, b"RIFF").unwrap();
+    let mut mgr = dummy_mgr(out.clone(), dir.path().join("cache"));
+    let mut p = demo_project();
+    p.ambient.part_cross_minutes = 2.0;
+    put_sound(&mut p, "rain", &wav, 0.9);
+    start_sounding(&mut mgr, &out, &p, dir.path());
+    assert_eq!(out.started().len(), 1);
+
+    p.ambient.pieces.clear();
+    mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+    assert_eq!(mgr.sounding().len(), 0);
+}

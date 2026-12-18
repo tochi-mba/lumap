@@ -14,6 +14,11 @@ use super::{RemoteAmbient, RemoteState, RemoteTransport};
 use lumap_core::style_pack::StylePack;
 use serde_json::{json, Map, Value};
 
+pub use super::types::{
+    PhonePointerAction, PhonePointerInput, PhonePointerMode, RemotePhonePointer, RemoteRoomSurface,
+    RemoteWallItem, WallItemAction, WallItemKind, WallItemVerb,
+};
+
 /// The keys of the companion's snapshot the page draws.
 const COMPANION_KEYS: [&str; 11] = [
     "enabled",
@@ -85,8 +90,58 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
         "style_packs": if room { style_packs() } else { Value::Null },
         "room_edges": if room { json!(state.room_edges) } else { Value::Null },
         "memory_pins": state.memory_pins.as_ref().filter(|_| room).map_or(Value::Null, Clone::clone),
+        "room_surfaces": if room { wire_room_surfaces(&state.room_surfaces) } else { Value::Null },
+        "wall_items": if room { json!(state.wall_items) } else { Value::Null },
+        "phone_pointers": if room || role.plays() { wire_phone_pointers(&state.phone_pointers) } else { Value::Null },
         "secure_port": state.secure_port,
     })
+}
+
+fn round3(v: f64) -> f64 {
+    if v.is_finite() {
+        (v * 1000.0).round() / 1000.0
+    } else {
+        0.0
+    }
+}
+
+fn wire_room_surfaces(surfaces: &[RemoteRoomSurface]) -> Value {
+    Value::Array(
+        surfaces
+            .iter()
+            .map(|s| {
+                json!({
+                    "id": s.id,
+                    "name": s.name,
+                    "rect": s.rect.map(round3),
+                })
+            })
+            .collect(),
+    )
+}
+
+fn wire_phone_pointers(pointers: &[RemotePhonePointer]) -> Value {
+    Value::Array(
+        pointers
+            .iter()
+            .map(|p| {
+                json!({
+                    "slot": p.slot,
+                    "client_id": p.client_id,
+                    "label": p.label,
+                    "mode": p.mode,
+                    "active": p.active,
+                    "locked_beam": p.locked_beam,
+                    "x": round3(p.x),
+                    "y": round3(p.y),
+                    "rgb": p.rgb,
+                    "aim_surface_id": p.aim_surface_id,
+                    "aim_piece_id": p.aim_piece_id,
+                    "grabbing_id": p.grabbing_id,
+                })
+            })
+            .collect(),
+    )
 }
 
 /// Every style pack the core has, in its order, as `{name, label}` for the Room tab's menu.
@@ -423,14 +478,17 @@ mod tests {
                 "name",
                 "output_names",
                 "params",
+                "phone_pointers",
                 "recording",
                 "role",
                 "room_edges",
+                "room_surfaces",
                 "secure_port",
                 "style_packs",
                 "surface_names",
                 "transport",
-                "wall"
+                "wall",
+                "wall_items"
             ],
             "no companion_zones, no companion_events"
         );
@@ -490,6 +548,9 @@ mod tests {
             "assistant",
             "style_packs",
             "room_edges",
+            "room_surfaces",
+            "wall_items",
+            "phone_pointers",
         ] {
             assert_eq!(show[key], Value::Null, "show sees {key}");
         }
@@ -538,10 +599,13 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 19);
+        assert_eq!(wire.as_object().unwrap().len(), 22);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);
+        assert_eq!(wire["room_surfaces"], json!([]));
+        assert_eq!(wire["wall_items"], json!([]));
+        assert_eq!(wire["phone_pointers"], json!([]));
         assert_eq!(wire["assistant"], Value::Null);
         assert_eq!(wire["current"], Value::Null);
         assert_eq!(wire["params"], json!({}));

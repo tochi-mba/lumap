@@ -57,13 +57,15 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote-ask.js" => Some(("text/javascript; charset=utf-8", PAGE_ASK_JS)),
         "/manifest.webmanifest" => Some(("application/manifest+json", PAGE_MANIFEST)),
         "/icon.svg" => Some(("image/svg+xml", PAGE_ICON)),
-        _ => None,
+        _ => assets::static_asset(path),
     }
 }
 
 /// Handles are exported in [`crate::web::types`] and [`crate::web`].
+mod assets;
 mod assistant;
 pub mod auth;
+pub mod cast;
 mod companion;
 mod intake;
 mod mcp_route;
@@ -329,6 +331,67 @@ fn authorize_and_read(
     Some((request, String::new()))
 }
 
+fn handle_cast_upload_http(
+    mut request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    role: Option<RemoteRole>,
+) {
+    let peer_addr = request.remote_addr().copied();
+    let Some(role) = role else {
+        served.gate.close_upload(peer_addr);
+        send_http_text_opt(
+            request,
+            401,
+            "application/json",
+            r#"{"error":"authentication required"}"#.into(),
+            None,
+            true,
+        );
+        return;
+    };
+    if !routes::post_same_origin(&meta.method, meta.header("Origin"), meta.header("Host")) {
+        served.gate.close_upload(peer_addr);
+        send_http_text_opt(
+            request,
+            403,
+            "application/json",
+            FORBIDDEN.into(),
+            None,
+            true,
+        );
+        return;
+    }
+    let kind_hdr = meta.header("X-Lumap-Cast-Kind").unwrap_or("");
+    let filename_hdr = meta.header("X-Lumap-Cast-Filename").unwrap_or("");
+    let surface_hdr = meta.header("X-Lumap-Cast-Surface").unwrap_or("");
+    let declared_len = request.body_length();
+    let (resp, act) = cast::handle_cast_upload_stream(
+        role,
+        kind_hdr,
+        filename_hdr,
+        surface_hdr,
+        declared_len,
+        request.as_reader(),
+    );
+    if !served.gate.complete(&request) {
+        served.gate.drop_addr(peer_addr);
+        return;
+    }
+    if let Some(a) = act {
+        let _ = served.tx.send(RemoteCommand::Cast(a));
+        served.wake.notify();
+    }
+    send_http_text_opt(
+        request,
+        resp.status,
+        resp.mime,
+        resp.body,
+        None,
+        resp.status != 200,
+    );
+}
+
 fn dispatch_inbound_hook(
     request: tiny_http::Request,
     served: &Served<'_>,
@@ -411,7 +474,12 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     }
     let pairing = method == "POST" && path == "/api/pair";
     let hook_req = method == "POST" && path.starts_with("/api/hook/");
+    let upload_req = method == "POST" && path == "/api/cast/upload";
     let role = served.auth.role_for(&meta.headers, &meta.url);
+    if upload_req {
+        handle_cast_upload_http(request, served, &meta, role);
+        return;
+    }
     let allowed = meta.may_post();
     let Some((request, body)) = authorize_and_read(request, served, &meta, pairing, hook_req, role)
     else {

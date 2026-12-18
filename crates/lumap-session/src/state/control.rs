@@ -93,6 +93,11 @@ impl Editor {
             ["game", "hello"] => true,
             ["game", "rumble"] => self.game_rumble_control(&patch.value),
             ["game", "lightbar"] => self.game_lightbar_control(&patch.value),
+            ["game", "sound", "place"] => self.game_sound_place_control(&patch.value),
+            ["lumap", "stage", "audio", "sfx_at"] => self.stage_audio_sfx_at_control(&patch.value),
+            ["lumap", "stage", "audio", "emitter_pos"] => {
+                self.stage_audio_emitter_pos_control(&patch.value)
+            }
             ["companion", rest @ ..] => self.companion_osc_control(rest, &patch.value),
             ["notify"] | ["notify", _] => {
                 let topic = segs.get(1).copied().unwrap_or("notice");
@@ -782,6 +787,14 @@ impl Editor {
                     Err(format!("No spatial note {id:?}."))
                 }
             }
+            RemoteCommand::PhonePointer(input) => self.apply_phone_pointer(&input, now),
+            RemoteCommand::WallItemAction(action) => self.apply_wall_item_action(&action, now),
+            RemoteCommand::SaveAtmosphere { name } => {
+                let _ = self.save_room_as_atmosphere(&name);
+                self.remote_dirty = true;
+                Ok(true)
+            }
+            RemoteCommand::Cast(action) => self.apply_cast_route_action(action),
             other @ (RemoteCommand::AssistantAsk(_)
             | RemoteCommand::AssistantApprove { .. }
             | RemoteCommand::AssistantStop
@@ -967,6 +980,10 @@ impl Editor {
                 0.0, 0.0,
             )),
             memory_pins: Some(self.memory_pins_json()),
+            room_surfaces: self.remote_room_surfaces(),
+            wall_items: self.remote_wall_items(),
+            phone_pointers: self.remote_phone_pointers(),
+            cast_rules: self.cast_rules(),
             // The server says where its https door is.
             secure_port: None,
         }

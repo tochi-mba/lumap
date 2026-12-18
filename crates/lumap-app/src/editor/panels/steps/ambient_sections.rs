@@ -5,14 +5,13 @@ use super::super::super::Editor;
 use super::super::Actions;
 use super::ambient::choices;
 use eframe::egui::{self, RichText};
-use lumap_core::sun::{format_hour, part_hours, SunLocation, SunSchedule};
 
 #[allow(clippy::too_many_lines)]
 pub(super) fn ambient_tuning_section(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     a: &lumap_core::project::Ambient,
-    today_sun: Option<lumap_core::sun::SunTimes>,
+    _today_sun: Option<lumap_core::sun::SunTimes>,
     actions: &mut Actions,
 ) {
     egui::Grid::new("lumap-ambient-settings")
@@ -48,6 +47,24 @@ pub(super) fn ambient_tuning_section(
                 editor.ambient_settings_live(false, |a| a.fade_seconds = fade);
             }
             super::super::finish_drag(editor, &fade_r);
+            ui.end_row();
+            let label = ui.label("Day-part crossfade");
+            let mut cross = a.part_cross_minutes;
+            let cross_r = ui
+                .add(
+                    egui::DragValue::new(&mut cross)
+                        .range(0.0..=60.0)
+                        .speed(0.25)
+                        .suffix(" min"),
+                )
+                .labelled_by(label.id)
+                .on_hover_text(
+                    "Minutes over which pieces crossfade smoothly when changing day parts (0 swaps at once).",
+                );
+            if cross_r.changed() {
+                editor.ambient_settings_live(false, |a| a.part_cross_minutes = cross);
+            }
+            super::super::finish_drag(editor, &cross_r);
             ui.end_row();
             let label = ui.label("Scene brightness");
             let mut level = a.level;
@@ -140,32 +157,6 @@ pub(super) fn ambient_tuning_section(
             let t = editor.sources.time();
             editor.ambient.hold(held, t);
         }
-        let mut preview = editor.preview_hour.is_some();
-        if ui
-            .checkbox(&mut preview, "Preview an hour")
-            .on_hover_text(
-                "See the scene at another hour in the picture here. The wall, the automations and \
-                 the room lamp keep the real time.",
-            )
-            .changed()
-        {
-            editor.preview_hour = preview.then_some(12.0);
-        }
-        if let Some(mut hour) = editor.preview_hour {
-            let lbl = ui.label("Hour");
-            if ui
-                .add(
-                    egui::Slider::new(&mut hour, 0.0..=24.0)
-                        .fixed_decimals(1)
-                        .suffix(" h"),
-                )
-                .labelled_by(lbl.id)
-                .changed()
-            {
-                editor.preview_hour = Some(hour);
-            }
-            ui.weak("Only on this screen");
-        }
         if !a.pieces.is_empty()
             && ui
                 .button("Check legibility")
@@ -178,8 +169,6 @@ pub(super) fn ambient_tuning_section(
             actions.ambient_lint_all = true;
         }
     });
-    ui.add_space(4.0);
-    sun_schedule_row(ui, editor, a, today_sun);
 }
 
 /// The switch for the position checks lumap starts by itself, and why it waits now.
@@ -301,118 +290,6 @@ pub(super) fn piece_sound_drawer(
         }
     });
     updated
-}
-
-#[allow(clippy::too_many_lines)]
-pub(super) fn sun_schedule_row(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    a: &lumap_core::project::Ambient,
-    today_sun: Option<lumap_core::sun::SunTimes>,
-) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Day parts");
-        let mut schedule = a.sun_schedule;
-        egui::ComboBox::from_id_salt("lumap-ambient-sun-schedule")
-            .selected_text(schedule.label())
-            .width(130.0)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(
-                    &mut schedule,
-                    SunSchedule::Fixed,
-                    SunSchedule::Fixed.label(),
-                );
-                ui.selectable_value(
-                    &mut schedule,
-                    SunSchedule::Solar,
-                    SunSchedule::Solar.label(),
-                );
-            })
-            .response
-            .on_hover_text(
-                "Fixed hours always switch at 5:00/18:00/20:00. Follow real sun moves Dawn, \
-                 Golden hour, Dusk, and Night with today's local sunrise and sunset.",
-            );
-        if schedule != a.sun_schedule {
-            editor.ambient_settings(|amb| {
-                amb.sun_schedule = schedule;
-                if schedule == SunSchedule::Solar && amb.location.is_none() {
-                    let off = lumap_sources::live_input::localtime::utc_offset();
-                    amb.location = Some(SunLocation::from_utc_offset(off));
-                }
-            });
-        }
-    });
-    if a.sun_schedule != SunSchedule::Solar {
-        return;
-    }
-    let off = lumap_sources::live_input::localtime::utc_offset();
-    let mut loc = a
-        .location
-        .unwrap_or_else(|| SunLocation::from_utc_offset(off));
-    let mut changed = false;
-    ui.horizontal_wrapped(|ui| {
-        let lat_lbl = ui.label("Lat");
-        changed |= ui
-            .add(
-                egui::DragValue::new(&mut loc.latitude)
-                    .range(-90.0..=90.0)
-                    .speed(0.1)
-                    .fixed_decimals(2)
-                    .suffix("°"),
-            )
-            .labelled_by(lat_lbl.id)
-            .changed();
-        let lon_lbl = ui.label("Lon");
-        changed |= ui
-            .add(
-                egui::DragValue::new(&mut loc.longitude)
-                    .range(-180.0..=180.0)
-                    .speed(0.1)
-                    .fixed_decimals(2)
-                    .suffix("°"),
-            )
-            .labelled_by(lon_lbl.id)
-            .changed();
-        if ui
-            .small_button("Guess from timezone")
-            .on_hover_text(
-                "Sets a mid-latitude longitude estimate from this computer's UTC offset.",
-            )
-            .clicked()
-        {
-            loc = SunLocation::from_utc_offset(off);
-            changed = true;
-        }
-    });
-    if changed {
-        editor.ambient_settings(|amb| amb.location = Some(loc));
-    }
-    if let Some(sun) = today_sun {
-        let parts = a.effective_day_parts(Some(sun));
-        if let (Some(golden), Some(dusk)) =
-            (part_hours(&parts, "golden"), part_hours(&parts, "dusk"))
-        {
-            ui.label(
-                RichText::new(format!(
-                    "Today's sun: sunrise {} · golden {}-{} · sunset {} (dusk until {})",
-                    format_hour(sun.sunrise),
-                    format_hour(golden.from),
-                    format_hour(golden.until),
-                    format_hour(sun.sunset),
-                    format_hour(dusk.until),
-                ))
-                .weak()
-                .small(),
-            );
-        }
-    } else {
-        ui.label(
-            RichText::new("Midnight sun or polar night today - falling back to fixed clock hours.")
-                .weak()
-                .small(),
-        );
-    }
 }
 
 /// "Add to a surface": a surface, what to show, and the button.

@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: ambient
 files: [crates/lumap-core/src, crates/lumap-core/src/rules/mod.rs, crates/lumap-control/assets/remote.html, crates/lumap-control/assets/remote.css, crates/lumap-control/assets, crates/lumap-render/src/scene.rs, crates/lumap-session/src/state/rules.rs, crates/lumap-session/src/state/ambient_night.rs, tests/remote]
-depends: [light-last-light, automations-that-end-and-catch-up]
+depends: [light-last-light]
 added: 2026-12-18
 ---
 Build a distraction-free **Bedside Nightstand Dock** on the Phone Remote (ultra-dim `#000000` pure black OLED + deep red/amber text with zero blue light at 2 AM) paired with a soft 60-second **Floor / Doorframe Path Light** that can also fire automatically when camera/presence tracking sees you get out of bed.

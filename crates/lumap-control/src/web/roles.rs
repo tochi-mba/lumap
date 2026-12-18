@@ -2,6 +2,7 @@
 //! from the token, and the role decides what its holder may read and change. The page hides
 //! what a role cannot use, but the refusal is made here, on the server.
 
+use super::types::PhonePointerAction;
 use super::RemoteCommand;
 use serde::{Deserialize, Serialize};
 
@@ -122,7 +123,19 @@ impl RemoteRole {
             | RemoteCommand::MemoryPinDismiss { .. }
             | RemoteCommand::RoomLightLux(_)
             | RemoteCommand::RoomEdge { .. }
-            | RemoteCommand::AmbientStylePack(_) => self.runs_the_room(),
+            | RemoteCommand::AmbientStylePack(_)
+            | RemoteCommand::WallItemAction(_)
+            | RemoteCommand::SaveAtmosphere { .. }
+            | RemoteCommand::Cast(_) => self.runs_the_room(),
+            RemoteCommand::PhonePointer(p) => {
+                self.runs_the_room()
+                    || (self.plays()
+                        && p.grab.is_none()
+                        && matches!(
+                            p.action,
+                            None | Some(PhonePointerAction::Select | PhonePointerAction::Recenter)
+                        ))
+            }
             RemoteCommand::GameInput { .. } => self.plays(),
             RemoteCommand::InboundHook { .. }
             | RemoteCommand::AssistantAsk(_)
@@ -147,7 +160,8 @@ impl RemoteRole {
             | "/api/companion/events"
             | "/api/companion/ambient"
             | "/api/companion/view.png"
-            | "/api/pins" => self.runs_the_room(),
+            | "/api/pins"
+            | "/api/cast/rules" => self.runs_the_room(),
             _ => self == Self::Full,
         }
     }
@@ -258,7 +272,7 @@ mod tests {
             body: String::new(),
             color: None,
         };
-        let table: [(RemoteCommand, &[RemoteRole]); 15] = [
+        let table: [(RemoteCommand, &[RemoteRole]); 16] = [
             (RemoteCommand::CueGo(None), &[Full, Show]),
             (RemoteCommand::CueStop, &[Full, Show]),
             (notify, &[Full, Room]),
@@ -308,6 +322,68 @@ mod tests {
             ),
             (RemoteCommand::AssistantStop, &[Full]),
             (RemoteCommand::AssistantUndo, &[Full]),
+            (
+                RemoteCommand::SaveAtmosphere {
+                    name: "Cozy".into(),
+                },
+                &[Full, Room],
+            ),
+        ];
+        for (command, allowed) in &table {
+            for role in RemoteRole::ALL {
+                assert_eq!(
+                    role.permits(command),
+                    allowed.contains(&role),
+                    "{role:?} {command:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn phone_pointer_and_cast_role_permissions_hold() {
+        use RemoteRole::{Full, Game, Guest, Room};
+        let table = [
+            (
+                RemoteCommand::PhonePointer(crate::web::wire::PhonePointerInput {
+                    client_id: "p1".into(),
+                    seq: 1,
+                    mode: crate::web::wire::PhonePointerMode::Gyro,
+                    dx: Some(0.01),
+                    dy: Some(-0.02),
+                    abs_x: None,
+                    abs_y: None,
+                    active: true,
+                    locked_beam: false,
+                    grab: None,
+                    recenter: false,
+                    sleep: false,
+                    action: None,
+                }),
+                &[Full, Room, Guest, Game][..],
+            ),
+            (
+                RemoteCommand::PhonePointer(crate::web::wire::PhonePointerInput {
+                    client_id: "p1".into(),
+                    seq: 2,
+                    mode: crate::web::wire::PhonePointerMode::Touchpad,
+                    dx: None,
+                    dy: None,
+                    abs_x: None,
+                    abs_y: None,
+                    active: true,
+                    locked_beam: false,
+                    grab: Some(true),
+                    recenter: false,
+                    sleep: false,
+                    action: Some(PhonePointerAction::Menu),
+                }),
+                &[Full, Room][..],
+            ),
+            (
+                RemoteCommand::Cast(crate::web::cast::CastRouteAction::UndoCast),
+                &[Full, Room][..],
+            ),
         ];
         for (command, allowed) in &table {
             for role in RemoteRole::ALL {

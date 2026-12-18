@@ -364,13 +364,26 @@ impl AmbientSound {
             self.wants = Some((scene, wants));
             self.died.clear();
         }
+        let fade_out_secs = if !a.part_cross_minutes.is_finite() || a.part_cross_minutes <= 0.0 {
+            DAY_PART_CROSSFADE_SECS
+        } else {
+            (a.part_cross_minutes * 60.0).clamp(DAY_PART_CROSSFADE_SECS, 3600.0)
+        };
+        let fade_in_secs = (fade_out_secs * 0.5).clamp(0.8, 1800.0);
         let wants = self
             .wants
             .as_ref()
             .map(|(_, w)| w.clone())
             .unwrap_or_default();
-        self.update_sounding(&wants, effective_mix, pres_xy, pres_level, now);
-        self.start_missing(&wants, effective_mix, pres_xy, pres_level);
+        self.update_sounding(
+            &wants,
+            effective_mix,
+            pres_xy,
+            pres_level,
+            fade_out_secs,
+            now,
+        );
+        self.start_missing(&wants, effective_mix, pres_xy, pres_level, fade_in_secs);
     }
 
     fn update_sounding(
@@ -379,6 +392,7 @@ impl AmbientSound {
         effective_mix: f64,
         pres_xy: Option<[f64; 2]>,
         pres_level: f64,
+        fade_out_secs: f64,
         now: Instant,
     ) {
         let mut died = Vec::new();
@@ -421,9 +435,9 @@ impl AmbientSound {
             }
         }
         self.sounding = kept_sounding;
-        let fade_dur = Duration::from_secs_f64(DAY_PART_CROSSFADE_SECS);
+        let fade_dur = Duration::from_secs_f64(fade_out_secs);
         for mut s in departing {
-            if s.voice.set_volume_over(0.0, DAY_PART_CROSSFADE_SECS) {
+            if s.voice.set_volume_over(0.0, fade_out_secs) {
                 self.fading_out.push(FadingOut {
                     until: now + fade_dur,
                     voice: s.voice,
@@ -441,6 +455,7 @@ impl AmbientSound {
         effective_mix: f64,
         pres_xy: Option<[f64; 2]>,
         pres_level: f64,
+        fade_in_secs: f64,
     ) {
         for w in wants {
             if self.sounding.iter().any(|s| s.piece == w.piece)
@@ -452,7 +467,11 @@ impl AmbientSound {
                 let (place, adj_gain, lowpass_hz) =
                     evaluate_want(w, Some(0.0), Instant::now(), pres_xy, pres_level);
                 let base_target = (adj_gain * effective_mix).clamp(0.0, 1.0);
-                let fade_in = if self.fading_out.is_empty() { 0.0 } else { 0.8 };
+                let fade_in = if self.fading_out.is_empty() {
+                    0.0
+                } else {
+                    fade_in_secs
+                };
                 self.start_at(w, place, base_target, lowpass_hz, fade_in);
             }
         }

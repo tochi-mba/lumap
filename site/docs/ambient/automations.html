@@ -182,6 +182,7 @@
           <li class="level-2"><a href="#conditions">Conditions</a></li>
           <li class="level-2"><a href="#actions">Actions</a></li>
           <li class="level-2"><a href="#where-to-find-them">Where to find them</a></li>
+          <li class="level-2"><a href="#when-rules-end-hold-state-and-catch-up">When rules end, hold state, and catch up</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -287,6 +288,17 @@ live is written to the show file a moment later, so the room keeps it after a re
 battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
 controller buttons. Each card shows a one-line <em>Live trace</em> of what it did last and why, and
 blueprints are fitted to your show.</p>
+<h2 id="when-rules-end-hold-state-and-catch-up">When rules end, hold state, and catch up <a class="heading-link" href="#when-rules-end-hold-state-and-catch-up" aria-label="Link to: When rules end, hold state, and catch up"><span aria-hidden="true">#</span></a></h2>
+<p>Automations can hold a change temporarily and restore your room cleanly when they finish:</p>
+<ul>
+<li><strong>End policies (<code>RuleEnd</code>):</strong> Set an automation to <em>Keep changes</em>, <em>After duration</em>, <em>Revert when done</em> (ends when the trigger leaves, such as someone coming back or AC power returning), or <em>Until event</em>. When multiple rules overlap on the same setting, lumap keeps a LIFO stack so the previous value restores in order when the newest rule expires.</li>
+<li><strong>Person-first override respect:</strong> If you adjust a setting yourself while a rule is holding it,
+lumap marks that change manual so the expiring rule never overwrites what you set. Manual <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>
+is likewise never cleared automatically by welcome-back rules.</li>
+<li><strong>Catch-up on wake or startup:</strong> Toggle <em>Catch up on start/wake</em> to evaluate state/window rules
+once on startup or wake, or leave it off so missed schedules log <code>SkippedLate</code> in the rule
+trace, while remaining active holds restore safely across app restarts without changing <code>.lumap.toml</code> compatibility.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

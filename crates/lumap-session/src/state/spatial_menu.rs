@@ -13,10 +13,14 @@ use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
 use lumap_core::rules::RuleAction;
 use lumap_core::spatial_menu::{
-    compute_menu_layout, resolve_modality, ControllerGlyphStyle, LayoutInput, MenuTargetKind,
-    SpatialMenuConfig, WallButton, WallButtonsConfig,
+    resolve_modality, ControllerGlyphStyle, MenuTargetKind, SpatialMenuConfig, WallButton,
+    WallButtonsConfig,
 };
 use lumap_core::undo::Command as UndoCommand;
+use lumap_core::widget_controls::{
+    read_widget_control_prefs, write_widget_control_prefs, WallTransportHud, WidgetActionKind,
+    WidgetControlDeck, WidgetControlPrefs,
+};
 use lumap_sources::live_input::gamepad::GamepadSource;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -58,11 +62,29 @@ pub(super) fn set_persisted_configs(
     session_id: u64,
     menu: SpatialMenuConfig,
     buttons: WallButtonsConfig,
+    _widget_prefs: WidgetControlPrefs,
 ) {
     with_store_mut(session_id, |st| {
         st.config = menu;
         st.wall_buttons = buttons;
     });
+}
+
+impl Editor {
+    /// Current per-widget control preferences (primary ring vs `Arrange...` sub-ring).
+    #[must_use]
+    pub fn widget_control_prefs(&self) -> WidgetControlPrefs {
+        read_widget_control_prefs(&self.project)
+    }
+
+    /// Updates per-widget control preferences in `project.extra` and `ambient-room.toml` (zero schema bump).
+    pub fn edit_widget_control_prefs(&mut self, f: impl FnOnce(&mut WidgetControlPrefs)) {
+        let mut prefs = self.widget_control_prefs();
+        f(&mut prefs);
+        write_widget_control_prefs(&mut self.project, &prefs);
+        self.keep_room_ambient();
+        self.dirty = true;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -82,69 +104,56 @@ impl UndoCommand<Project> for SetMenuPins {
     }
 }
 
-#[derive(Debug, Clone)]
-struct SetSpatialMenuConfigCmd {
-    session_id: u64,
-    before: SpatialMenuConfig,
-    after: SpatialMenuConfig,
-}
-impl UndoCommand<Project> for SetSpatialMenuConfigCmd {
-    fn apply(&self, p: &mut Project) {
-        with_store_mut(self.session_id, |st| st.config = self.after.clone());
-        lumap_core::spatial_menu::write_spatial_menu_config(p, &self.after);
-    }
-    fn revert(&self, p: &mut Project) {
-        with_store_mut(self.session_id, |st| st.config = self.before.clone());
-        lumap_core::spatial_menu::write_spatial_menu_config(p, &self.before);
-    }
-    fn coalesce_key(&self) -> Option<String> {
-        Some("spatial-menu-config".into())
-    }
-    fn merge(&mut self, later: &dyn UndoCommand<Project>) -> bool {
-        match later.as_any().downcast_ref::<Self>() {
-            Some(l) if l.session_id == self.session_id => {
-                self.after = l.after.clone();
-                true
-            }
-            _ => false,
+macro_rules! menu_undo_cmd {
+    ($name:ident, $ty:ty, $field:ident, $write:path, $key:expr) => {
+        #[derive(Debug, Clone)]
+        struct $name {
+            session_id: u64,
+            before: $ty,
+            after: $ty,
         }
-    }
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
+        impl UndoCommand<Project> for $name {
+            fn apply(&self, p: &mut Project) {
+                with_store_mut(self.session_id, |st| st.$field = self.after.clone());
+                $write(p, &self.after);
+            }
+            fn revert(&self, p: &mut Project) {
+                with_store_mut(self.session_id, |st| st.$field = self.before.clone());
+                $write(p, &self.before);
+            }
+            fn coalesce_key(&self) -> Option<String> {
+                Some($key.into())
+            }
+            fn merge(&mut self, later: &dyn UndoCommand<Project>) -> bool {
+                match later.as_any().downcast_ref::<Self>() {
+                    Some(l) if l.session_id == self.session_id => {
+                        self.after = l.after.clone();
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            fn as_any(&self) -> &dyn std::any::Any {
+                self
+            }
+        }
+    };
 }
 
-#[derive(Debug, Clone)]
-struct SetWallButtonsCmd {
-    session_id: u64,
-    before: WallButtonsConfig,
-    after: WallButtonsConfig,
-}
-impl UndoCommand<Project> for SetWallButtonsCmd {
-    fn apply(&self, p: &mut Project) {
-        with_store_mut(self.session_id, |st| st.wall_buttons = self.after.clone());
-        lumap_core::spatial_menu::write_wall_buttons_config(p, &self.after);
-    }
-    fn revert(&self, p: &mut Project) {
-        with_store_mut(self.session_id, |st| st.wall_buttons = self.before.clone());
-        lumap_core::spatial_menu::write_wall_buttons_config(p, &self.before);
-    }
-    fn coalesce_key(&self) -> Option<String> {
-        Some("wall-buttons-config".into())
-    }
-    fn merge(&mut self, later: &dyn UndoCommand<Project>) -> bool {
-        match later.as_any().downcast_ref::<Self>() {
-            Some(l) if l.session_id == self.session_id => {
-                self.after = l.after.clone();
-                true
-            }
-            _ => false,
-        }
-    }
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-}
+menu_undo_cmd!(
+    SetSpatialMenuConfigCmd,
+    SpatialMenuConfig,
+    config,
+    lumap_core::spatial_menu::write_spatial_menu_config,
+    "spatial-menu-config"
+);
+menu_undo_cmd!(
+    SetWallButtonsCmd,
+    WallButtonsConfig,
+    wall_buttons,
+    lumap_core::spatial_menu::write_wall_buttons_config,
+    "wall-buttons-config"
+);
 
 fn current_unix_secs() -> u64 {
     SystemTime::now()
@@ -177,6 +186,22 @@ impl Editor {
         self.edit_spatial_menu_config_as(commit, "Edit wall menu settings", f)
     }
 
+    fn finish_menu_edit(
+        &mut self,
+        commit: bool,
+        label: &str,
+        cmd: Box<dyn UndoCommand<Project>>,
+    ) -> bool {
+        self.history.push_applied(Some(label.into()), cmd);
+        if commit {
+            self.history.commit();
+            self.keep_room_ambient();
+        }
+        self.dirty = true;
+        self.invalidate_frame_scenes();
+        true
+    }
+
     fn edit_spatial_menu_config_as(
         &mut self,
         commit: bool,
@@ -184,9 +209,9 @@ impl Editor {
         f: impl FnOnce(&mut SpatialMenuConfig),
     ) -> bool {
         let before = self.spatial_menu_config();
-        let mut staged = before.clone();
-        f(&mut staged);
-        let after = staged.sanitised();
+        let mut after = before.clone();
+        f(&mut after);
+        let after = after.sanitised();
         if after == before {
             if commit {
                 self.history.commit();
@@ -195,21 +220,13 @@ impl Editor {
         }
         with_store_mut(self.session_id, |st| st.config = after.clone());
         lumap_core::spatial_menu::write_spatial_menu_config(&mut self.project, &after);
-        self.history.push_applied(
-            Some(label.into()),
-            Box::new(SetSpatialMenuConfigCmd {
-                session_id: self.session_id,
-                before,
-                after,
-            }),
-        );
-        if commit {
-            self.history.commit();
-            self.keep_room_ambient();
-        }
-        self.dirty = true;
-        self.invalidate_frame_scenes();
-        true
+        let sid = self.session_id;
+        let cmd = Box::new(SetSpatialMenuConfigCmd {
+            session_id: sid,
+            before,
+            after,
+        });
+        self.finish_menu_edit(commit, label, cmd)
     }
 
     /// Enables or disables **"Wall controls & menus"** (undoable).
@@ -261,9 +278,9 @@ impl Editor {
         f: impl FnOnce(&mut WallButtonsConfig),
     ) -> bool {
         let before = self.wall_buttons_config();
-        let mut staged = before.clone();
-        f(&mut staged);
-        let after = staged.sanitised();
+        let mut after = before.clone();
+        f(&mut after);
+        let after = after.sanitised();
         if after == before {
             if commit {
                 self.history.commit();
@@ -272,21 +289,13 @@ impl Editor {
         }
         with_store_mut(self.session_id, |st| st.wall_buttons = after.clone());
         lumap_core::spatial_menu::write_wall_buttons_config(&mut self.project, &after);
-        self.history.push_applied(
-            Some(label.into()),
-            Box::new(SetWallButtonsCmd {
-                session_id: self.session_id,
-                before,
-                after,
-            }),
-        );
-        if commit {
-            self.history.commit();
-            self.keep_room_ambient();
-        }
-        self.dirty = true;
-        self.invalidate_frame_scenes();
-        true
+        let sid = self.session_id;
+        let cmd = Box::new(SetWallButtonsCmd {
+            session_id: sid,
+            before,
+            after,
+        });
+        self.finish_menu_edit(commit, label, cmd)
     }
 
     /// Adds a new [`WallButton`] with a unique id (undoable) and returns its id.
@@ -402,8 +411,19 @@ impl Editor {
             || self.project.game.enabled;
         let night_calm = self.night_status().active;
         let detected_glyph = self.detect_controller_glyph_style();
+        let open_deck = input
+            .open_target
+            .as_ref()
+            .and_then(|t| self.deck_for_menu_target(t))
+            .or_else(|| {
+                with_store(self.session_id, |st| st.runtime.target.clone())
+                    .and_then(|t| self.deck_for_menu_target(&t))
+            });
 
         let effects = with_store_mut(self.session_id, |st| {
+            if let Some(deck) = open_deck {
+                st.runtime.active_deck = Some(deck);
+            }
             let eff = st.runtime.step(
                 &cfg,
                 &buttons_cfg,
@@ -419,6 +439,11 @@ impl Editor {
         });
         for eff in &effects {
             self.apply_spatial_menu_effect(eff, input.now_s);
+        }
+        if let Some(updated) = with_store(self.session_id, |st| st.runtime.target.clone())
+            .and_then(|t| self.deck_for_menu_target(&t))
+        {
+            with_store_mut(self.session_id, |st| st.runtime.active_deck = Some(updated));
         }
         effects
     }
@@ -438,16 +463,9 @@ impl Editor {
             let rt = &st.runtime;
             let modality = resolve_modality(cfg.preferred_modality, rt.last_modality);
             let layout = if rt.menu_open {
-                rt.target.as_ref().map(|t| {
-                    compute_menu_layout(&LayoutInput {
-                        target: t,
-                        modality,
-                        config: &cfg,
-                        pointer_pos: rt.last_pointer,
-                        prev_menu_center: rt.prev_menu_center,
-                        follow_lerp: 0.35,
-                    })
-                })
+                rt.target
+                    .as_ref()
+                    .map(|t| rt.layout_for_target(t, modality, &cfg, rt.last_pointer))
             } else {
                 None
             };
@@ -494,6 +512,9 @@ impl Editor {
                 wall_button_dwell,
                 focus_active: rt.focus_active,
                 detected_glyph_style,
+                active_deck: rt.active_deck.clone(),
+                arrange_submenu: rt.arrange_submenu,
+                transport_hud: rt.transport_hud.clone(),
             }
         })
     }
@@ -531,7 +552,7 @@ impl Editor {
         Some(([rx, pos.y.clamp(0.0, 1.0)], *pinch, true))
     }
 
-    fn room_surface_rects(&self) -> Vec<(String, [f32; 4])> {
+    pub(super) fn room_surface_rects(&self) -> Vec<(String, [f32; 4])> {
         let n_out = self.project.outputs.len().max(1) as f32;
         self.project
             .surfaces
@@ -686,11 +707,11 @@ impl Editor {
                 let _ = self.add_memory_pin(surface_id, *anchor, text, None, None, None);
             }
             SpatialMenuEffect::ToggledFollowerPin { id, pinned } => {
-                if *pinned {
-                    let _ = self.pin_follower_slot(id, None);
+                let _ = if *pinned {
+                    self.pin_follower_slot(id, None)
                 } else {
-                    let _ = self.unpin_follower_slot(id);
-                }
+                    self.unpin_follower_slot(id)
+                };
             }
             SpatialMenuEffect::ToggledPieceVisibility { id, visible } => {
                 let (pid, vis) = (id.clone(), *visible);
@@ -702,7 +723,9 @@ impl Editor {
             }
             SpatialMenuEffect::MovedItemToSurface {
                 target, to_surface, ..
-            } => self.move_menu_target_to_surface(target, to_surface),
+            } => {
+                self.move_menu_target_to_surface(target, to_surface);
+            }
             SpatialMenuEffect::SavedAtmosphere => {
                 self.keep_room_ambient();
                 self.status = "Saved room atmosphere.".into();
@@ -712,20 +735,105 @@ impl Editor {
             }
             SpatialMenuEffect::ToggledFocus { enabled } => {
                 self.status = if *enabled {
-                    "Focus mode enabled from wall menu.".into()
+                    "Focus mode enabled from wall menu."
                 } else {
-                    "Focus mode cleared.".into()
-                };
+                    "Focus mode cleared."
+                }
+                .into();
             }
             SpatialMenuEffect::FiredWallButton { action, label, .. } => {
                 let _ = self.execute_wall_rule_action(action, now_s);
                 self.status = format!("Wall button: {label}");
             }
             SpatialMenuEffect::HapticPulse(pulse) => self.trigger_rumble(*pulse),
-            SpatialMenuEffect::SoundCue { event } => {
-                self.play_menu_sound_cue(event);
+            SpatialMenuEffect::SoundCue { event } => self.play_menu_sound_cue(event),
+            SpatialMenuEffect::WidgetAction { target, action } => {
+                self.execute_widget_control_action(target, *action, now_s);
             }
             SpatialMenuEffect::StartedGrab { .. } | SpatialMenuEffect::ClosedMenu => {}
+        }
+    }
+
+    /// Builds a [`WidgetControlDeck`] for `target`, reflecting live playback/timer/chime state.
+    #[must_use]
+    pub fn deck_for_menu_target(&self, target: &MenuTargetKind) -> Option<WidgetControlDeck> {
+        lumap_core::widget_controls::deck_for_menu_target(
+            &self.project,
+            target,
+            &self.widget_control_prefs(),
+        )
+    }
+
+    /// Executes a semantic [`WidgetActionKind`] on `target` with calm 1.5 s HUD and live spatial audio.
+    pub fn execute_widget_control_action(
+        &mut self,
+        target: &MenuTargetKind,
+        action: WidgetActionKind,
+        _now_s: f64,
+    ) {
+        let surf = target.surface_id().to_string();
+        let lbl = if action == WidgetActionKind::MoveToWall {
+            let rects = self.room_surface_rects();
+            (rects.len() >= 2).then(|| {
+                let idx = rects.iter().position(|(s, _)| s == &surf).unwrap_or(0);
+                let dest = rects[(idx + 1) % rects.len()].0.clone();
+                self.move_menu_target_to_surface(target, &dest);
+                let _ = self.play_widget_event_sfx(
+                    Some(&dest),
+                    None,
+                    lumap_core::spatial_grab::SpatialSoundEvent::Snap,
+                );
+                format!("Moved to {dest}")
+            })
+        } else if let Some(l) = lumap_core::widget_controls::apply_project_widget_action(
+            &mut self.project,
+            target.item_id(),
+            action,
+        ) {
+            (self.dirty, self.remote_dirty) = (true, true);
+            self.invalidate_frame_scenes();
+            Some(l)
+        } else if let Some(id) = target.item_id() {
+            match action {
+                WidgetActionKind::SeekRelative(secs) => {
+                    if let Some(sid) = self.project.ambient.piece(id).map(|p| p.source.clone()) {
+                        let cur = self.sources.playhead(&sid).map_or(0.0, |(p, _)| p);
+                        let _ = self.sources.seek(&sid, (cur + f64::from(secs)).max(0.0));
+                    }
+                    Some(if secs >= 0 {
+                        format!("Seek +{secs}s")
+                    } else {
+                        format!("Seek {secs}s")
+                    })
+                }
+                WidgetActionKind::TestChimeOnWall => {
+                    if let Some(p) = self.project.ambient.piece(id).cloned() {
+                        let _ = self.preview_piece_audio(
+                            Some(&surf),
+                            &p.audio,
+                            super::room_audio::PiecePreviewKind::Chime,
+                        );
+                    }
+                    Some("Test chime".into())
+                }
+                WidgetActionKind::PinToggle => {
+                    let _ = self.pin_follower_slot(id, None);
+                    Some("Pinned".into())
+                }
+                _ => Some("Updated".into()),
+            }
+        } else {
+            None
+        };
+        if let Some(text) = lbl {
+            let hud = WallTransportHud::trigger(
+                surf,
+                text,
+                Some(target.title().into()),
+                self.night_status().active,
+                self.is_focus_active(),
+            );
+            with_store_mut(self.session_id, |st| st.runtime.transport_hud = Some(hud));
         }
     }
 
@@ -786,17 +894,18 @@ impl Editor {
         }
     }
 
+    fn dispatch_person(&mut self, cmd: Command, now_s: f64) -> Result<(), String> {
+        self.dispatch(CommandEnvelope::new(Actor::Person, cmd), now_s)
+            .map(|_| ())
+    }
+
     fn dispatch_menu_param(
         &mut self,
         address: String,
         value: ParamValue,
         now_s: f64,
     ) -> Result<(), String> {
-        self.dispatch(
-            CommandEnvelope::new(Actor::Person, Command::SetParam { address, value }),
-            now_s,
-        )
-        .map(|_| ())
+        self.dispatch_person(Command::SetParam { address, value }, now_s)
     }
 
     /// Executes a [`RuleAction`] triggered by an interactive [`WallButton`].
@@ -822,29 +931,17 @@ impl Editor {
             }
             RuleAction::CueGo { cue } => {
                 let id = (!cue.trim().is_empty()).then(|| cue.trim().to_string());
-                self.dispatch(
-                    CommandEnvelope::new(Actor::Person, Command::GoCue { id }),
-                    now_s,
-                )
-                .map(|_| ())
+                self.dispatch_person(Command::GoCue { id }, now_s)
             }
-            RuleAction::Ambient { on } => self
-                .dispatch(
-                    CommandEnvelope::new(Actor::Person, Command::ShowAmbient { on: *on }),
-                    now_s,
-                )
-                .map(|_| ()),
-            RuleAction::AmbientPreset { preset } => self
-                .dispatch(
-                    CommandEnvelope::new(
-                        Actor::Person,
-                        Command::ApplyAtmosphere {
-                            preset: preset.clone(),
-                        },
-                    ),
-                    now_s,
-                )
-                .map(|_| ()),
+            RuleAction::Ambient { on } => {
+                self.dispatch_person(Command::ShowAmbient { on: *on }, now_s)
+            }
+            RuleAction::AmbientPreset { preset } => self.dispatch_person(
+                Command::ApplyAtmosphere {
+                    preset: preset.clone(),
+                },
+                now_s,
+            ),
             RuleAction::Param { address, value } => {
                 self.dispatch_menu_param(address.clone(), value.clone(), now_s)
             }
@@ -856,16 +953,14 @@ impl Editor {
                 ParamValue::Text(pack.name().into()),
                 now_s,
             ),
-            RuleAction::AmbientPieceVisible { piece, visible } => self.dispatch_menu_param(
-                format!("/ambient/piece/{}/visible", piece.trim()),
-                ParamValue::Bool(*visible),
-                now_s,
-            ),
-            RuleAction::ShowSurface { surface, visible } => self.dispatch_menu_param(
-                format!("/surface/{}/visible", surface.trim()),
-                ParamValue::Bool(*visible),
-                now_s,
-            ),
+            RuleAction::AmbientPieceVisible { piece, visible } => {
+                let addr = format!("/ambient/piece/{}/visible", piece.trim());
+                self.dispatch_menu_param(addr, ParamValue::Bool(*visible), now_s)
+            }
+            RuleAction::ShowSurface { surface, visible } => {
+                let addr = format!("/surface/{}/visible", surface.trim());
+                self.dispatch_menu_param(addr, ParamValue::Bool(*visible), now_s)
+            }
             RuleAction::CallWebhook {
                 target_id,
                 service,
@@ -878,11 +973,11 @@ impl Editor {
                     .target(tid)
                     .cloned()
                     .ok_or_else(|| format!("Unknown smart home target \"{tid}\""))?;
-                let allow_non_lan = self.project.smart_home.allow_non_lan;
+                let lan = self.project.smart_home.allow_non_lan;
                 with_store_mut(self.session_id, |st| {
                     st.webhook
                         .get_or_insert_with(WebhookDispatcher::new)
-                        .enqueue(target, service.clone(), payload_json.clone(), allow_non_lan)
+                        .enqueue(target, service.clone(), payload_json.clone(), lan)
                 })
             }
             RuleAction::WallToast { text, .. } => {

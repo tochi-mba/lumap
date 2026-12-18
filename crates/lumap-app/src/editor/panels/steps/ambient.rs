@@ -13,6 +13,8 @@ use lumap_core::project::{
     BannerLook, BannerStyle, ClockFace, PictureFrame, SourceKind, NOTICE_IMAGE_PEAK, OWN_SOURCE,
 };
 
+mod cast_rules;
+mod day_strip;
 mod focus;
 mod followers;
 mod grab;
@@ -287,6 +289,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         room_status_pills(ui, editor);
     });
     ui.add_space(4.0);
+    day_strip::strip(ui, editor);
+    ui.add_space(4.0);
     studio::atmospheres(ui, actions);
     ui.add_space(4.0);
     if let Some(prev) = snapshots::section(ui, editor) {
@@ -348,6 +352,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     focus::card(ui, editor);
     ui.add_space(4.0);
     menu::section(ui, editor);
+    ui.add_space(4.0);
+    cast_rules::section(ui, editor);
     ui.add_space(8.0);
     crate::theme::section_header(ui, "Timing, style & daylight");
     ambient_tuning_section(ui, editor, &a, today_sun, actions);

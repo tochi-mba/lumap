@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: control
 files: [crates/lumap-control/src/web/types.rs, crates/lumap-control/src/web/wire.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/assets/remote.html, crates/lumap-control/assets/remote-companion.js, crates/lumap-control/assets, crates/lumap-session/src/state/notify.rs, crates/lumap-session/src/state/companion_runtime.rs, tests/remote]
-depends: [phone-cast-media-links-and-flick-to-wall, phones-as-players]
+depends: [phones-as-players]
 added: 2026-12-18
 ---
 Make the phone <-> wall loop truly bidirectional: add **Pull From Wall ("Take with me")** so notes, recipes, URLs, checklists, and Companion answers travel with you out the door, PLUS **Private Second Screen** so personal notifications, full Companion chats, or secret Jackbox/board-game hands stay strictly on your phone while the shared walls show calm public summaries.

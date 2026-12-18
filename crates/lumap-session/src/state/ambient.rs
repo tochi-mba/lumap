@@ -363,6 +363,7 @@ impl Editor {
         let _ = self.tick_spatial_menu_frame(now);
         let _ = self.tick_gyro_audio_frame(now);
         let _ = self.step_snapshot_crossfade(now);
+        let _ = self.tick_cast_overlays(now);
         mix
     }
 

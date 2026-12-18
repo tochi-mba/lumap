@@ -9,7 +9,9 @@ use super::rules_pickers::{
 };
 use eframe::egui::{self, RichText};
 use lumap_core::project::DAY_PARTS;
-use lumap_core::rules::{trace, Rule, RuleCondition, RuleContext, RuleTrigger};
+use lumap_core::rules::{
+    trace, CatchUpPolicy, Rule, RuleCondition, RuleContext, RuleEnd, RuleEndEvent, RuleTrigger,
+};
 
 const PAD_BUTTONS: &[(&str, &str)] = &[
     ("Cross / A", "south"),
@@ -57,6 +59,8 @@ pub(super) fn edit_rule_body(
     edit_conditions(ui, rule, &checks);
     lane_heading(ui, "THEN DO");
     edit_actions(ui, &rule.id, &mut rule.actions, ctx);
+    lane_heading(ui, "ENDS");
+    edit_lifecycle(ui, rule);
 
     ui.horizontal(|ui| {
         let lbl = ui.label("Cooldown");
@@ -381,15 +385,27 @@ fn edit_conditions(ui: &mut egui::Ui, rule: &mut Rule, checks: &[(String, bool)]
     });
     let offset = usize::from(!rule.run_during_show);
     let mut del_cond: Option<usize> = None;
+    let mut gate_idx = 0usize;
     for (i, cond) in rule.conditions.iter_mut().enumerate() {
+        if !cond.is_gate() {
+            continue;
+        }
+        let check_slot = gate_idx + offset;
+        gate_idx += 1;
         ui.horizontal_wrapped(|ui| {
-            if let Some((_, holds)) = checks.get(i + offset) {
+            if let Some((_, holds)) = checks.get(check_slot) {
                 ui.label(mark(*holds));
             }
             edit_condition(ui, cond);
             ui.push_id(("cond-del", &rule_id, i), |ui| {
-                let del = ui.small_button("x").on_hover_text("Remove this condition");
-                let name = format!("Remove condition {}", i + 1);
+                let del = ui
+                    .add(
+                        egui::Button::new("x")
+                            .small()
+                            .min_size(egui::vec2(18.0, 18.0)),
+                    )
+                    .on_hover_text("Remove this condition");
+                let name = format!("Remove condition {rule_id} {}", i + 1);
                 del.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                 if del.clicked() {
                     del_cond = Some(i);
@@ -449,5 +465,177 @@ fn edit_condition(ui: &mut egui::Ui, cond: &mut RuleCondition) {
         RuleCondition::SunIs { up } => {
             ui.checkbox(up, "Sun is up (off: after sunset)");
         }
+        RuleCondition::Until { .. } | RuleCondition::CatchUp { .. } => {}
+    }
+}
+
+fn end_mode_label(end: &RuleEnd) -> &'static str {
+    match end {
+        RuleEnd::Never => "Keep changes",
+        RuleEnd::While => "Revert when done",
+        RuleEnd::ForMinutes { .. } => "After duration",
+        RuleEnd::UntilEvent { .. } => "Until event",
+    }
+}
+
+fn edit_lifecycle(ui: &mut egui::Ui, rule: &mut Rule) {
+    let mut end = rule.end_policy();
+    let before_end = end.clone();
+    let end_name = format!("Ends for {}", rule.id);
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Ends");
+        let mut mode = match end {
+            RuleEnd::Never => 0,
+            RuleEnd::While => 1,
+            RuleEnd::ForMinutes { .. } => 2,
+            RuleEnd::UntilEvent { .. } => 3,
+        };
+        let prev_mode = mode;
+        let selected_label = end_mode_label(&end).to_string();
+        egui::ComboBox::from_id_salt(("rule-end-mode", &rule.id))
+            .selected_text(&selected_label)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut mode, 0, "Keep changes");
+                ui.selectable_value(&mut mode, 1, "Revert when done");
+                ui.selectable_value(&mut mode, 2, "After duration");
+                ui.selectable_value(&mut mode, 3, "Until event");
+            })
+            .response
+            .on_hover_text(
+                "Choose whether this automation keeps its changes or reverts prior values when done.",
+            )
+            .widget_info({
+                let n = end_name.clone();
+                let val = selected_label.clone();
+                move || {
+                    let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &n);
+                    info.current_text_value = Some(val.clone());
+                    info
+                }
+            });
+        if mode != prev_mode {
+            end = match mode {
+                1 => RuleEnd::While,
+                2 => RuleEnd::ForMinutes { minutes: 15 },
+                3 => RuleEnd::UntilEvent {
+                    event: RuleEndEvent::RoomActive,
+                },
+                _ => RuleEnd::Never,
+            };
+        }
+        match &mut end {
+            RuleEnd::ForMinutes { minutes } => {
+                let dur_name = format!("End duration for {}", rule.id);
+                let dur_val = *minutes;
+                ui.add(
+                    egui::DragValue::new(minutes)
+                        .range(1..=1440)
+                        .suffix(" min"),
+                )
+                .on_hover_text("Minutes before reverting the changes made by this rule.")
+                .widget_info(move || {
+                    egui::WidgetInfo::slider(true, f64::from(dur_val), &dur_name)
+                });
+            }
+            RuleEnd::UntilEvent { event } => {
+                edit_end_event(ui, &rule.id, event);
+            }
+            RuleEnd::Never | RuleEnd::While => {}
+        }
+    });
+    if end != before_end {
+        rule.set_end_policy(end);
+    }
+    ui.label(RichText::new(rule.end_summary()).small().weak());
+
+    let supported = lumap_core::rules::held::trigger_supports_catch_up(&rule.trigger)
+        || lumap_core::rules::held::has_window_condition(&rule.conditions);
+    let mut catch_up = supported && rule.catch_up_policy() == CatchUpPolicy::OnStartAndWake;
+    let cu_name = format!("Catch up on start/wake ({})", rule.id);
+    let resp = ui
+        .add_enabled(
+            supported,
+            egui::Checkbox::new(&mut catch_up, "Catch up on start/wake"),
+        )
+        .on_hover_text(
+            "Evaluate this rule once on startup or wake if its active window or state holds now.",
+        )
+        .on_disabled_hover_text(
+            "Instant triggers (buttons, notifications, webhooks) wait for the next live event.",
+        );
+    let cu_checked = catch_up;
+    resp.widget_info(move || {
+        egui::WidgetInfo::selected(egui::Role::CheckBox, supported, cu_checked, &cu_name)
+    });
+    if resp.changed() && supported {
+        rule.set_catch_up_policy(if catch_up {
+            CatchUpPolicy::OnStartAndWake
+        } else {
+            CatchUpPolicy::Never
+        });
+    }
+}
+
+fn edit_end_event(ui: &mut egui::Ui, rule_id: &str, event: &mut RuleEndEvent) {
+    let options: [(&str, RuleEndEvent); 10] = [
+        ("Someone comes in", RuleEndEvent::RoomActive),
+        (
+            "At sunrise",
+            RuleEndEvent::SunEvent {
+                event: "sunrise".into(),
+            },
+        ),
+        (
+            "At sunset",
+            RuleEndEvent::SunEvent {
+                event: "sunset".into(),
+            },
+        ),
+        (
+            "Clock hits morning",
+            RuleEndEvent::DayPart {
+                part: "morning".into(),
+            },
+        ),
+        (
+            "Clock hits evening",
+            RuleEndEvent::DayPart {
+                part: "evening".into(),
+            },
+        ),
+        (
+            "Room turns active",
+            RuleEndEvent::Presence {
+                state: "active".into(),
+            },
+        ),
+        ("Music stops", RuleEndEvent::MusicStops),
+        ("Battery recovers", RuleEndEvent::BatteryOk),
+        (
+            "Ambient turns off",
+            RuleEndEvent::AmbientChanged { on: false },
+        ),
+        ("Show starts", RuleEndEvent::ShowStarts),
+    ];
+    let current = options.iter().position(|(_, ev)| ev == event).unwrap_or(0);
+    let mut next = current;
+    let ev_name = format!("End event for {rule_id}");
+    let selected_ev = options[current].0;
+    egui::ComboBox::from_id_salt(("rule-end-event", rule_id))
+        .selected_text(selected_ev)
+        .show_ui(ui, |ui| {
+            for (i, (label, _)) in options.iter().enumerate() {
+                ui.selectable_value(&mut next, i, *label);
+            }
+        })
+        .response
+        .on_hover_text("Room event that ends this rule and restores prior values.")
+        .widget_info(move || {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &ev_name);
+            info.current_text_value = Some(selected_ev.to_string());
+            info
+        });
+    if next != current {
+        *event = options[next].1.clone();
     }
 }

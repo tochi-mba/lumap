@@ -120,3 +120,15 @@ live is written to the show file a moment later, so the room keeps it after a re
 battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
 controller buttons. Each card shows a one-line *Live trace* of what it did last and why, and
 blueprints are fitted to your show.
+
+## When rules end, hold state, and catch up
+
+Automations can hold a change temporarily and restore your room cleanly when they finish:
+
+- **End policies (`RuleEnd`):** Set an automation to *Keep changes*, *After duration*, *Revert when done* (ends when the trigger leaves, such as someone coming back or AC power returning), or *Until event*. When multiple rules overlap on the same setting, lumap keeps a LIFO stack so the previous value restores in order when the newest rule expires.
+- **Person-first override respect:** If you adjust a setting yourself while a rule is holding it,
+  lumap marks that change manual so the expiring rule never overwrites what you set. Manual blackout
+  is likewise never cleared automatically by welcome-back rules.
+- **Catch-up on wake or startup:** Toggle *Catch up on start/wake* to evaluate state/window rules
+  once on startup or wake, or leave it off so missed schedules log `SkippedLate` in the rule
+  trace, while remaining active holds restore safely across app restarts without changing `.lumap.toml` compatibility.

@@ -1,9 +1,13 @@
 //! Wire state types, outbound commands, and decoded POST payloads for the phone remote.
 
+#[path = "wall_types.rs"]
+mod wall_types;
+
 use lumap_core::params::{ParamPatch, ParamValue};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+pub use wall_types::*;
 
 /// What the page shows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -71,6 +75,19 @@ pub struct RemoteState {
     /// server fills it in ([`super::RemoteServer::serve_secure`]); what the app publishes is ignored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secure_port: Option<u16>,
+    /// Mapped room surfaces with normalised room rects (`[x, y, w, h]`) for the mini room map
+    /// and dark-room pointer pad.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_surfaces: Vec<RemoteRoomSurface>,
+    /// Unified room wall inventory (pieces, followers, memory pins, wall buttons, companion).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wall_items: Vec<RemoteWallItem>,
+    /// Connected phone pointers (up to 4 slots) with live aim coordinates and hover target.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub phone_pointers: Vec<RemotePhonePointer>,
+    /// Phone Cast & Surface Drop conflict rules for `GET /api/cast/rules`.
+    #[serde(default, skip)]
+    pub cast_rules: lumap_core::cast_rules::CastRulesConfig,
 }
 
 /// A running show's place, as the page's Pause button and position bar see it.
@@ -370,6 +387,17 @@ pub enum RemoteCommand {
         /// Sends `event: done` to the originating SSE stream.
         reply: ActionReply,
     },
+    /// Coalesced phone gyro/touchpad pointer packet (`POST /api/pointer/phone`).
+    PhonePointer(PhonePointerInput),
+    /// Contextual action from the Phone Remote "On the Wall" item menu (`POST /api/wall/item/action`).
+    WallItemAction(WallItemAction),
+    /// Save the live room layout as a custom Ambient Atmosphere (`POST /api/ambient/atmospheres/save`).
+    SaveAtmosphere {
+        /// Human-friendly atmosphere name.
+        name: String,
+    },
+    /// Phone Cast, Aim-and-Flick, Keep/Undo, or Surface Drop Rules mutation (`/api/cast*`).
+    Cast(super::cast::CastRouteAction),
 }
 
 #[derive(Debug, Deserialize)]

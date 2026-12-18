@@ -396,89 +396,6 @@ impl RuleTrigger {
     }
 }
 
-/// Optional condition (`IF ...`) checked before an automation rule fires.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum RuleCondition {
-    /// Local hour lies inside `[start_hour, end_hour)` (wraps past midnight when `start_hour > end_hour`).
-    TimeBetween {
-        /// Inclusive start hour (`0..=23`).
-        start_hour: u8,
-        /// Exclusive end hour (`0..=23`).
-        end_hour: u8,
-    },
-    /// Ambient scene visibility matches `on`.
-    AmbientIs {
-        /// Required ambient state.
-        on: bool,
-    },
-    /// A show is running (`true`) or idle (`false`).
-    ShowRunning {
-        /// Required show running state.
-        running: bool,
-    },
-    /// The sun is up (`true`) or it is after sunset (`false`), by the room's schedule.
-    SunIs {
-        /// Required sun state.
-        up: bool,
-    },
-}
-
-impl RuleCondition {
-    /// True when `ctx` satisfies this condition.
-    #[must_use]
-    pub fn holds(&self, ctx: &RuleContext) -> bool {
-        match self {
-            Self::TimeBetween {
-                start_hour,
-                end_hour,
-            } => {
-                let h = ctx.hour % 24;
-                let s = *start_hour % 24;
-                let e = *end_hour % 24;
-                if s <= e {
-                    (s..e).contains(&h)
-                } else {
-                    h >= s || h < e
-                }
-            }
-            Self::AmbientIs { on } => ctx.ambient_on == *on,
-            Self::ShowRunning { running } => ctx.show_running == *running,
-            Self::SunIs { up } => ctx.sun_up == *up,
-        }
-    }
-
-    /// Plain summary for rule cards.
-    #[must_use]
-    pub fn summary(&self) -> String {
-        match self {
-            Self::TimeBetween {
-                start_hour,
-                end_hour,
-            } => format!("Between {start_hour:02}:00 and {end_hour:02}:00"),
-            Self::AmbientIs { on: true } => "Ambient is on".to_string(),
-            Self::AmbientIs { on: false } => "Ambient is off".to_string(),
-            Self::ShowRunning { running: true } => "Show is running".to_string(),
-            Self::ShowRunning { running: false } => "No show running".to_string(),
-            Self::SunIs { up: true } => "Sun is up".to_string(),
-            Self::SunIs { up: false } => "After sunset".to_string(),
-        }
-    }
-}
-
-/// Room state snapshot evaluated against `RuleCondition` and `run_during_show`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RuleContext {
-    /// Current local hour (`0..=23`).
-    pub hour: u8,
-    /// True when the Ambient scene is visible.
-    pub ambient_on: bool,
-    /// True when a cue show is actively running.
-    pub show_running: bool,
-    /// True between sunrise and sunset (today's real sun, or the fixed day parts).
-    pub sun_up: bool,
-}
-
 /// Side effect (`THEN ...`) performed when an IFTTT [`Rule`] fires.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -820,12 +737,14 @@ pub struct RuleEngine {
     traces: HashMap<String, RuleTrace>,
 }
 
+pub mod held;
 mod presets;
 pub mod remap;
 pub mod shake;
 pub mod trace;
 pub mod watch;
 
+pub use held::{CatchUpPolicy, RuleCondition, RuleContext, RuleEnd, RuleEndEvent};
 pub use trace::{Outcome, RuleTrace};
 
 impl RuleEngine {
@@ -843,13 +762,12 @@ impl RuleEngine {
 
     /// Notes that a rule that fired at `at` could not do all it asked (`note` says why).
     pub fn note_action(&mut self, rule_id: &str, at: f64, note: impl Into<String>) {
-        self.traces.insert(
-            rule_id.to_string(),
-            RuleTrace {
-                at,
-                outcome: Outcome::FiredWithNote(note.into()),
-            },
-        );
+        self.note(rule_id, at, Outcome::FiredWithNote(note.into()));
+    }
+
+    /// Notes that a scheduled rule was skipped because the clock jumped past it by `late_min`.
+    pub fn note_skipped_late(&mut self, rule_id: &str, at: f64, late_min: u32) {
+        self.note(rule_id, at, Outcome::SkippedLate(late_min));
     }
 
     fn note(&mut self, rule_id: &str, at: f64, outcome: Outcome) {

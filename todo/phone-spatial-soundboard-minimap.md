@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: audio
 files: [crates/lumap-control/src/web/types.rs, crates/lumap-control/src/web/wire.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/assets/remote.html, crates/lumap-control/assets, crates/lumap-session/src/state/room_audio.rs, crates/lumap-session/src/state/ambient.rs, tests/remote]
-depends: [phone-wall-inventory-and-item-menu, sound-surround-set]
+depends: []
 added: 2026-12-18
 ---
 Build a touch-first **Mini-Map Spatial Soundboard** right on top of the phone's Room tab mini-map and lumap's `lumap_core::room_sound` mixer so users can drag ambient loops (rain, fireplace, distant train, chimes) onto specific walls -- or tap any corner/wall to throw a live one-shot SFX there for tabletop RPGs, storytelling, or hosting.

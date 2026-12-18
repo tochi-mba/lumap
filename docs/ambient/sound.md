@@ -7,9 +7,16 @@ related: [pieces.md, ../perform/music.md]
 Give a piece a sound that comes from where it is on the wall.
 
 **Sound.** A piece can make a sound (birdsong on the window light, a pet's footsteps, rain on
-the hallway). It is heard from where the piece is: more in the left speaker for a piece on
-the left, and quieter and duller the farther away it is, so a bird down the hallway sounds
-far off. A sound can follow a track (where a character is at each moment of its film), so it
+the hallway). Where you hear it depends honestly on your connected speaker setup (configured under
+*Settings -> Speakers*, which automatically saves profiles per computer):
+
+- **Surround speakers (4.0, 5.1, or 7.1):** Soundscapes, chimes, companion voice, and spatial cues pan smoothly across front, side, and rear speakers around the room (`WAVE_FORMAT_EXTENSIBLE` channel mapping + `<80 Hz` LFE subwoofer crossover). You can also switch on **Spread stereo songs to surround** (*Songs all round*) to fill room speakers softly at `-6 dB` behind you.
+- **Stereo speakers or headphones:** Sounds pan left to right across the front and grow quieter and duller the farther away they are down a hallway (`18,000 Hz` down to `1,500 Hz` or muffled to `900 Hz` behind cover). Front-vs-rear speaker panning is not simulated without rear speakers.
+- **Mono / Single speaker:** Every sound still plays clearly, centered on your speaker.
+
+Use **"Find my speakers"** in *Settings -> Speakers* (a guided 3-knock wizard) whenever plugging into a new room receiver or swapping L/R cables, ending with a clock-direction chime check round the room. Knocks automatically pause during live shows and quiet hours.
+
+A sound can follow a track (where a character is at each moment of its film), so it
 moves with what is seen and goes muffled while the character is behind a door. This is called
 **spatial sound**. *Near to far* on a piece sets the distance by hand: 0 is close to the wall, 1 is
 quiet and muffled.

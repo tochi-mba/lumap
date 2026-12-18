@@ -12,7 +12,7 @@ const KNOWN: &[&str] = &[];
 const MIN_HIT_SIDE: f32 = 16.0;
 
 #[derive(Debug, Clone)]
-pub(super) struct AuditControl {
+pub(crate) struct AuditControl {
     pub role: Role,
     pub name: String,
     pub has_state: bool,
@@ -31,7 +31,7 @@ fn role_needs_state(role: Role) -> bool {
     )
 }
 
-pub(super) fn collect_controls(h: &Harness<'static, LumapApp>) -> Vec<AuditControl> {
+pub(crate) fn collect_controls(h: &Harness<'static, LumapApp>) -> Vec<AuditControl> {
     let zoom = h.ctx.zoom_factor();
     h.query_all(egui_kittest::kittest::by())
         .filter(|node| INTERACTIVE.contains(&node.accesskit_node().role()))
@@ -58,7 +58,7 @@ pub(super) fn collect_controls(h: &Harness<'static, LumapApp>) -> Vec<AuditContr
         .collect()
 }
 
-pub(super) fn audit_screen(screen: &str, controls: &[AuditControl], known: &[&str]) -> Vec<String> {
+pub(crate) fn audit_screen(screen: &str, controls: &[AuditControl], known: &[&str]) -> Vec<String> {
     let mut raw_findings: Vec<(String, String)> = Vec::new();
     let mut by_name: BTreeMap<&str, Vec<Role>> = BTreeMap::new();
 

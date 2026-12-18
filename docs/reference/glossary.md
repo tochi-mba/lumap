@@ -767,9 +767,9 @@ More about it: [Widgets](../design/widgets.md).
 Used on: [The window](../get-started/window.md), [Focus map and room realism](../design/focus-map.md), [The content library](../design/library.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Room and studio widgets](../design/room-widgets.md).
 
 <details>
-<summary>and 11 more</summary>
+<summary>and 13 more</summary>
 
-[Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Platforms](platforms.md), [System requirements](requirements.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Device status and now playing](../design/status-and-now-playing.md), [Style packs](../design/style-packs.md), [Atmospheres](../ambient/atmospheres.md), [Phone remote](../interactive/phone-remote.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Platforms](platforms.md), [System requirements](requirements.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -1342,12 +1342,12 @@ Also: calibrate, calibrated.
 
 More about it: [The Calibration Studio](../rig/calibration-studio.md).
 
-Used on: [Edge blending](../rig/edge-blending.md), [Room spots](../rig/room-spots.md), [The canvas](../design/canvas.md), [The ambient scene](../ambient/room-switch.md), [Paint and grab with your hand](../interactive/hands.md), [Command line](cli.md).
+Used on: [The window](../get-started/window.md), [Edge blending](../rig/edge-blending.md), [Room spots](../rig/room-spots.md), [The canvas](../design/canvas.md), [The ambient scene](../ambient/room-switch.md), [Paint and grab with your hand](../interactive/hands.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 5 more</summary>
 
-[Platforms](platforms.md), [The lab](../developers/lab.md).
+[Command line](cli.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2207,9 +2207,9 @@ More about it: [Automations](../ambient/automations.md).
 Used on: [The window](../get-started/window.md), [Controllers](../rig/controllers.md), [Style packs](../design/style-packs.md), [Parts of the day](../ambient/day-parts.md), [Phone remote](../interactive/phone-remote.md), [Co-Pilot](../interactive/co-pilot.md).
 
 <details>
-<summary>and 4 more</summary>
+<summary>and 5 more</summary>
 
-[Zones and gestures](../interactive/zones-and-gestures.md), [OSC addresses](osc.md), [Command line](cli.md), [The lab](../developers/lab.md).
+[Zones and gestures](../interactive/zones-and-gestures.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2293,12 +2293,12 @@ Also: ambient sound.
 
 More about it: [Ambient sound](../ambient/sound.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Pieces and the room canvas](../ambient/pieces.md), [AI Companion](../interactive/companion.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [AI Companion](../interactive/companion.md), [Go live](../perform/go-live.md).
 
 <details>
-<summary>and 3 more</summary>
+<summary>and 4 more</summary>
 
-[Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md).
+[Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -2602,9 +2602,9 @@ More about it: [AI Companion](../interactive/companion.md).
 Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [The canvas](../design/canvas.md), [The ambient scene](../ambient/room-switch.md).
 
 <details>
-<summary>and 12 more</summary>
+<summary>and 13 more</summary>
 
-[Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
+[Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2621,6 +2621,8 @@ Used on: [The canvas](../design/canvas.md), [Phone remote](../interactive/phone-
 The AI Companion's map of the places on the wall where it can be read: sharp, lit and tidy, and not one you blocked.
 
 More about it: [The companion API](../developers/companion.md).
+
+Used on: [The game kit](../developers/game-kit.md).
 
 ### wake word
 
@@ -2684,7 +2686,7 @@ A sign you make with your hand, such as a pinch, a fist or thumbs up, that the c
 
 More about it: [Zones and gestures](../interactive/zones-and-gestures.md).
 
-Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Automations](../ambient/automations.md), [OSC and MIDI](../perform/control.md), [System requirements](requirements.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [OSC and MIDI](../perform/control.md), [System requirements](requirements.md).
 
 ### pinch
 
@@ -2716,12 +2718,12 @@ A stored state of the whole show: every surface's strength, the master, the room
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Clocks](../design/clocks.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Clocks](../design/clocks.md), [The ambient scene](../ambient/room-switch.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md).
 
 <details>
-<summary>and 20 more</summary>
+<summary>and 21 more</summary>
 
-[Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.15](whats-new/0-15.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.15](whats-new/0-15.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2856,7 +2858,7 @@ One thing fades out while the next fades in.
 
 More about it: [Music](../perform/music.md).
 
-Used on: [Projector colour](../rig/colour.md), [The ambient scene](../ambient/room-switch.md), [Record the show](../perform/recording.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Projector colour](../rig/colour.md), [The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Record the show](../perform/recording.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### BPM
 
@@ -3060,9 +3062,9 @@ More about it: [OSC and MIDI](../perform/control.md#osc).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [Images, video and other content](../design/media.md).
 
 <details>
-<summary>and 20 more</summary>
+<summary>and 21 more</summary>
 
-[Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -3205,7 +3207,14 @@ Also: Unreal, Godot.
 
 More about it: [Unity, step by step](../developers/unity.md).
 
-Used on: [Scan the room](../rig/scan.md), [Controllers](../rig/controllers.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Command line](cli.md), [System requirements](requirements.md), [The game kit](../developers/game-kit.md).
+Used on: [Scan the room](../rig/scan.md), [Controllers](../rig/controllers.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [Command line](cli.md), [System requirements](requirements.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The game kit](../developers/game-kit.md).
+
+</details>
 
 ### URP
 
@@ -3275,7 +3284,7 @@ Also: SDK.
 
 More about it: [Companion clients for Python and Node](../developers/companion-clients.md).
 
-Used on: [The camera](../rig/camera.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+Used on: [The camera](../rig/camera.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 ### LLM
 
@@ -3293,7 +3302,7 @@ Also: Focus mode.
 
 More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Parts of the day](../ambient/day-parts.md), [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Saved room Atmospheres
 
@@ -3352,3 +3361,73 @@ One-box natural-language prompt and quick chips on Desktop and Phone Remote to a
 More about it: [AI Companion](../interactive/companion.md#room-knowledge--wall-notes-memory-pins).
 
 Used on: [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md).
+
+## The ambient scene
+
+### Day strip
+
+One 24-hour interactive timeline showing sunrise/sunset markers, day-part edges, piece schedules, wind-down windows, and click-to-preview scrub.
+
+More about it: [Parts of the day](../ambient/day-parts.md#the-day-on-one-strip).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Find my speakers
+
+A guided three-knock speaker setup wizard in Settings -> Speakers that checks left/right and surround positions on a room map honestly.
+
+Also: Speakers, Settings -> Speakers.
+
+More about it: [Ambient sound](../ambient/sound.md).
+
+Used on: [The window](../get-started/window.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Spread stereo songs to surround
+
+Softly mirrors stereo music into rear and side surround speakers (-6 dB, 15 ms delay) when four or more calibrated speakers are connected.
+
+Also: Songs all round.
+
+More about it: [Ambient sound](../ambient/sound.md).
+
+Used on: [The window](../get-started/window.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+## Control and connections
+
+### Phone Cast & drop rules
+
+Send web links, notes, photos, or videos from the Phone Remote onto any mapped wall with configurable occupied-wall conflict policies and 5-second Undo.
+
+Also: Cast to wall, Flick-to-wall, Keep in room.
+
+More about it: [Phone remote](../interactive/phone-remote.md).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Gyro Aim & Dark-Room Touchpad
+
+Turn a phone into an aiming beam in the dark using gyroscope motion (HTTPS) or touchpad swipes to pick, grab, or menu wall items.
+
+Also: Enable Gyro Aim, Touchpad.
+
+More about it: [Phone remote](../interactive/phone-remote.md).
+
+Used on: [Controllers](../rig/controllers.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+## The ambient scene
+
+### Revert when done
+
+Rule lifecycle options deciding whether an automation keeps changes, restores prior values after a duration/event, or catches up after sleep.
+
+Also: After duration, Until event, Keep changes, Catch up on start/wake.
+
+More about it: [Automations](../ambient/automations.md#when-rules-end-hold-state-and-catch-up).
+
+### Sunrise Wake
+
+The morning end of Evening wind-down where warm night dimming gently clears back into daytime luminance.
+
+Also: Sunrise Wake (Last Light).
+
+More about it: [Parts of the day](../ambient/day-parts.md#the-day-on-one-strip).

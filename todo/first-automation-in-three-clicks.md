@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-app/src/editor/panels/steps/rules_ui.rs, crates/lumap-app/src/editor/panels/steps/rules_lanes.rs, crates/lumap-core/src/rules/presets.rs, crates/lumap-session/src/state/rules.rs]
-depends: [automations-that-end-and-catch-up]
+depends: []
 added: 2026-12-15
 ---
 The plan: A first automation in three clicks.

@@ -273,6 +273,12 @@ pub struct StageKit {
     /// Empty when the game has one surface to itself.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub projectors: Vec<[f32; 4]>,
+    /// Precomputed adaptive room layout graph, clear bounds, neighbor topology, and zones.
+    #[serde(default)]
+    pub layout_profile: StageLayoutProfile,
+    /// Room speaker topology, calibrated surface panning matrix, and pointer audio parameters.
+    #[serde(default)]
+    pub spatial_audio: StageSpatialAudio,
 }
 
 /// One physical surface in the exported `stage.json`.
@@ -536,7 +542,7 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
     } else {
         project.game.spout_sender.clone()
     };
-    StageKit {
+    let mut kit = StageKit {
         version: STAGE_KIT_VERSION,
         project_name,
         canvas_width,
@@ -551,7 +557,16 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         room_features: Vec::new(),
         safe_map: None,
         projectors,
-    }
+        layout_profile: StageLayoutProfile::default(),
+        spatial_audio: StageSpatialAudio::default(),
+    };
+    kit.layout_profile = build_layout_profile(&kit, Some(project));
+    apply_spatial_audio(
+        &mut kit,
+        &crate::room_sound::active_room_layout(),
+        pointer_audio_from_project(project),
+    );
+    kit
 }
 
 impl Project {
@@ -708,8 +723,33 @@ impl Project {
 mod backdrop;
 mod clips;
 pub use clips::{clean_clip_name, SavedClip, MAX_CLIP_NAME, MAX_SAVED_CLIPS};
+mod fixtures;
+pub use fixtures::{
+    bundled_room_fixture_json, bundled_room_fixtures, godot_adaptive_stage_helper,
+    godot_spatial_audio_helper, l_corner_desk_fixture, single_wall_bedroom_fixture,
+    unity_adaptive_stage_helper, unity_spatial_audio_helper, unreal_adaptive_stage_helper,
+    wall_door_and_shelf_fixture, wide_dual_projector_fixture,
+};
 mod lamps;
 pub use lamps::{LampPad, StageLamp};
+mod layout;
+pub use layout::{
+    adapt_game_viewports, build_layout_profile, compute_playable_bounds, find_by_role_or_fallback,
+    generate_ledge_colliders, get_best_hud_position, get_primary_surface,
+    get_surfaces_left_to_right, recompute_layout_profile, AdaptedViewport,
+    AdaptiveSurfaceDescriptor, LedgeCollider, StageLayout, StageLayoutProfile, StageZoneDescriptor,
+    SurfaceNeighbor,
+};
+mod spatial_audio;
+pub use spatial_audio::{
+    apply_spatial_audio, audio_mix_osc_args, bands_3_from_16, build_live_audio_features,
+    build_stage_spatial_audio, cue_to_arcade_sfx, layout_from_stage_audio, parse_sound_place_spec,
+    pointer_audio_from_project, pointer_audio_osc_payload, resolve_emitter_pos, resolve_sfx_at,
+    resolve_sound_place, resolve_sound_place_packet, shares_to_5_1, stage_audio_emitter_pos_osc,
+    stage_audio_sfx_at_osc, stage_layout_osc_args, LiveAudioFeatures, PointerAudioParams,
+    SpatialEmitterMix, SpatialSfxMix, SpeakerChannelMode, StageSpatialAudio, StageSpeaker,
+    SurfacePanEntry,
+};
 mod stage_v2;
 mod template;
 pub use stage_v2::{
@@ -720,5 +760,7 @@ pub use template::render_stage_template_rgba;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_adaptive_audio;
 #[cfg(test)]
 mod tests_v2;

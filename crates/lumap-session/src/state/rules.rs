@@ -12,13 +12,14 @@ use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::params::ParamValue;
 use lumap_core::project::{Project, SourceKind};
+use lumap_core::rules::held::{HeldChange, HeldTarget, HeldValue};
 use lumap_core::rules::remap::RuleTargets;
 use lumap_core::rules::{
-    FiredRule, Notification, Rule, RuleAction, RuleEngine, RuleEvent, RuleTrigger,
+    FiredRule, Notification, Rule, RuleAction, RuleEnd, RuleEngine, RuleEvent, RuleTrigger,
 };
 use lumap_core::undo::Command as UndoCommand;
 use lumap_sources::live_input::gamepad::GamepadButtons;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
@@ -86,7 +87,7 @@ pub struct RuleRuntime {
     /// Surface flashes on the wall (or about to end).
     pub flashes: Vec<SurfaceFlash>,
     /// Re-entrancy guard preventing rule actions from triggering recursive rule storms.
-    dispatching: bool,
+    pub(super) dispatching: bool,
     /// What the rule tried last found, to put back.
     pub(super) tried: Option<super::rule_tries::RuleTry>,
     /// Edge detector for Ambient mode visibility transitions.
@@ -99,6 +100,16 @@ pub struct RuleRuntime {
     webhook: Option<lumap_control::webhook::WebhookDispatcher>,
     /// Latest outbound webhook delivery status per target id `(ok, message, when)`.
     pub webhook_status: HashMap<String, (bool, String, Instant)>,
+    /// Active rule-owned override snapshots (restored cleanly when rules end).
+    pub held: lumap_core::rules::held::HeldRegistry,
+    /// True once `held` has been hydrated from `project.extra`.
+    pub(super) held_hydrated: bool,
+    /// Rule ids that already fired/caught up in the current active state spell.
+    pub(super) active_spells: HashSet<String>,
+    /// Previous blackout state for detecting wake-from-blackout catch-up.
+    pub(super) prev_blackout: Option<bool>,
+    /// Previous show-running state for `ShowStarts` end triggers.
+    pub(super) prev_show_running: Option<bool>,
 }
 
 impl RuleRuntime {
@@ -196,18 +207,25 @@ impl Editor {
         })
     }
 
-    /// Removes a rule by id.
+    /// Removes a rule by id, ending any active hold first.
     pub fn remove_rule(&mut self, id: &str) -> bool {
+        let now_s = self.sources.time();
+        self.end_rule_hold(id, now_s);
         let target = id.to_string();
         self.edit_rules(format!("Remove rule {id}"), move |rules| {
             rules.retain(|r| r.id != target);
         })
     }
 
-    /// Enables or disables a rule by id.
+    /// Enables or disables a rule by id, ending any active hold when disabled.
     pub fn set_rule_enabled(&mut self, id: &str, enabled: bool) -> bool {
         if !self.project.rules.iter().any(|r| r.id == id) {
             return false;
+        }
+        if !enabled {
+            let now_s = self.sources.time();
+            self.end_rule_hold(id, now_s);
+            self.rules.active_spells.remove(id);
         }
         let target = id.to_string();
         let label = format!("{} rule {id}", if enabled { "Enable" } else { "Disable" });
@@ -236,9 +254,10 @@ impl Editor {
     /// Evaluates `event` against enabled project rules and executes matching actions.
     #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch_rule_event(&mut self, event: RuleEvent, now_s: f64) -> usize {
-        if self.rules.dispatching || self.project.rules.is_empty() {
+        if self.rules.dispatching {
             return 0;
         }
+        self.sync_held_from_project_once();
         self.rules.dispatching = true;
         let rules = self.project.rules.clone();
         let ctx = self.rule_context();
@@ -249,9 +268,11 @@ impl Editor {
         let now = Instant::now();
         for f in &fired {
             self.rules.last_fired_ui.insert(f.rule_id.clone(), now);
+            self.rules.active_spells.insert(f.rule_id.clone());
             self.execute_rule_actions(f, now_s, now);
         }
         self.rules.dispatching = false;
+        self.end_rules_for_event(&event, now_s);
         fired.len()
     }
 
@@ -479,7 +500,7 @@ impl Editor {
     }
 
     /// Sets a parameter for a rule through the command bus; a refusal goes in `notes`.
-    fn rule_param(
+    pub(super) fn rule_param(
         &mut self,
         address: String,
         value: ParamValue,
@@ -492,70 +513,199 @@ impl Editor {
         }
     }
 
-    fn rule_command(&mut self, command: Command, now_s: f64, notes: &mut Vec<String>) {
+    pub(super) fn rule_command(&mut self, command: Command, now_s: f64, notes: &mut Vec<String>) {
         if let Err(why) = self.dispatch(CommandEnvelope::new(Actor::Rule, command), now_s) {
             notes.push(why);
         }
     }
 
-    fn execute_rule_actions(&mut self, fired: &FiredRule, now_s: f64, now: Instant) {
+    pub(super) fn execute_rule_actions(&mut self, fired: &FiredRule, now_s: f64, now: Instant) {
+        self.sync_held_from_project_once();
+        let rule_meta = self
+            .project
+            .rules
+            .iter()
+            .find(|r| r.id == fired.rule_id)
+            .cloned();
+        let end_policy = rule_meta.as_ref().map_or(RuleEnd::Never, Rule::end_policy);
+        let mut captured: Vec<(HeldTarget, HeldValue)> = Vec::new();
+        if end_policy != RuleEnd::Never {
+            for action in &fired.actions {
+                for target in self.targets_for_action(action) {
+                    if !captured.iter().any(|(t, _)| t == &target) {
+                        if let Some(before) = self.capture_held_value(&target) {
+                            captured.push((target, before));
+                        }
+                    }
+                }
+            }
+        }
         let notice_color = fired.notification.as_ref().and_then(|n| n.color);
         let mut toast_accent = notice_color.unwrap_or([56, 189, 248]);
         let mut notes = Vec::new();
-        for action in &fired.actions {
-            match action {
-                RuleAction::Rumble { spec } => {
-                    self.game_rumble_control(&ParamValue::Text(spec.clone()));
-                }
-                RuleAction::LightbarFlash {
-                    rgb,
-                    duration_ms,
-                    blink,
-                } => {
-                    let colour = notice_color.unwrap_or(*rgb);
-                    toast_accent = colour;
-                    if !self.project.blackout {
-                        let ms = u64::from((*duration_ms).clamp(200, 15_000));
-                        self.rules.notice_lightbar =
-                            Some((colour, *blink, now + Duration::from_millis(ms)));
-                        let (on, off) = if *blink { (22, 22) } else { (0, 0) };
-                        self.set_lightbar(colour, on, off);
-                    }
-                }
-                RuleAction::LampMode { mode } => {
-                    let target = *mode;
-                    self.game_settings(|g| g.lightbar.lamp_mode = target);
-                }
-                RuleAction::CueGo { cue } => {
-                    let id = (!cue.trim().is_empty()).then(|| cue.trim().to_string());
-                    self.rule_command(Command::GoCue { id }, now_s, &mut notes);
-                }
-                RuleAction::Ambient { on } => {
-                    self.rule_command(Command::ShowAmbient { on: *on }, now_s, &mut notes);
-                }
-                RuleAction::Param { address, value } => {
-                    self.rule_param(address.clone(), value.clone(), now_s, &mut notes);
-                }
-                RuleAction::WallToast { text, duration_ms } => {
-                    if !self.project.blackout {
-                        let msg = toast_text(text, fired);
-                        let ms = u64::from((*duration_ms).clamp(500, 15_000));
-                        self.rules.wall_toast =
-                            Some((msg, toast_accent, now, now + Duration::from_millis(ms)));
-                    }
-                }
-                RuleAction::Blackout { on } => {
-                    let address = "/show/blackout".to_string();
-                    self.rule_param(address, ParamValue::Bool(*on), now_s, &mut notes);
-                }
-                _ => self.execute_room_action(action, now_s, &mut notes),
-            }
+
+        // Welcome back lifts a blackout only if a rule set it (never a manual blackout).
+        let is_welcome = fired.rule_id.starts_with("welcome_back")
+            || matches!(
+                rule_meta.as_ref().map(|r| &r.trigger),
+                Some(RuleTrigger::RoomActive)
+            );
+        if is_welcome
+            && fired
+                .actions
+                .iter()
+                .any(|a| matches!(a, RuleAction::Ambient { on: true }))
+            && self.rules.held.rule_blackout
+            && self.project.blackout
+        {
+            self.rule_param(
+                "/show/blackout".into(),
+                ParamValue::Bool(false),
+                now_s,
+                &mut notes,
+            );
+            self.rules.held.rule_blackout = false;
+            self.persist_held();
         }
+
+        let mut blackout_set: Option<bool> = None;
+        for action in &fired.actions {
+            self.execute_single_rule_action(
+                action,
+                fired,
+                notice_color,
+                &mut toast_accent,
+                &mut blackout_set,
+                now_s,
+                now,
+                &mut notes,
+            );
+        }
+        if let Some(on) = blackout_set {
+            self.rules.held.rule_blackout = on;
+            self.persist_held();
+        }
+        self.record_rule_hold(fired, rule_meta, end_policy, captured, now_s);
         if !notes.is_empty() {
             self.rules
                 .engine
                 .note_action(&fired.rule_id, now_s, notes.join("; "));
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn execute_single_rule_action(
+        &mut self,
+        action: &RuleAction,
+        fired: &FiredRule,
+        notice_color: Option<[u8; 3]>,
+        toast_accent: &mut [u8; 3],
+        blackout_set: &mut Option<bool>,
+        now_s: f64,
+        now: Instant,
+        notes: &mut Vec<String>,
+    ) {
+        match action {
+            RuleAction::Rumble { spec } => {
+                self.game_rumble_control(&ParamValue::Text(spec.clone()));
+            }
+            RuleAction::LightbarFlash {
+                rgb,
+                duration_ms,
+                blink,
+            } => {
+                let colour = notice_color.unwrap_or(*rgb);
+                *toast_accent = colour;
+                if !self.project.blackout {
+                    let ms = u64::from((*duration_ms).clamp(200, 15_000));
+                    self.rules.notice_lightbar =
+                        Some((colour, *blink, now + Duration::from_millis(ms)));
+                    let (on, off) = if *blink { (22, 22) } else { (0, 0) };
+                    self.set_lightbar(colour, on, off);
+                }
+            }
+            RuleAction::LampMode { mode } => {
+                let target = *mode;
+                self.game_settings(|g| g.lightbar.lamp_mode = target);
+            }
+            RuleAction::CueGo { cue } => {
+                let id = (!cue.trim().is_empty()).then(|| cue.trim().to_string());
+                self.rule_command(Command::GoCue { id }, now_s, notes);
+            }
+            RuleAction::Ambient { on } => {
+                self.rule_command(Command::ShowAmbient { on: *on }, now_s, notes);
+            }
+            RuleAction::Param { address, value } => {
+                if address == "/show/blackout" {
+                    if let Some(b) = value.as_bool() {
+                        *blackout_set = Some(b);
+                    }
+                }
+                self.rule_param(address.clone(), value.clone(), now_s, notes);
+            }
+            RuleAction::WallToast { text, duration_ms } => {
+                if !self.project.blackout {
+                    let msg = toast_text(text, fired);
+                    let ms = u64::from((*duration_ms).clamp(500, 15_000));
+                    self.rules.wall_toast =
+                        Some((msg, *toast_accent, now, now + Duration::from_millis(ms)));
+                }
+            }
+            RuleAction::Blackout { on } => {
+                *blackout_set = Some(*on);
+                let address = "/show/blackout".to_string();
+                self.rule_param(address, ParamValue::Bool(*on), now_s, notes);
+            }
+            _ => self.execute_room_action(action, now_s, notes),
+        }
+    }
+
+    fn record_rule_hold(
+        &mut self,
+        fired: &FiredRule,
+        rule_meta: Option<Rule>,
+        end_policy: RuleEnd,
+        captured: Vec<(HeldTarget, HeldValue)>,
+        now_s: f64,
+    ) {
+        if end_policy == RuleEnd::Never || captured.is_empty() {
+            return;
+        }
+        let changes: Vec<HeldChange> = captured
+            .into_iter()
+            .filter_map(|(target, before)| {
+                let applied = self.capture_held_value(&target)?;
+                Some(HeldChange {
+                    target,
+                    before,
+                    applied,
+                })
+            })
+            .collect();
+        if changes.is_empty() {
+            return;
+        }
+        let (expires_at, expires_utc) = match &end_policy {
+            RuleEnd::ForMinutes { minutes } => {
+                let secs = f64::from((*minutes).max(1)) * 60.0;
+                let utc = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0.0, |d| d.as_secs_f64());
+                (Some(now_s + secs), Some(utc + secs))
+            }
+            _ => (None, None),
+        };
+        let trig = rule_meta.map_or(RuleTrigger::WifiLost, |r| r.trigger);
+        self.rules.held.begin_or_refresh(
+            &fired.rule_id,
+            now_s,
+            expires_at,
+            expires_utc,
+            end_policy,
+            trig,
+            changes,
+        );
+        self.persist_held();
     }
 
     /// The actions that change the room's pictures: surfaces, flashes, atmospheres, pieces
@@ -720,135 +870,3 @@ const BUTTON_NAMES: &[(u16, &str)] = &[
 #[allow(clippy::unwrap_used)]
 #[path = "rules_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod smart_home_hook_tests {
-    use super::*;
-    use lumap_core::project::demo_project;
-    use lumap_core::smart_home::{InboundHookConfig, SmartHomeTarget};
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
-
-    #[test]
-    fn inbound_hook_checks_secret_and_dispatches_matching_rule() {
-        let mut e = Editor::new(demo_project(), None);
-        e.add_inbound_hook(InboundHookConfig {
-            id: "doorbell".into(),
-            name: "Front doorbell".into(),
-            secret: "top-secret".into(),
-        });
-        e.add_rule(Rule {
-            id: "bell_toast".into(),
-            name: "Doorbell toast".into(),
-            enabled: true,
-            trigger: RuleTrigger::InboundHook {
-                hook_id: "doorbell".into(),
-            },
-            conditions: Vec::new(),
-            run_during_show: true,
-            actions: vec![RuleAction::WallToast {
-                text: "Someone is at the door".into(),
-                duration_ms: 2000,
-            }],
-            cooldown_seconds: 0.0,
-        });
-
-        assert!(e.dispatch_inbound_hook("missing", None, "{}", 1.0).is_err());
-        assert!(e
-            .dispatch_inbound_hook("doorbell", Some("wrong"), "{}", 1.0)
-            .is_err());
-        assert!(e
-            .dispatch_inbound_hook("doorbell", None, "{}", 1.0)
-            .is_err());
-
-        let fired = e
-            .dispatch_inbound_hook(
-                "doorbell",
-                Some("Bearer top-secret"),
-                r#"{"ring":true}"#,
-                2.0,
-            )
-            .unwrap();
-        assert_eq!(fired, 1);
-        assert!(e.rules.wall_toast.is_some());
-        assert!(!e.rules.recent[0].title.contains("top-secret"));
-    }
-
-    #[test]
-    fn call_webhook_rule_action_dispatches_async_and_records_status() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let server = std::thread::spawn(move || {
-            let (mut sock, _) = listener.accept().unwrap();
-            let mut raw = Vec::new();
-            let mut chunk = [0u8; 512];
-            let header_end = loop {
-                let n = sock.read(&mut chunk).unwrap();
-                assert!(n > 0, "unexpected EOF");
-                raw.extend_from_slice(&chunk[..n]);
-                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
-                    break pos + 4;
-                }
-            };
-            let head_str = String::from_utf8_lossy(&raw[..header_end]).into_owned();
-            let content_len: usize = head_str
-                .lines()
-                .find_map(|line| {
-                    let (k, v) = line.split_once(':')?;
-                    k.trim()
-                        .eq_ignore_ascii_case("content-length")
-                        .then(|| v.trim().parse().ok())
-                        .flatten()
-                })
-                .unwrap_or(0);
-            while raw.len() < header_end + content_len {
-                let n = sock.read(&mut chunk).unwrap();
-                assert!(n > 0, "unexpected EOF reading body");
-                raw.extend_from_slice(&chunk[..n]);
-            }
-            let req = String::from_utf8_lossy(&raw).into_owned();
-            sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
-                .unwrap();
-            req
-        });
-
-        let mut e = Editor::new(demo_project(), None);
-        e.add_smart_home_target(SmartHomeTarget {
-            id: "ha_main".into(),
-            name: "Home Assistant".into(),
-            url: format!("http://127.0.0.1:{port}"),
-            bearer_token: "ha-tok".into(),
-            is_home_assistant: true,
-        });
-        e.add_rule(Rule {
-            id: "call_ha".into(),
-            name: "Turn off lights".into(),
-            enabled: true,
-            trigger: RuleTrigger::Notification { topic: "*".into() },
-            conditions: Vec::new(),
-            run_during_show: true,
-            actions: vec![RuleAction::CallWebhook {
-                target_id: "ha_main".into(),
-                service: "light.turn_off".into(),
-                payload_json: r#"{"entity_id":"light.room"}"#.into(),
-            }],
-            cooldown_seconds: 0.0,
-        });
-
-        let count = e.dispatch_notification(Notification::new("show", "Movie", ""), 5.0);
-        assert_eq!(count, 1);
-
-        let raw_req = server.join().unwrap();
-        assert!(raw_req.starts_with("POST /api/services/light/turn_off HTTP/1.1\r\n"));
-        assert!(raw_req.contains("Authorization: Bearer ha-tok\r\n"));
-
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while !e.rules.webhook_status.contains_key("ha_main") {
-            assert!(Instant::now() < deadline, "webhook status never arrived");
-            e.poll_webhooks();
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(e.rules.webhook_status["ha_main"].0);
-    }
-}

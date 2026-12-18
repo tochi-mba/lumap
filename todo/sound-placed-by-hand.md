@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-app/src/editor/panels/steps/ambient/room_canvas.rs, crates/lumap-app/src/editor/panels/steps/ambient/inspector.rs, crates/lumap-core/src/project/ambient_sound.rs]
-depends: [sound-knock-where-are-your-speakers]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: a sound must hang on a lit surface. *Piece sound* offers a list, *Near to far* is a slider

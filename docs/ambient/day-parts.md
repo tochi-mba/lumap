@@ -42,3 +42,21 @@ clock, which can be out by an hour. Type your own latitude and longitude for the
 
 *Preview an hour* shows how the scene looks at another time of day, without waiting for it: tick it
 and drag *Hour* from 0 to 24. Untick it to go back to the real time.
+
+## The day on one strip
+
+Under **Ambient -> Timing, style & daylight**, the **Day strip** lays out your entire 24-hour
+room rhythm along one interactive horizontal timeline (`Midnight -> Dawn -> Noon -> Dusk -> Midnight`):
+
+- **Day parts and local sun markers:** Shows today's sunrise and sunset ticks alongside draggable
+  day-part handles so you can tune Dawn, Morning, Midday, Afternoon, Golden hour, Dusk, Evening, and
+  Night hours directly with undo support.
+- **Evening wind-down and Sunrise Wake:** Shows the amber wind-down ramp, sleep window, and
+  clickable *Sunrise Wake* indicator (wind-down end) together with **Focus mode** and chime quiet
+  windows.
+- **Piece bars and scrub preview:** Click any piece's active span or drag its start/end edge handles
+  directly, or click/scrub along the ruler (`Click to peek at <hour>`) to preview the room at that
+  moment with one-click reset back to live time.
+
+Look crossfade duration (`Crossfade parts` minutes) smoothly blends transitioning ambient soundscapes
+between day parts as the clock crosses boundaries.

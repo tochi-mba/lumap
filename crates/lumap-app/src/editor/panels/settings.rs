@@ -7,6 +7,9 @@ use crate::update::offer::Version;
 use crate::update::{CheckUi, Request};
 use eframe::egui::{self, RichText};
 
+#[path = "speakers_card.rs"]
+pub mod speakers_card;
+
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
 /// The checkbox that has the camera checked before a scan.
@@ -161,6 +164,8 @@ fn settings_body(
             actions.browse_ffmpeg = true;
         }
     });
+
+    speakers_card::speakers_section(ui, state, settings, actions);
 
     crate::theme::section_header(ui, "Recording");
     super::steps::record::policy(ui, state, "Record shows through the camera");

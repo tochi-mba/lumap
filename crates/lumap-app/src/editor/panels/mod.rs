@@ -531,6 +531,12 @@ pub struct PanelState {
     pub wall_sim_open: bool,
     /// True when an unplugged projector should show the Simulated Wall prompt bar.
     pub wall_sim_prompt: bool,
+    /// True when a live show or cue is running (pauses speaker knock calibration).
+    pub live_show_active: bool,
+    /// True when Focus or Night Quiet hours are active (pauses speaker knock calibration).
+    pub quiet_hours_active: bool,
+    /// Active ambient sound ceiling (`0..=1`) used to keep speaker knocks gentle.
+    pub ambient_sound_level: f32,
 }
 
 impl Default for PanelState {
@@ -650,6 +656,9 @@ impl Default for PanelState {
             place_by_light: scan::place_by_light::PlaceByLightState::default(),
             wall_sim_open: false,
             wall_sim_prompt: false,
+            live_show_active: false,
+            quiet_hours_active: false,
+            ambient_sound_level: 0.55,
         }
     }
 }
