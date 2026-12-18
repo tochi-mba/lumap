@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-sources/src/audio/mixer.rs, crates/lumap-sources/src/audio/sink.rs, crates/lumap-sources/src/audio/player.rs]
-depends: [sound-comes-from-where-it-is, sound-knock-where-are-your-speakers, sound-delay-that-measures-itself]
+depends: [sound-knock-where-are-your-speakers, sound-delay-that-measures-itself]
 added: 2026-12-15
 ---
 Why: hardly anybody has a 5.1 set. Nearly everybody has a television or sound bar in front and a small

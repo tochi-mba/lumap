@@ -37,7 +37,26 @@ impl Editor {
         }
         // Asked before the patch lands: it reaches a whole-room effect on every projector.
         let kin = self.kin_patches(patch);
-        let ok = match segs.as_slice() {
+        let ok = self.dispatch_control(&segs, patch, now, &kin);
+        if ok {
+            if super::ambient_presence::takes_over(&patch.address.to_string()) {
+                self.take_over("changed from a controller");
+            }
+            self.ambient_on_since = None;
+            self.last_patch = Some(format!("{} = {}", patch.address, plain(&patch.value)));
+            self.invalidate_frame_scenes();
+        }
+        ok
+    }
+
+    fn dispatch_control(
+        &mut self,
+        segs: &[&str],
+        patch: &ParamPatch,
+        now: f64,
+        kin: &[ParamPatch],
+    ) -> bool {
+        match segs {
             ["cue", "go"] => self.cue_go_with_countdown(None, now),
             ["cue", "back"] => self.cue_back(now),
             ["cue", "stop"] => {
@@ -58,6 +77,14 @@ impl Editor {
                 self.ambient_control(verb, &patch.value, now)
             }
             ["ambient", "night"] => self.night_osc_control(&patch.value, now),
+            ["ambient", "focus"] => {
+                if let Some(on) = patch.value.as_bool() {
+                    self.set_focus_enabled(on)
+                } else {
+                    let _ = self.toggle_focus();
+                    true
+                }
+            }
             ["ambient", "grab"] => self.grab_osc_control(&patch.value),
             ["ambient" | "lumap", "follower", rest @ ..] => {
                 self.follower_osc_control(rest, &patch.value, now)
@@ -90,7 +117,7 @@ impl Editor {
             _ => match self.project.apply_patch(patch) {
                 Ok(()) => {
                     self.dirty = true;
-                    for other in &kin {
+                    for other in kin {
                         if self.project.apply_patch(other).is_ok() {
                             if let Some(fb) = &self.feedback {
                                 fb.send(other);
@@ -117,16 +144,7 @@ impl Editor {
                     false
                 }
             },
-        };
-        if ok {
-            if super::ambient_presence::takes_over(&patch.address.to_string()) {
-                self.take_over("changed from a controller");
-            }
-            self.ambient_on_since = None;
-            self.last_patch = Some(format!("{} = {}", patch.address, plain(&patch.value)));
-            self.invalidate_frame_scenes();
         }
-        ok
     }
 
     /// Where a running or paused show is, for the phone remote's Pause and position bar.
@@ -185,6 +203,12 @@ impl Editor {
                 followers_pinned: self.any_follower_pinned(),
                 grab_enabled: grab.enabled,
                 grab_status: grab.enabled.then_some(grab.pill_text),
+                focus_active: self.is_focus_active(),
+                custom_atmospheres: self
+                    .custom_atmospheres()
+                    .into_iter()
+                    .map(|snap| (snap.id, snap.name))
+                    .collect(),
             }
         })
     }
@@ -668,6 +692,29 @@ impl Editor {
                 } else {
                     Err("Could not change the ambient scene.".into())
                 }
+            }
+            RemoteCommand::CompanionTell(text) => {
+                self.tell_companion(&text, super::companion_tell::TellFrom::Phone);
+                self.remote_dirty = true;
+                Ok(true)
+            }
+            RemoteCommand::CompanionHush => {
+                self.hush_companion(
+                    lumap_core::companion::manners::DEFAULT_HUSH_SECS,
+                    lumap_core::companion::manners::HushSource::PhoneRemote,
+                );
+                self.remote_dirty = true;
+                Ok(true)
+            }
+            RemoteCommand::SetFocus(enabled) => {
+                let changed = self.set_focus_enabled(enabled);
+                self.remote_dirty = true;
+                Ok(changed)
+            }
+            RemoteCommand::RecallAtmosphere(id) => {
+                let res = self.recall_custom_atmosphere(&id, self.sources.time());
+                self.remote_dirty = true;
+                res.map(|()| true)
             }
             RemoteCommand::GameInput {
                 steer,

@@ -167,6 +167,12 @@ pub struct RemoteAmbient {
     /// Plain-English live status of Room grab-and-snap when enabled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grab_status: Option<String>,
+    /// True when Focus / Do Not Disturb mode is active in Ambient Room Mode.
+    #[serde(default)]
+    pub focus_active: bool,
+    /// Saved custom Ambient Atmosphere presets (`(id, name)`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_atmospheres: Vec<(String, String)>,
 }
 
 /// Live Game Mode state published to the phone remote for touch gamepad control.
@@ -273,6 +279,14 @@ pub enum RemoteCommand {
     /// A change to the ambient scene from the companion's AI, its names already made exact
     /// against the published listing (`POST /api/companion/ambient`).
     CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
+    /// Unified natural-language message sent to the companion (`POST /api/companion/tell`).
+    CompanionTell(String),
+    /// Silence/hush the companion cleanly from the phone remote (`POST /api/companion/hush`).
+    CompanionHush,
+    /// Toggle Ambient Focus / Do Not Disturb mode (`POST /api/ambient/focus`).
+    SetFocus(bool),
+    /// Recall a saved custom Ambient Atmosphere by id (`POST /api/ambient/atmospheres/recall`).
+    RecallAtmosphere(String),
     /// Trigger an inbound Smart Home / webhook automation rule (`POST /api/hook/<id>`).
     InboundHook {
         /// Hook id from the URL path.

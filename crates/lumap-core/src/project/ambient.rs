@@ -254,6 +254,12 @@ pub struct Piece {
     /// They count only when `hours` is set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub more_hours: Vec<Hours>,
+    /// Synced clock ticks, minute detents, interval/hour chimes, and event audio for this piece.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::piece_audio::PieceAudioConfig::is_empty"
+    )]
+    pub audio: crate::piece_audio::PieceAudioConfig,
 }
 
 fn one() -> f64 {
@@ -323,6 +329,7 @@ impl Piece {
             layers: Vec::new(),
             zone: None,
             more_hours: Vec::new(),
+            audio: crate::piece_audio::PieceAudioConfig::default(),
         }
     }
 

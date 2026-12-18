@@ -88,6 +88,13 @@ impl Editor {
                     .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
                 shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
             }
+            let xf_sources: Vec<String> = self
+                .snapshot_crossfaded_pieces()
+                .map(|v| v.into_iter().map(|p| p.source).collect())
+                .unwrap_or_default();
+            for src in &xf_sources {
+                shown.insert(src.as_str());
+            }
             if self.preview_hour.is_some() {
                 let pieces = self
                     .project

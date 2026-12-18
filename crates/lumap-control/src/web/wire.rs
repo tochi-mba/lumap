@@ -15,7 +15,19 @@ use lumap_core::style_pack::StylePack;
 use serde_json::{json, Map, Value};
 
 /// The keys of the companion's snapshot the page draws.
-const COMPANION_KEYS: [&str; 5] = ["enabled", "mood", "placement", "position", "target"];
+const COMPANION_KEYS: [&str; 11] = [
+    "enabled",
+    "mood",
+    "placement",
+    "position",
+    "target",
+    "name",
+    "turns",
+    "listener_line",
+    "quiet",
+    "ambient_showing",
+    "active_undo_count",
+];
 
 /// The state as `role` sees it. Every key is always there (`null` when it has nothing), so a
 /// later [`diff_wire`] can say that something went away.
@@ -43,7 +55,7 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
         "role": role.slug(),
         "name": state.name,
         "output_names": if show { json!(state.output_names) } else { Value::Null },
-        "surface_names": if show { json!(state.surface_names) } else { Value::Null },
+        "surface_names": if show || room { json!(state.surface_names) } else { Value::Null },
         "has_lamp": if room || role == RemoteRole::Guest { json!(state.has_lamp) } else { Value::Null },
         "params": params,
         "cues": cues,
@@ -106,6 +118,8 @@ fn wire_ambient(a: &RemoteAmbient) -> Value {
         "followers_pinned": a.followers_pinned,
         "grab_enabled": a.grab_enabled,
         "grab_status": a.grab_status,
+        "focus_active": a.focus_active,
+        "custom_atmospheres": a.custom_atmospheres,
     })
 }
 
@@ -433,7 +447,7 @@ mod tests {
         assert_eq!(wire["ambient"]["showing"], true);
         // The companion: what the page draws, rounded, and nothing else.
         let companion = wire["companion"].as_object().unwrap();
-        assert_eq!(companion.len(), 6);
+        assert_eq!(companion.len(), 12);
         assert_eq!(wire["companion"]["position"], json!([0.123, 0.5]));
         assert_eq!(wire["companion"]["target"], Value::Null);
         assert_eq!(

@@ -644,6 +644,9 @@ impl Editor {
 
     /// Advances all follower crossfades and zone-activated surface fades to `now`.
     pub fn tick_followers(&mut self, now: f64) -> bool {
+        if self.focus_should_freeze_followers() {
+            return false;
+        }
         let clean = self.project.followers.sanitised();
         let slowdown = f64::from(self.night_transition_slowdown());
         let duration_s = (f64::from(clean.effective_transition_ms()) / 1000.0) * slowdown;

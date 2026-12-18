@@ -334,6 +334,45 @@ impl Editor {
             .map(|_| ())
     }
 
+    /// Places `choice` on `surface` beside a named surface `pin_name` (keeping clear of the pin).
+    pub fn ambient_put_near_pin(
+        &mut self,
+        choice: &PutChoice,
+        surface: &str,
+        pin_name: &str,
+    ) -> Result<(), String> {
+        let pin_uv = self
+            .project
+            .surface(surface)
+            .and_then(|s| {
+                s.pins
+                    .iter()
+                    .find(|p| p.name.eq_ignore_ascii_case(pin_name))
+            })
+            .map(|p| p.at);
+        let Some(at) = pin_uv else {
+            return self.ambient_put_choice(choice, surface, None);
+        };
+        let beside = Vec2::new(
+            if at.x < 0.5 {
+                (at.x + 0.18).min(0.88)
+            } else {
+                (at.x - 0.18).max(0.12)
+            },
+            at.y.clamp(0.15, 0.85),
+        );
+        if let Some(PutContent::Kind(kind, aspect)) = choice.content() {
+            if choice.kind == ChoiceKind::Widget {
+                let zone = self.widget_zone(surface, beside, aspect)?;
+                let id = self.project.ambient.fresh_id(&id_from(&choice.name));
+                return self
+                    .ambient_put_at(put(id, surface, Content::Kind(kind)), Some(zone))
+                    .map(|_| ());
+            }
+        }
+        self.ambient_put_choice(choice, surface, None)
+    }
+
     fn ambient_replace_with(&mut self, piece: &str, choice: &PutChoice) -> Result<(), String> {
         let surface = self
             .project
@@ -675,7 +714,6 @@ impl Editor {
     /// Parses a natural-language pin request using room nouns (e.g. `"pin grab keys on the door"`).
     pub fn add_memory_pin_from_ask(&mut self, phrase: &str) -> Result<MemoryPinPlacement, Unclear> {
         let raw = phrase.trim();
-        let lower = raw.to_ascii_lowercase();
         let stripped = raw
             .strip_prefix("pin ")
             .or_else(|| raw.strip_prefix("Pin "))
@@ -683,19 +721,18 @@ impl Editor {
             .or_else(|| raw.strip_prefix("Remember "))
             .unwrap_or(raw)
             .trim();
-        let (note, place) = if let Some(idx) = lower.rfind(" on ") {
-            let offset = raw.len().saturating_sub(lower.len());
-            let pos = idx.saturating_sub(offset);
-            if pos < stripped.len() {
-                (stripped[..pos].trim(), stripped[pos + 4..].trim())
-            } else {
-                (stripped, "")
-            }
-        } else if let Some(idx) = stripped.to_ascii_lowercase().rfind(" at ") {
-            (stripped[..idx].trim(), stripped[idx + 4..].trim())
-        } else {
-            (stripped, "")
-        };
+        let (note, place) = [" on ", " at ", " by ", " near "]
+            .iter()
+            .filter_map(|sep| {
+                stripped
+                    .to_ascii_lowercase()
+                    .rfind(sep)
+                    .map(|i| (i, sep.len()))
+            })
+            .max_by_key(|(i, _)| *i)
+            .map_or((stripped, ""), |(i, len)| {
+                (stripped[..i].trim(), stripped[i + len..].trim())
+            });
         let mut surfaces = room_surfaces(&self.project);
         attach_features(&mut surfaces, &self.scanned_places());
         let sid = if place.is_empty() {
@@ -916,6 +953,11 @@ impl Editor {
         if lower.contains("keep away")
             || lower.contains("stay away")
             || lower.contains("keep clear")
+            || lower.contains("don't cover")
+            || lower.contains("dont cover")
+            || lower.contains("do not cover")
+            || lower.contains("keep off")
+            || lower.contains("stay off")
             || lower.starts_with("avoid ")
         {
             let dz = self.companion_avoid_pin(phrase, None)?;

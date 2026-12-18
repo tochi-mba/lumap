@@ -42,6 +42,7 @@ pub mod showcase;
 pub mod showmaker;
 mod song_lock;
 pub mod soundscape;
+pub mod spatial_menu;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
 pub mod status;

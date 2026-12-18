@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: companion
 files: [crates/lumap-session/src/assistant_loop.rs, crates/lumap-session/src/assistant_companion.rs, crates/lumap-session/src/assistant_bus.rs, crates/lumap-app/src/editor/copilot.rs, crates/lumap-session/src/assistant_anthropic.rs, crates/lumap-app/src/editor/panels/settings.rs]
-depends: [companion-knows-the-rooms-words]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: **It cannot hold a conversation.** Seen in code. Each message starts with a clean

@@ -333,6 +333,38 @@ pub(super) fn draw_wall_toast(
     );
 }
 
+/// Renders a low-contrast calm indicator dot in the top-right corner during Focus Mode.
+pub(super) fn draw_wall_calm_dot(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    dot: &lumap_core::focus::SoftToastIndicator,
+) {
+    if rect.width() < 60.0 || rect.height() < 60.0 {
+        return;
+    }
+    let center = egui::pos2(rect.max.x - 24.0, rect.min.y + 24.0);
+    let color =
+        egui::Color32::from_rgba_unmultiplied(dot.accent[0], dot.accent[1], dot.accent[2], 175);
+    painter.circle_filled(center, 6.0, color);
+    painter.circle_stroke(
+        center,
+        8.5,
+        egui::Stroke::new(
+            1.2,
+            egui::Color32::from_rgba_unmultiplied(dot.accent[0], dot.accent[1], dot.accent[2], 80),
+        ),
+    );
+    if dot.count > 1 {
+        painter.text(
+            center + egui::vec2(-12.0, 0.0),
+            egui::Align2::RIGHT_CENTER,
+            format!("{}", dot.count),
+            egui::FontId::proportional(11.0),
+            egui::Color32::from_rgba_unmultiplied(230, 232, 238, 175),
+        );
+    }
+}
+
 /// Renders a dark-backdrop pre-show countdown ring + remaining seconds on projector outputs.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub(super) fn draw_countdown(

@@ -1,10 +1,10 @@
-//! The ambient scene's sounds, playing: each piece with a sound is heard from where it is on
-//! the wall, as near or far as it is, while the scene is up and the room is not muted.
+//! The ambient scene's sounds, playing: each piece with a sound is heard live from where it
+//! is on the wall, as near or far as it is, while the scene is up and the room is not muted.
 //!
-//! A sound is made ready once (see [`crate::audio::bake`]): placed, moved along its
-//! track and cut to the film's loop, into a file in a cache folder. That file then loops in a
-//! player of its own. A change to the piece, its surface or the level makes a new one. Headless:
-//! it plays through an [`AudioOut`] and makes sounds through a [`Baker`], which tests fake.
+//! A sound is cut to the film's loop and seam-folded once (see [`crate::audio::bake`]) into a
+//! cache folder. Spatial panning, distance attenuation, and muffled cover filtering happen live
+//! each frame in the mixer via [`Voice::set_place`] and [`Voice::set_lowpass_hz`]. Headless:
+//! it plays through an [`AudioOut`] and makes loops through a [`Baker`], which tests fake.
 
 use crate::audio::bake::{self, Bake};
 use crate::audio::mixer::MixedAudioOut;
@@ -12,9 +12,10 @@ use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
 use crate::soundscape::Soundscape;
 use crate::video::Tools;
 use lumap_core::project::ambient_sound::{
-    along, commands, hearing, hearing_with_presence, Hearing, PieceSound, TrackPoint, NEAREST_HZ,
+    hearing_with_presence, place_of, track_sample, Hearing, PieceSound, TrackPoint,
 };
 use lumap_core::project::{Piece, Project, Surface};
+use lumap_core::room_sound::Place;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -25,12 +26,10 @@ use std::time::{Duration, Instant};
 /// Crossfade duration when swapping day parts (seconds).
 const DAY_PART_CROSSFADE_SECS: f64 = 1.5;
 
-/// How often along a track a moving sound's place is updated, in seconds.
-const STEP: f64 = 0.1;
 /// A sound that dies this many times is not started again until the scene changes.
 const TRIES: u32 = 3;
 
-/// One sound to make ready.
+/// One sound to make ready (loop-cut and seam-folded).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Job {
     /// The sound file.
@@ -39,10 +38,6 @@ pub struct Job {
     pub output: PathBuf,
     /// The loop's length; the file's own when `None`.
     pub length: Option<f64>,
-    /// Where it is heard from at the start (all the time, for one that stays put).
-    pub at: Hearing,
-    /// Its moves along a track.
-    pub commands: Option<String>,
     /// The built-in soundscape `input` is the loop of: it is written there first.
     pub built_in: Option<Soundscape>,
 }
@@ -59,10 +54,6 @@ fn ffmpeg() -> Baker {
                 input: &job.input,
                 output: &job.output,
                 length: job.length,
-                gain: job.at.gain,
-                pan: job.at.pan,
-                lowpass_hz: job.at.lowpass_hz,
-                commands: job.commands.as_deref(),
             },
         )
     })
@@ -76,7 +67,12 @@ struct Want {
     /// The made file's name, from everything that goes into it.
     key: u64,
     volume: f64,
+    room_x: f64,
     center: [f64; 2],
+    depth: f64,
+    width: f64,
+    track: Option<Vec<TrackPoint>>,
+    track_length: Option<f64>,
 }
 
 enum Ready {
@@ -92,6 +88,12 @@ struct Sounding {
     base_volume: f64,
     /// The volume it was started or last ramped at, in hundredths.
     volume: i64,
+    /// Last spatial place sent to `voice`.
+    place: Place,
+    /// Last low-pass cutoff sent to `voice`, rounded to whole Hz.
+    lowpass_hz: i64,
+    /// Fallback clock if the backend does not report playback cursor yet.
+    started: Instant,
     voice: Box<dyn Voice>,
 }
 
@@ -282,7 +284,16 @@ impl AmbientSound {
             looping: false,
             volume: (sound.level * project.ambient.sound_level.max(0.25)).clamp(0.0, 1.0),
         };
-        let voice = self.out.start(&input, &play)?;
+        let mut voice = self.out.start(&input, &play)?;
+        if let Some(surface) = project.surfaces.iter().find(|s| s.id == piece.surface) {
+            let centre = piece
+                .zone
+                .map_or_else(|| surface.warp.centre(), |z| z.warp(&surface.warp).centre());
+            let x = sound.at.map_or(centre.x, |a| a[0]);
+            let (place, _, lowpass_hz) = place_of(x, sound.depth, false);
+            let _ = voice.set_place(place);
+            let _ = voice.set_lowpass_hz(lowpass_hz);
+        }
         self.preview = Some(voice);
         Ok(())
     }
@@ -315,8 +326,8 @@ impl AmbientSound {
     }
 
     /// Ticks ambient audio with continuous visual `mix` (fading in/out with GO and blackout),
-    /// live glitch-free volume updates, and smooth day-part crossfades.
-    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    /// live glitch-free volume updates, live spatial placement, and smooth day-part crossfades.
+    #[allow(clippy::too_many_arguments)]
     pub fn tick_mix(
         &mut self,
         project: &Project,
@@ -336,7 +347,7 @@ impl AmbientSound {
         let pres_level = self.presence_level;
         let pres_xy = self.person_xy;
         if !a.sound || a.sound_level <= 0.0 || effective_mix <= 1e-4 || pres_level <= 1e-4 {
-            if self.sounding.iter().any(|_| true) {
+            if !self.sounding.is_empty() {
                 self.fade_out_all(leave_secs);
             }
             return;
@@ -358,41 +369,51 @@ impl AmbientSound {
             .as_ref()
             .map(|(_, w)| w.clone())
             .unwrap_or_default();
+        self.update_sounding(&wants, effective_mix, pres_xy, pres_level, now);
+        self.start_missing(&wants, effective_mix, pres_xy, pres_level);
+    }
+
+    fn update_sounding(
+        &mut self,
+        wants: &[Want],
+        effective_mix: f64,
+        pres_xy: Option<[f64; 2]>,
+        pres_level: f64,
+        now: Instant,
+    ) {
         let mut died = Vec::new();
         let mut departing = Vec::new();
         let mut kept_sounding = Vec::with_capacity(self.sounding.len());
+        let duck = if self.voice_ducked {
+            crate::voice::DUCK_SCALE
+        } else {
+            1.0
+        };
         for mut s in self.sounding.drain(..) {
             if let Some(w) = wants.iter().find(|w| w.piece == s.piece && w.key == s.key) {
                 if s.voice.finished() {
                     died.push(s.piece);
                     continue;
                 }
-                let adj = hearing_with_presence(
-                    Hearing {
-                        gain: w.volume,
-                        pan: 0.0,
-                        lowpass_hz: NEAREST_HZ,
-                    },
-                    w.center,
-                    pres_xy,
-                    pres_level,
-                );
-                let base_target = (adj.gain * effective_mix).clamp(0.0, 1.0);
+                let (place, adj_gain, lowpass_hz) =
+                    evaluate_want(w, s.voice.position(), s.started, pres_xy, pres_level);
+                let base_target = (adj_gain * effective_mix).clamp(0.0, 1.0);
                 s.base_volume = base_target;
-                let duck = if self.voice_ducked {
-                    crate::voice::DUCK_SCALE
-                } else {
-                    1.0
-                };
                 let target = (base_target * duck).clamp(0.0, 1.0);
                 let target_h = hundredths(target);
                 if target_h != s.volume {
                     if s.voice.set_volume(target) {
                         s.volume = target_h;
                     } else {
-                        // Fall back to voice restart only when backend lacks live volume control.
                         continue;
                     }
+                }
+                if place_changed(s.place, place) && s.voice.set_place(place) {
+                    s.place = place;
+                }
+                let lp_round = lowpass_hz.round() as i64;
+                if lp_round != s.lowpass_hz && s.voice.set_lowpass_hz(lowpass_hz) {
+                    s.lowpass_hz = lp_round;
                 }
                 kept_sounding.push(s);
             } else {
@@ -412,29 +433,27 @@ impl AmbientSound {
         for piece in died {
             *self.died.entry(piece).or_default() += 1;
         }
-        for w in &wants {
+    }
+
+    fn start_missing(
+        &mut self,
+        wants: &[Want],
+        effective_mix: f64,
+        pres_xy: Option<[f64; 2]>,
+        pres_level: f64,
+    ) {
+        for w in wants {
             if self.sounding.iter().any(|s| s.piece == w.piece)
                 || self.died.get(&w.piece).is_some_and(|n| *n >= TRIES)
             {
                 continue;
             }
             if self.made(w) {
-                let adj = hearing_with_presence(
-                    Hearing {
-                        gain: w.volume,
-                        pan: 0.0,
-                        lowpass_hz: NEAREST_HZ,
-                    },
-                    w.center,
-                    pres_xy,
-                    pres_level,
-                );
-                let base_target = (adj.gain * effective_mix).clamp(0.0, 1.0);
-                self.start_at(
-                    w,
-                    base_target,
-                    if self.fading_out.is_empty() { 0.0 } else { 0.8 },
-                );
+                let (place, adj_gain, lowpass_hz) =
+                    evaluate_want(w, Some(0.0), Instant::now(), pres_xy, pres_level);
+                let base_target = (adj_gain * effective_mix).clamp(0.0, 1.0);
+                let fade_in = if self.fading_out.is_empty() { 0.0 } else { 0.8 };
+                self.start_at(w, place, base_target, lowpass_hz, fade_in);
             }
         }
     }
@@ -485,7 +504,14 @@ impl AmbientSound {
         false
     }
 
-    fn start_at(&mut self, w: &Want, base_volume: f64, fade_in: f64) {
+    fn start_at(
+        &mut self,
+        w: &Want,
+        place: Place,
+        base_volume: f64,
+        lowpass_hz: f64,
+        fade_in: f64,
+    ) {
         let duck = if self.voice_ducked {
             crate::voice::DUCK_SCALE
         } else {
@@ -501,13 +527,20 @@ impl AmbientSound {
             volume: initial,
         };
         match self.out.start(&w.job.output, &play) {
-            Ok(voice) => self.sounding.push(Sounding {
-                piece: w.piece.clone(),
-                key: w.key,
-                base_volume,
-                volume: hundredths(initial),
-                voice,
-            }),
+            Ok(mut voice) => {
+                let _ = voice.set_place(place);
+                let _ = voice.set_lowpass_hz(lowpass_hz);
+                self.sounding.push(Sounding {
+                    piece: w.piece.clone(),
+                    key: w.key,
+                    base_volume,
+                    volume: hundredths(initial),
+                    place,
+                    lowpass_hz: lowpass_hz.round() as i64,
+                    started: Instant::now(),
+                    voice,
+                });
+            }
             Err(why) => {
                 *self.died.entry(w.piece.clone()).or_default() += TRIES;
                 self.trouble = Some(why);
@@ -533,16 +566,32 @@ impl AmbientSound {
             || crate::resolve(&sound.path.to_string_lossy(), base),
             |scape| self.cache.join(scape.file_name()),
         );
-        let width = project
-            .outputs
+        let mut enabled_outputs: Vec<&lumap_core::project::Output> =
+            project.outputs.iter().filter(|o| o.enabled).collect();
+        enabled_outputs.sort_by(|a, b| {
+            a.placement
+                .as_ref()
+                .map_or(0, |p| p.x)
+                .cmp(&b.placement.as_ref().map_or(0, |p| p.x))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        let width = enabled_outputs
             .iter()
             .find(|o| o.id == surface.output)
             .map_or(1920.0, |o| f64::from(o.width));
-        // Heard from where the piece is: its zone of the surface when it has one.
         let centre = piece
             .zone
             .map_or_else(|| surface.warp.centre(), |z| z.warp(&surface.warp).centre());
-        let x = sound.at.map_or(centre.x, |a| a[0]);
+        let local_x = sound.at.map_or(centre.x, |a| a[0]);
+        let x = if enabled_outputs.len() > 1 {
+            if let Some(idx) = enabled_outputs.iter().position(|o| o.id == surface.output) {
+                ((idx as f64) + local_x.clamp(0.0, 1.0)) / enabled_outputs.len() as f64
+            } else {
+                local_x
+            }
+        } else {
+            local_x
+        };
         let cy = sound.at.map_or(centre.y, |a| a[1]);
         let track = sound.track.as_ref().and_then(|t| {
             let path = crate::resolve(&t.to_string_lossy(), base);
@@ -554,32 +603,19 @@ impl AmbientSound {
                 }
             }
         });
+        let track_max = track
+            .as_ref()
+            .and_then(|t| t.iter().map(|p| p.t).reduce(f64::max));
         let length = sound
             .loop_seconds
             .filter(|l| l.is_finite() && *l > 0.0)
-            .or_else(|| {
-                track
-                    .as_ref()
-                    .and_then(|t| t.iter().map(|p| p.t).reduce(f64::max))
-            });
-        let (at, cmds) = match &track {
-            Some(points) => {
-                let moments = along(points, width, STEP, length.unwrap_or(0.0));
-                let first = moments
-                    .first()
-                    .map_or(hearing(x, sound.depth, false), |m| m.1);
-                (first, Some(commands(&moments)))
-            }
-            None => (hearing(x, sound.depth, false), None),
-        };
+            .or(track_max);
         let mut h = DefaultHasher::new();
         input.hash(&mut h);
-        // A file is made again when it changes; a soundscape's loop is named by its version.
         built_in
             .map_or_else(|| stamp(&input), |_| None)
             .hash(&mut h);
-        format!("{length:?} {at:?}").hash(&mut h);
-        cmds.hash(&mut h);
+        format!("{length:?}").hash(&mut h);
         let key = h.finish();
         let volume = (project.ambient.sound_level * sound.level * piece.opacity).clamp(0.0, 1.0);
         Some(Want {
@@ -588,15 +624,56 @@ impl AmbientSound {
                 input,
                 output: self.cache.join(format!("{key:016x}.wav")),
                 length,
-                at,
-                commands: cmds,
                 built_in,
             },
             key,
             volume,
-            center: [x, cy],
+            room_x: x,
+            center: [local_x, cy],
+            depth: sound.depth,
+            width,
+            track,
+            track_length: length,
         })
     }
+}
+
+fn evaluate_want(
+    w: &Want,
+    pos: Option<f64>,
+    started: Instant,
+    pres_xy: Option<[f64; 2]>,
+    pres_level: f64,
+) -> (Place, f64, f64) {
+    let (place_x, depth, hidden) = match &w.track {
+        Some(track) => {
+            let raw_t = pos.unwrap_or_else(|| started.elapsed().as_secs_f64());
+            let t = match w.track_length {
+                Some(len) if len > 0.0 => raw_t % len,
+                _ => raw_t,
+            };
+            track_sample(track, w.width, t)
+        }
+        None => (w.room_x, w.depth, false),
+    };
+    let (place, dist_gain, lowpass_hz) = place_of(place_x, depth, hidden);
+    let adj = hearing_with_presence(
+        Hearing {
+            gain: w.volume * dist_gain,
+            pan: 0.0,
+            lowpass_hz,
+        },
+        w.center,
+        pres_xy,
+        pres_level,
+    );
+    (place, adj.gain, adj.lowpass_hz)
+}
+
+fn place_changed(a: Place, b: Place) -> bool {
+    (a.round - b.round).abs() > 1e-3
+        || (a.far - b.far).abs() > 1e-3
+        || (a.spread - b.spread).abs() > 1e-3
 }
 
 /// Everything about the scene that changes what is heard, without reading a file.
@@ -650,291 +727,5 @@ pub fn describe(sound: &PieceSound) -> serde_json::Value {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::demo_project;
-    use std::sync::Mutex;
-
-    #[derive(Default)]
-    struct FakeOut(Mutex<Vec<(PathBuf, Play)>>);
-    struct FakeVoice;
-    impl Voice for FakeVoice {
-        fn position(&self) -> Option<f64> {
-            None
-        }
-        fn finished(&mut self) -> bool {
-            false
-        }
-    }
-    impl AudioOut for FakeOut {
-        fn start(&self, path: &Path, play: &Play) -> Result<Box<dyn Voice>, String> {
-            self.0.lock().unwrap().push((path.to_path_buf(), *play));
-            Ok(Box::new(FakeVoice))
-        }
-        fn available(&self) -> bool {
-            true
-        }
-    }
-
-    #[test]
-    fn it_says_whether_it_can_play_and_reads_the_meter_of_a_player_that_has_one() {
-        // A player with no meter: nothing to read, but it can play.
-        let plain = AmbientSound::new(
-            Arc::new(FakeOut::default()),
-            Arc::new(|_| Ok(())),
-            PathBuf::from("."),
-        );
-        assert!(plain.can_play());
-        assert_eq!(plain.levels(), None);
-        // The mixer has one.
-        let mixed = AmbientSound::new(
-            Arc::new(MixedAudioOut::headless(Arc::new(|_| {
-                Err("nothing to decode".to_string())
-            }))),
-            Arc::new(|_| Ok(())),
-            PathBuf::from("."),
-        );
-        assert!(mixed.can_play());
-        assert_eq!(mixed.levels(), Some([0.0, 0.0]));
-        // A player that is not there.
-        let none = AmbientSound::new(
-            Arc::new(crate::audio::player::FakeOut::broken("no ffplay")),
-            Arc::new(|_| Ok(())),
-            PathBuf::from("."),
-        );
-        assert!(!none.can_play());
-    }
-
-    #[test]
-    fn preview_once_plays_at_piece_and_room_level() {
-        let out = Arc::new(FakeOut::default());
-        let mut mgr = AmbientSound::new(out.clone(), Arc::new(|_| Ok(())), PathBuf::from("."));
-        let mut p = demo_project();
-        p.ambient.sound_level = 0.5;
-        let sid = p.surfaces[0].id.clone();
-        let src = p.sources[0].id.clone();
-        let mut piece = Piece::new("bird", &sid, &src);
-        let mut ps = PieceSound::new("sounds/chirp.wav");
-        ps.level = 0.8;
-        piece.sound = Some(ps);
-        p.ambient.put(piece);
-
-        mgr.preview_once(&p, "bird", Path::new("/show")).unwrap();
-        let started = out.0.lock().unwrap();
-        assert_eq!(started.len(), 1);
-        assert!(!started[0].1.looping);
-        assert!((started[0].1.volume - 0.4).abs() < 1e-6);
-        assert!(started[0].0.ends_with("chirp.wav"));
-    }
-
-    #[test]
-    fn live_level_changes_without_restart_and_go_fades_out_smoothly() {
-        let out = Arc::new(crate::audio::player::FakeOut::default());
-        let dir = tempfile::tempdir().unwrap();
-        let wav = dir.path().join("loop.wav");
-        std::fs::write(&wav, b"RIFF").unwrap();
-        let mut mgr = AmbientSound::new(
-            out.clone(),
-            Arc::new(|j| {
-                std::fs::create_dir_all(j.output.parent().unwrap()).unwrap();
-                std::fs::write(&j.output, b"RIFF").unwrap();
-                Ok(())
-            }),
-            dir.path().join("cache"),
-        );
-        let mut p = demo_project();
-        p.ambient.sound_level = 0.8;
-        let sid = p.surfaces[0].id.clone();
-        let src = p.sources[0].id.clone();
-        let mut piece = Piece::new("bird", &sid, &src);
-        let mut ps = PieceSound::new(wav.to_string_lossy().as_ref());
-        ps.level = 1.0;
-        piece.sound = Some(ps);
-        p.ambient.put(piece);
-
-        // First tick starts bake; poll briefly until Ready::Making finishes & starts 1 voice.
-        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        for _ in 0..50 {
-            if !out.started().is_empty() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-            mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        }
-        assert_eq!(out.started().len(), 1);
-        assert_eq!(mgr.sounding(), vec!["bird"]);
-
-        // Changing room sound_level updates volume live without starting a second voice!
-        p.ambient.sound_level = 0.35;
-        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        assert_eq!(out.started().len(), 1);
-        assert!(out
-            .volume_changes()
-            .iter()
-            .any(|v| (*v - 0.35).abs() < 1e-4));
-
-        // GO sets visual mix -> 0.0: fades out smoothly rather than cutting dead immediately.
-        mgr.tick_mix(&p, dir.path(), 0.0, false, 0.5, None, None);
-        assert!(mgr.sounding().is_empty());
-        assert_eq!(out.stopped(), 0);
-        assert!(out.volume_changes().contains(&0.0));
-    }
-
-    #[test]
-    fn a_built_in_soundscape_is_computed_into_the_cache_then_placed_and_played() {
-        let out = Arc::new(crate::audio::player::FakeOut::default());
-        let dir = tempfile::tempdir().unwrap();
-        let cache = dir.path().join("cache");
-        let jobs: Arc<Mutex<Vec<Job>>> = Arc::default();
-        let seen = Arc::clone(&jobs);
-        let mut mgr = AmbientSound::new(
-            out.clone(),
-            Arc::new(move |j| {
-                // Its loop is on the disk before it is placed in the room.
-                if !j.input.is_file() {
-                    return Err("the loop was not written first".to_string());
-                }
-                seen.lock().unwrap().push(j.clone());
-                std::fs::write(&j.output, b"RIFF").map_err(|e| e.to_string())
-            }),
-            cache.clone(),
-        );
-        let mut p = demo_project();
-        let sid = p.surfaces[0].id.clone();
-        let src = p.sources[0].id.clone();
-        let mut piece = Piece::new("fire", &sid, &src);
-        piece.sound = Some(PieceSound::new(Soundscape::Hearth.path()));
-        p.ambient.put(piece);
-
-        // No file of the show's is read: the base folder does not even exist.
-        let base = dir.path().join("no-such-folder");
-        mgr.tick_mix(&p, &base, 1.0, false, 1.0, None, None);
-        for _ in 0..1500 {
-            if !out.started().is_empty() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-            mgr.tick_mix(&p, &base, 1.0, false, 1.0, None, None);
-        }
-        assert_eq!(out.started().len(), 1);
-        assert_eq!(mgr.sounding(), vec!["fire"]);
-        {
-            let jobs = jobs.lock().unwrap();
-            assert_eq!(jobs.len(), 1);
-            assert_eq!(jobs[0].built_in, Some(Soundscape::Hearth));
-            assert_eq!(jobs[0].input, cache.join(Soundscape::Hearth.file_name()));
-            assert!(jobs[0].output.starts_with(&cache));
-        }
-        // Looked at again it is the same sound: its name does not hang on its file's date.
-        mgr.tick_mix(&p, &base, 1.0, false, 1.0, None, None);
-        assert_eq!(jobs.lock().unwrap().len(), 1);
-        assert_eq!(out.started().len(), 1);
-
-        // Heard once from the Customize drawer: the loop itself, no file of the show's.
-        mgr.preview_once(&p, "fire", &base).unwrap();
-        assert_eq!(out.started().len(), 2);
-    }
-
-    #[test]
-    fn presence_proximity_lifts_volume_live_and_empty_room_fades_out() {
-        let out = Arc::new(crate::audio::player::FakeOut::default());
-        let dir = tempfile::tempdir().unwrap();
-        let wav = dir.path().join("purr.wav");
-        std::fs::write(&wav, b"RIFF").unwrap();
-        let mut mgr = AmbientSound::new(
-            out.clone(),
-            Arc::new(|j| {
-                std::fs::create_dir_all(j.output.parent().unwrap()).unwrap();
-                std::fs::write(&j.output, b"RIFF").unwrap();
-                Ok(())
-            }),
-            dir.path().join("cache"),
-        );
-        let mut p = demo_project();
-        p.ambient.sound_level = 0.6;
-        let sid = p.surfaces[0].id.clone();
-        let src = p.sources[0].id.clone();
-        let c = p.surfaces[0].warp.centre();
-        let mut piece = Piece::new("mote", &sid, &src);
-        let mut ps = PieceSound::new(wav.to_string_lossy().as_ref());
-        ps.level = 1.0;
-        piece.sound = Some(ps);
-        p.ambient.put(piece);
-
-        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        for _ in 0..50 {
-            if !out.started().is_empty() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-            mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        }
-        assert_eq!(out.started().len(), 1);
-
-        // Standing next to Mote raises its live volume above baseline 0.6 without restarting.
-        mgr.set_presence(1.0, Some([c.x, c.y]));
-        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        assert_eq!(out.started().len(), 1);
-        assert!(
-            out.volume_changes().iter().any(|v| *v > 0.7),
-            "{:?}",
-            out.volume_changes()
-        );
-
-        // Extended empty room fades audio cleanly out.
-        mgr.set_presence(0.0, None);
-        mgr.tick_mix(&p, dir.path(), 1.0, false, 0.5, None, None);
-        assert!(mgr.sounding().is_empty());
-        assert!(out.volume_changes().contains(&0.0));
-    }
-
-    #[test]
-    fn voice_ducking_attenuates_ambient_to_35_percent_and_returns_smoothly() {
-        let out = Arc::new(crate::audio::player::FakeOut::default());
-        let dir = tempfile::tempdir().unwrap();
-        let wav = dir.path().join("rain.wav");
-        std::fs::write(&wav, b"RIFF").unwrap();
-        let mut mgr = AmbientSound::new(
-            out.clone(),
-            Arc::new(|j| {
-                std::fs::create_dir_all(j.output.parent().unwrap()).unwrap();
-                std::fs::write(&j.output, b"RIFF").unwrap();
-                Ok(())
-            }),
-            dir.path().join("cache"),
-        );
-        let mut p = demo_project();
-        p.ambient.sound_level = 1.0;
-        let sid = p.surfaces[0].id.clone();
-        let src = p.sources[0].id.clone();
-        let mut piece = Piece::new("rain", &sid, &src);
-        let mut ps = PieceSound::new(wav.to_string_lossy().as_ref());
-        ps.level = 1.0;
-        piece.sound = Some(ps);
-        p.ambient.put(piece);
-
-        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        for _ in 0..50 {
-            if !out.started().is_empty() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-            mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        }
-        assert_eq!(out.started().len(), 1);
-        mgr.set_voice_duck(true);
-        assert!(
-            out.volume_changes()
-                .iter()
-                .any(|v| (*v - crate::voice::DUCK_SCALE).abs() < 0.02),
-            "{:?}",
-            out.volume_changes()
-        );
-        mgr.set_voice_duck(false);
-        assert!(
-            out.volume_changes().iter().any(|v| (*v - 1.0).abs() < 0.02),
-            "{:?}",
-            out.volume_changes()
-        );
-    }
-}
+#[path = "ambient_sound_tests.rs"]
+mod tests;

@@ -400,5 +400,13 @@
 "json":["JSON","A plain-text way for programs to write down a list of things and their values."],
 "token":["token","A long secret word that a program sends to prove that it may ask."],
 "companion-sdk":["Companion SDK","A folder of ready-made code and examples for a programmer who wants to connect something to lumap."],
-"llm":["LLM","An AI that reads and writes text, such as Claude."]
+"llm":["LLM","An AI that reads and writes text, such as Claude."],
+"focus--do-not-disturb":["Focus / Do Not Disturb","Pauses follower wall swaps, softens casual wall banners into a quiet corner dot, and mutes chimes or automatic companion speech while you focus."],
+"saved-room-atmospheres":["Saved room Atmospheres","Captures your live room pieces, follower pins, and wind-down state into a preset you can recall smoothly over 400 ms."],
+"piece-audio--chimes":["Piece audio & chimes","Synchronized clock ticks, minute detents, hour strikes, and countdown tones played from each piece's physical position on the wall."],
+"interaction-sound-packs":["Interaction sound packs","Short spatial sound effects when locking, snapping across walls, recalling an atmosphere, or tapping a wall button."],
+"gyro-pointer-audio":["Gyro pointer audio","Velocity-reactive spatial sound that follows where a gyroscope controller aims across stereo or surround walls and fades out when still."],
+"spatial-menus":["Spatial menus","Radial or list action rings over wall items driven by a controller stick, gyro pointer, or camera hand dwell."],
+"wall-buttons":["Wall Buttons","Pinned physical switches on a doorway or bedside wall triggered by pointer dwell, camera tap, or controller hold."],
+"talk-to-companion":["Talk to Companion","One-box natural-language prompt and quick chips on Desktop and Phone Remote to adjust the room, pin notes, or hush the companion."]
 }

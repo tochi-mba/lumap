@@ -1,5 +1,13 @@
 //! Pure grab-and-snap spatial state machine and magnetic wall solver.
 
+#[path = "spatial_grab_audio.rs"]
+mod spatial_grab_audio;
+use spatial_grab_audio::{clean_opt_path, default_sound_volume, is_default_sound_volume};
+pub use spatial_grab_audio::{
+    GrabSoundPack, GyroAudioConfig, GyroAudioStyle, SpatialSoundEvent,
+    DEFAULT_GYRO_AUDIO_SENSITIVITY, DEFAULT_GYRO_AUDIO_VOLUME, DEFAULT_SOUND_VOLUME,
+};
+
 use serde::{Deserialize, Serialize};
 
 /// Default hold duration in milliseconds before a hand pinch acquires a grab lock.
@@ -16,53 +24,6 @@ pub const MAX_SNAP_HYSTERESIS: f64 = 0.45;
 pub const MAX_SNAP_EDGE_DISTANCE: f64 = 0.20;
 /// Maximum normalised distance around a tight target rect that still starts a grab.
 const TARGET_GRAB_MARGIN: f64 = 0.04;
-
-/// Built-in or custom spatial sound feedback style for grab, snap, and drop events.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GrabSoundPack {
-    /// Silent (no spatial grab sound cues).
-    Off,
-    /// Subtle, calm click when locking, snapping across walls, and dropping.
-    #[default]
-    SoftClick,
-    /// Warm wooden tick and soft thud.
-    WoodTick,
-    /// Gentle glass chime on lock and snap.
-    GlassChime,
-    /// User-supplied custom snap and drop audio files.
-    Custom,
-}
-
-impl GrabSoundPack {
-    /// All sound pack choices in UI display order.
-    pub const ALL: [Self; 5] = [
-        Self::Off,
-        Self::SoftClick,
-        Self::WoodTick,
-        Self::GlassChime,
-        Self::Custom,
-    ];
-
-    /// Plain-English label for UI selectors.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Off => "Off",
-            Self::SoftClick => "Soft click",
-            Self::WoodTick => "Wood tick",
-            Self::GlassChime => "Glass chime",
-            Self::Custom => "Custom",
-        }
-    }
-
-    /// True when at the default value (`SoftClick`).
-    #[must_use]
-    #[allow(clippy::trivially_copy_pass_by_ref)]
-    pub fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-}
 
 /// Opt-in configuration for grabbing and snapping followers or widgets across walls.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -90,15 +51,48 @@ pub struct GrabConfig {
     /// Emit subtle controller haptic pulse when magnetic snap changes surface or drops.
     #[serde(default = "default_true")]
     pub haptic_ticks: bool,
-    /// Sound feedback pack played on lock, magnetic snap change, and drop.
+    /// Sound feedback pack played on lock, magnetic snap change, drop, and wall menu events.
     #[serde(default, skip_serializing_if = "GrabSoundPack::is_default")]
     pub sound_pack: GrabSoundPack,
+    /// Volume multiplier (`0.0..=1.0`, default `0.75`) for spatial interaction cues.
+    #[serde(
+        default = "default_sound_volume",
+        skip_serializing_if = "is_default_sound_volume"
+    )]
+    pub sound_volume: f32,
+    /// Optional custom audio file path played when acquiring a grab lock (`Custom` pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_grab_sound: Option<String>,
     /// Optional custom audio file path played when magnetic snap switches wall (`Custom` pack).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_snap_sound: Option<String>,
     /// Optional custom audio file path played when dropping onto a wall (`Custom` pack).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_drop_sound: Option<String>,
+    /// Optional custom audio file path played when cancelling a grab (`Custom` pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_cancel_sound: Option<String>,
+    /// Optional custom audio file path played when tapping a wall button (`Custom` pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_wall_button_sound: Option<String>,
+    /// Optional custom audio file path played when recalling a saved Atmosphere (`Custom` pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_layout_recall_sound: Option<String>,
+    /// Optional custom audio file path played when opening a wall menu (`Custom` pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_menu_open_sound: Option<String>,
+    /// Optional custom audio file path played when hovering a menu item (`Custom` pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_menu_hover_sound: Option<String>,
+    /// Optional custom audio file path played on hand/gaze dwell ticks (`Custom` pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_dwell_tick_sound: Option<String>,
+    /// Optional custom audio file path played on menu selection (`Custom` pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_menu_select_sound: Option<String>,
+    /// Live velocity-reactive spatial audio following controller gyroscope aim.
+    #[serde(default, skip_serializing_if = "GyroAudioConfig::is_empty")]
+    pub gyro_audio: GyroAudioConfig,
 }
 
 const fn default_true() -> bool {
@@ -124,8 +118,18 @@ impl Default for GrabConfig {
             snap_hysteresis: default_hysteresis(),
             haptic_ticks: true,
             sound_pack: GrabSoundPack::default(),
+            sound_volume: default_sound_volume(),
+            custom_grab_sound: None,
             custom_snap_sound: None,
             custom_drop_sound: None,
+            custom_cancel_sound: None,
+            custom_wall_button_sound: None,
+            custom_layout_recall_sound: None,
+            custom_menu_open_sound: None,
+            custom_menu_hover_sound: None,
+            custom_dwell_tick_sound: None,
+            custom_menu_select_sound: None,
+            gyro_audio: GyroAudioConfig::default(),
         }
     }
 }
@@ -137,13 +141,52 @@ impl GrabConfig {
         *self == Self::default()
     }
 
-    /// Returns a copy with timing and hysteresis fields clamped to valid bounds.
+    /// Returns the custom file path configured for `event`, if any.
+    #[must_use]
+    pub fn custom_sound_path(&self, event: SpatialSoundEvent) -> Option<&str> {
+        match event {
+            SpatialSoundEvent::Grab => self.custom_grab_sound.as_deref(),
+            SpatialSoundEvent::Snap => self.custom_snap_sound.as_deref(),
+            SpatialSoundEvent::Drop => self.custom_drop_sound.as_deref(),
+            SpatialSoundEvent::Cancel => self.custom_cancel_sound.as_deref(),
+            SpatialSoundEvent::WallButton => self.custom_wall_button_sound.as_deref(),
+            SpatialSoundEvent::LayoutRecall => self.custom_layout_recall_sound.as_deref(),
+            SpatialSoundEvent::MenuOpen => self.custom_menu_open_sound.as_deref(),
+            SpatialSoundEvent::MenuHover => self.custom_menu_hover_sound.as_deref(),
+            SpatialSoundEvent::DwellTick => self.custom_dwell_tick_sound.as_deref(),
+            SpatialSoundEvent::MenuSelect => self.custom_menu_select_sound.as_deref(),
+        }
+    }
+
+    /// Sets or clears the custom file path for `event`.
+    pub fn set_custom_sound_path(&mut self, event: SpatialSoundEvent, path: Option<&str>) {
+        let cleaned = clean_opt_path(path);
+        match event {
+            SpatialSoundEvent::Grab => self.custom_grab_sound = cleaned,
+            SpatialSoundEvent::Snap => self.custom_snap_sound = cleaned,
+            SpatialSoundEvent::Drop => self.custom_drop_sound = cleaned,
+            SpatialSoundEvent::Cancel => self.custom_cancel_sound = cleaned,
+            SpatialSoundEvent::WallButton => self.custom_wall_button_sound = cleaned,
+            SpatialSoundEvent::LayoutRecall => self.custom_layout_recall_sound = cleaned,
+            SpatialSoundEvent::MenuOpen => self.custom_menu_open_sound = cleaned,
+            SpatialSoundEvent::MenuHover => self.custom_menu_hover_sound = cleaned,
+            SpatialSoundEvent::DwellTick => self.custom_dwell_tick_sound = cleaned,
+            SpatialSoundEvent::MenuSelect => self.custom_menu_select_sound = cleaned,
+        }
+    }
+
+    /// Returns a copy with timing, volume, hysteresis, and audio paths clamped to valid bounds.
     #[must_use]
     pub fn sanitised(&self) -> Self {
         let hyst = if self.snap_hysteresis.is_finite() {
             self.snap_hysteresis.clamp(0.0, MAX_SNAP_HYSTERESIS)
         } else {
             DEFAULT_SNAP_HYSTERESIS
+        };
+        let sound_volume = if self.sound_volume.is_finite() {
+            self.sound_volume.clamp(0.0, 1.0)
+        } else {
+            DEFAULT_SOUND_VOLUME
         };
         Self {
             enabled: self.enabled,
@@ -156,16 +199,20 @@ impl GrabConfig {
             snap_hysteresis: hyst,
             haptic_ticks: self.haptic_ticks,
             sound_pack: self.sound_pack,
+            sound_volume,
+            custom_grab_sound: clean_opt_path(self.custom_grab_sound.as_deref()),
             custom_snap_sound: clean_opt_path(self.custom_snap_sound.as_deref()),
             custom_drop_sound: clean_opt_path(self.custom_drop_sound.as_deref()),
+            custom_cancel_sound: clean_opt_path(self.custom_cancel_sound.as_deref()),
+            custom_wall_button_sound: clean_opt_path(self.custom_wall_button_sound.as_deref()),
+            custom_layout_recall_sound: clean_opt_path(self.custom_layout_recall_sound.as_deref()),
+            custom_menu_open_sound: clean_opt_path(self.custom_menu_open_sound.as_deref()),
+            custom_menu_hover_sound: clean_opt_path(self.custom_menu_hover_sound.as_deref()),
+            custom_dwell_tick_sound: clean_opt_path(self.custom_dwell_tick_sound.as_deref()),
+            custom_menu_select_sound: clean_opt_path(self.custom_menu_select_sound.as_deref()),
+            gyro_audio: self.gyro_audio.sanitised(),
         }
     }
-}
-
-fn clean_opt_path(raw: Option<&str>) -> Option<String> {
-    raw.map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
 }
 
 /// An item in the room that can be grabbed and moved onto another wall.

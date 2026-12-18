@@ -219,6 +219,15 @@ fn live_room_quick_toggles(ui: &mut egui::Ui, editor: &mut Editor) {
         {
             editor.set_grab_enabled(grab_on);
         }
+        let mut focus_on = editor.is_focus_active();
+        if crate::theme::toggle(ui, &mut focus_on, "Focus / Do Not Disturb")
+            .on_hover_text(
+                "Freeze follower swaps, mute companion speech and chimes, and soften wall alerts.",
+            )
+            .changed()
+        {
+            editor.set_focus_enabled(focus_on);
+        }
         if !editor.project.followers.slots.is_empty() {
             let pinned = editor.any_follower_pinned();
             let (label, tone, tip) = if pinned {

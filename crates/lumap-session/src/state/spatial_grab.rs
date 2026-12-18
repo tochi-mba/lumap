@@ -499,8 +499,20 @@ impl Editor {
 
     fn apply_grab_event(&mut self, ev: &GrabEvent, cfg: &GrabConfig) {
         match ev {
-            GrabEvent::SnapChanged { to: Some(_), .. } => {
+            GrabEvent::Locked { origin_surface, .. } => {
+                let _ = self.play_widget_event_sfx(
+                    Some(origin_surface),
+                    None,
+                    lumap_core::spatial_grab::SpatialSoundEvent::Grab,
+                );
+            }
+            GrabEvent::SnapChanged { to: Some(surf), .. } => {
                 self.emit_grab_haptic(cfg, GrabHapticCue::LightTick);
+                let _ = self.play_widget_event_sfx(
+                    Some(surf),
+                    None,
+                    lumap_core::spatial_grab::SpatialSoundEvent::Snap,
+                );
             }
             GrabEvent::Dropped {
                 target,
@@ -509,6 +521,11 @@ impl Editor {
                 ..
             } => {
                 self.emit_grab_haptic(cfg, GrabHapticCue::SoftDropThud);
+                let _ = self.play_widget_event_sfx(
+                    Some(to_surface),
+                    None,
+                    lumap_core::spatial_grab::SpatialSoundEvent::Drop,
+                );
                 match target {
                     GrabTarget::Follower(slot_id) => {
                         if self.pin_follower_slot(slot_id, Some(to_surface)) {
@@ -535,9 +552,14 @@ impl Editor {
                     }
                 }
             }
-            GrabEvent::Locked { .. }
-            | GrabEvent::SnapChanged { to: None, .. }
-            | GrabEvent::Cancelled { .. } => {}
+            GrabEvent::Cancelled { origin_surface, .. } => {
+                let _ = self.play_widget_event_sfx(
+                    Some(origin_surface),
+                    None,
+                    lumap_core::spatial_grab::SpatialSoundEvent::Cancel,
+                );
+            }
+            GrabEvent::SnapChanged { to: None, .. } => {}
         }
     }
 

@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: companion
 files: [crates/lumap-session/src/settings.rs, crates/lumap-session/src/assistant_tools.rs]
-depends: [companion-knows-the-rooms-words]
+depends: []
 added: 2026-12-15
 ---
 The plan: A memory you can read.

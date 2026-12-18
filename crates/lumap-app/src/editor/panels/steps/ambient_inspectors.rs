@@ -112,6 +112,50 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     finish_drag(editor, &color_resp);
     colour_menu(&color_resp, editor, id);
     suggested_text_bands_ui(ui, editor, id, 48);
+    clock_piece_audio_hook(ui, editor, id);
+}
+
+fn clock_piece_audio_hook(ui: &mut egui::Ui, editor: &mut Editor, source_id: &str) {
+    let found = editor
+        .project
+        .ambient
+        .pieces
+        .iter()
+        .find(|p| p.source == source_id)
+        .map(|p| (p.id.clone(), p.surface.clone(), p.audio.clone()));
+    if let Some((pid, surf, mut audio_cfg)) = found {
+        ui.add_space(4.0);
+        let res = super::ambient::piece_audio::piece_audio_section(ui, &pid, &mut audio_cfg, false);
+        if res.changed {
+            let pid_edit = pid.clone();
+            let next_cfg = audio_cfg.clone();
+            editor.edit_ambient_live(res.discrete, move |p| {
+                if let Some(piece) = p.ambient.pieces.iter_mut().find(|x| x.id == pid_edit) {
+                    piece.audio = next_cfg;
+                }
+            });
+            if res.discrete {
+                editor.keep_room_ambient();
+            }
+        }
+        if let Some(prev) = res.preview {
+            use crate::editor::state::room_audio::PiecePreviewKind;
+            let kind = match prev {
+                super::ambient::piece_audio::PieceAudioPreview::Tick => PiecePreviewKind::Tick,
+                super::ambient::piece_audio::PieceAudioPreview::Minute => PiecePreviewKind::Minute,
+                super::ambient::piece_audio::PieceAudioPreview::Chime => PiecePreviewKind::Chime,
+            };
+            let _ = editor.preview_piece_audio(Some(&surf), &audio_cfg, kind);
+        }
+    } else {
+        ui.label(
+            RichText::new(
+                "Add this clock to an ambient wall in Room Mode to configure synced ticks & chimes.",
+            )
+            .weak()
+            .small(),
+        );
+    }
 }
 
 /// A notifications glow's brightness cap and colour. Its timing is the banner's.

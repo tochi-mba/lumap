@@ -218,6 +218,11 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             "avatar assistant speech dead zones interactive",
         ),
         (
+            "Talk to Companion",
+            CommandOp::GoWorkspace(Workspace::Interactive),
+            "talk chat tell ask nova shh quiet companion",
+        ),
+        (
             "Automations (IFTTT)",
             CommandOp::GoWorkspace(Workspace::Ambient),
             "rules routines triggers notify rumble sunset schedule ambient",

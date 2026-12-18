@@ -472,7 +472,7 @@ fn a_companion_dead_zones_menu_renames_and_deletes_it() {
             rect: [0.1, 0.1, 0.2, 0.2],
             reason: DeadZoneReason::Window,
         });
-    click(&mut h, StudioTab::Presence.label());
+    companion_tests::studio_tab(&mut h, StudioTab::Presence);
     settle(&mut h);
     let id = h.state().editor.project.companion.dead_zones[0].id.clone();
     let handle = companion_menu::dead_zone_handle(&id);

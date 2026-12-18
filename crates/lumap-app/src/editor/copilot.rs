@@ -55,7 +55,8 @@ impl LumapApp {
     /// `state::companion_tell`), streams sentences as they arrive, looks at modified wall places
     /// while acting (`Doing`), and restores mood cleanly.
     fn answer_companion(&mut self, clock: f64, serviced: &[ServicedStep]) {
-        self.editor.companion.tell.copilot_ready = self.settings.assistant.enabled;
+        self.editor.companion.tell.copilot_ready = self.settings.assistant.enabled
+            && lumap_session::state::companion_tell::anthropic_key_set();
         if !self.live.assistant.running && self.live.assistant.pending_approval.is_none() {
             if let Some(text) = self.editor.take_companion_message() {
                 self.live.assistant.start_companion_run(

@@ -115,7 +115,9 @@
         <button id="ambient-night" class="chip" hidden>Evening wind-down</button>
         <button id="ambient-follower-pin" class="chip" hidden>Pin screens here</button>
         <button id="ambient-grab" class="chip" hidden>Grab &amp; snap</button>
+        <button id="ambient-focus" class="chip" hidden>Focus mode</button>
       </div>
+      <div class="chips" id="ambient-custom-atmospheres" hidden></div>
       <div class="row" id="ambient-level-row" hidden>
         <label for="ambient-level">Ambient level</label>
         <input type="range" id="ambient-level" min="0" max="1" step="0.01" value="1">
@@ -194,36 +196,53 @@
   <section id="tab-companion" class="tab-panel" hidden>
     <div class="card">
       <h2>AI Companion <span id="companion-placement"></span></h2>
-      <div class="chips">
-        <button id="companion-view-toggle" class="chip">Live view: Off</button>
+      <div id="companion-tell-section">
+        <div id="companion-tell-title" class="row-name">Talk to Companion</div>
+        <div id="companion-tell-turns" class="ask-thread" aria-live="polite"></div>
+        <div class="row">
+          <input type="text" id="companion-tell-text" placeholder="put a globe on the shelf · timer 10 min · say: hello" aria-label="Talk to companion">
+          <button id="companion-tell-send" class="primary">Send</button>
+        </div>
+        <div id="companion-listener-line" class="muted">Answers on this computer. Nothing is sent.</div>
+        <div class="chips">
+          <button id="companion-quick-quiet" class="chip">Quiet for an hour</button>
+          <button id="companion-quick-hide" class="chip">Hide</button>
+          <button id="companion-quick-undo-all" class="chip" hidden>Undo what it did tonight</button>
+        </div>
       </div>
-      <div class="chips" id="companion-moods">
-        <button class="chip" data-mood="neutral">Neutral</button>
-        <button class="chip" data-mood="happy">Happy</button>
-        <button class="chip" data-mood="thinking">Thinking</button>
-        <button class="chip" data-mood="listening">Listening</button>
-        <button class="chip" data-mood="speaking">Speaking</button>
-        <button class="chip" data-mood="alert">Alert</button>
-        <button class="chip" data-mood="sleepy">Sleepy</button>
-      </div>
-      <div class="row">
-        <input type="text" id="companion-say-text" placeholder="Say something in a speech bubble..." aria-label="Companion speech">
-        <button id="companion-say-send" class="primary">Say</button>
-      </div>
-      <div class="row">
-        <input type="text" id="companion-card-title" placeholder="Card title" aria-label="Companion card title">
-        <button id="companion-card-send">Pin</button>
-      </div>
-      <div class="row">
-        <input type="text" id="companion-card-body" placeholder="Card body text..." aria-label="Companion card body">
-      </div>
-      <h2>Tap wall to move</h2>
-      <div id="companion-pad" class="pad" aria-label="Move companion on wall">
-        <div id="companion-pad-zones"></div>
-        <div id="companion-target-dot" class="pad-dot target" hidden></div>
-        <div id="companion-pos-dot" class="pad-dot" hidden></div>
-      </div>
-      <img id="companion-view-img" class="view-img" alt="What your AI sees" hidden>
+      <details id="companion-more">
+        <summary>More</summary>
+        <div class="chips">
+          <button id="companion-view-toggle" class="chip">Live view: Off</button>
+        </div>
+        <div class="chips" id="companion-moods">
+          <button class="chip" data-mood="neutral">Neutral</button>
+          <button class="chip" data-mood="happy">Happy</button>
+          <button class="chip" data-mood="thinking">Thinking</button>
+          <button class="chip" data-mood="listening">Listening</button>
+          <button class="chip" data-mood="speaking">Speaking</button>
+          <button class="chip" data-mood="alert">Alert</button>
+          <button class="chip" data-mood="sleepy">Sleepy</button>
+        </div>
+        <div class="row">
+          <input type="text" id="companion-say-text" placeholder="Say something in a speech bubble..." aria-label="Companion speech">
+          <button id="companion-say-send" class="primary">Say</button>
+        </div>
+        <div class="row">
+          <input type="text" id="companion-card-title" placeholder="Card title" aria-label="Companion card title">
+          <button id="companion-card-send">Pin</button>
+        </div>
+        <div class="row">
+          <input type="text" id="companion-card-body" placeholder="Card body text..." aria-label="Companion card body">
+        </div>
+        <h2>Tap wall to move</h2>
+        <div id="companion-pad" class="pad" aria-label="Move companion on wall">
+          <div id="companion-pad-zones"></div>
+          <div id="companion-target-dot" class="pad-dot target" hidden></div>
+          <div id="companion-pos-dot" class="pad-dot" hidden></div>
+        </div>
+        <img id="companion-view-img" class="view-img" alt="What your AI sees" hidden>
+      </details>
     </div>
   </section>
 

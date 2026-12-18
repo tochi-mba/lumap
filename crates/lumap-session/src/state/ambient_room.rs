@@ -3,10 +3,15 @@
 //! the app. Every committed edit to the scene writes the file; the app reads it at start.
 
 use super::Editor;
+use lumap_core::focus::{read_focus_config, write_focus_config, FocusConfig};
 use lumap_core::follower::FollowerConfig;
 use lumap_core::memory_pins::MemoryPinsConfig;
 use lumap_core::night::NightModeConfig;
 use lumap_core::project::{Ambient, Output, Project, Source, SourceKind, Surface, OWN_SOURCE};
+use lumap_core::spatial_menu::{
+    read_spatial_menu_config, read_wall_buttons_config, write_spatial_menu_config,
+    write_wall_buttons_config, SpatialMenuConfig, WallButtonsConfig,
+};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -37,6 +42,18 @@ pub struct RoomAmbient {
     /// Wall-anchored spatial memory pins placed via Companion or Phone Remote.
     #[serde(default, skip_serializing_if = "is_empty_pins")]
     pub memory_pins: MemoryPinsConfig,
+    /// User-saved custom Room Atmospheres.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_atmospheres: Vec<lumap_core::ambient_snapshots::CustomAtmosphere>,
+    /// Focus / Do Not Disturb preferences.
+    #[serde(default, skip_serializing_if = "FocusConfig::is_empty")]
+    pub focus: FocusConfig,
+    /// Contextual spatial wall menu settings.
+    #[serde(default, skip_serializing_if = "SpatialMenuConfig::is_empty")]
+    pub spatial_menu: SpatialMenuConfig,
+    /// Interactive wall action buttons and cooldown.
+    #[serde(default, skip_serializing_if = "WallButtonsConfig::is_empty")]
+    pub wall_buttons: WallButtonsConfig,
     /// Surfaces referenced by `ambient.pieces`, followers, or memory pins.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surfaces: Vec<Surface>,
@@ -99,7 +116,19 @@ impl RoomAmbient {
         let has_followers = !is_default_followers(&project.followers);
         let has_night = !is_default_night(&project.night_mode);
         let has_pins = !is_empty_pins(&project.memory_pins);
-        if !has_ambient && !has_followers && !has_night && !has_pins {
+        let custom_atmospheres = lumap_core::ambient_snapshots::read_custom_atmospheres(project);
+        let focus = read_focus_config(project);
+        let spatial_menu = read_spatial_menu_config(project);
+        let wall_buttons = read_wall_buttons_config(project);
+        if !has_ambient
+            && !has_followers
+            && !has_night
+            && !has_pins
+            && custom_atmospheres.is_empty()
+            && focus.is_empty()
+            && spatial_menu.is_empty()
+            && wall_buttons.is_empty()
+        {
             return None;
         }
         let mut surfaces = Vec::new();
@@ -145,6 +174,10 @@ impl RoomAmbient {
             followers: project.followers.clone(),
             night_mode: project.night_mode.clone(),
             memory_pins: project.memory_pins.clone(),
+            custom_atmospheres,
+            focus,
+            spatial_menu,
+            wall_buttons,
             surfaces,
             sources,
             outputs,
@@ -172,6 +205,27 @@ impl RoomAmbient {
         }
         if is_empty_pins(&project.memory_pins) && !is_empty_pins(&self.memory_pins) {
             project.memory_pins = self.memory_pins.clone();
+            applied = true;
+        }
+        if lumap_core::ambient_snapshots::read_custom_atmospheres(project).is_empty()
+            && !self.custom_atmospheres.is_empty()
+        {
+            lumap_core::ambient_snapshots::write_custom_atmospheres(
+                project,
+                &self.custom_atmospheres,
+            );
+            applied = true;
+        }
+        if read_focus_config(project).is_empty() && !self.focus.is_empty() {
+            write_focus_config(project, &self.focus);
+            applied = true;
+        }
+        if read_spatial_menu_config(project).is_empty() && !self.spatial_menu.is_empty() {
+            write_spatial_menu_config(project, &self.spatial_menu);
+            applied = true;
+        }
+        if read_wall_buttons_config(project).is_empty() && !self.wall_buttons.is_empty() {
+            write_wall_buttons_config(project, &self.wall_buttons);
             applied = true;
         }
         if !applied {
@@ -242,10 +296,28 @@ impl Editor {
 
     /// Puts `room` into this show when it has no ambient pieces of its own: what a new show,
     /// an opened one and the app's start do. Returns whether the show changed.
+    /// Synchronises in-memory Focus, contextual wall menu, and wall buttons from `self.project`.
+    pub(super) fn hydrate_room_extras_from_project(&mut self) {
+        let focus_cfg = read_focus_config(&self.project);
+        let enable_focus = focus_cfg.enabled && !self.is_focus_active();
+        super::notify::with_focus_mut(self.session_id, |st| st.config = focus_cfg);
+        if enable_focus {
+            let _ = self.set_focus_enabled(true);
+        }
+        super::spatial_menu::set_persisted_configs(
+            self.session_id,
+            read_spatial_menu_config(&self.project),
+            read_wall_buttons_config(&self.project),
+        );
+    }
+
+    /// Puts `room` into this show when it has no ambient pieces of its own: what a new show,
+    /// an opened one and the app's start do. Returns whether the show changed.
     pub fn take_room_ambient(&mut self, room: &RoomAmbient) -> bool {
         if !room.apply_to(&mut self.project) {
             return false;
         }
+        self.hydrate_room_extras_from_project();
         // Not an edit of the show: it is the room's, and a show is not unsaved for having it.
         self.reload_sources();
         self.invalidate_frame_scenes();

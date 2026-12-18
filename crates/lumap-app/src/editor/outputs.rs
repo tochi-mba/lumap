@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 pub use super::outputs_paint::paint_scene;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
-    draw_countdown, draw_hand_cursor, draw_wall_toast, paint_edge_glow, paint_pattern, paint_reveal,
+    draw_countdown, draw_hand_cursor, draw_wall_calm_dot, draw_wall_toast, paint_edge_glow,
+    paint_pattern, paint_reveal,
 };
 
 /// Where and how big an output window should be, in egui points.
@@ -455,15 +456,36 @@ pub fn show_output_windows(
                 if let Some((rem, total, msg)) = editor.wall_countdown(editor.sources.time()) {
                     draw_countdown(ui.painter(), rect, rem, total, msg);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
-                } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
-                    draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
-                    ui.ctx().request_repaint_after(Duration::from_millis(16));
+                } else {
+                    match editor.active_wall_toast_or_dot(now) {
+                        lumap_session::state::notify::WallToastDisplay::Banner {
+                            text,
+                            accent,
+                            alpha_byte,
+                        } => {
+                            draw_wall_toast(
+                                ui.painter(),
+                                rect,
+                                &text,
+                                accent,
+                                f32::from(alpha_byte) / 255.0,
+                            );
+                            ui.ctx().request_repaint_after(Duration::from_millis(16));
+                        }
+                        lumap_session::state::notify::WallToastDisplay::CalmDot(dot) => {
+                            draw_wall_calm_dot(ui.painter(), rect, &dot);
+                        }
+                        lumap_session::state::notify::WallToastDisplay::Hidden => {}
+                    }
                 }
                 for (quad, level) in editor.edge_glow_on(&id) {
                     paint_edge_glow(ui.painter(), rect, &quad, level);
                 }
-                // A rule's surface flash is in the scene; keep frames coming while it pulses.
-                if !editor.rules.flashes.is_empty() {
+                // Keep frames flowing while rule flashes, clock chime pulses, or 400 ms crossfades animate.
+                if !editor.rules.flashes.is_empty()
+                    || !editor.active_chime_flashes().is_empty()
+                    || editor.active_snapshot_crossfade().is_some()
+                {
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }
             }

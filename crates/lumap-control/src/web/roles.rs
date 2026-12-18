@@ -114,6 +114,10 @@ impl RemoteRole {
             RemoteCommand::Notify { .. }
             | RemoteCommand::Companion(_)
             | RemoteCommand::CompanionAmbient(_)
+            | RemoteCommand::CompanionTell(_)
+            | RemoteCommand::CompanionHush
+            | RemoteCommand::SetFocus(_)
+            | RemoteCommand::RecallAtmosphere(_)
             | RemoteCommand::MemoryPinAdd { .. }
             | RemoteCommand::MemoryPinDismiss { .. }
             | RemoteCommand::RoomLightLux(_)

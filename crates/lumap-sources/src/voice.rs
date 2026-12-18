@@ -10,6 +10,7 @@ use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
 use crate::live_input::os::{
     host_platform, posix_speech_commands, windows_speech_command, HostPlatform,
 };
+use lumap_core::room_sound::{place_on_wall, Place, NEAREST_HZ};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -632,6 +633,8 @@ pub struct VoicePlayer {
     current: Option<ActiveSpeech>,
     synthesizing: Option<(u64, String, bool)>,
     waiting: Option<(String, bool)>,
+    place: Place,
+    lowpass_hz: f64,
     restarted_once: bool,
     /// Set to [`VOICE_NOT_WORKING`] if the helper fails after one restart or playback fails.
     pub broken: Option<String>,
@@ -662,6 +665,8 @@ impl VoicePlayer {
             current: None,
             synthesizing: None,
             waiting: None,
+            place: companion_voice_place(0.5, 0.0, false, false).0,
+            lowpass_hz: NEAREST_HZ,
             restarted_once: false,
             broken: None,
         }
@@ -694,8 +699,29 @@ impl VoicePlayer {
             current: None,
             synthesizing: None,
             waiting: None,
+            place: companion_voice_place(0.5, 0.0, false, false).0,
+            lowpass_hz: NEAREST_HZ,
             restarted_once: false,
             broken: None,
+        }
+    }
+
+    /// Sets live spatial direction/distance and low-pass brightness for companion speech,
+    /// applying immediately to both active playback and the next spoken utterance.
+    pub fn set_place(&mut self, place: Place, lowpass_hz: f64) {
+        let lp = if lowpass_hz.is_finite() {
+            lowpass_hz.clamp(SPEECH_MIN_LOWPASS_HZ, NEAREST_HZ)
+        } else {
+            NEAREST_HZ
+        };
+        let clamped = place.clamped();
+        self.place = clamped;
+        self.lowpass_hz = lp;
+        if let Some(active) = &mut self.current {
+            if let Some(voice) = &mut active.voice {
+                let _ = voice.set_place(clamped);
+                let _ = voice.set_lowpass_hz(lp);
+            }
         }
     }
 
@@ -897,7 +923,9 @@ impl VoicePlayer {
             volume: 1.0,
         };
         let out = self.routed_out.as_ref().map_or(&self.out, |(_, o)| o);
-        if let Ok(voice) = out.start(&wav_path, &play) {
+        if let Ok(mut voice) = out.start(&wav_path, &play) {
+            let _ = voice.set_place(self.place);
+            let _ = voice.set_lowpass_hz(self.lowpass_hz);
             self.broken = None;
             self.current = Some(ActiveSpeech {
                 voice: Some(voice),
@@ -918,3 +946,37 @@ impl Drop for VoicePlayer {
         let _ = std::fs::remove_dir(&self.cache_dir);
     }
 }
+
+/// Minimum low-pass cutoff (Hz) keeping companion speech legible even at room depth.
+pub const SPEECH_MIN_LOWPASS_HZ: f64 = 3_200.0;
+/// Gentle speech stereo spread preventing fatiguing hard single-ear isolation on headphones/near speakers.
+pub const SPEECH_SPREAD: f64 = 0.22;
+
+/// Maps the companion's room-wide horizontal position `visual_x` (`0..1`), optional depth (`0..1`),
+/// hidden state, and `spatial_enabled` setting into a natural [`Place`] + speech-safe low-pass Hz.
+#[must_use]
+pub fn companion_voice_place(
+    visual_x: f64,
+    depth: f64,
+    hidden: bool,
+    spatial_enabled: bool,
+) -> (Place, f64) {
+    if !spatial_enabled || hidden || !visual_x.is_finite() {
+        return (
+            Place {
+                round: 0.0,
+                far: 0.0,
+                spread: 0.35,
+            },
+            NEAREST_HZ,
+        );
+    }
+    let (mut place, _gain, lp) =
+        place_on_wall(visual_x.clamp(0.0, 1.0), depth.clamp(0.0, 1.0), false);
+    place.spread = SPEECH_SPREAD;
+    (place, lp.max(SPEECH_MIN_LOWPASS_HZ))
+}
+
+#[cfg(test)]
+#[path = "voice_tests.rs"]
+mod spatial_voice_tests;

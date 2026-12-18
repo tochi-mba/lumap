@@ -7,6 +7,7 @@
 //! shadowed, cluttered, unmapped, or user-blocked dead zones.
 
 pub mod ambient;
+pub mod manners;
 pub mod perch;
 pub mod places;
 pub mod privacy;
@@ -14,6 +15,7 @@ pub mod rig;
 pub mod safe_map;
 pub mod sdk;
 pub mod turn;
+pub mod understand;
 pub mod vision;
 
 pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
@@ -256,6 +258,9 @@ pub struct CompanionConfig {
     pub follow_camera: FollowCameraMode,
     /// Also speak text aloud using OS text-to-speech when `say` arrives.
     pub speak_audio: bool,
+    /// Pan companion speech in stereo/surround to follow where its avatar stands on the wall.
+    #[serde(default = "default_true_flag", skip_serializing_if = "is_true_flag")]
+    pub spatial_voice: bool,
     /// User-defined keep-out rectangles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dead_zones: Vec<DeadZone>,
@@ -309,6 +314,11 @@ impl Default for CompanionMicConfig {
     }
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_true_flag(v: &bool) -> bool {
+    *v
+}
+
 const fn default_true_flag() -> bool {
     true
 }
@@ -338,6 +348,7 @@ impl Default for CompanionConfig {
             far_away: false,
             follow_camera: FollowCameraMode::Off,
             speak_audio: true,
+            spatial_voice: true,
             dead_zones: Vec::new(),
             vision: CompanionVisionConfig::default(),
             allowed_surfaces: Vec::new(),

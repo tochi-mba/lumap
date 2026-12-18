@@ -11,6 +11,7 @@ pub mod player;
 pub mod sink;
 #[cfg(test)]
 mod song_tests;
+pub mod spatial_sfx;
 
 use crate::video::{sibling, Tools};
 use crate::SourceError;

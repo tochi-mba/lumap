@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-sources/src/live_input/os.rs, crates/lumap-app/src/editor/panels/settings.rs, crates/lumap-app/src/editor/panels/steps/ambient_sections.rs]
-depends: [sound-comes-from-where-it-is]
+depends: []
 added: 2026-12-15
 ---
 What: a card, *Speakers*, in Settings and one click from the Ambient sound row. It shows the room from

@@ -2,7 +2,7 @@
 //! for the Offline Simulated Wall Mini-Window.
 
 use super::focus_view::FocusView;
-use super::outputs_paint::{draw_countdown, draw_wall_toast, paint_reveal};
+use super::outputs_paint::{draw_countdown, draw_wall_calm_dot, draw_wall_toast, paint_reveal};
 use super::panels::steps::map_views::{
     camera_view_for, projector_norm_to_view_norm_with, view_norm_to_projector_norm_with, SeenFrom,
 };
@@ -316,8 +316,24 @@ fn paint_overlays(
     if let Some((rem, tot, msg)) = editor.wall_countdown(clock) {
         draw_countdown(painter, view_rect, rem, tot, msg);
     }
-    if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
-        draw_wall_toast(painter, view_rect, msg, accent, alpha);
+    match editor.active_wall_toast_or_dot(now) {
+        lumap_session::state::notify::WallToastDisplay::Banner {
+            text,
+            accent,
+            alpha_byte,
+        } => {
+            draw_wall_toast(
+                painter,
+                view_rect,
+                &text,
+                accent,
+                f32::from(alpha_byte) / 255.0,
+            );
+        }
+        lumap_session::state::notify::WallToastDisplay::CalmDot(dot) => {
+            draw_wall_calm_dot(painter, view_rect, &dot);
+        }
+        lumap_session::state::notify::WallToastDisplay::Hidden => {}
     }
 }
 

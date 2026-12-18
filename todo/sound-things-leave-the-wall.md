@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-session/src/state/ambient_recipes.rs, crates/lumap-sources/src/ambient_sound.rs]
-depends: [sound-comes-from-where-it-is, sound-weather-all-round, creatures-one-mind-roads-and-cover]
+depends: [sound-weather-all-round, creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
 Why: light only reaches one wall. Sound reaches the whole room. When the steps go on behind you after the

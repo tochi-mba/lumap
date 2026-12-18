@@ -24,6 +24,7 @@
 #![forbid(unsafe_code)]
 
 pub mod ambient;
+pub mod ambient_snapshots;
 pub mod arcade;
 pub mod autoshow;
 pub mod beatmap;
@@ -35,6 +36,7 @@ pub mod companion;
 pub mod cues;
 pub mod cut_plan;
 pub mod feed;
+pub mod focus;
 pub mod follower;
 pub mod game;
 pub mod game_warp;
@@ -54,14 +56,17 @@ pub mod optics;
 pub mod pad_pointer;
 pub mod params;
 pub mod pet;
+pub mod piece_audio;
 pub mod playlist;
 pub mod presence;
 pub mod project;
 pub mod room_clock;
+pub mod room_sound;
 pub mod rules;
 pub mod smart_home;
 pub mod soundtrack;
 pub mod spatial_grab;
+pub mod spatial_menu;
 pub mod style_pack;
 pub mod sun;
 pub mod timeline;

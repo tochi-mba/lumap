@@ -406,6 +406,7 @@ fn grab_config_round_trips_in_lumap_toml_without_schema_bump() {
         sound_pack: lumap_core::spatial_grab::GrabSoundPack::GlassChime,
         custom_snap_sound: Some("snap.wav".into()),
         custom_drop_sound: Some("drop.wav".into()),
+        ..GrabConfig::default()
     };
     let toml_text = toml::to_string_pretty(&project).unwrap();
     assert!(toml_text.contains("[followers.grab]"));

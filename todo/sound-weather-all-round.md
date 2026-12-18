@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-sources/src/soundscape.rs, crates/lumap-sources/src/ambient_sound.rs, crates/lumap-session/src/state/ambient_recipes.rs]
-depends: [sound-comes-from-where-it-is]
+depends: []
 added: 2026-12-15
 ---
 What is wrong: the six built-in soundscapes are one 12 second loop each, at 24 kHz, the same every time

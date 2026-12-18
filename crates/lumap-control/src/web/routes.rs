@@ -1,7 +1,9 @@
 //! HTTP request parser and command router for the phone web remote.
 
 use super::assistant::{assistant_reply, parse_approve, parse_ask_prompt};
-use super::companion::{companion_events_reply, companion_json_reply, parse_companion_command};
+use super::companion::{
+    companion_events_reply, companion_json_reply, parse_companion_command, parse_companion_tell,
+};
 use super::roles::RemoteRole;
 use super::types::{MemoryPinAddBody, MemoryPinDismissBody};
 use super::wire::wire_state;
@@ -210,6 +212,37 @@ fn parse_routes(
             Ok(cmd) => ok(vec![RemoteCommand::Companion(cmd)]),
             Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
         },
+        ("POST", "/api/companion/tell") => match parse_companion_tell(body) {
+            Ok(text) => ok(vec![RemoteCommand::CompanionTell(text)]),
+            Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
+        },
+        ("POST", "/api/companion/hush") => ok(vec![RemoteCommand::CompanionHush]),
+        ("POST", "/api/ambient/focus") => {
+            let enabled = serde_json::from_str::<serde_json::Value>(body)
+                .ok()
+                .and_then(|v| v.get("enabled").and_then(serde_json::Value::as_bool))
+                .unwrap_or(true);
+            ok(vec![RemoteCommand::SetFocus(enabled)])
+        }
+        ("POST", "/api/ambient/atmospheres/recall") => {
+            let id = serde_json::from_str::<serde_json::Value>(body)
+                .ok()
+                .and_then(|v| {
+                    v.get("id")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string)
+                })
+                .unwrap_or_default();
+            if id.trim().is_empty() {
+                reply(
+                    400,
+                    "application/json",
+                    r#"{"error":"give atmosphere id"}"#.into(),
+                )
+            } else {
+                ok(vec![RemoteCommand::RecallAtmosphere(id)])
+            }
+        }
         ("POST", "/api/game/input") => match serde_json::from_str::<GameInputBody>(body) {
             Ok(g) => match g.validate() {
                 Ok(()) => ok(vec![RemoteCommand::GameInput {
@@ -359,7 +392,11 @@ pub fn extract_action_id(path: &str, body: &str, header_id: Option<&str>) -> Opt
     }
     if matches!(
         path,
-        "/api/cue/go" | "/api/room/edge" | "/remote/assistant/approve" | "/api/pins/dismiss"
+        "/api/cue/go"
+            | "/api/room/edge"
+            | "/remote/assistant/approve"
+            | "/api/pins/dismiss"
+            | "/api/ambient/atmospheres/recall"
     ) {
         return None;
     }

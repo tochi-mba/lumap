@@ -227,6 +227,7 @@ impl Editor {
                 })),
             );
             self.remote_dirty = true;
+            let _ = self.tell_companion(&utterance, super::companion_tell::TellFrom::Speech);
             emitted += 1;
         }
         emitted

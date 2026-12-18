@@ -74,7 +74,12 @@ pub fn card(
             .show(ui, |ui| {
                 ui.add_enabled_ui(false, |ui| {
                     identity_and_avatar_section(ui, editor, actions);
-                    sdk_footer_section(ui, editor, actions);
+                    egui::CollapsingHeader::new("Developers")
+                        .id_salt("lumap-companion-disabled-developers")
+                        .default_open(false)
+                        .show(ui, |ui| {
+                            sdk_footer_section(ui, editor, actions);
+                        });
                 })
                 .response
                 .on_disabled_hover_text("Turn on AI Companion above to change these.");
@@ -106,7 +111,38 @@ pub fn card(
         );
     }
 
-    super::companion_studio::studio(ui, editor, state, comp_ui, actions);
+    let cfg = editor.project.companion.clone();
+    ui.horizontal_wrapped(|ui| {
+        super::companion_menu::around(ui, editor, actions, |ui| avatar_thumbnail(ui, &cfg));
+        let surface_label = editor
+            .companion
+            .last_placement
+            .surface
+            .as_deref()
+            .unwrap_or("free space");
+        ui.vertical(|ui| {
+            ui.strong(super::companion_tell_ui::companion_display_name(editor));
+            ui.label(
+                RichText::new(format!(
+                    "{} · {surface_label}",
+                    editor.companion.mood.label()
+                ))
+                .weak()
+                .small(),
+            );
+        });
+    });
+
+    super::companion_tell_ui::talk_section(ui, editor);
+    ui.add_space(4.0);
+    egui::CollapsingHeader::new("More")
+        .id_salt("lumap-companion-more")
+        .default_open(false)
+        .show(ui, |ui| {
+            speech_box(ui, editor);
+            ui.add_space(4.0);
+            super::companion_studio::studio(ui, editor, state, comp_ui, actions);
+        });
 }
 
 /// Name, projector, face image, style and accent colour.
@@ -118,7 +154,9 @@ pub(super) fn identity_and_avatar_section(
     let cfg = editor.project.companion.clone();
 
     ui.horizontal_wrapped(|ui| {
-        super::companion_menu::around(ui, editor, actions, |ui| avatar_thumbnail(ui, &cfg));
+        if !cfg.enabled {
+            super::companion_menu::around(ui, editor, actions, |ui| avatar_thumbnail(ui, &cfg));
+        }
         let lbl = ui.label("Assistant name");
         let mut name = cfg.name.clone();
         let name_r = ui
@@ -216,19 +254,7 @@ fn avatar_thumbnail(ui: &mut egui::Ui, cfg: &CompanionConfig) {
     );
     let path = cfg.avatar_path.trim();
     if !path.is_empty() {
-        let path_key = ui.make_persistent_id("lumap-companion-avatar-path");
-        let res_key = ui.make_persistent_id("lumap-companion-avatar-res");
-        let prev_path: Option<String> = ui.data(|d| d.get_temp(path_key));
-        if prev_path.as_deref() != Some(path) {
-            let outcome = load_circular_avatar_texture(ui.ctx(), path);
-            ui.data_mut(|d| {
-                d.insert_temp(path_key, path.to_string());
-                d.insert_temp(res_key, outcome);
-            });
-        }
-        if let Some(Ok(tex)) =
-            ui.data(|d| d.get_temp::<Result<egui::TextureHandle, String>>(res_key))
-        {
+        if let Some(tex) = resolve_avatar_texture_off_thread(ui, path) {
             ui.painter().image(
                 tex.id(),
                 rect,
@@ -265,10 +291,73 @@ fn avatar_thumbnail(ui: &mut egui::Ui, cfg: &CompanionConfig) {
     );
 }
 
-fn load_circular_avatar_texture(
-    ctx: &egui::Context,
-    path: &str,
-) -> Result<egui::TextureHandle, String> {
+#[derive(Clone, Default)]
+struct AvatarDecodeJob {
+    state: std::sync::Arc<std::sync::Mutex<AvatarDecodeState>>,
+}
+
+#[derive(Default)]
+struct AvatarDecodeState {
+    path: String,
+    decoded: Option<Result<egui::ColorImage, String>>,
+    texture: Option<Result<egui::TextureHandle, String>>,
+}
+
+fn resolve_avatar_texture_off_thread(ui: &egui::Ui, path: &str) -> Option<egui::TextureHandle> {
+    let job_key = ui.make_persistent_id("lumap-companion-avatar-job");
+    let job: AvatarDecodeJob = ui.data_mut(|d| {
+        d.get_temp_mut_or_default::<AvatarDecodeJob>(job_key)
+            .clone()
+    });
+    let mut need_spawn = false;
+    let mut ready_pixels = None;
+    if let Ok(mut guard) = job.state.lock() {
+        if guard.path != path {
+            guard.path = path.to_string();
+            guard.decoded = None;
+            guard.texture = None;
+            need_spawn = true;
+        } else if guard.texture.is_none() {
+            ready_pixels = guard.decoded.take();
+        }
+    }
+    if need_spawn {
+        let arc = job.state.clone();
+        let path_owned = path.to_string();
+        let ctx = ui.ctx().clone();
+        let _ = std::thread::Builder::new()
+            .name("lumap-avatar-decode".into())
+            .spawn(move || {
+                let outcome = decode_circular_avatar_pixels(&path_owned);
+                if let Ok(mut guard) = arc.lock() {
+                    if guard.path == path_owned {
+                        guard.decoded = Some(outcome);
+                    }
+                }
+                ctx.request_repaint();
+            });
+    }
+    if let Some(decoded) = ready_pixels {
+        let tex_res = decoded.map(|cimg| {
+            ui.ctx().load_texture(
+                "lumap-companion-avatar-thumb",
+                cimg,
+                egui::TextureOptions::LINEAR,
+            )
+        });
+        if let Ok(mut guard) = job.state.lock() {
+            if guard.path == path {
+                guard.texture = Some(tex_res);
+            }
+        }
+    }
+    job.state
+        .lock()
+        .ok()
+        .and_then(|g| g.texture.as_ref().and_then(|r| r.as_ref().ok().cloned()))
+}
+
+fn decode_circular_avatar_pixels(path: &str) -> Result<egui::ColorImage, String> {
     let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
     let (w, h) = img.dimensions();
     let side = w.min(h).max(1);
@@ -291,16 +380,11 @@ fn load_circular_avatar_texture(
             pixels.push(Color32::from_rgba_unmultiplied(px[0], px[1], px[2], px[3]));
         }
     }
-    let cimg = egui::ColorImage {
+    Ok(egui::ColorImage {
         size: [out_px as usize, out_px as usize],
         source_size: Vec2::splat(out_px as f32),
         pixels,
-    };
-    Ok(ctx.load_texture(
-        "lumap-companion-avatar-thumb",
-        cimg,
-        egui::TextureOptions::LINEAR,
-    ))
+    })
 }
 
 /// Mood and screen size.
@@ -493,6 +577,20 @@ pub(super) fn voice_group(ui: &mut egui::Ui, editor: &mut Editor) {
             .changed()
         {
             editor.companion_settings(|c| c.speak_audio = speak_audio);
+        }
+        let mut spatial_voice = cfg.spatial_voice;
+        if ui
+            .add_enabled(
+                speak_audio,
+                egui::Checkbox::new(&mut spatial_voice, "Voice follows companion on wall"),
+            )
+            .on_hover_text(
+                "Pans companion speech across your room speakers to match where its avatar sits on the wall",
+            )
+            .on_disabled_hover_text("Turn on Speak aloud (TTS) first.")
+            .changed()
+        {
+            editor.companion_settings(|c| c.spatial_voice = spatial_voice);
         }
         let mut adaptive = cfg.adaptive_text_scale;
         if ui

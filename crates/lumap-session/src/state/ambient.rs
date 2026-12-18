@@ -334,12 +334,13 @@ impl Editor {
         }
         let presence_out = self.presence_look();
         let drawn_hour = self.ambient_drawn_hour();
-        let heard = mix * self.ambient.look().light;
+        let audio_env = self.effective_audio_env();
+        let heard = mix * self.ambient.look().light * f64::from(audio_env.room_gain_scale(true));
         if was != self.ambient.showing() {
             self.ambient_feedback();
         }
-        // Its sounds follow visual mix (including GO leave fade, blackout, and presence) smoothly:
-        // quiet while it rests, silent while dark, and up with the greeting.
+        // Its sounds follow visual mix (including GO leave fade, blackout, presence, wind-down,
+        // asleep, and Focus) smoothly.
         let base = self.base_dir();
         self.ambient_sound
             .set_presence(presence_out.shown_level(), self.ambient.presence_pos());
@@ -359,6 +360,9 @@ impl Editor {
         let night_hour = hour.or_else(|| self.scene_hour());
         let _ = self.tick_night_mode(now, night_hour);
         let _ = self.tick_spatial_grab(now);
+        let _ = self.tick_spatial_menu_frame(now);
+        let _ = self.tick_gyro_audio_frame(now);
+        let _ = self.step_snapshot_crossfade(now);
         mix
     }
 

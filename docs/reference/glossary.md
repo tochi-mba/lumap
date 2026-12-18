@@ -1505,14 +1505,7 @@ Also: lip.
 
 More about it: [Room effects](../design/room-effects.md).
 
-Used on: [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md), [The room games, one by one](../interactive/each-game.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md).
-
-<details>
-<summary>and 1 more</summary>
-
-[The companion API](../developers/companion.md).
-
-</details>
+Used on: [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md), [The room games, one by one](../interactive/each-game.md), [AI Companion](../interactive/companion.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md).
 
 ### depth step
 
@@ -2079,7 +2072,7 @@ A whole ambient scene in one click: a look behind everything, a clock or two, a 
 
 More about it: [Atmospheres](../ambient/atmospheres.md).
 
-Used on: [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [What's new in lumap 0.13](whats-new/0-13.md).
+Used on: [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.13](whats-new/0-13.md).
 
 ### Warm room
 
@@ -2240,6 +2233,8 @@ How long an automation waits before it may run again.
 
 More about it: [Automations](../ambient/automations.md#the-card).
 
+Used on: [The ambient scene](../ambient/room-switch.md).
+
 ### live trace
 
 The line under an automation that says what it did last, and why it did or did not run.
@@ -2301,9 +2296,9 @@ More about it: [Ambient sound](../ambient/sound.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Pieces and the room canvas](../ambient/pieces.md), [AI Companion](../interactive/companion.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 3 more</summary>
 
-[Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
+[Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -2315,7 +2310,7 @@ Also: Near to far.
 
 More about it: [Ambient sound](../ambient/sound.md).
 
-Used on: [Pieces and the room canvas](../ambient/pieces.md).
+Used on: [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md).
 
 ### drone
 
@@ -2477,9 +2472,9 @@ More about it: [Game Mode and Room Breaker](../interactive/game-mode.md).
 Used on: [The window](../get-started/window.md), [Controllers](../rig/controllers.md), [The built-in room games](../interactive/room-games.md), [The room games, one by one](../interactive/each-game.md), [A game night](../interactive/game-night.md), [Make your own game](../interactive/own-game.md).
 
 <details>
-<summary>and 7 more</summary>
+<summary>and 6 more</summary>
 
-[OSC addresses](osc.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+[OSC addresses](osc.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2633,15 +2628,13 @@ The word that makes the companion listen, so that it ignores everything else it 
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [The companion API](../developers/companion.md).
-
 ### TTS
 
 Text to speech: the computer reads words out loud.
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+Used on: [The ambient scene](../ambient/room-switch.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 ### speech-to-text
 
@@ -2863,7 +2856,7 @@ One thing fades out while the next fades in.
 
 More about it: [Music](../perform/music.md).
 
-Used on: [Projector colour](../rig/colour.md), [The ambient scene](../ambient/room-switch.md), [Record the show](../perform/recording.md), [Platforms](platforms.md).
+Used on: [Projector colour](../rig/colour.md), [The ambient scene](../ambient/room-switch.md), [Record the show](../perform/recording.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### BPM
 
@@ -3014,8 +3007,6 @@ Also: Push to talk.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [The companion API](../developers/companion.md).
-
 ### Screen stays on
 
 The phone remote keeping the phone's screen awake, so you need not unlock it in the middle of a show.
@@ -3069,9 +3060,9 @@ More about it: [OSC and MIDI](../perform/control.md#osc).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [Images, video and other content](../design/media.md).
 
 <details>
-<summary>and 21 more</summary>
+<summary>and 20 more</summary>
 
-[Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -3284,10 +3275,80 @@ Also: SDK.
 
 More about it: [Companion clients for Python and Node](../developers/companion-clients.md).
 
-Used on: [The camera](../rig/camera.md), [AI Companion](../interactive/companion.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+Used on: [The camera](../rig/camera.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 ### LLM
 
 An AI that reads and writes text, such as Claude.
 
 More about it: [The companion API](../developers/companion.md).
+
+## The ambient scene
+
+### Focus / Do Not Disturb
+
+Pauses follower wall swaps, softens casual wall banners into a quiet corner dot, and mutes chimes or automatic companion speech while you focus.
+
+Also: Focus mode.
+
+More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
+
+Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Saved room Atmospheres
+
+Captures your live room pieces, follower pins, and wind-down state into a preset you can recall smoothly over 400 ms.
+
+Also: Save room as Atmosphere.
+
+More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Piece audio & chimes
+
+Synchronized clock ticks, minute detents, hour strikes, and countdown tones played from each piece's physical position on the wall.
+
+More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
+
+### Interaction sound packs
+
+Short spatial sound effects when locking, snapping across walls, recalling an atmosphere, or tapping a wall button.
+
+More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
+
+### Gyro pointer audio
+
+Velocity-reactive spatial sound that follows where a gyroscope controller aims across stereo or surround walls and fades out when still.
+
+More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
+
+Used on: [Controllers](../rig/controllers.md), [What's new in lumap 0.16](whats-new/0-16.md).
+
+### Spatial menus
+
+Radial or list action rings over wall items driven by a controller stick, gyro pointer, or camera hand dwell.
+
+Also: Wall controls & menus.
+
+More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
+
+Used on: [Controllers](../rig/controllers.md).
+
+### Wall Buttons
+
+Pinned physical switches on a doorway or bedside wall triggered by pointer dwell, camera tap, or controller hold.
+
+More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
+
+Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+
+## The AI companion
+
+### Talk to Companion
+
+One-box natural-language prompt and quick chips on Desktop and Phone Remote to adjust the room, pin notes, or hush the companion.
+
+More about it: [AI Companion](../interactive/companion.md#room-knowledge--wall-notes-memory-pins).
+
+Used on: [Phone remote](../interactive/phone-remote.md), [The companion API](../developers/companion.md).

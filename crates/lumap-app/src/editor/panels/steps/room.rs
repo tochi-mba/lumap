@@ -327,13 +327,11 @@ pub fn controls(
                 .show_ui(ui, |ui| {
                     for v in PaintInput::ALL {
                         let disabled = v == PaintInput::Controller && !gyro_ok;
-                        let resp =
-                            ui.add_enabled(!disabled, egui::Button::selectable(i == v, v.label()));
+                        let resp = ui
+                            .add_enabled(!disabled, egui::Button::selectable(i == v, v.label()))
+                            .on_disabled_hover_text(NO_GYRO_REASON);
                         if resp.clicked() {
                             i = v;
-                        }
-                        if disabled {
-                            resp.on_disabled_hover_text(NO_GYRO_REASON);
                         }
                     }
                 });

@@ -1,7 +1,10 @@
 //! Runtime tick, camera person tracking, speech bubbles, API JSON, and SDK export for AI Companion.
 
+use super::notify::{with_manners, with_manners_mut};
 use super::Editor;
 use crate::vision::Seen;
+use lumap_core::cammap::Gesture;
+use lumap_core::companion::manners::TalkPolicy;
 use lumap_core::companion::perch::{find_perches, plan_hop_path, LedgeCandidate};
 use lumap_core::companion::{
     build_companion_sdk, CompanionEventKind, CompanionMood, FollowCameraMode, SafeMap,
@@ -35,6 +38,7 @@ impl Editor {
     /// Advances companion animation, camera person tracking, speech expiry, and render sync.
     pub fn tick_companion(&mut self, now_inst: Instant, now_secs: f64, seen: Option<&Seen>) {
         self.companion.turn_clock = now_secs;
+        self.tick_companion_open_hand_hush(now_secs, seen);
         self.tick_memory_pins_from_seen(seen);
         {
             let mut ray_guard = self
@@ -49,9 +53,25 @@ impl Editor {
         if self.project.blackout
             || !self.project.companion.enabled
             || !self.project.companion.speak_audio
+            || self.companion_voice_silenced(now_secs)
         {
             self.companion.voice.stop();
         }
+        let voice_hidden = !self.project.companion.enabled
+            || with_manners(
+                self.session_id,
+                lumap_core::companion::manners::CompanionManners::is_hidden,
+            );
+        let voice_out = self.companion_projector();
+        let voice_x =
+            self.room_x_for_output_x(voice_out.as_deref(), f64::from(self.companion.position[0]));
+        let (v_place, v_lp) = lumap_sources::voice::companion_voice_place(
+            voice_x,
+            0.0,
+            voice_hidden,
+            self.project.companion.spatial_voice,
+        );
+        self.companion.voice.set_place(v_place, v_lp);
         self.companion.voice_tick = self.companion.voice.tick();
         let duck = self.companion.voice.ducking();
         self.jukebox.set_voice_duck(duck);
@@ -402,7 +422,7 @@ impl Editor {
         }
         let fx = self.companion.turn.tick(now_secs);
         if let Some(filler) = fx.speak_filler {
-            if self.companion.speech.is_none() {
+            if self.companion.speech.is_none() && !self.companion_voice_silenced(now_secs) {
                 self.speak_companion_filler(filler);
             }
         }
@@ -534,6 +554,10 @@ impl Editor {
             accent[1] *= 0.25;
             accent[2] *= 0.25;
         }
+        let (hushed, hidden, nodding) = with_manners(self.session_id, |m| {
+            (m.is_hushed(now_secs), m.is_hidden(), m.is_nodding(now_secs))
+        });
+        let silenced = hushed || hidden || self.focus_should_mute_voice();
         let next = CompanionRenderState {
             name: cfg.name.clone(),
             avatar_path: cfg.avatar_path.clone(),
@@ -541,19 +565,21 @@ impl Editor {
             style: cfg.avatar_style,
             accent,
             mood: self.companion.mood,
-            speech: active_page,
-            speaking: self
-                .companion
-                .speech
-                .as_ref()
-                .is_some_and(|s| s.speaking && now_secs <= s.expires_at),
-            card: self.companion.card.clone(),
+            speech: (!hidden).then_some(active_page).flatten(),
+            speaking: !silenced
+                && self
+                    .companion
+                    .speech
+                    .as_ref()
+                    .is_some_and(|s| s.speaking && now_secs <= s.expires_at),
+            card: (!hidden).then(|| self.companion.card.clone()).flatten(),
             look_dir: look,
             legibility: self.companion.last_placement.legibility,
             adaptive_text_scale: cfg.adaptive_text_scale,
-            nod: fx.nod,
+            nod: fx.nod || nodding,
             eyes_up_away: fx.eyes_up_away,
-            thinking_dots: fx.show_dots
+            thinking_dots: !hidden
+                && fx.show_dots
                 && self.companion.speech.is_none()
                 && fx.bubble_text.is_none(),
             proj_size,
@@ -563,8 +589,10 @@ impl Editor {
             page_count,
             bubble_width: (self.companion.screen_size[0] * 1.9).clamp(0.44, 0.84),
             separate_bubble,
-            suppress_bubble,
-            mouth_open: self.companion.voice_tick.mouth_open,
+            suppress_bubble: suppress_bubble || hidden,
+            mouth_open: (!silenced)
+                .then_some(self.companion.voice_tick.mouth_open)
+                .flatten(),
         };
         if *guard != next {
             *guard = next;
@@ -642,6 +670,19 @@ impl Editor {
             "dead_zones": cfg.dead_zones,
             "surfaces": surfaces,
             "safe_spots": self.companion.safe_spots,
+            "manners": with_manners(self.session_id, |m| json!({
+                "talk_policy": m.talk_policy.slug(),
+                "hushed": m.is_hushed(self.companion.turn_clock),
+                "quiet_until": m.quiet_until_label(self.companion.turn_clock),
+                "hidden": m.is_hidden(),
+                "focus_active": self.is_focus_active(),
+            })),
+            "turns": self.companion.tell.recent_turns(4),
+            "listener_line": self.companion_listener_line(),
+            "quiet": self.companion.tell.is_quiet(),
+            "ambient_showing": self.ambient.showing(),
+            "active_undo_count": self.companion.tell.active_undo_count(),
+            "spatial_voice": cfg.spatial_voice,
         })
     }
 
@@ -681,254 +722,44 @@ impl Editor {
         self.status = format!("exported AI Companion SDK to {}", dir.display());
         Ok(dir.to_path_buf())
     }
-}
 
-/// Stands in for the remote's token in exported files, which may be shared: the person pastes
-/// their own from the companion studio.
-pub const TOKEN_PLACEHOLDER: &str = "PASTE_YOUR_LUMAP_TOKEN";
-
-/// The MCP half of the SDK export: every MCP tool with its input schema, worked avatar rigs, and
-/// the Claude Desktop and Cursor set-up files (with `TOKEN_PLACEHOLDER` for the token).
-#[must_use]
-pub fn mcp_kit_files(api_base: &str) -> Vec<(&'static str, String)> {
-    use lumap_control::mcp::McpProfile;
-    use lumap_control::mcp_config::{client_config, McpClient};
-    use lumap_core::companion::{AvatarRig, LayeredRig, SpriteSheetRig};
-    let pretty = |v: &Value| serde_json::to_string_pretty(v).unwrap_or_else(|_| "{}".into());
-    let rigs = json!({
-        "protocol": PROTOCOL_VERSION,
-        "how": "POST one as {\"rig\": ...} to /api/companion/avatar_rig, or call the MCP tool companion_avatar_rig.",
-        "sprite_sheet": AvatarRig::SpriteSheet(SpriteSheetRig {
-            path: "C:/faces/nova_sheet.png".into(),
-            ..SpriteSheetRig::default()
-        }),
-        "layered": AvatarRig::Layered(LayeredRig {
-            base_path: "C:/faces/nova_base.png".into(),
-            eyes_open_path: "C:/faces/nova_eyes_open.png".into(),
-            eyes_closed_path: "C:/faces/nova_eyes_closed.png".into(),
-            mouth_closed_path: "C:/faces/nova_mouth_closed.png".into(),
-            mouth_open_path: "C:/faces/nova_mouth_open.png".into(),
-            ..LayeredRig::default()
-        }),
-    });
-    let exe = std::env::current_exe()
-        .ok()
-        .map_or_else(|| "lumap".to_string(), |p| p.display().to_string());
-    vec![
-        (
-            "mcp_tools.json",
-            pretty(&json!({
-                "protocol": PROTOCOL_VERSION,
-                "endpoint": format!("{}/api/companion/mcp", api_base.trim_end_matches('/')),
-                "tools": lumap_control::mcp::tool_definitions(),
-            })),
-        ),
-        ("avatar_rig_examples.json", pretty(&rigs)),
-        (
-            "claude_desktop_config.json",
-            client_config(
-                McpClient::ClaudeDesktop,
-                api_base,
-                TOKEN_PLACEHOLDER,
-                McpProfile::Companion,
-                &exe,
-            ),
-        ),
-        (
-            "cursor_mcp.json",
-            client_config(
-                McpClient::Cursor,
-                api_base,
-                TOKEN_PLACEHOLDER,
-                McpProfile::Companion,
-                &exe,
-            ),
-        ),
-    ]
-}
-
-pub(crate) fn norm_outline_rect(pts: &[Vec2]) -> Option<[f32; 4]> {
-    if pts.is_empty() {
-        return None;
-    }
-    let mut min_x = f32::MAX;
-    let mut min_y = f32::MAX;
-    let mut max_x = f32::MIN;
-    let mut max_y = f32::MIN;
-    for p in pts {
-        min_x = min_x.min(p.x as f32);
-        min_y = min_y.min(p.y as f32);
-        max_x = max_x.max(p.x as f32);
-        max_y = max_y.max(p.y as f32);
-    }
-    Some([
-        min_x.clamp(0.0, 1.0),
-        min_y.clamp(0.0, 1.0),
-        (max_x - min_x).clamp(0.02, 1.0),
-        (max_y - min_y).clamp(0.02, 1.0),
-    ])
-}
-
-pub(super) fn surface_norm_rect(surface: &lumap_core::project::Surface) -> Option<[f32; 4]> {
-    norm_outline_rect(&surface.warp.points())
-}
-
-/// Points taken along each side of a Bezier surface for its outline.
-const OUTLINE_STEPS: usize = 8;
-
-/// A surface's true outline in normalised projector space: a quad's four corners, or points
-/// round a Bezier mesh's edge, with its bounding rectangle.
-pub(crate) fn surface_shape(
-    surface: &lumap_core::project::Surface,
-) -> lumap_core::companion::SurfaceShape {
-    use lumap_core::geom::Vec2;
-    use lumap_core::warp::WarpKind;
-    let edge: Vec<Vec2> = match &surface.warp {
-        WarpKind::Quad(q) => q.corners.to_vec(),
-        WarpKind::Bezier(_) => {
-            let n = OUTLINE_STEPS;
-            let t = |i: usize| i as f64 / n as f64;
-            let uvs = (0..n)
-                .map(|i| Vec2::new(t(i), 0.0))
-                .chain((0..n).map(|i| Vec2::new(1.0, t(i))))
-                .chain((0..n).map(|i| Vec2::new(1.0 - t(i), 1.0)))
-                .chain((0..n).map(|i| Vec2::new(0.0, 1.0 - t(i))));
-            uvs.map(|uv| surface.warp.uv_to_output(uv)).collect()
-        }
-    };
-    let finite: Vec<Vec2> = edge
-        .into_iter()
-        .filter(|p| p.x.is_finite() && p.y.is_finite())
-        .collect();
-    lumap_core::companion::SurfaceShape {
-        id: surface.id.clone(),
-        bounds: norm_outline_rect(&finite)
-            .or_else(|| surface_norm_rect(surface))
-            .unwrap_or([0.0, 0.0, 1.0, 1.0]),
-        outline: finite.iter().map(|p| [p.x as f32, p.y as f32]).collect(),
-    }
-}
-
-pub(super) fn clean_f32(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
-    if v.is_finite() {
-        v.clamp(lo, hi)
-    } else {
-        fallback
-    }
-}
-
-fn analyze_shadow_mask(
-    mask: &lumap_vision::Gray,
-    eye: &crate::scan::eyes::Eye<'_>,
-    seen_size: (u32, u32),
-    comp_pos: [f32; 2],
-    comp_size: [f32; 2],
-) -> (Option<[f32; 2]>, bool) {
-    if mask.width == 0 || mask.height == 0 {
-        return (None, false);
-    }
-    let sx_scale = f64::from(seen_size.0.max(mask.width)) / f64::from(mask.width.max(1));
-    let sy_scale = f64::from(seen_size.1.max(mask.height)) / f64::from(mask.height.max(1));
-    let stride = (mask.width.min(mask.height) / 32).max(1);
-    let hw = comp_size[0] * 0.5;
-    let hh = comp_size[1] * 0.5;
-    let (mut sum_x, mut sum_y, mut count) = (0.0_f64, 0.0_f64, 0usize);
-    let mut overlaps = false;
-    let mut y = 0_u32;
-    while y < mask.height {
-        let mut x = 0_u32;
-        while x < mask.width {
-            if mask.get(x, y) > 0 {
-                let pt = Vec2::new(
-                    (f64::from(x) + 0.5) * sx_scale,
-                    (f64::from(y) + 0.5) * sy_scale,
-                );
-                if let Some(n) = eye.see(pt, seen_size) {
-                    if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
-                        sum_x += n.x;
-                        sum_y += n.y;
-                        count += 1;
-                        if (n.x as f32 - comp_pos[0]).abs() <= hw
-                            && (n.y as f32 - comp_pos[1]).abs() <= hh
-                        {
-                            overlaps = true;
-                        }
-                    }
-                }
-            }
-            x += stride;
-        }
-        y += stride;
-    }
-    let centroid =
-        (count >= 3).then(|| [(sum_x / count as f64) as f32, (sum_y / count as f64) as f32]);
-    (centroid, overlaps)
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blocking_a_diamond_surface_keeps_out_the_diamond_not_its_box() {
-        use lumap_core::companion::{CellState, DeadZoneReason, SafeMap, SurfaceShape};
-        use lumap_core::geom::Vec2;
-        use lumap_core::warp::{Quad, WarpKind};
-        let mut e = Editor::new(lumap_core::project::demo_project(), None);
-        let id = e.project.surfaces[0].id.clone();
-        e.project.surfaces[0].warp = WarpKind::Quad(Quad {
-            corners: [
-                Vec2::new(0.5, 0.0),
-                Vec2::new(1.0, 0.5),
-                Vec2::new(0.5, 1.0),
-                Vec2::new(0.0, 0.5),
-            ],
-        });
-        assert!(e.companion_block_surface(&id, DeadZoneReason::UserBlocked));
-        let zone = e.project.companion.dead_zones.last().unwrap().clone();
-        assert_eq!(zone.outline.len(), 4);
-        assert!(zone.contains(0.5, 0.5));
-        // Inside the diamond's box, outside the diamond: not blocked.
-        assert!(!zone.contains(0.05, 0.05));
-        let wall = SurfaceShape::rect("wall", [0.0, 0.0, 1.0, 1.0]);
-        let map = SafeMap::build_shapes(&e.project.companion, &[wall], None, None, &[]);
-        assert_eq!(map.cell_at(0.05, 0.05), CellState::Clear);
-        assert_eq!(map.cell_at(0.5, 0.5), CellState::UserDeadZone);
+    fn companion_voice_silenced(&self, now_secs: f64) -> bool {
+        self.focus_should_mute_voice()
+            || with_manners(self.session_id, |m| {
+                m.is_hushed(now_secs) || m.is_hidden() || m.talk_policy == TalkPolicy::NeverSpeaks
+            })
     }
 
-    #[test]
-    fn mcp_kit_lists_every_tool_rigs_and_client_files_without_the_token() {
-        let files = mcp_kit_files("http://192.168.1.5:8080/");
-        let get = |name: &str| {
-            files
+    fn tick_companion_open_hand_hush(&mut self, now_secs: f64, seen: Option<&Seen>) {
+        let open_palm = seen.is_some_and(|s| {
+            s.gestures
                 .iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, c)| c.clone())
-                .unwrap()
-        };
-        let tools: Value = serde_json::from_str(&get("mcp_tools.json")).unwrap();
-        assert_eq!(
-            tools["endpoint"],
-            "http://192.168.1.5:8080/api/companion/mcp"
-        );
-        let names: Vec<&str> = tools["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|t| t["name"].as_str())
-            .collect();
-        for wanted in [
-            "companion_say",
-            "companion_avatar_rig",
-            "companion_dead_zones",
-        ] {
-            assert!(names.contains(&wanted), "{wanted} missing");
+                .any(|g| g.gesture == Gesture::OpenPalm && g.value >= 0.5)
+        });
+        let local_secs = self.local_secs_since_midnight();
+        let triggered = with_manners_mut(self.session_id, |m| {
+            m.update_open_hand(open_palm, now_secs, local_secs)
+        });
+        if triggered {
+            self.silence_companion_now(now_secs);
         }
-        let rigs: Value = serde_json::from_str(&get("avatar_rig_examples.json")).unwrap();
-        assert_eq!(rigs["sprite_sheet"]["kind"], "sprite_sheet");
-        assert_eq!(rigs["layered"]["kind"], "layered");
-        assert!(get("claude_desktop_config.json").contains(TOKEN_PLACEHOLDER));
-        assert!(get("cursor_mcp.json").contains(&format!("token={TOKEN_PLACEHOLDER}")));
+    }
+
+    pub(super) fn silence_companion_now(&mut self, now_secs: f64) {
+        self.companion.voice.stop();
+        self.companion.speech = None;
+        self.companion.tell.waiting = None;
+        self.companion.mood = self.companion.turn.finish();
+        self.companion.turn_effects = self.companion.turn.tick(now_secs);
+        self.companion.turn_effects.nod = true;
+        self.push_companion_render_state(now_secs);
+        self.remote_dirty = true;
     }
 }
+
+#[path = "companion_runtime_kit.rs"]
+mod kit;
+
+pub use kit::mcp_kit_files;
+pub(super) use kit::{analyze_shadow_mask, clean_f32, surface_norm_rect};
+pub(crate) use kit::{norm_outline_rect, surface_shape};

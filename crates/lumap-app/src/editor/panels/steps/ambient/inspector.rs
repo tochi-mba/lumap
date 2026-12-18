@@ -61,6 +61,7 @@ pub(super) fn show(ui: &mut egui::Ui, editor: &mut Editor) {
             look_row(ui, editor, &piece);
             place_row(ui, editor, &piece);
             sound_row(ui, editor, &piece);
+            piece_audio_row(ui, editor, &piece);
             day_strip(ui, editor, &piece);
             layers(ui, editor, &piece);
         });
@@ -183,6 +184,45 @@ fn sound_row(ui: &mut egui::Ui, editor: &mut Editor, piece: &Piece) {
                 ..old.unwrap_or_else(|| PieceSound::new(s.path()))
             });
         });
+    }
+}
+
+fn piece_audio_row(ui: &mut egui::Ui, editor: &mut Editor, piece: &Piece) {
+    let mut cfg = piece.audio.clone();
+    let is_timer = editor.project.source(&piece.source).is_some_and(|s| {
+        matches!(
+            s.kind,
+            lumap_core::project::SourceKind::Widget(ref w)
+                if matches!(
+                    w.kind,
+                    lumap_core::project::WidgetKind::TimerPomodoro
+                        | lumap_core::project::WidgetKind::Countdown
+                )
+        )
+    });
+    let res = super::piece_audio::piece_audio_section(ui, &piece.id, &mut cfg, is_timer);
+    if res.changed {
+        let next = cfg.clone();
+        let pid = piece.id.clone();
+        editor.edit_ambient_live(res.discrete, move |p| {
+            if let Some(target) = p.ambient.pieces.iter_mut().find(|x| x.id == pid) {
+                target.audio = next;
+            }
+        });
+    }
+    if let Some(preview) = res.preview {
+        let kind = match preview {
+            super::piece_audio::PieceAudioPreview::Tick => {
+                crate::editor::state::room_audio::PiecePreviewKind::Tick
+            }
+            super::piece_audio::PieceAudioPreview::Minute => {
+                crate::editor::state::room_audio::PiecePreviewKind::Minute
+            }
+            super::piece_audio::PieceAudioPreview::Chime => {
+                crate::editor::state::room_audio::PiecePreviewKind::Chime
+            }
+        };
+        editor.preview_piece_audio(Some(&piece.surface), &cfg, kind);
     }
 }
 

@@ -1,36 +1,54 @@
-//! The *Tell the companion* box in the AI Companion card: what the person types is published on
-//! the companion's event feed as a `user_message` event (see `state::companion_tell`); the card
-//! says whether a connected AI or the Co-Pilot will answer.
+//! Unified *Talk to <name>* box in the AI Companion card (`todo/companion-one-box.md`).
+//!
+//! Desktop typing, speech STT, and the Phone Remote all route through
+//! `Editor::tell_companion`, which parses everyday room commands offline first before falling
+//! back to a connected external AI or Claude when configured.
 
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
+use lumap_session::state::companion_tell::{TellFrom, TellSpeaker, TellTurn};
 
-/// The box's section title.
-pub const TELL_HEADER: &str = "Tell the companion";
-/// The message field's accessible label.
-pub const TELL_FIELD: &str = "Message to the companion";
-/// The send button.
-pub const TELL_BUTTON: &str = "Tell it";
+/// Primary send button in the unified Talk to `<name>` box.
+pub const TALK_SEND_BUTTON: &str = "Send";
+/// Hint shown inside the unified Talk to `<name>` field.
+pub const TALK_HINT: &str = "put a globe on the shelf · timer 10 min · say: hello";
 
 /// Where a typed message goes, shown on hover over the box and its button.
-pub const TELL_PRIVACY: &str = "Your message goes on the companion's event feed \
-     (/api/companion/events, the lab and MCP) for the AI connected to it. When the Co-Pilot \
-     answers instead, it is also sent to the Anthropic API under the key you set up for the \
-     Co-Pilot, the same as the Co-Pilot's own box. Messages are never written to disk.";
+pub const TELL_PRIVACY: &str = "Everyday room requests run on this computer and are never written \
+     to disk. When an outside AI or Claude is configured and you ask something broader, it goes \
+     on the companion's event feed or to Anthropic's API.";
 
-/// The box, its send button, and who will answer.
-pub fn tell_section(ui: &mut egui::Ui, editor: &mut Editor) {
-    ui.add_space(6.0);
-    crate::theme::section_header(ui, TELL_HEADER);
-    let who = editor.companion_listener();
-    ui.label(RichText::new(who.says()).weak().small());
+/// Companion display name, falling back to `"Companion"` when empty.
+#[must_use]
+pub fn companion_display_name(editor: &Editor) -> &str {
+    let raw = editor.project.companion.name.trim();
+    if raw.is_empty() {
+        "Companion"
+    } else {
+        raw
+    }
+}
+
+/// The unified Talk to `<name>` section: recent turns with inline Undo, one input box,
+/// honest local-vs-Claude status line, and quick action buttons.
+pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
+    let comp_name = companion_display_name(editor).to_string();
+    ui.add_space(4.0);
+
+    let turns = editor.companion.tell.recent_turns(4);
+    if !turns.is_empty() {
+        render_recent_turns(ui, editor, &comp_name, &turns);
+        ui.add_space(4.0);
+    }
+
     let mut send = false;
+    let prompt_label = format!("Talk to {comp_name}");
+    let label = ui.strong(&prompt_label);
     ui.horizontal_wrapped(|ui| {
-        let label = ui.label(TELL_FIELD);
         let field = ui
             .add(
                 egui::TextEdit::singleline(&mut editor.companion.tell.draft)
-                    .hint_text("put a globe on the shelf")
+                    .hint_text(TALK_HINT)
                     .desired_width(240.0),
             )
             .labelled_by(label.id)
@@ -39,16 +57,222 @@ pub fn tell_section(ui: &mut egui::Ui, editor: &mut Editor) {
             send = true;
         }
         let has_text = !editor.companion.tell.draft.trim().is_empty();
-        if ui
-            .add_enabled(has_text, egui::Button::new(TELL_BUTTON))
+        let send_resp = ui
+            .add_enabled(has_text, egui::Button::new(TALK_SEND_BUTTON))
             .on_hover_text(TELL_PRIVACY)
-            .on_disabled_hover_text("Type a message for the companion first.")
-            .clicked()
-        {
+            .on_disabled_hover_text("Type something to ask or tell the companion first.");
+        send_resp.widget_info({
+            let acc = format!("Send message to {comp_name}");
+            move || egui::WidgetInfo::labeled(egui::Role::Button, has_text, acc.clone())
+        });
+        if send_resp.clicked() {
             send = true;
         }
     });
     if send {
         editor.send_companion_draft();
+    }
+
+    ui.label(
+        RichText::new(editor.companion_listener_line())
+            .weak()
+            .small(),
+    );
+    ui.add_space(3.0);
+    render_quick_actions(ui, editor);
+}
+
+fn render_recent_turns(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    comp_name: &str,
+    turns: &[TellTurn],
+) {
+    let mut undo_turn_id = None;
+    for turn in turns {
+        ui.push_id(turn.id, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let speaker = match turn.speaker {
+                    TellSpeaker::You => "You",
+                    TellSpeaker::Companion => comp_name,
+                };
+                let color = match turn.speaker {
+                    TellSpeaker::You => crate::theme::TEXT,
+                    TellSpeaker::Companion => crate::theme::SIGNAL,
+                };
+                ui.label(
+                    RichText::new(format!("{speaker}:"))
+                        .strong()
+                        .small()
+                        .color(color),
+                );
+                ui.label(RichText::new(&turn.text).small());
+                if turn.can_undo && !turn.undone {
+                    let detail = turn.undo_label.as_deref().unwrap_or(&turn.text);
+                    let accessible = format!("Undo {detail} (#{})", turn.id);
+                    let btn = ui
+                        .small_button("Undo")
+                        .on_hover_text(format!("Undo: {detail}"));
+                    btn.widget_info({
+                        let acc = accessible.clone();
+                        move || egui::WidgetInfo::labeled(egui::Role::Button, true, acc.clone())
+                    });
+                    if btn.clicked() {
+                        undo_turn_id = Some(turn.id);
+                    }
+                } else if turn.undone {
+                    ui.label(RichText::new("(undone)").weak().small());
+                }
+            });
+        });
+    }
+    if let Some(id) = undo_turn_id {
+        editor.undo_companion_turn(id);
+    }
+}
+
+fn render_quick_actions(ui: &mut egui::Ui, editor: &mut Editor) {
+    ui.horizontal_wrapped(|ui| {
+        let quiet = editor.companion.tell.is_quiet();
+        let quiet_label = if quiet {
+            "Wake up"
+        } else {
+            "Quiet for an hour"
+        };
+        if ui
+            .small_button(quiet_label)
+            .on_hover_text(if quiet {
+                "Resume spoken replies from the companion"
+            } else {
+                "Silence companion spoken audio for one hour"
+            })
+            .clicked()
+        {
+            editor.tell_companion(
+                if quiet {
+                    "wake up"
+                } else {
+                    "quiet for an hour"
+                },
+                TellFrom::Lumap,
+            );
+        }
+
+        let showing_room = editor.ambient.showing();
+        let room_label = if showing_room { "Hide" } else { "Show room" };
+        if ui
+            .small_button(room_label)
+            .on_hover_text(if showing_room {
+                "Hide the ambient room pieces"
+            } else {
+                "Show the ambient room pieces again"
+            })
+            .clicked()
+        {
+            editor.tell_companion(
+                if showing_room {
+                    "hide"
+                } else {
+                    "show the room"
+                },
+                TellFrom::Lumap,
+            );
+        }
+
+        let undo_count = editor.companion.tell.active_undo_count();
+        if undo_count > 0
+            && ui
+                .small_button(format!("Undo what it did tonight ({undo_count})"))
+                .on_hover_text("Undo every companion room edit from this session")
+                .clicked()
+        {
+            editor.undo_all_companion_turns();
+        }
+    });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::panels::Actions;
+    use crate::editor::panels::PanelState;
+    use egui_kittest::kittest::Queryable;
+    use egui_kittest::Harness;
+    use lumap_core::companion::CompanionCommand;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn kittest_unified_talk_box_runs_local_commands_say_and_undo() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.apply_companion_command(CompanionCommand::SetEnabled(true));
+        editor.companion_settings(|c| c.name = "Nova".into());
+        editor
+            .set_surface_nicknames("logo", &["the shelf".into()])
+            .unwrap();
+        editor.companion.tell.draft = "put a clock on the shelf".into();
+
+        {
+            let ed = &mut editor;
+            let mut themed = false;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 520.0))
+                .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| talk_section(ui, ed));
+                });
+            h.run();
+
+            assert!(h.query_by_label("Talk to Nova").is_some());
+            assert!(h
+                .query_by_label("Answers on this computer. Nothing is sent.")
+                .is_some());
+            h.get_by_label("Send message to Nova").click();
+            h.run();
+
+            assert!(h.query_by_label("Undo what it did tonight (1)").is_some());
+            h.get_by_label("Quiet for an hour").click();
+            h.run();
+            assert!(h
+                .query_by_label("Quiet mode on. Nothing is spoken aloud.")
+                .is_some());
+        }
+        assert!(editor.companion.tell.draft.is_empty());
+        assert_eq!(editor.companion.tell.recent_turns(4).len(), 4);
+    }
+
+    #[test]
+    fn kittest_companion_card_hides_mic_and_puts_studio_under_more() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.apply_companion_command(CompanionCommand::SetEnabled(true));
+        let mut state = PanelState::default();
+        let mut comp_ui = crate::editor::canvas::CompanionUiState::default();
+        let mut actions = Actions::default();
+
+        let ed = &mut editor;
+        let st = &mut state;
+        let cu = &mut comp_ui;
+        let ac = &mut actions;
+        let mut themed = false;
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(480.0, 760.0))
+            .build_ui(move |ui| {
+                if !themed {
+                    crate::theme::apply(ui.ctx());
+                    themed = true;
+                }
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    super::super::companion_ui::card(ui, ed, st, cu, ac);
+                });
+            });
+        h.run();
+
+        assert!(h.query_by_label("More").is_some());
+        assert!(h.query_by_label("Talk to Nova").is_some());
+        assert!(h.query_by_label("Microphone").is_none());
+        assert!(h.query_by_label("Talk now").is_none());
     }
 }

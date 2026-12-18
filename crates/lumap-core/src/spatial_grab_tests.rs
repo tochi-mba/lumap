@@ -213,3 +213,46 @@ fn show_or_game_guard_cancels_in_flight_grab_and_pauses() {
     )));
     assert_eq!(rt.phase, GrabPhase::PausedForShow);
 }
+
+#[test]
+fn spatial_sound_events_and_gyro_audio_config_round_trip_with_serde_default() {
+    // Legacy empty TOML deserialises cleanly to default.
+    let legacy: GrabConfig = toml::from_str("").unwrap();
+    assert_eq!(legacy, GrabConfig::default());
+    assert!(legacy.is_empty());
+
+    let mut cfg = GrabConfig {
+        enabled: true,
+        sound_pack: GrabSoundPack::Custom,
+        sound_volume: 1.4,
+        gyro_audio: GyroAudioConfig {
+            style: GyroAudioStyle::AirShimmer,
+            volume: -0.2,
+            sensitivity: 4.5,
+            edge_detents: false,
+            grab_shimmer: true,
+            multi_pad_harmony: false,
+            custom_loop_path: Some("  audio/beam.ogg  ".into()),
+        },
+        ..Default::default()
+    };
+    for ev in SpatialSoundEvent::ALL {
+        let custom = format!("  sfx/{}.wav ", ev.label());
+        cfg.set_custom_sound_path(ev, Some(custom.as_str()));
+    }
+    let clean = cfg.sanitised();
+    assert_eq!(clean.sound_volume, 1.0);
+    assert_eq!(clean.gyro_audio.volume, 0.0);
+    assert_eq!(clean.gyro_audio.sensitivity, 3.0);
+    assert_eq!(
+        clean.gyro_audio.custom_loop_path.as_deref(),
+        Some("audio/beam.ogg")
+    );
+    for ev in SpatialSoundEvent::ALL {
+        assert!(clean.custom_sound_path(ev).is_some(), "{ev:?}");
+    }
+
+    let raw = toml::to_string(&clean).unwrap();
+    let reparsed: GrabConfig = toml::from_str(&raw).unwrap();
+    assert_eq!(reparsed, clean);
+}

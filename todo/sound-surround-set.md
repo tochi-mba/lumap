@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-sources/src/audio/sink.rs, crates/lumap-sources/src/audio/mixer.rs, crates/lumap-sources/src/audio/feed.rs, crates/lumap-sources/src/live_input/os.rs]
-depends: [sound-comes-from-where-it-is, sound-knock-where-are-your-speakers]
+depends: [sound-knock-where-are-your-speakers]
 added: 2026-12-15
 ---
 What is wrong: everything is squeezed to two channels. `sink.rs` writes a stereo WAV header, and

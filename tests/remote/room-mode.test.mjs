@@ -2,11 +2,16 @@
 // on the phone remote's Room tab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { load, settle, showState } from './harness.mjs';
+import { fire, load, settle, showState } from './harness.mjs';
 
 const tapless = posts => posts.map(([url, body]) => {
   const copy = { ...body };
-  if (url === '/api/cue/go' || url === '/api/room/edge' || url === '/api/pins/dismiss') {
+  if (
+    url === '/api/cue/go' ||
+    url === '/api/room/edge' ||
+    url === '/api/pins/dismiss' ||
+    url === '/api/ambient/atmospheres/recall'
+  ) {
     assert.equal(typeof copy.action_id, 'string');
     assert.ok(copy.action_id.length > 0);
     delete copy.action_id;
@@ -100,5 +105,108 @@ test('Wall notes card renders pins, adds a pin, and dismisses one', async () => 
   assert.deepEqual(tapless(h.posts()), [
     ['/api/pins', { surface: 'desk', text: 'Water plants' }],
     ['/api/pins/dismiss', { id: 'p1' }],
+  ]);
+});
+
+test('Focus mode toggle and saved custom atmospheres recall from Room tab', async () => {
+  const h = load();
+  await h.push('state', showState({
+    ambient: {
+      ...showState().ambient,
+      focus_active: false,
+      custom_atmospheres: [
+        ['atmo-work', 'Work mode'],
+        { id: 'atmo-movie', name: 'Movie night' },
+      ],
+    },
+  }));
+
+  const focus = h.$('ambient-focus');
+  assert.equal(focus.hidden, false);
+  assert.equal(focus.textContent, 'Focus mode');
+  const atmoHost = h.$('ambient-custom-atmospheres');
+  assert.equal(atmoHost.hidden, false);
+  assert.deepEqual([...atmoHost.children].map(b => b.textContent), ['Work mode', 'Movie night']);
+
+  h.tap(focus);
+  h.tap(atmoHost.children[1]);
+  await settle();
+  assert.deepEqual(tapless(h.posts()), [
+    ['/api/param', { address: '/ambient/focus', value: true }],
+    ['/api/ambient/atmospheres/recall', { id: 'atmo-movie' }],
+  ]);
+
+  await h.push('patch', {
+    set: {
+      ambient: {
+        ...showState().ambient,
+        focus_active: true,
+        custom_atmospheres: [],
+      },
+    },
+  });
+  assert.equal(focus.textContent, 'Focus: On');
+  assert.equal(focus.getAttribute('aria-pressed'), 'true');
+  assert.equal(atmoHost.hidden, true);
+});
+
+test('Companion One-Box sends /api/companion/tell, renders turns, and fires quick chips', async () => {
+  const h = load();
+  await h.push('state', showState({
+    companion: {
+      ...showState().companion,
+      name: 'Milo',
+      quiet: false,
+      ambient_showing: true,
+      active_undo_count: 2,
+      turns: [
+        { speaker: 'you', text: 'put a clock on the wall' },
+        { speaker: 'assistant', text: 'Put the clock on the wall.' },
+      ],
+    },
+  }));
+
+  assert.equal(h.$('companion-tell-title').textContent, 'Talk to Milo');
+  assert.equal(h.$('companion-tell-turns').children.length, 2);
+  assert.equal(h.$('companion-quick-undo-all').hidden, false);
+
+  h.$('companion-tell-text').value = 'dim the wall';
+  h.tap(h.$('companion-tell-send'));
+  h.tap(h.$('companion-quick-quiet'));
+  h.tap(h.$('companion-quick-hide'));
+  h.tap(h.$('companion-quick-undo-all'));
+  await settle();
+
+  assert.deepEqual(tapless(h.posts()), [
+    ['/api/companion/tell', { text: 'dim the wall' }],
+    ['/api/companion/tell', { text: 'quiet for an hour' }],
+    ['/api/companion/tell', { text: 'hide' }],
+    ['/api/companion/tell', { text: 'undo all that' }],
+  ]);
+});
+
+test('Wall notes show countdown badges and Enter on #pin-text submits', async () => {
+  const h = load();
+  await h.push('state', showState({
+    memory_pins: {
+      surfaces: ['door'],
+      pins: [
+        { pin: { id: 'p1', surface_id: 'door', text: 'Tea timer', dismissed: false }, remaining_secs: 90, due: false },
+        { pin: { id: 'p2', surface_id: 'door', text: 'Take keys', dismissed: false }, remaining_secs: 0, due: true },
+      ],
+    },
+  }));
+
+  const labels = [...h.$('pins-list').children].map(row => row.children[0].textContent);
+  assert.deepEqual(labels, [
+    'Tea timer (door) -- in 2m',
+    'Take keys (door) -- Due',
+  ]);
+
+  h.$('pin-text').value = 'Feed cat';
+  fire(h.$('pin-text'), 'keydown', { key: 'Enter' });
+  await settle();
+  assert.deepEqual(tapless(h.posts()), [
+    ['/api/pins', { surface: 'door', text: 'Feed cat' }],
   ]);
 });

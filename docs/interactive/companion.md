@@ -68,8 +68,16 @@ the picture it gets:
 - **Memory Pins.** Pin reminders, sticky notes, or countdown timers onto any mapped surface from
   the Companion card, natural phrases (`pin grab keys on the front door`), or the phone remote's
   **Wall notes** card (`POST /api/pins`). lumap automatically nudges pins clear of switches,
-  shadows, and clutter, dims or brightens zone-gated pins as you walk past, hides them when a Cue
-  show runs if ticked, and keeps them in `ambient-room.toml` across shows.
+  shadows, and clutter, dims or brightens zone-gated pins as you walk past, rings a chime at the
+  pin's wall position when its countdown finishes, hides them when a Cue show runs if ticked, and
+  keeps them in `ambient-room.toml` across shows.
+- **One-Box conversation & Companion manners.** Instead of juggling separate buttons, type natural
+  requests in the Companion card or Phone Remote (`put a clock on the wall`, `quiet for an hour`,
+  `show only clock and companion`, `undo all that`) using `POST /api/companion/tell`. Hold an open
+  palm in front of a camera (or tap *Quiet for an hour* / *Never speaks*) to hush spoken replies;
+  tap *Hide the ambient room pieces* / *Wake up* / *Only when I talk to it* anytime (always-on
+  wake word capture waits on future built-in speech recognition). Speaker output pans
+  horizontally to match the companion's position on the wall across stereo or surround outputs.
 
 *Developer plug-in (lumap.companion.v1)*, at the end of the card, saves the files a programmer needs
 to connect an assistant.

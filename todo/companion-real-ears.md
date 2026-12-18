@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: companion
 files: [crates/lumap-app/src/editor/panels/steps/companion_studio.rs, installer/fetch-models.ps1, crates/lumap-session/src/state/companion_mic.rs, crates/lumap-core/src/companion/privacy.rs]
-depends: [companion-knows-the-rooms-words, companion-one-box]
+depends: []
 added: 2026-12-15
 ---
 First step, and a stop if it fails: measure the recogniser's speed on a four-core laptop while a

@@ -8,7 +8,13 @@ let viewTimer = null;
 let steerTimer = null;
 let steerAxis = 'steer';
 const BUSY_MS = 2000;
-const DOMAIN_ID_PATHS = new Set(['/api/cue/go', '/api/room/edge', '/remote/assistant/approve', '/api/pins/dismiss']);
+const DOMAIN_ID_PATHS = new Set([
+  '/api/cue/go',
+  '/api/room/edge',
+  '/remote/assistant/approve',
+  '/api/pins/dismiss',
+  '/api/ambient/atmospheres/recall',
+]);
 const pendingTaps = new Map();
 let tapSeq = 0;
 
@@ -146,6 +152,33 @@ function renderAmbient() {
   $('ambient-night').hidden = !a;
   $('ambient-follower-pin').hidden = !(a && a.has_followers);
   $('ambient-grab').hidden = !(a && a.grab_enabled);
+  const focusBtn = $('ambient-focus');
+  if (focusBtn) {
+    focusBtn.hidden = !a;
+    if (a) {
+      setLit(focusBtn, !!a.focus_active);
+      setButtonText(focusBtn, a.focus_active ? 'Focus: On' : 'Focus mode');
+    }
+  }
+  const atmoHost = $('ambient-custom-atmospheres');
+  if (atmoHost) {
+    const raw = a && Array.isArray(a.custom_atmospheres) ? a.custom_atmospheres : [];
+    const list = raw.map(item => Array.isArray(item)
+      ? { id: item[0], name: item[1] }
+      : (item || {}));
+    atmoHost.hidden = !a || !list.length;
+    const want = list.map(item => `${item.id || ''}:${item.name || ''}`).join('\n');
+    if (atmoHost.dataset.rendered !== want) {
+      atmoHost.dataset.rendered = want;
+      atmoHost.replaceChildren(...list.map(item => {
+        const btn = document.createElement('button');
+        btn.className = 'chip';
+        btn.textContent = item.name || item.id || 'Atmosphere';
+        onTap(btn, () => post('/api/ambient/atmospheres/recall', { id: item.id }, false, btn));
+        return btn;
+      }));
+    }
+  }
   $('ambient-empty').hidden = !!a;
   $('ambient-presence-row').hidden = !(a && (a.presence_state || a.cannot_see));
   const presWord = a && a.cannot_see ? 'cannot see' : (a && a.presence_state) || '';
@@ -215,8 +248,15 @@ function renderPins() {
   list.replaceChildren(...active.map(view => {
     const p = view.pin;
     const row = Object.assign(document.createElement('div'), { className: 'row' });
+    let timerSuffix = '';
+    if (view.due) {
+      timerSuffix = ' -- Due';
+    } else if (typeof view.remaining_secs === 'number' && Number.isFinite(view.remaining_secs)) {
+      const rem = Math.max(0, Math.ceil(view.remaining_secs));
+      timerSuffix = rem >= 60 ? ` -- in ${Math.ceil(rem / 60)}m` : ` -- in ${rem}s`;
+    }
     const label = Object.assign(document.createElement('span'), {
-      textContent: `${p.text} (${p.surface_id})`,
+      textContent: `${p.text} (${p.surface_id})${timerSuffix}`,
     });
     const dismiss = Object.assign(document.createElement('button'), {
       className: 'chip',
@@ -301,12 +341,81 @@ function placeDot(dot, point) {
   }
 }
 
+function ensureCompanionTellDom() {
+  // Static One-Box markup lives in remote.html (#companion-tell-section & #companion-more).
+}
+
+function sendCompanionTellText(text, btn) {
+  return post('/api/companion/tell', { text }, true, btn);
+}
+
+function renderCompanionTurns(c) {
+  const host = $('companion-tell-turns');
+  if (!host) return;
+  const name = (c.name && String(c.name).trim()) || 'Companion';
+  const title = $('companion-tell-title');
+  if (title) title.textContent = `Talk to ${name}`;
+
+  const turns = Array.isArray(c.turns) ? c.turns.slice(-4) : [];
+  host.replaceChildren();
+  turns.forEach(t => {
+    const item = document.createElement('div');
+    item.className = `ask-msg ${t.speaker === 'you' ? 'ask-you' : 'ask-ai'}`;
+    const who = document.createElement('strong');
+    who.textContent = t.speaker === 'you' ? 'You: ' : `${name}: `;
+    item.appendChild(who);
+    const body = document.createElement('span');
+    body.textContent = t.text || '';
+    item.appendChild(body);
+    if (t.can_undo && !t.undone) {
+      const btn = document.createElement('button');
+      btn.className = 'chip';
+      btn.textContent = 'Undo';
+      btn.setAttribute('aria-label', `Undo ${t.undo_label || t.text || 'change'}`);
+      onTap(btn, () => sendCompanionTellText('undo', btn));
+      item.appendChild(document.createTextNode(' '));
+      item.appendChild(btn);
+    } else if (t.undone) {
+      const note = document.createElement('span');
+      note.className = 'muted';
+      note.textContent = ' (undone)';
+      item.appendChild(note);
+    }
+    host.appendChild(item);
+  });
+}
+
 function renderCompanion() {
+  ensureCompanionTellDom();
   const c = state.companion || {};
   const enable = $('companion-enable');
   setLit(enable, c.enabled);
   setButtonText(enable, c.enabled ? 'Companion: On' : 'Companion: Off');
   $('companion-placement').textContent = c.placement || '';
+  renderCompanionTurns(c);
+
+  const line = $('companion-listener-line');
+  if (line) {
+    line.textContent = c.listener_line || 'Answers on this computer. Nothing is sent.';
+  }
+  const quiet = $('companion-quick-quiet');
+  if (quiet) {
+    setLit(quiet, !!c.quiet);
+    setButtonText(quiet, c.quiet ? 'Wake up' : 'Quiet for an hour');
+  }
+  const hide = $('companion-quick-hide');
+  if (hide) {
+    const showing = c.ambient_showing !== false;
+    setLit(hide, !showing);
+    setButtonText(hide, showing ? 'Hide' : 'Show room');
+  }
+  const undoAll = $('companion-quick-undo-all');
+  if (undoAll) {
+    const n = Number(c.active_undo_count || 0);
+    undoAll.hidden = n <= 0;
+    if (n > 0) setButtonText(undoAll, `Undo what it did tonight (${n})`);
+  }
+
   document.querySelectorAll('#companion-moods button').forEach(btn => {
     setLit(btn, btn.dataset.mood === c.mood);
   });
@@ -399,6 +508,49 @@ function bindSteer(id, dir, axis) {
 // ---- wiring ---------------------------------------------------------------------------
 
 function bindCompanion() {
+  ensureCompanionTellDom();
+  const tell = async () => {
+    const input = $('companion-tell-text');
+    const send = $('companion-tell-send');
+    if (!input || !send) return;
+    const text = input.value.trim();
+    if (!text || send.disabled) return;
+    send.disabled = true;
+    try {
+      const ok = await sendCompanionTellText(text, send);
+      if (ok) {
+        if (input.value.trim() === text) input.value = '';
+      } else {
+        toast('Not sent, try again', 'bad');
+      }
+    } finally {
+      send.disabled = false;
+    }
+  };
+  if ($('companion-tell-send')) onTap($('companion-tell-send'), tell);
+  if ($('companion-tell-text')) {
+    $('companion-tell-text').addEventListener('keydown', event => {
+      if (event.key === 'Enter') tell();
+    });
+  }
+  if ($('companion-quick-quiet')) {
+    onTap($('companion-quick-quiet'), () => {
+      const quiet = !!(state.companion && state.companion.quiet);
+      sendCompanionTellText(quiet ? 'wake up' : 'quiet for an hour', $('companion-quick-quiet'));
+    });
+  }
+  if ($('companion-quick-hide')) {
+    onTap($('companion-quick-hide'), () => {
+      const showing = !state.companion || state.companion.ambient_showing !== false;
+      sendCompanionTellText(showing ? 'hide' : 'show the room', $('companion-quick-hide'));
+    });
+  }
+  if ($('companion-quick-undo-all')) {
+    onTap($('companion-quick-undo-all'), () => {
+      sendCompanionTellText('undo all that', $('companion-quick-undo-all'));
+    });
+  }
+
   onTap($('companion-enable'), () => {
     setParam('/companion/enabled', !(state.companion && state.companion.enabled), $('companion-enable'));
   });
@@ -481,7 +633,10 @@ function bindRoom() {
   onTap($('ambient-night'), () => setParam('/ambient/night', !ambient('night_active'), $('ambient-night')));
   onTap($('ambient-follower-pin'), () => setParam('/ambient/follower/pin', !ambient('followers_pinned'), $('ambient-follower-pin')));
   onTap($('ambient-grab'), () => setParam('/ambient/grab', !ambient('grab_enabled'), $('ambient-grab')));
-  onTap($('pin-add'), () => {
+  if ($('ambient-focus')) {
+    onTap($('ambient-focus'), () => setParam('/ambient/focus', !ambient('focus_active'), $('ambient-focus')));
+  }
+  const submitPin = () => {
     const text = $('pin-text').value.trim();
     if (!text) return;
     const surface = $('pin-surface').value || '';
@@ -489,7 +644,13 @@ function bindRoom() {
     if (ok && typeof ok.then === 'function') {
       ok.then(sent => { if (sent) $('pin-text').value = ''; });
     }
-  });
+  };
+  onTap($('pin-add'), submitPin);
+  if ($('pin-text')) {
+    $('pin-text').addEventListener('keydown', event => {
+      if (event.key === 'Enter') submitPin();
+    });
+  }
   bindRange($('ambient-level'), '/ambient/level', $('ambient-level-pct'));
   bindRange($('ambient-sound-level'), '/ambient/sound_level', $('ambient-sound-level-pct'));
   $('ambient-style-pack').addEventListener('change', () => {

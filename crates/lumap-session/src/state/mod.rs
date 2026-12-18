@@ -595,6 +595,7 @@ impl Editor {
             session_id,
         }
         .with_sources(sources)
+        .with_hydrated_room_extras()
     }
 
     /// Opens a project's content, and says for the status bar how that went.
@@ -620,6 +621,11 @@ impl Editor {
         self.sources = sources;
         self.sync_game_source();
         self.sync_companion_source();
+        self
+    }
+
+    fn with_hydrated_room_extras(mut self) -> Self {
+        self.hydrate_room_extras_from_project();
         self
     }
 
@@ -655,6 +661,7 @@ pub mod ambient;
 pub mod ambient_ask;
 pub mod ambient_presence;
 pub mod ambient_room;
+pub mod ambient_snapshots;
 pub mod ambient_studio;
 mod beat;
 mod camera_zones;
@@ -691,6 +698,7 @@ pub mod pads;
 mod readiness;
 mod rebuild_song;
 pub mod reconcile;
+pub mod room_audio;
 pub mod room_edges;
 pub mod room_games;
 mod room_time;
@@ -701,6 +709,7 @@ pub mod selection;
 mod session;
 mod smart_home_state;
 mod source_group;
+pub mod spatial_menu;
 pub mod stage;
 pub mod stick_rest;
 pub mod try_out;

@@ -2,8 +2,16 @@ use super::*;
 use crate::editor::panels::steps::companion_studio::StudioTab;
 use lumap_core::companion::{CompanionCommand, DeadZoneReason, COMPANION_SOURCE_ID};
 
+/// Expands the collapsed `More` drawer on the Companion card when closed.
+pub(super) fn open_more(h: &mut Harness<'static, LumapApp>) {
+    if h.query_by_label(StudioTab::Appearance.label()).is_none() {
+        click(h, "More");
+    }
+}
+
 /// Opens a Companion Studio tab.
 pub(super) fn studio_tab(h: &mut Harness<'static, LumapApp>, tab: StudioTab) {
+    open_more(h);
     click(h, tab.label());
 }
 
@@ -83,6 +91,7 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
     // Export the standardized SDK bundle from Connect AI. Re-scroll if an async vision preview
     // image finishes rendering and shifts the button between scroll and click.
     studio_tab(&mut h, StudioTab::Connect);
+    click(&mut h, "Developers");
     for _ in 0..3 {
         h.get_by_label("Export Companion SDK…").scroll_to_me();
         settle(&mut h);
@@ -156,10 +165,10 @@ fn companion_disclosure_surface_block_picker_and_speech_clear() {
 #[test]
 fn telling_the_companion_publishes_a_user_message_and_the_copilot_answers() {
     use crate::editor::assistant::{AssistantEvent, FakeSidecar};
-    use crate::editor::panels::steps::companion_tell_ui::{TELL_BUTTON, TELL_FIELD};
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().settings.assistant.enabled = true;
+    h.state_mut().editor.companion.tell.claude_key_override = Some(true);
     h.state_mut()
         .live
         .assistant
@@ -175,19 +184,17 @@ fn telling_the_companion_publishes_a_user_message_and_the_copilot_answers() {
     // No sound from the bubble in a test.
     h.state_mut().editor.project.companion.speak_audio = false;
     settle(&mut h);
-    studio_tab(&mut h, StudioTab::Voice);
     // Nothing read the event feed: the Co-Pilot will answer, and the card says so.
-    assert!(h
-        .query_by_label(crate::editor::state::companion_tell::Listener::CoPilot.says())
-        .is_some());
+    let listener_line = h.state().editor.companion_listener_line();
+    assert!(h.query_by_label(listener_line).is_some());
 
-    h.get_by_label(TELL_FIELD).scroll_to_me();
+    h.get_by_label("Talk to Nova").scroll_to_me();
     settle(&mut h);
-    let field = h.get_by_label(TELL_FIELD);
+    let field = h.get_by_label("Talk to Nova");
     field.click();
-    field.type_text("put a globe on the shelf");
+    field.type_text("design a warm sunset mood");
     settle(&mut h);
-    click(&mut h, TELL_BUTTON);
+    click(&mut h, "Send message to Nova");
     settle(&mut h);
 
     let feed = h.state().editor.companion_events_json(0);
@@ -198,7 +205,7 @@ fn telling_the_companion_publishes_a_user_message_and_the_copilot_answers() {
         .find(|e| e["kind"] == "user_message")
         .cloned()
         .unwrap();
-    assert_eq!(told["data"]["text"], "put a globe on the shelf");
+    assert_eq!(told["data"]["text"], "design a warm sunset mood");
     assert_eq!(told["data"]["answered_by"], "copilot");
     assert!(h.state().editor.companion.tell.draft.is_empty());
     // The Co-Pilot answered once, and the companion says so in a bubble.

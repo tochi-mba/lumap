@@ -6,7 +6,7 @@ use crate::editor::Editor;
 use crate::theme::{self, PillTone};
 use eframe::egui::{self, RichText};
 use lumap_core::spatial_grab::{
-    GrabConfig, GrabInputMode, GrabPhase, GrabSoundPack, MAX_PINCH_DWELL_MS, MAX_SNAP_HYSTERESIS,
+    GrabConfig, GrabInputMode, GrabPhase, MAX_PINCH_DWELL_MS, MAX_SNAP_HYSTERESIS,
     MIN_PINCH_DWELL_MS,
 };
 
@@ -212,8 +212,6 @@ fn options_grid(ui: &mut egui::Ui, editor: &mut Editor, cfg: &GrabConfig) {
                 editor.keep_room_ambient();
             }
             ui.end_row();
-
-            sound_pack_row(ui, editor, cfg);
         });
 
     let mut haptics = cfg.haptic_ticks;
@@ -227,79 +225,11 @@ fn options_grid(ui: &mut egui::Ui, editor: &mut Editor, cfg: &GrabConfig) {
         editor.edit_grab_config("Toggle grab haptic ticks", |g| g.haptic_ticks = haptics);
     }
 
-    if cfg.sound_pack == GrabSoundPack::Custom {
-        custom_sound_rows(ui, editor, cfg);
-    }
-}
-
-fn sound_pack_row(ui: &mut egui::Ui, editor: &mut Editor, cfg: &GrabConfig) {
-    let lbl = ui.label("Sound feedback");
-    let mut next_pack = cfg.sound_pack;
-    let combo = egui::ComboBox::from_id_salt("lumap-grab-sound-pack")
-        .selected_text(cfg.sound_pack.label())
-        .show_ui(ui, |ui| {
-            for pack in GrabSoundPack::ALL {
-                ui.selectable_value(&mut next_pack, pack, pack.label());
-            }
-        });
-    combo.response.widget_info({
-        let val = cfg.sound_pack.label().to_string();
-        move || {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Sound feedback");
-            info.current_text_value = Some(val.clone());
-            info
-        }
-    });
-    combo
-        .response
-        .labelled_by(lbl.id)
-        .on_hover_text("Gentle spatial sound cues played when locking, snapping, or dropping.");
-    if next_pack != cfg.sound_pack {
-        editor.edit_grab_config("Change grab sound feedback", |g| g.sound_pack = next_pack);
-    }
-    ui.end_row();
-}
-
-fn custom_sound_rows(ui: &mut egui::Ui, editor: &mut Editor, cfg: &GrabConfig) {
-    ui.add_space(4.0);
-    egui::Grid::new("lumap-grab-custom-sounds")
-        .num_columns(2)
-        .spacing(egui::vec2(12.0, 4.0))
-        .show(ui, |ui| {
-            let lbl = ui.label("Snap sound file");
-            let mut snap_path = cfg.custom_snap_sound.clone().unwrap_or_default();
-            let r = ui
-                .add(egui::TextEdit::singleline(&mut snap_path).hint_text("Optional audio path"))
-                .labelled_by(lbl.id)
-                .on_hover_text(
-                    "Optional custom audio file played when magnetic snap changes wall.",
-                );
-            if r.changed() {
-                editor.edit_grab_config_live(false, |g| {
-                    g.custom_snap_sound = (!snap_path.trim().is_empty()).then_some(snap_path);
-                });
-            }
-            finish_drag(editor, &r);
-            if r.lost_focus() {
-                editor.keep_room_ambient();
-            }
-            ui.end_row();
-
-            let lbl = ui.label("Drop sound file");
-            let mut drop_path = cfg.custom_drop_sound.clone().unwrap_or_default();
-            let r = ui
-                .add(egui::TextEdit::singleline(&mut drop_path).hint_text("Optional audio path"))
-                .labelled_by(lbl.id)
-                .on_hover_text("Optional custom audio file played when dropping onto a wall.");
-            if r.changed() {
-                editor.edit_grab_config_live(false, |g| {
-                    g.custom_drop_sound = (!drop_path.trim().is_empty()).then_some(drop_path);
-                });
-            }
-            finish_drag(editor, &r);
-            if r.lost_focus() {
-                editor.keep_room_ambient();
-            }
-            ui.end_row();
-        });
+    ui.label(
+        RichText::new(
+            "Interaction sound packs and custom SFX paths are in Saved room Atmospheres below.",
+        )
+        .weak()
+        .small(),
+    );
 }

@@ -1,17 +1,14 @@
-# says what it does where it stands: a button, a field, a heading, a short message
-
 # a value: a choice in a list, a state, a number, a colour, a day
-
 # another product, or a word of everyday computing
-
-# studio layout and reading preferences
-
+# says what it does where it stands: a button, a field, a heading, a short message
 # Studio layout and file recovery
+# studio layout and reading preferences
 + Add
 + Add camera
 + Add Home Assistant
 + Add show...
 + Add surface here
++ Add wall button
 + Battery -> Status
 + Blank rule
 + Current show
@@ -58,6 +55,7 @@ Accent colour
 Across the room
 Action
 Active
+Active from hour
 Active owner
 Active sender (leave empty)
 Adaptive text size on soft walls
@@ -167,6 +165,7 @@ Auto projector
 Auto-avoid blurry zones
 Auto-avoid cluttered areas
 Auto-avoid shadows
+Auto-dismiss away
 Automatic
 Autumn lanterns
 Avatar style
@@ -175,6 +174,7 @@ Back
 Back to 1
 Back to four corners
 Back to the drawn face
+Backing darkness
 Backing plate behind the words
 Band aspect
 Banner entrance
@@ -188,12 +188,22 @@ Battery threshold
 Bauhaus
 Beat and energy
 Bed
+Bedside control
+Bedside tap
 Before going live
 Before you go live
+Bell style
 Bend into a curve
 Bend it
 Best AI spot
 Between hours
+Bind Cancel
+Bind Confirm
+Bind Grab
+Bind Next Item
+Bind Open
+Bind Previous Item
+Bind Quick Pin
 Black
 Blend
 Blend check (white)
@@ -239,10 +249,13 @@ Browse...
 Brush
 Built-in game mode
 Busy
+Button glyphs
+Button scale
 Buzz when an arc strikes it
 By hand
 By shape
 Calm
+Calm corner alert
 Camera awareness
 Camera busy
 Camera delay
@@ -272,8 +285,17 @@ Cannot tell
 Card
 Centre
 Centre its sticks
+Change controller glyph style
 Change follower source
-Change grab sound feedback
+Change gyro menu anchor
+Change gyro pointer audio style
+Change hand selection mode
+Change interaction sound pack
+Change menu animation
+Change menu input mode
+Change menu skin
+Change wall button action
+Change wall button icon
 Changes
 Charging
 Check & fine-tune
@@ -292,6 +314,7 @@ Checking close up
 Checking the new camera's view...
 Checking...
 Cherry blossom drift
+Chime interval
 Choose a file in the box
 Choose a folder and export the kit
 Choose content
@@ -314,6 +337,7 @@ Clear card
 Clear controller pin
 Clear every lamp's place
 Clear face
+Clear quiet alert
 Clear search
 Clear speech
 Clear the best scores
@@ -355,6 +379,7 @@ Comfortable
 Compact
 Complementary
 Complete Game Kit
+Confirm on stick release
 Connect
 Connect automatically
 Connect your own game
@@ -364,6 +389,7 @@ Control
 Control**, on the
 Controller (hold trigger to draw)
 Controller (USB only)
+Controller bindings
 Controller button
 Controller connected
 Controller glow
@@ -396,6 +422,7 @@ Create a local /api/hook/<id> trigger endpoint
 Create without saving
 Crisp pen
 Cross / A
+Crossfading 400 ms
 Crosshair
 Ctrl+[ / Ctrl+]
 Ctrl+K · Esc
@@ -408,7 +435,14 @@ Curve grid
 Curve patches across
 Curve patches down
 Custom
+Custom accent colour
+Custom chime file
+Custom loop file
+Custom minute file
+Custom minutes
 Custom rule
+Custom tick file
+Custom tock file
 Customize
 Cut
 Cut (0 s)
@@ -449,6 +483,7 @@ Details: any camera address
 Detect newly connected displays or projectors now
 Detect newly plugged-in or switched-on projectors now
 Developer plug-in (lumap.companion.v1)
+Developers
 Device
 Devices and controller
 Devices bar
@@ -493,7 +528,6 @@ Drawing webcam
 Drifting colours
 Drop group to send to back
 Drop here to send to back
-Drop sound file
 Drop to add to the show
 Duplicate
 Duplicate  (Ctrl+D)
@@ -504,6 +538,7 @@ Duplicate shape
 Duplicate the selected surfaces
 Duration
 Dusk
+Dwell hold time
 Dying
 Earlier
 Edges
@@ -522,6 +557,7 @@ Empty minutes
 Enable AI vision feed
 Enable assistant
 Enable or disable room grab-and-snap movement
+Enabled
 End hour
 End the game
 Engine
@@ -533,8 +569,12 @@ Escape twice unlocks the editor
 Even out bright and pale
 Evening
 Evening wind-down
+Every 15 min
+Every 30 min
 Every day
+Every hour
 Every live show
+Every minutes
 Every pet
 Every projector black
 Every projector black (B)
@@ -574,6 +614,7 @@ Fill monitor ...
 Fill the whole picture
 Film
 Films the wall through the camera (R)
+Final 10 s countdown ticks
 Find it with the camera
 Find show
 Finding the projector's light
@@ -616,6 +657,7 @@ Floating
 Floating window
 Focus
 FOCUS 25:00
+Focus active
 Focus blur
 Focus canvas
 Focus: projector pixels of blur
@@ -636,7 +678,9 @@ Forget its place
 Forget this control
 Frame colour
 Frame notification pictures
+Frame-drop grace
 Frames per second
+Freeze follower screens
 Friday
 Friday 9 pm -> Start mix
 Friday night
@@ -669,6 +713,7 @@ Good spot - take the photo
 Grab & move in the room
 Grab & snap options
 Grab active
+Grab carry shimmer
 Grab keys / umbrella
 Green gain
 Greet
@@ -681,7 +726,14 @@ Grid pulse
 Group selected surfaces
 Guess from timezone
 Guest
+Gyro audio volume
+Gyro menu anchor
+Gyro Pointer
+Gyro pointer audio style
+Gyro sensitivity
+Hand
 Hand pinch
+Hand selection
 Hand tracking & desk paint
 Hands
 Hands cannot be followed here
@@ -705,6 +757,7 @@ Hide ambient
 Hide controller diagram
 Hide group
 Hide pins while a show runs
+Hide the ambient room pieces
 Hide this bar
 Hold
 Hold / release projector wall snapshot
@@ -718,11 +771,13 @@ HOLDING WALL
 HOME
 Home Assistant
 Home Assistant / hub address
+Home Assistant light
 Home Assistant service as domain.service
 Home Assistant service call (/api/services)
 Hook ID
 Hook name
 Hour
+Hour strike mode
 How bright a surface is
 How bright the resting room is
 How deep
@@ -751,11 +806,14 @@ In this show
 In use
 Include AI's own face/bubble
 Ink
+Input mode
 Inside controller
 Inspect settings...
 Install and restart
 Install without saving
 Intensity
+Interaction sound pack
+Interaction sound volume
 Interactive mode
 Interactive room mascot with poses and moods
 Intro
@@ -865,7 +923,6 @@ Lissajous laser
 List hits too
 LISTEN
 Listen again
-Listen through the microphone
 Listen to the songs again
 Listen to this song again
 Listening
@@ -896,6 +953,7 @@ Lock or unlock (L)
 Lock or unlock the selected surface
 Locked while the show is live
 Lon
+Look & Feel
 Look closer
 Look closer with the camera
 Look for cameras again
@@ -946,7 +1004,11 @@ Measured Scan Light
 Measuring frame timing...
 Memory pin options
 Memory Pins
+Memory-pin countdown chime
 Menu
+Menu animation
+Menu haptics
+Menu skin
 Messages -> Flash hallway
 Microphone
 Midday
@@ -969,8 +1031,10 @@ More
 More sensitive
 More surface actions
 Morning
+Motion sensitivity
 Mouth open layer
 Mouth shut layer
+Move
 Move down
 Move earlier
 MOVE EVERY DAY
@@ -989,9 +1053,12 @@ Move this song up
 Move to clearest spot
 Move to group
 Move up
+Move wall button surface
 Move with the music
 Moved since the scan: P1 (12 px)
 Movement or presence in a camera zone
+Movie night
+Multi-controller harmony
 Music
 Music & Soundtrack
 Music changes
@@ -999,7 +1066,8 @@ Music glow
 Music level
 Music state
 Mute game sounds
-Mute microphone
+Mute in Focus / Do Not Disturb
+Mute piece chimes
 Muted
 MY DAY
 My phone can't open it
@@ -1010,6 +1078,7 @@ Neon
 Neon Cyan
 Neutral
 Never
+Never speaks
 New / open show
 New Empty Room
 New group from selection
@@ -1076,6 +1145,7 @@ Nothing yet
 Notify only
 Nova
 Now
+Now and then
 Nowhere yet
 Nudge
 Nudged
@@ -1098,7 +1168,9 @@ One projector demo
 One projector only
 One slider from relaxed to strict
 One undo step each
+One-Box
 Only on this screen
+Only when I talk to it
 Open a show
 Open all placed windows
 Open containing folder
@@ -1117,7 +1189,7 @@ Open the show from its new location
 Open this controller now
 Open without saving
 Open...
-Optional audio path
+Optional .wav / .ogg / .mp3
 Optional Bearer / X-Webhook-Secret
 Options / Start
 Or drag across the camera picture
@@ -1208,6 +1280,7 @@ Play from here
 Play from start
 Play from this song
 Play music
+Play test sweep (L -> R)
 Play the reveal on the wall
 Play this game
 Play this piece's sound once
@@ -1239,6 +1312,7 @@ Presence: Dark
 Presence: Greeting
 Presence: Manual only
 Presence: Resting
+Preset
 Preset or l,r,ms,hz (e.g. 1.0,1.0,900,12)
 Press it once
 Pressed
@@ -1273,7 +1347,10 @@ Put the picture back
 Puts the pattern on the wall
 Puts this camera's picture away
 Quick fade
+Quiet after hour
 Quiet below
+Quiet for an hour
+Quiet hours active window
 Quit without saving
 R1 / RB
 Radius
@@ -1313,6 +1390,7 @@ Red
 Red gain
 Redo
 Reduce motion
+Reduced motion
 Refresh
 Refresh the camera list
 Release
@@ -1345,12 +1423,14 @@ Rename pin
 Rename this camera
 Rename this surface
 Rename this zone
+Rename wall button
 Rendering preview...
 Report a problem
 Rescan displays
 Rescan networks
 Rescanning displays...
 Reset colour
+Reset defaults
 Reset filters
 Reset its range to 0 to 1
 Reset its sensitivity
@@ -1401,6 +1481,7 @@ Room empty 60 min
 Room light
 Room light level
 Room map: drag to turn it
+Room normal
 Room speakers
 Room zone presets
 Rotate
@@ -1456,6 +1537,7 @@ Scene
 Scene brightness
 Scenes
 Schedule
+Scheduled times
 Screen size
 Scroll / Space+drag / middle-drag
 Scroll speed
@@ -1481,6 +1563,7 @@ Select a projector
 Select a surface
 Select a surface first
 Selected: Surface S1
+Send
 Send ambient away
 Send back
 Send behind all layers (Ctrl+Shift+[)
@@ -1500,6 +1583,7 @@ Service
 Set a date as YYYY-MM-DD
 Set blend widths where placed projectors overlap
 Set blend widths wherever placed projectors overlap
+Set custom menu accent
 Set it down to steady it
 Set up my room
 Set zone follower pin
@@ -1558,15 +1642,18 @@ Show or hide
 Show panels
 Show position
 Show remote
+Show room
 Show seconds
 Show shadows
 Show starting
 Show status labels
+Show the ambient room pieces again
 Show the file in the file manager
 Show the focus blur
 Show the laptop battery
 Show the network name
 Show the phone battery
+Show the room
 Show the room's edges
 Show the start page when lumap opens
 Show the trouble spots
@@ -1606,21 +1693,22 @@ Smooth
 Snap
 Snap corners
 Snap edges
-Snap sound file
 Snap to the room edge
+Snooze
 Snow on wall
 Snowfall
 Soft floor sliver when asleep
 Soft warm light
 Soft white light
+Soften wall alerts
 Solid
 Somebody in the room
 Someone comes in -> Welcome
+Someone else
 Something else (its address is below)
 Something stands in the light of ...
 Song
 Sound
-Sound feedback
 Sound: no player
 Sound: ready
 Sparkle
@@ -1730,13 +1818,18 @@ Tap once to keep the screen on
 Target date
 Target name
 Target projector
-Tell it
+Test
+Test chime
 Test connection
 Test fire this zone
+Test grab sound
 Test message
+Test minute
 Test notification
 Test picture
+Test spatial grab sound
 Test this spot
+Test tick
 Test topic
 Testing...
 Text
@@ -1779,6 +1872,7 @@ This system gives no readings yet
 THROUGH THE PROJECTOR
 Thunder
 Thursday
+Tick style
 Tilt the controller to steer
 Time and sun
 Time of day
@@ -1789,9 +1883,19 @@ Title
 TO DO
 TODAY
 Toggle ambient on wall
+Toggle confirm on stick release
 Toggle focus blur map
+Toggle freeze followers in Focus
+Toggle grab carry shimmer
 Toggle grab haptic ticks
+Toggle gyro wall edge detents
+Toggle menu haptics
+Toggle multi-controller harmony
+Toggle mute piece chimes in Focus
 Toggle orientation sliver
+Toggle reduced menu motion
+Toggle soften wall alerts in Focus
+Toggle wall button
 Toggle wind-down schedule
 Too blurry for text
 Too bright to read (box shown)
@@ -1852,6 +1956,7 @@ Type a short note or reminder first
 Unclear is never guessed
 Undid
 Undo
+Undo all that
 Undo brings it back
 Undo edit
 Undo today's check-in
@@ -1889,9 +1994,11 @@ View from seat
 View: Auto
 Violet
 Visible
+Visual chime pulse on surface
 Voice & Senses
 Voice and text
 Voice is not working
+Volume
 VU: no meter
 Waiting
 Waiting for a control
@@ -1903,10 +2010,12 @@ Wake in zone
 Wake on camera motion
 Wake room
 Wake threshold
+Wake up
 Walk
 Walk around the room (one camera)
 Wall
 Wall checks
+Wall edge detents
 Wall edge hold margin
 Wall held
 Wall notes
@@ -1970,10 +2079,14 @@ Wipe a wall people paint on
 Wireframe
 Words
 Words follow the frame colour
+Work / break completion chime
+Work mode
+Work mode, Movie night...
 Working out where every pixel lands...
 Xbox controllers
 Yes
 Yes, join (network)
+You
 Your own content
 Your photo spots appear here
 Your room
