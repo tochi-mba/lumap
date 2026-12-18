@@ -596,7 +596,7 @@ mod tests {
                     let on = f32::from(pat.get(x, y)) / 255.0;
                     (10.0 + 12.0 * on).round() as u8
                 } else {
-                    let base = match *frame {
+                    let base: f64 = match *frame {
                         PatternFrame::White => 65.0,
                         PatternFrame::Black => 15.0,
                         PatternFrame::Bit {

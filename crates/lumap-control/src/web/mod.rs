@@ -6,7 +6,6 @@
 //! /api/cue/go` into [`RemoteCommand`]s the app drains. Every link carries a token that says
 //! which [`RemoteRole`] it is for, and the server refuses what that role may not do. Vanilla
 //! JS, no CDN, works on any phone browser.
-
 #[cfg(test)]
 use std::io::Read;
 use std::net::SocketAddr;

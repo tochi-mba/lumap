@@ -17,8 +17,7 @@ use lumap_vision::Gray;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-#[path = "verify.rs"]
-pub(super) mod verify;
+use super::verify;
 
 /// How long after the camera's first frame a picture with nothing in it is still taken for a
 /// phone's loading screen and waited out. After that it is a room too dark to tell.

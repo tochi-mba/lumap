@@ -123,7 +123,7 @@ pub struct Story {
     /// How many times the view has been checked while aiming.
     aims: u64,
     /// Per-pair sum-rule verification state for this projector.
-    pub(super) verify: super::checks::verify::VerifyState,
+    pub(super) verify: super::verify::VerifyState,
 }
 
 impl Story {

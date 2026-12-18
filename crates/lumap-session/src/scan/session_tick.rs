@@ -214,7 +214,7 @@ impl ScanSession {
         let mut gray = Gray::from_rgba(&photo);
         if self.story.verify.has_shift() {
             let (dx, dy) = self.story.verify.camera_shift;
-            gray = super::checks::verify::shift_back(&gray, dx, dy);
+            gray = super::verify::shift_back(&gray, dx, dy);
         }
         if let Some(step) = self.story.verify.closing_wb {
             if step == 0 {
@@ -276,20 +276,20 @@ impl ScanSession {
             return;
         }
         match self.verify_pair(&id, pattern, &gray) {
-            super::checks::verify::Outcome::Accept => {}
-            super::checks::verify::Outcome::Repeat { .. }
-            | super::checks::verify::Outcome::RepeatShifted { .. } => {
+            super::verify::Outcome::Accept => {}
+            super::verify::Outcome::Repeat { .. }
+            | super::verify::Outcome::RepeatShifted { .. } => {
                 // Back to this pair's pattern: both photos again.
                 self.frame -= 1;
                 self.shown = false;
                 return;
             }
-            super::checks::verify::Outcome::RestartStripes { .. } => {
+            super::verify::Outcome::RestartStripes { .. } => {
                 self.visibility_retries += 1;
                 self.retry_visibility(editor);
                 return;
             }
-            super::checks::verify::Outcome::RetakeWhiteBlack { .. } => {
+            super::verify::Outcome::RetakeWhiteBlack { .. } => {
                 // Re-shoot black then white in place, then resume at this pair.
                 self.frame = 1;
                 self.shown = false;

@@ -34,7 +34,7 @@ Two sync modes are available (stored per show with no file-format change):
 - **Keep audio and video locked (wait on buffer)** (default): if audio buffers or stalls, the show
   clock, videos, cues, and beat-locked visuals wait (*Waiting for audio...*). If any active cue
   video stalls past a short `120 ms` grace window, audio soft-pauses with a `12 ms` micro-fade to
-  avoid pops and waits (*Waiting for <source>...*) until the decoder catches up, up to an `8 s`
+  avoid pops and waits (`Waiting for <source>...`) until the decoder catches up, up to an `8 s`
   safety cap so a broken file reports an error instead of deadlocking the show.
 - **Never pause audio (live DJ)**: audio keeps playing smoothly if a video stalls, and the video
   re-seeks to the live audio position when it recovers.

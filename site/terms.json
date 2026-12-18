@@ -350,6 +350,7 @@
 "live-lock":["LIVE LOCK","The bar across the top of the screen in show mode."],
 "setlist":["setlist","A saved list of shows that play one after another."],
 "crossfade":["crossfade","One thing fades out while the next fades in."],
+"react-to-any-music-this-computer-plays":["React to any music this computer plays","Listens to the computer's live sound output in bands with its beat so looks, the Audio scope and Now Playing move with other apps."],
 "bpm":["BPM","Beats per minute: how fast the music is."],
 "tempo":["tempo","How fast the music is, counted in beats per minute."],
 "bar":["bar","A group of beats, four in most songs: the place where you would start counting one again."],
@@ -435,5 +436,7 @@
 "use-my-phone":["Use my phone","Guided Android and iPhone webcam setup in Rig -> Camera with an automatic arrival watcher for newly connected phone cameras."],
 "room-shortcuts--nfc-tags":["Room shortcuts & NFC tags","Revocable local deep links (`/go/<slug>?k=<secret>`) for writing NFC tags or pinning Home-Screen one-tap room triggers without exposing master tokens."],
 "wi-fi-camera":["Wi-Fi camera","A wireless camera connected over its own Wi-Fi hotspot, ONVIF LAN discovery, or an RTSP or HTTP stream URL."],
-"proof-sheet":["Proof sheet","Steps through your cues, waits out fades, photographs the wall through the camera, and scores every surface worst-first against what was meant with one-click fixes."]
+"proof-sheet":["Proof sheet","Steps through your cues, waits out fades, photographs the wall through the camera, and scores every surface worst-first against what was meant with one-click fixes."],
+"it-looks-wrong":["It looks wrong","Checks what is stopping the picture without a camera, or lets you pick what you see from six small drawings with one-click fixes."],
+"keep-audio-and-video-locked-wait-on-buffer":["Keep audio and video locked (wait on buffer)","Show sync mode that keeps soundtrack audio, cues, and surface videos locked together within 20 ms, with a 2 s pre-roll barrier and two-way buffer hold (or live DJ mode to keep audio running)."]
 }

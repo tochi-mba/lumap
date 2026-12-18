@@ -176,7 +176,7 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">Platforms</li></ol></nav>
 <h1 id="platforms">Platforms</h1>
 <p>What lumap does on each platform, generated from <code>docs/platforms.json</code> by <code>cargo xtask platforms</code>; CI fails when this file is stale. A <em>supported</em> cell names the test or file that proves it; <em>planned</em> is on the way; <em>n/a</em> does not apply there.</p>
-<p>Totals: windows: 39 supported, macos: 27 supported, linux: 27 supported.</p>
+<p>Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Platforms"><table class="api-table">
 <thead><tr><th scope="col">Capability</th><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Proof</th></tr></thead>
 <tbody>
@@ -216,6 +216,7 @@
 <tr><td>Ambient scene between shows; its clock shows local time (the offset is asked of PowerShell on Windows, of date elsewhere)</td><td>supported</td><td>supported</td><td>supported</td><td><code>this_system_says_its_offset</code></td></tr>
 <tr><td><a class="term" data-term="device-status" href="../design/status-and-now-playing.html">Device status</a> panel: the computer's battery and Wi-Fi and the linked phone's battery, read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_reads_device_status_and_elsewhere_it_is_unknown</code></td></tr>
 <tr><td>Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>windows_media_reader_matches_os_capabilities</code></td></tr>
+<tr><td><a class="term" data-term="react-to-any-music-this-computer-plays" href="../perform/music.html">React to any music this computer plays</a>: live system audio in bands with its beat (WASAPI loopback on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start</code></td></tr>
 <tr><td><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a>: the computer's own notifications scroll across the wall as they arrive</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_has_a_reader_and_it_ends_with_lumap</code></td></tr>
 <tr><td><a class="term" data-term="system-hud" href="../design/room-widgets.html">System HUD</a> widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput)</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/telemetry.rs</code></td></tr>
 <tr><td>System HUD temperature: the warmest thermal zone, read without administrator rights</td><td>supported</td><td>n/a</td><td>supported</td><td><code>the_windows_line_reads_into_percentages_and_unknowns</code></td></tr>

@@ -178,9 +178,12 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#aiming-the-camera">Aiming the camera</a></li>
           <li class="level-2"><a href="#what-it-found">What it found</a></li>
+          <li class="level-2"><a href="#one-more-look-only-when-it-helps">One more look, only when it helps</a></li>
           <li class="level-2"><a href="#put-the-scan-right">Put the scan right</a></li>
+          <li class="level-2"><a href="#it-looks-wrong">It looks wrong</a></li>
           <li class="level-2"><a href="#one-model-of-the-room">One model of the room</a></li>
           <li class="level-2"><a href="#wall-directions-for-squaring">Wall directions for squaring</a></li>
+          <li class="level-2"><a href="#checking-each-stripe-pair-as-it-runs">Checking each stripe pair as it runs</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -232,6 +235,24 @@ mode</a>.</p>
 changing your show (no undo step). Press the same tile again, pick another, press <kbd>Esc</kbd>, or leave
 the sheet to take it off; <em>Keep it in my show</em> adds it in one undo step. While a show is live,
 they stay disabled with <em>Stop the show first</em>.</p>
+<h2 id="one-more-look-only-when-it-helps">One more look, only when it helps <a class="heading-link" href="#one-more-look-only-when-it-helps" aria-label="Link to: One more look, only when it helps"><span aria-hidden="true">#</span></a></h2>
+<p>At the end of a scan, lumap checks whether one extra photo from another spot is worth taking:</p>
+<ol>
+<li>If one flat plane explains at least 95 % of the readings within noise and neither shadow nor <a class="term" data-term="glare" href="calibration-studio.html">glare</a>
+covers more than 2 % of the picture, it says <em>One look was enough: this wall is flat.</em></li>
+<li>If every found surface corner is already known within 1 camera pixel, it says <em>One look was enough.</em></li>
+<li>Otherwise it tests eight <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoints</a> around the camera (20 and 35 degrees to each side, plus
+lower and higher) and offers the best one only when it at least halves the worst corner's doubt
+or uncovers at least 2 % of the picture behind known steps.</li>
+</ol>
+<p>When it asks, it names the gain in plain words (for example: <em>One photo from the left would show
+the side of Box 2 and set its size.</em>) with one highlighted button (<strong>Take one more look</strong>) and a
+plain <strong>Good enough</strong>. If ignored for 20 seconds, the prompt hides itself and the scan stays saved.
+Choose <strong>With this camera</strong> to hold the scanning camera still in the suggested spot, or <strong>With
+another phone</strong> to send one photo over your home network through <code>POST /api/photo/upload</code> (which
+also works on the plain <code>http://</code> link without trusting the <a class="term" data-term="self-signed-certificate" href="../interactive/phone-remote.html">self-signed certificate</a>). A follow-up
+photo needs at least 12 tags and a fit error of 2 px or less; otherwise lumap says <em>That photo did
+not fit. Nothing was changed.</em></p>
 <h2 id="put-the-scan-right">Put the scan right <a class="heading-link" href="#put-the-scan-right" aria-label="Link to: Put the scan right"><span aria-hidden="true">#</span></a></h2>
 <p>The result says where it could not read the wall, as numbered spots. Point at one to see what to do.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Put the scan right"><table class="api-table">
@@ -240,9 +261,13 @@ they stay disabled with <em>Stop the show first</em>.</p>
 <tr><td><em>Too-bright</em></td><td>The camera saw pure white.</td><td>Less camera <a class="term" data-term="exposure" href="action-camera.html">exposure</a> or projector brightness, then scan again.</td></tr>
 <tr><td><em>Washed-out</em></td><td>The room's light was stronger than the projector.</td><td>Close the curtains or dim the lights, then scan again.</td></tr>
 <tr><td><em>Blurry</em></td><td>The finest stripes were too soft to read.</td><td>Focus the projector or the camera, or press <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>.</td></tr>
+<tr><td><em>Bounced-light glow</em></td><td>Light bounced off a bright wall or object nearby and flipped wide stripes.</td><td>Aim the projector more straight on, cover the reflecting wall, or scan that area again on its own.</td></tr>
 </tbody></table></div>
 <p><em>Fix it with Claude</em> asks the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> to look at the scan, say what
 went wrong and propose changes. It needs an <a class="term" data-term="api-key" href="../interactive/co-pilot.html">API key</a>, and nothing changes before you say yes.</p>
+<h2 id="it-looks-wrong">It looks wrong <a class="heading-link" href="#it-looks-wrong" aria-label="Link to: It looks wrong"><span aria-hidden="true">#</span></a></h2>
+<p>Beside the wall line above the canvas (and inside <em>Check &amp; fine-tune</em>), <strong>It looks wrong</strong> helps when the wall does not look right and you do not want to guess technical names. It first checks everything that needs no camera (no open projector, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, Master at 0, a held wall, missing media files, slow drawing, dead sound, or a scan that did not load) and offers that single sentence with a one-click fix button.</p>
+<p>When none of those explains it (or when you choose <em>Pick what you see</em>), it shows six small drawings (<em>Nothing there</em>, <em>Slid off</em>, <em>Too dark</em>, <em>Blurred</em>, <em>A bright spot</em>, and <em>Frozen</em>) and runs the matching check, comparing with the live camera view when a camera is on. Each answer gives one plain-English sentence, one primary fix button, and <em>That did not help</em> to step to the next most likely cause.</p>
 <p>Right-click the picture for the rest:</p>
 <ul>
 <li><em>Play the reveal on the wall</em> shows the found edges on the real wall again.</li>
@@ -271,6 +296,27 @@ within three degrees of square to <em>up</em>. Squaring then happens on the wall
 in the camera's perspective; <em>Square as I see it</em> stays available in the same menu when you want a
 surface rectangular from the camera's <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoint</a> instead. If a face has too few straight edges,
 lumap falls back cleanly to camera-view squaring.</p>
+<h2 id="checking-each-stripe-pair-as-it-runs">Checking each stripe pair as it runs <a class="heading-link" href="#checking-each-stripe-pair-as-it-runs" aria-label="Link to: Checking each stripe pair as it runs"><span aria-hidden="true">#</span></a></h2>
+<p>After each stripe pair is photographed, lumap checks on a small thumbnail that the pattern plus
+its inverse still equals the white plus black baseline after adjusting for <a class="term" data-term="exposure" href="action-camera.html">exposure</a>
+(<code>e(x) = (P/g + Q/h) / S - 1</code>). When at least 2 % of the lit view is off by 15 % or more, lumap
+names the cause and acts right away instead of waiting for the decode:</p>
+<ul>
+<li><strong>A late camera frame</strong> (collapsed contrast or residual shaped like the previous pattern):
+repeats the pair and waits longer for later patterns.</li>
+<li><strong>The camera moved</strong> (errors of both signs along strong edges): measures the shift in camera
+pixels. Under 1 px carries on; from 1 to 4 px corrects the later photos and repeats the pair;
+over 4 px starts the stripes over from white and black.</li>
+<li><strong>The room's light changed</strong> (smooth residual growing over several pairs or a large instant
+shift): photographs black and white again in place and keeps the baseline snapshot nearest in
+time.</li>
+<li><strong>Something moved in the light</strong> (a compact blob): repeats the pair.</li>
+</ul>
+<p>Each pair is repeated at most twice, and a projector scan repeats at most eight pairs in all.
+Any pair still off after its repeats is recorded as suspect for the next stage. If over a third
+of checked pairs fail (after at least six pairs), lumap turns the check off for that scan, logs
+it, and finishes as usual. At the end of the projector's stripes, closing black and white photos
+are compared with the opening pair in the same way.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

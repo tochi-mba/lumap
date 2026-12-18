@@ -538,6 +538,7 @@
           <li class="level-3"><a href="#live-lock">LIVE LOCK</a></li>
           <li class="level-3"><a href="#setlist">setlist</a></li>
           <li class="level-3"><a href="#crossfade">crossfade</a></li>
+          <li class="level-3"><a href="#react-to-any-music-this-computer-plays">React to any music this computer plays</a></li>
           <li class="level-3"><a href="#bpm">BPM</a></li>
           <li class="level-3"><a href="#tempo">tempo</a></li>
           <li class="level-3"><a href="#bar">bar</a></li>
@@ -645,6 +646,10 @@
           <li class="level-3"><a href="#wi-fi-camera">Wi-Fi camera</a></li>
           <li class="level-2"><a href="#perform-1">Perform</a></li>
           <li class="level-3"><a href="#proof-sheet">Proof sheet</a></li>
+          <li class="level-2"><a href="#the-rig-2">The rig</a></li>
+          <li class="level-3"><a href="#it-looks-wrong">It looks wrong</a></li>
+          <li class="level-2"><a href="#perform-2">Perform</a></li>
+          <li class="level-3"><a href="#keep-audio-and-video-locked-wait-on-buffer">Keep audio and video locked (wait on buffer)</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -1129,7 +1134,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>A widget that moves with the music: a turning record, a ring of bars, a ribbon or two needles.</p>
 <p>Also: Vinyl platter, Radial spectrum, Oscilloscope ribbon.</p>
 <p>More about it: <a href="../design/room-widgets.html">Room and studio widgets</a>.</p>
-<p class="used-on">Used on: <a href="../design/widgets.html">Widgets</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>.</p>
+<p class="used-on">Used on: <a href="../design/widgets.html">Widgets</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>, <a href="../perform/music.html">Music</a>.</p>
 <h3 id="system-hud">System HUD <a class="heading-link" href="#system-hud" aria-label="Link to: System HUD"><span aria-hidden="true">#</span></a></h3>
 <p>A widget with four arcs that show how busy this computer is.</p>
 <p>More about it: <a href="../design/room-widgets.html">Room and studio widgets</a>.</p>
@@ -1260,6 +1265,10 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>Also: virtual camera.</p>
 <p>More about it: <a href="../rig/phone-camera.html">A phone as the camera</a>.</p>
 <p class="used-on">Used on: <a href="../rig/camera.html">The camera</a>, <a href="../ambient/presence.html">Presence and the manual override</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="requirements.html">System requirements</a>, <a href="troubleshooting.html">Troubleshooting</a>.</p>
+<details>
+<summary>and 1 more</summary>
+<p><a href="../developers/lab.html">The lab</a>.</p>
+</details>
 <h3 id="phone-link">Phone Link <a class="heading-link" href="#phone-link" aria-label="Link to: Phone Link"><span aria-hidden="true">#</span></a></h3>
 <p>The Windows app that links your phone to the computer. lumap reads the phone's battery through it.</p>
 <p>More about it: <a href="../design/status-and-now-playing.html#more-on-device-status">Device status and now playing</a>.</p>
@@ -1287,10 +1296,10 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="glare">glare <a class="heading-link" href="#glare" aria-label="Link to: glare"><span aria-hidden="true">#</span></a></h3>
 <p>A shiny patch that throws the projector's light straight back, so it dazzles and the camera cannot read it.</p>
 <p>More about it: <a href="../rig/calibration-studio.html">The Calibration Studio</a>.</p>
-<p class="used-on">Used on: <a href="../rig/camera.html">The camera</a>, <a href="../rig/several-cameras.html">Several cameras</a>, <a href="../rig/scan-details.html">How a scan works</a>, <a href="../rig/alignment.html">Check the alignment</a>, <a href="../design/picking-surfaces.html">Pick surfaces from the scan</a>, <a href="../design/style-packs.html">Style packs</a>.</p>
+<p class="used-on">Used on: <a href="../rig/camera.html">The camera</a>, <a href="../rig/several-cameras.html">Several cameras</a>, <a href="../rig/scan.html">Scan the room</a>, <a href="../rig/scan-details.html">How a scan works</a>, <a href="../rig/alignment.html">Check the alignment</a>, <a href="../design/picking-surfaces.html">Pick surfaces from the scan</a>.</p>
 <details>
-<summary>and 2 more</summary>
-<p><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a>, <a href="../ambient/room-switch.html">The ambient scene</a>.</p>
+<summary>and 3 more</summary>
+<p><a href="../design/style-packs.html">Style packs</a>, <a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a>, <a href="../ambient/room-switch.html">The ambient scene</a>.</p>
 </details>
 <h3 id="lag">lag <a class="heading-link" href="#lag" aria-label="Link to: lag"><span aria-hidden="true">#</span></a></h3>
 <p>How far the camera's picture runs behind what the projector shows. lumap measures it and waits that long before it takes a photo.</p>
@@ -1847,10 +1856,10 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="room-lamp">Room Lamp <a class="heading-link" href="#room-lamp" aria-label="Link to: Room Lamp"><span aria-hidden="true">#</span></a></h3>
 <p>The light on your game controller, used as a small lamp that glows with the room.</p>
 <p>More about it: <a href="../ambient/room-lamp.html">The room lamp</a>.</p>
-<p class="used-on">Used on: <a href="../get-started/window.html">The window</a>, <a href="../get-started/top-bar.html">The top bar and the command palette</a>, <a href="../rig/controllers.html">Controllers</a>, <a href="../design/room-widgets.html">Room and studio widgets</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>, <a href="../ambient/pieces.html">Pieces and the room canvas</a>.</p>
+<p class="used-on">Used on: <a href="../get-started/window.html">The window</a>, <a href="../get-started/top-bar.html">The top bar and the command palette</a>, <a href="../rig/scan-daylight.html">Scan in daylight</a>, <a href="../rig/controllers.html">Controllers</a>, <a href="../design/room-widgets.html">Room and studio widgets</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>.</p>
 <details>
-<summary>and 9 more</summary>
-<p><a href="../ambient/day-parts.html">Parts of the day</a>, <a href="../ambient/sound.html">Ambient sound</a>, <a href="../ambient/automations.html">Automations</a>, <a href="../ambient/presence.html">Presence and the manual override</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../perform/cues.html">Cues and GO</a>, <a href="osc.html">OSC addresses</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/lab.html">The lab</a>.</p>
+<summary>and 10 more</summary>
+<p><a href="../ambient/pieces.html">Pieces and the room canvas</a>, <a href="../ambient/day-parts.html">Parts of the day</a>, <a href="../ambient/sound.html">Ambient sound</a>, <a href="../ambient/automations.html">Automations</a>, <a href="../ambient/presence.html">Presence and the manual override</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../perform/cues.html">Cues and GO</a>, <a href="osc.html">OSC addresses</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/lab.html">The lab</a>.</p>
 </details>
 <h3 id="lamp">lamp <a class="heading-link" href="#lamp" aria-label="Link to: lamp"><span aria-hidden="true">#</span></a></h3>
 <p>A game controller that stands in the room and lights it.</p>
@@ -2026,7 +2035,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="api">API <a class="heading-link" href="#api" aria-label="Link to: API"><span aria-hidden="true">#</span></a></h3>
 <p>The door through which one program asks another to do something.</p>
 <p>More about it: <a href="../interactive/co-pilot.html">Co-Pilot</a>.</p>
-<p class="used-on">Used on: <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="cli.html">Command line</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/companion-clients.html">Companion clients for Python and Node</a>.</p>
+<p class="used-on">Used on: <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="cli.html">Command line</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/companion-clients.html">Companion clients for Python and Node</a>.</p>
 <h3 id="zone">zone <a class="heading-link" href="#zone" aria-label="Link to: zone"><span aria-hidden="true">#</span></a></h3>
 <p>A part of the camera's picture that lumap watches for movement. Somebody walking into it can press <a class="term" data-term="go" href="../perform/cues.html">GO</a> or move a fader.</p>
 <p>More about it: <a href="../interactive/zones-and-gestures.html">Zones and gestures</a>.</p>
@@ -2093,10 +2102,10 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="blackout">blackout <a class="heading-link" href="#blackout" aria-label="Link to: blackout"><span aria-hidden="true">#</span></a></h3>
 <p>Everything dark at once, until you lift it. The B key does it.</p>
 <p>More about it: <a href="../perform/cues.html">Cues and GO</a>.</p>
-<p class="used-on">Used on: <a href="../get-started/top-bar.html">The top bar and the command palette</a>, <a href="../rig/beam-dimming.html">When somebody stands in the beam</a>, <a href="../rig/controllers.html">Controllers</a>, <a href="../ambient/room-switch.html">The ambient scene</a>, <a href="../ambient/room-lamp.html">The room lamp</a>, <a href="../ambient/automations.html">Automations</a>.</p>
+<p class="used-on">Used on: <a href="../get-started/top-bar.html">The top bar and the command palette</a>, <a href="../rig/beam-dimming.html">When somebody stands in the beam</a>, <a href="../rig/scan.html">Scan the room</a>, <a href="../rig/controllers.html">Controllers</a>, <a href="../ambient/room-switch.html">The ambient scene</a>, <a href="../ambient/room-lamp.html">The room lamp</a>.</p>
 <details>
-<summary>and 13 more</summary>
-<p><a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../interactive/game-mode.html">Game Mode and Room Breaker</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../interactive/zones-and-gestures.html">Zones and gestures</a>, <a href="../perform/console.html">The Perform console</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="../perform/go-live.html">Go live</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-13.html">What's new in lumap 0.13</a>, <a href="../developers/game-kit.html">The game kit</a>.</p>
+<summary>and 14 more</summary>
+<p><a href="../ambient/automations.html">Automations</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../interactive/game-mode.html">Game Mode and Room Breaker</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../interactive/zones-and-gestures.html">Zones and gestures</a>, <a href="../perform/console.html">The Perform console</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="../perform/go-live.html">Go live</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-13.html">What's new in lumap 0.13</a>, <a href="../developers/game-kit.html">The game kit</a>.</p>
 </details>
 <h3 id="show-mode">show mode <a class="heading-link" href="#show-mode" aria-label="Link to: show mode"><span aria-hidden="true">#</span></a></h3>
 <p>The locked state you run a show in: every projector is open, nothing can be edited by accident, and the controllers work.</p>
@@ -2122,6 +2131,10 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>One thing fades out while the next fades in.</p>
 <p>More about it: <a href="../perform/music.html">Music</a>.</p>
 <p class="used-on">Used on: <a href="../rig/colour.html">Projector colour</a>, <a href="../ambient/room-switch.html">The ambient scene</a>, <a href="../ambient/day-parts.html">Parts of the day</a>, <a href="../perform/recording.html">Record the show</a>, <a href="platforms.html">Platforms</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
+<h3 id="react-to-any-music-this-computer-plays">React to any music this computer plays <a class="heading-link" href="#react-to-any-music-this-computer-plays" aria-label="Link to: React to any music this computer plays"><span aria-hidden="true">#</span></a></h3>
+<p>Listens to the computer's live sound output in bands with its beat so looks, the <a class="term" data-term="audio-scope" href="../design/room-widgets.html">Audio scope</a> and Now Playing move with other apps.</p>
+<p>More about it: <a href="../perform/music.html">Music</a>.</p>
+<p class="used-on">Used on: <a href="platforms.html">Platforms</a>.</p>
 <h3 id="bpm">BPM <a class="heading-link" href="#bpm" aria-label="Link to: BPM"><span aria-hidden="true">#</span></a></h3>
 <p>Beats per minute: how fast the music is.</p>
 <p>More about it: <a href="../perform/show-maker.html">The show maker</a>.</p>
@@ -2198,6 +2211,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>A button you keep pressed while you speak, so nothing listens the rest of the time.</p>
 <p>Also: Push to talk.</p>
 <p>More about it: <a href="../interactive/phone-remote.html">Phone remote</a>.</p>
+<p class="used-on">Used on: <a href="troubleshooting.html">Troubleshooting</a>.</p>
 <h3 id="screen-stays-on">Screen stays on <a class="heading-link" href="#screen-stays-on" aria-label="Link to: Screen stays on"><span aria-hidden="true">#</span></a></h3>
 <p>The phone remote keeping the phone's screen awake, so you need not unlock it in the middle of a show.</p>
 <p>More about it: <a href="../interactive/phone-remote.html">Phone remote</a>.</p>
@@ -2206,6 +2220,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>The proof a web page shows of who it is. lumap makes its own, so the phone warns once.</p>
 <p>Also: certificate.</p>
 <p>More about it: <a href="../interactive/phone-remote.html">Phone remote</a>.</p>
+<p class="used-on">Used on: <a href="../rig/scan.html">Scan the room</a>, <a href="troubleshooting.html">Troubleshooting</a>.</p>
 <h3 id="vpn">VPN <a class="heading-link" href="#vpn" aria-label="Link to: VPN"><span aria-hidden="true">#</span></a></h3>
 <p>A private tunnel over the internet. While one is on, a phone on your Wi-Fi may not reach the computer.</p>
 <p>Also: Tailscale.</p>
@@ -2319,7 +2334,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="mcp">MCP <a class="heading-link" href="#mcp" aria-label="Link to: MCP"><span aria-hidden="true">#</span></a></h3>
 <p>A common way for AI apps to use other programs as tools. Through it, such an app can drive lumap.</p>
 <p>More about it: <a href="../developers/mcp.html">MCP</a>.</p>
-<p class="used-on">Used on: <a href="../ambient/automations.html">Automations</a>, <a href="cli.html">Command line</a>, <a href="../developers/companion.html">The companion API</a>.</p>
+<p class="used-on">Used on: <a href="../ambient/automations.html">Automations</a>, <a href="cli.html">Command line</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/lab.html">The lab</a>.</p>
 <h3 id="http">HTTP <a class="heading-link" href="#http" aria-label="Link to: HTTP"><span aria-hidden="true">#</span></a></h3>
 <p>The way a web browser asks for a page. A program can use it to ask lumap for something.</p>
 <p>Also: HTTPS.</p>
@@ -2519,6 +2534,16 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>Steps through your <a class="term" data-term="cue" href="../perform/cues.html">cues</a>, waits out fades, photographs the wall through the camera, and scores every surface worst-first against what was meant with one-click fixes.</p>
 <p>Also: Show me how it looks.</p>
 <p>More about it: <a href="../developers/lab.html#post-labproof-proof-sheet">The lab</a>.</p>
+<h2 id="the-rig-2">The rig <a class="heading-link" href="#the-rig-2" aria-label="Link to: The rig"><span aria-hidden="true">#</span></a></h2>
+<h3 id="it-looks-wrong">It looks wrong <a class="heading-link" href="#it-looks-wrong" aria-label="Link to: It looks wrong"><span aria-hidden="true">#</span></a></h3>
+<p>Checks what is stopping the picture without a camera, or lets you pick what you see from six small drawings with one-click fixes.</p>
+<p>More about it: <a href="../rig/scan.html#it-looks-wrong">Scan the room</a>.</p>
+<h2 id="perform-2">Perform <a class="heading-link" href="#perform-2" aria-label="Link to: Perform"><span aria-hidden="true">#</span></a></h2>
+<h3 id="keep-audio-and-video-locked-wait-on-buffer">Keep audio and video locked (wait on buffer) <a class="heading-link" href="#keep-audio-and-video-locked-wait-on-buffer" aria-label="Link to: Keep audio and video locked (wait on buffer)"><span aria-hidden="true">#</span></a></h3>
+<p>Show sync mode that keeps soundtrack audio, <a class="term" data-term="cue" href="../perform/cues.html">cues</a>, and surface videos locked together within 20 ms, with a 2 s pre-roll barrier and two-way buffer hold (or live DJ mode to keep audio running).</p>
+<p>Also: Never pause audio (live DJ), Syncing audio &amp; video....</p>
+<p>More about it: <a href="../perform/music.html#audio-and-video-sync">Music</a>.</p>
+<p class="used-on">Used on: <a href="../perform/go-live.html">Go live</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

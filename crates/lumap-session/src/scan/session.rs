@@ -561,6 +561,8 @@ mod checks;
 mod session_tick;
 #[path = "story.rs"]
 pub mod story;
+#[path = "verify.rs"]
+mod verify;
 #[path = "workers.rs"]
 mod workers;
 

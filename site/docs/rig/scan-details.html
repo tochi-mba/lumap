@@ -179,6 +179,7 @@
           <li class="level-2"><a href="#watching-a-scan">Watching a scan</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
           <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
+          <li class="level-2"><a href="#reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -232,6 +233,19 @@ infinity. Near-upright lines across the room share one <em>up</em> ray; non-upri
 (at least 3 lines or 25 % of the face's width, within 3 degrees of square to <em>up</em>) give that face's
 <em>level</em> ray and plane normal <code>n = K^-1 v_level x K^-1 v_up</code>, used by <em><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Square to the object</a></em> and
 <em>Make level</em> (<code>square_on_wall</code> / <code>level_on_wall</code>).</p>
+<h2 id="reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values <a class="heading-link" href="#reading-sub-pixel-positions-from-grey-values" aria-label="Link to: Reading sub-pixel positions from grey values"><span aria-hidden="true">#</span></a></h2>
+<p>After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines
+that position from the exposure-normalized pair differences <code>P_b/g_b - Q_b/h_b</code>. For each 32 px
+camera tile and axis, <code>focus::TileContrast</code> estimates the local Gaussian blur (from eight levels)
+from how fast contrast drops between coarse and fine stripes, while local slope sets the width of
+a one-camera-pixel box. Quarter-pixel template correlation (<code>graycode_softread.rs</code>) scores
+switching, unclipped pairs weighted by <code>1 / noise^2</code> within <code>max(0.75 * band, 12)</code> projector px
+of the rough reading, then fits a parabola through the best three steps. A refined reading is kept
+only when its positive correlation exceeds <code>0.9</code>, no competing peak more than 4 px away comes
+close, and it agrees with the rough bits; otherwise the rough reading stays marked coarse.
+<a class="term" data-term="close-up" href="#how-the-scan-checks-itself">Close-up</a> scans reuse the same reader, and <code>Correspondence::sample</code> / <code>ProjectorMap::sample</code>
+interpolate bilinearly between pixel centres while falling back to the containing pixel across
+depth jumps, holes, and borders.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

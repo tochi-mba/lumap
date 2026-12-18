@@ -185,9 +185,9 @@ from the internet. Every widget has a <em>Widget brightness cap</em> (<a class="
 <li><strong>Audio scope</strong> moves with the music lumap hears (the beat bus): a <em>Vinyl platter</em> turning
 with the track's title on its label, a <em>Radial spectrum</em>, an <em>Oscilloscope ribbon</em> or a pair of
 <em>VU meters</em>: two needles that jump with how loud the sound is, each with a dot that stays a
-moment at the loudest point. It draws 24 times a second. While lumap's own player sounds,
-the spectrum and the trace show sixteen frequency bands from 40 Hz to 12 kHz; music from
-other apps has only a level, and they follow its loudness instead.</li>
+moment at the loudest point. It draws 24 times a second. Both lumap's own player and live
+system audio from other apps (on Windows) drive the spectrum and trace with sixteen frequency
+bands from 40 Hz to 12 kHz; when only a level meter is available, they follow loudness instead.</li>
 <li><strong>Habit grid</strong> keeps twelve weeks of check-ins with the current and best streak. <em>Check in
 today</em> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>, OSC <code>/source/&lt;id&gt;/checkin</code> (<code>YYYY-MM-DD</code>; a leading <code>-</code> takes a day
 back), or <code>POST /api/widget/habit</code> with <code>{}</code> (today where the show is), <code>{&quot;date&quot;: ...}</code>,

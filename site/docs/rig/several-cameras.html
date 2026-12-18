@@ -240,15 +240,16 @@ until its live picture shows the lit patches (the card says how much of its pict
 then press <em>Done placing</em>: the patches go off and a quick check runs with every camera. Its real
 result says what the new camera adds (<em>Sees 18% the wall camera cannot; agrees within 1.2 px</em>).</p>
 <h2 id="walkaround">Walkaround <a class="heading-link" href="#walkaround" aria-label="Link to: Walkaround"><span aria-hidden="true">#</span></a></h2>
-<p><em>Use walkaround</em> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s Camera card) builds a view of the room from one camera carried to
-several spots. <em>Take photo from here</em> keeps what the camera sees; a photo from where the last
-one was taken is refused (<em>carry it to the next spot first</em>). A spot that matches the room's
+<p>At the end of a scan lumap now asks for <strong>one</strong> extra photo automatically only when it knows it
+will help (see <a href="scan.html#one-more-look-only-when-it-helps">Scan the room</a>). <em>Use walkaround</em> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s
+Camera card) remains available when you want to add extra views by hand from around the room, with
+no fixed count of three. <em>Take photo from here</em> keeps what the camera sees; a photo from where the
+last one was taken is refused (<em>carry it to the next spot first</em>). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers <em>Scan from this spot</em>, which scans
-from there and gives the spot its own map. The room scan stays in place. Only mapped spots
-count towards the target. You can retry a stopped scan with <em>Scan from this spot</em> or choose
-<em>Remove</em> beside a spot to forget its photo and map. The spots with a map are fused into one view (lines
-under the card say what each spot adds), and the room map counts for each part of the wall how
-many spots saw it.</p>
+from there and gives the spot its own map. The room scan stays in place. You can retry a stopped
+scan with <em>Scan from this spot</em> or choose <em>Remove</em> beside a spot to forget its photo and map. The
+spots with a map are fused into one view (lines under the card say what each spot adds), and the
+room map counts for each part of the wall how many spots saw it.</p>
 <p>Once two spots have a map (or two cameras scanned together), lumap works out where the two
 cameras stood and draws the room map with its depth: what stands off the wall stands off it. The
 line under the map says what is known. It stays flat, with the reason, when both saw one flat
@@ -299,6 +300,15 @@ slows the scan down while the scan waits for it to catch up: give extra cameras 
 can. An extra camera added after a scan has no scan until you scan again. With more than one
 camera, the check before going live names any camera that has no picture or is frozen (<em>Camera
 trouble:</em>).</p>
+<p><strong>One clock for all cameras.</strong> Every distinct camera picture is dated to when it was taken
+(<code>arrived - delay</code>), along with a timing spread equal to half a frame interval plus measured
+arrival unevenness. Delays come from the scan, the sighting proof, or live projector expectation
+matching; a camera with no known delay may still count people, never place them on the wall. If a
+camera sends the exact same picture twice, lumap skips analysing it and leaves its timestamps
+unchanged so a stuck camera ages out instead of being believed forever. When multiple cameras see
+the same spot, a camera more than 0.5 s behind the quickest one never steers; it confirms, counts,
+and keeps the track number alive, while drawn positions glide over 0.15 s and pointing stays sharp
+(carried forward for at most 0.4 s).</p>
 <h2 id="two-cameras-vs-an-active-depth-sensor">Two cameras vs an active depth sensor <a class="heading-link" href="#two-cameras-vs-an-active-depth-sensor" aria-label="Link to: Two cameras vs an active depth sensor"><span aria-hidden="true">#</span></a></h2>
 <p>Standard RGB cameras remain the first-class default: one webcam handles scans, zones, and hands,
 and adding a second RGB camera unlocks blind-spot coverage, eye-safe beam dimming, and two-view

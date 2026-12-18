@@ -204,6 +204,7 @@
           <li class="level-3"><a href="#the-phone-remotes-page-will-not-open">The phone remote's page will not open</a></li>
           <li class="level-3"><a href="#the-phone-remote-asks-for-a-pin">The phone remote asks for a PIN</a></li>
           <li class="level-3"><a href="#the-phones-screen-goes-to-sleep">The phone's screen goes to sleep</a></li>
+          <li class="level-3"><a href="#hold-to-talk-is-missing-or-stops-on-the-phone">Hold to talk is missing or stops on the phone</a></li>
           <li class="level-2"><a href="#files-and-updates">Files and updates</a></li>
           <li class="level-3"><a href="#a-show-will-not-open">A show will not open</a></li>
           <li class="level-3"><a href="#recover-after-a-crash">Recover after a crash</a></li>
@@ -453,6 +454,25 @@ by itself.</li>
 again. After several wrong PINs it says <em>too many pairing attempts; wait 30 seconds</em>.</p>
 <h3 id="the-phones-screen-goes-to-sleep">The phone's screen goes to sleep <a class="heading-link" href="#the-phones-screen-goes-to-sleep" aria-label="Link to: The phone's screen goes to sleep"><span aria-hidden="true">#</span></a></h3>
 <p>Tap the page once (<em>Tap once to keep the screen on</em>); it then says <em><a class="term" data-term="screen-stays-on" href="../interactive/phone-remote.html">Screen stays on</a></em>.</p>
+<ol>
+<li>Over <strong>HTTPS</strong>, lumap requests the browser Wake Lock. If the browser refuses it (for example because of battery saver or a tapped-through <a class="term" data-term="self-signed-certificate" href="../interactive/phone-remote.html">self-signed certificate</a>), tapping the page falls back to a silent looping clip.</li>
+<li>Over plain <strong>HTTP</strong>, browsers do not provide the Wake Lock <a class="term" data-term="api" href="../interactive/co-pilot.html">API</a>, so the page relies on that silent looping clip started by your first tap. Leaving the page pauses it and returning tries to resume it.</li>
+<li>If the phone still sleeps, check that low-power / battery-saver mode is off, or open the <a class="term" data-term="http" href="../developers/lab.html">HTTPS</a> link. If a browser still withholds Wake Lock after tapping through the certificate warning, the remaining option is a certificate the phone trusts (a profile on iPhone, or a user CA on Android).</li>
+</ol>
+<h3 id="hold-to-talk-is-missing-or-stops-on-the-phone">Hold to talk is missing or stops on the phone <a class="heading-link" href="#hold-to-talk-is-missing-or-stops-on-the-phone" aria-label="Link to: Hold to talk is missing or stops on the phone"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li><strong>Missing button on plain HTTP:</strong> <em>Hold to talk</em> requires a secure context (<code>https://</code> or <code>localhost</code>). On plain <code>http://</code> the Ask tab hides the button and shows <strong>Open the secure page</strong> when lumap's HTTPS port is open.</li>
+<li><strong>Missing button even on HTTPS:</strong> If a phone browser reports <code>window.isSecureContext</code> as false after tapping through the certificate warning, <em>Hold to talk</em> stays hidden instead of showing a broken button or looping back to the same page. Install a certificate the phone trusts (a profile on iPhone, or a user CA on Android), or type in the box instead.</li>
+<li><strong>Errors while talking:</strong><ul>
+<li><em>The microphone is not allowed on this page. Type instead.</em> -- allow microphone access in the browser's site settings for this address.</li>
+<li><em>No microphone was found on this device. Type instead.</em> -- check that the phone has an active microphone not held by another app.</li>
+<li><em>Speech recognition could not reach its service. Type instead.</em> -- the browser tried to reach its online speech service and failed (common on offline LANs). Type instead or check local speech support.</li>
+<li><em>Voice recognition is not available for this language. Type instead.</em> -- the device language is unsupported by the browser's speech engine.</li>
+<li><em>Voice is not available locally on this browser. Type instead.</em> -- on-device recognition is unavailable; download the browser's local language pack or type instead.</li>
+<li><em>Voice could not start on this page. Type instead.</em> -- the browser refused to start speech recognition (retry or type instead).</li>
+</ul>
+</li>
+</ol>
 <h2 id="files-and-updates">Files and updates <a class="heading-link" href="#files-and-updates" aria-label="Link to: Files and updates"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-show-will-not-open">A show will not open <a class="heading-link" href="#a-show-will-not-open" aria-label="Link to: A show will not open"><span aria-hidden="true">#</span></a></h3>
 <p>The editor shows the file's name and the reason. <em>project schema 5 is newer than this build
