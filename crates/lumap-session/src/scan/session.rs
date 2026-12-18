@@ -260,6 +260,8 @@ pub struct ScanSession {
     workers: Vec<Receiver<WorkerResult>>,
     purpose: Purpose,
     scans: Vec<ScanData>,
+    rematches: Option<Vec<super::rematch::RematchPlan>>,
+    reviewed: bool,
     drifts: Vec<DriftReport>,
     /// Projectors that could not be scanned, and why.
     problems: Vec<String>,
@@ -353,6 +355,8 @@ impl ScanSession {
             workers: Vec::new(),
             purpose: Purpose::Room,
             scans: Vec::new(),
+            rematches: None,
+            reviewed: false,
             drifts: Vec::new(),
             problems: Vec::new(),
             restore_open: editor.open_outputs.clone(),

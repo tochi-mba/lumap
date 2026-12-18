@@ -489,6 +489,9 @@ impl LumapApp {
         if !session.finished() || self.live.settled {
             return;
         }
+        if !self.live.lab_scan && self.panels.scan_sheet && session.review_places(&self.editor) {
+            return;
+        }
         self.live.settled = true;
         if let Some((id, map)) = session.finish_spot(&self.editor) {
             let wk = &mut self.panels.walkaround;
@@ -661,6 +664,12 @@ impl LumapApp {
     pub(crate) fn scan_sheet(&mut self, ctx: &egui::Context, actions: &mut panels::Actions) {
         let closer = self.live.closer.progress();
         if self.panels.scan_sheet {
+            if let Some(session) = self.scan.as_mut() {
+                if !session.proposals().is_empty() {
+                    panels::scan::review_places(ctx, session);
+                    return;
+                }
+            }
             panels::scan::sheet(
                 ctx,
                 &mut self.editor,

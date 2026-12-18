@@ -11,7 +11,11 @@ pub(super) fn warp_centroid(warp: &WarpKind) -> Vec2 {
     quad_centroid(&outer_corners(warp))
 }
 
-pub(super) fn transport_warp_to_quad(warp: &WarpKind, from_frame: [Vec2; 4], to_frame: [Vec2; 4]) -> WarpKind {
+pub(super) fn transport_warp_to_quad(
+    warp: &WarpKind,
+    from_frame: [Vec2; 4],
+    to_frame: [Vec2; 4],
+) -> WarpKind {
     if let Ok(h) = Homography::from_points(from_frame, to_frame) {
         let mut ok = true;
         let moved = warp.map_points(|p| match h.map(p) {
@@ -87,9 +91,7 @@ pub(super) fn quad_from_points(points: &[Vec2]) -> Option<[Vec2; 4]> {
 }
 
 pub(super) fn quad_centroid(q: &[Vec2; 4]) -> Vec2 {
-    q.iter()
-        .fold(Vec2::ZERO, |acc, p| acc + *p)
-        .scale(0.25)
+    q.iter().fold(Vec2::ZERO, |acc, p| acc + *p).scale(0.25)
 }
 
 pub(super) fn signed_area(poly: &[Vec2]) -> f64 {
@@ -177,7 +179,10 @@ pub(super) fn intersect_edge(s: Vec2, e: Vec2, c0: Vec2, c1: Vec2) -> Option<Vec
 }
 
 pub(super) fn sample_mean_rgb(img: &Rgba, quad: &[Vec2; 4]) -> [f64; 3] {
-    if img.width == 0 || img.height == 0 || img.data.len() != (img.width as usize * img.height as usize * 4) {
+    if img.width == 0
+        || img.height == 0
+        || img.data.len() != (img.width as usize * img.height as usize * 4)
+    {
         return [128.0, 128.0, 128.0];
     }
     let (mut sum, mut count) = ([0.0_f64; 3], 0_usize);
@@ -207,4 +212,3 @@ pub(super) fn sample_mean_rgb(img: &Rgba, quad: &[Vec2; 4]) -> [f64; 3] {
         [sum[0] / n, sum[1] / n, sum[2] / n]
     }
 }
-

@@ -16,6 +16,7 @@ pub mod home;
 pub mod multicam;
 pub mod placement;
 pub mod preview;
+pub mod rematch;
 pub mod reorient;
 pub mod reveal;
 pub mod room3d;

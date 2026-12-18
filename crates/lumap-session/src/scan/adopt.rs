@@ -10,6 +10,48 @@ use lumap_core::warp::WarpKind;
 use lumap_vision::realign;
 
 impl ScanSession {
+    /// Prepare a review once, before replacing the previous scan.
+    pub fn review_places(&mut self, editor: &Editor) -> bool {
+        if self.reviewed
+            || self.kind != Kind::Full
+            || self.purpose != Purpose::Room
+            || self.phase != Phase::Done
+        {
+            return false;
+        }
+        let plans = self.rematches.get_or_insert_with(|| {
+            self.scans
+                .iter()
+                .filter_map(|new| {
+                    let old = editor.scans.get(&new.projector)?;
+                    if editor
+                        .project
+                        .surfaces_for_output(&new.projector)
+                        .is_empty()
+                    {
+                        return None;
+                    }
+                    let plan = crate::scan::rematch::plan_rematch(&editor.project, &old, new);
+                    (!plan.fallback_no_match && !plan.actions.is_empty()).then_some(plan)
+                })
+                .collect()
+        });
+        !plans.is_empty()
+    }
+
+    /// Proposed moves while the old scan is still active.
+    pub fn proposals(&mut self) -> &mut [crate::scan::rematch::RematchPlan] {
+        self.rematches.as_deref_mut().unwrap_or_default()
+    }
+
+    /// Commit the choice with the scan on the next tick.
+    pub fn choose_places(&mut self, use_moves: bool) {
+        if !use_moves {
+            self.rematches = None;
+        }
+        self.reviewed = true;
+    }
+
     /// Keep this capture separate from the room, including on retries.
     pub fn for_spot(&mut self, id: String) {
         self.purpose = Purpose::Spot(id);
@@ -67,7 +109,11 @@ impl ScanSession {
                 )
             })
             .collect();
+        let plans = self.rematches.take().filter(|_| self.reviewed);
         editor.edit(move |p| {
+            for plan in plans.into_iter().flatten() {
+                plan.apply_edits(p);
+            }
             for (id, folder) in &folders {
                 if let Some(o) = p.output_mut(id) {
                     o.scan = Some(folder.clone());

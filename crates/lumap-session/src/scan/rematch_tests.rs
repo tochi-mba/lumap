@@ -56,10 +56,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> [Vec2; 4] {
 
 #[test]
 fn hungarian_finds_optimal_pairing_for_rectangular_matrix() {
-    let costs = vec![
-        vec![0.8, 0.1, 0.9],
-        vec![0.2, 0.9, 0.7],
-    ];
+    let costs = vec![vec![0.8, 0.1, 0.9], vec![0.2, 0.9, 0.7]];
     assert_eq!(hungarian_assign(&costs), vec![(0, 1), (1, 0)]);
 }
 
@@ -89,7 +86,9 @@ fn untouched_hand_changed_freehand_missing_and_new_work() {
     let shelf_edited = rect(0.52, 0.2, 0.82, 0.4);
     let mut s_door = make_surface(
         "door-surf",
-        WarpKind::Quad(Quad { corners: q_door_old }),
+        WarpKind::Quad(Quad {
+            corners: q_door_old,
+        }),
         Some(MadeFrom {
             face_id: "f-door".into(),
             corners: q_door_old,
@@ -137,7 +136,12 @@ fn untouched_hand_changed_freehand_missing_and_new_work() {
     assert_eq!(plan.summary(), "3 moved, 1 not seen, 1 new");
 
     let mut p = Project::default();
-    p.surfaces = vec![s_door.clone(), s_shelf.clone(), s_free.clone(), s_gone.clone()];
+    p.surfaces = vec![
+        s_door.clone(),
+        s_shelf.clone(),
+        s_free.clone(),
+        s_gone.clone(),
+    ];
     plan.apply_edits(&mut p);
     s_door = p.surface("door-surf").unwrap().clone();
     s_shelf = p.surface("shelf-surf").unwrap().clone();
@@ -157,12 +161,32 @@ fn untouched_hand_changed_freehand_missing_and_new_work() {
 #[test]
 fn twin_doors_ask_instead_of_guessing() {
     let mut old_faces = vec![
-        make_face("d1", "door", rect(0.1, 0.1, 0.25, 0.8), [150.0, 110.0, 80.0]),
-        make_face("d2", "door", rect(0.3, 0.1, 0.45, 0.8), [150.0, 110.0, 80.0]),
+        make_face(
+            "d1",
+            "door",
+            rect(0.1, 0.1, 0.25, 0.8),
+            [150.0, 110.0, 80.0],
+        ),
+        make_face(
+            "d2",
+            "door",
+            rect(0.3, 0.1, 0.45, 0.8),
+            [150.0, 110.0, 80.0],
+        ),
     ];
     let mut new_faces = vec![
-        make_face("n1", "door", rect(0.1, 0.1, 0.25, 0.8), [150.0, 110.0, 80.0]),
-        make_face("n2", "door", rect(0.3, 0.1, 0.45, 0.8), [150.0, 110.0, 80.0]),
+        make_face(
+            "n1",
+            "door",
+            rect(0.1, 0.1, 0.25, 0.8),
+            [150.0, 110.0, 80.0],
+        ),
+        make_face(
+            "n2",
+            "door",
+            rect(0.3, 0.1, 0.45, 0.8),
+            [150.0, 110.0, 80.0],
+        ),
     ];
     populate_neighbours(&mut old_faces);
     populate_neighbours(&mut new_faces);

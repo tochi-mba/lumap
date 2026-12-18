@@ -225,6 +225,58 @@ fn sheet_body(
 }
 
 /// The extra cameras taking part in a scan: each with its measured lag, or why it was left out.
+pub(crate) fn review_places(ctx: &egui::Context, session: &mut ScanSession) {
+    use lumap_session::scan::rematch::SurfaceAction;
+    egui::Window::new("Review surface positions")
+        .collapsible(false)
+        .resizable(true)
+        .show(ctx, |ui| {
+            let mut ready = true;
+            egui::ScrollArea::vertical()
+                .max_height(350.0)
+                .show(ui, |ui| {
+                    for plan in session.proposals() {
+                        ui.heading(&plan.projector);
+                        ui.label(plan.summary());
+                        let mut answer = None;
+                        for action in &plan.actions {
+                            if let SurfaceAction::Ask {
+                                surface_id,
+                                question,
+                                ..
+                            } = action
+                            {
+                                ui.label(format!("{surface_id}: {question}"));
+                                ui.horizontal(|ui| {
+                                    if ui.button("Yes, move it").clicked() {
+                                        answer = Some((surface_id.clone(), true));
+                                    }
+                                    if ui.button("No, keep it dark").clicked() {
+                                        answer = Some((surface_id.clone(), false));
+                                    }
+                                });
+                            }
+                        }
+                        if let Some((id, yes)) = answer {
+                            plan.answer_question(&id, yes);
+                        }
+                        ready &= plan.ask_count == 0;
+                    }
+                });
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(ready, egui::Button::new("Use new places"))
+                    .clicked()
+                {
+                    session.choose_places(true);
+                }
+                if ui.button("Keep the old places").clicked() {
+                    session.choose_places(false);
+                }
+            });
+        });
+}
+
 fn extra_cameras(ui: &mut egui::Ui, session: &ScanSession) {
     let cams = session.extra_cameras();
     if cams.is_empty() {

@@ -281,7 +281,10 @@ impl RematchPlan {
             }
         }
         if let Some(next) = updated {
-            if let Some(slot) = self.actions.iter_mut().find(|a| action_surface_id(a) == surface_id)
+            if let Some(slot) = self
+                .actions
+                .iter_mut()
+                .find(|a| action_surface_id(a) == surface_id)
             {
                 *slot = next;
                 self.recount();
@@ -479,7 +482,8 @@ pub fn build_plan(
 
     let mut actions = Vec::new();
     for s in surfaces {
-        if let Some(action) = plan_surface_action(s, old_slice, new_slice, &face_pairs, proj_w, proj_h)
+        if let Some(action) =
+            plan_surface_action(s, old_slice, new_slice, &face_pairs, proj_w, proj_h)
         {
             actions.push(action);
         }
@@ -655,8 +659,10 @@ pub fn extract_faces(scan: &ScanData) -> Vec<FaceDescriptor> {
             let proj_norm = proj_quad.map(|p| Vec2::new(p.x / pw, p.y / ph));
             let cam_quad = proj_to_cam_quad(scan, &proj_quad);
             let area_norm = (quad_area(&proj_quad) / (pw * ph)).clamp(1e-6, 1.0);
-            let width = 0.5 * (proj_quad[0].distance(proj_quad[1]) + proj_quad[3].distance(proj_quad[2]));
-            let height = 0.5 * (proj_quad[0].distance(proj_quad[3]) + proj_quad[1].distance(proj_quad[2]));
+            let width =
+                0.5 * (proj_quad[0].distance(proj_quad[1]) + proj_quad[3].distance(proj_quad[2]));
+            let height =
+                0.5 * (proj_quad[0].distance(proj_quad[3]) + proj_quad[1].distance(proj_quad[2]));
             let aspect = (width / height.max(1e-6)).clamp(0.05, 20.0);
             let centroid_norm = quad_centroid(&proj_norm);
             let color = cam_quad
@@ -766,15 +772,25 @@ pub fn match_camera_grays(old_gray: &Gray, new_gray: &Gray) -> Option<CameraMatc
 /// Computes pairing cost between an old face and a new face.
 /// Lower is better (`0.0` = exact match). Leaves out overlap when `cam_h` is `None`.
 #[must_use]
-pub fn pair_cost(old_face: &FaceDescriptor, new_face: &FaceDescriptor, cam_h: Option<&Homography>) -> f64 {
-    let size_diff = ((old_face.area_norm / new_face.area_norm.max(1e-6)).ln().abs() / 1.5).min(1.0);
+pub fn pair_cost(
+    old_face: &FaceDescriptor,
+    new_face: &FaceDescriptor,
+    cam_h: Option<&Homography>,
+) -> f64 {
+    let size_diff = ((old_face.area_norm / new_face.area_norm.max(1e-6))
+        .ln()
+        .abs()
+        / 1.5)
+        .min(1.0);
     let aspect_diff = ((old_face.aspect / new_face.aspect.max(1e-6)).ln().abs() / 1.2).min(1.0);
     let size_shape = 0.6 * size_diff + 0.4 * aspect_diff;
     let neighbour = neighbour_cost(&old_face.neighbours, &new_face.neighbours);
     let color = rgb_distance(old_face.color, new_face.color);
 
     let overlap_cost = match (cam_h, old_face.cam_quad, new_face.cam_quad) {
-        (Some(h), Some(oq), Some(nq)) => map_quad(&oq, h).map(|carried| 1.0 - convex_quad_iou(&carried, &nq)),
+        (Some(h), Some(oq), Some(nq)) => {
+            map_quad(&oq, h).map(|carried| 1.0 - convex_quad_iou(&carried, &nq))
+        }
         _ => None,
     };
 
