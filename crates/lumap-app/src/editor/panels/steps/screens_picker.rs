@@ -101,7 +101,7 @@ pub fn draw_screen_preview(painter: &egui::Painter, img: Rect) {
     );
 }
 
-/// Surface id to highlight on the canvas before pressing **Put on <Surface>**.
+/// Surface id to highlight on the canvas before pressing `Put on <Surface>`.
 #[must_use]
 pub fn preview_highlight_surface(editor: &Editor) -> Option<String> {
     if !editor.screens.picker.open {

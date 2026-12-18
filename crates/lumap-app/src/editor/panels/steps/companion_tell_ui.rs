@@ -1,4 +1,4 @@
-//! Unified *Talk to <name>* box in the AI Companion card (`todo/companion-one-box.md`).
+//! Unified `Talk to <name>` box in the AI Companion card (`todo/companion-one-box.md`).
 //!
 //! Desktop typing, speech STT, and the Phone Remote all route through
 //! `Editor::tell_companion`, which parses everyday room commands offline first before falling

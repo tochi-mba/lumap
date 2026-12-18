@@ -15,7 +15,7 @@ $app = Join-Path $env:LOCALAPPDATA "Programs\lumap"
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
 
 Write-Host "Installing $Installer"
-$setup = Start-Process -FilePath $Installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:TEMP\lumap-setup.log" -Wait -PassThru
+$setup = Start-Process -FilePath $Installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/MERGETASKS=addtopath", "/LOG=$env:TEMP\lumap-setup.log" -Wait -PassThru
 if ($setup.ExitCode -ne 0) {
     Get-Content "$env:TEMP\lumap-setup.log" -Tail 40
     throw "The installer exited with $($setup.ExitCode)."
