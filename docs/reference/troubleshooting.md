@@ -43,7 +43,7 @@ projector display is unplugged. Reconnect or pick another monitor.*). The go-liv
    plugged in shows as *(not connected)*.
 3. With several projectors, **Use every display** in Rig puts one on each display.
 
-If the projector is missing on show day, **Open Wall Sim** in the *Projector unplugged* bar
+If the projector is missing on show day, **Open Practice wall** in the *Projector unplugged* bar
 lets you rehearse on the photo of the scanned room. See [Wall Sim](../get-started/wall-sim.md).
 
 ### The wall shows the Windows desktop
@@ -224,6 +224,13 @@ surfaces: close the curtains or scan after dark.*
 A phone in portrait sends the room on its side. On Rig's **Camera** card, press **Rotate left**
 or **Rotate right** (and **Mirror** if needed). See [The camera](../rig/camera.md).
 
+### A Wi-Fi camera didn't expose a standard stream or fails to connect
+
+1. **Password prompt (`Needs the Wi-Fi password printed on the camera`):** Some camera hotspots (`ZC_M11_*` and similar body cameras) require WPA2 authentication. Click **Use 12345678** (the most common printed default) or type the password printed on the camera, then click **Connect**.
+2. **`Camera didn't expose a standard stream` (for example port 8899):** Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click **Copy probe report** to save the port details, try **Enter custom RTSP/HTTP URL manually** if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via **Use my phone**.
+3. **ONVIF or RTSP login (`Camera asked for a username and password`):** Open the **Network camera / URL** tab under **Wi-Fi cameras** (or **Edit / Re-test** on the camera's row) and enter the session-only **Username** and **Password**.
+4. **Offline after setup:** Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi. See [Wi-Fi cameras](../rig/action-camera.md).
+
 ## Control
 
 ### A MIDI controller is not listed or stops answering
@@ -255,12 +262,13 @@ See [OSC](../perform/control.md#osc).
 
 ### The phone remote's page will not open
 
-1. The phone must be on the same network as the computer. Turn off a VPN on either.
+Click **My phone can't open it** under the QR code in **Phone remote**: lumap checks whether any phone has reached the port yet, whether Windows Firewall is blocking it on private networks (with **Fix it** to allow lumap on private networks only and **Remove the rule** beside it), and which network the code points at.
+
+1. The phone must be on the same network as the computer. Turn off mobile data or a VPN on either, or open **Mobile hotspot** on the computer when a guest Wi-Fi keeps devices apart.
 2. Under **Remote network**, pick the network the phone is on (or **Rescan networks** after
    joining another Wi-Fi). *Automatic* may pick a virtual network on a machine with WSL,
    Hyper-V or Docker.
-3. Windows Firewall must let lumap accept connections (allow it when Windows asks, on private
-   networks).
+3. Windows Firewall must let lumap accept connections (allow it on private networks only).
 4. The page says *lumap cannot be reached* when the computer stopped answering; it reconnects
    by itself.
 
@@ -272,6 +280,22 @@ again. After several wrong PINs it says *too many pairing attempts; wait 30 seco
 ### The phone's screen goes to sleep
 
 Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays on*.
+
+1. Over **HTTPS**, lumap requests the browser Wake Lock. If the browser refuses it (for example because of battery saver or a tapped-through self-signed certificate), tapping the page falls back to a silent looping clip.
+2. Over plain **HTTP**, browsers do not provide the Wake Lock API, so the page relies on that silent looping clip started by your first tap. Leaving the page pauses it and returning tries to resume it.
+3. If the phone still sleeps, check that low-power / battery-saver mode is off, or open the HTTPS link. If a browser still withholds Wake Lock after tapping through the certificate warning, the remaining option is a certificate the phone trusts (a profile on iPhone, or a user CA on Android).
+
+### Hold to talk is missing or stops on the phone
+
+1. **Missing button on plain HTTP:** *Hold to talk* requires a secure context (`https://` or `localhost`). On plain `http://` the Ask tab hides the button and shows **Open the secure page** when lumap's HTTPS port is open.
+2. **Missing button even on HTTPS:** If a phone browser reports `window.isSecureContext` as false after tapping through the certificate warning, *Hold to talk* stays hidden instead of showing a broken button or looping back to the same page. Install a certificate the phone trusts (a profile on iPhone, or a user CA on Android), or type in the box instead.
+3. **Errors while talking:**
+   - *The microphone is not allowed on this page. Type instead.* -- allow microphone access in the browser's site settings for this address.
+   - *No microphone was found on this device. Type instead.* -- check that the phone has an active microphone not held by another app.
+   - *Speech recognition could not reach its service. Type instead.* -- the browser tried to reach its online speech service and failed (common on offline LANs). Type instead or check local speech support.
+   - *Voice recognition is not available for this language. Type instead.* -- the device language is unsupported by the browser's speech engine.
+   - *Voice is not available locally on this browser. Type instead.* -- on-device recognition is unavailable; download the browser's local language pack or type instead.
+   - *Voice could not start on this page. Type instead.* -- the browser refused to start speech recognition (retry or type instead).
 
 ## Files and updates
 

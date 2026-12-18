@@ -57,12 +57,31 @@ foreach ($section in (Get-ChildItem -Directory (Join-Path $root "docs") | Where-
 Get-ChildItem (Join-Path $root "docs\*.md") |
     Where-Object { $_.Name -notin @("changelog-archive.md", "STYLE.md") } |
     Copy-Item -Destination (Join-Path $payload "docs")
+# Bundle the generated HTML docs and their offline styles/scripts/images so Help works without internet.
+$siteDir = Join-Path $root "site"
+Copy-Item -Recurse -Force (Join-Path $siteDir "docs\*") (Join-Path $payload "docs")
+foreach ($asset in @("docs.html", "styles.css", "docs.css", "app.js", "docs.js", "search.js", "terms.js", "terms.json", "favicon.svg")) {
+    Copy-Item -Force (Join-Path $siteDir $asset) $payload
+}
+foreach ($assetDir in @("fonts", "images")) {
+    Copy-Item -Recurse -Force (Join-Path $siteDir $assetDir) (Join-Path $payload $assetDir)
+}
 foreach ($file in @("README.md", "CHANGELOG.md", "LICENSE.md", "NOTICE.md")) {
     Copy-Item (Join-Path $root $file) $payload
 }
+# Third-party Rust crate copyright notices and licence texts for the Windows release build.
+$thirdPartyLicences = Join-Path $payload "THIRD-PARTY-LICENCES.txt"
+& cargo run --manifest-path (Join-Path $root "Cargo.toml") -p xtask --locked -- licences $thirdPartyLicences
+if ($LASTEXITCODE -ne 0) { throw "Generating THIRD-PARTY-LICENCES.txt failed." }
 # The embedded typeface's licence, at the place NOTICE.md links to.
 New-Item -ItemType Directory -Path (Join-Path $payload "assets\fonts") | Out-Null
 Copy-Item (Join-Path $root "assets\fonts\LICENSE-Inter.txt") (Join-Path $payload "assets\fonts")
+# Out-of-the-box Blender 3D VJ loops displayed in Design -> Library.
+$libraryAssets = Join-Path $root "assets\library"
+if (Test-Path $libraryAssets) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $payload "assets\library") | Out-Null
+    Copy-Item (Join-Path $libraryAssets "*") (Join-Path $payload "assets\library")
+}
 
 # The app finds the bundled ffmpeg beside itself; prove it before packaging.
 $env:LUMAP_FFMPEG = $null

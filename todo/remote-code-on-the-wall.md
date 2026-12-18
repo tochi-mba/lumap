@@ -5,9 +5,10 @@ status: open
 priority: 3
 area: remote
 files: [crates/lumap-control/src/web/mod.rs, crates/lumap-session/src/state/notify.rs, crates/lumap-sources/src/overlay.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs, crates/lumap-app/src/editor/panels/show_mode.rs]
-depends: [remote-guest-link-stays-a-guest]
+depends: []
 added: 2026-12-15
 ---
+
 The plan: The code on the wall.
 
 What: **Invite** puts the code on the wall itself, on the flattest, palest, sharpest surface, big
@@ -32,3 +33,16 @@ sofa opens it. Size: medium. Value 5. Sure 4.
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/phone-remote.md` -- phone remote controls, guest permissions, and offline/HTTPS behavior.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-remote-code-on-the-wall.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

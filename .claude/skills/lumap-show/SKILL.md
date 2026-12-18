@@ -22,6 +22,8 @@ surface: characters, scenery, a story, with a score made to the same clock). Eac
 a script of the same name in `scripts/`. Read the reference for a step before doing it. Python here has Pillow but no numpy; ffmpeg
 is on the path. `references/any-angle.md`: content that looks right from anywhere in the room
 (view-independent illusions, tolerance angles, scoring over several camera scans).
+`references/cinema-show-director-prompt.md`: reusable show-director brief and worked example
+for multi-song, bespoke-asset cinema shows.
 
 ## Start here: the checklist
 

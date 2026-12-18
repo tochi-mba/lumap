@@ -72,7 +72,7 @@
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html">Several cameras</a></li>
             <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="scan.html">Scan the room</a></li>
             <li><a href="scan-daylight.html">Scan in daylight</a></li>
             <li><a href="scan-details.html" aria-current="page">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -176,6 +178,8 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#watching-a-scan">Watching a scan</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
+          <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
+          <li class="level-2"><a href="#reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -221,6 +225,27 @@ between the two) it is flagged and the scan is left as it was. <code>scan.toml</
 checked, why, with what settings and what it changed (<code>[[closeups]]</code>). Untick <em>Check unsure
 places close up after a scan</em> in Settings to turn it off. <em>Scan closer</em> in a surface's
 <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
+<h2 id="room-up-and-per-face-level-rays">Room up and per-face level rays <a class="heading-link" href="#room-up-and-per-face-level-rays" aria-label="Link to: Room up and per-face level rays"><span aria-hidden="true">#</span></a></h2>
+<p>Straight edges longer than 40 pixels in the full-size white scan photo are straightened using the
+fitted <code>LensDistortion</code>, assigned endpoint uncertainty <code>0.3 / sqrt(points)</code>, and solved as 3D unit
+rays rather than 2D pixel vanishing points so walls facing nearly straight on never blow up at
+infinity. Near-upright lines across the room share one <em>up</em> ray; non-upright lines on each face
+(at least 3 lines or 25 % of the face's width, within 3 degrees of square to <em>up</em>) give that face's
+<em>level</em> ray and plane normal <code>n = K^-1 v_level x K^-1 v_up</code>, used by <em><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Square to the object</a></em> and
+<em>Make level</em> (<code>square_on_wall</code> / <code>level_on_wall</code>).</p>
+<h2 id="reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values <a class="heading-link" href="#reading-sub-pixel-positions-from-grey-values" aria-label="Link to: Reading sub-pixel positions from grey values"><span aria-hidden="true">#</span></a></h2>
+<p>After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines
+that position from the exposure-normalized pair differences <code>P_b/g_b - Q_b/h_b</code>. For each 32 px
+camera tile and axis, <code>focus::TileContrast</code> estimates the local Gaussian blur (from eight levels)
+from how fast contrast drops between coarse and fine stripes, while local slope sets the width of
+a one-camera-pixel box. Quarter-pixel template correlation (<code>graycode_softread.rs</code>) scores
+switching, unclipped pairs weighted by <code>1 / noise^2</code> within <code>max(0.75 * band, 12)</code> projector px
+of the rough reading, then fits a parabola through the best three steps. A refined reading is kept
+only when its positive correlation exceeds <code>0.9</code>, no competing peak more than 4 px away comes
+close, and it agrees with the rough bits; otherwise the rough reading stays marked coarse.
+<a class="term" data-term="close-up" href="#how-the-scan-checks-itself">Close-up</a> scans reuse the same reader, and <code>Correspondence::sample</code> / <code>ProjectorMap::sample</code>
+interpolate bilinearly between pixel centres while falling back to the containing pixel across
+depth jumps, holes, and borders.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -231,7 +256,7 @@ places close up after a scan</em> in Settings to turn it off. <em>Scan closer</e
             <a class="prev" rel="prev" href="scan-daylight.html"><span>Previous</span>Scan in daylight</a>
             <a class="next" rel="next" href="calibration-studio.html"><span>Next</span>The Calibration Studio</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

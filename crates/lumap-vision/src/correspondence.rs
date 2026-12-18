@@ -1,5 +1,6 @@
 //! Dense camera/projector correspondence maps produced by structured light.
 use lumap_core::geom::Vec2;
+use std::collections::HashMap;
 /// A projector boundary that is outside the camera image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
@@ -33,6 +34,71 @@ pub struct Correspondence {
     pub band: Vec<u8>,
 }
 impl Correspondence {
+    /// Maximum camera pixels allowed to share a single rounded projector pixel before dropping.
+    pub const MAX_SHARED: usize = 30;
+
+    /// Width in projector pixels of a reading with `band` unread finest stripes (`2^band`).
+    pub fn band_width(band: u8) -> f64 {
+        f64::from(1u32 << band.min(20))
+    }
+
+    /// Standard deviation in projector pixels for a reading with `band` (`width / sqrt(12)`, floored at `1.0`).
+    pub fn band_sigma(band: u8) -> f64 {
+        (Self::band_width(band) / 12.0_f64.sqrt()).max(1.0)
+    }
+
+    /// Inverse-variance fit weight `1 / sigma_p^2` from `band`.
+    pub fn band_weight(band: u8) -> f64 {
+        let s = Self::band_sigma(band);
+        1.0 / (s * s)
+    }
+
+    /// RANSAC inlier tolerance in projector pixels (`band_width / 2 + 2`).
+    pub fn band_tolerance(band: u8) -> f64 {
+        0.5 * Self::band_width(band) + 2.0
+    }
+
+    /// Drops readings where more than [`Self::MAX_SHARED`] camera pixels map to the exact same
+    /// rounded projector pixel (typically coarse-band piles from dim areas).
+    #[must_use]
+    pub fn clean(&self) -> Self {
+        let mut counts: HashMap<(i64, i64), usize> = HashMap::new();
+        for p in &self.proj {
+            if p[0].is_finite() && p[1].is_finite() {
+                let key = (
+                    f64::from(p[0]).round() as i64,
+                    f64::from(p[1]).round() as i64,
+                );
+                *counts.entry(key).or_insert(0) += 1;
+            }
+        }
+        let mut proj = self.proj.clone();
+        let mut confidence = self.confidence.clone();
+        for (i, p) in proj.iter_mut().enumerate() {
+            if p[0].is_finite() && p[1].is_finite() {
+                let key = (
+                    f64::from(p[0]).round() as i64,
+                    f64::from(p[1]).round() as i64,
+                );
+                if counts.get(&key).copied().unwrap_or(0) > Self::MAX_SHARED {
+                    *p = [f32::NAN; 2];
+                    if let Some(c) = confidence.get_mut(i) {
+                        *c = 0;
+                    }
+                }
+            }
+        }
+        Self {
+            cam_w: self.cam_w,
+            cam_h: self.cam_h,
+            proj_w: self.proj_w,
+            proj_h: self.proj_h,
+            proj,
+            confidence,
+            band: self.band.clone(),
+        }
+    }
+
     /// How many finest stripe pairs camera pixel `i` did not read (0: it is exact).
     pub fn band(&self, i: usize) -> u8 {
         self.band.get(i).copied().unwrap_or(0)
@@ -57,14 +123,15 @@ impl Correspondence {
         let p = self.proj[y as usize * self.cam_w as usize + x as usize];
         (p[0].is_finite() && p[1].is_finite()).then(|| Vec2::new(f64::from(p[0]), f64::from(p[1])))
     }
-    /// Samples the map at camera coordinates.
+    /// Bilinearly samples the map at camera coordinates (pixel centres at `+0.5`), falling back
+    /// to the containing pixel at borders, missing neighbours, or depth discontinuities.
     pub fn sample(&self, p: Vec2) -> Option<Vec2> {
-        self.get(
-            p.x.round()
-                .clamp(0.0, f64::from(self.cam_w.saturating_sub(1))) as u32,
-            p.y.round()
-                .clamp(0.0, f64::from(self.cam_h.saturating_sub(1))) as u32,
-        )
+        let scale = (f64::from(self.proj_w) / f64::from(self.cam_w.max(1)))
+            .max(f64::from(self.proj_h) / f64::from(self.cam_h.max(1)))
+            .max(1.0);
+        bilinear_sample(self.cam_w, self.cam_h, p, 8.0 * scale, |x, y| {
+            self.get(x, y)
+        })
     }
     /// Whether a camera pixel's reading matches its neighbourhood: a stripe misread near a
     /// boundary lands far from where the pixels around it do, and would paint a stray band.
@@ -354,15 +421,10 @@ impl ProjectorMap {
     pub fn reading(&self, x: u32, y: u32) -> Option<Vec2> {
         self.get(x, y).filter(|_| !self.is_filled(x, y))
     }
-    /// Samples at projector coordinates, readings only (see [`Self::reading`]).
+    /// Bilinearly samples at projector coordinates using readings only (see [`Self::reading`]),
+    /// falling back to the containing pixel at borders, filled neighbours, or jumps.
     pub fn sample_reading(&self, p: Vec2) -> Option<Vec2> {
-        let x =
-            p.x.round()
-                .clamp(0.0, f64::from(self.proj_w.saturating_sub(1))) as u32;
-        let y =
-            p.y.round()
-                .clamp(0.0, f64::from(self.proj_h.saturating_sub(1))) as u32;
-        self.reading(x, y)
+        bilinear_sample(self.proj_w, self.proj_h, p, 8.0, |x, y| self.reading(x, y))
     }
     /// The share of the projector pixels with a value that were filled in.
     pub fn filled_fraction(&self) -> f64 {
@@ -386,14 +448,10 @@ impl ProjectorMap {
         let p = self.cam[y as usize * self.proj_w as usize + x as usize];
         (p[0].is_finite() && p[1].is_finite()).then(|| Vec2::new(f64::from(p[0]), f64::from(p[1])))
     }
-    /// Samples at projector coordinates.
+    /// Bilinearly samples at projector coordinates (pixel centres at `+0.5`), falling back to
+    /// the containing pixel at borders, missing neighbours, or jumps.
     pub fn sample(&self, p: Vec2) -> Option<Vec2> {
-        self.get(
-            p.x.round()
-                .clamp(0.0, f64::from(self.proj_w.saturating_sub(1))) as u32,
-            p.y.round()
-                .clamp(0.0, f64::from(self.proj_h.saturating_sub(1))) as u32,
-        )
+        bilinear_sample(self.proj_w, self.proj_h, p, 8.0, |x, y| self.get(x, y))
     }
     /// Fraction of projector pixels visible to the camera.
     pub fn coverage(&self) -> f64 {
@@ -454,6 +512,48 @@ impl ProjectorMap {
             .map(|(e, _)| e)
             .collect()
     }
+}
+
+/// Bilinearly samples a grid of pixel centres at `(x + 0.5, y + 0.5)` with discontinuity guard
+/// `max_jump`, falling back to the containing pixel at edges, missing neighbours, or jumps.
+fn bilinear_sample(
+    w: u32,
+    h: u32,
+    p: Vec2,
+    max_jump: f64,
+    get: impl Fn(u32, u32) -> Option<Vec2>,
+) -> Option<Vec2> {
+    if !p.is_finite() || w == 0 || h == 0 {
+        return None;
+    }
+    let nearest = |q: Vec2| {
+        get(
+            q.x.floor().clamp(0.0, f64::from(w - 1)) as u32,
+            q.y.floor().clamp(0.0, f64::from(h - 1)) as u32,
+        )
+    };
+    if w < 2 || h < 2 {
+        return nearest(p);
+    }
+    let (fx, fy) = (p.x - 0.5, p.y - 0.5);
+    let (mw, mh) = (f64::from(w - 1), f64::from(h - 1));
+    if fx < 0.0 || fy < 0.0 || fx >= mw || fy >= mh {
+        return nearest(p);
+    }
+    let (x0, y0) = (fx.floor() as u32, fy.floor() as u32);
+    let (Some(a), Some(b), Some(c), Some(d)) = (
+        get(x0, y0),
+        get(x0 + 1, y0),
+        get(x0, y0 + 1),
+        get(x0 + 1, y0 + 1),
+    ) else {
+        return nearest(p);
+    };
+    if a.distance(b).max(a.distance(c)).max(a.distance(d)) > max_jump {
+        return nearest(p);
+    }
+    let (tx, ty) = (fx - f64::from(x0), fy - f64::from(y0));
+    Some(a.lerp(b, tx).lerp(c.lerp(d, tx), ty))
 }
 
 /// The share of a projector edge the camera must miss for the edge to count as cut off.

@@ -452,6 +452,7 @@ mod tests {
             bit: 5,
             contrast: 0.87,
             reshot: false,
+            repeat_reason: None,
         };
         let clear = rung_text(Rung::Stripes(Axis::X, Some(pair)));
         assert!(clear.starts_with("Stripes 64 px wide, across the projector: read at 87%"));

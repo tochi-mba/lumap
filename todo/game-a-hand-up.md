@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/panels/steps/game.rs]
 depends: []
 added: 2026-12-15
 ---
+
 The plan: A hand up.
 
 **What:** whoever is behind gets a help button that comes back over time: a wider brush, a second
@@ -33,3 +34,17 @@ games and the controllers work was merged, not run: line numbers may have moved,
 function's name.
 
 Note (2026-12-15, games): Tried in a small model of Light Chase (three panels, the second player at half the first one's speed, 500 rounds each): a longer reach alone has to be very long. With reach times 1 + 3 x help the slower one wins 24 in 100 at Chill, 17 at Normal and 7 at Arcade, with 2 x help 9, 7 and 2. So help the one behind in a second way as well (their catch holds the light a moment, or counts double). Moving help up 0.1 after a lost round and down 0.2 after a won one settles near one win in three when the help is strong enough.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/game-mode.md` -- Game Mode lifecycle and wall ownership.
+  - `docs/interactive/room-games.md` -- built-in games and player joining/controls.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

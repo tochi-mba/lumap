@@ -12,6 +12,12 @@ use lumap_core::rules::RuleEvent;
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadState};
 use std::time::Instant;
 
+#[path = "pad_pointer_state.rs"]
+mod pointer_state;
+
+pub(crate) use pointer_state::{first_pen, PadPaintCanvases};
+pub use pointer_state::{PadPointerEntry, PadPointerHub, PadPointerView};
+
 /// The shake watch and the clock it is read on.
 #[derive(Debug, Clone, Default)]
 pub struct PadMotion {
@@ -21,6 +27,10 @@ pub struct PadMotion {
     epoch: Option<Instant>,
     /// How many shakes were told (the controller card may show it).
     pub shakes: u32,
+    /// When the most recent shake was detected.
+    pub last_shake: Option<Instant>,
+    /// Gyroscope pointers for all connected motion-capable controllers.
+    pub pointers: PadPointerHub,
 }
 
 /// The tilt left alone around level, as a share of full tilt.
@@ -28,9 +38,10 @@ pub const TILT_DEADZONE: f32 = 0.12;
 
 impl Editor {
     /// Feeds the show remote's accelerometer to the shake watch and fires the shake rules on a
-    /// shake. A pad with no motion, no pad, or a built-in game playing (its pad is busy) starts
-    /// the watch again. Called by [`Editor::set_pads_at`] every frame.
+    /// shake, and updates every connected controller's gyro pointer. Called by
+    /// [`Editor::set_pads_at`] every frame.
     pub fn watch_shake(&mut self, now: Instant) {
+        self.update_pad_pointers(now);
         let pad = self.remote_pad();
         let busy = self.builtin_game_active();
         let m = &mut self.game.pads.motion;
@@ -42,6 +53,7 @@ impl Editor {
         let t = now.saturating_duration_since(epoch).as_secs_f64();
         if m.shake.feed(t, pad.accel) {
             m.shakes = m.shakes.saturating_add(1);
+            m.last_shake = Some(now);
             let at = self.sources.time();
             self.dispatch_rule_event(RuleEvent::GamepadShake, at);
         }

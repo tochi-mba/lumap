@@ -67,6 +67,29 @@ pub fn scene_for_companion(
     scene_at(editor, output, include_self, None)
 }
 
+fn live_game_scene(
+    editor: &mut Editor,
+    output: &str,
+    builtin_active: bool,
+) -> Option<lumap_render::Scene> {
+    let game_proj = if builtin_active {
+        editor
+            .project
+            .with_builtin_game(lumap_core::game::GAME_SOURCE_ID)
+    } else {
+        editor.project.with_game(lumap_core::game::GAME_SOURCE_ID)
+    };
+    lumap_render::Scene::build_with(
+        &game_proj,
+        output,
+        &editor.sources,
+        lumap_render::scene::DEFAULT_MESH_DENSITY,
+        &mut editor.mask_cache,
+        !editor.show_mode,
+    )
+    .ok()
+}
+
 /// [`scene_for_companion`], or with `preview` the ambient scene alone as it is at that hour.
 fn scene_at(
     editor: &mut Editor,
@@ -76,22 +99,7 @@ fn scene_at(
 ) -> Option<lumap_render::Scene> {
     let game = editor.game_standing();
     if preview.is_none() && game.phase == super::state::game::GamePhase::Live {
-        let game_proj = if game.builtin_active {
-            editor
-                .project
-                .with_builtin_game(lumap_core::game::GAME_SOURCE_ID)
-        } else {
-            editor.project.with_game(lumap_core::game::GAME_SOURCE_ID)
-        };
-        return lumap_render::Scene::build_with(
-            &game_proj,
-            output,
-            &editor.sources,
-            lumap_render::scene::DEFAULT_MESH_DENSITY,
-            &mut editor.mask_cache,
-            !editor.show_mode,
-        )
-        .ok();
+        return live_game_scene(editor, output, game.builtin_active);
     }
     // The ambient scene is mixed in on a copy; the show itself is never changed by it. Room
     // presence dims its pieces (or keeps only the clocks) on that copy.
@@ -108,23 +116,41 @@ fn scene_at(
     } else {
         editor.presence_look()
     };
-    let mixed = look.changes_the_show().then(|| {
-        editor
-            .project
-            .with_ambient_look(&look, hour, sun, &presence)
-    });
-    let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
+    let mixed = look
+        .changes_the_show()
+        .then(|| ambient_look_project(editor, &look, hour, sun, &presence));
+    let night_status = editor.night_status();
+    let night_proj = editor.effective_project_for_night();
+    let base_storage = match (mixed, night_proj) {
+        (Some(mut m), Some(n)) => {
+            m.night_mode = n.night_mode;
+            m.master = (m.master * (1.0 - night_status.sleep_fade)).clamp(0.0, 1.0);
+            if n.blackout {
+                m.blackout = true;
+            }
+            Some(m)
+        }
+        (Some(m), None) => Some(m),
+        (None, Some(n)) => Some(n),
+        (None, None) => None,
+    };
+    let base: &Project = base_storage.as_ref().unwrap_or(&editor.project);
     let with_comp = (include_self && editor.companion_active_on(output)).then(|| {
-        base.with_companion(
+        let face = base.with_companion(
             output,
             editor.companion.position,
             editor.companion.screen_size,
-        )
+        );
+        match editor.companion_bubble_rect(output) {
+            Some(rect) => face.with_companion_bubble(output, rect),
+            None => face,
+        }
     });
     let project: &Project = with_comp.as_ref().unwrap_or(base);
     // A rule's surface flash is drawn into the scene itself, so it lands on the surface's
     // real pixels in every view that shows this output.
     let flashes = editor.active_surface_flashes(editor.sources.time());
+    let chime_flashes = editor.active_chime_flashes();
     let mut scene = lumap_render::Scene::build_with(
         project,
         output,
@@ -134,17 +160,125 @@ fn scene_at(
         !editor.show_mode,
     )
     .ok()?;
-    for (surface, rgb, strength) in &flashes {
-        scene.add_flash(
+    add_scene_flashes(
+        &mut scene,
+        project,
+        flashes,
+        chime_flashes,
+        &mut editor.mask_cache,
+    );
+    let now_s = editor.sources.time();
+    let grab = editor.grab_preview_state();
+    let sketches = editor.active_sketch_strokes(None, now_s);
+    let sliver_cfg = (night_status.asleep && editor.project.night_mode.orientation_sliver)
+        .then_some((
+            editor.project.night_mode.warmth,
+            editor.project.night_mode.max_luminance,
+        ));
+    apply_scene_and_sketch_overlays(
+        &mut editor.mask_cache,
+        project,
+        sliver_cfg,
+        grab.as_ref(),
+        &sketches,
+        now_s,
+        night_status.asleep,
+        &mut scene,
+    );
+    editor.redact_scene_for_screens(&mut scene, false, false);
+    Some(scene)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_scene_and_sketch_overlays(
+    mask_cache: &mut lumap_render::scene::MaskCache,
+    project: &Project,
+    sliver_cfg: Option<(f32, f32)>,
+    grab: Option<&crate::state::ambient::GrabPreview>,
+    sketches: &[lumap_core::sketchpad::SketchStroke],
+    now_s: f64,
+    asleep: bool,
+    scene: &mut lumap_render::Scene,
+) {
+    apply_room_overlays(mask_cache, project, sliver_cfg, grab, scene);
+    if !sketches.is_empty() {
+        scene.add_sketch_overlays(
             project,
-            surface,
-            *rgb,
-            *strength,
+            sketches,
+            now_s,
+            asleep,
             lumap_render::scene::DEFAULT_MESH_DENSITY,
-            &mut editor.mask_cache,
+            mask_cache,
         );
     }
-    Some(scene)
+}
+
+fn ambient_look_project(
+    editor: &Editor,
+    look: &lumap_core::ambient::Look,
+    hour: Option<f64>,
+    sun: Option<lumap_core::sun::SunTimes>,
+    presence: &lumap_core::presence::PresenceOutput,
+) -> Project {
+    if let Some(xf_pieces) = editor.snapshot_crossfaded_pieces() {
+        let mut proj = editor.project.clone();
+        proj.ambient.pieces = xf_pieces;
+        proj.with_ambient_look(look, hour, sun, presence)
+    } else {
+        editor.project.with_ambient_look(look, hour, sun, presence)
+    }
+}
+
+fn add_scene_flashes(
+    scene: &mut lumap_render::Scene,
+    project: &Project,
+    flashes: Vec<(String, [u8; 3], f64)>,
+    chimes: Vec<(String, [u8; 3], f32)>,
+    cache: &mut lumap_render::scene::MaskCache,
+) {
+    for (surface, rgb, strength) in flashes
+        .into_iter()
+        .chain(chimes.into_iter().map(|(s, c, a)| (s, c, f64::from(a))))
+    {
+        scene.add_flash(
+            project,
+            &surface,
+            rgb,
+            strength,
+            lumap_render::scene::DEFAULT_MESH_DENSITY,
+            cache,
+        );
+    }
+}
+
+fn apply_room_overlays(
+    cache: &mut lumap_render::scene::MaskCache,
+    project: &Project,
+    sliver_cfg: Option<(f32, f32)>,
+    grab: Option<&crate::state::ambient::GrabPreview>,
+    scene: &mut lumap_render::Scene,
+) {
+    if let Some((warmth, max_luminance)) = sliver_cfg {
+        scene.add_orientation_sliver(cache, warmth, max_luminance);
+    }
+    if let Some(grab) = grab {
+        if let Some(surf_id) = grab.snapped_surface.as_deref() {
+            let tint = if grab.acquiring {
+                [255, 220, 140]
+            } else {
+                [170, 225, 255]
+            };
+            let strength = if grab.acquiring { 0.14 } else { 0.24 };
+            scene.add_flash(
+                project,
+                surf_id,
+                tint,
+                strength,
+                lumap_render::scene::DEFAULT_MESH_DENSITY,
+                cache,
+            );
+        }
+    }
 }
 
 #[cfg(test)]

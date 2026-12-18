@@ -72,7 +72,7 @@
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html" aria-current="page">Several cameras</a></li>
             <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="scan.html">Scan the room</a></li>
             <li><a href="scan-daylight.html">Scan in daylight</a></li>
             <li><a href="scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -181,6 +183,7 @@
           <li class="level-2"><a href="#walkaround">Walkaround</a></li>
           <li class="level-2"><a href="#what-each-camera-is-for">What each camera is for</a></li>
           <li class="level-3"><a href="#several-cameras-1">Several cameras</a></li>
+          <li class="level-2"><a href="#two-cameras-vs-an-active-depth-sensor">Two cameras vs an active depth sensor</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -193,13 +196,13 @@ in front of the wall (the side of a box, under a shelf) or a glossy door <a clas
 <a href="https://github.com/tochi-mba/lumap/blob/main/docs/plans/multi-camera.md">plans/multi-camera.md</a>.</p>
 <h2 id="adding-a-camera">Adding a camera <a class="heading-link" href="#adding-a-camera" aria-label="Link to: Adding a camera"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s Camera card lists the main camera at the top and every extra camera under it.
-<em>+ Add camera</em> opens a short sheet: the device (any system camera, or <em>Action camera (Wi-Fi)</em>),
-its purpose (<em>Second view</em>, <em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em>, <em>Drawing</em>, <em>Film only</em>) and a name.</p>
+<em>+ Add camera</em> opens a short sheet: the device (any system camera, or <em>Wi-Fi camera</em> with an inline <em>Stream URL</em>, <em>Protocol</em>, and <em>Open Wi-Fi / probe setup</em> shortcut),
+its purpose (<em>Main</em>, <em>Second view</em>, <em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em>, <em>Drawing</em>, <em><a class="term" data-term="film-only" href="#what-each-camera-is-for">Film only</a></em>) and a name. On a <em>Wi-Fi camera</em> row, lumap shows its live protocol and resolution badge, redacted URL, and <em>Edit / Re-test</em> controls.</p>
 <p>Every camera is equal to the main one:</p>
 <ul>
 <li><em>Rotate left</em>, <em>Rotate right</em> and <em>Mirror</em> turn and flip its own picture, kept
 in the show with the camera (<code>[[camera.views]]</code> <code>view</code>), so a phone on its side is upright in
-scans, checks and the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a>;</li>
+scans, checks and the <a class="term" data-term="room-view" href="../design/design-on-the-room.html">room view</a> (even an existing extra camera scan map reorients automatically);</li>
 <li><em>Look through it</em> shows its live picture, to aim it, and turns into <em>Stop looking</em>. When the
 camera stops, its last picture stays, dimmed, with its age over it (<em>Last picture, 2 min ago</em>);</li>
 <li>under it, its lag behind the projectors as the last scan measured it (<em>Runs 640 ms behind
@@ -237,13 +240,16 @@ until its live picture shows the lit patches (the card says how much of its pict
 then press <em>Done placing</em>: the patches go off and a quick check runs with every camera. Its real
 result says what the new camera adds (<em>Sees 18% the wall camera cannot; agrees within 1.2 px</em>).</p>
 <h2 id="walkaround">Walkaround <a class="heading-link" href="#walkaround" aria-label="Link to: Walkaround"><span aria-hidden="true">#</span></a></h2>
-<p><em>Use walkaround</em> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s Camera card) builds a view of the room from one camera carried to
-several spots. <em>Take photo from here</em> keeps what the camera sees; a photo from where the last
-one was taken is refused (<em>carry it to the next spot first</em>). A spot that matches the room's
+<p>At the end of a scan lumap now asks for <strong>one</strong> extra photo automatically only when it knows it
+will help (see <a href="scan.html#one-more-look-only-when-it-helps">Scan the room</a>). <em>Use walkaround</em> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>'s
+Camera card) remains available when you want to add extra views by hand from around the room, with
+no fixed count of three. <em>Take photo from here</em> keeps what the camera sees; a photo from where the
+last one was taken is refused (<em>carry it to the next spot first</em>). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers <em>Scan from this spot</em>, which scans
-from there and gives the spot its own map. The spots with a map are fused into one view (lines
-under the card say what each spot adds), and the room map counts for each part of the wall how
-many spots saw it.</p>
+from there and gives the spot its own map. The room scan stays in place. You can retry a stopped
+scan with <em>Scan from this spot</em> or choose <em>Remove</em> beside a spot to forget its photo and map. The
+spots with a map are fused into one view (lines under the card say what each spot adds), and the
+room map counts for each part of the wall how many spots saw it.</p>
 <p>Once two spots have a map (or two cameras scanned together), lumap works out where the two
 cameras stood and draws the room map with its depth: what stands off the wall stands off it. The
 line under the map says what is known. It stays flat, with the reason, when both saw one flat
@@ -269,7 +275,8 @@ camera</em> and <em>Remove this camera</em> (undo brings it back).</p>
 <ul>
 <li><em>Main</em>: becomes the show's camera in place of the one chosen at the top of the card.</li>
 <li>Only a camera with its own map from the scan places a hand, a light or a shadow on the wall. If
-you turn or mirror an extra camera afterwards, its card says to scan again first.</li>
+you turn or mirror an extra camera afterwards, its saved scan views reorient with it automatically;
+if the main camera is nudged during a live show, a scanned backup camera can take over hand tracking.</li>
 <li><em>Second view</em> and <em><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></em>: join every scan. The projector shows its patterns once and
 every such camera is photographed with the main one; the scan sheet lists them under
 <em>Participating cameras:</em>. Each one's scan is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/views/&lt;camera&gt;/</code>.</li>
@@ -288,15 +295,33 @@ the projector. In <em>Whole room</em>, places that only an extra camera sees are
 lets one camera photograph the wall from several places (<em>Test this spot</em>, <em>Take photo from
 here</em>). Tick <em>I watch from here</em> to keep the last photo's spot as a seat; <em>View from seat</em> and <em>Spin the
 view</em> turn the little room map. Seats are what the <em>Audience:</em> entries are.</p>
-<p><strong>What can go wrong.</strong> Each extra camera is photographed at the moment the main camera is, with
-no wait of its own: a camera that runs well behind the main one (a phone over Wi-Fi) reads
-poorly. Give extra cameras a cable, or keep the slowest camera as Main. An extra camera added
-after a scan has no scan until you scan again. With more than one camera, the check before going
-live names any camera that has no picture or is frozen (<em>Camera trouble:</em>).</p>
+<p><strong>What can go wrong.</strong> A camera that runs far behind the main one (such as a phone over Wi-Fi)
+slows the scan down while the scan waits for it to catch up: give extra cameras a cable when you
+can. An extra camera added after a scan has no scan until you scan again. With more than one
+camera, the check before going live names any camera that has no picture or is frozen (<em>Camera
+trouble:</em>).</p>
+<p><strong>One clock for all cameras.</strong> Every distinct camera picture is dated to when it was taken
+(<code>arrived - delay</code>), along with a timing spread equal to half a frame interval plus measured
+arrival unevenness. Delays come from the scan, the sighting proof, or live projector expectation
+matching; a camera with no known delay may still count people, never place them on the wall. If a
+camera sends the exact same picture twice, lumap skips analysing it and leaves its timestamps
+unchanged so a stuck camera ages out instead of being believed forever. When multiple cameras see
+the same spot, a camera more than 0.5 s behind the quickest one never steers; it confirms, counts,
+and keeps the track number alive, while drawn positions glide over 0.15 s and pointing stays sharp
+(carried forward for at most 0.4 s).</p>
+<h2 id="two-cameras-vs-an-active-depth-sensor">Two cameras vs an active depth sensor <a class="heading-link" href="#two-cameras-vs-an-active-depth-sensor" aria-label="Link to: Two cameras vs an active depth sensor"><span aria-hidden="true">#</span></a></h2>
+<p>Standard RGB cameras remain the first-class default: one webcam handles scans, zones, and hands,
+and adding a second RGB camera unlocks blind-spot coverage, eye-safe beam dimming, and two-view
+triangulated wall touch.</p>
+<p>In rooms run in near-total darkness, an optional external depth bridge (such as Kinect v1 over USB
+2.0 + 12V adapter at 640x480 with 2 full skeletons, or Kinect v2 over dedicated USB 3.0 + PC
+adapter at 512x424 ToF depth with 6 full skeletons and <code>FaceFrame</code>) streams person <a class="term" data-term="mask" href="../design/masks-and-pins.html">masks</a>, 3D bodies,
+and 1-3 cm wall taps without visible light. Whenever depth frames pause for 1.5 seconds, lumap
+returns cleanly to standard webcam mode.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
-            <li><a href="action-camera.html">An action camera over Wi-Fi</a><span>Use an action camera that makes its own Wi-Fi network.</span></li>
+            <li><a href="action-camera.html">Wi-Fi cameras</a><span>Connect Wi-Fi body cameras, action cameras, RTSP/ONVIF IP cameras, and phone IP camera apps.</span></li>
             <li><a href="beam-dimming.html">When somebody stands in the beam</a><span>Let a second camera turn the projector's light off where a person stands in it.</span></li>
             <li><a href="scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
             <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a><span>Make a picture line up from where people sit.</span></li>
@@ -305,7 +330,7 @@ live names any camera that has no picture or is frozen (<em>Camera trouble:</em>
             <a class="prev" rel="prev" href="phone-camera.html"><span>Previous</span>A phone as the camera</a>
             <a class="next" rel="next" href="beam-dimming.html"><span>Next</span>When somebody stands in the beam</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

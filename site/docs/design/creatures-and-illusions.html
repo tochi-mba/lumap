@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
             <li><a href="camera-as-content.html">The camera as content</a></li>
+            <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -176,6 +178,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#mote-the-pet">Mote, the pet</a></li>
           <li class="level-2"><a href="#3d-illusions">3D illusions</a></li>
+          <li class="level-2"><a href="#dome-over-your-mug">Dome over Your Mug</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -203,6 +206,26 @@ Addresses: <code>/source/&lt;id&gt;/radius</code>, <code>spin_speed</code>, <cod
 <p>A viewpoint is a seat: in the scan's <em>Walk around the room (one camera)</em>, tick <em><a class="term" data-term="audience-seat" href="../rig/several-cameras.html#what-each-camera-is-for">I watch from
 here</a></em> on a photo spot. With no viewpoint (<em>(none)</em>), or one without four usable points, the
 object is drawn with no <a class="term" data-term="warp" href="surfaces.html">warp</a> for any seat, so the 3D effect does not hold.</p>
+<h2 id="dome-over-your-mug">Dome over Your Mug <a class="heading-link" href="#dome-over-your-mug" aria-label="Link to: Dome over Your Mug"><span aria-hidden="true">#</span></a></h2>
+<p>A glass dome drawn on the wall around a mapped object on a table or shelf, filled with snow, gold
+dust, petals or ash. Add it from the <em>Creatures &amp; 3D</em> tiles in <em>Design &gt; Library</em> (it targets the
+selected surface without replacing what that surface shows).</p>
+<ul>
+<li><strong>How it looks:</strong> a thin bright glass rim, two long soft reflections that drift, and a warm
+wooden foot where it meets the <a class="term" data-term="ledge" href="room-effects.html">ledge</a>. To avoid shiny-table <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a>, the wooden foot is drawn only
+on the wall side of the ledge unless <em>Matte surface</em> is on. Flakes behind the object are hidden
+by it, flakes in front light up as they cross it, and the rest settle and drift along the
+object's real top edge and on the ledge inside the ring.</li>
+<li><strong>Settings:</strong> <em>Object</em> (the mapped surface; works with a mapped outline alone when no 3D scan
+exists), <em>Dome size</em> (<code>1.2</code> to <code>2.5</code> times the object, default <code>1.6</code>), <em>What falls</em> (<em>By the hour</em>
+for petals in the morning, gold dust at sunset and snow at night, or <em>Snow</em>, <em>Gold</em>, <em>Petals</em>
+or <em>Ash</em>), <em>Shake with controller</em> (default on) and <em>Matte surface</em> (default off).</li>
+<li><strong>Shaking and stirring:</strong> shaking a motion-capable controller throws all settled particles back
+into swirl within a tenth of a second. It also stirs gently on musical bars and every few
+minutes on its own. Without a controller, use <em>Shake dome</em>, an <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> rule setting
+<code>/source/&lt;id&gt;/shake</code>, or a hand passing through the dome. Addresses:
+<code>/source/&lt;id&gt;/dome_scale</code>, <code>falls</code>, <code>shake_with_controller</code>, <code>matte_surface</code>, <code>shake</code>.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -213,7 +236,7 @@ object is drawn with no <a class="term" data-term="warp" href="surfaces.html">wa
             <a class="prev" rel="prev" href="style-packs.html"><span>Previous</span>Style packs</a>
             <a class="next" rel="next" href="room-effects.html"><span>Next</span>Room effects</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/creatures-and-illusions.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Mote%20and%203D%20illusions&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcreatures-and-illusions.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/creatures-and-illusions.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Mote%20and%203D%20illusions&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcreatures-and-illusions.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

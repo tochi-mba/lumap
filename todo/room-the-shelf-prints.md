@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/panels/steps/content_features.rs, crates/lum
 depends: []
 added: 2026-12-15
 ---
+
 (Room features)
 
 Pitch: A strip of paper feeds out from under your real shelf, printing as it comes, hangs there,
@@ -37,3 +38,18 @@ Done when: Nothing is ever lit above the ledge line, every row can be read in a 
 strip hangs upright from a ledge leaning 10 degrees (tests).
 
 Size: small. Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/room-effects.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/camera.md` -- camera selection, orientation, and health readouts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-the-shelf-prints.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: remote
 files: [crates/lumap-control/assets/remote.html, crates/lumap-control/src/web/wire.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-control/src/web/roles.rs, docs/interactive/phone-remote.md]
-depends: [remote-guest-link-stays-a-guest, remote-wall-in-your-hand]
+depends: [remote-wall-in-your-hand]
 added: 2026-12-15
 ---
+
 The plan: A guest page worth scanning.
 
 What: a guest lands on a page that says where they are and gives them one thing to do at once: a
@@ -31,3 +32,16 @@ medium. Value 5. Sure 4.
 Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-control/assets/,
 `state/` is crates/lumap-session/src/state/, `lab/` is crates/lumap-app/src/editor/lab/. Read from
 the code on 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/phone-remote.md` -- phone remote controls, guest permissions, and offline/HTTPS behavior.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-remote-guest-page-worth-scanning.md -- document permission/privacy tier boundaries, external helper / secret handling, and local-only/SSRF invariants.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

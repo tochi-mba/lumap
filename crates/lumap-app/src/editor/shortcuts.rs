@@ -9,11 +9,14 @@ use std::time::{Duration, Instant};
 pub(crate) enum ActiveModal {
     Recovery,
     PendingChanges,
+    LiveClose,
     Palette,
     Help,
     Settings,
     SaveMapping,
     GoLive,
+    GameKit,
+    DeleteRoom,
     ScanSheet,
     MovedWizard,
 }
@@ -65,6 +68,8 @@ impl LumapApp {
             Some(ActiveModal::Recovery)
         } else if self.editor.pending.is_some() {
             Some(ActiveModal::PendingChanges)
+        } else if self.panels.live_close_open {
+            Some(ActiveModal::LiveClose)
         } else if self.panels.palette.open {
             Some(ActiveModal::Palette)
         } else if self.panels.help {
@@ -75,6 +80,10 @@ impl LumapApp {
             Some(ActiveModal::SaveMapping)
         } else if self.panels.golive {
             Some(ActiveModal::GoLive)
+        } else if self.panels.game_kit.is_some() {
+            Some(ActiveModal::GameKit)
+        } else if self.panels.ask_delete_room.is_some() {
+            Some(ActiveModal::DeleteRoom)
         } else if self.panels.scan_sheet {
             Some(ActiveModal::ScanSheet)
         } else if self
@@ -114,7 +123,7 @@ impl LumapApp {
                 .editor
                 .builtin_game_kind()
                 .is_some_and(lumap_core::arcade::GameKind::up_launches);
-            let mut input = if typing {
+            let input = if typing {
                 lumap_core::arcade::ArcadeInput::default()
             } else {
                 ctx.input_mut(|i| {
@@ -135,8 +144,10 @@ impl LumapApp {
                     }
                 })
             };
-            self.editor.apply_gamepad(pad, &mut input);
-            self.editor.apply_tilt(&pad, &mut input);
+            let mut controller = lumap_core::arcade::ArcadeInput::default();
+            self.editor.apply_gamepad(pad, &mut controller);
+            self.editor.apply_tilt(&pad, &mut controller);
+            let input = self.editor.local_game_input(now, input, controller);
             self.editor.tick_builtin_game(now, input);
             self.live.game_sfx.set_route(self.editor.game.sfx_route);
             self.flush_gamepad_rumble();
@@ -156,34 +167,94 @@ impl LumapApp {
         self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
+        let modal_focus_key = egui::Id::unique("lumap-modal-restore-focus");
+        let prev_modal_key = egui::Id::unique("lumap-was-modal-open");
         let active_modal = self.active_modal();
+        let was_modal = ctx.data(|d| d.get_temp::<bool>(prev_modal_key).unwrap_or(false));
+        if active_modal.is_none() {
+            if was_modal {
+                ctx.data_mut(|d| d.insert_temp(prev_modal_key, false));
+                if let Some(restore_id) = ctx.data_mut(|d| {
+                    let v = d.get_temp::<Option<egui::Id>>(modal_focus_key).flatten();
+                    d.insert_temp(modal_focus_key, Option::<egui::Id>::None);
+                    v
+                }) {
+                    ctx.memory_mut(|m| m.request_focus(restore_id));
+                }
+            } else if let Some(focused) = ctx.memory(egui::Memory::focused) {
+                ctx.data_mut(|d| d.insert_temp(modal_focus_key, Some(focused)));
+            }
+        } else if !was_modal {
+            ctx.data_mut(|d| d.insert_temp(prev_modal_key, true));
+        }
+        let restore_focus = |ctx: &egui::Context| {
+            ctx.data_mut(|d| {
+                d.insert_temp(prev_modal_key, false);
+                if let Some(restore_id) = d.get_temp::<Option<egui::Id>>(modal_focus_key).flatten()
+                {
+                    d.insert_temp(modal_focus_key, Option::<egui::Id>::None);
+                    ctx.memory_mut(|m| m.request_focus(restore_id));
+                }
+            });
+        };
         if k.escape {
+            if panels::dialogs::help_topics::is_sheet_open(ctx) {
+                panels::dialogs::help_topics::close_sheet(ctx);
+                restore_focus(ctx);
+                return;
+            }
             match active_modal {
                 Some(ActiveModal::Help) => {
                     self.panels.help = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::Settings) => {
                     self.panels.settings_open = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::PendingChanges) => {
+                    if self.editor.pending == Some(Pending::Close) && self.editor.show_mode {
+                        self.live.close_of_show = super::live::CloseOfShow::Running;
+                    }
                     self.editor.pending = None;
                     self.panels.leave_home_after_pending = false;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::LiveClose) => {
+                    self.panels.live_close_open = false;
+                    self.panels.live_close_dont_ask = false;
+                    self.live.close_of_show = super::live::CloseOfShow::Running;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::GoLive) => {
                     self.panels.golive = false;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::GameKit) => {
+                    self.panels.game_kit = None;
+                    restore_focus(ctx);
+                    return;
+                }
+                Some(ActiveModal::DeleteRoom) => {
+                    self.panels.ask_delete_room = None;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::SaveMapping) => {
                     self.panels.save_mapping_open = false;
                     self.panels.mapping_focus_pending = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::Palette) => {
                     self.panels.palette.open = false;
                     self.panels.palette.focus_pending = false;
+                    restore_focus(ctx);
                     return;
                 }
                 Some(ActiveModal::MovedWizard) => {
@@ -211,6 +282,10 @@ impl LumapApp {
                     if self.panels.output_popover_open || self.panels.lab.popover_open {
                         self.panels.output_popover_open = false;
                         self.panels.lab.popover_open = false;
+                        return;
+                    }
+                    if self.live.assistant.open {
+                        self.live.assistant.open = false;
                         return;
                     }
                 }
@@ -484,9 +559,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             workspace: workspace_cmd,
             escape: i.consume_key(Modifiers::NONE, Key::Escape),
             blackout: i.consume_key(Modifiers::NONE, Key::B),
-            help: i.consume_key(Modifiers::NONE, Key::Questionmark)
-                || i.consume_key(Modifiers::SHIFT, Key::Slash)
-                || i.consume_key(Modifiers::NONE, Key::F1),
+            help: read_help_key(i),
             ..Shortcuts::default()
         };
     }
@@ -522,9 +595,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         grid: i.consume_key(Modifiers::NONE, Key::G),
         snap: i.consume_key(Modifiers::NONE, Key::S),
         lock: i.consume_key(Modifiers::NONE, Key::L),
-        help: i.consume_key(Modifiers::NONE, Key::Questionmark)
-            || i.consume_key(Modifiers::SHIFT, Key::Slash)
-            || i.consume_key(Modifiers::NONE, Key::F1),
+        help: read_help_key(i),
         reset_view: i.consume_key(Modifiers::NONE, Key::Num0),
         workspace: workspace_cmd.or_else(|| {
             [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
@@ -543,6 +614,13 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         select_all,
         zoom_selection,
     }
+}
+
+fn read_help_key(i: &mut egui::InputState) -> bool {
+    i.consume_key(egui::Modifiers::NONE, egui::Key::Questionmark)
+        || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Questionmark)
+        || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Slash)
+        || i.consume_key(egui::Modifiers::NONE, egui::Key::F1)
 }
 
 #[cfg(test)]
@@ -604,6 +682,21 @@ mod tests {
             let (key, modifiers) = chord(field);
             assert_eq!(pressed(key, modifiers, true), nothing, "{field}");
             assert_ne!(pressed(key, modifiers, false), nothing, "{field}");
+        }
+    }
+
+    #[test]
+    fn f1_and_question_mark_consistently_trigger_help_when_not_typing() {
+        let nothing = format!("{:?}", Shortcuts::default());
+        for (key, modifiers) in [
+            (Key::F1, Modifiers::NONE),
+            (Key::Questionmark, Modifiers::NONE),
+            (Key::Questionmark, Modifiers::SHIFT),
+            (Key::Slash, Modifiers::SHIFT),
+        ] {
+            let out = pressed(key, modifiers, false);
+            assert!(out.contains("help: true"), "{key:?} + {modifiers:?}: {out}");
+            assert_eq!(pressed(key, modifiers, true), nothing);
         }
     }
 }

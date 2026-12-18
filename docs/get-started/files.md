@@ -30,6 +30,10 @@ to the editor.
 *Larger*. It changes lumap's own windows; the picture on the wall stays as it is. Every control has
 a name that a screen reader (Narrator on Windows) can read.
 
+In Settings, choose Compact or Comfortable under Row spacing. Comfortable gives controls more
+room without changing the size of the projected image. Turn on Reduce motion to keep the
+library previews still and stop interface transitions. The show keeps playing.
+
 ## Where ffmpeg comes from
 
 Video needs `ffmpeg` and `ffprobe`. lumap looks, in order, at the ffmpeg path in the settings

@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
             <li><a href="camera-as-content.html">The camera as content</a></li>
+            <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -176,6 +178,24 @@
 <p>Find something to show and put it on a surface.</p>
 <p>A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
 The tile that is on has a bright edge. After any other change, a press puts it on again.</p>
+<h2 id="light-and-set-up">Light and Set up <a class="heading-link" href="#light-and-set-up" aria-label="Link to: Light and Set up"><span aria-hidden="true">#</span></a></h2>
+<p>Solid light tiles and alignment patterns live in two clear sections, with a <code>one surface</code> or
+<code>whole projector</code> tag on each tile:</p>
+<ul>
+<li><strong>Light:</strong> <em>White</em> and solid colours default to soft edges (<code>Soft edge</code>, <code>0</code> to <code>40 %</code> of the
+shorter side, default <code>15 %</code>) and Kelvin <strong>Warmth</strong> (<code>1800</code> to <code>6500</code> K, default <code>3000</code> K) so
+projected light <a class="term" data-term="feather" href="masks-and-pins.html">feathers</a> smoothly to black instead of drawing a sharp rectangle edge. <strong><a class="term" data-term="last-light" href="../ambient/day-parts.html#last-light-and-bedside-path-light">Last
+Light</a></strong> sets an evening wind-down sunset that climbs softly and runs in reverse to wake you
+(<a href="../ambient/day-parts.html#last-light-and-bedside-path-light">Parts of the day</a>), and <strong>Borrow a
+Colour</strong> samples colours from a real object or photo into a spilled-paint room flood (also
+drivable from the phone remote's <em><a class="term" data-term="match-object" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Match object</a></em> camera sampler).</li>
+<li><strong>Set up:</strong> <em>Grid</em>, <em>Colour bars</em>, <em>Checker</em>, and <em>Grey ramp</em> open on the non-destructive <strong>Tool
+stage</strong> <a class="term" data-term="overlay" href="canvas.html">overlay</a> above your running show, leaving what they aligned or measured intact when you
+click away or press <kbd>Esc</kbd>.</li>
+<li><strong>Creatures &amp; 3D:</strong> <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em>, <em>Dome over Your Mug</em> (a glass snow dome around one mapped
+surface that swirls when you shake the controller), and perspective-warped 3D illusions (<em>3D
+Globe</em>, <em>Recessed Box Hole</em>, <em>Floating 3D Sprite</em>).</li>
+</ul>
 <p><strong>A tile's menu</strong> (the <em>...</em> on the tile under the pointer or the keyboard, or a right-click): every tile (a look, a <a class="term" data-term="widget" href="widgets.html">widget</a>, a <a class="term" data-term="room-effect" href="room-effects.html">room effect</a>, a <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> or <a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D
 illusion</a>, a pattern, the camera, content in the show) offers <em>Apply to selected surfaces</em>,
 <em>Apply to all on this projector</em>, <em>Add to Ambient scene</em> (room effects and paint: <em>Apply
@@ -193,7 +213,7 @@ folder</em>, and content nothing shows can be taken out with <em>Remove from sho
             <a class="prev" rel="prev" href="focus-map.html"><span>Previous</span>Focus map and room realism</a>
             <a class="next" rel="next" href="media.html"><span>Next</span>Images, video and other content</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -127,7 +127,11 @@ fn pressed(ui: &egui::Ui, now: LampChoice, tile: LampTile) -> LampChoice {
 fn tiles(ui: &mut egui::Ui, editor: &mut Editor) {
     let now = LampChoice::from_config(&editor.project.game.lightbar);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Controller Lamp").strong());
+        super::super::term_rich_label(
+            ui,
+            RichText::new("Controller Lamp").strong(),
+            "Controller Lamp",
+        );
         crate::theme::pill_tone(ui, PRIORITY_BADGE, crate::theme::PillTone::Neutral)
             .on_hover_text(priority_text());
     });
@@ -135,7 +139,10 @@ fn tiles(ui: &mut egui::Ui, editor: &mut Editor) {
         for tile in LampTile::ALL {
             let r = crate::theme::choice(ui, now.tile == tile, tile.label());
             let r = if now.tile == tile && tile == LampTile::Off {
-                r.on_hover_text("The lamp stays dark. Press again to light it as it was.")
+                r.on_hover_text(format!(
+                    "{} Press again to light it as it was.",
+                    tile.help()
+                ))
             } else {
                 r.on_hover_text(tile.help())
             };
@@ -155,12 +162,7 @@ fn tile_details(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     match now.tile {
         LampTile::FollowShow => {
             let mut hold = now.hold_shade;
-            if ui
-                .checkbox(&mut hold, HOLD_SHADE)
-                .on_hover_text(
-                    "Keep the shade chips' colour and never blend to an ambient glow between \
-                     shows (show cues still change the shade).",
-                )
+            if super::super::with_term_description(ui.checkbox(&mut hold, HOLD_SHADE), HOLD_SHADE)
                 .changed()
             {
                 choose(
@@ -186,11 +188,7 @@ fn tile_details(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
 
 fn through_shows(ui: &mut egui::Ui, editor: &mut Editor, now: LampChoice) {
     let mut through = now.through_shows;
-    if ui
-        .checkbox(&mut through, THROUGH_SHOWS)
-        .on_hover_text(
-            "Keep this glow even while a show runs, instead of handing the lamp to show cues.",
-        )
+    if super::super::with_term_description(ui.checkbox(&mut through, THROUGH_SHOWS), THROUGH_SHOWS)
         .changed()
     {
         choose(
@@ -222,7 +220,7 @@ fn glow_row(ui: &mut egui::Ui, editor: &mut Editor, now: LampChoice) {
             } else {
                 egui::Button::new(txt)
             };
-            if ui.add(btn).clicked() {
+            if super::super::with_term_description(ui.add(btn), kind.label()).clicked() {
                 choose(editor, LampChoice { glow: kind, ..now });
             }
         }
@@ -361,13 +359,13 @@ fn brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
         }
         if cur_eff == LampEffect::BreathSync {
             let mut felt = editor.project.game.lightbar.breath_rumble;
-            if ui
-                .checkbox(&mut felt, "Feel each breath")
-                .on_hover_text(
-                    "A faint swell of the controller as each breath turns, while the ambient \
-                     scene has the lamp.",
-                )
-                .changed()
+            if super::super::with_term_extra(
+                ui.checkbox(&mut felt, "Feel each breath"),
+                "Feel each breath",
+                "A faint swell of the controller as each breath turns, while the ambient scene \
+                 has the lamp.",
+            )
+            .changed()
             {
                 editor.game_settings(|g| g.lightbar.breath_rumble = felt);
             }

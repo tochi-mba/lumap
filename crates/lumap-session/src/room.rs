@@ -26,6 +26,7 @@ mod listening;
 mod nature;
 pub(crate) mod shadows;
 pub mod signals;
+pub mod snow_dome;
 mod solids;
 #[cfg(test)]
 mod tests;
@@ -60,6 +61,8 @@ pub struct Inputs {
     /// What is happening in the room this frame: the controller, the sound and the Simulated
     /// Wall's pointer (see [`LiveSignals`]).
     pub signals: LiveSignals,
+    /// Gyroscope controller spots for controller paint.
+    pub pad_spots: Vec<lumap_core::pad_pointer::PadSpot>,
 }
 
 /// The size room content draws at for `scan`: a third of its projector, at least 16 pixels
@@ -199,7 +202,7 @@ impl FrameSource for RoomSource {
 
 /// What a render thread keeps between frames.
 #[derive(Default)]
-struct State {
+pub(crate) struct State {
     scan_key: usize,
     size: (u32, u32),
     /// Every edge the scan found, at the source size: what Trace runs along.
@@ -213,6 +216,7 @@ struct State {
     /// The shadows settled over time, for the effects that draw in them.
     shadows: Option<shadowplay::ShadowPlay>,
     canvas: Option<paint::Canvas>,
+    pads: crate::state::pad_motion::PadPaintCanvases,
     cleared: u64,
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
     /// change of speed changes the pace from here on and never where things are.
@@ -267,7 +271,7 @@ fn render_loop(
 }
 
 /// One frame of a room or paint source.
-fn render(
+pub(crate) fn render(
     kind: &SourceKind,
     inputs: &Inputs,
     state: &mut State,
@@ -349,21 +353,18 @@ fn render(
             fade_seconds,
             ..
         } => {
-            let canvas = state.canvas.get_or_insert_with(|| paint::Canvas::new(w, h));
-            if wipe != state.cleared {
-                canvas.clear();
-                state.cleared = wipe;
-            }
-            // The pen draws the way the source is set now; what is already on the wall stays
-            // the way it was drawn.
-            canvas.set_style(paint::Style {
-                brush: *brush,
-                color: *color,
-                size: *stroke / SCALE as f32,
-            });
-            let pen = pen_position(inputs, *input, size);
-            canvas.pen(pen, t);
-            canvas.render(&mut state.out, *fade_seconds, t);
+            render_paint(
+                state,
+                inputs,
+                size,
+                *input,
+                *brush,
+                *color,
+                *stroke,
+                *fade_seconds,
+                t,
+                wipe,
+            );
         }
         _ => {}
     }
@@ -371,6 +372,51 @@ fn render(
         width: w,
         height: h,
         rgba: state.out.data.clone(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_paint(
+    state: &mut State,
+    inputs: &Inputs,
+    size: (u32, u32),
+    input: PaintInput,
+    brush: Brush,
+    color: [f32; 4],
+    stroke: f32,
+    fade_seconds: f32,
+    t: f64,
+    wipe: u64,
+) {
+    let (w, h) = size;
+    let canvas = state.canvas.get_or_insert_with(|| paint::Canvas::new(w, h));
+    if wipe != state.cleared {
+        canvas.clear();
+        state.cleared = wipe;
+    }
+    // The pen draws the way the source is set now; what is already on the wall stays
+    // the way it was drawn.
+    canvas.set_style(paint::Style {
+        brush,
+        color,
+        size: stroke / SCALE as f32,
+    });
+    if input == PaintInput::Controller {
+        let s = (brush, stroke, fade_seconds);
+        return state.pads.run(&mut state.out, inputs, s, t, wipe);
+    }
+    let pen = pen_position(inputs, input, size);
+    canvas.pen(pen, t);
+    canvas.render(&mut state.out, fade_seconds, t);
+    if input == PaintInput::Hand {
+        if let Some(pos) = pen {
+            lumap_vision::expect::lift_hand_light(
+                &mut state.out,
+                pos,
+                (w.min(h) as f32 * 0.14).max(16.0),
+                lumap_vision::expect::MIN_HAND_LIGHT,
+            );
+        }
     }
 }
 
@@ -498,12 +544,15 @@ fn mirrored(tip: Vec2, cam: (u32, u32)) -> Option<Vec2> {
 
 /// Where the pen is: the tracked light, a pinching hand's fingertips, or an offline simulated
 /// light pointer from the Simulated Wall Mini-Window.
-fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<Vec2> {
+pub(crate) fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<Vec2> {
     if let Some(([u, v], true)) = inputs.sim_pointer {
         return Some(Vec2::new(
             (f64::from(u) * f64::from(size.0)).clamp(0.0, f64::from(size.0.saturating_sub(1))),
             (f64::from(v) * f64::from(size.1)).clamp(0.0, f64::from(size.1.saturating_sub(1))),
         ));
+    }
+    if input == PaintInput::Controller {
+        return crate::state::pad_motion::first_pen(&inputs.pad_spots, size);
     }
     let vision = inputs.vision.as_ref()?;
     let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
@@ -512,7 +561,7 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
         return None;
     }
     match input {
-        PaintInput::Light => {
+        PaintInput::Light | PaintInput::Controller => {
             let scan = inputs.scan.as_ref()?;
             seen.spot.and_then(|(p, _)| to_source(scan, &seen, p, size))
         }
@@ -578,7 +627,7 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
             })
         });
         if !has_live {
-            return sim_shadow_blob(w, h, u, v);
+            return shadows::sim_shadow_blob(w, h, u, v);
         }
     }
     let (Some(scan), Some(vision)) = (&inputs.scan, &inputs.vision) else {
@@ -599,28 +648,6 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
     shadow::to_projector(&mask, w, h, &|p: Vec2| {
         eye.map.sample(Vec2::new(p.x * sx, p.y * sy))
     })
-}
-
-fn sim_shadow_blob(w: u32, h: u32, u: f32, v: f32) -> Gray {
-    let mut out = Gray::new(w, h);
-    let cx = f64::from(u.clamp(0.0, 1.0)) * f64::from(w.max(1));
-    let cy = f64::from(v.clamp(0.0, 1.0)) * f64::from(h.max(1));
-    let r = f64::from(w.max(h).max(1)) * 0.048;
-    let r2 = r * r;
-    let x0 = (cx - r).floor().max(0.0) as u32;
-    let y0 = (cy - r).floor().max(0.0) as u32;
-    let x1 = ((cx + r).ceil() as u32).min(w);
-    let y1 = ((cy + r).ceil() as u32).min(h);
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let dx = f64::from(x) + 0.5 - cx;
-            let dy = f64::from(y) + 0.5 - cy;
-            if dx * dx + dy * dy <= r2 {
-                out.set(x, y, 255);
-            }
-        }
-    }
-    out
 }
 
 /// How long a backdrop stands after the app last gave one. While a camera watches for
@@ -656,6 +683,8 @@ pub struct Runtime {
     /// Which canvas pixel each camera pixel sees, by projector: for the scan (by address) and
     /// canvas size it was worked out for.
     canvas_maps: HashMap<String, CanvasMap>,
+    /// Live Dome over Your Mug instances.
+    domes: snow_dome::SnowDomes,
 }
 
 /// A camera-to-canvas map (see [`canvas_map`]) with the scan's address and the canvas size it
@@ -750,6 +779,7 @@ impl Runtime {
         let mut views = std::mem::take(&mut editor.room_views);
         views.sync(editor);
         editor.room_views = views;
+        self.domes.sync(editor, vision, &heard, now);
         let wanted: Vec<(String, SourceKind)> = editor
             .project
             .sources
@@ -805,6 +835,7 @@ impl Runtime {
                 sim_pointer,
                 backdrop,
                 signals,
+                pad_spots: editor.pad_paint_spots(&projector),
             };
             let same_kind = self
                 .attached

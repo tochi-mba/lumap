@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: remote
 files: [crates/lumap-control/src/web/stream.rs, crates/lumap-session/src/scan/session_tick.rs]
-depends: [use-my-phone-as-a-camera]
+depends: []
 added: 2026-12-15
 ---
+
 One page and one listener for both uses: the live picture (proposal 'Use my phone' of the camera
 audit: JPEGs posted one at a time, newest wins, 15 a second, a Camera link that can do nothing
 else) and the scan mode below. The page shows the dots of aim-a-camera-by-the-wall over its own
@@ -44,3 +45,18 @@ page reads at least twice as many points on 4 px stripes as through the webcam, 
 phone and one iPhone. Size: large. Value: 5. Sure: 2 for iPhone, 4 for Android.
 
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/phone-camera.md` -- phone camera streaming, still capture, orientation, and fallback behavior.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/interactive/phone-remote.md` -- phone remote controls, guest permissions, and offline/HTTPS behavior.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-phone-page-is-a-camera.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

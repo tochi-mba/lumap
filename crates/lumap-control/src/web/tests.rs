@@ -309,6 +309,18 @@ fn page_never_builds_markup_from_names() {
         ("remote.html", PAGE),
         ("remote.js", PAGE_JS),
         ("remote-companion.js", PAGE_COMPANION_JS),
+        ("remote-pointer.js", assets::PAGE_POINTER_JS),
+        ("remote-wall.js", assets::PAGE_WALL_JS),
+        ("remote-cast.js", assets::PAGE_CAST_JS),
+        ("remote-dock.js", dock::PAGE_DOCK_JS),
+        ("remote-palette.js", assets::PAGE_PALETTE_JS),
+        ("remote-pocket.js", assets::PAGE_POCKET_JS),
+        ("remote-sketchpad.js", assets::PAGE_SKETCHPAD_JS),
+        ("remote-soundboard.js", assets::PAGE_SOUNDBOARD_JS),
+        ("remote-shortcuts.js", assets::PAGE_SHORTCUTS_JS),
+        ("remote-trackpad.js", assets::PAGE_TRACKPAD_JS),
+        ("remote-room-walk.js", assets::PAGE_ROOM_WALK_JS),
+        ("remote-crowd.js", assets::PAGE_CROWD_JS),
         ("remote-ask.js", PAGE_ASK_JS),
     ] {
         for unsafe_sink in [
@@ -320,8 +332,8 @@ fn page_never_builds_markup_from_names() {
             assert!(!text.contains(unsafe_sink), "{name} uses {unsafe_sink}");
         }
     }
-    // Nothing runs inline, so the page's scripts are exactly the three files it names.
-    assert_eq!(PAGE.matches("<script").count(), 3);
+    // Nothing runs inline, so the page's scripts are only its external files.
+    assert_eq!(PAGE.matches("<script").count(), 14);
     assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 
@@ -492,6 +504,7 @@ fn gamepad_endpoints_parse_and_validate() {
             title: "Echo the Room".into(),
             line: "Repeated 2 - Steps 3".into(),
             up_and_down: true,
+            ..Default::default()
         }),
         ..Default::default()
     };
@@ -523,6 +536,10 @@ fn gamepad_endpoints_parse_and_validate() {
             restart: false,
             steer_y: None,
             pointer_y: None,
+            seat_id: None,
+            seq: None,
+            heartbeat: false,
+            is_full: true,
         }]
     );
     assert_eq!(
@@ -538,6 +555,10 @@ fn gamepad_endpoints_parse_and_validate() {
             restart: false,
             steer_y: Some(-1.0),
             pointer_y: Some(0.3),
+            seat_id: None,
+            seq: None,
+            heartbeat: false,
+            is_full: true,
         }]
     );
 }
@@ -639,14 +660,18 @@ fn phone_remote_page_exposes_lamp_color_effects_and_blackout_note() {
             "missing effect chip {effect}"
         );
     }
-    // The page's script sets the effect, the colour as one value, and blackout by a hold.
+    // The page's scripts set the effect, the colour as one value, and blackout by a hold.
+    let scripts = format!("{PAGE_JS}\n{PAGE_COMPANION_JS}");
     for wired in [
         "/lightbar/effect",
         "/lightbar/rgb",
         "/show/blackout",
         "Hold to Blackout",
     ] {
-        assert!(PAGE_JS.contains(wired), "remote.js never mentions {wired}");
+        assert!(
+            scripts.contains(wired),
+            "remote scripts never mention {wired}"
+        );
     }
     assert!(page.contains("Hold to Blackout"));
     for tab in ["show", "room", "companion", "game", "ask"] {
@@ -810,4 +835,71 @@ fn a_message_post_rewrites_the_first_or_named_board() {
         &state,
     );
     assert_eq!(show.status, 200);
+}
+
+#[test]
+fn second_screen_clear_and_seat_scoped_wire_enforce_role_and_seat() {
+    use super::second_screen::{PrivateCard, PrivateHand};
+    use super::wire::wire_state_for_seat;
+
+    let mut state = RemoteState {
+        game: Some(RemoteGame::default()),
+        player_hands: vec![
+            PrivateHand {
+                seat: 1,
+                game: "Spy".into(),
+                prompt: "Secret 1".into(),
+                cards: vec![PrivateCard {
+                    id: "c1".into(),
+                    label: "Card A".into(),
+                    detail: String::new(),
+                    selected: false,
+                }],
+                hidden_role: None,
+                revision: 1,
+            },
+            PrivateHand {
+                seat: 2,
+                game: "Spy".into(),
+                prompt: "Secret 2".into(),
+                cards: vec![],
+                hidden_role: None,
+                revision: 1,
+            },
+        ],
+        ..RemoteState::default()
+    };
+
+    let full_clear = parse_request_as(
+        RemoteRole::Full,
+        "POST",
+        "/api/second-screen/clear",
+        "{}",
+        &state,
+    );
+    assert_eq!(full_clear.status, 200);
+    assert_eq!(full_clear.commands, vec![RemoteCommand::ClearPrivateInbox]);
+
+    let guest_clear = parse_request_as(
+        RemoteRole::Guest,
+        "POST",
+        "/api/second-screen/clear",
+        "{}",
+        &state,
+    );
+    assert_eq!(guest_clear.status, 403);
+    assert!(guest_clear.commands.is_empty());
+
+    let wired_seat1 = wire_state_for_seat(&state, RemoteRole::Game, Some(1));
+    assert_eq!(wired_seat1["game"]["self_seat"], 1);
+    assert_eq!(wired_seat1["game"]["private_hand"]["prompt"], "Secret 1");
+
+    let wired_seat2 = wire_state_for_seat(&state, RemoteRole::Guest, Some(2));
+    assert_eq!(wired_seat2["game"]["self_seat"], 2);
+    assert_eq!(wired_seat2["game"]["private_hand"]["prompt"], "Secret 2");
+
+    state.player_hands.retain(|h| h.seat != 2);
+    let missing_hand = wire_state_for_seat(&state, RemoteRole::Guest, Some(2));
+    assert_eq!(missing_hand["game"]["self_seat"], 2);
+    assert!(missing_hand["game"]["private_hand"].is_null());
 }

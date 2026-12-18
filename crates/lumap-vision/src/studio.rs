@@ -38,6 +38,8 @@ pub struct CameraModel {
     pub ambient: f64,
     /// Edge vignette falloff strength.
     pub vignette: f64,
+    /// Relative exposure multiplier applied to the scene before sensor clipping (default `1.0`).
+    pub gain: f64,
     /// Deterministic noise PRNG seed.
     pub seed: u64,
 }
@@ -51,6 +53,7 @@ impl Default for CameraModel {
             gamma: 1.0,
             ambient: 12.0,
             vignette: 0.12,
+            gain: 1.0,
             seed: 1,
         }
     }
@@ -89,7 +92,12 @@ impl Room {
             (-w * 0.09, h * 0.08, 0.72),
         ] {
             let q = quad(x + dx, y + dy, w, h);
-            let d = q.map(|p| r.faces[0].to_camera.map(p).unwrap_or(p));
+            let d = q.map(|p| {
+                let mut camera = r.faces[0].to_camera.map(p).unwrap_or(p);
+                camera.x += f64::from(cw) * (0.018 + 0.012 * (p.y - y) / h);
+                camera.y -= f64::from(ch) * 0.009;
+                camera
+            });
             r.faces.push(Face {
                 outline: q.to_vec(),
                 to_camera: Homography::from_points(q, d).unwrap_or(r.faces[0].to_camera),
@@ -163,41 +171,67 @@ fn inside(p: Vec2, poly: &[Vec2]) -> bool {
     }
     yes
 }
+/// Frontmost camera-visible face at pixel centre `c`, provided no closer face intercepts the
+/// same projector ray (shadows it from the projector).
+fn lit_face(room: &Room, c: Vec2) -> Option<(&Face, Vec2)> {
+    let (idx, face, proj) = room.faces.iter().enumerate().rev().find_map(|(i, f)| {
+        f.to_camera
+            .unmap(c)
+            .filter(|&p| inside(p, &f.outline))
+            .map(|p| (i, f, p))
+    })?;
+    if room.faces[idx + 1..]
+        .iter()
+        .any(|front| inside(proj, &front.outline))
+    {
+        return None;
+    }
+    Some((face, proj))
+}
+
 /// Ground-truth projector point seen by a camera pixel.
 pub fn truth(room: &Room, _cam: &CameraModel, cx: u32, cy: u32) -> Option<Vec2> {
     let c = Vec2::new(f64::from(cx) + 0.5, f64::from(cy) + 0.5);
-    room.faces
-        .iter()
-        .rev()
-        .find_map(|f| f.to_camera.unmap(c).filter(|&p| inside(p, &f.outline)))
+    lit_face(room, c).map(|(_, p)| p)
 }
 /// Photographs projected greyscale light through the room geometry.
 pub fn photograph(room: &Room, projected: &Gray, cam: &CameraModel) -> Rgba {
+    photograph_numbered(room, projected, cam, 0)
+}
+
+/// Deterministic per-photo auto-exposure gain in `0.5..=2.0` for synthetic exposure tests.
+#[must_use]
+pub fn photo_gain(seed: u64, number: u64) -> f64 {
+    let mut x = seed ^ number.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0xbf58_476d_1ce4_e5b9;
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^= x >> 31;
+    let u = (x >> 11) as f64 / (u64::MAX >> 11) as f64;
+    0.5 + 1.5 * u
+}
+
+/// Give successive exposures independent, reproducible sensor noise.
+pub fn photograph_numbered(room: &Room, projected: &Gray, cam: &CameraModel, number: u64) -> Rgba {
     let raw = Rgba::from_fn(cam.width, cam.height, |x, y| {
         let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
-        let face = room.faces.iter().rev().find_map(|f| {
-            f.to_camera
-                .unmap(c)
-                .filter(|&p| inside(p, &f.outline))
-                .map(|p| (f, p))
-        });
-        let Some((f, p)) = face else {
-            return [cam.ambient.clamp(0.0, 255.0) as u8; 4];
+        let Some((f, p)) = lit_face(room, c) else {
+            let v = (cam.ambient * cam.gain).clamp(0.0, 255.0) as u8;
+            return [v, v, v, 255];
         };
         let light = projected.sample(p.x, p.y) / 255.0;
         let nx = (c.x / f64::from(cam.width) - 0.5) * 2.0;
         let ny = (c.y / f64::from(cam.height) - 0.5) * 2.0;
         let vig = (1.0 - cam.vignette * (nx * nx + ny * ny)).max(0.0);
         let mut seed = cam.seed
+            ^ number.wrapping_mul(0x9e37_79b9_7f4a_7c15)
             ^ u64::from(x).wrapping_mul(0x9e37_79b9)
             ^ u64::from(y).wrapping_mul(0x85eb_ca6b);
         seed ^= seed << 13;
         seed ^= seed >> 7;
         seed ^= seed << 17;
         let noise = ((seed >> 11) as f64 / (u64::MAX >> 11) as f64 - 0.5) * 2.0 * cam.noise;
-        let v =
-            (cam.ambient + 255.0 * (light * f.albedo).powf(1.0 / cam.gamma.max(0.1)) * vig + noise)
-                .clamp(0.0, 255.0) as u8;
+        let signal = cam.ambient + 255.0 * (light * f.albedo).powf(1.0 / cam.gamma.max(0.1)) * vig;
+        let v = (signal * cam.gain + noise).clamp(0.0, 255.0) as u8;
         [v, v, v, 255]
     });
     blur(&raw, cam.blur)
@@ -237,4 +271,136 @@ fn blur(image: &Rgba, radius: f64) -> Rgba {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn photograph_numbered_produces_distinct_deterministic_noise() {
+        let (pw, ph, cw, ch) = (64, 36, 64, 36);
+        let room = Room::flat_wall(pw, ph, cw, ch);
+        let white = Gray::from_fn(pw, ph, |_, _| 255);
+        let cam = CameraModel {
+            width: cw,
+            height: ch,
+            blur: 0.0,
+            noise: 6.0,
+            seed: 42,
+            ..Default::default()
+        };
+        let shot0 = photograph_numbered(&room, &white, &cam, 0);
+        let shot1_a = photograph_numbered(&room, &white, &cam, 1);
+        let shot1_b = photograph_numbered(&room, &white, &cam, 1);
+        let shot2 = photograph_numbered(&room, &white, &cam, 2);
+        assert_eq!(
+            shot1_a.data, shot1_b.data,
+            "same photo number must be deterministic"
+        );
+        assert_ne!(
+            shot0.data, shot1_a.data,
+            "photo 0 and 1 must have distinct noise"
+        );
+        assert_ne!(
+            shot1_a.data, shot2.data,
+            "photo 1 and 2 must have distinct noise"
+        );
+    }
+
+    #[test]
+    fn box_on_wall_gives_box_faces_distinct_plane_from_background_wall() {
+        let (pw, ph, cw, ch) = (640, 360, 640, 360);
+        let room = Room::box_on_wall(pw, ph, cw, ch);
+        assert_eq!(room.faces.len(), 4);
+        let wall = &room.faces[0];
+        for (idx, face) in room.faces.iter().enumerate().skip(1) {
+            assert_ne!(
+                face.to_camera, wall.to_camera,
+                "box face {idx} must have its own homography"
+            );
+            let Some(p) = face.outline.first().copied() else {
+                panic!("box face {idx} missing outline corner");
+            };
+            let (Some(wall_cam), Some(box_cam)) = (wall.to_camera.map(p), face.to_camera.map(p))
+            else {
+                panic!("corner {p:?} failed to map for face {idx}");
+            };
+            assert!(
+                wall_cam.distance(box_cam) > 1.0,
+                "box face {idx} corner {p:?} stayed on wall plane: {wall_cam:?} vs {box_cam:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn random_per_photo_gain_matches_fixed_exposure_decode() {
+        use crate::graycode::{DecodeSettings, Decoder, GrayCode};
+        let (pw, ph, cw, ch) = (128, 72, 256, 144);
+        let code = GrayCode::new(pw, ph);
+
+        for (with_anchor, ambient) in [(true, 26.0), (false, 12.0)] {
+            let mut room = Room::box_on_wall(pw, ph, cw, ch);
+            for f in &mut room.faces {
+                f.albedo *= 0.42;
+            }
+            let base_cam = CameraModel {
+                width: cw,
+                height: ch,
+                ambient,
+                noise: 1.0,
+                blur: 0.4,
+                seed: if with_anchor { 7 } else { 19 },
+                ..Default::default()
+            };
+
+            let run = |random_gain: bool| {
+                let mut dec = Decoder::new(&code, cw, ch);
+                for (i, frame) in code.frames().iter().enumerate() {
+                    let mut cam = base_cam;
+                    if random_gain {
+                        cam.gain = photo_gain(base_cam.seed, i as u64);
+                    }
+                    let shot = Gray::from_rgba(&photograph_numbered(
+                        &room,
+                        &code.render(frame),
+                        &cam,
+                        i as u64,
+                    ));
+                    dec.add(i, &shot);
+                }
+                dec.finish(&DecodeSettings::default())
+            };
+
+            let fixed = run(false);
+            let varied = run(true);
+            assert!(
+                (varied.stats.valid_fraction - fixed.stats.valid_fraction).abs() <= 0.01,
+                "anchor={with_anchor}: fixed={:.4}, varied={:.4}",
+                fixed.stats.valid_fraction,
+                varied.stats.valid_fraction
+            );
+
+            let mut decoded = 0usize;
+            let mut bad = 0usize;
+            for y in 0..ch {
+                for x in 0..cw {
+                    if let Some(got) = varied.correspondence.get(x, y) {
+                        decoded += 1;
+                        if let Some(t) = truth(&room, &base_cam, x, y) {
+                            if got.distance(t) > 8.0 {
+                                bad += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            let bad_frac = bad as f64 / decoded.max(1) as f64;
+            assert!(
+                bad_frac <= 0.001,
+                "anchor={with_anchor}: {bad}/{decoded} ({:.3}%) > 8 px off",
+                bad_frac * 100.0
+            );
+        }
+    }
 }

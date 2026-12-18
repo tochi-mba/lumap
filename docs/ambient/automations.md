@@ -12,13 +12,17 @@ the Room Lamp, and are saved in the show file.
 
 ## Starting from a blueprint
 
-The blueprint buttons are grouped by what starts them: *Time and sun*, *Room and presence*,
-*Notifications*, *Devices and controller*. A blueprint names things by what they are for (a
-hallway, a status panel, a mix cue, a camera zone). When you add one, lumap points each of those
-at the closest thing your show has (a surface whose name holds "hallway", the ambient piece
-showing your devices, the cue called "Big Mix") and says in the status line what it moved, or
-what it could not find. *+ Blank rule* starts from nothing, as a rule called
-*Custom rule*. When you have rules, the blueprints are folded under *Starter recipes*.
+At first, Automations shows up to four plain-sentence cards matched to what this room can do
+right now (for example, *"When the sun sets, put up the evening scene"*). Each card is a
+sentence with one or two blanks to pick from. If the chosen action stays on (such as blackout,
+hiding a surface, or changing the room lamp), lumap asks *And when does it end?* with a sensible
+answer already chosen. Cards that need hardware or content this room does not have yet (such as
+a camera or battery) sit under *More ideas*, each saying what it lacks.
+
+Press *Try it* to run the actions for real for ten seconds and put everything back cleanly (or press
+*Put it back* sooner). Press *Keep it* to save and turn the rule on; lumap confirms what will
+happen and when it will run next. *+ Blank rule* under *More ideas* starts from nothing as
+*Custom rule*. When you already have rules, the starter cards fold under *Add an automation*.
 
 ## The card
 
@@ -35,16 +39,16 @@ Under it, the **Live trace** says what the rule did the last time its trigger ca
 when an action could not do what it asked. *Waiting: not triggered yet* means the trigger has
 not come. The **Cooldown** chips set how often the rule may fire at most. *Try it* does
 what the rule does now, for real, without waiting for its moment. For ten seconds the button is *Put it
-back*: the room is as it was before. While a show runs nothing can be tried. *Edit* opens the three lane editors; in **AND IF** each check
+back*: the room is as it was before. While a show runs nothing can be tried. *Change* opens the three lane editors; in **AND IF** each check
 shows `[ok]` or `[no]` for the room as it is right now. Right-click a rule's name or its live
-trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy trace line* and
+trace for *Try it for real*, *Turn rule off* (or on), *Duplicate rule*, *Copy trace line* and
 *Delete this rule*; undo brings a deleted rule back.
 
 ## Triggers
 
 | WHEN | Comes from |
 | --- | --- |
-| Notification | The phone remote's `/api/notify`, OSC `/notify/<topic>`, the lab, or *Send test notification* |
+| Notification | The phone remote's `/api/notify`, OSC `/notify/<topic>`, the lab, or *Send test alert (for real)* |
 | Cue GO | A cue starting |
 | Ambient changes | The ambient scene coming onto or leaving the wall |
 | Camera zone, Hand gesture | Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn |
@@ -59,6 +63,7 @@ trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy 
 | Presence | The room's presence state turning active, greeting, resting or dark |
 | Music changes | The show's soundtrack, else the computer's media session, starting, stopping or changing song |
 | Projector moved | The camera finding that the rig no longer fits its scan |
+| Inbound webhook | Any local Home Assistant automation, Node-RED flow, or shortcut calling `POST /api/hook/<id>` |
 
 Battery, Wi-Fi and the media session are only read while a rule waits for them. The camera is the
 same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
@@ -69,16 +74,22 @@ A trigger can be wide or narrow. Left empty, it means any: *Any camera zone*, *A
 *Presence changes*. On the card the ambient scene reads *Ambient turns on* or *Ambient turns off*, and
 shaking a phone that is the [phone remote](../interactive/phone-remote.md) reads *Controller shaken*.
 
-To see whether your rules answer, fill in *Test topic* and *Test message* and press *Send test
-notification*. It is a real notification: every rule that waits for it runs.
+To see whether your rules answer, open *Connect other things*, fill in *Alert name* and
+*Message*, and press *Send test alert (for real)*. It is a real alert: every rule that waits for
+it runs.
 
 ### Let another service start a rule
 
 Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
-*Notification* rule answers it. It does that with a **webhook**: a web address the service calls when
-the thing happens. Open *Webhook & OSC notifications* under your rules, press *Start remote webhook*,
-and copy the address it shows into the other service. The address holds a secret part, so give it
-only to services you trust. The line under it shows the words to send.
+*Notification* or *Inbound webhook* rule answers it:
+
+- Open **Smart home & webhooks** under *Controllers* / *Automations* to configure outbound targets
+  (**+ Add Home Assistant** or **+ Add webhook**, tested in the background with **Test connection**)
+  and inbound webhook endpoints (**+ Add inbound webhook** -> `POST /api/hook/<id>`).
+- Outbound targets stay limited to local network addresses and block cloud metadata endpoints by
+  default unless explicitly overridden under *Advanced network settings*.
+- Inbound webhooks accept optional `X-Webhook-Secret`, `Authorization: Bearer`, or `?secret=`
+  credentials per endpoint alongside optional *Notification* webhooks under *Connect other things*.
 
 ## Conditions
 
@@ -89,10 +100,11 @@ sunset*).
 
 Rumble, flash the controller's LED, the Room Lamp's mode, a *Wall toast* (a short message that
 shows on the wall for a few seconds and goes), a cue GO, any
-parameter (a number, on or off, or text), the ambient scene on or off (*Send ambient away*), blackout, show or hide a
+parameter with *+ Change setting* (a number, on or off, or text), the ambient scene on or off (*Send ambient away*), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (*Flash surface*), an Atmosphere, a style
-pack, one ambient piece, and the room pet's pose.
+pack, one ambient piece, the room pet's pose, and **Call webhook / Home Assistant** (sending a
+service call or JSON payload to a configured local target without stalling the frame loop).
 
 Everything a rule changes in the show goes through the same checks as a person: in show mode a
 rule cannot change what the live show refuses, flashes and notices stay dark during a blackout,
@@ -112,3 +124,19 @@ live is written to the show file a moment later, so the room keeps it after a re
 battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
 controller buttons. Each card shows a one-line *Live trace* of what it did last and why, and
 blueprints are fitted to your show.
+
+## When rules end, hold state, and catch up
+
+Automations can hold a change temporarily and restore your room cleanly when they finish:
+
+- **End policies (`RuleEnd`):** Set an automation to *Keep changes*, *After duration*, *Revert when done* (ends when the trigger leaves, such as someone coming back or AC power returning), or *Until event*. When multiple rules overlap on the same setting, lumap keeps a LIFO stack so the previous value restores in order when the newest rule expires.
+- **Person-first override respect:** If you adjust a setting yourself while a rule is holding it,
+  lumap marks that change manual so the expiring rule never overwrites what you set. Manual blackout
+  is likewise never cleared automatically by welcome-back rules.
+- **Catch-up on wake or startup:** Toggle *Catch up on start/wake* to evaluate state/window rules
+  once on startup or wake, or leave it off so missed schedules log `SkippedLate` in the rule
+  trace, while remaining active holds restore safely across app restarts without changing `.lumap.toml` compatibility.
+- **Night stand-up path light (`night_standup_path_light`):** One-click dark-hours blueprint that
+  projects a gentle 60-second warm amber glow (`Path Light (60 s)`) onto floor or doorway surfaces
+  when presence or an IR/Kinect-capable camera sees you step out of bed (honestly noting when an
+  unlit webcam cannot see in pitch darkness).

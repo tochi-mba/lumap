@@ -29,6 +29,10 @@ struct TileBody {
     label: Option<String>,
     #[serde(default)]
     value: Option<String>,
+    #[serde(default, rename = "id")]
+    _id: Option<String>,
+    #[serde(default, rename = "action_id")]
+    _action_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -40,6 +44,10 @@ struct HabitBody {
     date: Option<String>,
     #[serde(default)]
     undo: bool,
+    #[serde(default, rename = "id")]
+    _id: Option<String>,
+    #[serde(default, rename = "action_id")]
+    _action_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -48,6 +56,10 @@ struct MessageBody {
     #[serde(default)]
     source: Option<String>,
     text: String,
+    #[serde(default, rename = "id")]
+    _id: Option<String>,
+    #[serde(default, rename = "action_id")]
+    _action_id: Option<String>,
 }
 
 /// The most a Message board is sent at once, as the page's own box allows.

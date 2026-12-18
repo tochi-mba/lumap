@@ -177,6 +177,12 @@ pub enum RuleTrigger {
     RoomActive,
     /// The show remote controller was shaken (three quick swings; see [`shake`]).
     GamepadShake,
+    /// An inbound local webhook arrived on `/api/hook/<hook_id>`.
+    InboundHook {
+        /// Configured hook id (`""` or `"*"` matches any hook).
+        #[serde(default)]
+        hook_id: String,
+    },
 }
 
 fn default_button() -> String {
@@ -221,6 +227,7 @@ impl RuleTrigger {
             Self::Presence { .. } => "Presence",
             Self::RoomActive => "Someone comes in",
             Self::GamepadShake => "Controller shaken",
+            Self::InboundHook { .. } => "Inbound webhook",
         }
     }
 
@@ -275,6 +282,10 @@ impl RuleTrigger {
             Self::Presence { state } => format!("Room turns {}", state.trim()),
             Self::RoomActive => "Someone comes in".to_string(),
             Self::GamepadShake => "Controller shaken".to_string(),
+            Self::InboundHook { hook_id } if hook_id.trim().is_empty() || hook_id.trim() == "*" => {
+                "Any inbound webhook".to_string()
+            }
+            Self::InboundHook { hook_id } => format!("Webhook {}", hook_id.trim()),
         }
     }
 
@@ -376,92 +387,13 @@ impl RuleTrigger {
                         .contains(&song.trim().to_ascii_lowercase());
                 play_ok && song_ok
             }
+            (Self::InboundHook { hook_id }, RuleEvent::InboundHook { hook_id: hit, .. }) => {
+                let needle = hook_id.trim();
+                needle.is_empty() || needle == "*" || hit.trim().eq_ignore_ascii_case(needle)
+            }
             _ => false,
         }
     }
-}
-
-/// Optional condition (`IF ...`) checked before an automation rule fires.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum RuleCondition {
-    /// Local hour lies inside `[start_hour, end_hour)` (wraps past midnight when `start_hour > end_hour`).
-    TimeBetween {
-        /// Inclusive start hour (`0..=23`).
-        start_hour: u8,
-        /// Exclusive end hour (`0..=23`).
-        end_hour: u8,
-    },
-    /// Ambient scene visibility matches `on`.
-    AmbientIs {
-        /// Required ambient state.
-        on: bool,
-    },
-    /// A show is running (`true`) or idle (`false`).
-    ShowRunning {
-        /// Required show running state.
-        running: bool,
-    },
-    /// The sun is up (`true`) or it is after sunset (`false`), by the room's schedule.
-    SunIs {
-        /// Required sun state.
-        up: bool,
-    },
-}
-
-impl RuleCondition {
-    /// True when `ctx` satisfies this condition.
-    #[must_use]
-    pub fn holds(&self, ctx: &RuleContext) -> bool {
-        match self {
-            Self::TimeBetween {
-                start_hour,
-                end_hour,
-            } => {
-                let h = ctx.hour % 24;
-                let s = *start_hour % 24;
-                let e = *end_hour % 24;
-                if s <= e {
-                    (s..e).contains(&h)
-                } else {
-                    h >= s || h < e
-                }
-            }
-            Self::AmbientIs { on } => ctx.ambient_on == *on,
-            Self::ShowRunning { running } => ctx.show_running == *running,
-            Self::SunIs { up } => ctx.sun_up == *up,
-        }
-    }
-
-    /// Plain summary for rule cards.
-    #[must_use]
-    pub fn summary(&self) -> String {
-        match self {
-            Self::TimeBetween {
-                start_hour,
-                end_hour,
-            } => format!("Between {start_hour:02}:00 and {end_hour:02}:00"),
-            Self::AmbientIs { on: true } => "Ambient is on".to_string(),
-            Self::AmbientIs { on: false } => "Ambient is off".to_string(),
-            Self::ShowRunning { running: true } => "Show is running".to_string(),
-            Self::ShowRunning { running: false } => "No show running".to_string(),
-            Self::SunIs { up: true } => "Sun is up".to_string(),
-            Self::SunIs { up: false } => "After sunset".to_string(),
-        }
-    }
-}
-
-/// Room state snapshot evaluated against `RuleCondition` and `run_during_show`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RuleContext {
-    /// Current local hour (`0..=23`).
-    pub hour: u8,
-    /// True when the Ambient scene is visible.
-    pub ambient_on: bool,
-    /// True when a cue show is actively running.
-    pub show_running: bool,
-    /// True between sunrise and sunset (today's real sun, or the fixed day parts).
-    pub sun_up: bool,
 }
 
 /// Side effect (`THEN ...`) performed when an IFTTT [`Rule`] fires.
@@ -569,10 +501,49 @@ pub enum RuleAction {
         #[serde(default = "default_pose")]
         pose: String,
     },
+    /// Call a configured Home Assistant service or local JSON webhook target.
+    CallWebhook {
+        /// Id of the smart home target.
+        #[serde(default)]
+        target_id: String,
+        /// Home Assistant `domain.service` (e.g. `"light.turn_off"`), optional for generic webhooks.
+        #[serde(default)]
+        service: String,
+        /// JSON object body sent in the POST request.
+        #[serde(default)]
+        payload_json: String,
+    },
+    /// Calm ultra-low warm amber bedside / floor Path Light during sleep.
+    PathLight {
+        /// Active hold duration in seconds (`5..=600`, default `60`).
+        #[serde(default = "default_path_light_duration")]
+        duration_secs: f32,
+        /// Hard luminance ceiling (`0.01..=0.12`, default `0.10`).
+        #[serde(default = "default_path_light_luma")]
+        max_luminance: f32,
+        /// Warm amber filter factor (`0.0..=1.0`, default `0.92`).
+        #[serde(default = "default_path_light_warmth")]
+        warmth: f32,
+        /// Optional floor/doorframe surface ids (empty = all low-glare surfaces).
+        #[serde(default)]
+        surfaces: Vec<String>,
+    },
 }
 
 fn default_pose() -> String {
     "greet".to_string()
+}
+
+fn default_path_light_duration() -> f32 {
+    60.0
+}
+
+fn default_path_light_luma() -> f32 {
+    0.10
+}
+
+fn default_path_light_warmth() -> f32 {
+    0.92
 }
 
 impl RuleAction {
@@ -592,7 +563,7 @@ impl RuleAction {
                     rgb[0], rgb[1], rgb[2]
                 )
             }
-            Self::LampMode { mode } => format!("Lamp -> {}", mode.label()),
+            Self::LampMode { mode } => format!("Set lamp to {}", mode.label()),
             Self::CueGo { cue } if cue.trim().is_empty() => "Next cue GO".to_string(),
             Self::CueGo { cue } => format!("Cue {cue} GO"),
             Self::Ambient { on: true } => "Show ambient".to_string(),
@@ -635,6 +606,20 @@ impl RuleAction {
                 format!("Pet {pose}")
             }
             Self::CreatureAct { creature, pose } => format!("Pet {creature} {pose}"),
+            Self::CallWebhook {
+                target_id, service, ..
+            } => {
+                let tgt = target_id.trim();
+                let svc = service.trim();
+                match (tgt.is_empty(), svc.is_empty()) {
+                    (true, _) => "Call smart home webhook".to_string(),
+                    (false, true) => format!("Webhook {tgt}"),
+                    (false, false) => format!("{tgt}: {svc}"),
+                }
+            }
+            Self::PathLight { duration_secs, .. } => {
+                format!("Path light ({} s)", duration_secs.round() as u32)
+            }
         }
     }
 }
@@ -753,6 +738,13 @@ pub enum RuleEvent {
     RoomActive,
     /// The show remote controller was shaken.
     GamepadShake,
+    /// An inbound local webhook arrived on `/api/hook/<hook_id>`.
+    InboundHook {
+        /// Hook id that received the request.
+        hook_id: String,
+        /// Raw JSON payload supplied by the caller.
+        payload_json: String,
+    },
 }
 
 /// Output produced by [`RuleEngine::evaluate`] for one rule firing.
@@ -775,12 +767,16 @@ pub struct RuleEngine {
     traces: HashMap<String, RuleTrace>,
 }
 
+pub mod held;
 mod presets;
 pub mod remap;
 pub mod shake;
+pub mod suggest;
 pub mod trace;
 pub mod watch;
 
+pub use held::{CatchUpPolicy, RuleCondition, RuleContext, RuleEnd, RuleEndEvent};
+pub use presets::{preset_meta, PresetMeta, PresetNeed, PRESET_META};
 pub use trace::{Outcome, RuleTrace};
 
 impl RuleEngine {
@@ -798,13 +794,12 @@ impl RuleEngine {
 
     /// Notes that a rule that fired at `at` could not do all it asked (`note` says why).
     pub fn note_action(&mut self, rule_id: &str, at: f64, note: impl Into<String>) {
-        self.traces.insert(
-            rule_id.to_string(),
-            RuleTrace {
-                at,
-                outcome: Outcome::FiredWithNote(note.into()),
-            },
-        );
+        self.note(rule_id, at, Outcome::FiredWithNote(note.into()));
+    }
+
+    /// Notes that a scheduled rule was skipped because the clock jumped past it by `late_min`.
+    pub fn note_skipped_late(&mut self, rule_id: &str, at: f64, late_min: u32) {
+        self.note(rule_id, at, Outcome::SkippedLate(late_min));
     }
 
     fn note(&mut self, rule_id: &str, at: f64, outcome: Outcome) {
@@ -898,3 +893,47 @@ impl RuleEngine {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod smart_home_tests {
+    use super::*;
+
+    #[test]
+    fn inbound_hook_and_call_webhook_roundtrip() {
+        let trig = RuleTrigger::InboundHook {
+            hook_id: "doorbell".into(),
+        };
+        assert_eq!(
+            (trig.kind_label(), trig.summary().as_str()),
+            ("Inbound webhook", "Webhook doorbell")
+        );
+        let ev = |h: &str| RuleEvent::InboundHook {
+            hook_id: h.into(),
+            payload_json: "{}".into(),
+        };
+        assert!(trig.matches(&ev("DOORBELL")) && !trig.matches(&ev("other")));
+        assert!(RuleTrigger::InboundHook {
+            hook_id: "*".into()
+        }
+        .matches(&ev("any")));
+        let act = RuleAction::CallWebhook {
+            target_id: "ha_living".into(),
+            service: "light.turn_off".into(),
+            payload_json: r#"{"entity_id":"light.lamp"}"#.into(),
+        };
+        assert_eq!(act.summary(), "ha_living: light.turn_off");
+        let rule = Rule {
+            id: "r1".into(),
+            name: "Doorbell off".into(),
+            enabled: true,
+            trigger: trig,
+            conditions: Vec::new(),
+            run_during_show: true,
+            actions: vec![act],
+            cooldown_seconds: 1.0,
+        };
+        let back: Rule = toml::from_str(&toml::to_string(&rule).unwrap()).unwrap();
+        assert_eq!(back, rule);
+    }
+}

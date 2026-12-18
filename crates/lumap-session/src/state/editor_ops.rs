@@ -47,81 +47,139 @@ impl Editor {
         }
     }
 
+    /// Moves source drawing onto the dedicated `lumap-content` thread so [`Editor::poll_sources`]
+    /// never blocks the frame loop. Idempotent.
+    pub fn enable_content_thread(&mut self) {
+        self.sources.enable_content_thread();
+    }
+
     /// Draws the content for this frame (or all sources when `everything` is set), after
     /// telling it what the music is doing (see [`Editor::hear_music`]).
     pub fn poll_sources(&mut self, everything: bool) {
+        self.poll_sources_with(everything, false);
+    }
+
+    /// Synchronous waiting variant of [`Editor::poll_sources`] for callers (such as optical
+    /// lab captures) that need content drawn for this exact instant.
+    pub fn poll_sources_now(&mut self, everything: bool) {
+        self.poll_sources_with(everything, true);
+    }
+
+    fn poll_sources_with(&mut self, everything: bool, wait: bool) {
         self.hear_music(std::time::Instant::now());
         if everything {
-            self.sources.poll();
-            return;
-        }
-        let sun = self.today_sun();
-        let mut shown: std::collections::HashSet<&str> = self
-            .project
-            .surfaces
-            .iter()
-            .filter(|s| s.visible && s.opacity > 0.0)
-            .map(|s| s.source.as_str())
-            .collect();
-        if self.ambient.showing() {
-            let pieces = self
-                .project
-                .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
-            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
-        }
-        if self.preview_hour.is_some() {
-            let pieces = self
-                .project
-                .ambient_pieces_at_with_sun(self.preview_hour, sun);
-            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
-        }
-        if self.project.companion.enabled {
-            shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
-        }
-        if self.project.game.enabled || self.builtin_game_active() {
-            shown.insert(lumap_core::game::GAME_SOURCE_ID);
-        }
-        match &self.selection {
-            Selection::Source(id) => {
-                shown.insert(id);
+            if wait {
+                self.sources.poll_now();
+            } else {
+                self.sources.poll();
             }
-            Selection::Surface { id, .. } => {
-                if let Some(s) = self.project.surface(id) {
-                    shown.insert(&s.source);
+        } else {
+            let sun = self.today_sun();
+            let mut shown: std::collections::HashSet<&str> = self
+                .project
+                .surfaces
+                .iter()
+                .filter(|s| s.visible && s.opacity > 0.0)
+                .map(|s| s.source.as_str())
+                .collect();
+            if self.ambient.showing() {
+                let pieces = self
+                    .project
+                    .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
+                shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+            }
+            let xf_sources: Vec<String> = self
+                .snapshot_crossfaded_pieces()
+                .map(|v| v.into_iter().map(|p| p.source).collect())
+                .unwrap_or_default();
+            for src in &xf_sources {
+                shown.insert(src.as_str());
+            }
+            if self.preview_hour.is_some() {
+                let pieces = self
+                    .project
+                    .ambient_pieces_at_with_sun(self.preview_hour, sun);
+                shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+            }
+            if self.project.companion.enabled {
+                shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
+                shown.insert(lumap_core::companion::COMPANION_BUBBLE_SOURCE_ID);
+            }
+            if self.project.game.enabled || self.builtin_game_active() {
+                shown.insert(lumap_core::game::GAME_SOURCE_ID);
+            }
+            match &self.selection {
+                Selection::Source(id) => {
+                    shown.insert(id);
+                }
+                Selection::Surface { id, .. } => {
+                    if let Some(s) = self.project.surface(id) {
+                        shown.insert(&s.source);
+                    }
+                }
+                Selection::None | Selection::Output(_) => {}
+            }
+            // A room view shows its content.
+            for s in &self.project.sources {
+                if let SourceKind::RoomView { content } = &s.kind {
+                    if shown.contains(s.id.as_str()) {
+                        shown.insert(content);
+                    }
                 }
             }
-            Selection::None | Selection::Output(_) => {}
-        }
-        // A room view shows its content.
-        for s in &self.project.sources {
-            if let SourceKind::RoomView { content } = &s.kind {
-                if shown.contains(s.id.as_str()) {
-                    shown.insert(content);
-                }
+            if wait {
+                self.sources.poll_shown_now(|id| shown.contains(id));
+            } else {
+                self.sources.poll_shown(|id| shown.contains(id));
             }
         }
-        self.sources.poll_shown(|id| shown.contains(id));
+        let errors = self.sources.take_open_errors();
+        if !errors.is_empty() {
+            self.status = format!(
+                "{pieces} of content failed to open",
+                pieces = count(errors.len(), "piece")
+            );
+        }
     }
 
     /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music
-    /// the computer plays outside lumap, as a Now Playing widget meters it, or with the show's
-    /// `outside_music` switch on the system meter itself) and tells every
-    /// source what the music is doing: the looks whose `audio_reactive` switch is on move with
-    /// it. While a song the show maker listened to is heard, its own beats are the looks'
-    /// beats, as they are the room effects'. Silent when nothing plays
-    /// ([`lumap_sources::AudioPulse::QUIET`]).
+    /// the computer plays outside lumap, as `LiveEar` + a Now Playing widget hear it, or with the
+    /// show's `outside_music` switch on) and tells every source what the music is doing: the
+    /// looks whose `audio_reactive` switch is on move with it, the Audio scope and Now Playing
+    /// show real frequency bands, and locked looks hold the beat once 8 beats agree.
+    /// Silent when nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
     pub fn hear_music(&mut self, now: std::time::Instant) {
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
         self.sources.listen_outside(self.project.outside_music);
-        let outside = self.sources.hear_outside();
+        let outside = self.sources.hear_outside_detail();
+        self.last_outside = outside;
         let secs = self.pulse.clock(now);
         let known = self.heard_song_beat(secs);
-        let pulse = self.pulse.follow(levels, outside, known, now);
+        let pulse = self.pulse.follow_with_live(levels, &outside, known, now);
         self.sources.set_audio_pulse(pulse);
-        self.sources.set_song_place(self.song_place());
+        let own_sounding = crate::pulse::own_sounding(levels);
+        let place = self.song_place().or_else(|| {
+            (!own_sounding)
+                .then_some(outside.live_ear)
+                .flatten()
+                .filter(|e| e.known)
+                .map(|e| e.place)
+        });
+        self.sources.set_song_place(place);
         let bands = [self.jukebox.bands(), self.ambient_sound.bands()];
-        self.sources
-            .set_audio_bands(crate::pulse::bands_heard(levels, bands));
+        let heard_bands = crate::pulse::bands_heard(levels, bands)
+            .or_else(|| (!own_sounding).then_some(outside.bands).flatten());
+        self.sources.set_audio_bands(heard_bands);
+    }
+
+    /// Plain-English notice if outside audio capture is blocked by a protected stream while
+    /// `outside_music` is turned on.
+    #[must_use]
+    pub fn outside_music_notice(&self) -> Option<&'static str> {
+        self.project
+            .outside_music
+            .then(|| self.last_outside.notice())
+            .flatten()
     }
 
     /// Switches whether the looks move with music played in other apps even with no Now
@@ -196,13 +254,19 @@ impl Editor {
         patches
             .into_iter()
             .filter(|p| {
+                let addr_str = p.address.to_string();
                 self.note_osc(
                     super::game_dev::OscDir::In,
-                    &p.address.to_string(),
+                    &addr_str,
                     super::game_dev::value_text(&p.value),
                 );
+                if addr_str == "/screens/cover" {
+                    return self
+                        .handle_osc_screens_cover(&p.value, now)
+                        .unwrap_or(false);
+                }
                 let cmd = lumap_core::command::Command::SetParam {
-                    address: p.address.to_string(),
+                    address: addr_str,
                     value: p.value.clone(),
                 };
                 self.dispatch(
@@ -621,6 +685,33 @@ mod tests {
     }
 
     #[test]
+    fn outside_system_sound_populates_real_bands_and_protected_notice() {
+        use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
+        use std::f64::consts::TAU;
+
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let sound = FakeSystemSound::new(48_000);
+        assert!(e.set_outside_music(true));
+        e.sources.listen_outside_sound(Box::new(sound.clone()));
+
+        let kick: Vec<f32> = (0..2048)
+            .map(|i| (0.7 * (TAU * 70.0 * f64::from(i) / 48_000.0).sin()) as f32)
+            .collect();
+        sound.push(&kick, SoundState::Playing);
+        let now = std::time::Instant::now();
+        e.hear_music(now);
+        assert!(e.last_outside.bands.is_some());
+        assert_eq!(e.outside_music_notice(), None);
+
+        sound.set_state(SoundState::Refused);
+        e.hear_music(now + std::time::Duration::from_millis(20));
+        assert_eq!(
+            e.outside_music_notice(),
+            Some(lumap_sources::now_playing::PROTECTED_STREAM_NOTICE)
+        );
+    }
+
+    #[test]
     fn white_balance_subtracts_ambient_black_and_masks_to_lit_footprint() {
         let dir = tempfile::tempdir().unwrap();
         let (w, h) = (24u32, 24u32);
@@ -676,6 +767,79 @@ mod tests {
             "expected ambient subtraction to lower green gain ({} < {})",
             gain_from_scan[1],
             gain_unsubtracted[1]
+        );
+    }
+
+    #[test]
+    fn slow_source_leaves_other_sources_on_time_and_poll_sources_under_1ms() {
+        use lumap_sources::{Frame, FrameSource};
+        use std::sync::atomic::{AtomicU32, Ordering};
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        struct Sleepy(Arc<AtomicU32>);
+        impl FrameSource for Sleepy {
+            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+                std::thread::sleep(Duration::from_millis(300));
+                let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
+                Some(Arc::new(Frame::solid(2, 2, [(n & 0xff) as u8, 0, 0, 255])))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        struct Fast(Arc<AtomicU32>);
+        impl FrameSource for Fast {
+            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+                let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
+                Some(Arc::new(Frame::solid(2, 2, [0, (n & 0xff) as u8, 0, 255])))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let sleepy_calls = Arc::new(AtomicU32::new(0));
+        let fast_calls = Arc::new(AtomicU32::new(0));
+        let s0 = e.project.surfaces[0].id.clone();
+        let s1 = e.project.surfaces[1].id.clone();
+        e.project.surface_mut(&s0).unwrap().source = "sleepy".into();
+        e.project.surface_mut(&s1).unwrap().source = "fast".into();
+        e.sources
+            .insert("fast".into(), Box::new(Fast(Arc::clone(&fast_calls))));
+        e.enable_content_thread();
+
+        // Warm once so thread wakeup settles before starting the sleepy source.
+        e.sources.set_time(0.0);
+        e.poll_sources_now(false);
+        fast_calls.store(0, Ordering::Relaxed);
+        e.sources
+            .insert("sleepy".into(), Box::new(Sleepy(Arc::clone(&sleepy_calls))));
+
+        let mut max_poll = Duration::ZERO;
+        for i in 1..=6u32 {
+            e.sources.set_time(f64::from(i) * 0.016);
+            let started = Instant::now();
+            e.poll_sources(false);
+            max_poll = max_poll.max(started.elapsed());
+            std::thread::sleep(Duration::from_millis(16));
+        }
+        assert!(
+            max_poll < Duration::from_millis(1),
+            "poll_sources(false) must stay under 1 ms, took {max_poll:?}"
+        );
+        e.poll_sources(false);
+        assert!(
+            fast_calls.load(Ordering::Relaxed) >= 4,
+            "fast source must stay on time while sleepy sleeps 300ms: {}",
+            fast_calls.load(Ordering::Relaxed)
+        );
+        assert!(e.sources.frame("fast").is_some());
+        assert!(
+            e.sources.frame("sleepy").is_none(),
+            "sleepy source has not finished 300ms sleep yet"
         );
     }
 }

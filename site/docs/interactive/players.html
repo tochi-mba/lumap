@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -176,6 +178,8 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#seats-and-colours">Seats and colours</a></li>
           <li class="level-2"><a href="#when-a-players-controller-goes-away">When a player's controller goes away</a></li>
+          <li class="level-2"><a href="#phones-as-players">Phones as players</a></li>
+          <li class="level-2"><a href="#the-crowd-has-a-say">The crowd has a say</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -208,6 +212,20 @@ back. Only somebody who has played is waited for: a controller that is switched 
 is nobody's. One that is lost three times within a minute is not waited for again.</p>
 <p>Nobody else changes seats while a built-in game runs. Without one, a seat is kept for 20 seconds,
 and the controller is listed under <em>Not here now</em> until then. <em>Give its seat away</em> ends that at once.</p>
+<h2 id="phones-as-players">Phones as players <a class="heading-link" href="#phones-as-players" aria-label="Link to: Phones as players"><span aria-hidden="true">#</span></a></h2>
+<p>Up to <strong>eight players</strong> can also join straight from their phones by scanning the Game <a class="term" data-term="qr-code" href="phone-remote.html">QR code</a> in the
+<a class="term" data-term="phone-remote" href="phone-remote.html">Phone remote</a> (<code>Game</code> or <code>Guest</code> link). Each phone automatically claims the next
+free seat and colour (using Seat 1 as host when no PC controller holds host rights), gets a tailored
+touch pad for the running game with haptic taps, keeps its seat alive on heartbeat, and pauses or
+yields cleanly if the phone sleeps or disconnects. Only the host seat (or <em><a class="term" data-term="full-remote" href="phone-remote.html">Full remote</a></em>) can change
+round difficulty or restart an active round, and secret card/prompt games keep each seat's hand
+strictly private on that phone.</p>
+<h2 id="the-crowd-has-a-say">The crowd has a say <a class="heading-link" href="#the-crowd-has-a-say" aria-label="Link to: The crowd has a say"><span aria-hidden="true">#</span></a></h2>
+<p>When all eight <a class="term" data-term="player-seat" href="#seats-and-colours">player seats</a> are occupied -- or whenever a phone toggles <strong>Watch</strong> in the <strong>Game</strong> tab -- viewers join the <strong>Crowd</strong> without interfering with player controls:</p>
+<ul>
+<li><strong>10-second live votes.</strong> Built-in games offer two live modifiers every 10 seconds (for example faster/slower beat lanes, cool-wall surge hints, or speed shifts). Every phone gets one vote per round across <code>&gt;= 44x44</code> touch buttons while the bottom of the wall displays the live split bar and countdown.</li>
+<li><strong>Cheer &amp; safe fallback.</strong> Anyone in the Crowd can tap <strong>Cheer</strong> (rate-limited to once per second per phone) to pulse a warm ambient glow around the edges of the wall. Ties or zero-vote rounds always fall back safely so the game keeps playing cleanly.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -219,7 +237,7 @@ and the controller is listed under <em>Not here now</em> until then. <em>Give it
             <a class="prev" rel="prev" href="game-mode.html"><span>Previous</span>Game Mode and Room Breaker</a>
             <a class="next" rel="next" href="room-games.html"><span>Next</span>The built-in room games</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/players.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Players%20and%20their%20controllers&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fplayers.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/players.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Players%20and%20their%20controllers&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fplayers.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

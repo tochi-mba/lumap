@@ -399,10 +399,10 @@ fn the_scan_closer_button_starts_a_check_and_its_skip_button_ends_it() {
 }
 
 #[test]
-fn quick_scan_defaults_scan_closeups_false_and_allows_manual_sharpen() {
+fn quick_scan_defaults_to_closeups_and_allows_manual_sharpen() {
     assert!(
-        !crate::settings::Settings::default().scan_closeups,
-        "Quick Scan must skip automatic closeups by default"
+        crate::settings::Settings::default().scan_closeups,
+        "A one-press scan includes close-ups by default"
     );
     let dir = tempfile::tempdir().unwrap();
     let mut app = app(dir.path());

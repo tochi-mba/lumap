@@ -1,7 +1,11 @@
 //! The extra cameras in Setup's Camera card. Every camera is equal to the main one: each has
 //! its name and role, its own turn and mirror (`CameraSlot::view`), a live picture to aim it by
 //! and its lag behind the projectors as the last scan measured it. The "+ Add camera" sheet
-//! adds a system camera or a Wi-Fi action camera.
+//! adds a system camera or a Wi-Fi camera.
+
+#[path = "camera_slots_wifi.rs"]
+mod wifi_edit;
+pub use wifi_edit::{main_wifi_status_row, WifiSlotEdit};
 
 use super::super::super::camera::{CameraHub, CameraStatus};
 use super::super::super::scan::times::{How, Timing};
@@ -10,15 +14,48 @@ use super::super::{Actions, PanelState};
 use super::camera_light;
 use eframe::egui::{self, RichText};
 use lumap_core::camview::CameraView;
-use lumap_core::project::{CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT};
+use lumap_core::project::{
+    strip_url_credentials, CameraKind, CameraRole, CameraSlot, WifiCamProtocol, ACTIONCAM_ADDRESS,
+    EXPOSURE_LIMIT,
+};
 use lumap_sources::camera_hub::Health;
 use lumap_sources::live_input::camera::actioncam::{
     self, ExposureState, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP,
 };
 use std::time::{Duration, Instant, SystemTime};
 
-/// The "+ Add camera" sheet's choice of a Wi-Fi action camera instead of a system camera.
-pub const ACTION_CAMERA: &str = "Action camera (Wi-Fi)";
+/// The "+ Add camera" sheet's choice of a Wi-Fi camera instead of a system camera.
+pub const WIFI_CAMERA: &str = "Wi-Fi camera";
+
+/// Inline UI state for Setup's multi-camera list, Add camera sheet, and Wi-Fi camera setup.
+#[derive(Debug, Default, Clone)]
+pub struct CamerasUiState {
+    /// Whether the inline Add camera sheet is open.
+    pub adding: bool,
+    /// Inline state for the **Use my phone** guide and live arrival watcher.
+    pub phone_guide: super::camera::phone_camera::PhoneGuideState,
+    /// Draft human name in the Add camera sheet.
+    pub draft_name: String,
+    /// Selected OS device name in the Add camera sheet.
+    pub draft_device: String,
+    /// Chosen purpose/role in the Add camera sheet.
+    pub draft_role: CameraRole,
+    /// Active inline rename `(slot_id, draft_text)`.
+    pub renaming: Option<(String, String)>,
+    /// The main camera's picture is to be scrolled into view when it next shows: it has only
+    /// just been asked for.
+    pub bring_picture: bool,
+    /// Extra cameras being looked through, by slot id.
+    pub looking: std::collections::BTreeSet<String>,
+    /// Wi-Fi cameras: nearby hotspots, gateway probing, and network stream URLs.
+    pub wifi: super::camera_wifi::WifiUi,
+    /// Protocol hint selected in `+ Add camera` when `"Wi-Fi camera"` is chosen.
+    pub draft_wifi_protocol: WifiCamProtocol,
+    /// Stream URL entered in `+ Add camera` when `"Wi-Fi camera"` is chosen.
+    pub draft_wifi_url: String,
+    /// Inline `Edit / Re-test` state for a `WifiCam` row under `Additional & role cameras`.
+    pub editing_wifi: Option<WifiSlotEdit>,
+}
 
 /// What stands in place of the picture of a camera lent to another app.
 pub const LENT: &str = "Lent to another app.";
@@ -95,6 +132,7 @@ fn slot_row(
     let health = hub.health(&slot.hub_key());
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| name_and_status(ui, editor, state, slot, &health));
+        wifi_edit::wifi_cam_meta_row(ui, slot);
         ui.horizontal_wrapped(|ui| {
             let mut role = slot.role;
             let combo = egui::ComboBox::from_id_salt(("lumap-camera-role", &slot.id))
@@ -109,6 +147,13 @@ fn slot_row(
             if role != slot.role {
                 let sid = slot.id.clone();
                 editor.edit(move |p| {
+                    if role == CameraRole::Main {
+                        for v in &mut p.camera.views {
+                            if v.id != sid && v.role == CameraRole::Main {
+                                v.role = CameraRole::SecondView;
+                            }
+                        }
+                    }
                     if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {
                         v.role = role;
                     }
@@ -129,6 +174,7 @@ fn slot_row(
             exposure_row(ui, editor, slot);
         } else {
             camera_light::trouble(ui, hub, &slot.hub_key(), &slot.name);
+            wifi_edit::edit_retest_row(ui, editor, hub, state, slot);
         }
         if look {
             tile(ui, hub, slot);
@@ -331,6 +377,8 @@ fn name_and_status(
     ui.strong(&slot.name);
     if slot.is_actioncam() {
         ui.label(RichText::new("Wi-Fi action camera").weak().small());
+    } else {
+        wifi_edit::wifi_cam_badge(ui, slot);
     }
     camera_light::pill(ui, health);
     if camera_light::named_button(ui, "Rename", &format!("Rename {}", slot.name))
@@ -399,7 +447,7 @@ fn turned_since_scan(editor: &Editor, slot: &CameraSlot) -> bool {
     })
 }
 
-/// Sets `slot`'s turn and mirror, and its live picture with it.
+/// Sets `slot`'s turn and mirror, its live picture, and any auxiliary scan map it holds.
 pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
     lumap_sources::live_input::camera::set_view(&slot.hub_key(), view);
     let sid = slot.id.clone();
@@ -408,6 +456,22 @@ pub fn set_slot_view(editor: &mut Editor, slot: &CameraSlot, view: CameraView) {
             v.view = view;
         }
     });
+    for scan in editor.scans.ready() {
+        let Some(aux) = scan.views.get(&slot.id) else {
+            continue;
+        };
+        if lumap_session::scan::reorient::can_reorient(
+            aux.stats.view,
+            view,
+            (aux.corr.cam_w, aux.corr.cam_h),
+        ) {
+            if let Ok(updated) =
+                lumap_session::scan::reorient::reorient_scan_aux(&scan, &slot.id, view)
+            {
+                editor.scans.put(updated);
+            }
+        }
+    }
 }
 
 /// A camera's problem without the "cannot play video (its address):" in front of it.
@@ -480,6 +544,7 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
 }
 
 /// The `"+ Add camera"` button, or the inline sheet it opens.
+#[allow(clippy::too_many_lines)]
 fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, names: &[String]) {
     if !state.cameras_ui.adding {
         if ui
@@ -503,8 +568,11 @@ fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, na
     ui.group(|ui| {
         ui.strong("Add camera");
         let ui_state = &mut state.cameras_ui;
-        if !names.contains(&ui_state.draft_device) && ui_state.draft_device != ACTION_CAMERA {
-            ui_state.draft_device = names.first().cloned().unwrap_or_default();
+        if !names.contains(&ui_state.draft_device) && ui_state.draft_device != WIFI_CAMERA {
+            ui_state.draft_device = names
+                .first()
+                .cloned()
+                .unwrap_or_else(|| WIFI_CAMERA.to_string());
         }
         egui::ComboBox::from_label("Device")
             .selected_text(&ui_state.draft_device)
@@ -514,19 +582,53 @@ fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, na
                 }
                 ui.selectable_value(
                     &mut ui_state.draft_device,
-                    ACTION_CAMERA.to_string(),
-                    ACTION_CAMERA,
+                    WIFI_CAMERA.to_string(),
+                    WIFI_CAMERA,
                 );
             });
-        if ui_state.draft_device == ACTION_CAMERA {
-            ui.label(
-                RichText::new(format!(
-                    "Answers at {ACTIONCAM_ADDRESS} once this computer is on its Wi-Fi network: \
-                     see Action camera Wi-Fi below."
-                ))
-                .weak()
-                .small(),
-            );
+        let is_wifi = ui_state.draft_device == WIFI_CAMERA;
+        if is_wifi {
+            egui::ComboBox::from_label("Protocol")
+                .selected_text(ui_state.draft_wifi_protocol.label())
+                .show_ui(ui, |ui| {
+                    for p in WifiCamProtocol::ALL {
+                        ui.selectable_value(&mut ui_state.draft_wifi_protocol, p, p.label());
+                    }
+                });
+            let hint = if ui_state.draft_wifi_protocol == WifiCamProtocol::Generalplus {
+                "192.168.100.1 (Generalplus default)"
+            } else {
+                "rtsp://192.168.1.50:554/stream1 or http://..."
+            };
+            ui.horizontal(|ui| {
+                let lbl = ui.label("Stream URL");
+                ui.add(
+                    egui::TextEdit::singleline(&mut ui_state.draft_wifi_url)
+                        .desired_width(210.0)
+                        .hint_text(hint),
+                )
+                .labelled_by(lbl.id);
+            });
+            if ui
+                .add(
+                    egui::Button::new("Open Wi-Fi / probe setup")
+                        .min_size(egui::vec2(0.0, crate::theme::TARGET)),
+                )
+                .on_hover_text(
+                    "Scan nearby Wi-Fi hotspots, join with a password, auto-probe an IP, or find \
+                     ONVIF cameras",
+                )
+                .clicked()
+            {
+                ui_state.wifi.open_requested = true;
+                if ui_state.draft_wifi_url.trim().is_empty() {
+                    ui_state.wifi.tab = super::camera_wifi::WifiSetupTab::Hotspot;
+                } else {
+                    ui_state.wifi.tab = super::camera_wifi::WifiSetupTab::Network;
+                    ui_state.wifi.net_url = ui_state.draft_wifi_url.trim().to_string();
+                    ui_state.wifi.net_protocol = ui_state.draft_wifi_protocol;
+                }
+            }
         }
         egui::ComboBox::from_label("Purpose")
             .selected_text(ui_state.draft_role.label())
@@ -540,13 +642,42 @@ fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, na
             ui.add(egui::TextEdit::singleline(&mut ui_state.draft_name).desired_width(140.0))
                 .labelled_by(lbl.id);
         });
+        let can_save = !is_wifi
+            || ui_state.draft_wifi_protocol == WifiCamProtocol::Generalplus
+            || !ui_state.draft_wifi_url.trim().is_empty();
         ui.horizontal(|ui| {
-            if crate::theme::primary_button(ui, "Save camera").clicked() {
-                let kind = if ui_state.draft_device == ACTION_CAMERA {
-                    CameraKind::ActionCam {
-                        address: ACTIONCAM_ADDRESS.into(),
-                        adapter: None,
-                        exposure: None,
+            if crate::theme::primary_button_enabled(
+                ui,
+                can_save,
+                "Save camera",
+                "Enter a stream URL above, or click Open Wi-Fi / probe setup below",
+            )
+            .clicked()
+            {
+                let kind = if is_wifi {
+                    let raw = ui_state.draft_wifi_url.trim();
+                    if ui_state.draft_wifi_protocol == WifiCamProtocol::Generalplus
+                        && !raw.contains("://")
+                    {
+                        CameraKind::ActionCam {
+                            address: if raw.is_empty() {
+                                ACTIONCAM_ADDRESS.into()
+                            } else {
+                                raw.to_string()
+                            },
+                            adapter: None,
+                            exposure: None,
+                        }
+                    } else {
+                        let kind = CameraKind::WifiCam {
+                            url: strip_url_credentials(raw),
+                            protocol: ui_state.draft_wifi_protocol,
+                            adapter: None,
+                            wakeup_url: None,
+                            username: wifi_edit::extract_inline_username(raw),
+                        };
+                        wifi_edit::store_inline_credentials(&kind, raw);
+                        kind
                     }
                 } else {
                     CameraKind::Device {
@@ -555,15 +686,32 @@ fn add_camera(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, na
                 };
                 let role = ui_state.draft_role;
                 let name = ui_state.draft_name.trim().to_string();
-                add_slot(editor, &name, kind, role);
+                add_slot_for_role(editor, &name, kind, role);
                 ui_state.adding = false;
                 ui_state.draft_name.clear();
+                ui_state.draft_wifi_url.clear();
+                ui_state.draft_wifi_protocol = WifiCamProtocol::Auto;
             }
             if ui.button("Cancel camera").clicked() {
                 ui_state.adding = false;
             }
         });
     });
+}
+
+/// Adds a camera called `name` (its role's name when blank) with an id no other camera has.
+/// When `role` is [`CameraRole::Main`], any existing `Main` slot is demoted to `SecondView`.
+pub fn add_slot_for_role(editor: &mut Editor, name: &str, kind: CameraKind, role: CameraRole) {
+    if role == CameraRole::Main {
+        editor.edit(|p| {
+            for v in &mut p.camera.views {
+                if v.role == CameraRole::Main {
+                    v.role = CameraRole::SecondView;
+                }
+            }
+        });
+    }
+    add_slot(editor, name, kind, role);
 }
 
 /// Adds a camera called `name` (its role's name when blank) with an id no other camera has.
@@ -605,6 +753,7 @@ pub fn add_slot(editor: &mut Editor, name: &str, kind: CameraKind, role: CameraR
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -619,5 +768,59 @@ mod tests {
             "Runs 1040 ms behind the projectors (measured by the last scan)."
         );
         assert!(lag_words(None).starts_with("Lag not measured yet"));
+    }
+
+    #[test]
+    fn turning_or_mirroring_a_slot_turns_its_scan_map_too() {
+        let mut p = lumap_core::project::demo_project();
+        let slot = CameraSlot {
+            id: "side".into(),
+            name: "Side".into(),
+            kind: CameraKind::Device {
+                device: "Side cam (slot turn test)".into(),
+            },
+            role: CameraRole::SecondView,
+            view: CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
+        };
+        p.camera.views.push(slot.clone());
+        let mut editor = Editor::new(p, None);
+        let mut scan = crate::editor::wall::tests::leaning_scan("left");
+        let mut aux_stats = scan.stats.clone();
+        aux_stats.camera = "Side cam (slot turn test)".into();
+        scan.views.insert(
+            "side".into(),
+            lumap_session::scan::multicam::AuxScanView {
+                camera_id: "side".into(),
+                camera_name: "Side".into(),
+                role: CameraRole::SecondView,
+                corr: scan.corr.clone(),
+                map: scan.map.clone(),
+                white: scan.white.clone(),
+                black: scan.black.clone(),
+                stats: aux_stats,
+                lag_ms: 0,
+            },
+        );
+        editor.scans.put(scan);
+        let turned = CameraView {
+            turn: 90,
+            mirror: true,
+            ..CameraView::default()
+        };
+        set_slot_view(&mut editor, &slot, turned);
+        let updated_slot = editor
+            .project
+            .camera
+            .views
+            .iter()
+            .find(|v| v.id == "side")
+            .unwrap()
+            .clone();
+        assert!(!turned_since_scan(&editor, &updated_slot));
+        let ready = editor.scans.get("left").unwrap();
+        assert!(ready.eye("Side cam (slot turn test)").is_some());
+        lumap_sources::live_input::camera::set_view(&slot.hub_key(), CameraView::default());
     }
 }

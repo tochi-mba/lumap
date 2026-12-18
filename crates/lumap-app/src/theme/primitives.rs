@@ -9,15 +9,34 @@ use super::{
 };
 use eframe::egui::{self, Color32, CornerRadius, Response, RichText, Stroke, Ui};
 
-/// A small section label with a hairline under it: the site's eyebrow. The text is the
+/// A compact status line with a coloured leading edge and a readable text label.
+pub fn notice(ui: &mut Ui, label: &str, accent: Color32) -> Response {
+    let r = egui::Frame::new()
+        .fill(RAISED)
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .corner_radius(TOKENS.radius_sm)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(label).family(strong_family()).color(TEXT));
+        })
+        .response;
+    ui.painter().vline(
+        r.rect.left() + 1.5,
+        r.rect.shrink(3.0).y_range(),
+        Stroke::new(3.0, accent),
+    );
+    r
+}
+
+/// A section title with a hairline underneath. The text is the
 /// widget's accessible name, unchanged, so tests and screen readers see the plain title.
 pub fn section_header(ui: &mut Ui, title: &str) -> Response {
     ui.add_space(TOKENS.item_gap);
     let r = ui.add(egui::Label::new(
         RichText::new(title)
-            .size(11.0)
+            .size(13.0)
             .family(strong_family())
-            .color(MUTED),
+            .color(TEXT),
     ));
     let rect = ui.available_rect_before_wrap();
     let y = ui.cursor().top() + 2.0;
@@ -190,12 +209,6 @@ pub fn interactive_pill(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
         bg,
         Stroke::new(1.0, line),
     )
-}
-
-/// Clickable status pill using the bundled tabular monospace face (ideal for FPS, ports, timecode).
-pub fn interactive_pill_mono(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
-    let (fg, bg, line) = pill_colors(tone);
-    interactive_pill_inner(ui, mono_small(text).color(fg), bg, Stroke::new(1.0, line))
 }
 
 /// Solid-fill clickable pill for high-contrast alert states (e.g. Eco / Pad low amber pill).
@@ -464,35 +477,42 @@ impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
 /// workspace takes signal fill; a configured workspace that is not active carries a small
 /// painted signal tick inside its fixed right padding.
 pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Response {
-    let (fg, fill, stroke) = if current {
-        (INK, SIGNAL, Stroke::NONE)
-    } else {
-        (TEXT, Color32::TRANSPARENT, Stroke::new(1.0, LINE))
-    };
+    let fg = if current { SIGNAL } else { TEXT };
     let r = ui
         .scope(|ui| {
-            ui.spacing_mut().button_padding = egui::vec2(10.0, 3.0);
+            let pad = if ui.ctx().content_rect().width() < 960.0 {
+                11.0
+            } else {
+                13.0
+            };
+            ui.spacing_mut().button_padding = egui::vec2(pad, 3.0);
             ui.add(
                 egui::Button::new(RichText::new(label).color(fg).family(strong_family()))
-                    .fill(fill)
-                    .stroke(stroke)
-                    .corner_radius(CornerRadius::same(TOKENS.radius_pill))
+                    .frame_when_inactive(false)
+                    .corner_radius(CornerRadius::same(TOKENS.radius_sm))
                     .min_size(egui::vec2(0.0, 24.0)),
             )
         })
         .inner;
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, label));
+    if current {
+        ui.painter().hline(
+            r.rect.shrink(5.0).x_range(),
+            r.rect.bottom() + 1.0,
+            Stroke::new(2.0, SIGNAL),
+        );
+    }
     if done {
         r.ctx
             .accesskit_node_builder(r.id, |node| node.set_description("Set up"));
     }
     if done && !current {
-        // Painted inside the pill's fixed right padding so switching tabs never shifts widths.
-        let c = egui::pos2(r.rect.right() - 6.5, r.rect.center().y);
+        // Painted inside the tab's fixed right padding so switching tabs never shifts widths.
+        let c = egui::pos2(r.rect.right() - 5.5, r.rect.center().y);
         let tick = [
-            c + egui::vec2(-2.6, 0.0),
-            c + egui::vec2(-0.6, 2.0),
-            c + egui::vec2(2.8, -2.0),
+            c + egui::vec2(-2.4, 0.0),
+            c + egui::vec2(-0.6, 1.8),
+            c + egui::vec2(2.6, -1.8),
         ];
         ui.painter().line(tick.to_vec(), Stroke::new(1.6, SIGNAL));
     }

@@ -63,6 +63,7 @@ enum CommandOp {
     ApplySpot(PathBuf),
     OpenSettings,
     OpenHelp,
+    OpenDocs(&'static str, &'static str),
     OpenSaveSpot,
     GoLive,
     ToggleProjectors,
@@ -76,6 +77,8 @@ enum CommandOp {
     OpenCalibrationStudio,
     AlignCheck,
     ToggleCoach,
+    Undo,
+    Redo,
     PlayRoomBreaker,
     AmbientPreset(crate::editor::state::ambient::AmbientPreset),
     ApplySnow,
@@ -89,6 +92,7 @@ struct CommandItem {
     category: &'static str,
     label: String,
     keywords: String,
+    action_hint: Option<&'static str>,
     shortcut: Option<&'static str>,
     disabled_reason: Option<String>,
     op: CommandOp,
@@ -105,10 +109,32 @@ impl CommandItem {
             category,
             label: label.into(),
             keywords: keywords.into(),
+            action_hint: None,
             shortcut: None,
             disabled_reason: None,
             op,
         }
+    }
+
+    fn toggle(
+        category: &'static str,
+        name: &str,
+        on: bool,
+        keywords: impl Into<String>,
+        op: CommandOp,
+    ) -> Self {
+        Self::new(
+            category,
+            format!("{name}: {}", if on { "on" } else { "off" }),
+            keywords,
+            op,
+        )
+        .with_hint(if on { "turn off" } else { "turn on" })
+    }
+
+    fn with_hint(mut self, hint: &'static str) -> Self {
+        self.action_hint = Some(hint);
+        self
     }
 
     fn with_shortcut(mut self, sc: &'static str) -> Self {
@@ -159,7 +185,27 @@ fn fuzzy_score(query: &str, haystack: &str) -> Option<i32> {
 }
 
 #[allow(clippy::too_many_lines)]
-fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
+fn collect_items(
+    ctx: &egui::Context,
+    editor: &Editor,
+    canvas: &CanvasState,
+    state: &PanelState,
+) -> Vec<CommandItem> {
+    use lumap_core::command::Command as C;
+    use CommandOp::{
+        AlignCheck, ApplySnow, Bus, GoDesignTab, GoLive, GoShowTab, GoWorkspace,
+        OpenCalibrationStudio, OpenDocs, OpenHelp, OpenLabActivity, OpenSaveSpot, OpenSettings,
+        PlayRoomBreaker, Redo, RescanDisplays, ReviewScanWithCopilot, Save, ScanAll, ToggleCoach,
+        ToggleCopilot, ToggleDeadZones, ToggleFeatures, ToggleFocusMap, ToggleFocusPreview,
+        ToggleFound, ToggleGrid, ToggleLabPause, ToggleProjectors, ToggleUiMode, ToggleUnreached,
+        ToggleWallPhoto, ToggleWallSim, Undo, WallSimAllProjectors, WallSimRaw, WallSimSplitWipe,
+        WallSimToggleHost,
+    };
+
+    use super::dialogs::help_topics::{
+        DOCUMENTATION_TARGET, FIRST_SHOW_TARGET, TROUBLESHOOTING_TARGET,
+    };
+
     let mut items = Vec::new();
     for ws in Workspace::ALL {
         let sc = match ws {
@@ -174,77 +220,38 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
                 "Workspace",
                 format!("{} ({})", ws.label(), ws.number()),
                 format!("workspace {} {} {}", ws.number(), ws.label(), ws.hint()),
-                CommandOp::GoWorkspace(ws),
+                GoWorkspace(ws),
             )
             .with_shortcut(sc),
         );
     }
-    items.push(CommandItem::new(
-        "Design",
-        "Surfaces & layers",
-        "design surfaces layers map",
-        CommandOp::GoDesignTab(DesignTab::Surfaces),
-    ));
-    items.push(CommandItem::new(
-        "Design",
-        "Content library",
-        "design looks media effects generators",
-        CommandOp::GoDesignTab(DesignTab::Library),
-    ));
-    for (label, op, extra) in [
-        (
-            "Music & Soundtrack",
-            CommandOp::GoShowTab(ShowTab::Show),
-            "perform songs audio playlist show maker cues",
-        ),
-        (
-            "Show Maker",
-            CommandOp::GoShowTab(ShowTab::Show),
-            "perform auto cues generate",
-        ),
-        (
-            "Ambient scene & presets",
-            CommandOp::GoWorkspace(Workspace::Ambient),
-            "between shows widgets room preset",
-        ),
-        (
-            "Room Lamp",
-            CommandOp::GoWorkspace(Workspace::Ambient),
-            "lightbar shade controller glow ambient",
-        ),
-        (
-            "AI Companion",
-            CommandOp::GoWorkspace(Workspace::Interactive),
-            "avatar assistant speech dead zones interactive",
-        ),
-        (
-            "Automations (IFTTT)",
-            CommandOp::GoWorkspace(Workspace::Ambient),
-            "rules routines triggers notify rumble sunset schedule ambient",
-        ),
-        (
-            "Game Mode & Room Breaker",
-            CommandOp::GoWorkspace(Workspace::Interactive),
-            "spout gamepad unity arcade interactive",
-        ),
-        (
-            "Keyboard & Phone Remote & OSC & MIDI & Camera",
-            CommandOp::GoShowTab(ShowTab::Control),
-            "perform controllers",
-        ),
-        (
-            "Switch Starter / Studio mode",
-            CommandOp::ToggleUiMode,
-            "disclosure beginner advanced starter studio",
-        ),
-    ] {
-        items.push(CommandItem::new(
-            "Panel",
-            label,
-            format!("{label} {extra}"),
-            op,
-        ));
+
+    macro_rules! panels {
+        ($($cat:expr, $lbl:expr, $kw:expr => $op:expr;)*) => {
+            $(items.push(CommandItem::new($cat, $lbl, format!("{} {}", $lbl, $kw), $op));)*
+        };
     }
+    panels! {
+        "Design", "Surfaces & layers", "design surfaces layers map" => GoDesignTab(DesignTab::Surfaces);
+        "Design", "Content library", "design looks media effects generators" => GoDesignTab(DesignTab::Library);
+        "Panel", "Music & Soundtrack", "perform songs audio playlist show maker cues" => GoShowTab(ShowTab::Show);
+        "Panel", "Show Maker", "perform auto cues generate" => GoShowTab(ShowTab::Show);
+        "Panel", "Ambient scene & presets", "between shows widgets room preset" => GoWorkspace(Workspace::Ambient);
+        "Panel", "Room Lamp", "lightbar shade controller glow ambient" => GoWorkspace(Workspace::Ambient);
+        "Panel", "AI Companion", "avatar assistant speech dead zones interactive" => GoWorkspace(Workspace::Interactive);
+        "Panel", "Talk to Companion", "talk chat tell ask nova shh quiet companion" => GoWorkspace(Workspace::Interactive);
+        "Panel", "Automations (IFTTT)", "rules triggers notify rumble sunset schedule" => GoWorkspace(Workspace::Ambient);
+        "Panel", "Game Mode & Room Breaker", "spout gamepad unity arcade interactive" => GoWorkspace(Workspace::Interactive);
+        "Panel", "Keyboard & Phone Remote & OSC & MIDI & Camera", "perform controllers" => GoShowTab(ShowTab::Control);
+    }
+    let ui_kw = "switch starter studio mode show more tools fewer tools disclosure";
+    items.push(CommandItem::toggle(
+        "Panel",
+        "Studio tools",
+        state.ui_mode.is_studio(),
+        ui_kw,
+        ToggleUiMode,
+    ));
 
     let first_scanned = editor
         .project
@@ -252,220 +259,133 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         .iter()
         .find(|o| editor.scans.get(&o.id).is_some())
         .map(|o| o.id.clone());
-    items.push(CommandItem::new(
+    let cp_kw = "toggle lumap co-pilot assistant claude ai copilot drawer";
+    items.push(CommandItem::toggle(
         "Co-Pilot",
-        "Toggle Lumap Co-Pilot drawer",
-        "assistant claude ai copilot drawer",
-        CommandOp::ToggleCopilot,
+        "Co-Pilot",
+        super::shell::copilot_open(ctx),
+        cp_kw,
+        ToggleCopilot,
     ));
+    let no_scan = first_scanned
+        .is_none()
+        .then(|| "Scan a projector first".into());
     items.push(
         CommandItem::new(
             "Co-Pilot",
             "Review scan with Lumap Co-Pilot",
-            "assistant claude review fix scan copilot",
-            CommandOp::ReviewScanWithCopilot(first_scanned.clone()),
+            "assistant claude review scan",
+            ReviewScanWithCopilot(first_scanned),
         )
-        .disabled_when(
-            first_scanned
-                .is_none()
-                .then(|| "Scan a projector first".into()),
-        ),
+        .disabled_when(no_scan),
     );
+    let lab_off = (!state.lab.active).then(|| "Lab automation is not active".into());
+    let lab_lbl = if state.lab.paused {
+        "Lab automation: paused"
+    } else {
+        "Lab automation: running"
+    };
     items.push(
         CommandItem::new(
             "Lab",
-            if state.lab.paused {
-                "Resume Lab automation"
-            } else {
-                "Pause Lab automation"
-            },
+            lab_lbl,
             "lab automation pause resume agent",
-            CommandOp::ToggleLabPause,
+            ToggleLabPause,
         )
-        .disabled_when((!state.lab.active).then(|| "Lab automation is not active".into())),
+        .with_hint(if state.lab.paused { "resume" } else { "pause" })
+        .disabled_when(lab_off.clone()),
     );
     items.push(
         CommandItem::new(
             "Lab",
             "Open Lab activity popover",
-            "lab automation history log activity",
-            CommandOp::OpenLabActivity,
+            "lab automation history log",
+            OpenLabActivity,
         )
-        .disabled_when((!state.lab.active).then(|| "Lab automation is not active".into())),
+        .disabled_when(lab_off),
     );
 
-    let no_outputs = editor.project.outputs.is_empty();
-    let no_surfaces = editor.project.surfaces.is_empty();
-    for (label, op, sc, disabled) in [
-        (
-            "Toggle grid overlay",
-            CommandOp::ToggleGrid,
-            Some("G"),
-            None,
-        ),
-        (
-            "Toggle wall photo overlay",
-            CommandOp::ToggleWallPhoto,
-            None,
-            None,
-        ),
-        (
-            "Toggle Simulate room optics",
-            CommandOp::ToggleFocusPreview,
-            None,
-            None,
-        ),
-        (
-            "Toggle focus blur map",
-            CommandOp::ToggleFocusMap,
-            None,
-            None,
-        ),
-        (
-            "Toggle unreached shadows overlay",
-            CommandOp::ToggleUnreached,
-            None,
-            None,
-        ),
-        (
-            "Toggle room edges overlay",
-            CommandOp::ToggleFeatures,
-            None,
-            None,
-        ),
-        (
-            "Toggle found surfaces overlay",
-            CommandOp::ToggleFound,
-            None,
-            None,
-        ),
-        (
-            "Toggle AI dead zones overlay",
-            CommandOp::ToggleDeadZones,
-            None,
-            None,
-        ),
-        (
-            "Scan the room (every projector)",
-            CommandOp::ScanAll,
-            None,
-            no_outputs.then(|| "Add a projector first".into()),
-        ),
-        (
-            "Open Room Calibration Studio",
-            CommandOp::OpenCalibrationStudio,
-            None,
-            None,
-        ),
-        (
-            "Check projector drift / alignment",
-            CommandOp::AlignCheck,
-            None,
-            no_surfaces.then(|| "Add a surface first".into()),
-        ),
-        (
-            "Go live (Show Mode)",
-            CommandOp::GoLive,
-            Some("F10"),
-            no_outputs.then(|| "Add a projector first".into()),
-        ),
-        (
-            if editor.project.blackout {
-                "End blackout"
-            } else {
-                "Blackout"
-            },
-            CommandOp::Bus(lumap_core::command::Command::ToggleBlackout),
-            Some("B"),
-            None,
-        ),
-        (
-            "Identify projectors",
-            CommandOp::Bus(lumap_core::command::Command::Identify),
-            Some("I"),
-            no_outputs.then(|| "Add a projector first".into()),
-        ),
-        (
-            "Hold / release projector wall snapshot",
-            CommandOp::Bus(lumap_core::command::Command::SetWallHeld {
-                held: !editor.stage.wall_held,
-            }),
-            None,
-            None,
-        ),
-        (
-            "Push canvas edits to held wall",
-            CommandOp::Bus(lumap_core::command::Command::PushToWall),
-            None,
-            (!editor.stage.wall_held).then(|| "Engage Hold Wall first".into()),
-        ),
-        (
-            "Show / hide projector preview windows",
-            CommandOp::ToggleProjectors,
-            None,
-            None,
-        ),
-        (
-            "Wall Sim: Toggle Simulated Wall Mini-Window",
-            CommandOp::ToggleWallSim,
-            Some("Ctrl+Shift+M"),
-            None,
-        ),
-        (
-            "Wall Sim: Pop out / dock Mini-Window",
-            CommandOp::WallSimToggleHost,
-            None,
-            None,
-        ),
-        (
-            "Wall Sim: Compare Raw vs Simulated Wall (Split Wipe)",
-            CommandOp::WallSimSplitWipe,
-            None,
-            None,
-        ),
-        (
-            "Wall Sim: Show Raw Projector output",
-            CommandOp::WallSimRaw,
-            None,
-            None,
-        ),
-        (
-            "Wall Sim: Show All Projectors on scanned room",
-            CommandOp::WallSimAllProjectors,
-            None,
-            None,
-        ),
-        ("Save show", CommandOp::Save, Some("Ctrl+S"), None),
-        ("Save room spot…", CommandOp::OpenSaveSpot, None, None),
-        ("Settings…", CommandOp::OpenSettings, None, None),
-        ("Keyboard shortcuts", CommandOp::OpenHelp, Some("?"), None),
-        (
-            "Show / hide coach tips bar",
-            CommandOp::ToggleCoach,
-            None,
-            None,
-        ),
-        ("Play Room Breaker", CommandOp::PlayRoomBreaker, None, None),
-        (
-            "Stop the room game",
-            CommandOp::Bus(lumap_core::command::Command::StopRoomBreaker),
-            None,
-            (!editor.builtin_game_active()).then(|| "No room game is running".into()),
-        ),
-        (
-            "Toggle ambient on wall",
-            CommandOp::Bus(lumap_core::command::Command::ToggleAmbient),
-            Some("A"),
-            None,
-        ),
-        ("Apply Snow that settles", CommandOp::ApplySnow, None, None),
-        ("Rescan displays", CommandOp::RescanDisplays, None, None),
-    ] {
-        let mut item = CommandItem::new("Action", label, label, op).disabled_when(disabled);
-        if let Some(key) = sc {
-            item = item.with_shortcut(key);
-        }
-        items.push(item);
+    let no_out = editor
+        .project
+        .outputs
+        .is_empty()
+        .then(|| "Add a projector first".into());
+    let no_surf = editor
+        .project
+        .surfaces
+        .is_empty()
+        .then(|| "Add a surface first".into());
+    macro_rules! toggles {
+        ($($name:expr, $on:expr, $kw:expr, $sc:expr => $op:expr;)*) => {
+            $(
+                let mut item = CommandItem::toggle("Action", $name, $on, $kw, $op);
+                if let Some(key) = $sc {
+                    item = item.with_shortcut(key);
+                }
+                items.push(item);
+            )*
+        };
+    }
+    let next_held = !editor.stage.wall_held;
+    toggles! {
+        "Grid", canvas.show_grid, "grid overlay", Some("G") => ToggleGrid;
+        "Wall photo", canvas.wall_photo, "wall photo overlay", None => ToggleWallPhoto;
+        "How sharp it will look", canvas.focus.preview, "simulate room optics focus", None => ToggleFocusPreview;
+        "Focus map", canvas.focus.map, "focus blur map sharpness", None => ToggleFocusMap;
+        "Where no light reaches", canvas.show_unreached, "unreached shadows", None => ToggleUnreached;
+        "Room edges", canvas.show_features, "room edges features overlay", None => ToggleFeatures;
+        "Found surfaces", canvas.show_found, "found surfaces overlay", None => ToggleFound;
+        "Where the companion may not go", canvas.companion.show_dead_zones, "ai dead zones", None => ToggleDeadZones;
+        "Blackout", editor.project.blackout, "blackout end blackout mute", Some("B") => Bus(C::ToggleBlackout);
+        "Hold the wall", editor.stage.wall_held, "hold the wall let it follow", None => Bus(C::SetWallHeld { held: next_held });
+        "Projector wall", !editor.open_outputs.is_empty(), "show hide projector wall", None => ToggleProjectors;
+        "Practice wall", state.wall_sim_open, "practice wall sim mini-window", Some("Ctrl+Shift+M") => ToggleWallSim;
+        "Coach tips bar", !state.coach_dismissed, "show hide coach tips bar", None => ToggleCoach;
+        "Ambient on wall", editor.ambient.showing(), "toggle ambient on wall", Some("A") => Bus(C::ToggleAmbient);
+    }
+
+    let docs_locked = editor
+        .show_mode
+        .then(|| super::dialogs::help_topics::DISABLED_IN_SHOW_MODE.into());
+    let no_undo = (!editor.history.can_undo()).then(|| super::shell::NOTHING_TO_UNDO.into());
+    let no_redo = (!editor.history.can_redo()).then(|| super::shell::NOTHING_TO_REDO.into());
+    let not_held = (!editor.stage.wall_held).then(|| "Press Hold the wall first".into());
+    let no_game = (!editor.builtin_game_active()).then(|| "No room game is running".into());
+    macro_rules! actions {
+        ($($lbl:expr, $kw:expr, $sc:expr, $off:expr => $op:expr;)*) => {
+            $(
+                let mut item = CommandItem::new("Action", $lbl, $kw, $op).disabled_when($off);
+                if let Some(key) = $sc {
+                    item = item.with_shortcut(key);
+                }
+                items.push(item);
+            )*
+        };
+    }
+    actions! {
+        "Undo", "undo history step", Some("Ctrl+Z"), no_undo => Undo;
+        "Redo", "redo history step", Some("Ctrl+Y"), no_redo => Redo;
+        "Scan the room (every projector)", "scan room every projector", None, no_out.clone() => ScanAll;
+        "Open Room Calibration Studio", "room calibration studio scan", None, None => OpenCalibrationStudio;
+        "Check projector drift / alignment", "drift alignment check", None, no_surf => AlignCheck;
+        "Go live (Show Mode)", "go live show mode", Some("F10"), no_out.clone() => GoLive;
+        "Flash the names", "identify projectors flash names", Some("I"), no_out => Bus(C::Identify);
+        "Send to the wall", "send to the wall push canvas edits held", None, not_held => Bus(C::PushToWall);
+        "Practice wall: Pop out / dock", "wall sim pop out dock mini window", None, None => WallSimToggleHost;
+        "Practice wall: Side by side", "wall sim wipe side by side raw", None, None => WallSimSplitWipe;
+        "Practice wall: As sent", "wall sim raw projector as sent", None, None => WallSimRaw;
+        "Practice wall: Show all projectors on scanned room", "wall sim all", None, None => WallSimAllProjectors;
+        "Save show", "save show", Some("Ctrl+S"), None => Save;
+        "Save room spot…", "save room spot", None, None => OpenSaveSpot;
+        "Settings…", "settings", None, None => OpenSettings;
+        "Keyboard shortcuts", "keyboard shortcuts help", Some("?"), None => OpenHelp;
+        "Open the documentation", "open docs help", None, docs_locked.clone() => OpenDocs("Documentation", DOCUMENTATION_TARGET);
+        "Open the first-show tutorial", "open tutorial help", None, docs_locked.clone() => OpenDocs("Your first show", FIRST_SHOW_TARGET);
+        "Troubleshooting", "troubleshooting help", None, docs_locked => OpenDocs("Troubleshooting", TROUBLESHOOTING_TARGET);
+        "Play Room Breaker", "play room breaker game", None, None => PlayRoomBreaker;
+        "Stop the room game", "stop room game", None, no_game => Bus(C::StopRoomBreaker);
+        "Apply Snow that settles", "apply snow settles", None, None => ApplySnow;
+        "Look for displays again", "rescan displays look for displays", None, None => RescanDisplays;
     }
     // Every other built-in game, by its name and what it is.
     for game in lumap_core::arcade::GameKind::ALL.into_iter().skip(1) {
@@ -473,7 +393,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             "Action",
             game.play_label(),
             format!("{} {}", game.play_label(), game.blurb()),
-            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
+            Bus(C::PlayRoomGame {
                 game: game.name().into(),
             }),
         ));
@@ -484,7 +404,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             "Action",
             format!("Play {}", own.name),
             format!("game {} {}", own.name, own.sentence()),
-            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
+            Bus(C::PlayRoomGame {
                 game: own.name.clone(),
             }),
         ));
@@ -552,7 +472,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             "Surface",
             format!("Select surface {}", s.id),
             format!("surface {} {} {}", s.id, s.output, s.source),
-            CommandOp::Bus(lumap_core::command::Command::SelectSurface { id: s.id.clone() }),
+            Bus(C::SelectSurface { id: s.id.clone() }),
         ));
     }
     for c in &editor.project.cues {
@@ -565,7 +485,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             "Cue",
             format!("GO cue {title}"),
             format!("cue go {} {}", c.id, c.name),
-            CommandOp::Bus(lumap_core::command::Command::GoCue {
+            Bus(C::GoCue {
                 id: Some(c.id.clone()),
             }),
         ));
@@ -620,7 +540,7 @@ fn execute_bus(cmd: lumap_core::command::Command, editor: &mut Editor, state: &m
         lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Palette, cmd),
         now,
     ) {
-        editor.status = why;
+        editor.problem(why);
     }
 }
 
@@ -630,6 +550,7 @@ fn stays_on_the_start_page(op: &CommandOp) -> bool {
         op,
         CommandOp::OpenSettings
             | CommandOp::OpenHelp
+            | CommandOp::OpenDocs(_, _)
             | CommandOp::OpenSaveSpot
             | CommandOp::Save
             | CommandOp::ApplySpot(_)
@@ -639,6 +560,7 @@ fn stays_on_the_start_page(op: &CommandOp) -> bool {
 }
 
 fn execute(
+    ctx: &egui::Context,
     op: CommandOp,
     editor: &mut Editor,
     canvas: &mut CanvasState,
@@ -650,9 +572,7 @@ fn execute(
     }
     match op {
         CommandOp::Bus(cmd) => execute_bus(cmd, editor, state),
-        CommandOp::GoWorkspace(ws) => {
-            state.workspace = ws;
-        }
+        CommandOp::GoWorkspace(ws) => state.workspace = ws,
         CommandOp::GoDesignTab(tab) => {
             state.workspace = Workspace::Design;
             state.design_tab = tab;
@@ -663,18 +583,14 @@ fn execute(
             editor.selection = Selection::None;
             editor.extra_selected.clear();
         }
-        CommandOp::ToggleCopilot => {
-            actions.assistant_toggle = true;
-        }
+        CommandOp::ToggleCopilot => actions.assistant_toggle = true,
         CommandOp::ReviewScanWithCopilot(proj) => {
             if let Some(id) = proj {
                 actions.fix_scan_with_claude = Some(id);
             }
         }
         CommandOp::ToggleLabPause => state.lab.paused = !state.lab.paused,
-        CommandOp::OpenLabActivity => {
-            state.lab.popover_open = true;
-        }
+        CommandOp::OpenLabActivity => state.lab.popover_open = true,
         CommandOp::ToggleUiMode => {
             let next = match state.ui_mode {
                 crate::settings::UiMode::Starter => crate::settings::UiMode::Studio,
@@ -683,24 +599,42 @@ fn execute(
             state.ui_mode = next;
             actions.set_ui_mode = Some(next);
         }
-        CommandOp::ToggleGrid => canvas.show_grid = !canvas.show_grid,
-        CommandOp::ToggleWallPhoto => canvas.wall_photo = !canvas.wall_photo,
-        CommandOp::ToggleFound => canvas.show_found = !canvas.show_found,
-        CommandOp::ToggleUnreached => canvas.show_unreached = !canvas.show_unreached,
-        CommandOp::ToggleFeatures => canvas.show_features = !canvas.show_features,
-        CommandOp::ToggleFocusMap => canvas.focus.map = !canvas.focus.map,
-        CommandOp::ToggleFocusPreview => canvas.focus.preview = !canvas.focus.preview,
-        CommandOp::ToggleDeadZones => {
-            canvas.companion.show_dead_zones = !canvas.companion.show_dead_zones;
-        }
+        CommandOp::ToggleGrid
+        | CommandOp::ToggleWallPhoto
+        | CommandOp::ToggleFound
+        | CommandOp::ToggleUnreached
+        | CommandOp::ToggleFeatures
+        | CommandOp::ToggleFocusMap
+        | CommandOp::ToggleFocusPreview
+        | CommandOp::ToggleDeadZones => execute_canvas_toggle(&op, canvas),
         CommandOp::ApplySpot(path) => actions.apply_mapping = Some(path),
         CommandOp::OpenSettings => state.settings_open = true,
         CommandOp::OpenHelp => state.help = true,
+        CommandOp::OpenDocs(title, target) => super::dialogs::help_topics::open_target(
+            ctx,
+            title,
+            target,
+            editor.show_mode,
+            !editor.open_outputs.is_empty(),
+        ),
         CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
         CommandOp::GoLive => state.golive = true,
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
         CommandOp::ToggleWallSim => actions.toggle_wall_sim = true,
         CommandOp::WallSimToggleHost => actions.wall_sim_toggle_host = true,
+        other => execute_action(&other, editor, state, actions),
+    }
+    state.palette.open = false;
+    state.palette.focus_pending = false;
+}
+
+fn execute_action(
+    op: &CommandOp,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    match op {
         CommandOp::WallSimSplitWipe => {
             actions.wall_sim_mode = Some(crate::settings::WallSimModeSetting::SplitWipeCompare);
         }
@@ -727,20 +661,41 @@ fn execute(
             });
         }
         CommandOp::ToggleCoach => state.coach_dismissed = !state.coach_dismissed,
+        CommandOp::Undo => {
+            editor.undo();
+        }
+        CommandOp::Redo => {
+            editor.redo();
+        }
         CommandOp::PlayRoomBreaker => actions.quick_play_game = true,
-        CommandOp::AmbientPreset(preset) => actions.ambient_preset = Some(preset),
+        CommandOp::AmbientPreset(preset) => actions.ambient_preset = Some(*preset),
         CommandOp::ApplySnow => {
             actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
         }
-        CommandOp::ApplyRoomEffect(effect) => actions.quick_room_effect = Some(effect),
+        CommandOp::ApplyRoomEffect(effect) => actions.quick_room_effect = Some(*effect),
         CommandOp::RescanDisplays => actions.rescan_displays = true,
         CommandOp::OrderSelected { forward, extreme } => {
-            apply_order_selected(editor, forward, extreme);
+            apply_order_selected(editor, *forward, *extreme);
         }
         CommandOp::GroupSelectedSurfaces => group_selected_surfaces(editor),
+        _ => {}
     }
-    state.palette.open = false;
-    state.palette.focus_pending = false;
+}
+
+fn execute_canvas_toggle(op: &CommandOp, canvas: &mut CanvasState) {
+    if let Some(flag) = match op {
+        CommandOp::ToggleGrid => Some(&mut canvas.show_grid),
+        CommandOp::ToggleWallPhoto => Some(&mut canvas.wall_photo),
+        CommandOp::ToggleFound => Some(&mut canvas.show_found),
+        CommandOp::ToggleUnreached => Some(&mut canvas.show_unreached),
+        CommandOp::ToggleFeatures => Some(&mut canvas.show_features),
+        CommandOp::ToggleFocusMap => Some(&mut canvas.focus.map),
+        CommandOp::ToggleFocusPreview => Some(&mut canvas.focus.preview),
+        CommandOp::ToggleDeadZones => Some(&mut canvas.companion.show_dead_zones),
+        _ => None,
+    } {
+        *flag = !*flag;
+    }
 }
 
 fn apply_order_selected(editor: &mut Editor, forward: bool, extreme: bool) {
@@ -755,10 +710,11 @@ fn apply_order_selected(editor: &mut Editor, forward: bool, extreme: bool) {
 
 fn group_selected_surfaces(editor: &mut Editor) {
     let selected = editor.selected_surfaces();
-    let Some(first) = selected.first() else {
-        return;
-    };
-    let Some(output) = editor.project.surface(first).map(|s| s.output.clone()) else {
+    let Some(output) = selected
+        .first()
+        .and_then(|id| editor.project.surface(id))
+        .map(|s| s.output.clone())
+    else {
         return;
     };
     let members: Vec<String> = selected
@@ -792,7 +748,7 @@ pub fn palette_modal(
     if !state.palette.open {
         return;
     }
-    let items = collect_items(editor, state);
+    let items = collect_items(ctx, editor, canvas, state);
     let mut ranked: Vec<(i32, CommandItem)> = items
         .into_iter()
         .filter_map(|item| {
@@ -909,6 +865,12 @@ pub fn palette_modal(
                                                             .small()
                                                             .color(crate::theme::MUTED),
                                                     );
+                                                } else if let Some(hint) = item.action_hint {
+                                                    ui.label(
+                                                        RichText::new(hint)
+                                                            .small()
+                                                            .color(crate::theme::MUTED),
+                                                    );
                                                 }
                                             },
                                         );
@@ -934,7 +896,68 @@ pub fn palette_modal(
     if let Some(idx) = chosen_idx {
         if idx < ranked.len() && ranked[idx].1.disabled_reason.is_none() {
             let (_, item) = ranked.remove(idx);
-            execute(item.op, editor, canvas, state, actions);
+            execute(ctx, item.op, editor, canvas, state, actions);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn toggles_read_live_state_and_renames_are_applied() {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(demo_project(), None);
+        let mut canvas = CanvasState::default();
+        let state = PanelState::default();
+
+        canvas.show_grid = true;
+        canvas.focus.preview = true;
+        canvas.show_unreached = false;
+        canvas.companion.show_dead_zones = false;
+        editor.project.blackout = true;
+
+        let items = collect_items(&ctx, &editor, &canvas, &state);
+        let find = |prefix: &str| {
+            items
+                .iter()
+                .find(|i| i.label.starts_with(prefix))
+                .unwrap_or_else(|| panic!("missing item starting with {prefix}"))
+        };
+        assert_eq!(find("Grid:").label, "Grid: on");
+        assert_eq!(find("Grid:").action_hint, Some("turn off"));
+        assert_eq!(
+            find("How sharp it will look:").label,
+            "How sharp it will look: on"
+        );
+        assert_eq!(
+            find("Where no light reaches:").label,
+            "Where no light reaches: off"
+        );
+        assert_eq!(find("Where no light reaches:").action_hint, Some("turn on"));
+        assert_eq!(
+            find("Where the companion may not go:").label,
+            "Where the companion may not go: off"
+        );
+        assert_eq!(find("Blackout:").label, "Blackout: on");
+        assert_eq!(find("Blackout:").action_hint, Some("turn off"));
+        assert!(items.iter().any(|i| i.label == "Undo"));
+        assert!(items.iter().any(|i| i.label == "Redo"));
+    }
+
+    #[test]
+    fn bus_errors_report_through_editor_problem() {
+        let mut editor = Editor::new(demo_project(), None);
+        let mut state = PanelState::default();
+        execute_bus(
+            lumap_core::command::Command::GoCue {
+                id: Some("missing-cue".into()),
+            },
+            &mut editor,
+            &mut state,
+        );
+        assert!(editor.problem.is_some());
     }
 }

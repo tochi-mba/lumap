@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: app
 files: [crates/lumap-app/src/editor/panels/param_menu.rs, crates/lumap-app/src/editor/panels/steps/lamp_ui.rs, crates/lumap-app/src/editor/panels/widgets.rs, crates/lumap-core/src/haptics/choice.rs]
-depends: [app-help-opens-docs]
+depends: []
 added: 2026-12-15
 ---
+
 The owner's wish (2026-12-15): as on Wikipedia, a reader who does not know a word, for example
 "Light Bridge", clicks it and comes to the place that explains it; "literally all keywords; the
 docs must be perfect". Found by reading every page of `docs/nav.json`, What's new and the landing
@@ -41,3 +42,18 @@ it changes in the list and `also` keeps the old one.
 Done when: a test walks the labels of every workspace and finds a description for each N and W term
 it meets; a UI test reads the Light Bridge tile's description; the two lists cannot differ, as there
 is one.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/controllers.md` -- controller pairing, roles, and room location.
+  - `docs/rig/sticks-and-rumble.md` -- stick calibration and haptic feedback.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-docs-links-7-the-app-uses-the-same-list.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

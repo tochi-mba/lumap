@@ -4,9 +4,16 @@
 
 use super::Editor;
 use crate::stage_kit::{GameKitReport, KitPacks};
-use lumap_core::game::{build_stage_kit, stage_feature, StageKit, StageSafeMap, GAME_SOURCE_ID};
+use lumap_core::arcade::ArcadeSfx;
+use lumap_core::game::{
+    build_stage_kit, resolve_sound_place_packet, stage_feature, StageKit, StageSafeMap,
+    GAME_SOURCE_ID,
+};
 use lumap_core::params::ParamValue;
+use lumap_core::room_sound::Place;
 use lumap_core::words::count;
+use lumap_sources::audio::mixer::MixedAudioOut;
+use lumap_sources::game_sfx::synth_clip;
 use lumap_sources::Frame;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -348,6 +355,116 @@ impl Editor {
         }
         self.auto_sync_stage(now);
         self.tell_game(now);
+    }
+
+    /// Handles `/lumap/stage/audio/sfx_at "<cue> <surface> <u> <v> [vol] [pitch]"`.
+    pub fn stage_audio_sfx_at_control(&mut self, value: &ParamValue) -> bool {
+        let ParamValue::Text(spec) = value else {
+            return false;
+        };
+        let parts: Vec<&str> = spec
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.len() < 4 {
+            return false;
+        }
+        let (Ok(u), Ok(v)) = (parts[2].parse::<f32>(), parts[3].parse::<f32>()) else {
+            return false;
+        };
+        let vol = parts
+            .get(4)
+            .and_then(|s| s.parse::<f32>().ok())
+            .unwrap_or(1.0);
+        let pitch = parts
+            .get(5)
+            .and_then(|s| s.parse::<f32>().ok())
+            .unwrap_or(1.0);
+        let kit = self.stage_kit_for_engines();
+        let (mix, osc) = lumap_core::game::stage_audio_sfx_at_osc(
+            &kit,
+            parts[0],
+            parts[1],
+            [u, v],
+            [vol, pitch],
+        );
+        self.game.pending_game_osc.push(osc);
+        let sfx = lumap_core::game::cue_to_arcade_sfx(parts[0]);
+        if !cfg!(test) {
+            static MIXER: std::sync::OnceLock<MixedAudioOut> = std::sync::OnceLock::new();
+            let m = MIXER.get_or_init(MixedAudioOut::open_system);
+            let _ = self.dispatch_placed_sfx_to(
+                m,
+                sfx,
+                mix.place,
+                (mix.gain, f64::from(mix.lowpass_hz)),
+            );
+        }
+        true
+    }
+
+    /// Handles `/lumap/stage/audio/emitter_pos "<id> <x> <y> <z> [radius]"`.
+    pub fn stage_audio_emitter_pos_control(&mut self, value: &ParamValue) -> bool {
+        let ParamValue::Text(spec) = value else {
+            return false;
+        };
+        let parts: Vec<&str> = spec
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.len() < 4 {
+            return false;
+        }
+        let (Ok(x), Ok(y), Ok(z)) = (
+            parts[1].parse::<f32>(),
+            parts[2].parse::<f32>(),
+            parts[3].parse::<f32>(),
+        ) else {
+            return false;
+        };
+        let radius = parts
+            .get(4)
+            .and_then(|s| s.parse::<f32>().ok())
+            .unwrap_or(1.0);
+        let layout = lumap_core::room_sound::active_room_layout();
+        let (_mix, osc) =
+            lumap_core::game::stage_audio_emitter_pos_osc(&layout, parts[0], [x, y, z], radius);
+        self.game.pending_game_osc.push(osc);
+        true
+    }
+
+    /// Handles `/game/sound/place <cue> <x> <y> <gain>` via `room_sound::Place` spatial dispatch.
+    pub fn game_sound_place_control(&mut self, value: &ParamValue) -> bool {
+        let ParamValue::Text(spec) = value else {
+            return false;
+        };
+        let Some((sfx, place, eff, lp, snd, osc)) = resolve_sound_place_packet(spec) else {
+            return false;
+        };
+        if self.game.pending_sfx.len() < 32 {
+            self.game.pending_sfx.push(snd);
+        }
+        self.game.pending_game_osc.push(osc);
+        if !cfg!(test) {
+            static MIXER: std::sync::OnceLock<MixedAudioOut> = std::sync::OnceLock::new();
+            let m = MIXER.get_or_init(MixedAudioOut::open_system);
+            let _ = self.dispatch_placed_sfx_to(m, sfx, place, (eff, lp));
+        }
+        true
+    }
+
+    /// Dispatches a synthesized game SFX clip spatially into `mixer` using `room_sound::Place`.
+    pub fn dispatch_placed_sfx_to(
+        &self,
+        mixer: &MixedAudioOut,
+        sfx: ArcadeSfx,
+        place: Place,
+        gain_lp: (f32, f64),
+    ) -> bool {
+        let vol = (gain_lp.0 * self.game.sfx_volume.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+        let ok = !self.project.blackout && !self.game.sfx_muted && gain_lp.0 > 1e-4 && vol > 1e-4;
+        ok && mixer.available()
+            && mixer.play_placed_clip_filtered(&synth_clip(sfx, 0), place, vol, gain_lp.1) > 0
     }
 }
 

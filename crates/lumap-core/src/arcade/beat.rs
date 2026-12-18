@@ -7,6 +7,7 @@
 //! carries it on at the song's tempo and draws it gently onto the song's, so a late frame never
 //! makes the notes jump. With no such song it keeps a steady beat of its own and ticks it.
 
+use super::crowd::Choice;
 use super::players::{colour, leader, seated, tally, MAX_PLAYERS};
 use super::render::Canvas;
 use super::table::{point_in, sides, table_game, Table, CURSOR_SPEED, GOLD, WHITE};
@@ -124,6 +125,8 @@ pub struct BeatCatch {
     scores: [u32; MAX_PLAYERS],
     streaks: [u32; MAX_PLAYERS],
     best: u32,
+    /// Optional crowd tempo nudge (`Some(true)` = faster notes, `Some(false)` = slower).
+    crowd_fast: Option<bool>,
 }
 
 /// The lanes down the table's surfaces: more on a wide one, and at least [`LEAST_LANES`].
@@ -173,6 +176,7 @@ impl BeatCatch {
             scores: [0; MAX_PLAYERS],
             streaks: [0; MAX_PLAYERS],
             best: 0,
+            crowd_fast: None,
         };
         game.begin_again();
         game
@@ -189,6 +193,7 @@ impl BeatCatch {
         self.next = 0.0;
         self.scores = [0; MAX_PLAYERS];
         self.streaks = [0; MAX_PLAYERS];
+        self.crowd_fast = None;
         self.place_catchers();
     }
 
@@ -307,6 +312,11 @@ impl BeatCatch {
             } else {
                 every
             };
+            match self.crowd_fast {
+                Some(true) => gap = (gap * 0.5).max(0.5),
+                Some(false) => gap = (gap * 2.0).min(4.0),
+                None => {}
+            }
             // A very fast song has notes on every other beat.
             while gap as f32 * 60.0 / self.bpm < LEAST_GAP {
                 gap *= 2.0;
@@ -498,9 +508,40 @@ impl BeatCatch {
         };
         self.table.draw_words(canvas, &top, middle);
     }
+    /// Offers Fast vs Slow note density choices while the round is running.
+    fn crowd_choices(&self) -> Option<[Choice; 2]> {
+        if self.phase != Phase::Running {
+            return None;
+        }
+        Some([
+            Choice::new("pace:fast", "Fast notes").with_rgb(GOLD),
+            Choice::new("pace:slow", "Slow notes").with_rgb(NOTE),
+        ])
+    }
+
+    /// Applies the crowd's fast/slow note pace within safe reachability bounds.
+    fn apply_crowd_choice(&mut self, choice: &Choice) {
+        if self.phase != Phase::Running {
+            return;
+        }
+        match choice.id.as_str() {
+            "pace:fast" => self.crowd_fast = Some(true),
+            "pace:slow" => self.crowd_fast = Some(false),
+            _ => {}
+        }
+    }
 }
 
-table_game!(BeatCatch, GameKind::BeatCatch);
+table_game!(
+    BeatCatch,
+    GameKind::BeatCatch;
+    fn crowd_choice(&self) -> Option<[Choice; 2]> {
+        self.crowd_choices()
+    }
+    fn apply_crowd_choice(&mut self, choice: &Choice) {
+        self.apply_crowd_choice(choice);
+    }
+);
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
@@ -761,5 +802,29 @@ mod tests {
             assert!(g.hud().game_over);
             g.render_rgba(320, 180, &mut buf);
         }
+    }
+
+    #[test]
+    fn crowd_fast_and_slow_choices_apply_safely_without_breaking_spacing() {
+        let mut g = game();
+        assert_eq!(g.crowd_choice(), None);
+        g.step(
+            DT,
+            ArcadeInput {
+                launch: true,
+                ..ArcadeInput::default()
+            },
+        );
+        let choices = g.crowd_choice().unwrap();
+        assert_eq!(choices[0].id, "pace:fast");
+        assert_eq!(choices[1].id, "pace:slow");
+        g.apply_crowd_choice(&choices[0]);
+        assert_eq!(g.crowd_fast, Some(true));
+        follow(&mut g, 4.0, false, |_| None);
+        assert!(g.notes.windows(2).all(|p| {
+            (p[1].beat - p[0].beat) * 60.0 / f64::from(g.bpm) >= f64::from(LEAST_GAP) - 1e-4
+        }));
+        g.apply_crowd_choice(&choices[1]);
+        assert_eq!(g.crowd_fast, Some(false));
     }
 }

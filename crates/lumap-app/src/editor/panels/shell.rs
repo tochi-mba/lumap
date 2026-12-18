@@ -155,29 +155,51 @@ pub fn top_bar(
         )
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().item_spacing.x = if vp_w < 960.0 { 3.0 } else { 6.0 };
+                if vp_w < 960.0 {
+                    ui.spacing_mut().button_padding.x = 5.0;
+                }
                 ui.label(
                     RichText::new("lumap")
-                        .size(15.0)
+                        .size(17.0)
                         .family(crate::theme::strong_family())
                         .color(crate::theme::SIGNAL),
                 );
                 ui.add_space(4.0);
                 for ws in Workspace::ALL {
                     let current = state.workspace == ws;
-                    let r =
-                        crate::theme::workspace_tab(ui, ws.label(), current, ws.done(readiness))
-                            .on_hover_text(format!(
-                                "Press {} or Ctrl+{} to open {}",
-                                ws.number(),
-                                ws.number(),
-                                ws.label()
-                            ));
+                    let done = ws.done(readiness);
+                    let extra = if done {
+                        format!(
+                            "Press {} or Ctrl+{} to open {}. Set up.",
+                            ws.number(),
+                            ws.number(),
+                            ws.label()
+                        )
+                    } else {
+                        format!(
+                            "Press {} or Ctrl+{} to open {}.",
+                            ws.number(),
+                            ws.number(),
+                            ws.label()
+                        )
+                    };
+                    let r = super::with_term_extra(
+                        crate::theme::workspace_tab(ui, ws.label(), current, done),
+                        ws.label(),
+                        &extra,
+                    );
                     hint_on_hover(&mut state.info_hint, &r, ws.hint());
                     if r.clicked() {
                         state.workspace = ws;
                     }
                 }
+                super::dialogs::help_topics::workspace_help_button(
+                    ui,
+                    state.workspace,
+                    editor.show_mode,
+                    !editor.open_outputs.is_empty(),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // The controls fill from the right towards the tabs. Nothing they draw
                     // may reach past their own strip onto a tab, whatever the window's width.
@@ -229,8 +251,12 @@ fn slider_fits(ui: &egui::Ui, label: &str) -> bool {
 
 /// What the Blackout button says while the wall is black.
 pub const END_BLACKOUT: &str = "End blackout";
-/// What the line above the canvas calls its End blackout, beside the one in the top bar.
-pub const LIGHT_AGAIN: &str = "End blackout and light the wall";
+
+/// True when the Co-Pilot drawer was open on the previous pass.
+pub(crate) fn copilot_open(ctx: &egui::Context) -> bool {
+    let drawer = egui::Id::NULL.with("lumap-copilot-drawer");
+    ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| l.id == drawer))
+}
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn top_controls_items(
@@ -273,99 +299,42 @@ fn top_controls_items(
         editor_monitor,
         actions,
     );
-    super::camera_pill::pill_and_popover(ui, state, actions, false);
 
-    let sim_btn = ui
-        .add(
-            egui::Button::new(
-                RichText::new("Wall Sim")
-                    .small()
-                    .color(if state.wall_sim_open {
-                        crate::theme::INK
-                    } else {
-                        crate::theme::TEXT
-                    }),
-            )
-            .fill(if state.wall_sim_open {
-                crate::theme::SIGNAL
-            } else {
-                crate::theme::RAISED
-            })
-            .stroke(egui::Stroke::new(
-                1.0,
-                if state.wall_sim_open {
-                    crate::theme::SIGNAL
-                } else {
-                    crate::theme::LINE
-                },
-            )),
-        )
-        .on_hover_text("Simulated Wall Mini-Window (Ctrl+Shift+M)");
-    hint_on_hover(
-        &mut state.info_hint,
-        &sim_btn,
-        "Toggle Offline Simulated Wall Mini-Window to preview your show without a projector.",
-    );
-    crate::theme::says_on(&sim_btn, state.wall_sim_open);
-    if sim_btn.clicked() {
-        actions.toggle_wall_sim = true;
-    }
-
-    ui_mode_switch(ui, vp_w, state, actions);
-
-    if vp_w >= 1040.0 && fits(ui, &["Co-Pilot"]) {
-        let copilot_r = ui
-            .add(
-                egui::Button::new(RichText::new("Co-Pilot").small().color(crate::theme::TEXT))
-                    .fill(crate::theme::RAISED)
-                    .stroke(egui::Stroke::new(1.0, crate::theme::LINE)),
-            )
-            .on_hover_text("Open slide-over Lumap Co-Pilot drawer (AI room & show helper)");
-        hint_on_hover(
-            &mut state.info_hint,
-            &copilot_r,
-            "Toggle Lumap Co-Pilot drawer without resizing your center canvas.",
-        );
-        if copilot_r.clicked() {
-            actions.assistant_toggle = true;
-        }
-    }
-
-    let push_to_wall = !editor.open_outputs.is_empty() && editor.stage.wall_held;
+    let push_to_wall =
+        !state.output_popover_open && !editor.open_outputs.is_empty() && editor.stage.wall_held;
     let safety: &[&str] = if push_to_wall {
-        &["Push to wall", END_BLACKOUT]
+        &[super::output_pill::PUSH, END_BLACKOUT]
     } else {
         &[END_BLACKOUT]
     };
-    if fits(ui, safety) {
+    {
         if push_to_wall
-            && crate::theme::primary_button(ui, "Push to wall")
+            && fits(ui, safety)
+            && crate::theme::primary_button(ui, super::output_pill::PUSH)
                 .on_hover_text("Publish live canvas edits onto held projector outputs")
                 .clicked()
         {
             editor.push_to_wall();
         }
         let blackout = editor.project.blackout;
-        let bo_r = ui
-            .add(
-                egui::Button::new(if blackout {
-                    RichText::new(END_BLACKOUT)
-                        .strong()
-                        .color(crate::theme::DANGER_FG)
-                } else {
-                    RichText::new("Blackout")
-                })
-                .fill(if blackout {
-                    crate::theme::DANGER.linear_multiply(0.28)
-                } else {
-                    Color32::TRANSPARENT
-                }),
+        let bo_btn = if blackout {
+            egui::Button::new(
+                RichText::new(END_BLACKOUT)
+                    .strong()
+                    .color(crate::theme::INK),
             )
-            .on_hover_text(if blackout {
-                "The picture comes back on every projector (B)"
-            } else {
-                "Every projector black (B)"
-            });
+            .fill(crate::theme::DANGER)
+            .stroke(egui::Stroke::NONE)
+        } else {
+            egui::Button::new(RichText::new("Blackout").color(crate::theme::DANGER_FG))
+                .fill(crate::theme::RAISED)
+                .stroke(egui::Stroke::new(1.0, crate::theme::DANGER))
+        };
+        let bo_r = ui.add(bo_btn).on_hover_text(if blackout {
+            "The picture comes back on every projector (B)"
+        } else {
+            "Every projector black (B)"
+        });
         hint_on_hover(
             &mut state.info_hint,
             &bo_r,
@@ -376,6 +345,27 @@ fn top_controls_items(
             editor.toggle_blackout(now);
         }
         super::param_menu::blackout_menu(&bo_r, editor);
+    }
+
+    super::camera_pill::pill_and_popover(ui, state, actions, false);
+    if vp_w < 960.0 {
+        ui.spacing_mut().button_padding.x = 5.0;
+    }
+    ui_mode_switch(ui, vp_w, state, actions);
+
+    if vp_w >= 1040.0 && ui.available_width() >= button_room(ui, "Co-Pilot") + 18.0 {
+        let open = copilot_open(ui.ctx());
+        let copilot_r = ui
+            .add(crate::theme::Switch::toggle(open, "Co-Pilot"))
+            .on_hover_text("Open slide-over Lumap Co-Pilot drawer (AI room & show helper)");
+        hint_on_hover(
+            &mut state.info_hint,
+            &copilot_r,
+            "Toggle Lumap Co-Pilot drawer without resizing your center canvas.",
+        );
+        if copilot_r.clicked() {
+            actions.assistant_toggle = true;
+        }
     }
 
     if vp_w >= 1220.0 && fits(ui, &["Identify", "Redo", "Undo"]) {
@@ -425,6 +415,7 @@ fn top_controls_items(
     if let Some(pill) = state.record.pill() {
         crate::theme::pill(ui, &pill, true);
     }
+    crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
     super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
@@ -435,6 +426,25 @@ fn top_controls_items(
         if fits(ui, &["Ambient sound"]) {
             super::steps::ambient::sound_toggle(ui, editor);
         }
+    }
+    if ui.available_width() >= 64.0 {
+        let name = editor.project.name.trim();
+        let name = if name.is_empty() {
+            "Untitled show"
+        } else {
+            name
+        };
+        let title = if editor.dirty {
+            format!("* {name}")
+        } else {
+            name.to_owned()
+        };
+        ui.add(egui::Label::new(RichText::new(title).small()).truncate())
+            .on_hover_text(if editor.dirty {
+                format!("{name} has unsaved changes")
+            } else {
+                name.to_owned()
+            });
     }
 }
 
@@ -484,34 +494,10 @@ fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions:
     let mut picked = None;
     for mode in [UiMode::Studio, UiMode::Starter] {
         let active = state.ui_mode == mode;
-        let fill = if active {
-            crate::theme::RAISED
-        } else {
-            Color32::TRANSPARENT
-        };
-        let fg = if active {
-            crate::theme::SIGNAL
-        } else {
-            crate::theme::MUTED
-        };
-        let stroke = if active {
-            egui::Stroke::new(1.0, crate::theme::SIGNAL)
-        } else {
-            egui::Stroke::new(1.0, crate::theme::LINE)
-        };
-        let r = ui
-            .add(
-                egui::Button::new(RichText::new(mode.label()).small().color(fg))
-                    .fill(fill)
-                    .stroke(stroke),
-            )
-            .on_hover_text(match mode {
-                UiMode::Starter => "Starter mode: streamlined essentials for quick room setup",
-                UiMode::Studio => {
-                    "Studio mode: expose advanced calibration, OSC, and tuning inline"
-                }
-            });
-        crate::theme::says_on(&r, active);
+        let r = crate::theme::choice(ui, active, mode.label()).on_hover_text(match mode {
+            UiMode::Starter => "Starter mode: streamlined essentials for quick room setup",
+            UiMode::Studio => "Studio mode: expose advanced calibration, OSC, and tuning inline",
+        });
         hint_on_hover(
             &mut state.info_hint,
             &r,
@@ -561,64 +547,176 @@ fn menu(
             ui.close();
         }
         ui.separator();
-        if ui.button("New show").on_hover_text("Ctrl+N").clicked() {
-            actions.new = true;
-            ui.close();
-        }
-        if ui
-            .button("New show, keep the projectors")
-            .on_hover_text("Start an empty show while keeping your projectors, scans, and camera")
-            .clicked()
-        {
-            actions.new_keep_outputs = true;
-            ui.close();
-        }
-        if ui.button("Open…").on_hover_text("Ctrl+O").clicked() {
-            actions.open = true;
-            ui.close();
-        }
-        let recent = cached_existing_recent(ui.ctx(), settings);
-        ui.add_enabled_ui(!recent.is_empty(), |ui| {
-            ui.menu_button("Recent shows", |ui| {
-                for p in recent.iter().take(8) {
-                    let name = p.file_name().map_or_else(
-                        || p.display().to_string(),
-                        |n| n.to_string_lossy().into_owned(),
-                    );
-                    if ui
-                        .button(name)
-                        .on_hover_text(p.display().to_string())
-                        .clicked()
-                    {
-                        actions.open_path = Some(p.clone());
-                        ui.close();
-                    }
-                }
-            })
-            .response
-            .on_disabled_hover_text(NO_RECENT_SHOWS);
-        });
-        if ui.button("Save").on_hover_text("Ctrl+S").clicked() {
-            actions.save = true;
-            ui.close();
-        }
-        if ui
-            .button("Save as…")
-            .on_hover_text("Ctrl+Shift+S")
-            .clicked()
-        {
-            actions.save_as = true;
-            ui.close();
-        }
+        menu_undo_redo(ui, editor);
         ui.separator();
-        mappings_menu(ui, &project_name, state, actions);
+        menu_files(ui, &project_name, state, settings, actions);
         ui.separator();
-        if ui.button("Add media…").clicked() {
-            actions.add_media = true;
-            ui.close();
-        }
-        ui.separator();
+        menu_help(ui, editor, state);
         menu_tool_items(ui, state, actions);
+    });
+}
+
+fn menu_undo_redo(ui: &mut egui::Ui, editor: &mut Editor) {
+    let undo_hover = editor.history.undo_label().map_or_else(
+        || "Ctrl+Z".to_string(),
+        |label| format!("Undo: {label} (Ctrl+Z)"),
+    );
+    if ui
+        .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+        .on_hover_text(undo_hover)
+        .on_disabled_hover_text(NOTHING_TO_UNDO)
+        .clicked()
+    {
+        editor.undo();
+        ui.close();
+    }
+    let redo_hover = editor.history.redo_label().map_or_else(
+        || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
+        |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
+    );
+    if ui
+        .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
+        .on_hover_text(redo_hover)
+        .on_disabled_hover_text(NOTHING_TO_REDO)
+        .clicked()
+    {
+        editor.redo();
+        ui.close();
+    }
+}
+
+fn menu_files(
+    ui: &mut egui::Ui,
+    project_name: &str,
+    state: &mut PanelState,
+    settings: &Settings,
+    actions: &mut Actions,
+) {
+    if ui.button("New show").on_hover_text("Ctrl+N").clicked() {
+        actions.new = true;
+        ui.close();
+    }
+    if ui
+        .button("New show, keep the projectors")
+        .on_hover_text("Start an empty show while keeping your projectors, scans, and camera")
+        .clicked()
+    {
+        actions.new_keep_outputs = true;
+        ui.close();
+    }
+    if ui.button("Open…").on_hover_text("Ctrl+O").clicked() {
+        actions.open = true;
+        ui.close();
+    }
+    let recent = cached_existing_recent(ui.ctx(), settings);
+    ui.add_enabled_ui(!recent.is_empty(), |ui| {
+        ui.menu_button("Recent shows", |ui| {
+            for p in recent.iter().take(8) {
+                let name = p.file_name().map_or_else(
+                    || p.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                if ui
+                    .button(name)
+                    .on_hover_text(p.display().to_string())
+                    .clicked()
+                {
+                    actions.open_path = Some(p.clone());
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .on_disabled_hover_text(NO_RECENT_SHOWS);
+    });
+    if ui.button("Save").on_hover_text("Ctrl+S").clicked() {
+        actions.save = true;
+        ui.close();
+    }
+    if ui
+        .button("Save as…")
+        .on_hover_text("Ctrl+Shift+S")
+        .clicked()
+    {
+        actions.save_as = true;
+        ui.close();
+    }
+    ui.separator();
+    mappings_menu(ui, project_name, state, actions);
+    ui.separator();
+    if ui.button("Add media…").clicked() {
+        actions.add_media = true;
+        ui.close();
+    }
+}
+
+fn menu_help(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
+    let show_mode = editor.show_mode;
+    let outputs_open = !editor.open_outputs.is_empty();
+    ui.menu_button("Help", |ui| {
+        let ws_target = super::dialogs::help_topics::workspace_target(state.workspace);
+        if super::dialogs::help_topics::help_link_button(
+            ui,
+            &format!("Help for {}", state.workspace.label()),
+            state.workspace.label(),
+            ws_target,
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+        if super::dialogs::help_topics::help_link_button(
+            ui,
+            "Documentation",
+            "Documentation",
+            super::dialogs::help_topics::DOCUMENTATION_TARGET,
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+        if super::dialogs::help_topics::help_link_button(
+            ui,
+            "Troubleshooting",
+            "Troubleshooting",
+            super::dialogs::help_topics::TROUBLESHOOTING_TARGET,
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+        if ui.button("Show keyboard shortcuts").clicked() {
+            state.help = true;
+            ui.close();
+        }
+        if super::dialogs::help_topics::external_url_button(
+            ui,
+            "What's new in lumap",
+            "https://github.com/tochi-mba/lumap/releases",
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+        if super::dialogs::help_topics::external_url_button(
+            ui,
+            "Report a problem",
+            "https://github.com/tochi-mba/lumap/issues/new",
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
     });
 }
 
@@ -648,10 +746,6 @@ fn menu_tool_items(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Acti
         .clicked()
     {
         state.coach_dismissed = !state.coach_dismissed;
-        ui.close();
-    }
-    if ui.button("Keyboard shortcuts").on_hover_text("?").clicked() {
-        state.help = true;
         ui.close();
     }
     if ui.button("Check for updates").clicked() {
@@ -713,11 +807,13 @@ pub(in crate::editor::panels) fn room_spots_menu_items(
     ui.label(RichText::new("Saved room spots").small().weak());
     for m in &state.saved_mappings {
         ui.horizontal(|ui| {
-            let txt = if m.has_scan {
-                format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
-            } else {
-                format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
-            };
+            let txt = format!(
+                "{}: {}, {}{}",
+                m.name,
+                lumap_core::words::count(m.outputs, "projector"),
+                lumap_core::words::count(m.surfaces, "surface"),
+                if m.has_scan { ", scanned" } else { "" }
+            );
             let mut btn = ui.button(txt);
             if !m.note.is_empty() {
                 btn = btn.on_hover_text(&m.note);
@@ -787,3 +883,8 @@ pub(in crate::editor::panels) fn cached_existing_recent(
     });
     existing
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "shell_tests.rs"]
+mod tests;

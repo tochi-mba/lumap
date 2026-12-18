@@ -7,9 +7,10 @@
 //! clips away with it when it is dropped. The effects play on the room's speakers or, chosen
 //! with [`SfxRoute::Controller`], on the speaker of a controller plugged in by USB.
 
-use crate::audio::mixer::MixedAudioOut;
+use crate::audio::mixer::{MixedAudioOut, PcmClip, SAMPLE_RATE as MIXER_RATE};
 use crate::audio::player::{controller_speaker, AudioOut, Ffplay, Play, Voice};
 use lumap_core::arcade::{ArcadeSfx, GameSound};
+use lumap_core::room_sound::{place_on_wall, Place};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -325,20 +326,22 @@ pub fn synth_wav(sfx: ArcadeSfx) -> Vec<u8> {
     synth_in_voice(sfx, 0)
 }
 
-/// As [`synth_wav`], in the voice of a player: `voice` is a place in [`VOICES`].
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn synth_in_voice(sfx: ArcadeSfx, voice: usize) -> Vec<u8> {
+/// Synthesizes mono `f32` samples in `-1..=1` for `sfx` in `voice` at `sample_rate`.
+fn synth_samples(sfx: ArcadeSfx, voice: usize, sample_rate: u32) -> Vec<f32> {
     let higher = VOICES[voice % VOICES.len()];
     let segs = recipe(sfx);
-    let mut samples: Vec<i16> = Vec::new();
+    let mut samples = Vec::new();
     let mut phase = 0.0_f32;
+    let sr_f = f32::from(u16::try_from(sample_rate).unwrap_or(u16::MAX));
+    let attack_len = (sr_f * 0.0036).max(1.0);
+    let release_len = (sr_f * 0.0063).max(1.0);
 
     for seg in segs {
-        let count = ((u64::from(seg.dur_ms) * u64::from(SAMPLE_RATE)) / 1000).max(1) as usize;
+        let count = ((u64::from(seg.dur_ms) * u64::from(sample_rate)) / 1000).max(1) as usize;
         for i in 0..count {
             let t = i as f32 / count as f32;
             let freq = (seg.f0 + (seg.f1 - seg.f0) * t) * higher;
-            phase = (phase + freq / SAMPLE_RATE as f32).fract();
+            phase = (phase + freq / sample_rate as f32).fract();
             let raw = match seg.shape {
                 WaveShape::Square => {
                     if phase < 0.5 {
@@ -349,14 +352,27 @@ fn synth_in_voice(sfx: ArcadeSfx, voice: usize) -> Vec<u8> {
                 }
                 WaveShape::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),
             };
-            // Smooth 8 ms attack / decay envelope prevents clicks between segments or clip ends.
-            let attack = (i as f32 / 80.0).min(1.0);
-            let release = ((count.saturating_sub(i)) as f32 / 140.0).min(1.0);
-            let sample = (raw * seg.amp * attack * release * f32::from(i16::MAX))
-                .clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
-            samples.push(sample);
+            let attack = (i as f32 / attack_len).min(1.0);
+            let release = ((count.saturating_sub(i)) as f32 / release_len).min(1.0);
+            samples.push((raw * seg.amp * attack * release).clamp(-1.0, 1.0));
         }
     }
+    samples
+}
+
+/// Synthesizes a `48 kHz` [`PcmClip`] for `sfx` in `voice` for direct mixer playback.
+#[must_use]
+pub fn synth_clip(sfx: ArcadeSfx, voice: usize) -> PcmClip {
+    PcmClip::from_mono(&synth_samples(sfx, voice, MIXER_RATE))
+}
+
+/// As [`synth_wav`], in the voice of a player: `voice` is a place in [`VOICES`].
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn synth_in_voice(sfx: ArcadeSfx, voice: usize) -> Vec<u8> {
+    let samples: Vec<i16> = synth_samples(sfx, voice, SAMPLE_RATE)
+        .into_iter()
+        .map(|s| (s * f32::from(i16::MAX)).clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16)
+        .collect();
 
     let data_bytes = (samples.len() * 2) as u32;
     let riff_bytes = 36 + data_bytes;
@@ -366,12 +382,12 @@ fn synth_in_voice(sfx: ArcadeSfx, voice: usize) -> Vec<u8> {
     wav.extend_from_slice(b"WAVE");
     wav.extend_from_slice(b"fmt ");
     wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
     wav.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
-    wav.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes()); // byte rate
-    wav.extend_from_slice(&2u16.to_le_bytes()); // block align
-    wav.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+    wav.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
     wav.extend_from_slice(b"data");
     wav.extend_from_slice(&data_bytes.to_le_bytes());
     for s in samples {
@@ -408,6 +424,7 @@ impl SfxRoute {
 /// Non-blocking player for synthesized Room Breaker sound effects.
 pub struct GameSfxPlayer {
     out: Arc<dyn AudioOut>,
+    mixed: Option<Arc<MixedAudioOut>>,
     /// The player that lists the outputs and plays on a chosen one (ffplay for real).
     devices: Arc<dyn AudioOut>,
     route: SfxRoute,
@@ -418,6 +435,8 @@ pub struct GameSfxPlayer {
     cache_dir: PathBuf,
     /// The clips written so far, by effect and voice.
     clips: HashMap<(ArcadeSfx, usize), PathBuf>,
+    /// In-memory 48 kHz clips for direct spatial mixer playback.
+    pcm_clips: HashMap<(ArcadeSfx, usize), PcmClip>,
     /// When each player's effect last played.
     last_played: HashMap<(ArcadeSfx, Option<usize>), Instant>,
     voices: Vec<Box<dyn Voice>>,
@@ -428,9 +447,6 @@ pub struct GameSfxPlayer {
 }
 
 impl Drop for GameSfxPlayer {
-    /// Stops what is still sounding and removes the clips written to the temp folder, so a
-    /// session leaves nothing behind in it. Removing is best effort: a clip a player still
-    /// holds open on Windows stays until the next start, which writes the same names again.
     fn drop(&mut self) {
         self.voices.clear();
         for path in self.clips.values() {
@@ -442,21 +458,14 @@ impl Drop for GameSfxPlayer {
 
 impl Default for GameSfxPlayer {
     fn default() -> Self {
-        let out: Arc<dyn AudioOut> = if cfg!(test) {
-            Arc::new(Ffplay)
-        } else {
+        let dir = std::env::temp_dir().join(format!("lumap-game-sfx-{}", std::process::id()));
+        if !cfg!(test) {
             let mixed = MixedAudioOut::open_system();
             if mixed.available() {
-                Arc::new(mixed)
-            } else {
-                Arc::new(Ffplay)
+                return Self::new_mixed(Arc::new(mixed), dir).with_device_player(Arc::new(Ffplay));
             }
-        };
-        Self::new(
-            out,
-            std::env::temp_dir().join(format!("lumap-game-sfx-{}", std::process::id())),
-        )
-        .with_device_player(Arc::new(Ffplay))
+        }
+        Self::new(Arc::new(Ffplay), dir).with_device_player(Arc::new(Ffplay))
     }
 }
 
@@ -466,16 +475,27 @@ impl GameSfxPlayer {
         Self {
             devices: Arc::clone(&out),
             out,
+            mixed: None,
             route: SfxRoute::RoomSpeakers,
             pad_out: None,
             lookup: None,
             cache_dir,
             clips: HashMap::new(),
+            pcm_clips: HashMap::new(),
             last_played: HashMap::new(),
             voices: Vec::new(),
             volume: DEFAULT_SFX_VOLUME,
             muted: false,
         }
+    }
+
+    /// Creates an SFX player backed directly by [`MixedAudioOut`] for zero-disk spatial
+    /// playback on the room's speakers.
+    pub fn new_mixed(mixed: Arc<MixedAudioOut>, cache_dir: PathBuf) -> Self {
+        let out: Arc<dyn AudioOut> = Arc::clone(&mixed) as Arc<dyn AudioOut>;
+        let mut s = Self::new(out, cache_dir);
+        s.mixed = Some(mixed);
+        s
     }
 
     /// Lists the outputs and plays on a chosen one through `devices` instead of the player
@@ -612,6 +632,7 @@ impl GameSfxPlayer {
             return;
         }
         self.reap();
+        let on_pad = matches!((&self.pad_out, self.route), (Some(_), SfxRoute::Controller));
         let out = match (&self.pad_out, self.route) {
             (Some((_, pad)), SfxRoute::Controller) => Arc::clone(pad),
             _ => Arc::clone(&self.out),
@@ -629,7 +650,22 @@ impl GameSfxPlayer {
             {
                 continue;
             }
-            let Some(path) = self.ensure_clip(sfx, voice_of(&sound)) else {
+            let place = sound_place(&sound);
+            let gain = self.volume * f64::from(sound.loud.clamp(0.0, 1.0));
+            let voice_idx = voice_of(&sound);
+            if !on_pad {
+                if let Some(mixed) = self.mixed.as_ref().map(Arc::clone) {
+                    let clip = self
+                        .pcm_clips
+                        .entry((sfx, voice_idx))
+                        .or_insert_with(|| synth_clip(sfx, voice_idx))
+                        .clone();
+                    mixed.play_placed_clip(&clip, place, gain as f32);
+                    self.last_played.insert(whose, now);
+                    continue;
+                }
+            }
+            let Some(path) = self.ensure_clip(sfx, voice_idx) else {
                 continue;
             };
             while self.voices.len() >= MAX_VOICES {
@@ -641,9 +677,10 @@ impl GameSfxPlayer {
                 fade_in: 0.0,
                 fade_out: 0.0,
                 looping: false,
-                volume: self.volume * f64::from(sound.loud.clamp(0.0, 1.0)),
+                volume: gain,
             };
-            if let Ok(voice) = out.start(&path, &play) {
+            if let Ok(mut voice) = out.start(&path, &play) {
+                let _ = voice.set_place(place);
                 self.voices.push(voice);
                 self.last_played.insert(whose, now);
             }
@@ -667,6 +704,13 @@ impl GameSfxPlayer {
         }
         self.clips.insert((sfx, voice), path.clone());
         Some(path)
+    }
+}
+
+fn sound_place(sound: &GameSound) -> Place {
+    match sound.at {
+        Some([x, _]) => place_on_wall(f64::from(x), 0.0, false).0,
+        None => Place::center(),
     }
 }
 
@@ -904,5 +948,41 @@ mod tests {
         assert!(lister.started().is_empty(), "nothing went to the lister");
         drop(player);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn left_wall_hit_plays_louder_left_and_right_hit_louder_right() {
+        let mixed = Arc::new(MixedAudioOut::headless(Arc::new(|_| Err("unused".into()))));
+        let dir = std::env::temp_dir().join(format!("lumap-sfx-spatial-{}", std::process::id()));
+        let mut player = GameSfxPlayer::new_mixed(mixed.clone(), dir.clone());
+        let t0 = Instant::now();
+        player.play_all(&[ArcadeSfx::PaddleBounce.at([0.05, 0.9])], false, t0);
+        let left_hit = mixed.render_block(1024);
+        let (l_energy, r_energy) = channel_rms(&left_hit);
+        assert!(l_energy > r_energy * 2.0, "L={l_energy} R={r_energy}");
+
+        let _ = mixed.render_block(4800);
+        player.play_all(
+            &[ArcadeSfx::BrickBreak.at([0.95, 0.2])],
+            false,
+            t0 + Duration::from_millis(80),
+        );
+        let right_hit = mixed.render_block(1024);
+        let (l2, r2) = channel_rms(&right_hit);
+        assert!(r2 > l2 * 2.0, "L={l2} R={r2}");
+        drop(player);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn channel_rms(pcm: &[i16]) -> (f64, f64) {
+        let (mut l_sq, mut r_sq, mut n) = (0.0_f64, 0.0_f64, 0usize);
+        for frame in pcm.chunks_exact(2) {
+            let l = f64::from(frame[0]);
+            let r = f64::from(frame[1]);
+            l_sq += l * l;
+            r_sq += r * r;
+            n += 1;
+        }
+        ((l_sq / n as f64).sqrt(), (r_sq / n as f64).sqrt())
     }
 }

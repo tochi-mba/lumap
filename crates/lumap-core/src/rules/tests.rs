@@ -61,13 +61,14 @@ fn all_presets_round_trip_through_project_toml() {
         rules: Rule::presets(),
         ..Project::default()
     };
-    assert_eq!(p.rules.len(), 13);
+    assert_eq!(p.rules.len(), 14);
     for id in [
         "sunset_evening",
         "messages_hallway",
         "battery_low_status",
         "nobody_home_blackout",
         "friday_night_mix",
+        "night_standup_path_light",
     ] {
         assert!(Rule::preset(id).is_some(), "missing preset {id}");
     }

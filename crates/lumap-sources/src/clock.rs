@@ -37,16 +37,32 @@ impl Transport {
 
     /// Advances to frame-clock time `t` (seconds). Returns true when the position moved.
     pub fn advance(&mut self, t: f64) -> bool {
-        let dt = match self.last_time {
-            Some(prev) if t >= prev => t - prev,
-            _ => 0.0,
-        };
-        self.last_time = Some(t);
+        let dt = self.advance_dt(t);
         if self.playback.paused || dt <= 0.0 {
             return false;
         }
         self.position += dt * self.playback.speed.max(0.0);
         true
+    }
+
+    /// Advances to frame-clock time `t` (seconds) and returns the playhead delta in seconds.
+    pub fn step(&mut self, t: f64) -> f64 {
+        let dt = self.advance_dt(t);
+        if self.playback.paused || dt <= 0.0 {
+            return 0.0;
+        }
+        let delta = dt * self.playback.speed.max(0.0);
+        self.position += delta;
+        delta
+    }
+
+    fn advance_dt(&mut self, t: f64) -> f64 {
+        let dt = match self.last_time {
+            Some(prev) if t >= prev => t - prev,
+            _ => 0.0,
+        };
+        self.last_time = Some(t);
+        dt
     }
 
     /// Wraps or clamps the position into `[0, duration)`. Returns true when it wrapped,

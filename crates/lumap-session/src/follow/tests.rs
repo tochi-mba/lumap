@@ -1,0 +1,402 @@
+//! Unit tests for ambient following and post-bump homography realignment.
+
+use super::*;
+use crate::state::ambient_presence::PresenceReading;
+use lumap_core::geom::Homography;
+use lumap_core::project::{demo_project, Piece};
+use lumap_core::warp::Quad;
+use lumap_vision::correspondence::Correspondence;
+use lumap_vision::graycode::ScanStats;
+use lumap_vision::realign::{dot_patterns, GuardSpot, RealignSettings, RealignVerdict};
+use lumap_vision::{Gray, Rgba};
+use std::path::PathBuf;
+
+#[test]
+fn a_check_is_due_every_ten_minutes_while_the_scene_is_up() {
+    let mut w = FollowWatch::default();
+    let t0 = Instant::now();
+    assert!(!w.due(true, t0));
+    assert!(!w.due(true, t0 + WATCH_EVERY / 2));
+    assert!(w.due(true, t0 + WATCH_EVERY));
+    assert!(!w.due(true, t0 + WATCH_EVERY + Duration::from_secs(1)));
+    assert!(!w.due(false, t0 + WATCH_EVERY * 3));
+    assert_eq!(
+        w.next_check, None,
+        "the scene went away: the wait starts again"
+    );
+    assert!(!w.due(true, t0 + WATCH_EVERY * 3));
+    assert!(w.due(true, t0 + WATCH_EVERY * 4));
+}
+
+#[test]
+fn something_in_the_light_is_asked_about_the_third_time_in_a_row() {
+    let mut w = FollowWatch::default();
+    assert!(!w.in_the_way("left", 1));
+    assert!(!w.in_the_way("left", 1));
+    w.way_is_free("left");
+    assert!(!w.in_the_way("left", 1));
+    assert!(!w.in_the_way("left", 1));
+    assert!(!w.in_the_way("right", 1), "each projector on its own");
+    assert!(w.in_the_way("left", 1));
+    assert!(!w.in_the_way("left", 1), "asked once");
+    assert!(!w.in_the_way("left", 2), "a new scan starts over");
+    assert!(!w.in_the_way("left", 2));
+    assert!(w.in_the_way("left", 2));
+    w.leave_it("left", 2);
+    assert!(w.is_left("left", 2));
+    assert!(!w.is_left("left", 3) && !w.is_left("right", 2));
+}
+
+#[test]
+fn lumap_lights_the_wall_by_itself_only_when_asked_to_and_never_in_the_dark() {
+    let mut e = editor_with_a_piece();
+    e.fixed_clock_secs = Some(14.0 * 3600.0);
+    assert_eq!(e.check_waits(), Some("it is switched off"), "until asked");
+    assert!(e.set_param(
+        "/ambient/check_position",
+        lumap_core::params::ParamValue::Bool(true)
+    ));
+    assert_eq!(e.check_waits(), None);
+    e.project.blackout = true;
+    assert_eq!(e.check_waits(), Some("the wall is blacked out"));
+    e.project.blackout = false;
+    for (hour, night) in [(22.9, false), (23.0, true), (2.5, true), (5.1, false)] {
+        e.fixed_clock_secs = Some(hour * 3600.0);
+        assert_eq!(e.check_waits().is_some(), night, "{hour}");
+    }
+    let next = |e: &Editor| e.next_check_hour().map(|h| (h * 60.0).round());
+    e.fixed_clock_secs = Some(23.5 * 3600.0);
+    assert_eq!(next(&e), Some(5.0 * 60.0 + 10.0));
+    let all_day = e.project.ambient.pieces.clone();
+    for piece in &mut e.project.ambient.pieces {
+        piece.hours = Some(lumap_core::project::day_part("evening").unwrap().hours);
+    }
+    assert_eq!(next(&e), Some(20.0 * 60.0 + 10.0));
+    e.project.ambient.level = 0.0;
+    assert_eq!(next(&e), None, "it never draws");
+    e.project.ambient.level = 1.0;
+    e.project.ambient.pieces = all_day;
+    e.fixed_clock_secs = Some(5.1 * 3600.0);
+    e.preview_hour = Some(23.5);
+    assert_eq!(e.check_waits(), None);
+    e.preview_hour = None;
+    e.project.ambient.presence.enabled = true;
+    let still = |e: &mut Editor, t| e.feed_presence(t, Some(PresenceReading::default()));
+    still(&mut e, 0.0);
+    assert_eq!(e.check_waits(), None);
+    for t in [200.0, 1000.0] {
+        still(&mut e, t);
+        assert_eq!(e.check_waits(), Some("the room rests"), "{t}");
+    }
+    e.project.ambient.presence.enabled = false;
+    e.feed_presence(1001.0, None);
+    assert_eq!(e.check_waits(), None);
+    e.project.ambient.level = 0.0;
+    assert_eq!(
+        e.check_waits(),
+        Some("the scene draws nothing at this hour"),
+        "dimmed to nothing"
+    );
+}
+
+#[test]
+fn a_slide_already_followed_is_not_followed_twice() {
+    let mut w = FollowWatch::default();
+    assert_eq!(w.unfollowed("left", 1, (12.0, -3.0)), (12.0, -3.0));
+    w.followed_now("left", 1, (12.0, -3.0));
+    assert_eq!(w.unfollowed("left", 1, (12.0, -3.0)), (0.0, 0.0));
+    assert_eq!(w.unfollowed("left", 1, (15.0, -3.0)), (3.0, 0.0));
+    assert_eq!(w.unfollowed("left", 2, (15.0, -3.0)), (15.0, -3.0));
+    assert_eq!(w.unfollowed("right", 1, (4.0, 0.0)), (4.0, 0.0));
+}
+
+#[test]
+fn a_slide_is_told_in_the_projectors_size_now() {
+    assert_eq!(
+        in_output_pixels((12.0, -4.5), (160, 90), (160, 90)),
+        (12.0, -4.5)
+    );
+    let (dx, dy) = in_output_pixels((12.0, -4.5), (160, 90), (1920, 1080));
+    assert!((dx - 144.0).abs() < 1e-9 && (dy + 54.0).abs() < 1e-9);
+}
+
+fn editor_with_a_piece() -> Editor {
+    let mut p = demo_project();
+    let src = p.sources[0].id.clone();
+    let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
+    s.warp = WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(0.8, 0.4),
+            Vec2::new(0.95, 0.4),
+            Vec2::new(0.95, 0.6),
+            Vec2::new(0.8, 0.6),
+        ],
+    });
+    p.ambient.put(Piece::new("leaves", "wall-left", &src));
+    Editor::new(p, None)
+}
+
+#[test]
+fn a_face_whose_middle_leaves_the_picture_has_fallen() {
+    let e = editor_with_a_piece();
+    assert!(fallen_faces(&e, "left", 192.0, 0.0).is_empty());
+    assert!(fallen_faces(&e, "left", 0.0, 300.0).is_empty());
+    assert_eq!(
+        fallen_faces(&e, "left", -300.0, 0.0),
+        vec!["wall-left".to_string()]
+    );
+    assert!(fallen_faces(&e, "right", -300.0, 0.0).is_empty());
+    assert!(fallen_faces(&e, "nowhere", -300.0, 0.0).is_empty());
+}
+
+#[test]
+fn bezier_mesh_refit_preserves_mesh_and_redesign_stores_camera_quad() {
+    use lumap_core::warp::BezierMesh;
+    use lumap_vision::follow::RedesignProposal;
+
+    let mut p = demo_project();
+    let out_id = p.outputs[0].id.clone();
+    let src_id = p.sources[0].id.clone();
+    let mut mesh = BezierMesh::flat(2, 1).unwrap();
+    for pt in &mut mesh.control_points {
+        pt.x = 0.2 + pt.x * 0.5;
+        pt.y = 0.2 + pt.y * 0.5;
+    }
+    let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
+    s.warp = WarpKind::Bezier(mesh.clone());
+    s.face_anchor = Some(FaceAnchor {
+        name: "wall-left".into(),
+        camera_quad: [Vec2::ZERO; 4],
+        area: 0.25,
+    });
+    p.ambient.put(Piece::new("leaves", "wall-left", &src_id));
+    let mut e = Editor::new(p, None);
+
+    let before_x = match &e.project.surface("wall-left").unwrap().warp {
+        WarpKind::Bezier(b) => b.control_points[0].x,
+        WarpKind::Quad(_) => panic!("expected Bezier"),
+    };
+    let outcome = evaluate_slide(&mut e, &out_id, 8.0, 0.0, Vec::new(), &[]);
+    assert!(matches!(
+        outcome,
+        FollowOutcome::AutoRefitted { surfaces: 1, .. }
+    ));
+    match &e.project.surface("wall-left").unwrap().warp {
+        WarpKind::Bezier(b) => {
+            assert_eq!(b.control_points.len(), mesh.control_points.len());
+            let pw = f64::from(e.project.output(&out_id).unwrap().width);
+            assert!((b.control_points[0].x - (before_x - 8.0 / pw)).abs() < 1e-6);
+        }
+        WarpKind::Quad(_) => panic!("mesh turned into quad"),
+    }
+
+    let scan = crate::scan::leaning_scan(&out_id);
+    let cw = f64::from(scan.corr.cam_w);
+    let ch = f64::from(scan.corr.cam_h);
+    let target_quad = [
+        Vec2::new(0.2, 0.2),
+        Vec2::new(0.6, 0.2),
+        Vec2::new(0.6, 0.6),
+        Vec2::new(0.2, 0.6),
+    ];
+    let expected_cam = scan
+        .map
+        .sample(Vec2::new(
+            target_quad[0].x * f64::from(scan.map.proj_w),
+            target_quad[0].y * f64::from(scan.map.proj_h),
+        ))
+        .unwrap();
+    e.scans.put(scan);
+    let alert = MovedAlert {
+        projector: out_id,
+        dx_proj: 40.0,
+        dy_proj: 0.0,
+        px: 40.0,
+        missing_faces: Vec::new(),
+        stopped_pieces: vec!["leaves".into()],
+        proposals: vec![RedesignProposal {
+            piece_id: "leaves".into(),
+            surface_id: "wall-left".into(),
+            target_face: "door-panel".into(),
+            target_quad,
+            score: 0.9,
+        }],
+        wizard_open: false,
+    };
+    apply_redesign(&mut e, &alert);
+    let anchor = e
+        .project
+        .surface("wall-left")
+        .unwrap()
+        .face_anchor
+        .as_ref()
+        .unwrap();
+    assert!((anchor.camera_quad[0].x - expected_cam.x / cw).abs() < 1e-6);
+    assert!((anchor.camera_quad[0].y - expected_cam.y / ch).abs() < 1e-6);
+    assert!(
+        (anchor.camera_quad[0] - target_quad[0]).length() > 0.01,
+        "camera_quad must differ from projector target_quad"
+    );
+}
+
+fn rig_fixture() -> (Editor, String, Vec<GuardSpot>, Gray, Gray, Homography) {
+    let mut e = Editor::new(demo_project(), None);
+    let out = e.project.outputs[0].clone();
+    let (pw, ph) = (out.width, out.height);
+    let (cw, ch) = (320u32, 180u32);
+    let true_p = Homography::from_points(
+        [
+            Vec2::ZERO,
+            Vec2::new(f64::from(pw), 0.0),
+            Vec2::new(f64::from(pw), f64::from(ph)),
+            Vec2::new(0.0, f64::from(ph)),
+        ],
+        [
+            Vec2::new(28.0, 12.0),
+            Vec2::new(f64::from(pw) - 18.0, 18.0),
+            Vec2::new(f64::from(pw) - 12.0, f64::from(ph) - 14.0),
+            Vec2::new(22.0, f64::from(ph) - 10.0),
+        ],
+    )
+    .unwrap();
+    let wall = |cx: f64, cy: f64| {
+        95.0 + 35.0 * (cx * 0.05).sin() * (cy * 0.06).cos()
+            + if (80.0..180.0).contains(&cx) && (40.0..150.0).contains(&cy) {
+                45.0
+            } else {
+                0.0
+            }
+    };
+    let mut map = vec![[f32::NAN; 2]; (cw * ch) as usize];
+    let (sx, sy) = (f64::from(pw) / f64::from(cw), f64::from(ph) / f64::from(ch));
+    for y in 0..ch {
+        for x in 0..cw {
+            map[y as usize * cw as usize + x as usize] = [
+                ((f64::from(x) + 0.5) * sx) as f32,
+                ((f64::from(y) + 0.5) * sy) as f32,
+            ];
+        }
+    }
+    let corr = Correspondence {
+        cam_w: cw,
+        cam_h: ch,
+        proj_w: pw,
+        proj_h: ph,
+        proj: map,
+        confidence: vec![240; (cw * ch) as usize],
+        band: Vec::new(),
+    };
+    let scan_w = Gray::from_fn(cw, ch, |x, y| {
+        (0.3 * wall(f64::from(x), f64::from(y)) + 160.0).clamp(0.0, 255.0) as u8
+    });
+    let scan_b = Gray::from_fn(cw, ch, |x, y| {
+        (0.3 * wall(f64::from(x), f64::from(y)) + 20.0).clamp(0.0, 255.0) as u8
+    });
+    let rgba = Rgba::from_fn(cw, ch, |x, y| {
+        let v = scan_w.get(x, y);
+        [v, v, v, 255]
+    });
+    e.scans.put(ScanData::build(
+        &out.id,
+        PathBuf::new(),
+        "cam",
+        corr,
+        scan_w,
+        scan_b,
+        &rgba,
+        &ScanStats::default(),
+    ));
+    e.edit(|p| {
+        p.surfaces[0].face_anchor = Some(FaceAnchor {
+            name: "panel".into(),
+            camera_quad: [
+                Vec2::new(0.2, 0.2),
+                Vec2::new(0.5, 0.2),
+                Vec2::new(0.5, 0.5),
+                Vec2::new(0.2, 0.5),
+            ],
+            area: 0.09,
+        });
+        let mut s2 = p.surfaces[0].clone();
+        s2.id = "dome".into();
+        s2.warp = WarpKind::Bezier(lumap_core::warp::BezierMesh::flat(1, 1).unwrap());
+        p.surfaces.push(s2);
+    });
+    let spots = select_guard_spots_for_editor(&e, &out.id, 24);
+    let (pp, mp) = dot_patterns(
+        pw,
+        ph,
+        &spots,
+        &lumap_vision::realign::DotPatternConfig::default(),
+    );
+    let render = |pat: &Gray| {
+        Gray::from_fn(cw, ch, |x, y| {
+            let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let pv = true_p.map(Vec2::new(c.x * sx, c.y * sy)).unwrap();
+            (0.35 * wall(c.x, c.y) + 0.55 * pat.sample(pv.x, pv.y) + 15.0).clamp(0.0, 255.0) as u8
+        })
+    };
+    (e, out.id, spots, render(&pp), render(&mp), true_p)
+}
+
+#[test]
+fn realign_after_bump_refits_quad_and_bezier_once_and_restores_cleanly() {
+    let (mut e, out_id, spots, pn, mn, true_p) = rig_fixture();
+    let orig_surf = e.project.surfaces.clone();
+    let report = realign_after_bump(
+        &mut e,
+        &out_id,
+        &spots,
+        &pn,
+        &mn,
+        &RealignSettings::default(),
+    );
+    assert!(
+        matches!(report.verdict, RealignVerdict::Repaired(_)),
+        "{:?}",
+        report.verdict
+    );
+    assert_eq!(report.refitted_surfaces, 2);
+    assert!(matches!(
+        e.project.surface("dome").unwrap().warp,
+        WarpKind::Bezier(_)
+    ));
+    assert_eq!(report.room_model.as_ref().unwrap().validate(), Ok(()));
+    let (pw, ph) = (
+        f64::from(e.project.output(&out_id).unwrap().width),
+        f64::from(e.project.output(&out_id).unwrap().height),
+    );
+    let orig_c0 = match &orig_surf[0].warp {
+        WarpKind::Quad(q) => q.corners[0],
+        WarpKind::Bezier(b) => b.outer_quad().corners[0],
+    };
+    let expected_c0 = true_p
+        .map(Vec2::new(orig_c0.x * pw, orig_c0.y * ph))
+        .unwrap();
+    let got_c0 = match &e.project.surfaces[0].warp {
+        WarpKind::Quad(q) => Vec2::new(q.corners[0].x * pw, q.corners[0].y * ph),
+        WarpKind::Bezier(_) => panic!("expected Quad"),
+    };
+    assert!(got_c0.distance(expected_c0) < 2.0);
+    assert!(restore_bumped_realign(&mut e, report.backup.unwrap()));
+    assert_eq!(e.project.surfaces, orig_surf);
+}
+
+#[test]
+fn realign_after_bump_rejects_bad_capture_without_corrupting_state() {
+    let (mut e, out_id, spots, _, _, _) = rig_fixture();
+    let orig_surf = e.project.surfaces.clone();
+    let blank = Gray::from_fn(320, 180, |_, _| 90);
+    let report = realign_after_bump(
+        &mut e,
+        &out_id,
+        &spots,
+        &blank,
+        &blank,
+        &RealignSettings::default(),
+    );
+    assert!(matches!(report.verdict, RealignVerdict::ScanAgain { .. }));
+    assert_eq!(report.refitted_surfaces, 0);
+    assert!(report.backup.is_none());
+    assert_eq!(e.project.surfaces, orig_surf);
+}

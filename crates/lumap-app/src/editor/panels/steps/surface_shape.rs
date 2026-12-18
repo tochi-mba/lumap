@@ -22,13 +22,15 @@ pub enum Fit {
     SnapToEdges,
     /// True horizontal and vertical on the wall.
     MakeLevel,
-    /// A rectangle on the object, as the camera sees it.
+    /// A rectangle on the wall itself, from the room's own straight edges.
     Square,
+    /// A rectangle in the camera's view ("square as I see it").
+    SquareAsSeen,
 }
 
 /// The Fit to scan menu, in order: what each button does, its label and what it says on
 /// hover.
-pub const FIT_ITEMS: [(Fit, &str, &str); 3] = [
+pub const FIT_ITEMS: [(Fit, &str, &str); 4] = [
     (
         Fit::SnapToEdges,
         "Snap to edges",
@@ -42,7 +44,12 @@ pub const FIT_ITEMS: [(Fit, &str, &str); 3] = [
     (
         Fit::Square,
         "Square to the object",
-        "Move the corners so the picture is a rectangle on the object as the camera sees it",
+        "Move the corners so the picture is a rectangle on the wall itself from its edges",
+    ),
+    (
+        Fit::SquareAsSeen,
+        "Square as I see it",
+        "Move the corners so the picture is a rectangle in the camera's view, which can look right from the sofa",
     ),
 ];
 
@@ -200,6 +207,16 @@ fn fit_to_scan(
                             editor.problem(why);
                         }
                     }
+                    Fit::SquareAsSeen => {
+                        if let Err(why) = crate::editor::square::square_surface_with_mode(
+                            editor,
+                            id,
+                            false,
+                            crate::editor::square::SquareMode::AsSeen,
+                        ) {
+                            editor.problem(why);
+                        }
+                    }
                 }
                 ui.close();
             }
@@ -327,14 +344,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fit_to_scan_holds_the_three_ways_to_follow_the_scan() {
+    fn fit_to_scan_holds_the_ways_to_follow_the_scan() {
         let labels: Vec<&str> = FIT_ITEMS.iter().map(|(_, label, _)| *label).collect();
         assert_eq!(
             labels,
-            ["Snap to edges", "Make level", "Square to the object"]
+            [
+                "Snap to edges",
+                "Make level",
+                "Square to the object",
+                "Square as I see it",
+            ]
         );
         let does: Vec<Fit> = FIT_ITEMS.iter().map(|(fit, _, _)| *fit).collect();
-        assert_eq!(does, [Fit::SnapToEdges, Fit::MakeLevel, Fit::Square]);
+        assert_eq!(
+            does,
+            [
+                Fit::SnapToEdges,
+                Fit::MakeLevel,
+                Fit::Square,
+                Fit::SquareAsSeen,
+            ]
+        );
         assert_eq!(FIT_MENU, "Fit to scan");
         assert!(FIT_NEEDS_SCAN.contains("Rig"), "the scan is made in Rig");
         assert!(FIT_NEEDS_SCAN.is_ascii());

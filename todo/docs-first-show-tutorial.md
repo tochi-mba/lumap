@@ -8,6 +8,7 @@ files: [README.md, site/docs.html, site/index.html, examples/two-projector-demo.
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
+
 From the docs review of 2026-12-14.
 
 What is wrong: no page takes a newcomer through one concrete show from start to finish.
@@ -61,3 +62,17 @@ Done looks like:
 - The test passes, and every interface name in the tutorial is a label the test clicks or
   asserts.
 - No step holds more than one action; no step is without a picture where the screen changes.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/STYLE.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/projectors.md` -- projector setup and display assignment.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

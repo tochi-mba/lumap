@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-app/src/editor/panels/steps/rules_ui.rs, crates/lumap-app/src/editor/panels/steps/rules_lanes.rs, crates/lumap-core/src/rules/presets.rs, crates/lumap-session/src/state/rules.rs]
-depends: [automations-that-end-and-catch-up]
+depends: []
 added: 2026-12-15
 ---
+
 The plan: A first automation in three clicks.
 
 **What:** Plain sentences to choose from, tried before they are kept.
@@ -35,3 +36,17 @@ Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core
 numbers may have moved.
 
 Note (2026-12-15, every-control): From the audit of every control: 'Try it' (rules_ui.rs:300), 'Try this rule now' (rule_menu.rs:9) and 'Test fire this zone' run the real actions (black, next cue, lamps), test_rule (state/rules.rs:242) does not look whether a show is running, and nothing puts the values back. The refusal in show mode and 'Put it back' are in controls-hands-and-lamps (state/rules.rs); this task should give the buttons one name that says it is for real. Also '+ Set param' and the address picker (rules_actions.rs:94) are words nobody at home knows.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/ambient/automations.md` -- triggers, rules, and smart-home actions.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-first-automation-in-three-clicks.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

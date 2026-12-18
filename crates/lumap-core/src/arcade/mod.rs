@@ -19,10 +19,13 @@
 mod beat;
 mod chase;
 mod cool;
+pub mod crowd;
 mod echo;
 mod games;
 mod geom;
 mod hud_font;
+pub mod lobby;
+pub mod lobby_seat;
 mod mote;
 mod night;
 mod own;

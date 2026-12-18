@@ -3,10 +3,11 @@
 //! found. They stack in one column under the canvas header, so none covers another, none
 //! moves when the picture is panned or zoomed, and no overlay can hide which tool is active.
 
-use super::canvas::{CanvasState, Tool};
+use super::canvas::{CanvasState, PressPreview, Tool};
 use super::scan::ScanData;
 use super::{Editor, Selection};
 use eframe::egui::{self, Rect, RichText};
+use lumap_core::geom::Vec2;
 use lumap_session::outline_surface::{add_all_as_one, add_suggestion, Guard, GUARD};
 use std::sync::Arc;
 
@@ -215,19 +216,65 @@ fn found_strip(
                  light meant for an object does not spill past its front edge onto what is behind"
             ));
         ui.horizontal_wrapped(|ui| {
-            if crate::theme::primary_button(ui, "Combine into one surface").clicked() {
-                add_all_as_one(editor, output, &scan.found, size);
-                state.show_found = false;
-                state.found_pick = None;
+            let valid_bounds = found_bounds(scan);
+            ui.menu_button("More", |ui| {
+                let combine_r = ui.button("Combine into one surface");
+                if let Some(quad) = valid_bounds {
+                    PressPreview {
+                        output: output.to_string(),
+                        outline: quad.to_vec(),
+                        words: "1 combined surface".into(),
+                    }
+                    .point(&combine_r);
+                }
+                if combine_r.clicked() {
+                    add_all_as_one(editor, output, &scan.found, size);
+                    state.show_found = false;
+                    state.found_pick = None;
+                    ui.close();
+                }
+            });
+            let add_sep = crate::theme::primary_button(ui, "Add as separate surfaces");
+            if let Some(quad) = first_valid_found(scan) {
+                PressPreview {
+                    output: output.to_string(),
+                    outline: quad,
+                    words: found_title(scan.found.len()),
+                }
+                .point(&add_sep);
             }
-            if ui.button("Add as separate surfaces").clicked() {
-                for suggestion in &scan.found {
+            if add_sep.clicked() {
+                let mut added = 0usize;
+                let mut skipped = 0usize;
+                for (i, suggestion) in scan.found.iter().enumerate() {
+                    let shallow = scan
+                        .stretch
+                        .get(i)
+                        .copied()
+                        .flatten()
+                        .is_some_and(|v| v > lumap_vision::square::SHALLOW);
+                    if shallow {
+                        skipped += 1;
+                        continue;
+                    }
                     add_suggestion(editor, output, suggestion, Guard { scan, on });
+                    added += 1;
+                }
+                if skipped > 0 {
+                    editor.status =
+                        format!("Added {added}, skipped {skipped} too shallow to map cleanly.");
                 }
                 state.show_found = false;
                 state.found_pick = None;
             }
-            if ui.button("Hide this bar").on_hover_text("The surfaces the scan found stay found: Surfaces, above the canvas, shows them again").clicked() {
+            if ui
+                .button("Hide this bar")
+                .on_hover_text(
+                    "The surfaces the scan found stay found: turn on Found surfaces in Overlays \
+                     or Find surfaces in Tools above the canvas to show them again.",
+                )
+                .clicked()
+            {
                 state.show_found = false;
                 state.found_pick = None;
             }
@@ -238,6 +285,53 @@ fn found_strip(
                 .weak(),
         );
     });
+}
+
+fn first_valid_found(scan: &ScanData) -> Option<Vec<Vec2>> {
+    let w = f64::from(scan.photo.width.max(1));
+    let h = f64::from(scan.photo.height.max(1));
+    for (i, suggestion) in scan.found.iter().enumerate() {
+        let shallow = scan
+            .stretch
+            .get(i)
+            .copied()
+            .flatten()
+            .is_some_and(|v| v > lumap_vision::square::SHALLOW);
+        if !shallow && suggestion.points.len() >= 3 {
+            return Some(
+                suggestion
+                    .points
+                    .iter()
+                    .map(|p| Vec2::new(p.x / w, p.y / h))
+                    .collect(),
+            );
+        }
+    }
+    None
+}
+
+fn found_bounds(scan: &ScanData) -> Option<[Vec2; 4]> {
+    let w = f64::from(scan.photo.width.max(1));
+    let h = f64::from(scan.photo.height.max(1));
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (1.0_f64, 1.0_f64, 0.0_f64, 0.0_f64);
+    let mut any = false;
+    for s in &scan.found {
+        for p in &s.points {
+            min_x = min_x.min(p.x / w);
+            min_y = min_y.min(p.y / h);
+            max_x = max_x.max(p.x / w);
+            max_y = max_y.max(p.y / h);
+            any = true;
+        }
+    }
+    any.then(|| {
+        [
+            Vec2::new(min_x, min_y),
+            Vec2::new(max_x, min_y),
+            Vec2::new(max_x, max_y),
+            Vec2::new(min_x, max_y),
+        ]
+    })
 }
 
 #[cfg(test)]

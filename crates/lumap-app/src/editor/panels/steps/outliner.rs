@@ -89,35 +89,7 @@ pub fn scene_outliner(
         return;
     };
 
-    ui.horizontal_wrapped(|ui| {
-        ui.heading("Layers");
-        if ui
-            .small_button("+ surface")
-            .on_hover_text("Add a surface to this projector")
-            .clicked()
-        {
-            editor.add_surface(&out);
-        }
-        if ui
-            .small_button("+ group")
-            .on_hover_text("Create a collapsible group from selected surfaces on this projector")
-            .clicked()
-        {
-            let members: Vec<String> = editor
-                .selected_surfaces()
-                .into_iter()
-                .filter(|sid| editor.project.surface(sid).is_some_and(|s| s.output == out))
-                .collect();
-            let count = editor
-                .project
-                .groups
-                .iter()
-                .filter(|g| g.output == out)
-                .count()
-                + 1;
-            editor.create_group(&out, &format!("Group {count}"), &members);
-        }
-    });
+    layer_actions(ui, editor, &out);
     ui.label(RichText::new(format!("On {out}, top first")).weak().small());
     ui.add_space(4.0);
 
@@ -153,6 +125,7 @@ pub fn scene_outliner(
 
     super::made_filter::toggle(ui, editor, state, &out);
     let entries = build_entries(editor, &out, state.show_made);
+    let reveal = state.reveal_layer.take();
     egui::ScrollArea::vertical()
         .id_salt("lumap-layers-scroll")
         .auto_shrink([false, false])
@@ -162,7 +135,13 @@ pub fn scene_outliner(
                 match entry {
                     OutlinerEntry::Group(group) => group_row(ui, editor, &group),
                     OutlinerEntry::Surface { id, depth } => {
-                        surface_row(ui, editor, &id, depth);
+                        surface_row(
+                            ui,
+                            editor,
+                            &id,
+                            depth,
+                            reveal.as_deref() == Some(id.as_str()),
+                        );
                         surface_children_rows(ui, editor, &id, depth + 1);
                     }
                 }
@@ -449,7 +428,7 @@ fn group_context_menu(ui: &mut egui::Ui, editor: &mut Editor, group: &SurfaceGro
     }
 }
 
-fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) {
+fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize, reveal: bool) {
     let Some(surface) = editor.project.surface(sid).cloned() else {
         return;
     };
@@ -459,18 +438,13 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) 
         || editor.extra_selected.iter().any(|e| e == sid);
 
     let row_w = ui.available_width().max(120.0);
-    let row_h = 24.0;
+    let row_h = ui.spacing().interact_size.y.max(24.0);
     let (row_rect, _) = ui.allocate_exact_size(vec2(row_w, row_h), Sense::hover());
-
-    if selected {
-        ui.painter()
-            .rect_filled(row_rect, 4.0, crate::theme::SIGNAL.linear_multiply(0.16));
-        ui.painter().rect_filled(
-            Rect::from_min_size(row_rect.min, vec2(2.5, row_rect.height())),
-            1.0,
-            crate::theme::SIGNAL,
-        );
+    if reveal {
+        ui.scroll_to_rect(row_rect, Some(egui::Align::Center));
     }
+
+    paint_surface_selection(ui, row_rect, selected);
 
     let indent = depth as f32 * 14.0;
     let grip_rect = Rect::from_min_size(
@@ -759,4 +733,48 @@ fn level_bar(ui: &mut egui::Ui, level: f64) {
     lit.set_width(rect.width() * level.clamp(0.0, 1.0) as f32);
     painter.rect_filled(lit, 2.0, crate::theme::MUTED);
     response.on_hover_text(format!("Level {:.0} %", level * 100.0));
+}
+
+fn layer_actions(ui: &mut egui::Ui, editor: &mut Editor, out: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.heading("Layers");
+        if ui
+            .small_button("+ surface")
+            .on_hover_text("Add a surface to this projector")
+            .clicked()
+        {
+            editor.add_surface(out);
+        }
+        if ui
+            .small_button("+ group")
+            .on_hover_text("Create a collapsible group from selected surfaces on this projector")
+            .clicked()
+        {
+            let members: Vec<String> = editor
+                .selected_surfaces()
+                .into_iter()
+                .filter(|sid| editor.project.surface(sid).is_some_and(|s| s.output == out))
+                .collect();
+            let count = editor
+                .project
+                .groups
+                .iter()
+                .filter(|g| g.output == out)
+                .count()
+                + 1;
+            editor.create_group(out, &format!("Group {count}"), &members);
+        }
+    });
+}
+
+fn paint_surface_selection(ui: &egui::Ui, row_rect: Rect, selected: bool) {
+    if selected {
+        ui.painter()
+            .rect_filled(row_rect, 4.0, crate::theme::SELECTED);
+        ui.painter().rect_filled(
+            Rect::from_min_size(row_rect.min, vec2(2.5, row_rect.height())),
+            1.0,
+            crate::theme::SIGNAL,
+        );
+    }
 }

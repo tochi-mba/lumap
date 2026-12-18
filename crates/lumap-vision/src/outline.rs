@@ -18,6 +18,7 @@ use crate::features::prepared::{sample, Prepared};
 use crate::features::shapes::edge_offset_step;
 use crate::image::{Gray, Rgba};
 use lumap_core::geom::Vec2;
+use std::collections::HashMap;
 
 pub use crate::features::shapes::Step;
 
@@ -390,19 +391,36 @@ fn draw_one(out: &mut Gray, size: (u32, u32), outline: &[Vec2], width: f64, line
 /// `radius` camera pixels). The readings are band centres a few pixels coarse; the fit over a
 /// neighbourhood is far finer than any one of them. `None` with too few readings.
 pub fn local_map(corr: &Correspondence, at: Vec2, radius: f64) -> Option<(Vec2, [[f64; 2]; 2])> {
+    local_map_inner(corr, at, radius, true)
+}
+
+pub(crate) fn local_map_precleaned(
+    corr: &Correspondence,
+    at: Vec2,
+    radius: f64,
+) -> Option<(Vec2, [[f64; 2]; 2])> {
+    local_map_inner(corr, at, radius, false)
+}
+
+fn local_map_inner(
+    corr: &Correspondence,
+    at: Vec2,
+    radius: f64,
+    clean_local: bool,
+) -> Option<(Vec2, [[f64; 2]; 2])> {
+    if !at.is_finite() || corr.cam_w == 0 || corr.cam_h == 0 {
+        return None;
+    }
     let r = radius.max(2.0);
     let (x0, y0) = (
-        (at.x - r).floor().max(0.0) as u32,
-        (at.y - r).floor().max(0.0) as u32,
+        (at.x - r).floor().clamp(0.0, f64::from(corr.cam_w)) as u32,
+        (at.y - r).floor().clamp(0.0, f64::from(corr.cam_h)) as u32,
     );
     let (x1, y1) = (
-        ((at.x + r).ceil() as u32).min(corr.cam_w),
-        ((at.y + r).ceil() as u32).min(corr.cam_h),
+        ((at.x + r).ceil().clamp(0.0, f64::from(corr.cam_w)) as u32).min(corr.cam_w),
+        ((at.y + r).ceil().clamp(0.0, f64::from(corr.cam_h)) as u32).min(corr.cam_h),
     );
-    // Normal equations of u = a + b dx + c dy (and the same for v).
-    let mut m = [[0.0f64; 3]; 3];
-    let mut rhs = [[0.0f64; 3]; 2];
-    let mut count = 0;
+    let mut samples = Vec::new();
     for y in y0..y1 {
         for x in x0..x1 {
             let Some(p) = corr.get(x, y) else { continue };
@@ -410,19 +428,49 @@ pub fn local_map(corr: &Correspondence, at: Vec2, radius: f64) -> Option<(Vec2, 
             if dx.hypot(dy) > r {
                 continue;
             }
-            let row = [1.0, dx, dy];
-            for i in 0..3 {
-                for j in 0..3 {
-                    m[i][j] += row[i] * row[j];
-                }
-                rhs[0][i] += row[i] * p.x;
-                rhs[1][i] += row[i] * p.y;
-            }
-            count += 1;
+            let idx = y as usize * corr.cam_w as usize + x as usize;
+            samples.push((dx, dy, p, corr.band(idx)));
         }
     }
-    if count < 12 {
+    if clean_local && samples.len() > Correspondence::MAX_SHARED {
+        let mut counts: HashMap<(i64, i64), usize> = HashMap::new();
+        for &(_, _, p, _) in &samples {
+            let key = (p.x.round() as i64, p.y.round() as i64);
+            *counts.entry(key).or_insert(0) += 1;
+        }
+        samples.retain(|&(_, _, p, _)| {
+            let key = (p.x.round() as i64, p.y.round() as i64);
+            counts.get(&key).copied().unwrap_or(0) <= Correspondence::MAX_SHARED
+        });
+    }
+    if samples.len() < 12 {
         return None;
+    }
+    // Normal equations of u = a + b dx + c dy (and the same for v), weighted by band precision.
+    let mut m = [[0.0f64; 3]; 3];
+    let mut rhs = [[0.0f64; 3]; 2];
+    let mut sum_w = 0.0;
+    for &(dx, dy, p, band) in &samples {
+        let w = Correspondence::band_weight(band);
+        let row = [1.0, dx, dy];
+        for i in 0..3 {
+            for j in 0..3 {
+                m[i][j] += w * row[i] * row[j];
+            }
+            rhs[0][i] += w * row[i] * p.x;
+            rhs[1][i] += w * row[i] * p.y;
+        }
+        sum_w += w;
+    }
+    if sum_w <= 0.0 {
+        return None;
+    }
+    for i in 0..3 {
+        for val in &mut m[i] {
+            *val /= sum_w;
+        }
+        rhs[0][i] /= sum_w;
+        rhs[1][i] /= sum_w;
     }
     let det3 = |m: &[[f64; 3]; 3]| {
         m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
@@ -477,6 +525,7 @@ fn nearest_on(outline: &[Vec2], p: Vec2) -> Vec2 {
 /// what it has wrong about where the object is does not come into it. Points the scan cannot
 /// carry are left out; empty when it can carry none.
 pub fn corrected(drawn: &[Vec2], measured: &Offsets, corr: &Correspondence) -> Vec<Vec2> {
+    let clean = corr.clean();
     let normals = outward_normals(&measured.points);
     let ring = fill_ring(&measured.offsets);
     measured
@@ -485,7 +534,7 @@ pub fn corrected(drawn: &[Vec2], measured: &Offsets, corr: &Correspondence) -> V
         .zip(&normals)
         .zip(&ring)
         .filter_map(|((edge, n), miss)| {
-            let (at, slope) = local_map(corr, *edge, 14.0)?;
+            let (at, slope) = local_map_precleaned(&clean, *edge, 14.0)?;
             let d = *n * *miss;
             let carried = Vec2::new(
                 slope[0][0] * d.x + slope[0][1] * d.y,

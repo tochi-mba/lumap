@@ -48,25 +48,124 @@ impl Command<Project> for SetCompanion {
     }
 }
 
-/// Non-blocking OS speech synthesis (Windows SAPI, macOS `say`, Linux `spd-say`/`espeak`).
-pub(super) fn speak_text_async(text: &str) {
-    if cfg!(test) {
+/// True when `source_id` refers only to built-in/procedural/public art rather than personal media.
+fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
+    use lumap_core::companion::{COMPANION_BUBBLE_SOURCE_ID, COMPANION_SOURCE_ID};
+    if let Some(source) = project.source(source_id) {
+        use lumap_core::project::{SourceKind as S, WidgetKind as W};
+        return match &source.kind {
+            S::Solid { .. }
+            | S::TestPattern { .. }
+            | S::Clock { .. }
+            | S::Generator { .. }
+            | S::Illusion(_)
+            | S::RoomEdges { .. }
+            | S::NoticeGlow { .. }
+            | S::DeviceStatus(_)
+            | S::NowPlaying(_)
+            | S::Pet(_) => true,
+            S::Room { effect, tuning, .. } => !effect.watches_camera(tuning.camera_react),
+            S::Widget(w) => !matches!(
+                w.kind,
+                W::PhotoFrame | W::TodoList | W::DayAgenda | W::MessageBoard
+            ),
+            S::RoomView { content } if depth < 4 => source_is_public(project, content, depth + 1),
+            S::Paint { .. }
+            | S::Image { .. }
+            | S::Video { .. }
+            | S::Sequence { .. }
+            | S::Camera { .. }
+            | S::Spout { .. }
+            | S::Screen(_)
+            | S::Notifications { .. }
+            | S::RoomView { .. } => false,
+        };
+    }
+    if matches!(
+        source_id,
+        COMPANION_SOURCE_ID | COMPANION_BUBBLE_SOURCE_ID | "camera-dot"
+    ) || source_id.starts_with("overlay:")
+        || source_id.starts_with("flash:")
+    {
+        return true;
+    }
+    if let Some(rest) = source_id.strip_prefix("ambient-piece-") {
+        let src = match rest.split_once("-layer-") {
+            Some((pid, lid)) => project.ambient.piece(pid).and_then(|p| {
+                p.layers
+                    .iter()
+                    .find(|l| l.id == lid)
+                    .map(|l| l.source.as_str())
+            }),
+            None => project.ambient.piece(rest).map(|p| p.source.as_str()),
+        };
+        return src.is_some_and(|s| source_is_public(project, s, depth + 1));
+    }
+    false
+}
+
+/// Builds a 256x128 placeholder card frame with `fill` colour and centred `label`.
+#[must_use]
+pub fn redacted_card_frame(label: &str, fill: [f32; 3]) -> std::sync::Arc<lumap_sources::Frame> {
+    use lumap_sources::status::canvas::{Canvas, Ink};
+    let mut tile = Canvas::new(256, 128);
+    tile.rounded(128.0, 64.0, 132.0, 68.0, 0.0, Ink::new(fill, 1.0));
+    if let Some(font) = lumap_sources::banner::font() {
+        let title: String = label.chars().take(24).collect();
+        tile.text(
+            &font,
+            &title,
+            (128.0, 64.0),
+            14.0,
+            0.5,
+            0.0,
+            Ink::new([0.9; 3], 1.0),
+        );
+    }
+    std::sync::Arc::new(tile.into_frame(1.0))
+}
+
+/// Blanks covered screens (plain black on the wall) and replaces screen draws in pictures
+/// leaving this computer with a dark card carrying the screen's name.
+pub fn redact_screens_in_scene(
+    scene: &mut lumap_render::Scene,
+    is_screen: impl Fn(&str) -> bool,
+    is_covered: impl Fn(&str) -> bool,
+    label_for: impl Fn(&str) -> String,
+    leaving_computer: bool,
+    show_on_full_remote: bool,
+) {
+    for draw in &mut scene.draws {
+        if !is_screen(&draw.source_id) {
+            continue;
+        }
+        let covered = is_covered(&draw.source_id);
+        if leaving_computer {
+            if !show_on_full_remote || covered {
+                draw.frame = redacted_card_frame(&label_for(&draw.source_id), [0.10, 0.12, 0.15]);
+                if draw.level <= 0.0 {
+                    draw.level = 1.0;
+                }
+            }
+        } else if covered {
+            draw.frame = std::sync::Arc::new(lumap_sources::Frame::solid(64, 64, [0, 0, 0, 255]));
+            draw.level = 0.0;
+        }
+    }
+}
+
+/// Replace sensitive textures on an inspection copy, before either renderer sees it.
+pub fn hide_personal_media(editor: &Editor, scene: &mut lumap_render::Scene) {
+    if editor.share_assistant_media {
         return;
     }
-    let clean: String = text
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .take(240)
-        .collect();
-    if clean.trim().is_empty() {
-        return;
+    for draw in &mut scene.draws {
+        if source_is_public(&editor.project, &draw.source_id, 0) {
+            continue;
+        }
+        draw.frame = redacted_card_frame(&draw.id, [0.32; 3]);
+        log::debug!("Personal media blanked: {} ({})", draw.id, draw.source_id);
     }
-    std::thread::Builder::new()
-        .name("lumap-companion-tts".into())
-        .spawn(move || {
-            lumap_sources::live_input::os::speak_text(&clean);
-        })
-        .ok();
 }
 
 pub(crate) const OPTICS_CELLS: u32 = 48;
@@ -114,8 +213,11 @@ pub fn snapshot_for_companion_view(
     let scene = if cfg.mode == CompanionViewMode::LiveCamera {
         None
     } else {
-        crate::helpers::scene_for_companion(editor, &out_id, cfg.include_self)
-            .map(std::sync::Arc::new)
+        crate::helpers::scene_for_companion(editor, &out_id, cfg.include_self).map(|mut scene| {
+            hide_personal_media(editor, &mut scene);
+            editor.redact_scene_for_screens(&mut scene, true, false);
+            std::sync::Arc::new(scene)
+        })
     };
     let out_w = editor
         .project
@@ -464,7 +566,10 @@ pub fn maybe_publish_companion_view(
     if editor.remote.is_none() {
         return;
     }
-    if !editor.project.companion.enabled || !editor.project.companion.vision.enabled {
+    let vision_off = !editor.project.companion.enabled || !editor.project.companion.vision.enabled;
+    let cam_mode = editor.project.companion.vision.mode == CompanionViewMode::LiveCamera;
+    let cam_blocked = cam_mode && !editor.project.companion.allow_camera_view;
+    if vision_off || cam_blocked {
         if editor.companion.cached_remote_view_png.take().is_some() {
             if let Some(r) = &editor.remote {
                 r.publish_companion_view(None);
@@ -472,20 +577,7 @@ pub fn maybe_publish_companion_view(
         }
         return;
     }
-    let mode = editor.project.companion.vision.mode;
-    if mode == CompanionViewMode::LiveCamera
-        && (!editor.project.companion.allow_camera_view || camera_rgba.is_none())
-    {
-        if !editor.project.companion.allow_camera_view
-            && editor.companion.cached_remote_view_png.take().is_some()
-        {
-            if let Some(r) = &editor.remote {
-                r.publish_companion_view(None);
-            }
-        }
-        return;
-    }
-    if !should_publish_companion_view(editor, now) {
+    if (cam_mode && camera_rgba.is_none()) || !should_publish_companion_view(editor, now) {
         return;
     }
     let cfg = editor.project.companion.vision.clone();
@@ -553,14 +645,7 @@ pub fn companion_zones_json(editor: &Editor) -> Value {
                 map.excluded_rects(CellState::AutoClutter),
                 map.excluded_rects(CellState::Unmapped),
             ),
-            None => (
-                (0, 0, 0),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-            ),
+            None => Default::default(),
         };
     let room_features: Vec<Value> = editor
         .room_edges()
@@ -601,217 +686,5 @@ pub fn companion_zones_json(editor: &Editor) -> Value {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::demo_project;
-    use lumap_vision::{Gray, Rgba as VisionRgba};
-
-    #[test]
-    fn simulated_wall_toggles_blur_and_shadows_independently() {
-        let mut editor = Editor::new(demo_project(), None);
-        editor.companion_settings(|c| c.enabled = true);
-        let mut scan = crate::scan::leaning_scan("wall");
-        let (w, h) = (scan.white.width, scan.white.height);
-        scan.sharp = VisionRgba::from_fn(w, h, |_, _| [10, 20, 40, 80]);
-        scan.black = Gray::from_fn(w, h, |_, _| 5);
-        scan.white = Gray::from_fn(w, h, |_, _| 25);
-        let out_id = editor.companion_projector().unwrap();
-        scan.projector = out_id;
-        editor.scans.put(scan);
-
-        let clean = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::CleanProjector,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let shadowed = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::SimulatedWall,
-                simulate_blur: false,
-                simulate_shadows: true,
-                simulate_washout: false,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let clear = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::SimulatedWall,
-                simulate_blur: false,
-                simulate_shadows: false,
-                simulate_washout: false,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_ne!(clean, shadowed);
-        assert_eq!(clean, clear);
-    }
-
-    #[test]
-    fn mask_blurry_zones_removes_blurry_cells_in_black_and_transparent_modes() {
-        let mut editor = Editor::new(demo_project(), None);
-        editor.companion_settings(|c| c.enabled = true);
-        let map = SafeMap::build(
-            &editor.project.companion,
-            &[("wall".into(), [0.0, 0.0, 1.0, 1.0])],
-            Some((2, 1, &[Some(30.0), Some(1.0)])),
-            Some((2, 1, &[1.0, 1.0])),
-        );
-        editor.companion.safe_map = Some(map);
-
-        let black = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::CleanProjector,
-                mask_blurry_zones: true,
-                mask_fill: ZoneMaskStyle::Black,
-                width: 160,
-                height: 90,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(black.get_pixel(10, 45).0, [0, 0, 0, 255]);
-
-        let alpha = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::CleanProjector,
-                mask_blurry_zones: true,
-                mask_fill: ZoneMaskStyle::Transparent,
-                width: 160,
-                height: 90,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(alpha.get_pixel(10, 45).0, [0, 0, 0, 0]);
-        assert_eq!(alpha.get_pixel(140, 45).0[3], 255);
-
-        let hatched = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::CleanProjector,
-                mask_blurry_zones: true,
-                mask_fill: ZoneMaskStyle::DimHatched,
-                width: 160,
-                height: 90,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_ne!(hatched.get_pixel(10, 45).0, [0, 0, 0, 0]);
-        assert_ne!(hatched.as_raw(), black.as_raw());
-    }
-
-    #[test]
-    fn an_outlined_dead_zone_is_drawn_by_its_outline_not_its_box() {
-        let mut editor = Editor::new(demo_project(), None);
-        editor
-            .project
-            .companion
-            .dead_zones
-            .push(lumap_core::companion::DeadZone {
-                id: "diamond".into(),
-                label: "Diamond".into(),
-                rect: [0.2, 0.2, 0.6, 0.6],
-                outline: vec![[0.5, 0.2], [0.8, 0.5], [0.5, 0.8], [0.2, 0.5]],
-                ..Default::default()
-            });
-        let img = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::CleanProjector,
-                annotate_dead_zones: true,
-                annotate_surfaces: false,
-                annotate_safe_spots: false,
-                include_self: false,
-                mask_blurry_zones: false,
-                mask_shadow_zones: false,
-                mask_user_dead_zones: false,
-                mask_unmapped_areas: false,
-                width: 160,
-                height: 90,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let red = [239, 68, 68, 255];
-        // The box's top-left corner (0.2, 0.2) is bare wall outside the diamond.
-        assert_ne!(img.get_pixel(32, 18).0, red);
-        assert_ne!(img.get_pixel(127, 71).0, red);
-        // The diamond's top and left corners, and the middle of its top-left edge.
-        assert_eq!(img.get_pixel(80, 18).0, red);
-        assert_eq!(img.get_pixel(32, 45).0, red);
-        let (mx, my) = (56_u32, 31_i32);
-        let near_edge = (-1..=1).any(|d| img.get_pixel(mx, (my + d) as u32).0 == red);
-        assert!(near_edge, "no red on the diamond's edge near ({mx}, {my})");
-
-        // Without an outline the zone is its rectangle again.
-        editor.project.companion.dead_zones[0].outline.clear();
-        let boxed = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::CleanProjector,
-                annotate_dead_zones: true,
-                annotate_surfaces: false,
-                annotate_safe_spots: false,
-                include_self: false,
-                mask_blurry_zones: false,
-                mask_shadow_zones: false,
-                mask_user_dead_zones: false,
-                mask_unmapped_areas: false,
-                width: 160,
-                height: 90,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(boxed.get_pixel(32, 18).0, red);
-    }
-
-    #[test]
-    fn camera_view_is_refused_unless_privacy_flag_enabled() {
-        let mut editor = Editor::new(demo_project(), None);
-        let err = render_companion_view(
-            &mut editor,
-            None,
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::LiveCamera,
-                ..Default::default()
-            },
-        )
-        .unwrap_err();
-        assert!(err.contains("privacy"));
-
-        editor.companion_settings(|c| c.allow_camera_view = true);
-        let cam = VisionRgba::from_fn(32, 18, |_, _| [10, 200, 30, 255]);
-        let img = render_companion_view(
-            &mut editor,
-            Some(&cam),
-            &CompanionVisionConfig {
-                mode: CompanionViewMode::LiveCamera,
-                width: 160,
-                height: 90,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(img.get_pixel(80, 45).0, [10, 200, 30, 255]);
-    }
-}
+#[path = "companion_view_tests.rs"]
+mod companion_view_tests;

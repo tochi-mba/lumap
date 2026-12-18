@@ -38,7 +38,7 @@ impl DoorKeeper {
         &mut self,
         names: &[String],
         door: &mut Option<SecureDoor>,
-        plain_port: u16,
+        relay_port: u16,
     ) -> bool {
         let Some(rx) = &self.making else {
             let covered = self
@@ -62,8 +62,8 @@ impl DoorKeeper {
                 open.set_config(config);
                 return Ok(None);
             }
-            SecureDoor::open_with(self.port, Arc::clone(&config), plain_port)
-                .or_else(|_| SecureDoor::open_with(0, config, plain_port))
+            SecureDoor::open_with(self.port, Arc::clone(&config), relay_port)
+                .or_else(|_| SecureDoor::open_with(0, config, relay_port))
                 .map(Some)
         });
         match opened {

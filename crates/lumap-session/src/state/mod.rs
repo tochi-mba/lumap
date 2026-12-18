@@ -248,6 +248,8 @@ pub struct Editor {
     pub windows_not_fullscreen: std::collections::HashSet<String>,
     /// Every projector shows a small dot: a camera is on, and the dot is asked for.
     pub camera_dot: bool,
+    /// Session-only consent. A project file cannot grant access to personal media.
+    pub share_assistant_media: bool,
     /// Which cameras see which projectors, as far as it was checked.
     pub sightings: crate::sighting::Sightings,
     /// Outputs flash their id and colour until this instant.
@@ -307,6 +309,8 @@ pub struct Editor {
     pub ambient_sound: super::ambient_sound::AmbientSound,
     /// Hears the songs and the ambient sounds for the looks that move with the music.
     pub pulse: super::pulse::PulseFollower,
+    /// Latest snapshot of music played outside lumap (updated each [`Editor::hear_music`]).
+    pub last_outside: lumap_sources::now_playing::OutsideHearing,
     /// Reads picked songs and listens to the music for a show, in the background.
     pub maker: super::showmaker::ShowMaker,
     /// What it has finished that waits for a show to be over ([`Editor::new_show_note`]).
@@ -386,6 +390,8 @@ pub struct Editor {
     pub remote_assistant: Option<serde_json::Value>,
     /// Pending assistant prompts queued by the phone remote UI.
     pub pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
+    /// Authoritative show A/V sync clock coordinator and mutual buffer hold.
+    pub av_sync: AvSyncCoordinator,
     /// Active pre-show countdown waiting to fire GO.
     pub countdown: Option<music::ActiveCountdown>,
     /// A setlist's countdown to its next show, while one runs: seconds left, seconds in all
@@ -403,6 +409,22 @@ pub struct Editor {
     pub osc_error: Option<String>,
     /// A timed Master fade to black or back, while one runs, and the level it goes back to.
     pub master_fade: master_fade::MasterRamp,
+    /// Unique per-open-show id so delayed async pickers never land on another unsaved show.
+    pub session_id: u64,
+    /// Per-session live screen/window share runtime & picker state.
+    pub screens: screens::ScreensState,
+    /// Non-persisted privacy state for covering/auto-locking live screen shares.
+    pub cover_screens: lumap_core::screens_privacy::CoverScreensState,
+    /// Transient runtime policy gating OS phone pointer and Couch Keyboard input.
+    pub couch_policy: lumap_control::web::trackpad_keyboard::CouchAccessPolicy,
+    /// Multi-phone trackpad arbitration (last-touch wins, 0.5 s drag auto-release).
+    pub trackpad_arbiter: lumap_core::couch_input::TrackpadArbiter,
+    /// Platform-isolated synthetic mouse/keyboard injector (`live_input::input_inject`).
+    pub input_injector: lumap_sources::live_input::input_inject::OsInputInjector,
+    /// Timestamp (secs) of previous desktop-lock/sleep-gap check.
+    pub last_lock_check_secs: Option<f64>,
+    /// Timestamp (secs) of last synchronous OS desktop-security query (throttled to >= 0.25 s).
+    pub last_desktop_poll_secs: Option<f64>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -486,6 +508,8 @@ impl Editor {
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
     ) -> Self {
+        static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let session_id = NEXT_SESSION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let base = folder_of(path.as_deref());
         // Where a controller lay when the show was saved says nothing of where it is now. One
         // that was made a lamp stands where it stood.
@@ -515,6 +539,7 @@ impl Editor {
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             camera_dot: false,
+            share_assistant_media: false,
             sightings: crate::sighting::Sightings::default(),
             identify_until: None,
             extra_selected: Vec::new(),
@@ -543,6 +568,7 @@ impl Editor {
             jukebox: super::jukebox::Jukebox::default(),
             ambient_sound: super::ambient_sound::AmbientSound::default(),
             pulse: super::pulse::PulseFollower::default(),
+            last_outside: lumap_sources::now_playing::OutsideHearing::default(),
             maker: super::showmaker::ShowMaker::default(),
             waiting: new_show::Waiting::default(),
             ambient: lumap_core::ambient::Flow::new(),
@@ -578,6 +604,7 @@ impl Editor {
             ambient_lint: std::collections::HashMap::new(),
             remote_assistant: None,
             pending_phone_assistant: Vec::new(),
+            av_sync: AvSyncCoordinator::new(),
             countdown: None,
             setlist_countdown: None,
             last_go: None,
@@ -585,8 +612,17 @@ impl Editor {
             midi_error: None,
             osc_error: None,
             master_fade: master_fade::MasterRamp::default(),
+            session_id,
+            screens: screens::ScreensState::default(),
+            cover_screens: lumap_core::screens_privacy::CoverScreensState::new(),
+            couch_policy: lumap_control::web::trackpad_keyboard::CouchAccessPolicy::default(),
+            trackpad_arbiter: lumap_core::couch_input::TrackpadArbiter::new(),
+            input_injector: lumap_sources::live_input::input_inject::OsInputInjector::new(),
+            last_lock_check_secs: None,
+            last_desktop_poll_secs: None,
         }
         .with_sources(sources)
+        .with_hydrated_room_extras()
     }
 
     /// Opens a project's content, and says for the status bar how that went.
@@ -612,6 +648,11 @@ impl Editor {
         self.sources = sources;
         self.sync_game_source();
         self.sync_companion_source();
+        self
+    }
+
+    fn with_hydrated_room_extras(mut self) -> Self {
+        self.hydrate_room_extras_from_project();
         self
     }
 
@@ -647,15 +688,22 @@ pub mod ambient;
 pub mod ambient_ask;
 pub mod ambient_presence;
 pub mod ambient_room;
+pub mod ambient_snapshots;
 pub mod ambient_studio;
+pub mod av_sync;
 mod beat;
+pub mod bedside_dock;
 mod camera_zones;
+pub mod cast;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;
 pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
+mod control_batch7;
+mod control_room_ext;
+pub mod crowd;
 mod cue_edits;
 pub mod edge_glow;
 pub mod game;
@@ -668,7 +716,7 @@ pub mod groups;
 pub mod keep;
 pub mod lamp_glow;
 pub mod lamps;
-mod live_checks;
+pub mod live_checks;
 pub mod master_fade;
 mod music;
 mod new_show;
@@ -680,26 +728,40 @@ pub mod pad_live;
 pub mod pad_motion;
 pub mod pad_seats;
 pub mod pads;
+pub mod palette_sampler;
+pub mod phone_pointer;
+pub mod phones;
+pub mod player_seats;
 mod readiness;
 mod rebuild_song;
 pub mod reconcile;
+pub mod room_audio;
 pub mod room_edges;
 pub mod room_games;
 mod room_time;
+pub mod roster;
 pub mod rule_tries;
 pub mod rules;
 mod rules_watch;
+pub mod screens;
 pub mod selection;
 mod session;
+pub mod shortcuts;
+pub mod sketchpad;
+mod smart_home_state;
+pub mod soundboard;
 mod source_group;
+pub mod spatial_menu;
 pub mod stage;
 pub mod stick_rest;
+pub mod tool_stage;
 pub mod try_out;
 mod wall_check;
 pub mod wall_says;
 pub mod widget_publish;
+pub use av_sync::{AvSyncCoordinator, AvSyncPhase, AvSyncStep, ShowAvSyncMode};
 pub use music::{Transport, CROSSFADE};
-pub use readiness::{Check, Fix, PlacedReport, Readiness};
+pub use readiness::{CameraFreeFix, CameraFreeIssue, Check, Fix, PlacedReport, Readiness};
 pub use selection::SelectionSet;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

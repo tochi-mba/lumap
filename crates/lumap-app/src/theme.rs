@@ -16,10 +16,10 @@ mod switches;
 mod tests;
 
 pub use primitives::{
-    card_frame, danger_button, empty_state, interactive_pill, interactive_pill_mono,
-    interactive_pill_solid, keycap, modal_frame, pill, pill_tone, primary_button,
-    primary_button_enabled, primary_button_wide, section_header, toast_frame, workspace_tab,
-    PillTone, SectionCollapsingHeader,
+    card_frame, danger_button, empty_state, interactive_pill, interactive_pill_solid, keycap,
+    modal_frame, notice, pill, pill_tone, primary_button, primary_button_enabled,
+    primary_button_wide, section_header, toast_frame, workspace_tab, PillTone,
+    SectionCollapsingHeader,
 };
 pub use switches::{choice, expands, more, named, says_on, section_line, toggle, Switch, TARGET};
 
@@ -122,8 +122,8 @@ impl DesignTokens {
             item_gap: 6.0,
             card_padding: 10,
             modal_padding: 16,
-            radius_sm: 6,
-            radius_md: 10,
+            radius_sm: 4,
+            radius_md: 8,
             radius_lg: 12,
             radius_pill: 10,
         }
@@ -135,6 +135,29 @@ pub const TOKENS: DesignTokens = DesignTokens::dark();
 
 /// Page background, the darkest tone.
 pub const INK: Color32 = TOKENS.ink;
+/// An opaque selection tint keeps white labels legible over bright canvas artwork.
+pub const SELECTED: Color32 = Color32::from_rgb(43, 55, 29);
+
+/// Apply spacing on a preference change, without reloading fonts or changing viewport zoom.
+pub fn appearance(ctx: &egui::Context, spacious: bool, still: bool) {
+    let id = egui::Id::unique("studio-appearance");
+    let next = (spacious, still);
+    if ctx.data(|d| d.get_temp::<(bool, bool)>(id)) == Some(next) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(id, next));
+    ctx.all_styles_mut(|style| {
+        style.animation_time = if still { 0.0 } else { 0.12 };
+        style.spacing.interact_size.y = if spacious { 30.0 } else { TOKENS.row_height };
+        style.spacing.item_spacing.y = if spacious { 8.0 } else { TOKENS.item_gap };
+        style.spacing.button_padding.y = if spacious { 5.0 } else { 4.0 };
+        style.text_styles.insert(
+            TextStyle::Body,
+            FontId::proportional(if spacious { 14.0 } else { 13.0 }),
+        );
+    });
+    ctx.request_repaint();
+}
 /// Panels and cards.
 pub const PANEL: Color32 = TOKENS.panel;
 /// Windows, menus and widgets that sit on a panel.
@@ -200,12 +223,12 @@ pub fn visuals() -> egui::Visuals {
     v.override_text_color = Some(TEXT);
     v.weak_text_color = Some(MUTED);
     v.panel_fill = PANEL;
-    v.window_fill = RAISED;
+    v.window_fill = PANEL;
     v.window_stroke = Stroke::new(1.0, LINE);
     v.extreme_bg_color = INK;
     v.faint_bg_color = RAISED;
     v.code_bg_color = RAISED;
-    v.selection.bg_fill = SIGNAL.linear_multiply(0.25);
+    v.selection.bg_fill = SELECTED;
     v.selection.stroke = Stroke::new(1.0, SIGNAL);
     v.hyperlink_color = SIGNAL;
     v.warn_fg_color = WARNING;
@@ -219,10 +242,10 @@ pub fn visuals() -> egui::Visuals {
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
     v.widgets.hovered.bg_fill = HOVER;
     v.widgets.hovered.weak_bg_fill = HOVER;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, MUTED);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, SIGNAL);
     v.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT);
-    v.widgets.active.bg_fill = SIGNAL.linear_multiply(0.45);
-    v.widgets.active.weak_bg_fill = SIGNAL.linear_multiply(0.45);
+    v.widgets.active.bg_fill = SELECTED;
+    v.widgets.active.weak_bg_fill = SELECTED;
     v.widgets.active.bg_stroke = Stroke::new(1.0, SIGNAL);
     v.widgets.active.fg_stroke = Stroke::new(1.0, TEXT);
     v.widgets.open.bg_fill = RAISED;
@@ -350,7 +373,7 @@ pub fn apply(ctx: &egui::Context) {
         style.spacing.item_spacing = egui::vec2(8.0, TOKENS.item_gap);
         style.spacing.button_padding = egui::vec2(10.0, 4.0);
         style.spacing.slider_width = 160.0;
-        style.spacing.interact_size.y = 24.0;
+        style.spacing.interact_size.y = TOKENS.row_height;
         style.spacing.window_margin = egui::Margin::same(14);
         style.spacing.menu_margin = egui::Margin::same(8);
         style.spacing.scroll = scroll_style();
@@ -361,7 +384,7 @@ pub fn apply(ctx: &egui::Context) {
             ),
             (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
             (TextStyle::Button, FontId::new(13.0, strong_family())),
-            (TextStyle::Heading, FontId::new(17.0, strong_family())),
+            (TextStyle::Heading, FontId::new(16.0, strong_family())),
             (TextStyle::Monospace, FontId::new(12.5, mono_family())),
         ]
         .into();

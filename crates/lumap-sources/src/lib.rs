@@ -12,15 +12,18 @@ pub mod ambient_sound;
 pub mod audio;
 pub mod bands;
 pub mod banner;
+pub mod borrow_colour_src;
 pub mod camera_hub;
 pub mod clock;
 pub mod companion;
 pub mod companion_rig;
+pub mod content_thread;
 pub mod game_sfx;
 pub mod generator;
 pub mod illusion;
 pub mod instep;
 pub mod jukebox;
+pub mod last_light_src;
 pub mod live_input;
 pub mod notice_glow;
 pub mod now_playing;
@@ -39,14 +42,17 @@ pub mod room_light;
 pub mod sequence;
 pub mod showcase;
 pub mod showmaker;
+pub mod solid_soft;
 mod song_lock;
 pub mod soundscape;
+pub mod spatial_menu;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
 pub mod status;
 pub mod style_pack;
 pub mod timepiece;
 pub mod video;
+pub mod voice;
 pub mod widget;
 
 use live_input::camera::CameraBackend;
@@ -216,16 +222,9 @@ impl Frame {
         self.rgba.len() == (self.width as usize) * (self.height as usize) * 4
     }
 
-    /// Loads a PNG or JPEG from disk.
+    /// Loads a PNG or JPEG from disk, applying EXIF orientation.
     pub fn load(path: &Path) -> Result<Self, SourceError> {
-        let img =
-            image::open(path).map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-        let rgba = img.to_rgba8();
-        Ok(Self {
-            width: rgba.width(),
-            height: rgba.height(),
-            rgba: rgba.into_raw(),
-        })
+        sequence::load_oriented_frame(path)
     }
 }
 
@@ -313,6 +312,15 @@ pub trait FrameSource: Send {
     fn behind(&self) -> f64 {
         0.0
     }
+    /// True when the source is actively trying to play (probing, starting a decoder, or waiting
+    /// for the next frame) and is not ready yet. Non-blocking.
+    fn is_buffering(&self) -> bool {
+        false
+    }
+    /// Fatal playback or probe error message when the source cannot deliver frames.
+    fn buffer_error(&self) -> Option<&str> {
+        None
+    }
     /// Moves the playhead to `seconds` (kept inside the file) and returns where it went; the
     /// picture there follows within a frame or two, paused or not. `None` for a source that
     /// cannot seek.
@@ -391,10 +399,10 @@ pub fn open_source_with(
 ) -> Result<Box<dyn FrameSource>, SourceError> {
     match &source.kind {
         SourceKind::TestPattern { pattern } => Ok(Box::new(pattern::PatternSource::new(*pattern))),
-        SourceKind::Solid { color } => {
-            let c = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
-            Ok(Box::new(StaticSource(Arc::new(Frame::solid(16, 16, c)))))
-        }
+        SourceKind::Solid { color } => Ok(Box::new(solid_soft::SoftSolidSource::new(
+            source.id.clone(),
+            *color,
+        ))),
         SourceKind::Image { path } => Ok(Box::new(StaticSource(Arc::new(Frame::load(&resolve(
             path, base_dir,
         ))?)))),
@@ -471,12 +479,18 @@ pub fn open_source_with(
         SourceKind::Pet(cfg) => Ok(Box::new(pet::PetSource::new(cfg.clone()))),
         SourceKind::Illusion(cfg) => Ok(Box::new(illusion::IllusionSource::new(cfg.clone()))),
         SourceKind::Widget(cfg) => Ok(Box::new(widget::WidgetSource::new(cfg.clone()))),
+        SourceKind::Screen(share) => Ok(live_input::screens::open_source_with(
+            live_input::screens::runtime(),
+            &source.id,
+            share.clone(),
+        )),
     }
 }
 
 mod shape;
 pub use shape::{shown_aspect, size_at_aspect};
 mod source_set;
+mod source_set_sync;
 pub use source_set::{missing_frame, SourceSet};
 
 #[cfg(test)]

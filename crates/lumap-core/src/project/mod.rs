@@ -47,7 +47,7 @@ mod room_edge;
 pub use room_edge::{EdgeLook, RoomEdge, TakenOff};
 
 mod source_def;
-pub use source_def::{Source, SourceKind};
+pub use source_def::{ScreenShare, ScreenShows, Source, SourceKind};
 
 mod output;
 pub use output::{ColorAdjust, Output, Overlay, Placement};
@@ -153,6 +153,36 @@ pub struct Surface {
     /// the room's edges tells from that the light is on (see [`RoomEdge`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room_edge: Option<RoomEdge>,
+    /// The room face this surface was made from and its original corners, so a rescan recognises
+    /// untouched and hand-changed surfaces cleanly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_from: Option<MadeFrom>,
+}
+
+/// The room face a surface was made from and the corners it had when made (normalised projector
+/// coordinates `[0, 1]^2`: top-left, top-right, bottom-right, bottom-left).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MadeFrom {
+    /// Id of the room face in `room.toml`.
+    pub face_id: String,
+    /// Corners in normalised projector coordinates when made or last moved from a scan.
+    pub corners: [Vec2; 4],
+    /// True when the last rescan did not see this face (`"not seen this time"`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_seen: bool,
+}
+
+impl MadeFrom {
+    /// True when every corner in `current` is within half a pixel of [`Self::corners`] on a
+    /// `proj_w x proj_h` projector.
+    #[must_use]
+    pub fn is_untouched(&self, current: &[Vec2; 4], proj_w: u32, proj_h: u32) -> bool {
+        let (w, h) = (f64::from(proj_w.max(1)), f64::from(proj_h.max(1)));
+        self.corners
+            .iter()
+            .zip(current)
+            .all(|(a, b)| ((a.x - b.x) * w).hypot((a.y - b.y) * h) < 0.5)
+    }
 }
 
 /// Physical room face anchor captured in camera space when an ambient piece is placed.
@@ -270,6 +300,30 @@ pub struct Project {
     /// Named collapsible surface groups for the hierarchical Scene Outliner.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<SurfaceGroup>,
+    /// Named logical follower slots and per-zone surface layout overrides.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::follower::FollowerConfig::is_empty"
+    )]
+    pub followers: crate::follower::FollowerConfig,
+    /// Evening wind-down and projector-friendly sleep configuration.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::night::NightModeConfig::is_empty"
+    )]
+    pub night_mode: crate::night::NightModeConfig,
+    /// Strictly LAN-local smart home bridge targets and inbound webhooks.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::smart_home::SmartHomeConfig::is_empty"
+    )]
+    pub smart_home: crate::smart_home::SmartHomeConfig,
+    /// Wall-anchored spatial memory pins, reminders, and timers.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::memory_pins::MemoryPinsConfig::is_empty"
+    )]
+    pub memory_pins: crate::memory_pins::MemoryPinsConfig,
     /// Preserved top-level fields unknown to this build so load -> save never drops data.
     #[serde(flatten, default, skip_serializing_if = "toml::Table::is_empty")]
     pub extra: toml::Table,
@@ -300,6 +354,10 @@ impl Default for Project {
             countdown: crate::cues::ShowCountdown::default(),
             viewpoints: Vec::new(),
             groups: Vec::new(),
+            followers: crate::follower::FollowerConfig::default(),
+            night_mode: crate::night::NightModeConfig::default(),
+            smart_home: crate::smart_home::SmartHomeConfig::default(),
+            memory_pins: crate::memory_pins::MemoryPinsConfig::default(),
             extra: toml::Table::new(),
         }
     }
@@ -652,22 +710,107 @@ impl Project {
     /// Returns a display copy with the floating AI Companion overlay injected on `output`.
     #[must_use]
     pub fn with_companion(&self, output: &str, center: [f32; 2], size: [f32; 2]) -> Self {
-        let mut surfaces = Vec::with_capacity(self.surfaces.len() + 1);
-        surfaces.extend(self.surfaces.iter().cloned());
-        let hw = f64::from(size[0].clamp(0.06, 0.8)) * 0.5;
-        let hh = f64::from(size[1].clamp(0.06, 0.8)) * 0.5;
+        let (proj_w, proj_h) = self.output(output).map_or((16.0, 9.0), |o| {
+            (f64::from(o.width.max(1)), f64::from(o.height.max(1)))
+        });
+        let mut w_norm = f64::from(size[0].clamp(0.06, 0.8));
+        let mut h_norm = if (size[0] - size[1]).abs() > 1e-4 {
+            f64::from(size[1].clamp(0.06, 0.8))
+        } else {
+            w_norm * (proj_w / proj_h)
+        };
+        if h_norm > 0.8 {
+            w_norm *= 0.8 / h_norm;
+            h_norm = 0.8;
+        }
+        let hw = w_norm * 0.5;
+        let hh = h_norm * 0.5;
         let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
         let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        self.with_overlay_quad(
+            output,
+            crate::companion::COMPANION_SURFACE_ID,
+            crate::companion::COMPANION_SOURCE_ID,
+            [cx - hw, cy - hh, cx + hw, cy + hh],
+            50,
+        )
+    }
+
+    /// Returns a display copy with the floating AI Companion overlay sized from `width` and
+    /// `wall_aspect` (`dx / dy` from scan correspondence) on `output` so circles stay round
+    /// even on tilted walls.
+    #[must_use]
+    pub fn with_companion_aspect(
+        &self,
+        output: &str,
+        center: [f32; 2],
+        width: f32,
+        wall_aspect: f32,
+    ) -> Self {
+        let (proj_w, proj_h) = self.output(output).map_or((16.0, 9.0), |o| {
+            (f64::from(o.width.max(1)), f64::from(o.height.max(1)))
+        });
+        let aspect = if wall_aspect.is_finite() {
+            f64::from(wall_aspect.clamp(0.5, 2.0))
+        } else {
+            1.0
+        };
+        let mut w_norm = f64::from(width.clamp(0.06, 0.8));
+        let mut h_norm = w_norm * (proj_w / proj_h) * aspect;
+        if h_norm > 0.8 {
+            w_norm *= 0.8 / h_norm;
+            h_norm = 0.8;
+        }
+        let hw = w_norm * 0.5;
+        let hh = h_norm * 0.5;
+        let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
+        let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        self.with_overlay_quad(
+            output,
+            crate::companion::COMPANION_SURFACE_ID,
+            crate::companion::COMPANION_SOURCE_ID,
+            [cx - hw, cy - hh, cx + hw, cy + hh],
+            50,
+        )
+    }
+
+    /// Returns a display copy with the wide companion speech-bubble overlay at normalised `[x, y, w, h]`.
+    #[must_use]
+    pub fn with_companion_bubble(&self, output: &str, rect: [f32; 4]) -> Self {
+        let x0 = f64::from(rect[0].clamp(0.0, 0.94));
+        let y0 = f64::from(rect[1].clamp(0.0, 0.94));
+        let x1 = (f64::from(rect[0]) + f64::from(rect[2].clamp(0.06, 1.0))).clamp(x0 + 0.06, 1.0);
+        let y1 = (f64::from(rect[1]) + f64::from(rect[3].clamp(0.04, 0.8))).clamp(y0 + 0.04, 1.0);
+        self.with_overlay_quad(
+            output,
+            crate::companion::COMPANION_BUBBLE_SURFACE_ID,
+            crate::companion::COMPANION_BUBBLE_SOURCE_ID,
+            [x0, y0, x1, y1],
+            51,
+        )
+    }
+
+    fn with_overlay_quad(
+        &self,
+        output: &str,
+        surface_id: &str,
+        source_id: &str,
+        bounds: [f64; 4],
+        z_offset: i32,
+    ) -> Self {
+        let mut surfaces = Vec::with_capacity(self.surfaces.len() + 1);
+        surfaces.extend(self.surfaces.iter().cloned());
         let z = surfaces
             .iter()
             .map(|s| s.z)
             .max()
             .unwrap_or(0)
-            .saturating_add(50);
+            .saturating_add(z_offset);
+        let [x0, y0, x1, y1] = bounds;
         surfaces.push(Surface {
-            id: crate::companion::COMPANION_SURFACE_ID.into(),
+            id: surface_id.into(),
             output: output.into(),
-            source: crate::companion::COMPANION_SOURCE_ID.into(),
+            source: source_id.into(),
             z,
             visible: true,
             opacity: 1.0,
@@ -677,10 +820,10 @@ impl Project {
             crop: Crop::default(),
             warp: WarpKind::Quad(crate::warp::Quad {
                 corners: [
-                    Vec2::new(cx - hw, cy - hh),
-                    Vec2::new(cx + hw, cy - hh),
-                    Vec2::new(cx + hw, cy + hh),
-                    Vec2::new(cx - hw, cy + hh),
+                    Vec2::new(x0, y0),
+                    Vec2::new(x1, y0),
+                    Vec2::new(x1, y1),
+                    Vec2::new(x0, y1),
                 ],
             }),
             masks: Vec::new(),
@@ -689,6 +832,7 @@ impl Project {
             face_anchor: None,
             nicknames: Vec::new(),
             room_edge: None,
+            made_from: None,
         });
         Self {
             schema_version: self.schema_version,
@@ -757,8 +901,8 @@ pub use ambient::{
     OWN_SOURCE,
 };
 pub use camera::{
-    Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, ScanLayer,
-    Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
+    redact_url, strip_url_credentials, Brush, CameraKind, CameraRole, CameraSetup, CameraSlot,
+    PaintInput, RoomEffect, ScanLayer, WifiCamProtocol, Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
 pub use camera_looks::LooksAt;
 pub use clockface::ClockFace;
@@ -790,3 +934,41 @@ mod tests;
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
 mod tests_features;
+
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used)]
+mod companion_shape_tests {
+    use super::*;
+
+    #[test]
+    fn with_companion_respects_scanned_wall_aspect_and_preserves_width() {
+        let mut p = demo_project();
+        p.outputs[0].width = 1920;
+        p.outputs[0].height = 1080;
+        let out_id = p.outputs[0].id.clone();
+
+        // When a scan gives a tilted-wall aspect (e.g., 1.25), height follows width * proj * aspect.
+        let tilted = p.with_companion_aspect(&out_id, [0.5, 0.5], 0.24, 1.25);
+        let s = tilted
+            .surface(crate::companion::COMPANION_SURFACE_ID)
+            .unwrap();
+        let WarpKind::Quad(q) = &s.warp else {
+            panic!("companion surface should be a quad");
+        };
+        let w_norm = q.corners[1].x - q.corners[0].x;
+        let h_norm = q.corners[2].y - q.corners[0].y;
+        assert!((w_norm - 0.24).abs() < 1e-6);
+        let expected_h = 0.24 * (1920.0 / 1080.0) * 1.25;
+        assert!((h_norm - expected_h).abs() < 1e-6);
+
+        // Passing the aspect-corrected [w_norm, h_norm] to with_companion preserves it.
+        let kept = p.with_companion(&out_id, [0.5, 0.5], [w_norm as f32, h_norm as f32]);
+        let ks = kept
+            .surface(crate::companion::COMPANION_SURFACE_ID)
+            .unwrap();
+        let WarpKind::Quad(kq) = &ks.warp else {
+            panic!("companion surface should be a quad");
+        };
+        assert!(((kq.corners[2].y - kq.corners[0].y) - expected_h).abs() < 1e-5);
+    }
+}

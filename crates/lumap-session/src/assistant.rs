@@ -3,13 +3,38 @@
 //! only the Co-Pilot's own edits (`assistant-panel`).
 
 use super::assistant_bus::{AssistantEdit, BusTools};
-use super::assistant_loop::{ToolCall, ToolExecutor};
+use super::assistant_loop::{ModelTurn, ToolCall, ToolExecutor, TurnMessage};
 pub use super::assistant_native::{NativeSidecar, ToolJob};
 use super::Editor;
 use crate::settings::AssistantSettings;
 use lumap_core::words::count;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// Maximum companion conversation exchanges kept in short-term memory.
+pub const COMPANION_HISTORY_MAX: usize = 6;
+/// Maximum age of the newest companion exchange before short-term memory expires (10 minutes).
+pub const COMPANION_HISTORY_MAX_AGE: Duration = Duration::from_mins(10);
+
+/// One completed companion small-talk exchange kept in short-term memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompanionExchange {
+    /// What the person asked.
+    pub user: String,
+    /// What the companion answered.
+    pub assistant: String,
+    /// When the exchange finished.
+    pub at: Instant,
+}
+
+/// Current UTC epoch day (`unix_secs / 86400`), used for daily spend reset.
+#[must_use]
+pub fn current_epoch_day() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() / 86_400)
+}
 
 /// One before/after line of what a step changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +144,11 @@ pub enum AssistantEvent {
         /// Cumulative input+output tokens.
         tokens: u64,
     },
+    /// Companion run handed over to the full Co-Pilot for real show work.
+    HandOver {
+        /// Plain-English summary of the requested show work.
+        reason: String,
+    },
     /// Run completed normally.
     Done {
         /// Closing summary shown to the user.
@@ -153,6 +183,24 @@ pub enum SidecarRequest {
         /// `<show>.assistant/notes.md`, when the show is saved.
         #[serde(default)]
         notes_file: Option<String>,
+        /// Lightweight companion small-talk run (Haiku, low effort, 4 turns, companion tools only).
+        #[serde(default)]
+        companion: bool,
+        /// Custom system prompt replacing the show-maker checklist.
+        #[serde(default)]
+        system_prompt: Option<String>,
+        /// Prior conversation messages prepended before `prompt`.
+        #[serde(default)]
+        history: Vec<TurnMessage>,
+        /// Optional turn cap override.
+        #[serde(default)]
+        max_turns: Option<usize>,
+        /// Optional output token cap override.
+        #[serde(default)]
+        max_tokens: Option<u32>,
+        /// Optional Claude API key loaded from OS password store (never serialized).
+        #[serde(skip)]
+        api_key: Option<String>,
     },
     /// Answer a pending [`PendingApproval`].
     Approve {
@@ -272,6 +320,7 @@ impl AssistantSidecar for FakeSidecar {
 }
 
 /// UI + runtime state for the Lumap Co-Pilot drawer on `live::LiveState`.
+#[allow(clippy::struct_excessive_bools)]
 pub struct AssistantState {
     /// True while the Co-Pilot drawer is visible.
     pub open: bool,
@@ -309,6 +358,20 @@ pub struct AssistantState {
     pub waiting: VecDeque<ToolJob>,
     /// The current run answers a message typed to the companion (see `assistant_companion`).
     pub companion: super::assistant_companion::CompanionRun,
+    /// Prompts queued while another run or approval card is active (Phone Ask / desktop).
+    pub queued_prompts: VecDeque<String>,
+    /// Short-term companion conversation memory (up to 6 exchanges, < 10 min old).
+    pub companion_history: VecDeque<CompanionExchange>,
+    /// Optional Claude API key loaded from the OS password store.
+    pub api_key: Option<String>,
+    /// True until a network/connectivity failure occurs (reset on success or *Test*).
+    pub last_try_ok: bool,
+    /// Epoch day (`unix_secs / 86400`) for [`Self::today_cost_usd`].
+    pub today_day: u64,
+    /// Cumulative USD spent today across companion/assistant runs.
+    pub today_cost_usd: f64,
+    pub(crate) run_cost_credited: f64,
+    pub(crate) has_custom_sidecar: bool,
     sidecar: Box<dyn AssistantSidecar>,
 }
 
@@ -333,6 +396,14 @@ impl Default for AssistantState {
             phone_events: Vec::new(),
             waiting: VecDeque::new(),
             companion: super::assistant_companion::CompanionRun::default(),
+            queued_prompts: VecDeque::new(),
+            companion_history: VecDeque::new(),
+            api_key: None,
+            last_try_ok: true,
+            today_day: current_epoch_day(),
+            today_cost_usd: 0.0,
+            run_cost_credited: 0.0,
+            has_custom_sidecar: false,
             sidecar: Box::new(NativeSidecar::default()),
         }
     }
@@ -341,13 +412,97 @@ impl Default for AssistantState {
 impl AssistantState {
     /// Installs a custom sidecar backend (used by headless UI tests via [`FakeSidecar`]).
     pub fn set_sidecar(&mut self, sidecar: Box<dyn AssistantSidecar>) {
+        self.has_custom_sidecar = true;
         self.sidecar = sidecar;
     }
 
-    /// Opens the drawer and starts a Co-Pilot run with the show lock.
+    /// True when a Claude API key is present either in memory (OS store) or `ANTHROPIC_API_KEY`.
+    #[must_use]
+    pub fn has_api_key(&self) -> bool {
+        self.api_key
+            .as_deref()
+            .is_some_and(|k| !k.trim().is_empty())
+            || super::state::companion_tell::anthropic_key_set()
+    }
+
+    /// Resets [`Self::today_cost_usd`] when the day rolls over and syncs with `settings`.
+    pub fn rollover_day(&mut self, day: u64) {
+        if day != self.today_day {
+            self.today_day = day;
+            self.today_cost_usd = 0.0;
+        }
+    }
+
+    /// Loads initial daily spend from persisted `settings` if `settings.today_day` matches `day`.
+    pub fn init_daily_spend_from(&mut self, settings: &AssistantSettings, day: u64) {
+        self.today_day = day;
+        self.today_cost_usd = if settings.today_day == day && settings.today_cost_usd.is_finite() {
+            settings.today_cost_usd.max(0.0)
+        } else {
+            0.0
+        };
+    }
+
+    /// Records a completed companion exchange in short-term memory (capped at 6).
+    pub fn record_companion_exchange_at(&mut self, user: &str, assistant: &str, at: Instant) {
+        let u = user.trim();
+        let a = assistant.trim();
+        if u.is_empty() || a.is_empty() {
+            return;
+        }
+        if self
+            .companion_history
+            .back()
+            .is_some_and(|prev| at.saturating_duration_since(prev.at) >= COMPANION_HISTORY_MAX_AGE)
+        {
+            self.companion_history.clear();
+        }
+        if self.companion_history.len() >= COMPANION_HISTORY_MAX {
+            self.companion_history.pop_front();
+        }
+        self.companion_history.push_back(CompanionExchange {
+            user: u.to_string(),
+            assistant: a.to_string(),
+            at,
+        });
+    }
+
+    /// Up to 6 recent companion exchanges as `TurnMessage` pairs if the newest is under 10 minutes old.
+    #[must_use]
+    pub fn recent_companion_history_at(&self, now: Instant) -> Vec<TurnMessage> {
+        let Some(newest) = self.companion_history.back() else {
+            return Vec::new();
+        };
+        if now.saturating_duration_since(newest.at) >= COMPANION_HISTORY_MAX_AGE {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(self.companion_history.len() * 2);
+        for ex in &self.companion_history {
+            out.push(TurnMessage::user(&ex.user));
+            out.push(TurnMessage::assistant(&ModelTurn {
+                text: ex.assistant.clone(),
+                ..ModelTurn::default()
+            }));
+        }
+        out
+    }
+
+    /// Opens the drawer and starts a Co-Pilot run with the show lock (or queues if one is active).
     #[allow(clippy::needless_pass_by_value)]
     pub fn start_run(&mut self, editor: &Editor, settings: &AssistantSettings, prompt: String) {
         self.start(editor, settings, &prompt, false);
+    }
+
+    /// Starts the oldest queued prompt when no run or approval is active.
+    pub fn drain_queued_run(&mut self, editor: &Editor, settings: &AssistantSettings) -> bool {
+        if self.running || self.pending_approval.is_some() {
+            return false;
+        }
+        let Some(next) = self.queued_prompts.pop_front() else {
+            return false;
+        };
+        self.start(editor, settings, &next, false);
+        true
     }
 
     fn start(
@@ -365,13 +520,22 @@ impl AssistantState {
             self.last_error = Some("Co-Pilot is disabled in Settings.".into());
             return;
         }
+        if self.running || self.pending_approval.is_some() {
+            self.open = true;
+            self.queued_prompts.push_back(trimmed.clone());
+            self.record_phone_event("queued", "Queued", &trimmed);
+            self.steps.push(("Queued".into(), trimmed));
+            return;
+        }
         self.open = true;
         self.steps.clear();
         self.streaming.clear();
         self.pending_approval = None;
+        self.companion.told_waiting = false;
         self.last_summary = None;
         self.last_error = None;
         self.last_undone_steps = 0;
+        self.run_cost_credited = 0.0;
         self.ledger.clear();
         self.waiting.clear();
         self.companion = super::assistant_companion::CompanionRun::default();
@@ -387,9 +551,25 @@ impl AssistantState {
             fix_scan,
             notes_file: super::assistant_tools::notes_path(editor.path.as_deref())
                 .map(|p| p.to_string_lossy().into_owned()),
+            companion: false,
+            system_prompt: None,
+            history: Vec::new(),
+            max_turns: None,
+            max_tokens: None,
+            api_key: self.api_key.clone(),
         };
+        self.dispatch_start_request(req);
+    }
+
+    pub(crate) fn dispatch_start_request(&mut self, req: SidecarRequest) {
         if let Err(why) = self.sidecar.send(req) {
             self.running = false;
+            if super::assistant_anthropic::is_offline_error(&why) {
+                self.last_try_ok = false;
+                if self.companion.active {
+                    self.companion.offline_error = true;
+                }
+            }
             self.last_error = Some(why);
         } else {
             self.running = true;
@@ -426,6 +606,7 @@ impl AssistantState {
             return;
         }
         self.pending_approval = None;
+        self.companion.told_waiting = false;
         if let Err(why) = self.sidecar.send(SidecarRequest::Approve {
             id: pending.id,
             allow,
@@ -442,7 +623,9 @@ impl AssistantState {
         let _ = self.sidecar.send(SidecarRequest::Stop);
         self.running = false;
         self.pending_approval = None;
+        self.companion.told_waiting = false;
         self.waiting.clear();
+        self.queued_prompts.clear();
         self.tick();
     }
 
@@ -542,7 +725,7 @@ impl AssistantState {
                         auto_approve_read_only: settings.auto_approve_read_only,
                         now,
                     };
-                    let mut preview = tools.preview(&call);
+                    let mut preview = tools.preview_for(&call, self.companion.lightweight);
                     if self.companion.may_skip_approval(editor, &call) {
                         preview.needs_approval = false;
                     }
@@ -555,7 +738,13 @@ impl AssistantState {
                         still.push_back(ToolJob::Execute { call, reply });
                         continue;
                     }
-                    let result = self.execute_tool(editor, settings, &call, now);
+                    let mut tools = BusTools {
+                        editor: &mut *editor,
+                        ledger: &mut self.ledger,
+                        auto_approve_read_only: settings.auto_approve_read_only,
+                        now,
+                    };
+                    let result = tools.execute_for(&call, self.companion.lightweight);
                     let command = super::assistant_bus::parse_command(&call).ok();
                     let summary = command
                         .as_ref()
@@ -607,6 +796,8 @@ impl AssistantState {
             "read_only": self.read_only || live_read_only,
             "cost_usd": self.cost_usd,
             "max_budget_usd": settings.max_budget_usd,
+            "queued_count": self.queued_prompts.len(),
+            "queued": self.queued_prompts.iter().collect::<Vec<_>>(),
             "latest_seq": self.phone_seq,
             "events": self.phone_events,
             "pending_approval": self.pending_approval,
@@ -617,6 +808,8 @@ impl AssistantState {
 
     /// Polls pending events from the sidecar backend.
     pub fn tick(&mut self) {
+        let now_day = current_epoch_day();
+        self.rollover_day(now_day);
         for ev in self.sidecar.poll() {
             match ev {
                 AssistantEvent::Delta { text } => self.streaming.push_str(&text),
@@ -645,19 +838,38 @@ impl AssistantState {
                 }
                 AssistantEvent::Cost { usd, tokens } => {
                     if usd.is_finite() && usd >= 0.0 {
+                        let delta = (usd - self.run_cost_credited).max(0.0);
+                        self.today_cost_usd += delta;
+                        self.run_cost_credited = usd;
                         self.cost_usd = usd;
                     }
                     self.total_tokens = tokens;
                 }
+                AssistantEvent::HandOver { reason } => {
+                    self.companion.hand_over_reason = Some(reason);
+                }
                 AssistantEvent::Done { summary } => {
                     self.running = false;
                     self.pending_approval = None;
+                    self.companion.told_waiting = false;
+                    self.last_try_ok = true;
+                    if self.companion.active && self.companion.hand_over_reason.is_none() {
+                        let user = self.companion.user_text.clone();
+                        self.record_companion_exchange_at(&user, &summary, Instant::now());
+                    }
                     self.record_phone_event("done", "Done", &summary);
                     self.last_summary = Some(summary);
                 }
                 AssistantEvent::Error(why) => {
                     self.running = false;
                     self.pending_approval = None;
+                    self.companion.told_waiting = false;
+                    if super::assistant_anthropic::is_offline_error(&why) {
+                        self.last_try_ok = false;
+                        if self.companion.active {
+                            self.companion.offline_error = true;
+                        }
+                    }
                     self.record_phone_event("error", "Error", &why);
                     self.last_error = Some(why);
                 }

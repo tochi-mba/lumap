@@ -8,6 +8,7 @@ use super::{
 use crate::live_input::now_playing::{MediaFeed, SystemMediaFeed};
 use crate::live_input::telemetry::{Reading, SystemTelemetry, TelemetryFeed};
 use crate::room_light::LightAdaptation;
+use crate::timepiece::{SystemClock, WallClock};
 use crate::{AudioPulse, Frame, FrameSource};
 use ab_glyph::FontRef;
 use lumap_core::project::{Project, SourceKind, WidgetConfig, WidgetKind};
@@ -47,6 +48,8 @@ pub struct WidgetSource {
     telemetry_quiet: bool,
     hud_tick: Option<i64>,
     fps: FpsMeter,
+    clock: Box<dyn WallClock>,
+    last_offset: Option<i32>,
 }
 
 impl WidgetSource {
@@ -72,6 +75,17 @@ impl WidgetSource {
             telemetry_quiet: false,
             hud_tick: None,
             fps: FpsMeter::default(),
+            clock: Box::new(SystemClock),
+            last_offset: None,
+        }
+    }
+
+    /// A widget whose clock and time-zone readiness come from `clock` (used in tests).
+    #[must_use]
+    pub fn with_clock(config: WidgetConfig, clock: Box<dyn WallClock>) -> Self {
+        Self {
+            clock,
+            ..Self::new(config)
         }
     }
 
@@ -208,6 +222,17 @@ impl WidgetSource {
 impl FrameSource for WidgetSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         self.advance(t);
+        if matches!(
+            self.config.kind,
+            WidgetKind::DayAgenda
+                | WidgetKind::Countdown
+                | WidgetKind::MoonSun
+                | WidgetKind::QuoteOfDay
+                | WidgetKind::HabitGrid
+        ) && !self.clock.ready()
+        {
+            return None;
+        }
         self.fps.tick(t);
         let fetched = self.weather_text();
         if fetched != self.weather_shown {
@@ -222,11 +247,22 @@ impl FrameSource for WidgetSource {
             self.files_seen = files;
             self.cached = None;
         }
+        let offset = self.clock.utc_offset();
+        if self.last_offset != Some(offset) {
+            self.last_offset = Some(offset);
+            self.cached = None;
+        }
         let key = redraw_key(&self.config, t);
         if self.last_key != Some(key) || self.cached.is_none() {
             self.last_key = Some(key);
             let (w, h) = widget_size(&self.config);
-            let time = WidgetTime::now(t, self.timer).at(self.place);
+            let time = WidgetTime {
+                elapsed: t,
+                timer: self.timer,
+                unix: self.clock.unix_secs(),
+                utc_offset: offset,
+                place: self.place,
+            };
             let font = self.font.as_ref();
             let frame = if let Some(text) = &self.weather_shown {
                 let mut cfg = self.config.clone();

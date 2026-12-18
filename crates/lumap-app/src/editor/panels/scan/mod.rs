@@ -224,7 +224,113 @@ fn sheet_body(
     }
 }
 
-/// The extra cameras taking part in a scan: each with its measured lag, or why it was left out.
+fn match_photo(
+    ui: &mut egui::Ui,
+    label: &str,
+    scan: &lumap_session::scan::ScanData,
+    quad: Option<[lumap_core::geom::Vec2; 4]>,
+) {
+    let key = ui.scope_id().with((label, &scan.folder, &scan.projector));
+    let cached = ui.data(|d| d.get_temp::<egui::TextureHandle>(key));
+    let image = cached.unwrap_or_else(|| {
+        let handle = texture(
+            ui.ctx(),
+            label,
+            &scan.camera_photo(),
+            egui::TextureOptions::LINEAR,
+        );
+        ui.data_mut(|d| d.insert_temp(key, handle.clone()));
+        handle
+    });
+    ui.vertical(|ui| {
+        ui.label(label);
+        let size = image.size_vec2();
+        let rect = ui
+            .image((image.id(), size * (170.0 / size.x.max(size.y))))
+            .rect;
+        if let Some(points) = quad {
+            let outline =
+                points.map(|p| rect.min + egui::vec2(p.x as f32, p.y as f32) * rect.size() / size);
+            ui.painter().add(egui::Shape::closed_line(
+                outline.to_vec(),
+                Stroke::new(2.0, egui::Color32::YELLOW),
+            ));
+        }
+    });
+}
+
+/// Compare uncertain matches before replacing the previous room map.
+pub(crate) fn review_places(ctx: &egui::Context, session: &mut ScanSession, editor: &Editor) {
+    use lumap_session::scan::rematch::SurfaceAction;
+    egui::Window::new("Review surface positions")
+        .collapsible(false)
+        .resizable(true)
+        .show(ctx, |ui| {
+            let mut ready = true;
+            let mut answer = None;
+            egui::ScrollArea::vertical()
+                .max_height(350.0)
+                .show(ui, |ui| {
+                    for plan in session.proposals() {
+                        ui.heading(&plan.projector);
+                        ui.label(plan.summary());
+                        for action in &plan.actions {
+                            if let SurfaceAction::Ask {
+                                surface_id,
+                                question,
+                                old_cam_quad,
+                                new_cam_quad,
+                                ..
+                            } = action
+                            {
+                                ui.label(format!("{surface_id}: {question}"));
+                                ui.horizontal(|ui| {
+                                    if let Some(old) = editor.scans.get(&plan.projector) {
+                                        match_photo(ui, "Before", &old, *old_cam_quad);
+                                    }
+                                    if let Some(new) = session.proposed_scan(&plan.projector) {
+                                        match_photo(ui, "Now", new, *new_cam_quad);
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    if ui.button("Yes, move it").clicked() {
+                                        answer = Some((
+                                            plan.projector.clone(),
+                                            surface_id.clone(),
+                                            true,
+                                        ));
+                                    }
+                                    if ui.button("No, keep it dark").clicked() {
+                                        answer = Some((
+                                            plan.projector.clone(),
+                                            surface_id.clone(),
+                                            false,
+                                        ));
+                                    }
+                                });
+                            }
+                        }
+                        ready &= plan.ask_count == 0;
+                    }
+                });
+            if let Some((projector, id, yes)) = answer {
+                session.answer_match(&projector, &id, yes);
+            }
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(ready, egui::Button::new("Use new places"))
+                    .on_disabled_hover_text("Answer each match question first.")
+                    .clicked()
+                {
+                    session.choose_places(true);
+                }
+                if ui.button("Keep the old places").clicked() {
+                    session.choose_places(false);
+                }
+            });
+        });
+}
+
 fn extra_cameras(ui: &mut egui::Ui, session: &ScanSession) {
     let cams = session.extra_cameras();
     if cams.is_empty() {

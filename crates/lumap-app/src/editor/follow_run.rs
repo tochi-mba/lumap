@@ -584,9 +584,9 @@ mod tests {
         crate::theme::apply(&h.ctx);
         h.run_steps(3);
         assert!(h.query_by_label("The projector moved").is_some());
-        assert!(h.query_by_label("Redesign").is_some());
+        assert!(h.query_by_label("Choose new places").is_some());
         // Ignored, the slide counts as answered: the next check does not ask again.
-        h.get_by_label("Ignore").click();
+        h.get_by_label("Leave it where it is").click();
         h.run_steps(3);
         assert!(h.state().live.moved_alert.is_none());
         h.state_mut().tick_follow(Instant::now());

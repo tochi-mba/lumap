@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/room_fx/ripples.rs, crates/lumap-core/src/projec
 depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---
+
 Pitch: A timer as water: the level rises up the wall from the floor, past the shelf and the light
 switch, and when it reaches the top, someone pulls the plug.
 
@@ -48,3 +49,16 @@ never crosses a ledge in a test; the boat's number reads from 4 m.
 Size: medium. Wow: 5
 
 Note (2026-12-15, angry-hermann): The waterline over real depth exists: water_level_mask in crates/lumap-vision/src/depth.rs, tested and not used, reading ScanData::room3d(). The first camera's up is not the room's: take the floor plane, or let the person level it once. Test that water covers the low parts first, and that an unknown depth falls back to the level line.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-widget-the-room-fills-up.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

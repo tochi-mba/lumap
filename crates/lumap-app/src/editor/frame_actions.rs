@@ -35,7 +35,6 @@ impl LumapApp {
     /// Runs the actions the panels asked for (they cannot borrow the app themselves).
     #[allow(clippy::too_many_lines)]
     pub(super) fn run_actions(&mut self, actions: panels::Actions, ctx: &egui::Context) {
-        let _ = ctx;
         self.run_preference_actions(&actions);
         self.run_camera_actions(&actions);
         self.run_lab_check_actions(&actions, Instant::now());
@@ -65,13 +64,22 @@ impl LumapApp {
             self.add_media_dialog();
         }
         if actions.add_folder {
-            if let Some(dir) = self.panels.dialogs.pick_folder() {
-                self.editor.add_files(&[dir]);
-            }
+            self.choose(
+                move |dialogs| dialogs.pick_folder(),
+                move |app, answer| {
+                    if let Some(dir) = answer {
+                        app.editor.add_files(&[dir]);
+                    }
+                },
+            );
         }
         if actions.add_songs {
-            let songs = self.panels.dialogs.pick_songs();
-            self.editor.add_songs(&songs);
+            self.choose(
+                |d| d.pick_songs(),
+                |app, songs| {
+                    app.editor.add_songs(&songs);
+                },
+            );
         }
         if let Some(sid) = actions.relink_source {
             let is_seq_folder = self.editor.project.source(&sid).is_some_and(|s| {
@@ -81,35 +89,47 @@ impl LumapApp {
                         if !path.to_ascii_lowercase().ends_with(".gif")
                 )
             });
-            let picked = if is_seq_folder {
-                self.panels.dialogs.pick_folder()
-            } else {
-                self.panels.dialogs.pick_media().into_iter().next()
-            };
-            if let Some(p) = picked {
-                let rel = self.editor.relative_path(&p);
-                self.editor.edit_source(&sid, |k| match k {
-                    lumap_core::project::SourceKind::Image { path }
-                    | lumap_core::project::SourceKind::Video { path, .. }
-                    | lumap_core::project::SourceKind::Sequence { path, .. } => *path = rel,
-                    _ => {}
-                });
-            }
+            self.choose(
+                move |d| {
+                    if is_seq_folder {
+                        d.pick_folder()
+                    } else {
+                        d.pick_media().into_iter().next()
+                    }
+                },
+                move |app, picked| {
+                    if let Some(p) = picked {
+                        let rel = app.editor.relative_path(&p);
+                        app.editor.edit_source(&sid, |k| match k {
+                            lumap_core::project::SourceKind::Image { path }
+                            | lumap_core::project::SourceKind::Video { path, .. }
+                            | lumap_core::project::SourceKind::Sequence { path, .. } => *path = rel,
+                            _ => {}
+                        });
+                    }
+                },
+            );
         }
         if let Some((sid, is_folder)) = actions.browse_widget_path {
-            let picked = if is_folder {
-                self.panels.dialogs.pick_folder()
-            } else {
-                self.panels.dialogs.pick_text_file()
-            };
-            if let Some(p) = picked {
-                let rel = self.editor.relative_path(&p);
-                self.editor.edit_source(&sid, |k| {
-                    if let lumap_core::project::SourceKind::Widget(cfg) = k {
-                        cfg.path = rel;
+            self.choose(
+                move |d| {
+                    if is_folder {
+                        d.pick_folder()
+                    } else {
+                        d.pick_text_file()
                     }
-                });
-            }
+                },
+                move |app, picked| {
+                    if let Some(p) = picked {
+                        let rel = app.editor.relative_path(&p);
+                        app.editor.edit_source(&sid, |k| {
+                            if let lumap_core::project::SourceKind::Widget(cfg) = k {
+                                cfg.path = rel;
+                            }
+                        });
+                    }
+                },
+            );
         }
         if let Some(packs) = actions.export_game_kit {
             self.export_game_kit_dialog(packs);
@@ -127,30 +147,44 @@ impl LumapApp {
             self.live.companion_mic.set_push_to_talk(open);
         }
         if let Some(piece_id) = actions.ambient_sound_pick {
-            if let Some(path) = self.panels.dialogs.pick_sound() {
-                let stored = std::path::PathBuf::from(self.editor.relative_path(&path));
-                self.editor.edit_ambient(|p| {
-                    if let Some(piece) = p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id) {
-                        let mut ps = piece.sound.take().unwrap_or_else(|| {
-                            lumap_core::project::ambient_sound::PieceSound::new(&stored)
+            self.choose(
+                move |dialogs| dialogs.pick_sound(),
+                move |app, answer| {
+                    if let Some(path) = answer {
+                        let stored = std::path::PathBuf::from(app.editor.relative_path(&path));
+                        app.editor.edit_ambient(|p| {
+                            if let Some(piece) =
+                                p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id)
+                            {
+                                let mut ps = piece.sound.take().unwrap_or_else(|| {
+                                    lumap_core::project::ambient_sound::PieceSound::new(&stored)
+                                });
+                                ps.path = stored;
+                                piece.sound = Some(ps);
+                            }
                         });
-                        ps.path = stored;
-                        piece.sound = Some(ps);
                     }
-                });
-            }
+                },
+            );
         }
         if let Some(piece_id) = actions.ambient_track_pick {
-            if let Some(path) = self.panels.dialogs.pick_track() {
-                let stored = std::path::PathBuf::from(self.editor.relative_path(&path));
-                self.editor.edit_ambient(|p| {
-                    if let Some(piece) = p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id) {
-                        if let Some(sound) = &mut piece.sound {
-                            sound.track = Some(stored);
-                        }
+            self.choose(
+                move |dialogs| dialogs.pick_track(),
+                move |app, answer| {
+                    if let Some(path) = answer {
+                        let stored = std::path::PathBuf::from(app.editor.relative_path(&path));
+                        app.editor.edit_ambient(|p| {
+                            if let Some(piece) =
+                                p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id)
+                            {
+                                if let Some(sound) = &mut piece.sound {
+                                    sound.track = Some(stored);
+                                }
+                            }
+                        });
                     }
-                });
-            }
+                },
+            );
         }
         if let Some(piece_id) = actions.ambient_sound_preview {
             let base = self.editor.base_dir();
@@ -234,6 +268,12 @@ impl LumapApp {
             self.settings.ui_mode = mode;
             self.settings.save();
         }
+        if let Some((comfortable, reduce_motion)) = actions.appearance {
+            self.settings.comfortable = comfortable;
+            self.settings.reduce_motion = reduce_motion;
+            self.settings.save();
+            ctx.request_repaint();
+        }
         if let Some(size) = actions.set_text_size {
             self.settings.text_size = size;
             self.settings.save();
@@ -286,36 +326,47 @@ impl LumapApp {
             } else {
                 self.editor.project.name.clone()
             };
-            if let Some(dest) = self.panels.dialogs.save_mapping(&suggested) {
-                match crate::mappings::export_to(
-                    &self.editor.project,
-                    self.editor.path.as_deref(),
-                    &dest,
-                    &suggested,
-                    "",
-                    true,
-                ) {
-                    Ok(saved) => {
-                        self.panels.error = None;
-                        self.editor.status =
-                            format!("Exported mapping to {}.", saved.path.display());
+            let filename = suggested.clone();
+            self.choose(
+                move |dialogs| dialogs.save_mapping(&filename),
+                move |app, answer| {
+                    if let Some(dest) = answer {
+                        match crate::mappings::export_to(
+                            &app.editor.project,
+                            app.editor.path.as_deref(),
+                            &dest,
+                            &suggested,
+                            "",
+                            true,
+                        ) {
+                            Ok(saved) => {
+                                app.panels.error = None;
+                                app.editor.status =
+                                    format!("Exported mapping to {}.", saved.path.display());
+                            }
+                            Err(e) => app.panels.error = Some(e),
+                        }
                     }
-                    Err(e) => self.panels.error = Some(e),
-                }
-            }
+                },
+            );
         }
         if actions.import_mapping {
-            if let Some(src) = self.panels.dialogs.pick_mapping() {
-                match self.editor.apply_mapping_file(&src) {
-                    Ok(_) => {
-                        self.panels.error = None;
-                        self.panels.workspace = panels::shell::Workspace::Design;
-                        self.panels.design_tab = panels::DesignTab::Surfaces;
-                        open_placed_outputs(&mut self.editor, &self.monitors);
+            self.choose(
+                move |dialogs| dialogs.pick_mapping(),
+                move |app, answer| {
+                    if let Some(src) = answer {
+                        match app.editor.apply_mapping_file(&src) {
+                            Ok(_) => {
+                                app.panels.error = None;
+                                app.panels.workspace = panels::shell::Workspace::Design;
+                                app.panels.design_tab = panels::DesignTab::Surfaces;
+                                open_placed_outputs(&mut app.editor, &app.monitors);
+                            }
+                            Err(e) => app.panels.error = Some(e),
+                        }
                     }
-                    Err(e) => self.panels.error = Some(e),
-                }
-            }
+                },
+            );
         }
         if let Some(map_path) = actions.apply_mapping {
             match self.editor.apply_mapping_file(&map_path) {
@@ -361,22 +412,32 @@ impl LumapApp {
             self.editor.extra_selected.clear();
         }
         if actions.browse_ffmpeg {
-            if let Some(p) = self.panels.dialogs.pick_ffmpeg() {
-                let s = p.to_string_lossy().into_owned();
-                self.panels.ffmpeg_path.clone_from(&s);
-                self.settings.ffmpeg_path.clone_from(&s);
-                self.settings.save();
-                apply_ffmpeg_path(&s);
-                self.refresh_ffmpeg();
-                self.editor.reload_sources();
-            }
+            self.choose(
+                move |dialogs| dialogs.pick_ffmpeg(),
+                move |app, answer| {
+                    if let Some(p) = answer {
+                        let s = p.to_string_lossy().into_owned();
+                        app.panels.ffmpeg_path.clone_from(&s);
+                        app.settings.ffmpeg_path.clone_from(&s);
+                        app.settings.save();
+                        apply_ffmpeg_path(&s);
+                        app.refresh_ffmpeg();
+                        app.editor.reload_sources();
+                    }
+                },
+            );
         }
         if actions.browse_recordings {
-            if let Some(dir) = self.panels.dialogs.pick_folder() {
-                let s = dir.to_string_lossy().into_owned();
-                self.panels.record_folder.clone_from(&s);
-                self.panels.record_folder_set = Some(s);
-            }
+            self.choose(
+                move |dialogs| dialogs.pick_folder(),
+                move |app, answer| {
+                    if let Some(dir) = answer {
+                        let s = dir.to_string_lossy().into_owned();
+                        app.panels.record_folder.clone_from(&s);
+                        app.panels.record_folder_set = Some(s);
+                    }
+                },
+            );
         }
         if let Some(path) = actions.remove_recent {
             self.settings.recent.retain(|p| p != &path);
@@ -504,8 +565,46 @@ impl LumapApp {
                 .start_fix_scan(&self.editor, &self.settings.assistant, &proj);
         }
         if let Some(asst) = actions.assistant_settings {
+            let reenabled = asst.enabled && !self.settings.assistant.enabled;
             self.settings.assistant = asst;
             self.settings.save();
+            if reenabled {
+                self.live.assistant.last_try_ok = true;
+            }
+        }
+        if let Some(key) = actions.claude_key_save {
+            self.panels.claude_key_draft.clear();
+            self.panels.claude_key_status = Some((true, "Saving Claude key...".into()));
+            panels::settings::settings_claude::spawn_save_claude_key(&mut self.panels, key);
+        }
+        if let Some(draft_key) = actions.claude_key_test {
+            let save = !draft_key.trim().is_empty();
+            let resolved = if save {
+                self.panels.claude_key_draft.clear();
+                Some(draft_key)
+            } else {
+                self.live.assistant.api_key.clone().or_else(|| {
+                    std::env::var("ANTHROPIC_API_KEY")
+                        .ok()
+                        .filter(|k| !k.trim().is_empty())
+                })
+            };
+            if let Some(key) = resolved {
+                panels::settings::settings_claude::spawn_test_claude_key(
+                    &mut self.panels,
+                    key,
+                    save,
+                );
+            } else {
+                self.panels.claude_key_status = Some((false, "Enter a Claude key first.".into()));
+            }
+        }
+        if actions.claude_key_forget {
+            self.panels.claude_key_draft.clear();
+            self.live.assistant.api_key = None;
+            self.panels.claude_key_stored = Some(false);
+            self.panels.claude_key_status = Some((true, "Claude key removed.".into()));
+            panels::settings::settings_claude::spawn_forget_claude_key(&mut self.panels);
         }
         if let Some(playlist_action) = actions.playlist {
             self.run_playlist_action(playlist_action, Instant::now());
@@ -527,19 +626,27 @@ impl LumapApp {
             self.panels.home = false;
             self.set_initial_workspace();
         }
+        if let Some(answer) = actions.live_close_answer {
+            match answer {
+                panels::LiveCloseAnswer::KeepRunning => {
+                    self.panels.live_close_open = false;
+                    self.panels.live_close_dont_ask = false;
+                    self.live.close_of_show = super::live::CloseOfShow::Running;
+                }
+                panels::LiveCloseAnswer::StopAndClose { dont_ask_again } => {
+                    self.agree_to_stop_live_show(ctx, dont_ask_again);
+                }
+            }
+        }
         if let Some(choice) = actions.resolve_pending {
             match choice {
                 panels::PendingChoice::Save => {
-                    self.save();
-                    // Cancelled Save As or a failed write must never drop the pending work.
-                    if !self.editor.dirty {
-                        if let Some(action) = self.editor.resolve_pending(true) {
-                            self.perform(action);
-                        }
-                        if std::mem::take(&mut self.panels.leave_home_after_pending) {
-                            self.panels.home = false;
-                            self.set_initial_workspace();
-                        }
+                    if self.editor.path.is_none() && !self.editor.show_mode {
+                        self.save_as_for(true);
+                    } else {
+                        self.save();
+                        // Cancelled Save As or a failed write must never drop the pending work.
+                        self.finish_pending_after_save();
                     }
                 }
                 panels::PendingChoice::Discard => {
@@ -553,9 +660,76 @@ impl LumapApp {
                 }
                 panels::PendingChoice::Cancel => {
                     self.panels.leave_home_after_pending = false;
+                    if self.editor.pending == Some(Pending::Close) && self.editor.show_mode {
+                        self.live.close_of_show = super::live::CloseOfShow::Running;
+                    }
                     self.editor.resolve_pending(false);
                 }
             }
+        }
+    }
+
+    /// Handles the answer from a Save As dialog, optionally finishing any deferred action.
+    pub(super) fn save_as_reply(
+        &mut self,
+        answer: Option<std::path::PathBuf>,
+        finish_pending: bool,
+    ) {
+        if let Some(path) = answer {
+            self.save_to(&path);
+            if finish_pending {
+                self.finish_pending_after_save();
+            }
+        }
+    }
+
+    /// Runs the deferred action once saving cleared `dirty` (cancelled or failed saves keep it).
+    pub(super) fn finish_pending_after_save(&mut self) {
+        if !self.editor.dirty {
+            if let Some(action) = self.editor.resolve_pending(true) {
+                self.perform(action);
+            }
+            if std::mem::take(&mut self.panels.leave_home_after_pending) {
+                self.panels.home = false;
+                self.set_initial_workspace();
+            }
+        }
+    }
+
+    /// Confirms stopping a live show to close: optionally persists `allow_close_during_show`,
+    /// respects active recordings, and runs the unsaved-changes check before closing.
+    fn agree_to_stop_live_show(&mut self, ctx: &egui::Context, dont_ask_again: bool) {
+        self.panels.live_close_open = false;
+        self.panels.live_close_dont_ask = false;
+        if dont_ask_again {
+            self.settings.allow_close_during_show = true;
+            self.settings.save();
+        }
+        self.live.close_of_show = super::live::CloseOfShow::Agreed;
+        if self.record.active() {
+            let now = Instant::now();
+            self.record.stop(std::time::Duration::ZERO, now);
+            self.live.record_next = None;
+            self.live.closing = Some(now);
+            self.editor.status = "Finishing the recording, then closing.".into();
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return;
+        }
+        self.editor.write_kept(f64::INFINITY);
+        if !self.editor.dirty {
+            self.leave_lights_on();
+        }
+        self.remember_window_size(ctx, Instant::now(), true);
+        if self.editor.dirty {
+            if self.editor.pending.is_none() {
+                self.editor.pending = Some(Pending::Close);
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        } else {
+            self.editor.drop_autosave();
+            self.close_confirmed = true;
+            self.editor.osc = None;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 
@@ -705,4 +879,78 @@ pub(super) fn open_placed_outputs(editor: &mut Editor, monitors: &[super::Monito
         }
     }
     ids.len()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::panels::FakeDialogs;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn pending_save_as_reply_keeps_work_on_cancel_and_finishes_on_save() {
+        let _settings = crate::editor::ui_tests::settings_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("saved.lumap.toml");
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor.dirty = true;
+        app.editor.pending = Some(Pending::New);
+        app.panels.leave_home_after_pending = true;
+        assert!(!app.editor.project.surfaces.is_empty());
+
+        // Cancelling Save As leaves the pending action intact.
+        app.save_as_reply(None, true);
+        assert!(app.editor.dirty);
+        assert_eq!(app.editor.pending, Some(Pending::New));
+        assert!(app.panels.leave_home_after_pending);
+        assert!(!dest.exists());
+
+        // Answering Save As saves the show and then completes the pending action.
+        app.save_as_reply(Some(dest.clone()), true);
+        assert!(dest.exists());
+        assert_eq!(app.editor.pending, None);
+        assert!(!app.panels.leave_home_after_pending);
+        assert!(app.editor.project.surfaces.is_empty());
+        assert!(!app.panels.home);
+    }
+
+    #[test]
+    fn pending_save_choice_runs_save_as_when_untitled() {
+        let _settings = crate::editor::ui_tests::settings_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("untitled-saved.lumap.toml");
+        let ctx = egui::Context::default();
+
+        // Cancelled dialog keeps the prompt and unsaved work.
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor.dirty = true;
+        app.editor.pending = Some(Pending::New);
+        app.panels.dialogs = Box::new(FakeDialogs::default());
+        app.run_actions(
+            panels::Actions {
+                resolve_pending: Some(panels::PendingChoice::Save),
+                ..panels::Actions::default()
+            },
+            &ctx,
+        );
+        assert!(app.editor.dirty);
+        assert_eq!(app.editor.pending, Some(Pending::New));
+
+        // Answering dialog saves the file and carries out Pending::New.
+        app.panels.dialogs = Box::new(FakeDialogs {
+            save: Some(dest.clone()),
+            ..FakeDialogs::default()
+        });
+        app.run_actions(
+            panels::Actions {
+                resolve_pending: Some(panels::PendingChoice::Save),
+                ..panels::Actions::default()
+            },
+            &ctx,
+        );
+        assert!(dest.exists());
+        assert_eq!(app.editor.pending, None);
+        assert!(app.editor.project.surfaces.is_empty());
+    }
 }

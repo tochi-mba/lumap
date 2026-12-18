@@ -44,6 +44,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
                 | Wait::Glare { pending, .. }
                 | Wait::Preview { pending, .. }
                 | Wait::PreviewClip { pending, .. }
+                | Wait::Proof { pending, .. }
                 | Wait::Check { pending, .. }
                 | Wait::Record { pending, .. } => {
                     pending.reply(Reply::Error(409, "Stopped at the editor".into()));
@@ -74,6 +75,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
         Wait::Check { run, .. } => Some(run.progress()),
         Wait::Preview { run, .. } => Some(run.progress()),
         Wait::PreviewClip { run, .. } => Some(run.progress()),
+        Wait::Proof { run, .. } => Some(run.progress()),
         Wait::Record { until, count, .. } => {
             let rem = until.saturating_duration_since(now).as_secs_f64().ceil() as u32;
             Some(TaskProgress {

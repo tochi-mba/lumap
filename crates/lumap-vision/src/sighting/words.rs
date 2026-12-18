@@ -4,8 +4,8 @@ use super::{Answer, Doubt, Sighting, Square, COLS, ROWS};
 use crate::framing::Side;
 
 /// Said of a projection that is mirrored in the picture.
-const MIRRORED: &str = "The picture is mirrored: the camera looks into a mirror or a window, or \
-                        its picture is set to be flipped.";
+const MIRRORED: &str = "It sees a reflection: the picture is mirrored (camera looks into a \
+                        mirror or a window, or its picture is set to be flipped).";
 
 /// The places of a projection, row by row.
 const AREAS: [[&str; 3]; 3] = [
@@ -18,9 +18,7 @@ impl Doubt {
     /// Why it cannot be told, and what to do.
     pub fn advice(self) -> &'static str {
         match self {
-            Self::FewPictures => {
-                "Too few new pictures came from the camera. If it is on Wi-Fi, bring it nearer."
-            }
+            Self::FewPictures => "The camera is too far behind. Move the phone nearer the Wi-Fi.",
             Self::Stuck => "The camera sends the same picture again and again. Start it again.",
             Self::TooBright => "Too much light. Close the curtains or try after dark.",
             Self::Restless => {
@@ -89,7 +87,7 @@ impl Sighting {
             return "Move the camera back, so that it sees more of the projection.".into();
         }
         format!(
-            "Something is in the light, or very dark, {} of the projection.",
+            "Something is in the light, or dark there, {} of the projection.",
             area(&dark)
         )
     }

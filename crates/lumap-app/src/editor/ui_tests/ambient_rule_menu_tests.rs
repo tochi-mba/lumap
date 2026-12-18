@@ -154,7 +154,7 @@ fn a_rules_menu_duplicates_switches_tries_and_deletes_it() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Ambient");
-    click(&mut h, "+ Doorbell");
+    click(&mut h, "Keep it: sun_evening");
     let rules = |h: &Harness<'static, LumapApp>| h.state().editor.project.rules.clone();
     let name = rules(&h)[0].name.clone();
     let name_menu = |h: &mut Harness<'static, LumapApp>, name: &str| {

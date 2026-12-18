@@ -2,6 +2,7 @@
 
 use super::super::super::thumbs::{downscale, fit_rect};
 use super::content::{LibraryState, Tile, PREVIEW_EVERY, TILE};
+use crate::editor::ghost_overlay::Destination;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect, TestPattern};
@@ -39,7 +40,14 @@ pub fn tile_response(
     hint: &str,
     preview: impl FnOnce(&egui::Context) -> Option<(egui::TextureId, (u32, u32))>,
 ) -> (egui::Response, bool) {
-    let size = egui::vec2(TILE, TILE * 9.0 / 16.0 + NAME_STRIP);
+    // Use the whole wrapped row, so a split view never leaves a half-empty column.
+    let available = ui.max_rect().width();
+    let gap = ui.spacing().item_spacing.x;
+    let columns = ((available + gap) / (TILE + gap)).floor().max(1.0);
+    let width = (((available + gap) / columns) - gap)
+        .floor()
+        .clamp(76.0, 156.0);
+    let size = egui::vec2(width, width * 9.0 / 16.0 + NAME_STRIP);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     if !ui.is_rect_visible(rect) {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
@@ -49,11 +57,16 @@ pub fn tile_response(
     let tex = preview(ui.ctx());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     let painter = ui.painter_at(rect);
-    let hovered = response.hovered() || response.dragged();
+    let hovered = response.hovered() || response.has_focus() || response.dragged();
+    if matches!(t, Tile::Room(_) | Tile::Paint(_)) {
+        Destination::Whole.point(&response);
+    } else {
+        Destination::Library.point(&response);
+    }
     painter.rect_filled(rect, 8.0, crate::theme::RAISED);
     let img = Rect::from_min_size(
         rect.min + egui::vec2(4.0, 4.0),
-        egui::vec2(TILE - 8.0, TILE * 9.0 / 16.0 - 8.0),
+        egui::vec2(width - 8.0, width * 9.0 / 16.0 - 8.0),
     );
     let dances = moves_with_music(t);
     match tex {
@@ -77,13 +90,13 @@ pub fn tile_response(
     let mut job = egui::text::LayoutJob::single_section(
         name.to_string(),
         egui::TextFormat {
-            font_id: egui::FontId::proportional(11.5),
+            font_id: egui::FontId::proportional(12.0),
             color: crate::theme::TEXT,
             ..Default::default()
         },
     );
     job.wrap = egui::text::TextWrapping {
-        max_width: TILE - 12.0,
+        max_width: width - 12.0,
         max_rows: 2,
         break_anywhere: false,
         overflow_character: Some('…'),
@@ -128,7 +141,9 @@ pub fn draw_fallback_preview(painter: &egui::Painter, img: Rect, tile: &Tile) {
         Tile::Room(effect) => draw_room_effect(painter, img, *effect),
         Tile::Paint(input) => draw_paint_input(painter, img, *input),
         Tile::Camera => draw_camera_preview(painter, img),
+        Tile::Screen => super::screens_picker::draw_screen_preview(painter, img),
         Tile::Pet => draw_pet_preview(painter, img),
+        Tile::SnowDome => draw_snow_dome_preview(painter, img),
         Tile::Illusion(shape) => draw_illusion_preview(painter, img, *shape),
         Tile::Source(_) => draw_media_placeholder(painter, img),
         _ => {
@@ -155,6 +170,7 @@ fn draw_paint_input(painter: &egui::Painter, img: Rect, input: PaintInput) {
     let stroke_col = match input {
         PaintInput::Light => crate::theme::SIGNAL,
         PaintInput::Hand => crate::theme::INFO,
+        PaintInput::Controller => crate::theme::LIVE,
     };
     let pts = [
         Pos2::new(c.x - w * 0.30, c.y + h * 0.18),
@@ -168,8 +184,11 @@ fn draw_paint_input(painter: &egui::Painter, img: Rect, input: PaintInput) {
     ));
     let dot_col = match input {
         PaintInput::Light => Color32::WHITE,
-        PaintInput::Hand => crate::theme::SIGNAL,
+        PaintInput::Hand | PaintInput::Controller => crate::theme::SIGNAL,
     };
+    if input == PaintInput::Controller {
+        painter.circle_stroke(pts[3], 6.5, Stroke::new(1.4, crate::theme::LIVE));
+    }
     painter.circle_filled(pts[3], 3.5, dot_col);
 }
 
@@ -190,6 +209,56 @@ fn draw_camera_preview(painter: &egui::Painter, img: Rect) {
         3.0,
         crate::theme::LIVE,
     );
+}
+
+fn draw_snow_dome_preview(painter: &egui::Painter, img: Rect) {
+    painter.rect_filled(img, 4.0, crate::theme::INK);
+    painter.rect_stroke(
+        img,
+        4.0,
+        Stroke::new(1.0, crate::theme::LINE),
+        egui::StrokeKind::Inside,
+    );
+    let c = img.center();
+    let r = img.height() * 0.34;
+    let base_y = c.y + r * 0.72;
+    let pts: Vec<Pos2> = (0..=18)
+        .map(|i| {
+            let a = std::f32::consts::PI * (i as f32 / 18.0);
+            Pos2::new(c.x - a.cos() * r * 1.1, base_y - a.sin() * r * 1.45)
+        })
+        .collect();
+    painter.add(egui::Shape::line(pts, Stroke::new(1.4, crate::theme::INFO)));
+    painter.line_segment(
+        [
+            Pos2::new(c.x - r * 1.15, base_y),
+            Pos2::new(c.x + r * 1.15, base_y),
+        ],
+        Stroke::new(2.2, Color32::from_rgb(200, 128, 64)),
+    );
+    let mug = Rect::from_center_size(
+        Pos2::new(c.x, base_y - r * 0.38),
+        Vec2::new(r * 0.75, r * 0.68),
+    );
+    painter.rect_stroke(
+        mug,
+        2.0,
+        Stroke::new(1.2, crate::theme::MUTED),
+        egui::StrokeKind::Inside,
+    );
+    for (dx, dy) in [
+        (-0.55, -0.8),
+        (0.0, -1.05),
+        (0.55, -0.7),
+        (-0.2, -0.35),
+        (0.35, -0.25),
+    ] {
+        painter.circle_filled(
+            Pos2::new(c.x + r * dx, base_y + r * dy),
+            1.4,
+            crate::theme::TEXT,
+        );
+    }
 }
 
 fn draw_pet_preview(painter: &egui::Painter, img: Rect) {

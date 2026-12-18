@@ -8,8 +8,10 @@
 //! camera, which squares it sees and which way up its picture is. Doubt always reads *cannot
 //! tell*: to say that a good camera sees nothing sends somebody to turn it away from the wall.
 
+mod aim;
 mod follow;
 mod place;
+mod render;
 mod still;
 mod words;
 
@@ -18,8 +20,14 @@ use crate::image::Gray;
 use follow::Series;
 use lumap_core::geom::Vec2;
 use place::Found;
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
+pub use aim::{
+    AimArrow, AimGuide, AimJudge, AimKind, BRIGHT_LEVEL, FIRST_WINDOW, GENTLE_LEVEL, RING_RGBA,
+    SETTLE_WINDOW, SIGNAL_RGBA,
+};
+pub use render::render_aim;
 pub use still::Still;
 
 /// Squares across.
@@ -112,7 +120,8 @@ impl Patchwork {
 }
 
 /// What became of one square in the camera's picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Square {
     /// The camera sees it.
     Seen,
@@ -124,7 +133,8 @@ pub enum Square {
 }
 
 /// Why a camera's pictures do not say whether it sees the projector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Doubt {
     /// Too few pictures came, or too unevenly.
     FewPictures,
@@ -152,7 +162,7 @@ pub enum Answer {
 }
 
 /// Which way up the projection is in the camera's picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Turn {
     /// Quarter turns clockwise.
     pub quarters: u8,
@@ -203,7 +213,7 @@ impl Sighting {
 
 /// One picture of the camera, as averages.
 #[derive(Debug, Clone)]
-struct Look {
+pub(super) struct Look {
     at: f64,
     spots: Vec<f32>,
 }
@@ -211,10 +221,10 @@ struct Look {
 /// Judges a camera's pictures of one patchwork as they arrive.
 #[derive(Debug, Clone)]
 pub struct Judge {
-    patchwork: Patchwork,
-    looks: VecDeque<Look>,
+    pub(super) patchwork: Patchwork,
+    pub(super) looks: VecDeque<Look>,
     /// The picture's width over its height.
-    aspect: f64,
+    pub(super) aspect: f64,
 }
 
 impl Judge {
@@ -303,7 +313,7 @@ impl Judge {
     }
 
     /// Enough pictures came, with no long gap.
-    fn evenly(&self) -> bool {
+    pub(super) fn evenly(&self) -> bool {
         let gap = self
             .looks
             .iter()
@@ -318,13 +328,13 @@ impl Judge {
     }
 
     /// Every picture is the same one to the last bit, which no camera's are.
-    fn stuck(&self) -> bool {
+    pub(super) fn stuck(&self) -> bool {
         let first = self.looks.front().map(|l| &l.spots);
         self.looks.iter().all(|l| Some(&l.spots) == first)
     }
 
     /// More than a third of the picture is as bright as it can be.
-    fn burnt(&self) -> bool {
+    pub(super) fn burnt(&self) -> bool {
         let white = |l: &Look| l.spots.iter().filter(|v| **v >= 250.0).count();
         let all: usize = self.looks.iter().map(white).sum();
         all * 3 > self.looks.len() * SPOTS

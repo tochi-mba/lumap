@@ -62,12 +62,17 @@ impl LumapApp {
                 self.panels.playlist.playlist.add_entry(entry);
             }
             PlaylistAction::AddFile => {
-                if let Some(path) = self.panels.dialogs.pick_project() {
-                    self.panels
-                        .playlist
-                        .playlist
-                        .add_entry(PlaylistEntry::new(path.display().to_string()));
-                }
+                self.choose(
+                    move |dialogs| dialogs.pick_project(),
+                    move |app, answer| {
+                        if let Some(path) = answer {
+                            app.panels
+                                .playlist
+                                .playlist
+                                .add_entry(PlaylistEntry::new(path.display().to_string()));
+                        }
+                    },
+                );
             }
             PlaylistAction::Remove(i) => {
                 self.panels.playlist.playlist.remove_entry(i);
@@ -129,16 +134,21 @@ impl LumapApp {
     fn save_setlist(&mut self) {
         let playlist = self.panels.playlist.playlist.clone();
         let suggested = lumap_core::playlist::setlist_file_name(&playlist.name);
-        let Some(path) = self.panels.dialogs.save_setlist(&suggested) else {
-            return;
-        };
-        match super::setlist::save_setlist(&playlist, &path) {
-            Ok(written) => {
-                self.editor.status = format!("Setlist saved: {}", written.display());
-                self.remember_setlist(&written);
-            }
-            Err(why) => self.panels.error = Some(why),
-        }
+        self.choose(
+            move |d| d.save_setlist(&suggested),
+            move |app, answer| {
+                let Some(path) = answer else {
+                    return;
+                };
+                match super::setlist::save_setlist(&playlist, &path) {
+                    Ok(written) => {
+                        app.editor.status = format!("Setlist saved: {}", written.display());
+                        app.remember_setlist(&written);
+                    }
+                    Err(why) => app.panels.error = Some(why),
+                }
+            },
+        );
     }
 
     /// Opens a setlist file in place of the playlist. Not while the playlist runs.
@@ -148,10 +158,14 @@ impl LumapApp {
                 .problem("Stop the playlist before opening another setlist.");
             return;
         }
-        let Some(path) = self.panels.dialogs.pick_setlist() else {
-            return;
-        };
-        self.open_setlist_at(&path);
+        self.choose(
+            |d| d.pick_setlist(),
+            |app, answer| {
+                if let Some(path) = answer {
+                    app.open_setlist_at(&path);
+                }
+            },
+        );
     }
 
     /// Opens the setlist saved or opened last. Not while the playlist runs.

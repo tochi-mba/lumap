@@ -72,7 +72,7 @@
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html">Several cameras</a></li>
             <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="scan.html">Scan the room</a></li>
             <li><a href="scan-daylight.html">Scan in daylight</a></li>
             <li><a href="scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -179,6 +181,7 @@
           <li class="level-3"><a href="#setting-up-ds4windows">Setting up DS4Windows</a></li>
           <li class="level-2"><a href="#roles">Roles</a></li>
           <li class="level-2"><a href="#locate-controller">Locate controller</a></li>
+          <li class="level-2"><a href="#point-at-a-wall-motion-pointer--grab">Point at a wall (motion pointer &amp; grab)</a></li>
           <li class="level-2"><a href="#what-only-a-real-controller-shows">What only a real controller shows</a></li>
         </ul>
       </nav>
@@ -193,7 +196,7 @@ Interactive <a class="term" data-term="workspace" href="../get-started/window.ht
 roles</strong>, one small card each.</p>
 <p>A card shows the light the controller shows, its name, whether it is a player or a <em>Lamp</em>, and its
 battery when it is low or charging. Under that are the things people do with it: <em>Use as a lamp</em> or <em>Play with it</em>,
-<em><a class="term" data-term="identify" href="projectors.html">Identify</a></em>, and for a lamp <em>Locate</em>. Everything else is behind <em>More</em>: its name, its role in
+<em><a class="term" data-term="flash-the-names" href="projectors.html">Identify</a></em>, and for a lamp <em>Locate</em>. Everything else is behind <em>More</em>: its name, its role in
 full, a lamp's own colour, brightness and buzz, how it is connected, how full its battery is,
 <em>Centre its sticks</em>, and its sticks and triggers as they move. One controller by itself gets one plain card and does
 everything.</p>
@@ -203,7 +206,7 @@ A game of your own sets the light bar and rumble over <a class="term" data-term=
 <h2 id="which-one-is-which">Which one is which <a class="heading-link" href="#which-one-is-which" aria-label="Link to: Which one is which"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><strong>Press any button on it.</strong> Its card lights up and says <em>Pressed</em>.</li>
-<li><em><a class="term" data-term="identify" href="projectors.html">Identify</a></em> buzzes that controller (even with Vibration off, never in a blackout) and blinks
+<li><em><a class="term" data-term="flash-the-names" href="projectors.html">Identify</a></em> buzzes that controller (even with Vibration off, never in a blackout) and blinks
 its light white while every other light goes dark. Its card says so for the two seconds it lasts.</li>
 <li>Click the name on a card to give the controller a name of its own (&quot;Shelf&quot;). The name stays
 with the controller on this computer, whatever show is open, and the wall, the simulator, the
@@ -237,7 +240,7 @@ rumble or has no battery reading until something is switched on in DS4Windows.</
 <ul>
 <li><strong>Light bar colours.</strong> Set your DS4Windows profile's Lightbar Mode to <strong>Passthru</strong>, so DS4Windows
 leaves the light alone. Otherwise it paints the light bar blue again after lumap changes it.</li>
-<li><strong>Touchpad.</strong> Switch on the UDP Server in DS4Windows' settings (<code>127.0.0.1:26760</code>) to steer the
+<li><strong><a class="term" data-term="gyro-aim--dark-room-touchpad" href="../interactive/phone-remote.html">Touchpad</a>.</strong> Switch on the UDP Server in DS4Windows' settings (<code>127.0.0.1:26760</code>) to steer the
 built-in game with the touchpad.</li>
 <li><strong>Ports.</strong> Leave DS4Windows' own <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> server and sender off, or move them away from ports 9000 and
 9001, so lumap can use those.</li>
@@ -276,6 +279,25 @@ stops when no camera is set up or the camera gives no picture.</p>
 <p><strong>By hand.</strong> Press <em>Place it by hand</em> and click the canvas where the controller stands, or <em>Stop
 placing</em> to leave it. When a lamp is taken away for good, <em>Forget its place</em> under <em>More</em> makes lumap
 forget where it stood; undo brings it back.</p>
+<h2 id="point-at-a-wall-motion-pointer--grab">Point at a wall (motion pointer &amp; grab) <a class="heading-link" href="#point-at-a-wall-motion-pointer--grab" aria-label="Link to: Point at a wall (motion pointer &amp; grab)"><span aria-hidden="true">#</span></a></h2>
+<p>PlayStation <a class="term" data-term="dualsense" href="#where-controllers-come-from">DualSense</a> and DualShock 4 motion sensors let you aim straight across walls like a laser
+pointer with zero camera needed:</p>
+<ul>
+<li><strong>Point &amp; Paint.</strong> Under Design's Paint controls, switch input from <em>Camera</em> to <strong>Controller</strong>
+(selecting a pad seat) and hold the left trigger to paint across mapped walls; press <strong>Reset
+center</strong> / <strong>Center aim</strong> while pointing at the center of your wall to zero drift, and pick <em>Soft
+brush</em> or <em>Crisp pen</em> style.</li>
+<li><strong>Game Mode pointers.</strong> When <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> OSC is running, aimed controllers stream normalized
+coordinates, trigger state, and player colour to Unity/external games on <code>/lumap/stage/pointer/&lt;n&gt;</code>
+(and fall back onto <code>/lumap/point/0</code> when seat 0 pulls the trigger with no camera light spot).</li>
+<li><strong>Ambient grab &amp; snap.</strong> With <em>Grab &amp; move in the room</em> enabled in <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>, aim a motion
+controller with <code>L2</code>/<code>R2</code> - or use any standard controller (<code>L1</code>/<code>R1</code> to pick an item, stick or
+D-pad to hop between walls, <strong>Cross / A</strong> to drop, <strong>Circle / B</strong> to cancel) - to rearrange
+follower screens and ambient pieces as an undoable edit.</li>
+<li><strong>Wall controls &amp; spatial gyro audio.</strong> Open radial <strong><a class="term" data-term="spatial-menus" href="../ambient/room-switch.html#room-behaviors">Spatial menus</a></strong> on walls, pins, and pieces
+with your stick, gyro pointer, or hand dwell/pinch, and optionally turn on <strong>Gyro pointer audio</strong>
+so pointing across walls plays a directional stereo/surround sound beam.</li>
+</ul>
 <h2 id="what-only-a-real-controller-shows">What only a real controller shows <a class="heading-link" href="#what-only-a-real-controller-shows" aria-label="Link to: What only a real controller shows"><span aria-hidden="true">#</span></a></h2>
 <p>These were built against fake pads and recorded packets; check them on the rig:</p>
 <ul>
@@ -301,7 +323,7 @@ nothing needs it).</li>
             <a class="prev" rel="prev" href="room-spots.html"><span>Previous</span>Room spots</a>
             <a class="next" rel="next" href="sticks-and-rumble.html"><span>Next</span>Sticks and rumble</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/controllers.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Controllers&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcontrollers.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/controllers.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Controllers&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcontrollers.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

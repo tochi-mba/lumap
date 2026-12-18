@@ -149,10 +149,15 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             editor.cancel_countdown();
         }
     }
-    ui.label(RichText::new(next_text).weak().small());
+    ui.label(
+        RichText::new(next_text)
+            .family(crate::theme::strong_family())
+            .color(crate::theme::TEXT),
+    );
     if let Some(t) = &running {
         ui.label(
             RichText::new(super::show::run_line(t))
+                .size(16.0)
                 .family(crate::theme::strong_family())
                 .color(crate::theme::SIGNAL),
         );
@@ -569,7 +574,7 @@ pub fn osc_health(editor: &Editor) -> Health {
 /// Everything else: the remote, the songs' player and power saving.
 fn other_health(editor: &Editor) -> Vec<Health> {
     let mut out = vec![match editor.remote_url() {
-        Some(url) => Health::new("Remote: on", PillTone::Signal, url),
+        Some(_) => Health::new("Remote: on", PillTone::Signal, "The phone remote is on"),
         None => Health::new("Remote: off", PillTone::Neutral, "The phone remote is off"),
     }];
     if !editor.project.soundtrack.is_empty() {
@@ -812,6 +817,10 @@ mod tests {
         e.power.laptop_low = true;
         assert_eq!(texts(&e), ["Remote: off", "Power: battery low"]);
         e.start_ephemeral_remote();
-        assert_eq!(texts(&e)[0], "Remote: on");
+        let health = other_health(&e);
+        assert_eq!(health[0].text, "Remote: on");
+        let tok = e.remote.as_ref().unwrap().token().to_string();
+        assert!(!health[0].more.contains(&tok));
+        assert!(!health[0].more.contains("?token="));
     }
 }

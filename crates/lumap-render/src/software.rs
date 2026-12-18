@@ -113,8 +113,93 @@ fn blend_light(mode: BlendMode, dst: [f64; 3], src_premul: [f64; 3], alpha: f64)
     out
 }
 
+const MIPMAP_MIN_SIDE: u32 = 1920;
+
+struct MipPyramid {
+    levels: Vec<(u32, u32, Vec<[f64; 4]>)>,
+}
+
+impl MipPyramid {
+    fn from_frame(frame: &lumap_sources::Frame) -> Self {
+        let (w, h) = (frame.width.max(1), frame.height.max(1));
+        let mut base = Vec::with_capacity((w as usize) * (h as usize));
+        for y in 0..h {
+            for x in 0..w {
+                let p = frame.pixel(i64::from(x), i64::from(y));
+                base.push([
+                    f64::from(p[0]) / 255.0,
+                    f64::from(p[1]) / 255.0,
+                    f64::from(p[2]) / 255.0,
+                    f64::from(p[3]) / 255.0,
+                ]);
+            }
+        }
+        let count = 32 - w.max(h).leading_zeros();
+        let mut levels = Vec::with_capacity(count as usize);
+        levels.push((w, h, base));
+        for _ in 1..count {
+            let (pw, ph, prev) = &levels[levels.len() - 1];
+            let (pw, ph) = (*pw, *ph);
+            let (nw, nh) = ((pw / 2).max(1), (ph / 2).max(1));
+            let mut next = Vec::with_capacity((nw as usize) * (nh as usize));
+            for y in 0..nh {
+                for x in 0..nw {
+                    let mut sum = [0.0; 4];
+                    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                        let sx = (2 * x + dx).min(pw - 1);
+                        let sy = (2 * y + dy).min(ph - 1);
+                        let p = prev[(sy * pw + sx) as usize];
+                        for k in 0..4 {
+                            sum[k] += p[k] * 0.25;
+                        }
+                    }
+                    next.push(sum);
+                }
+            }
+            levels.push((nw, nh, next));
+        }
+        Self { levels }
+    }
+
+    fn bilinear(&self, level: usize, u: f64, v: f64) -> [f64; 4] {
+        let (w, h, px) = &self.levels[level.min(self.levels.len() - 1)];
+        let at = |x: i64, y: i64| {
+            let x = x.clamp(0, i64::from(*w) - 1) as usize;
+            let y = y.clamp(0, i64::from(*h) - 1) as usize;
+            px[y * *w as usize + x]
+        };
+        let fx = u.clamp(0.0, 1.0) * f64::from(*w) - 0.5;
+        let fy = v.clamp(0.0, 1.0) * f64::from(*h) - 0.5;
+        let (x0, y0) = (fx.floor(), fy.floor());
+        let (tx, ty) = (fx - x0, fy - y0);
+        let (x0, y0) = (x0 as i64, y0 as i64);
+        let (p00, p10) = (at(x0, y0), at(x0 + 1, y0));
+        let (p01, p11) = (at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+        std::array::from_fn(|k| {
+            let top = p00[k] * (1.0 - tx) + p10[k] * tx;
+            let bottom = p01[k] * (1.0 - tx) + p11[k] * tx;
+            top * (1.0 - ty) + bottom * ty
+        })
+    }
+
+    fn sample(&self, u: f64, v: f64, lod: f64) -> [f64; 4] {
+        let lod = lod.clamp(0.0, (self.levels.len() - 1) as f64);
+        let lo = lod.floor();
+        let t = lod - lo;
+        let a = self.bilinear(lo as usize, u, v);
+        if t <= 0.0 {
+            return a;
+        }
+        let b = self.bilinear(lo as usize + 1, u, v);
+        std::array::from_fn(|k| a[k] * (1.0 - t) + b[k] * t)
+    }
+}
+
 fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear: bool) {
     let m = &draw.mesh;
+    let pyramid = (draw.frame.width.max(draw.frame.height) > MIPMAP_MIN_SIDE)
+        .then(|| MipPyramid::from_frame(&draw.frame));
+    let (tex_w, tex_h) = (f64::from(draw.frame.width), f64::from(draw.frame.height));
     let to_px = |p: Vec2| Vec2::new(p.x * f64::from(w), p.y * f64::from(h));
     for tri in m.indices.chunks_exact(3) {
         let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
@@ -128,6 +213,8 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
         if area.abs() < 1e-12 {
             continue;
         }
+        let (dw0_dx, dw1_dx) = ((p1.y - p2.y) / area, (p2.y - p0.y) / area);
+        let (dw0_dy, dw1_dy) = ((p2.x - p1.x) / area, (p0.x - p2.x) / area);
         let min_x = p0.x.min(p1.x).min(p2.x).floor().max(0.0) as u32;
         let max_x = (p0.x.max(p1.x).max(p2.x).ceil() as i64).clamp(0, i64::from(w)) as u32;
         let min_y = p0.y.min(p1.y).min(p2.y).floor().max(0.0) as u32;
@@ -150,11 +237,31 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
                 if q.abs() < 1e-12 {
                     continue;
                 }
-                let (u, v) = (uq / q, vq / q);
-                let (u, v) = (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
+                let (u, v) = ((uq / q).clamp(0.0, 1.0), (vq / q).clamp(0.0, 1.0));
                 let mask = draw.mask.sample(u, v);
                 let (su, sv) = source_at(draw, u, v);
-                let src = draw.frame.sample_bilinear(su, sv);
+                let src = match &pyramid {
+                    Some(pyr) => {
+                        let step = |dw0: f64, dw1: f64| {
+                            let dw2 = -dw0 - dw1;
+                            let q1 = q + dw0 * t0[2] + dw1 * t1[2] + dw2 * t2[2];
+                            if q1.abs() < 1e-12 {
+                                return (su, sv);
+                            }
+                            let u1 = (uq + dw0 * t0[0] + dw1 * t1[0] + dw2 * t2[0]) / q1;
+                            let v1 = (vq + dw0 * t0[1] + dw1 * t1[1] + dw2 * t2[1]) / q1;
+                            source_at(draw, u1, v1)
+                        };
+                        let (su_x, sv_x) = step(dw0_dx, dw1_dx);
+                        let (su_y, sv_y) = step(dw0_dy, dw1_dy);
+                        let dx = ((su_x - su) * tex_w).hypot((sv_x - sv) * tex_h);
+                        let dy = ((su_y - su) * tex_w).hypot((sv_y - sv) * tex_h);
+                        let rho = dx.max(dy);
+                        let lod = if rho > 1.0 { rho.log2() } else { 0.0 };
+                        pyr.sample(su, sv, lod)
+                    }
+                    None => draw.frame.sample_bilinear(su, sv),
+                };
                 let alpha = src[3] * draw.opacity * mask;
                 if alpha <= 0.0 {
                     continue;
@@ -545,5 +652,36 @@ mod tests {
         assert!(covers(0.0, a, b, -1.0));
         let up = Vec2::new(0.0, -1.0);
         assert!(covers(0.0, a, up, 1.0), "left edge");
+    }
+
+    #[test]
+    fn large_minified_picture_averages_mipmaps_and_matches_gpu() {
+        let big = Frame::from_fn(2048, 2048, |x, y| {
+            let v = if ((x + y) & 1) == 0 { 240 } else { 20 };
+            [v, v, v, 255]
+        });
+        let d = draw(big, Quad::full_frame(), BlendMode::Normal, 1.0);
+        let mut scene = scene_with(vec![d]);
+        scene.width = 64;
+        scene.height = 64;
+        let soft = render(&scene);
+        // Without mipmaps a 1px checkerboard at 32x minification aliases to extremes; mipmaps
+        // average every pixel cleanly near the midpoint (130).
+        let center = soft.get_pixel(32, 32).0[0];
+        assert!(
+            (120..=140).contains(&center),
+            "expected averaged mipmap sample near 130, got {center}"
+        );
+        if let Ok(ctx) = crate::gpu::GpuContext::headless() {
+            let mut gpu = crate::gpu::GpuRenderer::new(ctx.device, ctx.queue);
+            let actual = gpu.render_to_image(&scene, 64, 64).unwrap();
+            let diff =
+                crate::compare::diff(&soft, &actual, crate::compare::Thresholds::GPU.tolerance)
+                    .unwrap();
+            assert!(
+                crate::compare::Thresholds::GPU.accepts(&diff),
+                "GPU/software mipmap mismatch: {diff:?}"
+            );
+        }
     }
 }

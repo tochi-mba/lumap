@@ -47,8 +47,8 @@ pub fn show(
             crate::theme::modal_frame().show(ui, |ui| {
                 ui.set_width(drawer_w);
                 ui.set_max_height(max_h);
-                ui.horizontal(|ui| {
-                    ui.strong("Lumap Co-Pilot");
+                ui.horizontal_wrapped(|ui| {
+                    ui.heading("Lumap Co-Pilot");
                     if live_read_only {
                         crate::theme::pill(ui, "Read-only (show live)", false);
                     }
@@ -213,6 +213,22 @@ pub fn show(
                             .color(MUTED),
                     );
                 }
+                if !assistant.queued_prompts.is_empty() {
+                    ui.add_space(4.0);
+                    let next = assistant
+                        .queued_prompts
+                        .front()
+                        .map(String::as_str)
+                        .unwrap_or_default();
+                    ui.label(
+                        RichText::new(format!(
+                            "Queued ({}): \"{next}\"",
+                            assistant.queued_prompts.len()
+                        ))
+                        .small()
+                        .color(WARNING),
+                    );
+                }
                 if let Some(err) = &assistant.last_error {
                     ui.add_space(4.0);
                     ui.label(RichText::new(err).small().color(LIVE));
@@ -276,7 +292,7 @@ pub fn show(
 
                 streaming_reply(ui, assistant);
                 ui.add_space(6.0);
-                ui.label(RichText::new("Steps").small().color(INFO));
+                crate::theme::section_header(ui, "Steps");
                 egui::ScrollArea::vertical()
                     .id_salt("assistant-steps-scroll")
                     .max_height((max_h - 220.0).max(120.0))

@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: perf
 files: [docs/developers/lab.md, crates/lumap-app/src/editor/mod.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/outputs_paint.rs, crates/lumap-render/src/gpu.rs, crates/lumap-render/src/gpu_context.rs, crates/lumap-render/src/scene.rs]
-depends: [content-drawn-off-the-frame-loop]
+depends: []
 added: 2026-12-15
 ---
+
 It replaces overhaul-p8-decoupled-3plane-engine, which asked for things the window library cannot
 give (one setting for all its windows). Its other two wishes stay with this task as later steps:
 no repaints while the editor is idle, and only a light progress sheet drawn while a scan runs. The
@@ -63,3 +64,18 @@ Read from the code on 2026-12-15, not run on the rig: line numbers may have move
 ffmpeg and ffprobe were run on small made-up films.
 
 Note (2026-12-15, screens): The new window must keep what screens-card-for-several and screens-behind-the-picture need: clicks fall through it, it is left out of screen captures, and it stays on top.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/developers/lab.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-projector-window-of-its-own.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

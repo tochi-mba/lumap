@@ -32,6 +32,10 @@ const DRIFT: f64 = 0.08;
 const NEAR_END: f64 = 1.0;
 /// How long the music takes to fall silent on a blackout, and to come back, in seconds.
 pub const MUTE_RAMP: f64 = 0.4;
+/// Micro-fade length (seconds) used for A/V sync soft-pause/resume to avoid pops.
+pub const SOFT_PAUSE_FADE: f64 = 0.012;
+/// Drift threshold (seconds) when strict A/V lock is active.
+pub const STRICT_DRIFT: f64 = 0.02;
 
 /// One song sounding.
 struct Sounding {
@@ -100,6 +104,7 @@ const DIP: f64 = 0.5;
 const DIP_TIME: f64 = 1.1;
 
 /// Plays a [`Soundtrack`] along a clock.
+#[allow(clippy::struct_excessive_bools)]
 pub struct Jukebox {
     player: Player,
     sounding: Vec<Sounding>,
@@ -123,10 +128,16 @@ pub struct Jukebox {
     volume: f64,
     /// Where on its timeline the music is held, while it is.
     paused: Option<f64>,
+    /// True when the current pause was triggered by A/V sync buffer hold rather than the user.
+    soft_paused: bool,
+    /// When true, [`Jukebox::drift`] tracks audio tightly within [`STRICT_DRIFT`].
+    strict_sync: bool,
     /// Silent for a blackout: the music runs on, at no level.
     muted: bool,
     /// The clock time until which it makes room for something else ([`Jukebox::dip`]).
     dip: Option<f64>,
+    /// Ducked under spoken companion audio to [`crate::voice::DUCK_SCALE`].
+    voice_ducked: bool,
 }
 
 impl Default for Jukebox {
@@ -156,8 +167,11 @@ impl Jukebox {
             last: 0.0,
             volume: 1.0,
             paused: None,
+            soft_paused: false,
+            strict_sync: false,
             muted: false,
             dip: None,
+            voice_ducked: false,
         }
     }
 
@@ -174,16 +188,36 @@ impl Jukebox {
         self.volume
     }
 
-    /// The level songs sound at right now: [`Jukebox::volume`], half of it in a dip, or nothing
-    /// while muted.
+    /// The level songs sound at right now: [`Jukebox::volume`], half of it in a dip, 35%
+    /// while companion speech is playing, or nothing while muted.
     fn level(&self) -> f64 {
         if self.muted {
-            0.0
-        } else if self.dip.is_some() {
-            self.volume * DIP
-        } else {
-            self.volume
+            return 0.0;
         }
+        let scale = match (self.dip.is_some(), self.voice_ducked) {
+            (true, true) => DIP.min(crate::voice::DUCK_SCALE),
+            (true, false) => DIP,
+            (false, true) => crate::voice::DUCK_SCALE,
+            (false, false) => 1.0,
+        };
+        self.volume * scale
+    }
+
+    /// Ducks active songs down to 35% while the companion speaks, ramping back over 0.6 s.
+    pub fn set_voice_duck(&mut self, ducked: bool) {
+        if ducked == self.voice_ducked {
+            return;
+        }
+        self.voice_ducked = ducked;
+        if !self.playing() || self.paused.is_some() || !self.out().live() {
+            return;
+        }
+        let secs = if ducked {
+            0.08
+        } else {
+            crate::voice::DUCK_RETURN_SECS
+        };
+        self.ramp(secs);
     }
 
     /// Takes the sounding songs to their level over `secs` seconds.
@@ -315,10 +349,55 @@ impl Jukebox {
         self.paused.is_some()
     }
 
+    /// True while the music is held by an A/V sync soft-pause (not a user pause).
+    pub fn soft_paused(&self) -> bool {
+        self.paused.is_some() && self.soft_paused
+    }
+
+    /// Enables tighter drift correction (`<= 20 ms`) for strict A/V lock mode.
+    pub fn set_strict_sync(&mut self, strict: bool) {
+        self.strict_sync = strict;
+    }
+
+    /// True when an active sounding voice reports buffering/underrun while unpaused.
+    #[must_use]
+    pub fn is_buffering(&self) -> bool {
+        self.origin.is_some()
+            && self.paused.is_none()
+            && self.sounding.iter().any(|s| s.voice.is_buffering())
+    }
+
+    /// Authoritative timeline position reported directly by the newest active voice, if any.
+    #[must_use]
+    pub fn authoritative_position(&self) -> Option<f64> {
+        if self.origin.is_none() || self.paused.is_some() {
+            return None;
+        }
+        let leader = self.sounding.iter().rev().find(|s| s.checked)?;
+        let pos = leader.voice.position()?;
+        if pos + NEAR_END >= leader.segment.end {
+            return None;
+        }
+        Some((leader.segment.start + pos).max(0.0))
+    }
+
+    /// Snaps the jukebox timeline origin so `position(now)` equals `audio_pos`.
+    pub fn sync_origin_to(&mut self, audio_pos: f64, now: f64) {
+        if self.origin.is_some() && self.paused.is_none() && audio_pos.is_finite() {
+            self.origin = Some(now - audio_pos.max(0.0));
+        }
+    }
+
     /// Where the music is on its timeline at clock time `now`, in seconds, while it plays.
     pub fn position(&self, now: f64) -> Option<f64> {
         let origin = self.origin?;
         Some(self.paused.unwrap_or((now - origin).max(0.0)))
+    }
+
+    /// Where the music was on its timeline at the last tick, hold, scrub, or start.
+    pub fn last_position(&self) -> Option<f64> {
+        let origin = self.origin?;
+        Some(self.paused.unwrap_or((self.last - origin).max(0.0)))
     }
 
     /// Which song is heard and how far into its file, in seconds, as of the last
@@ -377,21 +456,48 @@ impl Jukebox {
         self.done.clear();
         self.origin = None;
         self.paused = None;
+        self.soft_paused = false;
     }
 
     /// Holds the music where it is at clock time `now`. Songs stay as they are when the player
     /// can hold them; otherwise they stop, and start again there on [`Jukebox::resume`]. False
     /// when no music plays or it is held already.
     pub fn pause(&mut self, now: f64) -> bool {
-        let (Some(origin), None) = (self.origin, self.paused) else {
+        if self.paused.is_some() {
+            // Promote a buffer soft-pause into an explicit user pause.
+            if self.soft_paused {
+                self.soft_paused = false;
+                return true;
+            }
+            return false;
+        }
+        self.hold_inner(now, None)
+    }
+
+    /// Soft-pauses the music with a short micro-fade (`fade_secs`, typically 10-15 ms) for A/V
+    /// buffer holds. Marked distinct from a user pause so [`Self::soft_resume`] never overrides
+    /// a manual pause.
+    pub fn soft_pause(&mut self, now: f64, fade_secs: f64) -> bool {
+        if self.paused.is_some() {
+            return false;
+        }
+        self.hold_inner(now, Some(fade_secs))
+    }
+
+    fn hold_inner(&mut self, now: f64, soft_fade: Option<f64>) -> bool {
+        let Some(origin) = self.origin else {
             return false;
         };
         self.last = now;
         self.close_span();
         self.paused = Some((now - origin).max(0.0));
+        self.soft_paused = soft_fade.is_some();
         let mut held = true;
         for s in &mut self.sounding {
-            held &= s.voice.set_paused(true);
+            held &= match soft_fade {
+                Some(fade) => s.voice.set_soft_paused(true, fade),
+                None => s.voice.set_paused(true),
+            };
         }
         if !held {
             self.sounding.clear();
@@ -402,9 +508,23 @@ impl Jukebox {
     /// Lets held music play on from where it was held, at clock time `now`. False when it is
     /// not held.
     pub fn resume(&mut self, now: f64) -> bool {
+        self.release_inner(now, None)
+    }
+
+    /// Releases an A/V sync soft-pause with a short micro-fade (`fade_secs`). Does nothing if
+    /// the pause was requested by the user.
+    pub fn soft_resume(&mut self, now: f64, fade_secs: f64) -> bool {
+        if !self.soft_paused {
+            return false;
+        }
+        self.release_inner(now, Some(fade_secs))
+    }
+
+    fn release_inner(&mut self, now: f64, soft_fade: Option<f64>) -> bool {
         let Some(at) = self.paused.take() else {
             return false;
         };
+        self.soft_paused = false;
         self.last = now;
         self.origin = Some(now - at);
         self.span = Some(Span {
@@ -412,9 +532,130 @@ impl Jukebox {
             songs: None,
         });
         for s in &mut self.sounding {
-            s.voice.set_paused(false);
+            match soft_fade {
+                Some(fade) => {
+                    s.voice.set_soft_paused(false, fade);
+                }
+                None => {
+                    s.voice.set_paused(false);
+                }
+            }
         }
         true
+    }
+
+    /// Keeps matching voices alive when editing the soundtrack while it plays or is held.
+    /// Voices whose song still sounds at the current timeline position are kept untouched when
+    /// their timing and fade-in did not change, or sought to their new offset when the player can
+    /// seek; changed or removed segments stop, and the next tick starts any missing song at the
+    /// current timeline position. Returns `true` when what is heard changes (a voice stopped,
+    /// sought, or replaced, or playback ended because no song covers this point).
+    pub fn replan(&mut self, before: &Soundtrack, after: &Soundtrack) -> bool {
+        let Some(at) = self.last_position() else {
+            return false;
+        };
+        let plan = after.segments();
+        let before_segments = before.segments();
+        let mut changed = false;
+        let mut claimed = Vec::new();
+        let mut kept = Vec::with_capacity(self.sounding.len());
+        let mut moved = Vec::new();
+
+        for mut s in std::mem::take(&mut self.sounding) {
+            let Some(old_path) = before.tracks.get(s.segment.track).map(|t| &t.path) else {
+                changed = true;
+                continue;
+            };
+            if let Some(seg) = plan.iter().find(|seg| {
+                !claimed.contains(&seg.track)
+                    && after.tracks.get(seg.track).map(|t| &t.path) == Some(old_path)
+                    && (seg.start - s.segment.start).abs() < 1e-9
+                    && (seg.end - s.segment.end).abs() < 1e-9
+                    && (seg.fade_in - s.segment.fade_in).abs() < 1e-9
+            }) {
+                claimed.push(seg.track);
+                s.segment = *seg;
+                kept.push(s);
+            } else {
+                moved.push(s);
+            }
+        }
+
+        for mut s in moved {
+            changed = true;
+            let Some(old_path) = before.tracks.get(s.segment.track).map(|t| &t.path) else {
+                continue;
+            };
+            let shifted = plan.iter().find(|seg| {
+                !claimed.contains(&seg.track)
+                    && seg.sounds_at(at)
+                    && after.tracks.get(seg.track).map(|t| &t.path) == Some(old_path)
+                    && (seg.end - s.segment.end).abs() < 1e-9
+                    && (seg.fade_in - s.segment.fade_in).abs() < 1e-9
+            });
+            if let Some(seg) = shifted {
+                let place = (at - seg.start).max(0.0);
+                if s.voice.seek(place) {
+                    claimed.push(seg.track);
+                    s.segment = *seg;
+                    (s.checked, s.early, s.seen) = (false, false, None);
+                    kept.push(s);
+                }
+            }
+        }
+
+        self.sounding = kept;
+        self.retain_done(before, &before_segments, after, &plan);
+        self.trouble = None;
+
+        if !changed {
+            fn track_path(s: &Soundtrack, at: f64) -> Option<&str> {
+                s.tracks.get(s.track_at(at)?).map(|t| t.path.as_str())
+            }
+            if track_path(before, at) != track_path(after, at) {
+                changed = true;
+            }
+        }
+
+        let over = plan.last().is_none_or(|s| at >= s.start + s.end);
+        if over && self.sounding.is_empty() {
+            self.stop();
+            return true;
+        }
+
+        self.close_span();
+        if self.paused.is_none() {
+            self.span = Some(Span {
+                from: at,
+                songs: None,
+            });
+        }
+        changed
+    }
+
+    fn retain_done(
+        &mut self,
+        before: &Soundtrack,
+        before_segments: &[Segment],
+        after: &Soundtrack,
+        after_segments: &[Segment],
+    ) {
+        let old_done = std::mem::take(&mut self.done);
+        for old_track in old_done {
+            let Some(old_seg) = before_segments.iter().find(|s| s.track == old_track) else {
+                continue;
+            };
+            let Some(old_path) = before.tracks.get(old_track).map(|t| &t.path) else {
+                continue;
+            };
+            if let Some(new_seg) = after_segments.iter().find(|seg| {
+                after.tracks.get(seg.track).map(|t| &t.path) == Some(old_path)
+                    && (seg.start - old_seg.start).abs() < 1e-9
+                    && (seg.end - old_seg.end).abs() < 1e-9
+            }) {
+                self.done.push(new_seg.track);
+            }
+        }
     }
 
     /// Moves the music to `at` seconds on its timeline at clock time `now`, playing or held:
@@ -624,7 +865,12 @@ impl Jukebox {
             return None;
         }
         let behind = t - (leader.segment.start + position);
-        (behind.abs() > DRIFT && behind.abs() <= LONGEST_LEAD).then_some(behind)
+        let threshold = if self.strict_sync {
+            STRICT_DRIFT
+        } else {
+            DRIFT
+        };
+        (behind.abs() > threshold && behind.abs() <= LONGEST_LEAD).then_some(behind)
     }
 }
 

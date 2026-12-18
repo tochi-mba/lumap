@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-session/src/scan/text_bands.rs, crates/lumap-core/src/ambient/zones.rs, crates/lumap-sources/src/widget/words.rs, crates/lumap-sources/src/live_input/os.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
+
 Kind: scenery. Goes on: several surfaces (the objects you mapped), through the whole projector.
 
 Pitch: The room goes dark and museum spotlights come up on your own things one by one, each with a
@@ -41,3 +42,20 @@ Done when: the demo show with three surfaces renders three scallops and three la
 no surface; on the rig, guests walk along it reading.
 
 Size: medium. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/several-cameras.md` -- multi-camera calibration, walkaround, or audience-view behavior.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/ambient/room-lamp.md` -- Room Lamp behavior.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-light-gallery-night.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

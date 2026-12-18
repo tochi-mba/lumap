@@ -53,7 +53,27 @@ pub fn surface_panel(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    ui.heading(format!("Surface {id}"));
+    crate::theme::notice(ui, &format!("Surface {id}"), crate::theme::SIGNAL);
+    if state.workspace == Workspace::Design && ui.small_button("Reveal in layers").clicked() {
+        state.design_tab = super::super::DesignTab::Surfaces;
+        state.hide_library_rail = false;
+        if ui.ctx().content_rect().width() < 960.0 {
+            state.hide_inspector = true;
+            state.compact_inspector = false;
+        }
+        state.reveal_layer = Some(id.to_owned());
+        if lumap_core::autoshow::is_made(id) {
+            state.show_made = true;
+        }
+        if let Some(group) = editor
+            .project
+            .group_of_surface(id)
+            .filter(|group| group.collapsed)
+        {
+            let group = group.id.clone();
+            editor.toggle_group_collapsed(&group);
+        }
+    }
     batch_selection_card(ui, editor);
     if rename_box(ui, editor, state, id) {
         return;
@@ -192,6 +212,8 @@ fn surface_content_tab(
             actions,
             &src_kind,
         );
+        ui.add_space(6.0);
+        super::snow_dome_ui::snow_dome_controls(ui, editor);
     }
 }
 
@@ -404,6 +426,30 @@ fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.strong(format!("Batch actions ({} surfaces)", selected.len()));
+        let mut surfaces = selected.iter().filter_map(|id| editor.project.surface(id));
+        if let Some(first) = surfaces.next() {
+            let (mut visibility, mut lock, mut opacity, mut level) = (false, false, false, false);
+            for surface in surfaces {
+                visibility |= surface.visible != first.visible;
+                lock |= surface.locked != first.locked;
+                opacity |= (surface.opacity - first.opacity).abs() > 0.005;
+                level |= (surface.level - first.level).abs() > 0.005;
+            }
+            let mixed = [
+                (visibility, "visibility"),
+                (lock, "lock"),
+                (opacity, "opacity"),
+                (level, "level"),
+            ]
+            .into_iter()
+            .filter_map(|(mixed, name)| mixed.then_some(name))
+            .collect::<Vec<_>>();
+            if !mixed.is_empty() {
+                ui.label(format!("Mixed values: {}", mixed.join(", "))).on_hover_text(
+                    "Individual properties below apply to the primary selection. Batch actions apply to every selected surface.",
+                );
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             if ui.small_button("Show all").clicked() {
                 editor.set_selected_visible(true);

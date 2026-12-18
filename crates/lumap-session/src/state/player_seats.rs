@@ -1,0 +1,620 @@
+//! Per-seat phone game controller state replacing the single shared `phone_steer` bottleneck.
+//!
+//! Each joining phone receives an independent seat (`1..=8`, or Crowd overflow beyond 8),
+//! player colour, pad kind (`paddle`, `stick`, `tap`), monotonic `seq` packet protection,
+//! `0.2 s` center decay on late network, `3.0 s` heartbeat timeout pause, host authority checks,
+//! and a `20 s` `nics.rs` Wi-Fi diagnostic hint when nobody has joined yet.
+
+use super::Editor;
+use lumap_core::arcade::lobby::{ArcadeLobby, PHONE_HEARTBEAT_TIMEOUT_SECS, PHONE_LATE_DECAY_SECS};
+use lumap_core::arcade::lobby_seat::{JoinOutcome, PadKind, PhoneSeatInfo, SeqGuard};
+use lumap_core::arcade::{ArcadeInput, Difficulty, GameKind, Held, PadAim, MAX_PLAYERS};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+/// Decoded game input packet from one phone's `HttpOnly` seat cookie.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PhoneGamePacket {
+    /// Horizontal velocity steer (`-1.0..=1.0`).
+    pub steer: Option<f32>,
+    /// Vertical velocity steer (`-1.0..=1.0`, positive up).
+    pub steer_y: Option<f32>,
+    /// Normalised horizontal touch position (`0.0..=1.0`).
+    pub pointer_x: Option<f32>,
+    /// Normalised vertical touch position (`0.0..=1.0`).
+    pub pointer_y: Option<f32>,
+    /// Launch / action / tap button press.
+    pub launch: bool,
+    /// Restart round request (permitted only for host / `Full` controller).
+    pub restart: bool,
+    /// Monotonic packet sequence counter so stale packets never overwrite newer ones.
+    pub seq: Option<u64>,
+    /// True when this packet is a periodic 2 Hz keepalive heartbeat.
+    pub heartbeat: bool,
+}
+
+#[derive(Debug, Clone)]
+struct SeatInputState {
+    seat_id: String,
+    steer_x: f32,
+    steer_y: f32,
+    pointer_x: Option<f32>,
+    pointer_y: Option<f32>,
+    last_pointer: [f32; 2],
+    launch: bool,
+    until: Option<Instant>,
+    last_heartbeat: Instant,
+    seq_guard: SeqGuard,
+}
+
+impl SeatInputState {
+    fn new(seat_id: String, now: Instant) -> Self {
+        Self {
+            seat_id,
+            steer_x: 0.0,
+            steer_y: 0.0,
+            pointer_x: None,
+            pointer_y: None,
+            last_pointer: [0.5, 0.5],
+            launch: false,
+            until: None,
+            last_heartbeat: now,
+            seq_guard: SeqGuard::new(),
+        }
+    }
+
+    fn decay_if_late(&mut self, now: Instant) {
+        if self.until.is_none_or(|until| now > until) {
+            self.steer_x = 0.0;
+            self.steer_y = 0.0;
+            self.pointer_x = None;
+            self.pointer_y = None;
+            self.until = None;
+        }
+    }
+
+    fn take_pad_aim(&mut self, now: Instant) -> Option<PadAim> {
+        self.decay_if_late(now);
+        let launch = std::mem::take(&mut self.launch);
+        if self.until.is_none() && !launch {
+            return None;
+        }
+        let mut ax = self.steer_x;
+        let mut ay = self.steer_y;
+        if ax.abs() < 0.01 && ay.abs() < 0.01 {
+            if let Some(px) = self.pointer_x {
+                ax = ((px - 0.5) * 2.0).clamp(-1.0, 1.0);
+            }
+            if let Some(py) = self.pointer_y {
+                ay = ((0.5 - py) * 2.0).clamp(-1.0, 1.0);
+            }
+        }
+        Some(PadAim {
+            axis_x: ax.clamp(-1.0, 1.0),
+            axis_y: ay.clamp(-1.0, 1.0),
+            launch,
+        })
+    }
+}
+
+#[derive(Debug, Default)]
+struct PhoneSeatsHub {
+    lobby: ArcadeLobby,
+    inputs: HashMap<u8, SeatInputState>,
+    paused_by_phone_timeout: bool,
+}
+
+fn seats_store() -> &'static Mutex<HashMap<u64, PhoneSeatsHub>> {
+    static STORE: OnceLock<Mutex<HashMap<u64, PhoneSeatsHub>>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn with_seats<R>(session_id: u64, f: impl FnOnce(&PhoneSeatsHub) -> R) -> R {
+    match seats_store().lock() {
+        Ok(guard) => match guard.get(&session_id) {
+            Some(hub) => f(hub),
+            None => f(&PhoneSeatsHub::default()),
+        },
+        Err(_) => f(&PhoneSeatsHub::default()),
+    }
+}
+
+fn with_seats_mut<R>(session_id: u64, f: impl FnOnce(&mut PhoneSeatsHub) -> R) -> R {
+    match seats_store().lock() {
+        Ok(mut guard) => f(guard.entry(session_id).or_default()),
+        Err(_) => f(&mut PhoneSeatsHub::default()),
+    }
+}
+
+fn decay_duration() -> Duration {
+    Duration::from_secs_f32(PHONE_LATE_DECAY_SECS)
+}
+
+fn heartbeat_timeout() -> Duration {
+    Duration::from_secs_f32(PHONE_HEARTBEAT_TIMEOUT_SECS)
+}
+
+impl Editor {
+    /// Resets per-seat phone inputs and lobby tracking when a room game starts or stops.
+    pub fn reset_phone_seats(&mut self, kind: GameKind, now_s: f64) {
+        with_seats_mut(self.session_id, |hub| {
+            hub.lobby.reset_for_game(kind, now_s);
+            hub.inputs.clear();
+            hub.paused_by_phone_timeout = false;
+        });
+        self.remote_dirty = true;
+    }
+
+    /// Joins a phone identified by its in-memory `HttpOnly` `seat_id` into the active game.
+    pub fn join_phone_seat(
+        &mut self,
+        seat_id: &str,
+        is_full_controller: bool,
+        now: Instant,
+        now_s: f64,
+    ) -> JoinOutcome {
+        let kind = self.builtin_game_kind().unwrap_or_default();
+        let outcome = with_seats_mut(self.session_id, |hub| {
+            if hub.lobby.game_kind() != kind && hub.lobby.player_count() == 0 {
+                hub.lobby.reset_for_game(kind, now_s);
+            }
+            let out = hub.lobby.join(seat_id, is_full_controller, now_s);
+            if !out.overflowed_to_crowd && out.seat > 0 {
+                let entry = hub
+                    .inputs
+                    .entry(out.seat)
+                    .or_insert_with(|| SeatInputState::new(seat_id.to_string(), now));
+                entry.seat_id = seat_id.to_string();
+                entry.last_heartbeat = now;
+            }
+            out
+        });
+        self.remote_dirty = true;
+        outcome
+    }
+
+    /// Removes a phone seat cleanly (e.g. when the player taps Leave game).
+    pub fn leave_phone_seat(&mut self, seat_id: &str) -> bool {
+        let left = with_seats_mut(self.session_id, |hub| {
+            let seat = hub.lobby.seat_of(seat_id).map(|e| e.seat);
+            let removed = hub.lobby.leave(seat_id);
+            if let Some(s) = seat {
+                hub.inputs.remove(&s);
+            }
+            removed
+        });
+        if left {
+            self.remote_dirty = true;
+        }
+        left
+    }
+
+    /// True when `seat_id` (or a `Full` controller) holds host authority for round controls.
+    #[must_use]
+    pub fn is_phone_host(&self, seat_id: &str, is_full_controller: bool) -> bool {
+        with_seats(self.session_id, |hub| {
+            hub.lobby.can_control_round(seat_id, is_full_controller)
+        })
+    }
+
+    /// Active pad kind (`paddle`, `stick`, `tap`) for the running built-in game.
+    #[must_use]
+    pub fn active_pad_kind(&self) -> PadKind {
+        PadKind::for_game(self.builtin_game_kind().unwrap_or_default())
+    }
+
+    /// Applies a sequenced per-seat phone gamepad packet. Enforces host-only restart and
+    /// monotonic `seq` ordering, and applies `0.2 s` center decay on late network.
+    pub fn apply_phone_seat_input(
+        &mut self,
+        seat_id: &str,
+        is_full_controller: bool,
+        pkt: PhoneGamePacket,
+        now: Instant,
+        now_s: f64,
+    ) -> Result<bool, String> {
+        if !self.project.game.enabled && !self.builtin_game_active() {
+            return Ok(false);
+        }
+        let joined = self.join_phone_seat(seat_id, is_full_controller, now, now_s);
+        let is_host = joined.is_host || is_full_controller;
+
+        if pkt.restart && !is_host {
+            return Err("Only the host can restart the game.".into());
+        }
+        if joined.overflowed_to_crowd {
+            return Ok(false);
+        }
+        let seat = joined.seat;
+
+        let accepted = with_seats_mut(self.session_id, |hub| {
+            hub.lobby.heartbeat(seat_id, now_s);
+            hub.inputs
+                .entry(seat)
+                .or_insert_with(|| SeatInputState::new(seat_id.to_string(), now))
+                .last_heartbeat = now;
+            if hub.paused_by_phone_timeout
+                && hub
+                    .inputs
+                    .values()
+                    .all(|i| now.saturating_duration_since(i.last_heartbeat) < heartbeat_timeout())
+            {
+                hub.paused_by_phone_timeout = false;
+                self.game.paused = false;
+            }
+            let Some(input) = hub.inputs.get_mut(&seat) else {
+                return false;
+            };
+            if !pkt.heartbeat && !input.seq_guard.accept(pkt.seq) {
+                return false;
+            }
+            let hold_until = now + decay_duration();
+            if let Some(s) = pkt.steer.filter(|v| v.is_finite()) {
+                input.steer_x = s.clamp(-1.0, 1.0);
+                input.until = Some(hold_until);
+            }
+            if let Some(sy) = pkt.steer_y.filter(|v| v.is_finite()) {
+                input.steer_y = sy.clamp(-1.0, 1.0);
+                input.until = Some(hold_until);
+            }
+            if let Some(px) = pkt.pointer_x.filter(|v| v.is_finite()) {
+                let c = px.clamp(0.0, 1.0);
+                input.pointer_x = Some(c);
+                input.last_pointer[0] = c;
+                input.until = Some(hold_until);
+            }
+            if let Some(py) = pkt.pointer_y.filter(|v| v.is_finite()) {
+                let c = py.clamp(0.0, 1.0);
+                input.pointer_y = Some(c);
+                input.last_pointer[1] = c;
+                input.until = Some(hold_until);
+            }
+            if pkt.launch {
+                input.launch = true;
+            }
+            true
+        });
+
+        if !accepted {
+            return Ok(false);
+        }
+        self.queue_phone_seat_osc(seat, &pkt);
+        if pkt.restart {
+            if self.builtin_game_active() {
+                self.restart_builtin_game();
+            } else {
+                self.game.phone_restart = true;
+            }
+        }
+        Ok(true)
+    }
+
+    fn queue_phone_seat_osc(&mut self, seat: u8, pkt: &PhoneGamePacket) {
+        if let Some(s) = pkt.steer.filter(|v| v.is_finite()) {
+            let clamped = s.clamp(-1.0, 1.0);
+            self.game
+                .pending_game_osc
+                .push((format!("/lumap/gamepad/p{seat}/steer"), vec![clamped]));
+            if seat == 1 {
+                self.game
+                    .pending_game_osc
+                    .push(("/lumap/gamepad/steer".into(), vec![clamped]));
+            }
+        }
+        if let Some(px) = pkt.pointer_x.filter(|v| v.is_finite()) {
+            let clamped = px.clamp(0.0, 1.0);
+            self.game
+                .pending_game_osc
+                .push((format!("/lumap/gamepad/p{seat}/pointer"), vec![clamped]));
+            if seat == 1 {
+                self.game
+                    .pending_game_osc
+                    .push(("/lumap/gamepad/pointer".into(), vec![clamped]));
+            }
+        }
+        if pkt.launch {
+            self.game
+                .pending_game_osc
+                .push((format!("/lumap/gamepad/p{seat}/launch"), vec![1.0]));
+            if seat == 1 {
+                self.game
+                    .pending_game_osc
+                    .push(("/lumap/gamepad/launch".into(), vec![1.0]));
+            }
+        }
+        if pkt.restart {
+            self.game
+                .pending_game_osc
+                .push(("/lumap/gamepad/restart".into(), vec![1.0]));
+        }
+    }
+
+    /// Host-guarded difficulty mutation: rejects non-host guests.
+    pub fn apply_phone_difficulty(
+        &mut self,
+        seat_id: &str,
+        is_full_controller: bool,
+        difficulty: Difficulty,
+    ) -> Result<bool, String> {
+        if !self.is_phone_host(seat_id, is_full_controller) {
+            return Err("Only the host can change game difficulty.".into());
+        }
+        self.project.game.difficulty = difficulty;
+        self.remote_dirty = true;
+        Ok(true)
+    }
+
+    /// Merges every active phone seat (`1..=MAX_PLAYERS`) into `input` for the current frame.
+    pub fn merge_phone_seats_input(&mut self, now: Instant, input: &mut ArcadeInput) {
+        let mut any_phone = false;
+        with_seats_mut(self.session_id, |hub| {
+            if let Some(p1) = hub.inputs.get_mut(&1) {
+                p1.decay_if_late(now);
+                let launch = std::mem::take(&mut p1.launch);
+                if p1.until.is_some() || launch {
+                    any_phone = true;
+                    if input.axis_x.abs() < f32::EPSILON {
+                        input.axis_x = p1.steer_x;
+                    }
+                    if input.axis_y.abs() < f32::EPSILON {
+                        input.axis_y = p1.steer_y;
+                    }
+                    if input.pointer_x.is_none() {
+                        input.pointer_x = p1.pointer_x;
+                    }
+                    if input.pointer_y.is_none() {
+                        input.pointer_y = p1.pointer_y;
+                    }
+                    input.launch |= launch;
+                }
+            }
+            for seat in 2..=MAX_PLAYERS as u8 {
+                if let Some(st) = hub.inputs.get_mut(&seat) {
+                    if let Some(aim) = st.take_pad_aim(now) {
+                        any_phone = true;
+                        let idx = usize::from(seat - 2);
+                        if idx == 0 {
+                            input.player2 = Some(aim);
+                        } else if let Some(slot) = input.more.get_mut(idx - 1) {
+                            *slot = Some(aim);
+                        }
+                    }
+                }
+            }
+        });
+        if any_phone {
+            input.held = Held::Phone;
+        }
+    }
+
+    /// Checks phone heartbeats (`3.0 s` timeout). Pauses the game when any joined phone goes
+    /// silent and resumes once all joined phones are back. Returns timed-out 1-based seats.
+    pub fn check_phone_heartbeats(&mut self, now: Instant) -> Vec<u8> {
+        let timeout = heartbeat_timeout();
+        let (away, resumed) = with_seats_mut(self.session_id, |hub| {
+            if hub.inputs.is_empty() {
+                return (Vec::new(), false);
+            }
+            let mut away: Vec<u8> = hub
+                .inputs
+                .iter()
+                .filter(|(_, st)| now.saturating_duration_since(st.last_heartbeat) >= timeout)
+                .map(|(&seat, _)| seat)
+                .collect();
+            away.sort_unstable();
+            if !away.is_empty() {
+                hub.paused_by_phone_timeout = true;
+                (away, false)
+            } else if hub.paused_by_phone_timeout {
+                hub.paused_by_phone_timeout = false;
+                (Vec::new(), true)
+            } else {
+                (Vec::new(), false)
+            }
+        });
+        if !away.is_empty() {
+            self.game.paused = true;
+            let first = away[0];
+            self.status = format!("Phone {first} went away. The game waits.");
+            self.remote_dirty = true;
+        } else if resumed {
+            self.game.paused = false;
+            self.status = format!("{} goes on.", self.builtin_game_title());
+            self.remote_dirty = true;
+        }
+        away
+    }
+
+    /// Surfaces the `nics.rs` diagnostic hint (`"Is the phone on the same Wi-Fi?"`) once
+    /// `20 s` have elapsed on the join screen with zero joined phones.
+    #[must_use]
+    pub fn phone_join_diagnostic(&self, now_s: f64) -> Option<String> {
+        if !self.builtin_game_active() {
+            return None;
+        }
+        let show = with_seats(self.session_id, |hub| {
+            hub.lobby.should_show_wifi_hint(now_s)
+        });
+        if !show {
+            return None;
+        }
+        Some(format_wifi_diagnostic())
+    }
+
+    /// Snapshot of all joined phone player seats for wire state / desktop UI.
+    #[must_use]
+    pub fn phone_seats_snapshot(&self, now_s: f64) -> Vec<PhoneSeatInfo> {
+        let scores = self
+            .builtin_game_hud()
+            .map_or([None; MAX_PLAYERS], |h| h.scores);
+        with_seats(self.session_id, |hub| hub.lobby.snapshot(&scores, now_s))
+    }
+
+    /// Number of overflowed Crowd phones (`> 8` players).
+    #[must_use]
+    pub fn phone_crowd_count(&self) -> usize {
+        with_seats(self.session_id, |hub| hub.lobby.crowd_count())
+    }
+
+    /// Mapping from secret per-phone cookie code to 1-based player seat number (`1..=8`).
+    #[must_use]
+    pub fn phone_seat_map(&self) -> std::collections::BTreeMap<String, u8> {
+        with_seats(self.session_id, |hub| {
+            hub.inputs
+                .iter()
+                .map(|(&seat, st)| (st.seat_id.clone(), seat))
+                .collect()
+        })
+    }
+}
+
+fn format_wifi_diagnostic() -> String {
+    let ifaces = lumap_control::web::lan_interfaces();
+    let ip = lumap_control::web::lan_ip();
+    match (ip, ifaces.first()) {
+        (Some(addr), Some(nic)) => format!(
+            "Is the phone on the same Wi-Fi? Lumap is listening on {} ({}).",
+            addr,
+            nic.label()
+        ),
+        (Some(addr), None) => {
+            format!("Is the phone on the same Wi-Fi? Lumap is listening on {addr}.")
+        }
+        (None, _) => {
+            "Is the phone on the same Wi-Fi? No active Wi-Fi or Ethernet address was found.".into()
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn two_cookies_move_independent_cursors_third_copied_link_gets_own_seat_and_guest_restart_rejected(
+    ) {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(GameKind::LightChase);
+        let t0 = Instant::now();
+        e.reset_phone_seats(GameKind::LightChase, 0.0);
+
+        let j1 = e.join_phone_seat("cookie-a", false, t0, 1.0);
+        let j2 = e.join_phone_seat("cookie-b", false, t0, 2.0);
+        let j3 = e.join_phone_seat("cookie-c", false, t0, 3.0);
+        assert_eq!((j1.seat, j2.seat, j3.seat), (1, 2, 3));
+        assert!(j1.is_host && !j2.is_host && !j3.is_host);
+        assert_ne!(j1.rgb, j2.rgb);
+        assert_ne!(j2.rgb, j3.rgb);
+
+        let pkt = |steer: Option<f32>, steer_y: Option<f32>, seq: u64| PhoneGamePacket {
+            steer,
+            steer_y,
+            seq: Some(seq),
+            ..Default::default()
+        };
+        let mut launch_pkt = pkt(None, None, 1);
+        launch_pkt.launch = true;
+        assert!(e
+            .apply_phone_seat_input("cookie-a", false, launch_pkt, t0, 3.1)
+            .unwrap());
+
+        assert!(e
+            .apply_phone_seat_input("cookie-a", false, pkt(Some(-1.0), None, 2), t0, 3.2)
+            .unwrap());
+        assert!(e
+            .apply_phone_seat_input("cookie-b", false, pkt(Some(1.0), None, 1), t0, 3.2)
+            .unwrap());
+        assert!(e
+            .apply_phone_seat_input("cookie-c", false, pkt(Some(0.5), Some(1.0), 1), t0, 3.2)
+            .unwrap());
+        // Stale packet on cookie-a (seq 1 <= 2) must NOT overwrite steer = -1.0.
+        assert!(!e
+            .apply_phone_seat_input("cookie-a", false, pkt(Some(1.0), None, 1), t0, 3.25)
+            .unwrap());
+
+        let mut frame = ArcadeInput::default();
+        e.merge_phone_seats_input(t0 + Duration::from_millis(50), &mut frame);
+        assert!((frame.axis_x + 1.0).abs() < 1e-5);
+        assert!((frame.player2.unwrap().axis_x - 1.0).abs() < 1e-5);
+        assert!((frame.more[0].unwrap().axis_x - 0.5).abs() < 1e-5);
+        assert!((frame.more[0].unwrap().axis_y - 1.0).abs() < 1e-5);
+
+        // 0.2 s center decay on late network.
+        let mut decayed = ArcadeInput::default();
+        e.merge_phone_seats_input(t0 + Duration::from_millis(250), &mut decayed);
+        assert!(decayed.axis_x.abs() < 1e-5);
+        assert!(decayed.player2.is_none());
+
+        // Non-host guest restart must be rejected.
+        let err = e
+            .apply_phone_seat_input(
+                "cookie-b",
+                false,
+                PhoneGamePacket {
+                    restart: true,
+                    seq: Some(2),
+                    ..Default::default()
+                },
+                t0,
+                3.5,
+            )
+            .unwrap_err();
+        assert!(err.contains("host"));
+
+        // Host restart succeeds.
+        assert!(e
+            .apply_phone_seat_input(
+                "cookie-a",
+                false,
+                PhoneGamePacket {
+                    restart: true,
+                    seq: Some(3),
+                    ..Default::default()
+                },
+                t0,
+                3.6
+            )
+            .unwrap());
+    }
+
+    #[test]
+    fn twenty_second_empty_join_shows_wifi_hint_and_missing_heartbeat_pauses_at_three_seconds() {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(GameKind::LightChase);
+        let t0 = Instant::now();
+        e.reset_phone_seats(GameKind::LightChase, 10.0);
+
+        assert_eq!(e.phone_join_diagnostic(25.0), None);
+        let hint = e.phone_join_diagnostic(30.5).unwrap();
+        assert!(hint.contains("Is the phone on the same Wi-Fi?"));
+
+        e.join_phone_seat("p1", false, t0, 31.0);
+        assert_eq!(e.phone_join_diagnostic(32.0), None);
+        assert!(e
+            .check_phone_heartbeats(t0 + Duration::from_secs(2))
+            .is_empty());
+        assert_eq!(
+            e.check_phone_heartbeats(t0 + Duration::from_secs(3)),
+            vec![1]
+        );
+        assert!(e.game.paused);
+
+        // Heartbeat resumes play cleanly.
+        assert!(e
+            .apply_phone_seat_input(
+                "p1",
+                false,
+                PhoneGamePacket {
+                    heartbeat: true,
+                    ..Default::default()
+                },
+                t0 + Duration::from_millis(3100),
+                34.1
+            )
+            .unwrap());
+        assert!(!e.game.paused);
+    }
+}

@@ -85,29 +85,29 @@ pub fn snap_with_guides(
 
 /// Paints active snap guide lines/markers onto the canvas.
 pub fn draw_snap_guides(painter: &egui::Painter, map: &Mapping, guides: &[SnapGuide]) {
-    let stroke = Stroke::new(1.0, crate::theme::SIGNAL.gamma_multiply(0.85));
+    let stroke = Stroke::new(1.0, crate::theme::SIGNAL);
+    let outline = Stroke::new(3.0, Color32::from_black_alpha(190));
     for g in guides {
         match *g {
             SnapGuide::Vertical(x) => {
-                painter.line_segment(
-                    [
-                        map.to_screen(Vec2::new(x, 0.0)),
-                        map.to_screen(Vec2::new(x, 1.0)),
-                    ],
-                    stroke,
-                );
+                let line = [
+                    map.to_screen(Vec2::new(x, 0.0)),
+                    map.to_screen(Vec2::new(x, 1.0)),
+                ];
+                painter.line_segment(line, outline);
+                painter.line_segment(line, stroke);
             }
             SnapGuide::Horizontal(y) => {
-                painter.line_segment(
-                    [
-                        map.to_screen(Vec2::new(0.0, y)),
-                        map.to_screen(Vec2::new(1.0, y)),
-                    ],
-                    stroke,
-                );
+                let line = [
+                    map.to_screen(Vec2::new(0.0, y)),
+                    map.to_screen(Vec2::new(1.0, y)),
+                ];
+                painter.line_segment(line, outline);
+                painter.line_segment(line, stroke);
             }
             SnapGuide::Point(pt) => {
                 let s = map.to_screen(pt);
+                painter.circle_stroke(s, 6.0, outline);
                 painter.circle_stroke(s, 6.0, stroke);
             }
         }
@@ -163,17 +163,21 @@ pub fn draw_wireframe(
     selected_mask: Option<usize>,
     color: Color32,
 ) {
-    let stroke = Stroke::new(1.0, color);
+    let selected = color == crate::theme::SIGNAL;
+    let outlined = selected || color == crate::theme::MUTED;
+    let stroke = Stroke::new(if selected { 1.7 } else { 1.0 }, color);
+    let outline = Stroke::new(4.0, Color32::from_black_alpha(190));
     match warp {
         WarpKind::Quad(q) => {
             for i in 0..4 {
-                painter.line_segment(
-                    [
-                        map.to_screen(q.corners[i]),
-                        map.to_screen(q.corners[(i + 1) % 4]),
-                    ],
-                    stroke,
-                );
+                let edge = [
+                    map.to_screen(q.corners[i]),
+                    map.to_screen(q.corners[(i + 1) % 4]),
+                ];
+                if outlined {
+                    painter.line_segment(edge, outline);
+                }
+                painter.line_segment(edge, stroke);
             }
         }
         WarpKind::Bezier(b) => {
@@ -204,6 +208,9 @@ pub fn draw_wireframe(
                 let pts: Vec<Pos2> = (0..=n)
                     .map(|k| map.to_screen(f(f64::from(k) / f64::from(n))))
                     .collect();
+                if outlined {
+                    painter.add(egui::Shape::line(pts.clone(), outline));
+                }
                 painter.add(egui::Shape::line(pts, stroke));
             };
             edge(&|t| b.evaluate(t, 0.0));
@@ -389,7 +396,7 @@ pub fn paint_surface_wireframes(
         } else if is_extra {
             crate::theme::SIGNAL.gamma_multiply(0.6)
         } else if *locked {
-            Color32::from_rgba_unmultiplied(200, 200, 200, 50)
+            crate::theme::MUTED
         } else {
             crate::theme::SIGNAL.linear_multiply(0.25)
         };

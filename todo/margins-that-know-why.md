@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-session/src/outline_surface.rs, crates/lumap-vision/src/align/measure.rs, crates/lumap-app/src/editor/scan/align/run.rs]
-depends: [the-proof-pass, one-model-of-the-room]
+depends: [the-proof-pass]
 added: 2026-12-15
 ---
+
 Where the two differ on a side that nobody saw, the wider margin of the second plan wins (1.5 % of
 the width, 6 px at least); on sides that were measured, the cap of the first.
 
@@ -78,3 +79,18 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/rig/alignment.md` -- alignment check and post-bump realignment behavior.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-margins-that-know-why.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

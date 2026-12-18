@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/state/beat.rs, crates/lumap-session/src/state/e
 depends: [sound-delay-that-measures-itself]
 added: 2026-12-15
 ---
+
 The delay of the speaker comes from todo/sound-delay-that-measures-itself.md and
 todo/tool-one-ball.md: one setting for all three, never a second one.
 
@@ -46,3 +47,16 @@ Paths: `arcade/` is crates/lumap-core/src/arcade/, `state/` is crates/lumap-sess
 `panels/` is crates/lumap-app/src/editor/panels/. Read from the code on 2026-12-15 before the
 games and the controllers work was merged, not run: line numbers may have moved, so look for the
 function's name.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/game-mode.md` -- Game Mode lifecycle and wall ownership.
+  - `docs/interactive/room-games.md` -- built-in games and player joining/controls.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-game-one-fair-clock.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

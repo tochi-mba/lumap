@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/record/sound.rs, crates/lumap-sources/src/recor
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **A long film needs its own size again in free space, twice.** Seen in the code:
 `files.rs:192-209` copies it to tidy it, `record/sound.rs` copies it again for the music. The
 limits (500 MB, 2 GB, `files.rs:18-20`) do not count that. An hour is about 3.6 GB. When the copy
@@ -40,3 +41,17 @@ fake film finishes without a second video copy.
 Read from the code on 2026-12-15, before the camera worker's changes were merged, and not run on
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/perform/recording.md` -- show recording, camera lag sync, and takes.
+  - `docs/reference/troubleshooting.md` -- add symptoms, diagnostic hints, and recovery steps for new failure/fallback states.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-long-films.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

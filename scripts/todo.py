@@ -573,6 +573,16 @@ def cmd_add(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
         raise TodoError("the id is lower-case words joined by -, e.g. lab-preview-route")
     if args.id in all_tasks(root) or finished_on_main(root, args.id):
         raise TodoError(f"{args.id} is taken: choose another id")
+    body = args.body
+    if "## Docs & ADRs to update" not in body:
+        body = (
+            body.rstrip()
+            + "\n\n## Docs & ADRs to update\n\n"
+            + "- User documentation pages: list `docs/<section>/<page>.md` files (or note N/A if internal).\n"
+            + "- UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.\n"
+            + "- Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).\n"
+            + "- Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building."
+        )
     task = Task(
         id=args.id,
         title=args.title,
@@ -582,7 +592,7 @@ def cmd_add(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
         added=now.date().isoformat(),
         files=args.files or [],
         depends=args.depends or [],
-        body=args.body,
+        body=body,
     )
     problems = problems_of(task, f"todo/{args.id}.md")
     if problems:
@@ -738,6 +748,8 @@ def cmd_check(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
             continue
         tasks[task.id] = task
     for t in tasks.values():
+        if "## Docs & ADRs to update" not in t.body:
+            problems.append(f"todo/{t.id}.md: add a '## Docs & ADRs to update' section")
         for d in t.depends:
             if d not in tasks:
                 problems.append(f"todo/{t.id}.md: depends on {d}, which is not a task")

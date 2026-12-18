@@ -159,7 +159,6 @@ pub(crate) fn centroid(points: &[Vec2]) -> Vec2 {
 }
 
 /// Even-odd point-in-polygon test.
-#[cfg(test)]
 pub(crate) fn point_in_polygon(p: Vec2, poly: &[Vec2]) -> bool {
     let n = poly.len();
     let mut inside = false;

@@ -135,7 +135,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         .id_salt("lumap-cam-learn-details")
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                let addr_lbl = ui.label("Address");
+                let addr_lbl = ui.label("OSC address for this action");
                 ui.add(egui::TextEdit::singleline(&mut state.cam_address).desired_width(130.0))
                     .labelled_by(addr_lbl.id)
                     .on_hover_text("Any OSC address, such as /cue/go");

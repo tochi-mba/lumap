@@ -118,6 +118,95 @@ pub struct PadRoster {
     pub studio: StudioClip,
     /// The shake watch on the show remote's accelerometer (see [`super::pad_motion`]).
     pub motion: super::pad_motion::PadMotion,
+    /// Optional controller assigned to move the computer's OS pointer with a stick and two buttons.
+    pub pointer_pad: PadPointerBridge,
+}
+
+/// Output of one frame of [`PadPointerBridge`] for synthetic OS pointer injection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PadPointerStep {
+    /// Horizontal pointer delta in pixels.
+    pub dx: i32,
+    /// Vertical pointer delta in pixels (positive = down).
+    pub dy: i32,
+    /// Left button transition (`Some(true)` = press/drag, `Some(false)` = release).
+    pub left_down: Option<bool>,
+    /// True on rising edge of the secondary button (right click).
+    pub right_click: bool,
+}
+
+/// Translates one chosen controller's left stick + two face buttons (`SOUTH` = left/drag,
+/// `EAST` = right click) into OS pointer steps. Off at startup until explicitly assigned.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct PadPointerBridge {
+    /// Controller id currently assigned the pointer job (`None` = disabled).
+    pub pad_id: Option<String>,
+    prev_left: bool,
+    prev_right: bool,
+}
+
+impl PadPointerBridge {
+    /// Assigns or clears the controller moving the OS pointer, releasing any held button state.
+    pub fn assign(&mut self, id: Option<&str>) -> Option<PadPointerStep> {
+        let next = id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let release = self.prev_left;
+        self.pad_id = next;
+        self.prev_left = false;
+        self.prev_right = false;
+        release.then_some(PadPointerStep {
+            left_down: Some(false),
+            ..PadPointerStep::default()
+        })
+    }
+
+    /// Evaluates one frame of stick + two-button pointer control (`speed_px_per_sec` ~ 900.0).
+    pub fn step(
+        &mut self,
+        state: Option<&GamepadState>,
+        dt_secs: f64,
+        speed_px_per_sec: f64,
+    ) -> Option<PadPointerStep> {
+        self.pad_id.as_ref()?;
+        let Some(st) = state.filter(|s| s.connected) else {
+            let release = self.prev_left;
+            self.prev_left = false;
+            self.prev_right = false;
+            return release.then_some(PadPointerStep {
+                left_down: Some(false),
+                ..PadPointerStep::default()
+            });
+        };
+        let dt = if dt_secs.is_finite() && dt_secs > 0.0 {
+            dt_secs.min(0.1)
+        } else {
+            0.0
+        };
+        let deadzone = |v: f32| -> f64 {
+            let f = f64::from(v);
+            if !f.is_finite() || f.abs() < 0.15 {
+                0.0
+            } else {
+                (f - 0.15 * f.signum()) / 0.85
+            }
+        };
+        let dx = (deadzone(st.left_x) * speed_px_per_sec * dt).round() as i32;
+        let dy = (-deadzone(st.left_y) * speed_px_per_sec * dt).round() as i32;
+        let left_now = st.buttons.has(GamepadButtons::SOUTH);
+        let right_now = st.buttons.has(GamepadButtons::EAST);
+        let left_down = (left_now != self.prev_left).then_some(left_now);
+        let right_click = right_now && !self.prev_right;
+        self.prev_left = left_now;
+        self.prev_right = right_now;
+        (dx != 0 || dy != 0 || left_down.is_some() || right_click).then_some(PadPointerStep {
+            dx,
+            dy,
+            left_down,
+            right_click,
+        })
+    }
 }
 
 /// The clip being shaped in the studio.
@@ -367,6 +456,7 @@ impl Editor {
         };
         self.game.gamepad_state = at_rest(self.game.gamepad_state);
         let roster = &mut self.game.pads;
+        let _ = roster.pointer_pad.step(None, 0.0, 0.0);
         for pad in &mut roster.pads {
             pad.state = at_rest(pad.state);
             if let Some(live) = roster.live.get_mut(&pad.id) {
@@ -672,8 +762,62 @@ impl Editor {
         let how = self.shows_itself_by(id).filter(|_| asked == id)?;
         (!left.is_zero()).then_some((how, left))
     }
+
+    /// Gives controller `id` (or `None` to stop) the job of moving the computer's OS pointer.
+    pub fn assign_pointer_pad(&mut self, id: Option<&str>) -> Option<PadPointerStep> {
+        self.game.pads.pointer_pad.assign(id)
+    }
+
+    /// Steps the assigned pointer controller's stick and two buttons for this frame.
+    pub fn step_pointer_pad(&mut self, dt_secs: f64) -> Option<PadPointerStep> {
+        let id = self.game.pads.pointer_pad.pad_id.clone()?;
+        let st = self.game.pads.find(&id).map(|p| p.state);
+        self.game.pads.pointer_pad.step(st.as_ref(), dt_secs, 900.0)
+    }
 }
 
 #[cfg(test)]
 #[path = "pads_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod pointer_pad_tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+    use lumap_sources::live_input::gamepad::{ControllerKey, GamepadSource};
+
+    #[test]
+    fn assigned_controller_stick_and_two_buttons_drive_pointer_and_release_cleanly() {
+        let mut e = Editor::new(demo_project(), None);
+        let key = ControllerKey::Mac([0x44, 0, 0, 0, 0, 1]);
+        let pad_id = key.id();
+        let dev = ControllerDevice {
+            key,
+            slot: 0,
+            rumble_slot: Some(0),
+            light: None,
+            state: GamepadState {
+                connected: true,
+                source: GamepadSource::Ds4Udp,
+                left_x: 1.0,
+                left_y: 0.575,
+                buttons: GamepadButtons(GamepadButtons::SOUTH | GamepadButtons::EAST),
+                ..GamepadState::default()
+            },
+        };
+        e.set_pads(&[dev]);
+        assert_eq!(e.step_pointer_pad(0.016), None, "off until assigned");
+
+        e.assign_pointer_pad(Some(&pad_id));
+        let step = e.step_pointer_pad(0.02).unwrap();
+        assert!(step.dx > 0 && step.dy < 0);
+        assert_eq!(step.left_down, Some(true));
+        assert!(step.right_click);
+
+        // Letting go releases held drag button cleanly.
+        e.let_go_of_pads();
+        let rel = e.assign_pointer_pad(None);
+        assert_eq!(rel, None);
+    }
+}

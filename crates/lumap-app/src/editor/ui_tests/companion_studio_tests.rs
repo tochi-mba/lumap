@@ -19,6 +19,7 @@ fn enabled() -> Harness<'static, LumapApp> {
     click(&mut h, "Enable AI Companion");
     h.state_mut().editor.project.companion.speak_audio = false;
     settle(&mut h);
+    companion_tests::open_more(&mut h);
     h
 }
 
@@ -87,19 +88,15 @@ fn privacy_tiers_set_the_senses_and_talk_now_opens_the_push_to_talk_hub() {
     let cfg = h.state().editor.project.companion.clone();
     assert!(cfg.mic.enabled && cfg.mic.push_to_talk && !cfg.allow_camera_view);
     assert_eq!(PrivacyTier::of(&cfg), Some(PrivacyTier::AskFirst));
-
-    assert!(!h.state().live.companion_mic.push_to_talk_active);
-    click(&mut h, TALK_BUTTON);
-    assert!(h.state().live.companion_mic.push_to_talk_active);
-    click(&mut h, TALK_BUTTON);
-    assert!(!h.state().live.companion_mic.push_to_talk_active);
+    assert!(h.query_by_label(TALK_BUTTON).is_none());
+    assert!(h.query_by_label(MIC_GROUP).is_none());
 
     // Open room listens for the wake word and lets the AI use the camera.
     click(&mut h, PrivacyTier::Open.label());
     let cfg = h.state().editor.project.companion.clone();
     assert!(cfg.mic.enabled && !cfg.mic.push_to_talk && cfg.allow_camera_view);
-    assert!(h.query_by_label("Wake word").is_some());
     assert!(h.query_by_label(TALK_BUTTON).is_none());
+    assert!(h.query_by_label(MIC_GROUP).is_none());
 
     click(&mut h, PrivacyTier::Private.label());
     let cfg = h.state().editor.project.companion.clone();
@@ -147,6 +144,7 @@ fn connect_ai_runs_the_server_in_place_and_copies_client_set_up() {
     let _settings = settings_guard();
     let mut h = enabled();
     studio_tab(&mut h, StudioTab::Connect);
+    click(&mut h, "Developers");
     let free = {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()

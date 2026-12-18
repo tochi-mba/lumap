@@ -8,7 +8,7 @@ Lay one picture over the whole room, across every projector.
 
 **Design on the room** (Design ▸ *Library* ▸ *Design on the room*). A *room view* lays content over
 the camera's picture of the whole room instead of one projector's pixels: pick the content in
-*Room view of* and press *Lay over the room*; *Take it off the room*, in the same place, undoes it. Every projector with a scan gets a surface that
+*Room view of* and press *Put it over the whole room*; *Take it off the room*, in the same place, undoes it. Every projector with a scan gets a surface that
 shows its share, warped through its scan's camera-to-projector map, so one picture runs across
 every surface and every projector, the joins where the camera sees them. Content for a room view
 is laid out in camera space: an image the size of the camera's picture (`<show>.scan/<projector>/camera.png`

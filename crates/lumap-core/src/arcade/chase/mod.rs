@@ -12,6 +12,7 @@
 mod hide;
 mod render;
 
+use super::crowd::Choice;
 use super::geom;
 use super::players::{leader, seated, tally, MAX_PLAYERS};
 use super::room::{ledges, Dark};
@@ -146,6 +147,8 @@ pub struct LightChase {
     revision: u64,
     difficulty: Difficulty,
     pub(super) pace: Pace,
+    pub(super) crowd_speed_scale: f32,
+    pub(super) crowd_speed_timer: f32,
 }
 
 impl LightChase {
@@ -212,6 +215,8 @@ impl LightChase {
             revision: 0,
             difficulty: Difficulty::Normal,
             pace,
+            crowd_speed_scale: 1.0,
+            crowd_speed_timer: 0.0,
         };
         game.cursors[0].joined = true;
         game.restart();
@@ -266,6 +271,8 @@ impl LightChase {
         self.light = self.spot_in(self.zone);
         self.target = self.light;
         self.dwell = self.pace.dwell;
+        self.crowd_speed_scale = 1.0;
+        self.crowd_speed_timer = 0.0;
     }
 
     /// Where the player is along the picture, 0 to 1: where the controller was found in the
@@ -368,6 +375,12 @@ impl LightChase {
         for z in &mut self.zones {
             z.flash = (z.flash - dt * 3.0).max(0.0);
         }
+        if self.crowd_speed_timer > 0.0 {
+            self.crowd_speed_timer = (self.crowd_speed_timer - dt).max(0.0);
+            if self.crowd_speed_timer == 0.0 {
+                self.crowd_speed_scale = 1.0;
+            }
+        }
         if input.restart {
             self.restart();
             return;
@@ -450,7 +463,7 @@ impl LightChase {
             return;
         }
         let far = geom::apart(self.light, self.target, self.aspect);
-        let reach = self.pace.light_speed * dt;
+        let reach = self.pace.light_speed * self.crowd_speed_scale * dt;
         if far <= reach {
             self.light = self.target;
             self.dwell = self.rest;
@@ -649,6 +662,31 @@ impl super::RoomGame for LightChase {
     }
     fn paddle_x(&self) -> f32 {
         self.cursors[0].at[0]
+    }
+    fn crowd_choice(&self) -> Option<[Choice; 2]> {
+        if self.phase != Phase::Running {
+            return None;
+        }
+        Some([
+            Choice::new("speed:fast", "Fast light").with_rgb([250, 204, 21]),
+            Choice::new("speed:slow", "Slow light").with_rgb([94, 214, 196]),
+        ])
+    }
+    fn apply_crowd_choice(&mut self, choice: &Choice) {
+        if self.phase != Phase::Running {
+            return;
+        }
+        match choice.id.as_str() {
+            "speed:fast" => {
+                self.crowd_speed_scale = 1.3;
+                self.crowd_speed_timer = 10.0;
+            }
+            "speed:slow" => {
+                self.crowd_speed_scale = 0.75;
+                self.crowd_speed_timer = 10.0;
+            }
+            _ => {}
+        }
     }
 }
 

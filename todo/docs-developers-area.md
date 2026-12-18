@@ -8,6 +8,7 @@ files: [site/docs.html, site/index.html, docs/developers/companion.md, docs/deve
 depends: []
 added: 2026-12-14
 ---
+
 From the docs review of 2026-12-14.
 
 What is wrong: two audiences are mixed on every page, and neither is served.
@@ -69,3 +70,19 @@ Done looks like:
   validate; the example on the old page is fixed or gone.
 
 Note (2026-12-15, doc-links): 2026-12-15, pages read in full: reference/platforms.md is a developers' page in the users' reference (a Proof column of test names); developers/lab.md still says Setup's, 'Map:' and Show's for the workspaces; 'Vision OSC' is a name on the game pages while reference/osc.md explains the same messages under 'What lumap sends to a game'; companion.md lists routes with no word on what they are for. Developers' words that no page explains (JSON, HTTP, SDK, URP, HDRP, webhook, token) have their sentences in docs-links-1-explain-every-name.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/developers/companion.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/developers/game-kit.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/controllers.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/developers/lab.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/interactive/audience-view.md` -- already named in task; update behavior and examples to match final code.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

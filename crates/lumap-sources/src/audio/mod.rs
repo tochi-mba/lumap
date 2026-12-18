@@ -6,11 +6,13 @@
 pub mod bake;
 pub mod feed;
 pub mod listen;
+pub mod live_ear;
 pub mod mixer;
 pub mod player;
 pub mod sink;
 #[cfg(test)]
 mod song_tests;
+pub mod spatial_sfx;
 
 use crate::video::{sibling, Tools};
 use crate::SourceError;

@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-core/src/projec
 depends: [media-photos-on-a-line]
 added: 2026-12-15
 ---
+
 Shares the rope that Photos on a line builds.
 
 Pitch: Long paper streamers hang from every real shelf and door frame, and when somebody walks
@@ -35,3 +36,18 @@ Done when: With the streamers themselves as the only movement in front of a fake
 dies down within 10 s, and a person passing left to right swings the left ones first (tests).
 
 Size: small (after the rope solver). Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/room-effects.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/camera.md` -- camera selection, orientation, and health readouts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-the-draught.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

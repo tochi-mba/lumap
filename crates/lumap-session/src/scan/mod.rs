@@ -16,6 +16,7 @@ pub mod home;
 pub mod multicam;
 pub mod placement;
 pub mod preview;
+pub mod rematch;
 pub mod reorient;
 pub mod reveal;
 pub mod room3d;
@@ -28,11 +29,12 @@ pub mod text_bands;
 pub mod times;
 pub mod walkaround_store;
 pub use lumap_vision::walkaround;
+pub use store::room_model_io::{load_room_model, save_room_model};
 
 pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
 pub use session::careful::Care;
 pub use session::story::{Pair, Stage, AIM_HOLD};
-pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};
+pub use session::{DriftReport, Kind, Phase, Progress, Purpose, ScanSession, CAMERA_MOVED};
 
 /// Where the scans of the show saved at `project` live: `<show>.scan/` beside its file. A show
 /// never saved has a folder of its own (`Editor::scan_root`) until then.

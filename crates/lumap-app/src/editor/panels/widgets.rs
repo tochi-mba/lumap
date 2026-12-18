@@ -54,6 +54,7 @@ pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
         SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
         SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
+        SourceKind::Screen(s) => format!("screen {}", s.called),
         SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
     }
 }
@@ -275,6 +276,72 @@ pub const KEYS_WHILE_TYPING: &[&str] = &[
     "Ctrl+Shift+M",
 ];
 
+/// Returns the canonical plain-English sentence (`says`) for `term` from `docs/terms.json`,
+/// if known.
+#[must_use]
+pub(in crate::editor) fn term_description(term: &str) -> Option<&'static str> {
+    super::dialogs::help_topics::summary(term)
+}
+
+/// Returns the canonical docs target (`goes_to`) for `term` from `docs/terms.json`, if known.
+#[must_use]
+#[allow(dead_code)]
+pub(in crate::editor) fn term_goes_to(term: &str) -> Option<&'static str> {
+    super::dialogs::help_topics::goes_to(term)
+}
+
+fn with_description_text(response: egui::Response, desc: &str) -> egui::Response {
+    let r = response.on_hover_text(desc);
+    r.ctx
+        .accesskit_node_builder(r.id, |node| node.set_description(desc));
+    r
+}
+
+/// Attaches `term`'s canonical `docs/terms.json` sentence as hover text and accessible
+/// description on `response` when `term` is known; leaves `response` unchanged if unknown.
+pub(in crate::editor) fn with_term_description(
+    response: egui::Response,
+    term: &str,
+) -> egui::Response {
+    if let Some(desc) = term_description(term) {
+        with_description_text(response, desc)
+    } else {
+        response
+    }
+}
+
+/// Attaches `term`'s canonical sentence followed by `extra` (when non-empty) as hover text and
+/// accessible description on `response`.
+pub(in crate::editor) fn with_term_extra(
+    response: egui::Response,
+    term: &str,
+    extra: &str,
+) -> egui::Response {
+    match (term_description(term), extra.trim()) {
+        (Some(desc), "") => with_description_text(response, desc),
+        (Some(desc), tail) => with_description_text(response, &format!("{desc} {tail}")),
+        (None, "") => response,
+        (None, tail) => with_description_text(response, tail),
+    }
+}
+
+/// Draws `term` as a label with its canonical `docs/terms.json` sentence as hover text and
+/// accessible description. If `term` is unknown, draws the plain label.
+#[allow(dead_code)]
+pub(in crate::editor) fn term_label(ui: &mut egui::Ui, term: &str) -> egui::Response {
+    with_term_description(ui.label(term), term)
+}
+
+/// Draws `text` with `term`'s canonical `docs/terms.json` sentence as hover text and accessible
+/// description.
+pub(in crate::editor) fn term_rich_label(
+    ui: &mut egui::Ui,
+    text: impl Into<egui::WidgetText>,
+    term: &str,
+) -> egui::Response {
+    with_term_description(ui.label(text), term)
+}
+
 /// Overlay while files hover over the window.
 pub fn drop_overlay(ctx: &egui::Context) {
     let painter = ctx.layer_painter(egui::LayerId::new(
@@ -290,4 +357,36 @@ pub fn drop_overlay(ctx: &egui::Context) {
         egui::FontId::new(28.0, crate::theme::strong_family()),
         crate::theme::TEXT,
     );
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    #[test]
+    fn term_label_sets_canonical_description_and_falls_back_when_unknown() {
+        let mut applied = false;
+        let mut h = egui_kittest::Harness::new_ui(move |ui| {
+            if !applied {
+                crate::theme::apply(ui.ctx());
+                applied = true;
+            }
+            term_label(ui, "Light Bridge");
+            term_label(ui, "Unknown widget term");
+        });
+        h.run_steps(2);
+        let expected = term_description("Light Bridge").unwrap();
+        let known = h.get_by_label("Light Bridge");
+        assert_eq!(
+            known.accesskit_node().description().as_deref(),
+            Some(expected)
+        );
+        assert!(term_goes_to("Light Bridge").is_some());
+
+        let unknown = h.get_by_label("Unknown widget term");
+        assert_eq!(unknown.accesskit_node().description().as_deref(), None);
+        assert!(term_goes_to("Unknown widget term").is_none());
+    }
 }

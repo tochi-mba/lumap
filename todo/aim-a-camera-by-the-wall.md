@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/scan/story.rs, crates/lumap-app/src/editor/pane
 depends: []
 added: 2026-12-15
 ---
+
 Second part of the owner's request. The check tells what the camera sees; this shows it on the
 wall, so that nobody walks back to the laptop.
 
@@ -70,3 +71,17 @@ laptop.
 Read from the code on 2026-12-15, before the camera worker's changes were merged, and not run on
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/several-cameras.md` -- multi-camera calibration, walkaround, or audience-view behavior.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-aim-a-camera-by-the-wall.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

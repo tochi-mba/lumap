@@ -324,6 +324,7 @@ fn input<'a>(scan: &'a ScanData, surfaces: &'a [(String, Vec<Vec2>)]) -> Input<'
         white: &scan.white,
         black: &scan.black,
         steps: Some(&scan.steps),
+        glow: None,
         surfaces,
     }
 }

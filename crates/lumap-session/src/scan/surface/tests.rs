@@ -268,3 +268,108 @@ fn text_readability_prefers_sharp_dark_high_lift_over_washed_or_soft() {
             .washed
     );
 }
+
+#[test]
+fn square_and_level_surface_on_wall_use_photo_edges_and_reject_insufficient_lines() {
+    let mut scan = crate::scan::leaning_scan("wall");
+    let (cw, ch) = (640_u32, 360_u32);
+    let (pw, ph) = (640_u32, 360_u32);
+    let k = lumap_vision::calib::directions::CameraIntrinsics::guess(cw, ch);
+    let yaw = 38.0_f64.to_radians();
+    let (s_y, c_y) = yaw.sin_cos();
+    let u_axis = [c_y, 0.0, s_y];
+    let cam_at =
+        |u: f64, v: f64| -> Vec2 { k.pixel([u * u_axis[0], -v, 3.0 + u * u_axis[2]]).unwrap() };
+    let wall_in_cam = [
+        cam_at(-1.2, 0.8),
+        cam_at(1.2, 0.8),
+        cam_at(1.2, -0.8),
+        cam_at(-1.2, -0.8),
+    ];
+    let frame = [
+        Vec2::ZERO,
+        Vec2::new(f64::from(pw), 0.0),
+        Vec2::new(f64::from(pw), f64::from(ph)),
+        Vec2::new(0.0, f64::from(ph)),
+    ];
+    let to_proj = lumap_core::geom::Homography::from_points(wall_in_cam, frame).unwrap();
+    let proj: Vec<[f32; 2]> = (0..ch)
+        .flat_map(|y| (0..cw).map(move |x| Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5)))
+        .map(|cam| match to_proj.map(cam) {
+            Some(p)
+                if (0.0..f64::from(pw)).contains(&p.x) && (0.0..f64::from(ph)).contains(&p.y) =>
+            {
+                [p.x as f32, p.y as f32]
+            }
+            _ => [f32::NAN, f32::NAN],
+        })
+        .collect();
+    let corr = lumap_vision::correspondence::Correspondence {
+        cam_w: cw,
+        cam_h: ch,
+        proj_w: pw,
+        proj_h: ph,
+        confidence: vec![255; proj.len()],
+        band: Vec::new(),
+        proj,
+    };
+    // With blank white photo: insufficient lines -> square_surface_on_wall returns None.
+    scan.corr = corr.clone();
+    scan.map = corr.invert();
+    scan.white = Gray::from_fn(cw, ch, |_, _| 180);
+    let s_panel = surface("wall", 0.25, 0.75);
+    assert_eq!(square_surface_on_wall(&scan, &s_panel), None);
+
+    // Draw real vertical posts & horizontal shelves on the turned wall into `scan.white`.
+    let rects = [
+        [-1.0, -0.6, -0.8, 0.6],
+        [0.8, -0.6, 1.0, 0.6],
+        [-0.65, 0.45, 0.65, 0.62],
+        [-0.65, -0.62, 0.65, -0.45],
+        [-0.4, -0.35, 0.4, 0.35],
+    ];
+    let normal = [s_y, 0.0, -c_y];
+    scan.white = Gray::from_fn(cw, ch, |x, y| {
+        let r = k.ray(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
+        let denom = normal[0] * r[0] + normal[1] * r[1] + normal[2] * r[2];
+        if denom.abs() < 1e-6 {
+            return 210;
+        }
+        let t = (normal[2] * 3.0) / denom;
+        let p = [r[0] * t, r[1] * t, r[2] * t - 3.0];
+        let u = p[0] * u_axis[0] + p[2] * u_axis[2];
+        let v = -p[1];
+        if rects
+            .iter()
+            .any(|[u0, v0, u1, v1]| u >= *u0 && u <= *u1 && v >= *v0 && v <= *v1)
+        {
+            45
+        } else {
+            210
+        }
+    });
+
+    let squared =
+        square_surface_on_wall(&scan, &s_panel).unwrap_or_else(|| panic!("wall directions found"));
+    let face = lumap_vision::calib::directions::FacePlane::from_directions(
+        &k,
+        u_axis,
+        [0.0, -1.0, 0.0],
+        Vec2::new(320.0, 180.0),
+    )
+    .unwrap();
+    let shape = face.measure_quad(&k, squared.in_camera).unwrap();
+    assert!(shape.max_angle_err_deg < 1.0, "{shape:?}");
+
+    let leveled =
+        level_surface_on_wall(&scan, &s_panel).unwrap_or_else(|| panic!("level succeeds"));
+    let (px, _, _) = quad_corners_px(&scan, &s_panel).unwrap();
+    let (plane, _, _) = lumap_vision::square::seen(&scan.map, px).unwrap();
+    let cam_lvl = leveled.map(|[x, y]| {
+        plane
+            .unmap(Vec2::new(x * f64::from(pw), y * f64::from(ph)))
+            .unwrap()
+    });
+    let lvl_shape = face.measure_quad(&k, cam_lvl).unwrap();
+    assert!(lvl_shape.max_angle_err_deg < 1.0, "{lvl_shape:?}");
+}

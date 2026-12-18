@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/physics/balls.rs, crates/lumap-sources/src/timep
 depends: []
 added: 2026-12-15
 ---
+
 Pitch: Every minute a marble drops, rolls along the real edges of the room and lands on a shelf,
 and the marbles lying on the shelves are the time.
 
@@ -45,3 +46,18 @@ Done when: A test checks the tray counts for all 720 minutes of a half day from 
 the hour every marble but the hour's has left within eight seconds.
 
 Size: medium. Wow: 5
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-widget-marble-clock.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

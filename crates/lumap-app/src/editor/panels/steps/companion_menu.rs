@@ -132,6 +132,8 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         editor.apply_companion_command(CompanionCommand::SetAvatar(String::new()));
         ui.close();
     }
+    ui.checkbox(&mut editor.share_assistant_media, "Let assistants see photos and media")
+        .on_hover_text("Includes pictures, movies and personal widgets in assistant and lab wall previews for this session.");
     let mut share = editor.project.companion.allow_camera_view;
     if ui
         .checkbox(&mut share, CAMERA)

@@ -53,7 +53,7 @@ pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
 
 /// The Atmosphere cards: each a whole scene in one click.
 pub(super) fn atmospheres(ui: &mut egui::Ui, actions: &mut Actions) {
-    ui.label(RichText::new("Atmospheres").weak().small());
+    ui.label(RichText::new("Atmosphere").weak().small());
     let width = ((ui.available_width() - 6.0) / 2.0).max(80.0);
     egui::Grid::new("lumap-ambient-atmospheres")
         .num_columns(2)
@@ -84,6 +84,14 @@ fn card(ui: &mut egui::Ui, preset: AmbientPreset, width: f32, actions: &mut Acti
                 // the grid was wider than its panel, which then grew a little every frame and
                 // moved everything under the pointer.
                 ui.set_width(width - 14.0);
+                // Preview the recipe's actual lamp colour without sending anything to a device.
+                let [red, green, blue] = preset.lamp();
+                let (swatch, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 5.0),
+                    egui::Sense::hover(),
+                );
+                ui.painter()
+                    .rect_filled(swatch, 2.5, egui::Color32::from_rgb(red, green, blue));
                 if ui
                     .add(egui::Button::new(preset.label()).wrap())
                     .on_hover_text(format!(
@@ -103,7 +111,7 @@ fn card(ui: &mut egui::Ui, preset: AmbientPreset, width: f32, actions: &mut Acti
 /// The scene's theme (its style pack): the menu on Perform and the LIVE LOCK console.
 fn theme(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut pack = editor.project.ambient.style_pack;
-    let label = ui.label(RichText::new("Ambient theme").weak().small());
+    let label = ui.label(RichText::new("Style").weak().small());
     egui::ComboBox::from_id_salt("lumap-live-ambient-theme")
         .selected_text(pack.map_or("Default", StylePack::label))
         .width(110.0)
@@ -121,11 +129,13 @@ fn theme(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-/// What a running room needs at hand: its switch and sound, the atmospheres as buttons, its
-/// theme and (with `brightness`) its brightness. Everything here works live.
+/// What a running room needs at hand: its switch and sound, Room Mode quick toggles
+/// (wind-down & follower pin), the atmospheres as buttons, its theme and (with `brightness`)
+/// its brightness. Everything here works live.
 pub fn live_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, brightness: bool) {
     room_switch(ui, editor);
     super::sound_toggle(ui, editor);
+    live_room_quick_toggles(ui, editor);
     ui.horizontal_wrapped(|ui| {
         for preset in AmbientPreset::ALL {
             let r = ui
@@ -178,4 +188,71 @@ pub fn perform_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Action
         .id_salt("lumap-perform-room-ambient")
         .default_open(false)
         .show(ui, |ui| live_room(ui, editor, actions, true));
+}
+
+fn live_room_quick_toggles(ui: &mut egui::Ui, editor: &mut Editor) {
+    ui.horizontal_wrapped(|ui| {
+        let mut night_on = editor.project.night_mode.enabled;
+        if crate::theme::toggle(ui, &mut night_on, "Evening wind-down")
+            .on_hover_text(
+                "Shift walls to warm amber and cap peak brightness for comfortable late-night viewing.",
+            )
+            .changed()
+        {
+            editor.set_night_mode(night_on);
+        }
+        if editor.night_status().asleep
+            && crate::theme::primary_button(ui, "Wake room")
+                .on_hover_text("Bring the room smoothly out of sleep blackout.")
+                .clicked()
+        {
+            let now = editor.sources.time();
+            editor.wake_from_sleep(now);
+        }
+        let mut grab_on = editor.grab_config().enabled;
+        if crate::theme::toggle(ui, &mut grab_on, "Grab & move in the room")
+            .on_hover_text(
+                "Pick up live followers or widgets with a hand pinch or controller and snap onto \
+                 another wall (auto-pauses during shows).",
+            )
+            .changed()
+        {
+            editor.set_grab_enabled(grab_on);
+        }
+        let mut focus_on = editor.is_focus_active();
+        if crate::theme::toggle(ui, &mut focus_on, "Focus / Do Not Disturb")
+            .on_hover_text(
+                "Freeze follower swaps, mute companion speech and chimes, and soften wall alerts.",
+            )
+            .changed()
+        {
+            editor.set_focus_enabled(focus_on);
+        }
+        if !editor.project.followers.slots.is_empty() {
+            let pinned = editor.any_follower_pinned();
+            let (label, tone, tip) = if pinned {
+                (
+                    "Pinned here",
+                    crate::theme::PillTone::Warning,
+                    "Followers are locked on their walls. Click to resume following.",
+                )
+            } else {
+                (
+                    "Following",
+                    crate::theme::PillTone::Signal,
+                    "Followers glide across walls as you move. Click to lock them in place.",
+                )
+            };
+            if crate::theme::interactive_pill(ui, label, tone)
+                .on_hover_text(tip)
+                .clicked()
+            {
+                if pinned {
+                    editor.unpin_all_followers();
+                } else {
+                    editor.pin_all_followers_here();
+                }
+            }
+        }
+    });
 }

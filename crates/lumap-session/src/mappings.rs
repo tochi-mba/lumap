@@ -2,7 +2,7 @@
 //!
 //! Each saved spot lives under `<config>/lumap/mappings/` as `<slug>.lumap-map.toml` alongside an
 //! optional `<slug>.scan/<projector>/` folder holding that spot's camera scan (`scan.toml`,
-//! `photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`). Moving a
+//! `photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `room.toml`). Moving a
 //! projector to another room or desk, mapping there, and returning later is then a single click.
 
 use lumap_core::mapping::{ApplyReport, Mapping, MAPPING_EXTENSION};
@@ -38,6 +38,7 @@ const SCAN_FILES: &[&str] = &[
     "black.png",
     "cam2proj.png",
     "sharp.png",
+    "room.toml",
 ];
 
 /// Current wall-clock time as Unix seconds.
@@ -458,6 +459,11 @@ mod tests {
         std::fs::create_dir_all(&scan_dir).unwrap();
         std::fs::write(scan_dir.join("scan.toml"), "camera = \"cam\"\n").unwrap();
         std::fs::write(scan_dir.join("photo.png"), b"png").unwrap();
+        std::fs::write(
+            scan_dir.join("room.toml"),
+            "version = 1\nscan_id = \"wall\"\n",
+        )
+        .unwrap();
 
         let saved = save_in(
             &lib,
@@ -495,6 +501,12 @@ mod tests {
             .join("showB")
             .join("left.scan")
             .join("scan.toml")
+            .is_file());
+        assert!(tmp
+            .path()
+            .join("showB")
+            .join("left.scan")
+            .join("room.toml")
             .is_file());
 
         delete_in(&lib, &saved.slug).unwrap();

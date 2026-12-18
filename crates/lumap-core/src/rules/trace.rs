@@ -20,6 +20,8 @@ pub enum Outcome {
     Blocked(String),
     /// It fired a moment ago and waits out its cooldown (seconds left).
     Cooling(f64),
+    /// A scheduled moment was missed by too long on wake and waited for its next time.
+    SkippedLate(u32),
 }
 
 impl Outcome {
@@ -53,6 +55,9 @@ impl RuleTrace {
             Outcome::Blocked(why) => format!("Blocked: {why} false ({ago})"),
             Outcome::Cooling(left) => {
                 format!("Cooling down {ago}: {:.0}s left", left.max(0.0).ceil())
+            }
+            Outcome::SkippedLate(late_min) => {
+                format!("Skipped {ago}: missed by {late_min} min")
             }
         }
     }
@@ -94,7 +99,12 @@ pub fn checks(rule: &Rule, ctx: &RuleContext) -> Vec<(String, bool)> {
     if !rule.run_during_show {
         out.push(("No show running".to_string(), !ctx.show_running));
     }
-    out.extend(rule.conditions.iter().map(|c| (c.summary(), c.holds(ctx))));
+    out.extend(
+        rule.conditions
+            .iter()
+            .filter(|c| c.is_gate())
+            .map(|c| (c.summary(), c.holds(ctx))),
+    );
     out
 }
 
@@ -233,5 +243,15 @@ mod tests {
         );
         r.run_during_show = true;
         assert_eq!(checks(&r, &ctx).len(), 2);
+
+        r.set_end_policy(crate::rules::RuleEnd::While);
+        r.set_catch_up_policy(crate::rules::CatchUpPolicy::Never);
+        assert_eq!(checks(&r, &ctx).len(), 2);
+
+        let late = RuleTrace {
+            at: 0.0,
+            outcome: Outcome::SkippedLate(65),
+        };
+        assert_eq!(late.line(0.0), "Skipped just now: missed by 65 min");
     }
 }

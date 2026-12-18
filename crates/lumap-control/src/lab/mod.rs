@@ -32,6 +32,7 @@
 
 mod actions;
 pub mod alias;
+mod errors;
 mod routes;
 mod server;
 
@@ -44,6 +45,7 @@ mod route_wire_tests;
 #[cfg(test)]
 mod tests;
 
+pub use errors::{brief_state, catalog, classify_error, nearest_names, RefusalDetail, RefusalSpec};
 pub use routes::route;
 pub use server::{session_dir, LabServer, DEFAULT_PORT};
 
@@ -301,6 +303,60 @@ pub enum LabRequest {
         /// Number of fresh snapshots to capture across the clip (`3..=5`).
         frames: u8,
     },
+    /// `POST /lab/proof`: step through cues or surfaces, wait out fades, photograph through the
+    /// camera, project the meant look via the scan map, and score every surface worst-first
+    /// with actionable `fix` payloads.
+    Proof {
+        /// Which cues to capture (`"all"`, `"current"`, or a list of cue ids/names).
+        cues: ProofCues,
+        /// Optional surface ids to restrict scoring to (empty checks every surface).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        surfaces: Vec<String>,
+    },
+}
+
+/// Which cues `POST /lab/proof` steps through.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum ProofCues {
+    /// Step through every non-hit cue (or the current wall look if no cues exist).
+    #[default]
+    All,
+    /// Check only the current live wall look without firing cues.
+    Current,
+    /// Step through these explicit cue ids or names.
+    List(Vec<String>),
+}
+
+impl Serialize for ProofCues {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::All => serializer.serialize_str("all"),
+            Self::Current => serializer.serialize_str("current"),
+            Self::List(list) => list.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ProofCues {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Mode(String),
+            List(Vec<String>),
+        }
+        match Wire::deserialize(deserializer)? {
+            Wire::Mode(s) if s.eq_ignore_ascii_case("all") => Ok(Self::All),
+            Wire::Mode(s) if s.eq_ignore_ascii_case("current") => Ok(Self::Current),
+            Wire::Mode(s) => Err(serde::de::Error::custom(format!(
+                "\"cues\" must be \"all\", \"current\", or a list of cue ids, not {s:?}"
+            ))),
+            Wire::List(list) if list.is_empty() => {
+                Err(serde::de::Error::custom("\"cues\" list must not be empty"))
+            }
+            Wire::List(list) => Ok(Self::List(list)),
+        }
+    }
 }
 
 impl LabRequest {
@@ -580,8 +636,12 @@ pub enum Reply {
         /// Camera stream frame counter (`frames_seen`) at capture.
         frame_seq: u64,
     },
-    /// An error status and a message, sent as `{"error": message}`.
+    /// An error status and a message, sent as `{"error": message}` (and enriched with `code`,
+    /// `because`, `fix` and `retry_after_ms` when the message matches a known refusal).
     Error(u16, String),
+    /// An error status with an explicit structured refusal payload:
+    /// `{"error", "code", "because", "fix", "retry_after_ms"}`.
+    Structured(u16, RefusalDetail),
 }
 
 impl Reply {
@@ -590,8 +650,12 @@ impl Reply {
     pub fn status(&self) -> u16 {
         match self {
             Self::Json(_) | Self::Png(_) | Self::Photo { .. } => 200,
-            Self::Error(status, _) if (400..=599).contains(status) => *status,
-            Self::Error(..) => 500,
+            Self::Error(status, _) | Self::Structured(status, _)
+                if (400..=599).contains(status) =>
+            {
+                *status
+            }
+            Self::Error(..) | Self::Structured(..) => 500,
         }
     }
 }

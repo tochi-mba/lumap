@@ -24,4 +24,6 @@ These parts are other people's work and keep their own licences:
 - The Inter typeface (SIL Open Font License 1.1): [assets/fonts/LICENSE-Inter.txt](assets/fonts/LICENSE-Inter.txt).
 - Spout2, built into lumap by `spout2-rs` (BSD-2-Clause).
 - Python, as a separate program that runs the assistant (PSF License), with its licence beside it.
-- The Rust crates named in `Cargo.lock`, under the permissive licences listed in `deny.toml`.
+- The Rust crates named in `Cargo.lock`, under the permissive licences listed in `deny.toml`:
+  their copyright notices and licence texts are in
+  [THIRD-PARTY-LICENCES.txt](THIRD-PARTY-LICENCES.txt).

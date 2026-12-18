@@ -416,3 +416,34 @@ flashes, and projector wall toasts cleanly while live.
 ### `POST /lab/preview_clip` (`motion-preview`)
 Shows a live source (`source`) on `projector` over `seconds` (`0.5..=15.0`) and captures `frames` (`3..=5`, default `4`) fresh camera photos spread across that motion window, returning JSON:
 `{"projector", "source", "seconds", "frames": [{"index", "at_seconds", "width", "height", "png_base64"}, ...]}`.
+
+### `GET /lab/state?brief=1`
+Returns a compact one-screen summary instead of the full show payload: `version`, `home`, `step`, `show`, `live`, `blackout`, `master`, `status`, `paused`, `counting_down`, `scan_running`, `scan_outcome`, `camera_busy`, `camera` (`state` and `chosen`), `camera_moved`, `run`, `fps`, `busy`, compact `projectors` (`id`, `size`, `window_open`, `scanned`), compact `surfaces` (`id`, `projector`, `content`, `visible`, `locked`), `content_count`, compact `cues` (`id`, `name`, `running`), and `more` pointing back to `GET /lab/state`.
+
+### Structured refusals
+Known lab and MCP refusals return:
+
+```json
+{
+  "error": "Projector left's window is not open.",
+  "code": "window_not_open",
+  "because": "A projector frame can only be captured while its output window is open.",
+  "fix": {"do": "open_window", "projector": "left"},
+  "retry_after_ms": null
+}
+```
+
+- Old clients can keep reading `error` alone.
+- `code` is a stable `snake_case` identifier from `lumap_control::lab::catalog()`.
+- `because` explains why the request was refused in one sentence.
+- `fix` is either a ready `POST /lab/act` action (for example `{"do": "open_window", "projector": "left"}`, `{"do": "scan_control", "verb": "accept"}`, `{"do": "camera", "busy": false}`, `{"do": "ambient", "hold": false}`, `{"do": "save", "path": "show.lumap"}`), an HTTP route descriptor (`{"method": "POST", "path": "/lab/act"}`), or `{"ask_person": "..."}` when only a person can resolve it (such as waking a sleeping phone camera or clicking Resume on the Lab pill).
+- `retry_after_ms` gives a wait hint in milliseconds when retrying makes sense (`null` otherwise).
+- MCP bus command refusals and timeouts keep `content[0].text` as the human-readable error and attach the same structured object in `structuredContent`.
+- Unknown surface, output, cue, and look errors from the command bus append up to three nearest known names (`Did you mean ...?`).
+- Unclassified free-form `Reply::Error` strings keep the legacy `{"error": "..."}` body so existing callers stay compatible.
+
+Common codes include `unauthorized`, `forbidden_origin`, `forbidden_host`, `paused_at_editor`, `operator_busy`, `window_not_open`, `no_camera`, `camera_asleep`, `camera_frozen`, `camera_needs_restart`, `camera_busy`, `scan_waiting_advice`, `scan_already_running`, `show_running`, `unknown_surface`, `unknown_projector`, `unknown_cue`, `unknown_look`, `unknown_param`, `nothing_to_undo`, `go_guard_held`, `manual_override`, `no_show_file`, `stopped_at_editor`, `bad_request`, `not_found`, `method_not_allowed`, `body_too_large`, `timeout`, `lab_shutting_down`, `request_dropped`, `mcp_timeout`, and `mcp_profile_forbidden`.
+
+### `POST /lab/proof` (`proof-sheet`)
+Steps through cues (`{"cues": "all"}` for every non-hit cue or the current look when no cues exist, `{"cues": "current"}` for the current look only, or `{"cues": ["id-or-name", ...]}` with optional `"surfaces": [...]`), waits out fades, waits up to `20 s` with a status warning if room presence sees someone in the view, photographs through the camera, projects what was meant into camera pixels via each projector's room scan map, and scores every surface worst-first using `outline_check` (edges), `glare_check` + `lint` (light), and meant-vs-captured diff (`nothing_arrived`). Without a scan, degrades gracefully to `photos_only`. Writes the visual proof sheet PNG locally to `sheet_path` and omits `sheet_png_base64` (`photos_local_only: true`) unless Co-Pilot photo permission (`allow_photos`) is enabled. Returns JSON:
+`{"ok": true, "mode": "scanned" | "photos_only" | "mixed", "sheet_path", "sheet_png_base64", "photos_local_only", "warnings": [...], "marks": [{"scene", "cue_id", "cue_name", "surface", "projector", "mark", "severity", "summary", "edge_offset_px", "meant_luma", "captured_luma", "glare_peak", "lint_codes", "fix"}, ...], "scenes": [...]}`. Every non-`ok` mark carries a directly runnable `fix` action payload for `POST /lab/act`.

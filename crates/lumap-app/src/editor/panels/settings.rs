@@ -7,6 +7,11 @@ use crate::update::offer::Version;
 use crate::update::{CheckUi, Request};
 use eframe::egui::{self, RichText};
 
+#[path = "settings_claude.rs"]
+pub mod settings_claude;
+#[path = "speakers_card.rs"]
+pub mod speakers_card;
+
 /// The setting that reads a scan's unsure places again close up.
 pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
 /// The checkbox that has the camera checked before a scan.
@@ -51,6 +56,7 @@ pub fn settings_window(
         vp.top() + 24.0,
     );
     egui::Window::new("Settings")
+        .frame(crate::theme::modal_frame())
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -113,8 +119,35 @@ fn settings_body(
 
     start_with_the_computer(ui, state);
 
+    crate::theme::section_header(ui, "Live shows");
+    let mut allow_close = settings.allow_close_during_show;
+    if ui
+        .checkbox(&mut allow_close, "Allow closing while a show is running")
+        .changed()
+    {
+        actions.allow_close_during_show = Some(allow_close);
+    }
+    ui.label(
+        RichText::new("When off, lumap asks before closing during a live show.")
+            .weak()
+            .small(),
+    );
+
     crate::theme::section_header(ui, "Reading");
     text_size(ui, settings, actions);
+    let mut spacious = settings.comfortable;
+    let mut still = settings.reduce_motion;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Row spacing");
+        ui.selectable_value(&mut spacious, false, "Compact");
+        ui.selectable_value(&mut spacious, true, "Comfortable");
+    });
+    ui.checkbox(&mut still, "Reduce motion").on_hover_text(
+        "Pause moving library previews and interface transitions. Playback continues.",
+    );
+    if (spacious, still) != (settings.comfortable, settings.reduce_motion) {
+        actions.appearance = Some((spacious, still));
+    }
     ui.label(
         RichText::new("For lumap's own windows. The picture on the wall stays as it is.")
             .weak()
@@ -147,6 +180,8 @@ fn settings_body(
             actions.browse_ffmpeg = true;
         }
     });
+
+    speakers_card::speakers_section(ui, state, settings, actions);
 
     crate::theme::section_header(ui, "Recording");
     super::steps::record::policy(ui, state, "Record shows through the camera");
@@ -200,14 +235,46 @@ fn settings_body(
     }
 
     crate::theme::section_header(ui, "Keeping lumap current");
-    ui.horizontal(|ui| {
+    let ctx = ui.ctx().clone();
+    let show_mode = state.live_show_active || super::dialogs::help_topics::is_show_mode(&ctx);
+    let outputs_open = super::dialogs::help_topics::has_open_outputs(&ctx);
+    ui.horizontal_wrapped(|ui| {
         ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));
         ui.separator();
-        ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
+        super::dialogs::help_topics::external_url_button(
+            ui,
+            "Latest releases",
+            crate::update::offer::RELEASES_PAGE,
+            show_mode,
+            outputs_open,
+        );
         if let Some(running) = Version::running() {
             ui.separator();
-            ui.hyperlink_to("What's new in this version", running.whats_new());
+            super::dialogs::help_topics::external_url_button(
+                ui,
+                "What's new in this version",
+                &running.whats_new(),
+                show_mode,
+                outputs_open,
+            );
         }
+    });
+    ui.horizontal_wrapped(|ui| {
+        super::dialogs::help_topics::help_link_button(
+            ui,
+            "Documentation",
+            "Documentation",
+            super::dialogs::help_topics::DOCUMENTATION_TARGET,
+            show_mode,
+            outputs_open,
+        );
+        super::dialogs::help_topics::external_url_button(
+            ui,
+            "Newer docs online",
+            &format!("{}docs.html", super::dialogs::help_topics::DOCS_SITE_ROOT),
+            show_mode,
+            outputs_open,
+        );
     });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -240,7 +307,7 @@ fn settings_body(
         .default_open(false)
         .show(ui, |ui| power_section(ui, settings, actions));
     ui.add_space(6.0);
-    assistant_section(ui, settings, actions);
+    settings_claude::section(ui, state, settings, actions);
     if let Some(p) = &settings.update.pending {
         ui.add_space(6.0);
         ui.label(RichText::new(format!("lumap {} - update", p.version)).strong());
@@ -272,7 +339,13 @@ fn settings_body(
                 || crate::update::offer::RELEASES_PAGE.to_string(),
                 Version::whats_new,
             );
-            ui.hyperlink_to("What's new", page);
+            super::dialogs::help_topics::external_url_button(
+                ui,
+                "What's new",
+                &page,
+                show_mode,
+                outputs_open,
+            );
         });
         if !p.notes.is_empty() {
             ui.collapsing("Release notes", |ui| {
@@ -406,30 +479,5 @@ fn power_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) 
     }
     if p != before {
         actions.power_settings = Some(p);
-    }
-}
-
-/// Settings ▸ AI Assistant: sidecar enable, photo-sending consent, and budget cap.
-fn assistant_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
-    crate::theme::section_header(ui, "Assistant");
-    let mut a = settings.assistant.clone();
-    let before = a.clone();
-    ui.checkbox(&mut a.enabled, "Enable assistant");
-    ui.checkbox(&mut a.allow_photos, "Allow sending room photos to Claude");
-    ui.checkbox(
-        &mut a.auto_approve_read_only,
-        "Auto-approve read-only Co-Pilot steps",
-    );
-    ui.horizontal(|ui| {
-        let lbl = ui.label("Assistant budget");
-        ui.add(
-            egui::Slider::new(&mut a.max_budget_usd, 0.10..=10.00)
-                .prefix("$")
-                .fixed_decimals(2),
-        )
-        .labelled_by(lbl.id);
-    });
-    if a != before {
-        actions.assistant_settings = Some(a);
     }
 }

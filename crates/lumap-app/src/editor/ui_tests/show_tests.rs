@@ -208,7 +208,7 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
     for label in [
         "Keep this look as a new cue",
         "Countdown",
-        "Save what is on now into this cue",
+        "Save what is on now into opening",
         "Layers",
     ] {
         assert!(h.query_by_label(label).is_none(), "{label} is locked away");
@@ -275,9 +275,9 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
     assert!(h.query_by_label("Edit in Design").is_none());
     for label in [
         "Ambient & sound",
-        "Phone remote · Off",
+        "Phone remote - Off",
         "Record show",
-        "Wall Sim",
+        "Practice wall",
         "Unlock editor",
         "OSC: off",
         "MIDI: off",
@@ -629,8 +629,8 @@ fn view_menu_toggles_and_output_windows_carry_handles() {
     click(&mut h, "Edit on the wall");
     assert!(!h.state().editor.edit_on_wall);
     click(&mut h, "Edit on the wall");
-    click(&mut h, "Fit view");
-    menu(&mut h, "Menu", "Keyboard shortcuts");
+    click(&mut h, "Show all of it");
+    menu(&mut h, "Menu", "Show keyboard shortcuts");
     assert!(h.state().panels.help);
     click(&mut h, "Close");
     // Settings persisted the toggles.

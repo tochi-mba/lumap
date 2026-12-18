@@ -1,0 +1,546 @@
+//! Editor state integration for remembered phones (`phones.json`) and undoable
+//! 3-step **Walk the Room** calibration (surface nicknames & zone tags, room light
+//! SafeMap/Wind-Down tuning, and speaker knock azimuth angles).
+
+use super::Editor;
+use lumap_control::web::phones::{
+    InviteLifetime, IssuedInvite, KnownPhoneSummary, PendingPhoneSummary, PhoneStore, RolePin,
+};
+use lumap_control::web::roles::RemoteRole;
+use lumap_control::web::room_walk::{
+    build_room_sound_layout, wrap_signed_deg, RoomLightCalibration, RoomWalkAction,
+    WalkSpeakerAngle,
+};
+use lumap_core::project::Project;
+use lumap_core::room_sound::{
+    active_speaker_setup, set_active_speaker_setup, CalibratedSpeaker, Layout, SpeakerSetup,
+};
+use lumap_core::undo::Command;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const SURFACE_ZONES_EXTRA_KEY: &str = "surface_zones";
+
+fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn phone_stores() -> &'static Mutex<HashMap<u64, Arc<PhoneStore>>> {
+    static STORES: OnceLock<Mutex<HashMap<u64, Arc<PhoneStore>>>> = OnceLock::new();
+    STORES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+type KnockCache = Mutex<HashMap<u64, (Option<String>, Option<usize>)>>;
+
+fn last_knock_store() -> &'static KnockCache {
+    static KNOCKS: OnceLock<KnockCache> = OnceLock::new();
+    KNOCKS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[derive(Debug, Clone)]
+struct SetWalkSpeakerSetup {
+    before: Option<SpeakerSetup>,
+    after: SpeakerSetup,
+}
+
+impl Command<Project> for SetWalkSpeakerSetup {
+    fn apply(&self, _p: &mut Project) {
+        set_active_speaker_setup(Some(self.after.clone()));
+    }
+
+    fn revert(&self, _p: &mut Project) {
+        set_active_speaker_setup(self.before.clone());
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+impl Editor {
+    /// Returns this editor session's [`PhoneStore`], loading `phones.json` beside
+    /// `settings.toml` on first access when available.
+    #[must_use]
+    pub fn phone_store(&self) -> Arc<PhoneStore> {
+        let mut guard = phone_stores()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(guard.entry(self.session_id).or_insert_with(|| {
+            let dir =
+                crate::settings::settings_path().and_then(|p| p.parent().map(Path::to_path_buf));
+            let store = match dir {
+                Some(d) => PhoneStore::load_from_dir(&d),
+                None => PhoneStore::new_in_memory(),
+            };
+            Arc::new(store)
+        }))
+    }
+
+    /// Replaces this session's phone store handle (e.g. sharing the running `RemoteServer`'s store).
+    pub fn set_phone_store(&mut self, store: Arc<PhoneStore>) {
+        let mut guard = phone_stores()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        guard.insert(self.session_id, store);
+        self.remote_dirty = true;
+    }
+
+    /// Loads `phones.json` from `dir` for this session (isolated path for tests).
+    pub fn use_phone_store_dir(&mut self, dir: &Path) {
+        let store = Arc::new(PhoneStore::load_from_dir(dir));
+        self.set_phone_store(store);
+    }
+
+    /// Lists all active remembered phones.
+    #[must_use]
+    pub fn known_phones(&self) -> Vec<KnownPhoneSummary> {
+        self.phone_store().list_phones(now_unix_secs())
+    }
+
+    /// Lists pending 2-digit Full/Show phone approval requests.
+    #[must_use]
+    pub fn pending_phones(&self) -> Vec<PendingPhoneSummary> {
+        self.phone_store().list_pending(now_unix_secs())
+    }
+
+    /// Creates a new role-scoped phone invitation (`10 minutes` or `Until I close it`).
+    pub fn create_phone_invite(
+        &mut self,
+        role: RemoteRole,
+        lifetime: InviteLifetime,
+    ) -> IssuedInvite {
+        let inv = self
+            .phone_store()
+            .create_invite(role, lifetime, now_unix_secs());
+        self.remote_dirty = true;
+        inv
+    }
+
+    /// Closes an active phone invitation.
+    pub fn close_phone_invite(&mut self, invite_id: &str) -> bool {
+        let closed = self.phone_store().close_invite(invite_id);
+        if closed {
+            self.remote_dirty = true;
+        }
+        closed
+    }
+
+    /// Issues a single-use 10-minute 6-digit PIN scoped to `role`.
+    pub fn issue_role_pin(&mut self, role: RemoteRole) -> RolePin {
+        let pin = self.phone_store().issue_role_pin(role, now_unix_secs());
+        self.remote_dirty = true;
+        pin
+    }
+
+    /// Approves a pending 2-digit Full/Show phone request (**Allow**).
+    pub fn approve_pending_phone(&mut self, pending_id: &str) -> Result<KnownPhoneSummary, String> {
+        let phone = self
+            .phone_store()
+            .approve_pending(pending_id, now_unix_secs())
+            .map_err(str::to_string)?;
+        self.remote_dirty = true;
+        Ok(phone)
+    }
+
+    /// Denies a pending Full/Show phone request.
+    pub fn deny_pending_phone(&mut self, pending_id: &str) -> bool {
+        let denied = self.phone_store().deny_pending(pending_id);
+        if denied {
+            self.remote_dirty = true;
+        }
+        denied
+    }
+
+    /// Renames a remembered phone.
+    pub fn rename_known_phone(
+        &mut self,
+        phone_id: &str,
+        new_name: &str,
+    ) -> Result<KnownPhoneSummary, String> {
+        let updated = self
+            .phone_store()
+            .rename_phone(phone_id, new_name)
+            .map_err(str::to_string)?;
+        self.remote_dirty = true;
+        Ok(updated)
+    }
+
+    /// Removes a single remembered phone and returns its id so its active stream drops.
+    pub fn remove_known_phone(&mut self, phone_id: &str) -> Option<String> {
+        let removed = self.phone_store().remove_phone(phone_id);
+        if removed.is_some() {
+            self.remote_dirty = true;
+        }
+        removed
+    }
+
+    /// Revokes every Guest phone immediately (**Party's over**), returning all revoked phone ids.
+    pub fn party_over(&mut self) -> Vec<String> {
+        let revoked = self.phone_store().party_over(now_unix_secs());
+        if !revoked.is_empty() {
+            self.remote_dirty = true;
+        }
+        revoked
+    }
+
+    /// Returns the Walk-the-Room zone tag stored for `surface_id`, if any.
+    #[must_use]
+    pub fn surface_zone_tag(&self, surface_id: &str) -> Option<String> {
+        self.project
+            .extra
+            .get(SURFACE_ZONES_EXTRA_KEY)
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get(surface_id))
+            .and_then(toml::Value::as_str)
+            .map(str::to_string)
+    }
+
+    /// Step 1 of Walk the Room: undoably sets a surface's primary nickname and optional zone tag.
+    pub fn apply_walk_surface_nickname(
+        &mut self,
+        surface_id: &str,
+        nickname: &str,
+        zone_tag: Option<&str>,
+    ) -> Result<(), String> {
+        if self.project.surface(surface_id).is_none() {
+            return Err(format!("No surface {surface_id:?}."));
+        }
+        let clean_nick = nickname.trim().to_string();
+        if clean_nick.is_empty() {
+            return Err("Give a non-empty wall nickname.".into());
+        }
+        let clean_zone = zone_tag
+            .map(str::trim)
+            .filter(|z| !z.is_empty())
+            .map(str::to_string);
+        let sid = surface_id.to_string();
+        let done = self.edit_even_live_named(
+            true,
+            Some(format!("Walk the Room: name {surface_id}")),
+            move |p| {
+                if let Some(surf) = p.surface_mut(&sid) {
+                    let mut next = vec![clean_nick.clone()];
+                    for existing in &surf.nicknames {
+                        if !existing.eq_ignore_ascii_case(&clean_nick) {
+                            next.push(existing.clone());
+                        }
+                    }
+                    surf.nicknames = next;
+                }
+                if let Some(zone) = clean_zone {
+                    let entry = p
+                        .extra
+                        .entry(SURFACE_ZONES_EXTRA_KEY.to_string())
+                        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+                    if let Some(tbl) = entry.as_table_mut() {
+                        tbl.insert(sid, toml::Value::String(zone));
+                    }
+                }
+            },
+        );
+        if !done {
+            return Err("Cannot rename walls while a show is running.".into());
+        }
+        self.remote_dirty = true;
+        Ok(())
+    }
+
+    /// Step 2 of Walk the Room: undoably applies measured/preset room light to `room_light`,
+    /// `SafeMap` `companion.min_light`, and Evening Wind-Down `night_mode.max_luminance`.
+    pub fn apply_walk_room_light(&mut self, cal: RoomLightCalibration) -> Result<(), String> {
+        self.room_light = Some(lumap_sources::room_light::RoomLightReading::from_lux(
+            cal.lux,
+        ));
+        let min_light = cal.safemap_min_light.clamp(0.05, 0.95);
+        let max_luma = cal
+            .night_max_luminance
+            .clamp(lumap_core::night::MIN_LUMINANCE_CAP, 1.0);
+        let done =
+            self.edit_even_live_named(true, Some("Walk the Room: room light".into()), move |p| {
+                p.companion.min_light = min_light;
+                p.night_mode.max_luminance = max_luma;
+            });
+        if !done {
+            return Err("Cannot update room light settings while a show is running.".into());
+        }
+        self.rebuild_companion_safe_map();
+        self.remote_dirty = true;
+        Ok(())
+    }
+
+    /// Step 3a of Walk the Room: triggers/records a speaker knock cue on the requested speaker.
+    pub fn knock_walk_speaker(
+        &mut self,
+        speaker_id: Option<String>,
+        channel_index: Option<usize>,
+    ) -> Result<(Option<String>, Option<usize>), String> {
+        if let Ok(mut guard) = last_knock_store().lock() {
+            guard.insert(self.session_id, (speaker_id.clone(), channel_index));
+        }
+        let setup = active_speaker_setup().unwrap_or_default();
+        let angle = speaker_id
+            .as_deref()
+            .and_then(|id| setup.speakers.iter().find(|s| s.id == id))
+            .map_or(0.0, |s| setup.effective_angle(s));
+        let clip = super::room_audio::synthesize_soundboard_sfx("door_knock");
+        let _ =
+            self.preview_spatial_sfx(&clip, Some(lumap_core::room_sound::Place::at(angle, 0.0)));
+        Ok((speaker_id, channel_index))
+    }
+
+    /// Last speaker knock requested for this session (useful for UI feedback & tests).
+    #[must_use]
+    pub fn last_walk_knock(&self) -> Option<(Option<String>, Option<usize>)> {
+        last_knock_store()
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&self.session_id).cloned())
+    }
+
+    /// Step 3b/3c of Walk the Room: undoably applies calibrated speaker azimuth angles to the
+    /// active `room_sound::SpeakerSetup` and returns the resulting directional `Layout`.
+    pub fn apply_walk_speaker_angles(
+        &mut self,
+        updates: &[WalkSpeakerAngle],
+        bell_walk: bool,
+    ) -> Result<Layout, String> {
+        let before = active_speaker_setup();
+        let mut after = before.clone().unwrap_or_default();
+        for upd in updates {
+            let angle = wrap_signed_deg(upd.angle_deg);
+            if let Some(sp) = after.speakers.iter_mut().find(|s| s.id == upd.id) {
+                sp.angle_deg = angle;
+                sp.omitted = upd.omitted;
+                if upd.heard.is_some() {
+                    sp.heard = upd.heard;
+                }
+            } else {
+                after.speakers.push(CalibratedSpeaker {
+                    id: upd.id.clone(),
+                    label: if upd.label.is_empty() {
+                        upd.id.clone()
+                    } else {
+                        upd.label.clone()
+                    },
+                    device_name: String::new(),
+                    channel_index: upd.channel_index,
+                    is_lfe: upd.is_lfe,
+                    angle_deg: angle,
+                    level: 1.0,
+                    omitted: upd.omitted,
+                    heard: upd.heard,
+                });
+            }
+        }
+        after.calibrated = true;
+        let directional = after.to_directional_layout().0;
+        let layout = if directional.speakers.is_empty() {
+            build_room_sound_layout(updates)
+        } else {
+            directional
+        };
+        self.history.push_named(
+            &mut self.project,
+            "Walk the Room: speakers",
+            Box::new(SetWalkSpeakerSetup {
+                before,
+                after: after.clone(),
+            }),
+        );
+        if bell_walk {
+            let bell = super::room_audio::synthesize_soundboard_sfx("chime");
+            for sp in &layout.speakers {
+                let _ = self.preview_spatial_sfx(
+                    &bell,
+                    Some(lumap_core::room_sound::Place::at(sp.round_deg, 0.0)),
+                );
+            }
+        }
+        self.remote_dirty = true;
+        Ok(layout)
+    }
+
+    /// Executes a [`RoomWalkAction`] emitted by `/api/room-walk/*` undoably.
+    pub fn apply_walk_action(&mut self, action: RoomWalkAction) -> Result<bool, String> {
+        match action {
+            RoomWalkAction::SetSurfaceNickname {
+                surface_id,
+                nickname,
+                zone_tag,
+            } => {
+                self.apply_walk_surface_nickname(&surface_id, &nickname, zone_tag.as_deref())?;
+                Ok(true)
+            }
+            RoomWalkAction::SampleRoomLight(cal) => {
+                self.apply_walk_room_light(cal)?;
+                Ok(true)
+            }
+            RoomWalkAction::KnockSpeaker {
+                speaker_id,
+                channel_index,
+            } => {
+                self.knock_walk_speaker(speaker_id, channel_index)?;
+                Ok(false)
+            }
+            RoomWalkAction::SetSpeakerAngle {
+                speaker_id,
+                angle_deg,
+                omitted,
+                heard,
+            } => {
+                let existing = active_speaker_setup().unwrap_or_default();
+                let cur = existing.speakers.iter().find(|s| s.id == speaker_id);
+                let upd = WalkSpeakerAngle {
+                    id: speaker_id,
+                    label: cur.map_or_else(String::new, |s| s.label.clone()),
+                    channel_index: cur.map_or(0, |s| s.channel_index),
+                    is_lfe: cur.is_some_and(|s| s.is_lfe),
+                    angle_deg,
+                    omitted,
+                    heard,
+                };
+                self.apply_walk_speaker_angles(&[upd], false)?;
+                Ok(true)
+            }
+            RoomWalkAction::ApplySpeakerLayout {
+                speakers,
+                bell_walk,
+            } => {
+                self.apply_walk_speaker_angles(&speakers, bell_walk)?;
+                Ok(true)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+    use lumap_core::room_sound::SpeakerTopology;
+
+    #[test]
+    fn phone_store_editor_methods_approve_rename_remove_and_party_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut editor = Editor::new(demo_project(), None);
+        editor.use_phone_store_dir(dir.path());
+
+        let now = now_unix_secs();
+        let show_inv = editor.create_phone_invite(RemoteRole::Show, InviteLifetime::UntilClosed);
+        let guest_inv = editor.create_phone_invite(RemoteRole::Guest, InviteLifetime::TenMinutes);
+
+        // Guest enters immediately.
+        let guest_out = editor
+            .phone_store()
+            .redeem_invite(&guest_inv.code, Some("Guest Phone"), now, false)
+            .unwrap();
+        assert!(matches!(
+            guest_out,
+            lumap_control::web::phones::InviteOutcome::Granted { .. }
+        ));
+
+        // Show waits for Allow with 2-digit code.
+        let show_out = editor
+            .phone_store()
+            .redeem_invite(&show_inv.code, None, now + 5, false)
+            .unwrap();
+        let pending_id = match show_out {
+            lumap_control::web::phones::InviteOutcome::PendingApproval { pending, .. } => {
+                assert_eq!(pending.code.len(), 2);
+                pending.pending_id
+            }
+            lumap_control::web::phones::InviteOutcome::Granted { .. } => {
+                panic!("Show must require Allow")
+            }
+        };
+        assert_eq!(editor.pending_phones().len(), 1);
+        assert_eq!(editor.known_phones().len(), 1);
+
+        let approved = editor.approve_pending_phone(&pending_id).unwrap();
+        assert_eq!(approved.role, RemoteRole::Show);
+        assert_eq!(editor.known_phones().len(), 2);
+        assert!(editor.pending_phones().is_empty());
+
+        let renamed = editor
+            .rename_known_phone(&approved.id, "Stage iPad")
+            .unwrap();
+        assert_eq!(renamed.name, "Stage iPad");
+
+        // Party's over revokes Guest only.
+        let revoked = editor.party_over();
+        assert_eq!(revoked.len(), 1);
+        let remaining = editor.known_phones();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, approved.id);
+    }
+
+    #[test]
+    fn walk_the_room_nicknames_lighting_and_speakers_are_undoable() {
+        let mut editor = Editor::new(demo_project(), None);
+        let sid = editor.project.surfaces[0].id.clone();
+
+        // Step 1: surface nickname & zone tag
+        editor
+            .apply_walk_surface_nickname(&sid, "bed wall", Some("bed"))
+            .unwrap();
+        assert_eq!(
+            editor.project.surface(&sid).unwrap().nicknames[0],
+            "bed wall"
+        );
+        assert_eq!(editor.surface_zone_tag(&sid).as_deref(), Some("bed"));
+        assert!(editor.undo());
+        assert!(editor.project.surface(&sid).unwrap().nicknames.is_empty());
+        assert_eq!(editor.surface_zone_tag(&sid), None);
+
+        // Step 2: lighting SafeMap & Evening Wind-Down
+        let prev_min_light = editor.project.companion.min_light;
+        let prev_max_luma = editor.project.night_mode.max_luminance;
+        let cal = lumap_control::web::room_walk::LightPreset::PitchDark.calibration();
+        editor.apply_walk_room_light(cal).unwrap();
+        assert!((editor.project.companion.min_light - 0.20).abs() < 1e-5);
+        assert!((editor.project.night_mode.max_luminance - 0.25).abs() < 1e-5);
+        assert!(editor.room_light.is_some());
+        assert!(editor.undo());
+        assert!((editor.project.companion.min_light - prev_min_light).abs() < 1e-5);
+        assert!((editor.project.night_mode.max_luminance - prev_max_luma).abs() < 1e-5);
+
+        // Step 3: speaker angles
+        set_active_speaker_setup(Some(SpeakerSetup::from_topology(SpeakerTopology::Stereo)));
+        let layout = editor
+            .apply_walk_speaker_angles(
+                &[
+                    WalkSpeakerAngle {
+                        id: "FL".into(),
+                        label: "Front left".into(),
+                        channel_index: 0,
+                        is_lfe: false,
+                        angle_deg: -42.0,
+                        omitted: false,
+                        heard: Some(true),
+                    },
+                    WalkSpeakerAngle {
+                        id: "FR".into(),
+                        label: "Front right".into(),
+                        channel_index: 1,
+                        is_lfe: false,
+                        angle_deg: 44.0,
+                        omitted: false,
+                        heard: Some(true),
+                    },
+                ],
+                false,
+            )
+            .unwrap();
+        assert_eq!(layout.speakers[0].round_deg, -42.0);
+        assert_eq!(layout.speakers[1].round_deg, 44.0);
+        assert!(editor.undo());
+        let reverted = active_speaker_setup().unwrap();
+        assert_eq!(reverted.speakers[0].angle_deg, -30.0);
+        set_active_speaker_setup(None);
+    }
+}

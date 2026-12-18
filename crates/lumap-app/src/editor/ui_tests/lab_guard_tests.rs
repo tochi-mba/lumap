@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::{app, harness, workspace};
+use super::{app, cue_list, harness};
 use crate::editor::lab::plugin;
 use crate::editor::scan::Kind;
 use crate::editor::{Editor, LumapApp};
@@ -165,7 +165,7 @@ fn a_waiting_scan_never_lights_a_live_show() {
 #[test]
 fn a_caret_is_typing_only_while_a_person_types() {
     let mut h = lab(Editor::new(demo_project(), None));
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     let field = |h: &Ui| h.get_by_role_and_label(Role::TextInput, "Cue name").rect();
     h.get_by_role_and_label(Role::TextInput, "Cue name")
         .scroll_to_me();

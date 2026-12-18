@@ -333,7 +333,11 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
 
     // Ambient -> controls & Adapt to room light.
     workspace(&mut h, "Ambient");
-    for label in ["Hold it off", "Preview an hour", "Adapt to room light"] {
+    for label in [
+        "Keep the scene off",
+        "Preview an hour",
+        "Adapt to room light",
+    ] {
         assert!(
             h.query_by_label(label).is_some(),
             "missing Ambient control `{label}`"

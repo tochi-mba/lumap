@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: companion
 files: [crates/lumap-app/src/editor/panels/steps/companion_studio.rs, installer/fetch-models.ps1, crates/lumap-session/src/state/companion_mic.rs, crates/lumap-core/src/companion/privacy.rs]
-depends: [companion-answers-at-once, companion-knows-the-rooms-words, companion-one-box]
+depends: []
 added: 2026-12-15
 ---
+
 First step, and a stop if it fails: measure the recogniser's speed on a four-core laptop while a
 show plays. Check the licence of every part before it ships.
 
@@ -66,3 +67,17 @@ large. **Value** 5. **Sure** 3.
 Paths: `core`, `session`, `app`, `sources`, `control`, `vision` stand for crates/lumap-core/src
 and so on; `mod.rs` alone is crates/lumap-core/src/companion/mod.rs. Read from the code on
 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/companion.md` -- AI Companion behavior, privacy tiers, voice, and wall presence.
+  - `docs/reference/troubleshooting.md` -- add symptoms, diagnostic hints, and recovery steps for new failure/fallback states.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-companion-real-ears.md -- document permission/privacy tier boundaries, external helper / secret handling, and local-only/SSRF invariants.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

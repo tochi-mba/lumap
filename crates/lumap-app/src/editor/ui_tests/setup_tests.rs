@@ -294,13 +294,13 @@ fn close_window_closes_a_projector_window_on_one_click() {
         h.state_mut().editor.place_output("left", Some(&projector));
         workspace(&mut h, "Rig");
         click(&mut h, "left");
-        click(&mut h, "Open window");
+        click(&mut h, "Turn this projector on");
         assert_eq!(h.state().editor.open_outputs, ["left"]);
         // Long enough for the window to have settled into full screen.
         h.run_steps(20);
         // The harness draws the projector's window over the panel, where the app has it on the
         // projector: the button is pressed by name, not through the window.
-        h.get_by_label("Close window").click_accesskit();
+        h.get_by_label("Turn this projector off").click_accesskit();
         settle(&mut h);
         assert!(h.state().editor.open_outputs.is_empty(), "at {scale}");
         h.run_steps(10);
@@ -308,6 +308,6 @@ fn close_window_closes_a_projector_window_on_one_click() {
             h.state().editor.open_outputs.is_empty() && h.state().wall.is_empty(),
             "nothing opens it again"
         );
-        assert!(h.query_by_label("Open window").is_some());
+        assert!(h.query_by_label("Turn this projector on").is_some());
     }
 }

@@ -324,20 +324,28 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         if ui
             .add_enabled(!locked, egui::Checkbox::new(&mut outside, OUTSIDE_MUSIC))
             .on_hover_text(
-                "Audio-reactive looks move with what Spotify or a browser plays through this \
-                 computer's speakers, even with no Now Playing widget on the wall. While on, \
-                 lumap reads the system sound meter (a hidden PowerShell on Windows).",
+                "Audio-reactive looks, the Audio scope, and Now Playing react to whatever Spotify, \
+                 a browser, or another app plays through this computer's speakers. lumap's own \
+                 songs still take over while they play.",
             )
             .on_disabled_hover_text("The show is locked live: unlock it to change this.")
             .changed()
         {
             editor.set_outside_music(outside);
         }
+        ui.label(
+            RichText::new("lumap listens only while this is on. The sound is never saved or sent.")
+                .weak()
+                .small(),
+        );
+        if let Some(notice) = editor.outside_music_notice() {
+            ui.label(RichText::new(notice).color(crate::theme::WARNING).small());
+        }
     });
 }
 
-/// The Music card's switch that moves the looks with music played in other apps.
-pub const OUTSIDE_MUSIC: &str = "Move the looks with music from other apps";
+/// The Music card's switch that reacts to any music the computer plays.
+pub const OUTSIDE_MUSIC: &str = "React to any music this computer plays";
 
 /// The show that makes itself: how long, the button, and the progress while it listens.
 #[allow(clippy::too_many_lines)]
@@ -351,15 +359,24 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         if made { "Made" } else { "Not made yet" },
         made,
         |ui| {
-            ui.label(
-                RichText::new(
-                    "A whole show from what you mapped: looks on every surface, scenes that \
-                     change with the music, and a hit of light on the bar where it is loud. It \
-                     runs by itself from GO. Your own cues stay.",
-                )
-                .weak()
-                .small(),
-            );
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(
+                        "A whole show from what you mapped: looks on every surface, scenes that \
+                         change with the music, and a hit of light on the bar where it is loud. It \
+                         runs by itself from GO. Your own cues stay.",
+                    )
+                    .weak()
+                    .small(),
+                );
+                super::super::dialogs::help_topics::card_help_button(
+                    ui,
+                    "?",
+                    super::super::dialogs::help_topics::CardHelp::ShowMaker,
+                    editor.show_mode,
+                    !editor.open_outputs.is_empty(),
+                );
+            });
             ui.add_space(4.0);
             if !music_empty {
                 ui.checkbox(

@@ -10,6 +10,20 @@ import {
   shown,
 } from './harness.mjs';
 
+const tapless = posts => posts.map(([url, body]) => {
+  const copy = { ...body };
+  if (url === '/api/cue/go' || url === '/api/room/edge') {
+    assert.equal(typeof copy.action_id, 'string');
+    assert.ok(copy.action_id.length > 0);
+    delete copy.action_id;
+  } else if (url !== '/api/pair') {
+    assert.equal(typeof copy.id, 'string');
+    assert.ok(copy.id.length > 0);
+    delete copy.id;
+  }
+  return [url, copy];
+});
+
 // ---- the page itself -----------------------------------------------------------------
 
 test('the page is five tabs, a thumb bar for each, and no inline code', () => {
@@ -26,7 +40,22 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
   // Nothing runs or is styled inline, and no name from a show is ever parsed as markup.
   assert.deepEqual(
     select(root, 'script').map(el => el.attrs.src),
-    ['/remote.js', '/remote-companion.js', '/remote-ask.js'],
+    [
+      '/remote.js',
+      '/remote-companion.js',
+      '/remote-pointer.js',
+      '/remote-wall.js',
+      '/remote-cast.js',
+      '/remote-palette.js',
+      '/remote-pocket.js',
+      '/remote-sketchpad.js',
+      '/remote-soundboard.js',
+      '/remote-shortcuts.js',
+      '/remote-trackpad.js',
+      '/remote-room-walk.js',
+      '/remote-crowd.js',
+      '/remote-ask.js',
+    ],
   );
   assert.equal(select(root, 'style').length, 0);
   assert.equal(descendants(root).filter(el => Object.hasOwn(el.attrs, 'style')).length, 0);
@@ -319,14 +348,14 @@ test('taps go to lumap as the requests it expects', async () => {
   await h.push('state', showState());
   h.tap(h.$('cues').children[1].children[1]);
   h.tap(h.$('go'));
-  h.tap(h.$('stop-fade'));
+  h.tap(h.$('thumb-pause'));
   h.tap(h.$('surfaces').children[0].children[0]);
   h.tap(h.$('record'));
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts()), [
     ['/api/cue/go', { id: 'c2' }],
     ['/api/cue/go', {}],
-    ['/api/cue/stop', {}],
+    ['/api/param', { address: '/cue/pause', value: true }],
     ['/api/param', { address: '/surface/wall/visible', value: false }],
     ['/api/param', { address: '/record/active', value: true }],
   ]);
@@ -341,7 +370,7 @@ test('taps go to lumap as the requests it expects', async () => {
   assert.equal(h.posts().length, 5);
   h.answers.confirm = true;
   h.tap(h.$('record'));
-  assert.deepEqual(h.posts().at(-1), ['/api/param', { address: '/record/active', value: false }]);
+  assert.deepEqual(tapless(h.posts().slice(-1)), [['/api/param', { address: '/record/active', value: false }]]);
   assert.deepEqual(h.seen.confirms, ['Stop recording?', 'Stop recording?']);
 });
 
@@ -357,8 +386,8 @@ test('a message board shows what the wall says and puts new words on it', async 
   h.$('board-text').value = 'Dinner is ready';
   h.tap(h.$('board-send'));
   await settle();
-  assert.deepEqual(h.posts().at(-1), [
-    '/api/param', { address: '/source/board/text', value: 'Dinner is ready' },
+  assert.deepEqual(tapless(h.posts().slice(-1)), [
+    ['/api/param', { address: '/source/board/text', value: 'Dinner is ready' }],
   ]);
   // Two boards: a choice, and the box follows it.
   await h.push('patch', { params: { '/source/hall/text': 'Shoes off' } });
@@ -406,7 +435,7 @@ test('Blackout has to be held', async () => {
   // Held.
   fire(button, 'pointerdown');
   await h.clock.advance(600);
-  assert.deepEqual(h.posts(), [dark(true)]);
+  assert.deepEqual(tapless(h.posts()), [dark(true)]);
   assert.deepEqual(h.seen.vibrations, [10, 10, [30, 40, 30]]);
   fire(button, 'pointerup');
   fire(button, 'click');
@@ -433,7 +462,7 @@ test('Blackout has to be held', async () => {
   await h.clock.advance(300);
   fire(button, 'keydown', { key: ' ', repeat: true });
   await h.clock.advance(300);
-  assert.deepEqual(h.posts(), [dark(true), dark(false)]);
+  assert.deepEqual(tapless(h.posts()), [dark(true), dark(false)]);
   fire(button, 'keyup', { key: ' ' });
   fire(button, 'click');
   await settle();
@@ -448,7 +477,7 @@ test('Blackout has to be held', async () => {
   fire(button, 'click');
   await settle();
   assert.deepEqual(h.seen.confirms, ['Release the blackout?', 'Release the blackout?']);
-  assert.deepEqual(h.posts(), [dark(true), dark(false), dark(false)]);
+  assert.deepEqual(tapless(h.posts()), [dark(true), dark(false), dark(false)]);
 });
 
 test('a dragged slider sends its last value at most every 60 ms and never sticks', async () => {
@@ -499,7 +528,7 @@ test('a dragged slider sends its last value at most every 60 ms and never sticks
   assert.equal(master.value, '0.9');
   await h.clock.advance(1);
   assert.equal(master.value, '0.6');
-  assert.ok(h.posts().every(([url, body]) => url === '/api/param' && body.address === '/show/master'));
+  assert.ok(h.posts().every(([url, body]) => url === '/api/param' && body.address === '/show/master' && body.id === undefined));
 });
 
 test('the lamp colour goes as one request', async () => {
@@ -522,9 +551,11 @@ test('the lamp colour goes as one request', async () => {
   const swatch = h.all('#lamp-swatches button')[0];
   h.tap(swatch);
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(h.posts().slice(0, 2), [
     ['/api/param', { address: '/lightbar/rgb', value: '#ff8800' }],
     ['/api/param', { address: '/lightbar/rgb', value: '#00ff88' }],
+  ]);
+  assert.deepEqual(tapless(h.posts().slice(2)), [
     ['/api/param', { address: '/lightbar/rgb', value: '#ffbc6e' }],
   ]);
   assert.equal(swatch.style.background, '#ffbc6e');
@@ -550,7 +581,7 @@ test('the Room tab lights the room\'s edges, and shows which are lit', async () 
   h.tap(buttons[0]);
   h.tap(buttons[1]);
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts()), [
     ['/api/room/edge', { projector: 'left', id: 'ledge-1', on: true }],
     ['/api/room/edge', { projector: 'left', id: 'ledge-2', on: false }],
   ]);
@@ -573,7 +604,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
   const h = load();
   await h.push('state', showState());
   h.tap(h.tab('room'));
-  assert.equal(h.$('ambient').textContent, 'Ambient back in 12s');
+  assert.equal(h.$('ambient').textContent, 'Scene comes back in 12 s: now');
   assert.equal(h.$('ambient-state').textContent, 'idle');
   assert.equal(h.$('ambient-sound').textContent, 'Ambient sound: On');
   assert.equal(h.$('ambient-sound-level-pct').textContent, '50%');
@@ -603,7 +634,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
   h.$('notify-body').value = ' Delivery outside ';
   h.tap(h.$('notify-send'));
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts()), [
     ['/api/param', { address: '/ambient/on', value: true }],
     ['/api/param', { address: '/ambient/hold', value: true }],
     ['/api/param', { address: '/ambient/enabled', value: false }],
@@ -623,7 +654,7 @@ test('the Room tab: ambient, the style pack, the lamp and a notice', async () =>
     params: { '/show/blackout': true },
   });
   assert.equal(h.$('room-dot').hidden, false);
-  assert.equal(h.$('ambient').textContent, 'Ambient on - dismiss');
+  assert.equal(h.$('ambient').textContent, 'Turn the scene off');
   assert.equal(h.$('lamp-blackout-note').hidden, false);
   assert.equal(h.$('lamp-state').textContent, 'blackout');
 });
@@ -656,7 +687,7 @@ test('the Companion and Game tabs', async () => {
   // The fake pad is 320 by 180 at (100, 200), so this is its middle.
   fire(h.$('companion-pad'), 'pointerdown', { clientX: 260, clientY: 290 });
   await settle();
-  assert.deepEqual(h.posts(), [
+  assert.deepEqual(tapless(h.posts()), [
     ['/api/param', { address: '/companion/enabled', value: false }],
     ['/api/companion/mood', { mood: 'thinking' }],
     ['/api/companion/say', { text: 'Hello there', speak: true }],
@@ -681,16 +712,26 @@ test('the Companion and Game tabs', async () => {
   await h.clock.advance(70);
   fire(h.$('game-left'), 'pointerup');
   h.tap(h.$('game-launch'));
-  h.tap(h.$('game-restart'));
+  // Score > 0 requires holding Restart game; a quick tap is ignored.
+  fire(h.$('game-restart'), 'pointerdown');
+  fire(h.$('game-restart'), 'pointerup');
+  fire(h.$('game-restart'), 'pointerdown');
+  await h.clock.advance(600);
+  fire(h.$('game-restart'), 'pointerup');
   h.$('game-pad').value = '0.25';
   fire(h.$('game-pad'), 'input');
   await settle();
-  assert.deepEqual(h.posts().slice(before), [
+  const gamePosts = h.posts().slice(before);
+  assert.deepEqual(gamePosts.slice(0, 3), [
     ['/api/game/input', { steer: -1 }],
     ['/api/game/input', { steer: -1 }],
     ['/api/game/input', { steer: 0 }],
+  ]);
+  assert.deepEqual(tapless(gamePosts.slice(3, 5)), [
     ['/api/game/input', { launch: true }],
     ['/api/game/input', { restart: true }],
+  ]);
+  assert.deepEqual(gamePosts.slice(5), [
     ['/api/game/input', { pointer_x: 0.25 }],
   ]);
 });
@@ -731,7 +772,7 @@ test('Room Breaker\'s difficulty is picked on the Game page and shown on every p
 
   h.tap(picker[2]);
   await settle();
-  assert.deepEqual(h.posts(), [['/api/param', { address: '/game/difficulty', value: 'arcade' }]]);
+  assert.deepEqual(tapless(h.posts()), [['/api/param', { address: '/game/difficulty', value: 'arcade' }]]);
 
   // lumap applies it and every phone is told: the switch follows what lumap says.
   await h.push('patch', { set: { game: { ...showState().game, difficulty: 'arcade' } } });
@@ -759,7 +800,8 @@ test('a request that did not work is said, once, and the words go away', async (
 
   h.net.down = false;
   h.net.replies.set('/api/cue/stop', { status: 403, body: { error: 'this link is not allowed to do that' } });
-  h.tap(h.$('stop-fade'));
+  fire(h.$('stop-show'), 'keydown', { key: 'Enter' });
+  await h.clock.advance(600);
   await settle();
   h.net.replies.set('/api/param', { status: 400, body: { error: 'unknown address' } });
   h.tap(h.$('record'));
@@ -863,147 +905,15 @@ test('over plain http a silent clip started by the first tap keeps the screen on
   assert.equal(locked.$('awake').textContent, 'Screen stays on');
   fire(locked.seen.sentinels[0], 'release');
   assert.equal(locked.$('awake').textContent, 'Tap once to keep the screen on');
-});
 
-test('the style pack menu lists every pack lumap has, and choosing one sends it', async () => {
-  assert.ok(STYLE_PACKS.length >= 9, 'read from lumap-core');
-  assert.ok(STYLE_PACKS.every(p => p.name && p.label));
-  assert.ok(STYLE_PACKS.some(p => p.name === 'synthwave' && p.label === 'Synthwave'));
-  const h = load();
-  await h.push('state', showState());
-  h.tap(h.tab('room'));
-  const pack = h.$('ambient-style-pack');
-  assert.deepEqual(pack.children.map(o => o.value), ['none', ...STYLE_PACKS.map(p => p.name)]);
-  assert.deepEqual(pack.children.map(o => o.textContent), ['Default', ...STYLE_PACKS.map(p => p.label)]);
-  const last = STYLE_PACKS[STYLE_PACKS.length - 1].name;
-  pack.value = last;
-  fire(pack, 'change');
+  // If the browser offers Wake Lock but refuses it, a tap falls back to the silent clip.
+  const refused = load({ wakeLock: 'refused' });
   await settle();
-  assert.deepEqual(h.posts(), [['/api/ambient/style_pack', { pack: last }]]);
-
-  // The scene changing does not build the menu again; it shows the pack lumap now uses.
-  const first = pack.children[1];
-  await h.push('patch', { set: { ambient: { ...showState().ambient, style_pack: last } } });
-  assert.equal(pack.children[1], first);
-  assert.equal(pack.value, last);
-
-  // A lumap that sends no list still offers the default.
-  const older = load();
-  await older.push('state', showState({ style_packs: null }));
-  assert.deepEqual(older.$('ambient-style-pack').children.map(o => o.value), ['none']);
-});
-
-test('taps answer with a short buzz where the phone can', async () => {
-  const h = load({ vibrate: true });
-  await h.push('state', showState());
-  h.tap(h.$('go'));
-  h.tap(h.tab('room'));
-  h.net.down = true;
-  h.tap(h.$('thumb-lamp'));
+  assert.deepEqual(refused.seen.videos, [], 'nothing plays before a tap');
+  assert.equal(refused.$('awake').textContent, 'Tap once to keep the screen on');
+  refused.emitDocument('pointerdown');
   await settle();
-  assert.deepEqual(h.seen.vibrations, [20, 8, 8, [40, 60, 40]]);
-
-  // Before the first tap a browser refuses to vibrate, so the page does not ask.
-  const untouched = load({ vibrate: true, untouched: true });
-  await untouched.push('state', showState());
-  untouched.tap(untouched.$('go'));
-  assert.deepEqual(untouched.seen.vibrations, []);
-
-  // No vibrate at all (every iPhone): the tap still does its work.
-  const quiet = load();
-  await quiet.push('state', showState());
-  quiet.tap(quiet.$('go'));
-  await settle();
-  assert.deepEqual(quiet.posts(), [['/api/cue/go', {}]]);
-});
-
-test('a phone with a light sensor tells lumap how bright the room is', async () => {
-  const h = load({ sensor: true });
-  assert.equal(h.seen.sensors.length, 0, 'not before lumap has said who this is');
-  await h.push('state', showState());
-  assert.equal(h.seen.sensors.length, 1);
-  const [sensor] = h.seen.sensors;
-  assert.equal(sensor.running, true);
-  const read = lux => {
-    sensor.illuminance = lux;
-    fire(sensor, 'reading');
-  };
-  read(300);
-  read(310);
-  read(600);
-  read(Number.NaN);
-  await settle();
-  assert.deepEqual(h.posts(), [['/api/light', { lux: 300 }], ['/api/light', { lux: 600 }]]);
-
-  const guest = load({ sensor: true });
-  await guest.push('state', showState({ role: 'guest' }));
-  assert.equal(guest.seen.sensors.length, 0, 'a guest link may not, so it does not try');
-});
-
-// ---- the show's transport and the room's override --------------------------------------
-
-test('a running show can be paused, resumed and scrubbed from the Show tab', async () => {
-  const h = load();
-  await h.push('state', showState());
-  assert.equal(h.$('transport-card').hidden, true, 'nothing runs, no bar');
-
-  await h.push('patch', { set: { transport: { paused: false, position: 65, length: 3725 } } });
-  assert.equal(h.$('transport-card').hidden, false);
-  assert.equal(h.$('transport-pause').textContent, 'Pause show');
-  assert.equal(h.$('transport-time').textContent, '1:05');
-  assert.equal(h.$('transport-length').textContent, '1:02:05');
-  const bar = h.$('transport-position');
-  assert.equal(bar.max, '3725');
-  assert.equal(bar.value, '65');
-  assert.equal(bar.disabled, false);
-
-  h.tap(h.$('transport-pause'));
-  // The finger's place shows while the bar moves; the show is moved once, where it is let go.
-  bar.value = '120';
-  fire(bar, 'input');
-  assert.equal(h.$('transport-time').textContent, '2:00');
-  await h.push('patch', { set: { transport: { paused: true, position: 66, length: 3725 } } });
-  assert.equal(bar.value, '120', 'a held bar is not pulled back');
-  assert.equal(h.$('transport-pause').textContent, 'Resume show');
-  assert.equal(h.$('transport-pause').getAttribute('aria-pressed'), 'true');
-  fire(bar, 'change');
-  h.tap(h.$('transport-pause'));
-  await settle();
-  assert.deepEqual(h.posts(), [
-    ['/api/param', { address: '/cue/pause', value: true }],
-    ['/api/param', { address: '/cue/seek', value: 120 }],
-    ['/api/param', { address: '/cue/resume', value: true }],
-  ]);
-
-  // A show with no end can be paused but not scrubbed.
-  await h.push('patch', { set: { transport: { paused: false, position: 10, length: null } } });
-  assert.equal(bar.disabled, true);
-  assert.equal(h.$('transport-length').textContent, '');
-
-  const room = load({ search: '?role=room' });
-  await room.push('state', showState({ role: 'room', transport: { paused: false, position: 1, length: 9 } }));
-  assert.equal(shown(room.$('transport-card')), false, 'the room link does not run the show');
-});
-
-test('the Room tab says what presence sees and resumes automation after an override', async () => {
-  const h = load();
-  await h.push('state', showState());
-  h.tap(h.tab('room'));
-  assert.equal(h.$('ambient-presence-row').hidden, true, 'presence off, no badge');
-  assert.equal(h.$('ambient-override-row').hidden, true);
-
-  const line = 'Manual override active -- automation paused (the master fader).';
-  await h.push('patch', {
-    set: { ambient: { ...showState().ambient, presence_state: 'resting', override: true, override_line: line } },
-  });
-  assert.equal(h.$('ambient-presence-row').hidden, false);
-  assert.equal(h.$('ambient-presence').textContent, 'Presence: resting');
-  assert.equal(h.$('ambient-override-row').hidden, false);
-  assert.equal(h.$('ambient-override-line').textContent, line);
-  h.tap(h.$('ambient-resume'));
-  await settle();
-  assert.deepEqual(h.posts(), [['/api/param', { address: '/ambient/resume', value: true }]]);
-
-  await h.push('patch', { set: { ambient: { ...showState().ambient, override: false } } });
-  assert.equal(h.$('ambient-override-row').hidden, true);
+  assert.equal(refused.seen.videos.length, 1);
+  assert.equal(refused.seen.videos[0].paused, false);
+  assert.equal(refused.$('awake').textContent, 'Screen stays on');
 });

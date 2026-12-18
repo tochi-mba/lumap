@@ -2,7 +2,6 @@
 //! [`lumap_core::arcade::GameKind`]), started on the mapped surfaces the same way whichever it
 //! is; what the controllers of Player 2 and those after do; and the rumble each is to feel.
 
-use super::game::ArcadeFrameSource;
 use super::stage::WallOwner;
 use super::Editor;
 use lumap_core::arcade::{
@@ -10,11 +9,104 @@ use lumap_core::arcade::{
 };
 use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
 use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons, GamepadState};
+use lumap_sources::{Frame, FrameSource};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 /// The running built-in game, shared with the frame source that draws it.
 pub type SharedGame = Arc<Mutex<Box<dyn RoomGame>>>;
+
+/// Live [`FrameSource`] rendering the running built-in game over pure `#000000` black, with the
+/// interactive Crowd bar & cheer edge-glow composited onto the rendered frame.
+pub(super) struct ArcadeFrameSource {
+    game: SharedGame,
+    pool: [Option<Arc<Frame>>; 3],
+    slot: usize,
+    drawn: Option<(u64, u64)>,
+    dark: Dark,
+    crowd: Arc<Mutex<super::crowd::CrowdController>>,
+}
+
+impl ArcadeFrameSource {
+    pub(super) fn new(
+        game: SharedGame,
+        dark: Dark,
+        crowd: Arc<Mutex<super::crowd::CrowdController>>,
+    ) -> Self {
+        Self {
+            game,
+            dark,
+            crowd,
+            pool: [None, None, None],
+            slot: 0,
+            drawn: None,
+        }
+    }
+}
+
+impl FrameSource for ArcadeFrameSource {
+    fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+        let crowd_overlay = self
+            .crowd
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .wall_overlay();
+        let ov_sig = super::crowd::overlay_sig(&crowd_overlay);
+        let guard = self.game.lock().unwrap_or_else(PoisonError::into_inner);
+        let revision = guard.revision();
+        if self.drawn == Some((revision, ov_sig)) {
+            if let Some(current) = &self.pool[self.slot] {
+                return Some(Arc::clone(current));
+            }
+        }
+        let (width, height) = guard.frame_size();
+        let needed = (width * height * 4) as usize;
+        let idx = (self.slot + 1) % self.pool.len();
+        self.slot = idx;
+        self.drawn = Some((revision, ov_sig));
+        let reused = self.pool[idx]
+            .as_mut()
+            .and_then(Arc::get_mut)
+            .filter(|a| (a.width, a.height) == (width, height) && a.rgba.len() == needed);
+        let built = if let Some(arc) = reused {
+            super::crowd::paint_arcade_with_crowd(
+                &**guard,
+                &mut self.dark,
+                &crowd_overlay,
+                width,
+                height,
+                &mut arc.rgba,
+            );
+            return self.pool[idx].clone();
+        } else {
+            let mut rgba = vec![0u8; needed];
+            super::crowd::paint_arcade_with_crowd(
+                &**guard,
+                &mut self.dark,
+                &crowd_overlay,
+                width,
+                height,
+                &mut rgba,
+            );
+            Arc::new(Frame {
+                width,
+                height,
+                rgba,
+            })
+        };
+        drop(guard);
+        self.pool[idx] = Some(Arc::clone(&built));
+        Some(built)
+    }
+
+    fn is_live(&self) -> bool {
+        true
+    }
+
+    fn rests(&self) -> bool {
+        false
+    }
+}
 
 impl Editor {
     /// Starts the built-in game `kind` on the current calibrated room surfaces, at the show's
@@ -60,6 +152,8 @@ impl Editor {
         self.game.queued_input = None;
         self.game.paused = false;
         self.new_players();
+        self.reset_crowd();
+        self.reset_phone_seats(kind, self.sources.time());
         self.game.release_focus = true;
         self.game.pointer_x = None;
         self.game.pointer_y = None;
@@ -68,9 +162,10 @@ impl Editor {
         self.game.camera_lamp = super::game_input::SeenLight::default();
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
+        let crowd = self.session_crowd_controller();
         self.sources.insert(
             GAME_SOURCE_ID.to_string(),
-            Box::new(ArcadeFrameSource::new(arcade, Dark::of(&kit))),
+            Box::new(ArcadeFrameSource::new(arcade, Dark::of(&kit), crowd)),
         );
         self.poll_game_source();
         self.invalidate_frame_scenes();

@@ -13,6 +13,24 @@ struct CompanionMoveBody {
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
+struct CompanionTellBody {
+    text: String,
+}
+
+/// Validates and trims the request body for `POST /api/companion/tell`.
+/// Coordinator routes (`routes.rs`) can pass the returned message straight into
+/// `RemoteCommand::CompanionTell(text)`.
+pub(crate) fn parse_companion_tell(body: &str) -> Result<String, String> {
+    let b: CompanionTellBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    let trimmed: String = b.text.trim().chars().take(2000).collect();
+    if trimmed.is_empty() {
+        return Err("message must not be empty".into());
+    }
+    Ok(trimmed)
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
 struct CompanionSayBody {
     text: String,
     mood: Option<String>,
@@ -333,5 +351,31 @@ pub(crate) fn companion_ambient_change(
             409,
             serde_json::json!({ "error": unclear.message, "candidates": unclear.candidates }),
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_companion_tell;
+
+    #[test]
+    fn parse_companion_tell_trims_and_rejects_empty_bodies() {
+        assert_eq!(
+            parse_companion_tell(r#"{"text":"  put a globe on the shelf  "}"#).as_deref(),
+            Ok("put a globe on the shelf")
+        );
+        assert!(parse_companion_tell(r#"{"text":"   "}"#).is_err());
+        assert!(parse_companion_tell(r#"{"other":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn parse_companion_tell_caps_at_2000_chars() {
+        let long = "a".repeat(2500);
+        let body = format!(r#"{{"text":"{long}"}}"#);
+        let expected = "a".repeat(2000);
+        assert_eq!(
+            parse_companion_tell(&body).as_deref(),
+            Ok(expected.as_str())
+        );
     }
 }

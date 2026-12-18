@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/shadowplay.rs
 depends: [catch-a-still-shadow]
 added: 2026-12-15
 ---
+
 Pitch: Hold up any hand shadow and keep still for a second: it comes off the wall as a bird, flaps
 twice and flies to your shelf.
 
@@ -39,3 +40,17 @@ Done when: A shape fed still for a second gives one bird, the same shape moving 
 shapes give two (tests). On the wall a child gets a bird on the first or second try.
 
 Size: medium. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/room-effects.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/camera.md` -- camera selection, orientation, and health readouts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-let-it-fly.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

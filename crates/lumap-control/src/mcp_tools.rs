@@ -11,9 +11,120 @@ use lumap_core::command::{
     LivePolicy, Risk,
 };
 use serde_json::{json, Map, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// Prefix of generated command tools (`lumap_set_param`, `lumap_go_cue`, ...).
 pub const COMMAND_PREFIX: &str = "lumap_";
+
+/// How long the MCP thread waits for the editor to execute a bus command.
+pub const BUS_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// What a client is told when the editor did not execute a bus command within 3 seconds.
+pub const BUS_NO_ANSWER: &str = "lumap did not answer within 3 seconds: the editor is busy or \
+                                 not running. Try again.";
+
+static NEXT_BUS_ID: AtomicU64 = AtomicU64::new(1);
+
+/// A bus command waiting for the editor thread: answer it with [`BusRequest::reply`].
+#[derive(Debug, Clone)]
+pub struct BusRequest {
+    /// Which request this is (two requests are equal only when they are the same one).
+    pub id: u64,
+    /// The command to execute.
+    pub command: Command,
+    reply: Sender<Result<Value, String>>,
+}
+
+impl PartialEq for BusRequest {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.command == other.command
+    }
+}
+
+impl BusRequest {
+    /// A request for `command` and the receiver its execution outcome arrives on.
+    #[must_use]
+    pub fn new(command: Command) -> (Self, Receiver<Result<Value, String>>) {
+        let (reply, answer) = channel();
+        let id = NEXT_BUS_ID.fetch_add(1, Ordering::Relaxed);
+        (Self { id, command, reply }, answer)
+    }
+
+    /// Sends the execution outcome back to the waiting MCP call (dropped if it already gave up).
+    pub fn reply(self, answer: Result<Value, String>) {
+        let _ = self.reply.send(answer);
+    }
+}
+
+/// The waiting half of an MCP bus command: the JSON-RPC id to answer and the outcome receiver.
+#[derive(Debug, Clone)]
+pub struct BusWait {
+    rpc_id: Value,
+    answer: Arc<Mutex<Receiver<Result<Value, String>>>>,
+}
+
+impl BusWait {
+    /// Waits up to `timeout` for the editor's execution outcome and builds the JSON-RPC response.
+    #[must_use]
+    pub fn finish(&self, timeout: Duration) -> Value {
+        let got = self
+            .answer
+            .lock()
+            .map_err(|_| RecvTimeoutError::Disconnected)
+            .and_then(|rx| rx.recv_timeout(timeout));
+        let result = match got {
+            Ok(Ok(answer)) => {
+                let text = serde_json::to_string_pretty(&answer).unwrap_or_else(|_| "{}".into());
+                json!({"content": [{"type": "text", "text": text}]})
+            }
+            Ok(Err(refusal)) => {
+                let detail = refusal_payload(409, "command_refused", &refusal);
+                json!({
+                    "isError": true,
+                    "structuredContent": detail,
+                    "content": [{"type": "text", "text": refusal}]
+                })
+            }
+            Err(_) => {
+                let detail = refusal_payload(504, "mcp_timeout", BUS_NO_ANSWER);
+                json!({
+                    "isError": true,
+                    "structuredContent": detail,
+                    "content": [{"type": "text", "text": BUS_NO_ANSWER}]
+                })
+            }
+        };
+        json!({"jsonrpc": "2.0", "id": self.rpc_id, "result": result})
+    }
+}
+
+fn refusal_payload(status: u16, fallback_code: &str, message: &str) -> Value {
+    crate::lab::classify_error(status, message)
+        .unwrap_or_else(|| crate::lab::RefusalDetail {
+            error: message.to_string(),
+            code: fallback_code.to_string(),
+            because: "The editor refused the command in the current show state.".to_string(),
+            fix: json!({"method": "GET", "path": "/lab/state?brief=1"}),
+            retry_after_ms: None,
+        })
+        .to_json()
+}
+
+/// Starts a bus command call: the command to queue for the editor and what waits for its outcome.
+#[must_use]
+pub fn start_bus(rpc_id: &Value, cmd: Command) -> (RemoteCommand, BusWait) {
+    let (req, answer) = BusRequest::new(cmd);
+    (
+        RemoteCommand::BusCall(req),
+        BusWait {
+            rpc_id: rpc_id.clone(),
+            answer: Arc::new(Mutex::new(answer)),
+        },
+    )
+}
 
 /// Which tools an MCP client sees and may call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -35,7 +146,7 @@ impl McpProfile {
             "show" => Ok(Self::Show),
             "studio" => Ok(Self::Studio),
             other => Err(format!(
-                "unknown MCP profile {other:?}; expected companion, show or studio"
+                "Unknown MCP profile {other:?} because only companion, show and studio are defined. Use companion, show or studio."
             )),
         }
     }
@@ -155,13 +266,12 @@ pub fn generated_tools(profile: McpProfile) -> Vec<Value> {
     out
 }
 
-/// Answers a generated tool call: `Ok(None)` when `name` is not a generated tool.
-pub fn call_generated(
+/// Answers a generated read-only query tool: `Ok(None)` when `name` is not a generated query.
+pub fn call_query(
     profile: McpProfile,
     name: &str,
-    args: &Value,
     state: &RemoteState,
-) -> Result<Option<(Value, Vec<RemoteCommand>)>, String> {
+) -> Result<Option<Value>, String> {
     let read = |v: Value| {
         let text = serde_json::to_string_pretty(&v).unwrap_or_else(|_| "{}".into());
         json!({"content": [{"type": "text", "text": text}]})
@@ -180,10 +290,22 @@ pub fn call_generated(
     };
     if let Some(v) = query {
         if profile == McpProfile::Companion {
-            return Err(format!("{name} needs the show or studio MCP profile"));
+            return Err(format!(
+                "{name} is refused because the companion MCP profile hides read-only show queries. Restart the MCP server with the show or studio profile."
+            ));
         }
-        return Ok(Some((read(v), Vec::new())));
+        return Ok(Some(read(v)));
     }
+    Ok(None)
+}
+
+/// Parses a generated `lumap_<command>` tool call into a [`Command`], checking `profile`.
+/// Returns `Ok(None)` when `name` is not a generated command tool.
+pub fn parse_command(
+    profile: McpProfile,
+    name: &str,
+    args: &Value,
+) -> Result<Option<Command>, String> {
     let Some(tag) = name.strip_prefix(COMMAND_PREFIX) else {
         return Ok(None);
     };
@@ -191,21 +313,19 @@ pub fn call_generated(
     obj.insert("cmd".into(), Value::String(tag.to_string()));
     let Ok(cmd) = serde_json::from_value::<Command>(Value::Object(obj)) else {
         if command_examples().iter().any(|c| variant_name(c) == tag) {
-            return Err(format!("bad arguments for {name}"));
+            return Err(format!(
+                "Bad arguments for {name} because the input does not match its schema. Call lumap_query_command_schema to check the required fields."
+            ));
         }
         return Ok(None);
     };
     if !profile.offers(&cmd) {
         return Err(format!(
-            "{name} is not available in the {} MCP profile",
+            "{name} is not available in the {} MCP profile because that profile restricts its tool scope. Restart the MCP server with the show or studio profile.",
             profile.as_str()
         ));
     }
-    let meta = cmd.meta();
-    Ok(Some((
-        read(json!({"ok": true, "queued": meta.id, "says": meta.says})),
-        vec![RemoteCommand::Bus(cmd)],
-    )))
+    Ok(Some(cmd))
 }
 
 fn cue_list(state: &RemoteState) -> Vec<Value> {
@@ -264,6 +384,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn json_rpc_lists_and_calls_the_full_tool_set_per_profile() {
         let state = RemoteState::default();
         let list = |p| {
@@ -294,10 +415,73 @@ mod tests {
             None,
             McpProfile::Show,
         );
+        assert!(out.response.is_none() && out.bus.is_some());
         assert!(matches!(
             &out.commands[..],
-            [RemoteCommand::Bus(Command::ToggleBlackout)]
+            [RemoteCommand::BusCall(req)] if req.command == Command::ToggleBlackout
         ));
+        let ok = out
+            .deliver(|c| {
+                if let RemoteCommand::BusCall(req) = c {
+                    req.reply(Ok(
+                        json!({"ok": true, "command": "blackout.toggle", "changed": true}),
+                    ));
+                }
+            })
+            .unwrap();
+        assert_ne!(ok["result"]["isError"], json!(true));
+        assert!(ok["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("blackout.toggle"));
+
+        // A refused bus command returns isError: true with the refusal sentence.
+        let refused_call = crate::mcp::handle_json_rpc_profile(
+            r#"{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"lumap_go_cue","arguments":{}}}"#,
+            &state,
+            None,
+            McpProfile::Show,
+        );
+        let refused_resp = refused_call
+            .deliver(|c| {
+                if let RemoteCommand::BusCall(req) = c {
+                    req.reply(Err("No next cue".into()));
+                }
+            })
+            .unwrap();
+        assert_eq!(refused_resp["result"]["isError"], json!(true));
+        assert_eq!(
+            refused_resp["result"]["content"][0]["text"],
+            json!("No next cue")
+        );
+        assert_eq!(
+            refused_resp["result"]["structuredContent"]["code"],
+            json!("unknown_cue")
+        );
+        assert!(refused_resp["result"]["structuredContent"]["fix"].is_object());
+        assert!(refused_resp["result"]["structuredContent"]["because"].is_string());
+
+        // Dropped without reply times out / disconnects as isError: true.
+        let dropped_call = crate::mcp::handle_json_rpc_profile(
+            r#"{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"lumap_toggle_blackout","arguments":{}}}"#,
+            &state,
+            None,
+            McpProfile::Show,
+        );
+        let dropped_resp = dropped_call.deliver(drop).unwrap();
+        assert_eq!(dropped_resp["result"]["isError"], json!(true));
+        assert_eq!(
+            dropped_resp["result"]["content"][0]["text"],
+            json!(BUS_NO_ANSWER)
+        );
+        assert_eq!(
+            dropped_resp["result"]["structuredContent"]["code"],
+            json!("mcp_timeout")
+        );
+        assert_eq!(
+            dropped_resp["result"]["structuredContent"]["retry_after_ms"],
+            json!(1000)
+        );
         // The preview tool is offered with the generated tools, never to the companion.
         let has_preview = |p: McpProfile| {
             generated_tools(p)
@@ -344,50 +528,43 @@ mod tests {
     #[test]
     fn calls_queue_bus_commands_within_the_profile() {
         let state = RemoteState::default();
-        let (res, cmds) = call_generated(
+        let cmd = parse_command(
             McpProfile::Show,
             "lumap_set_param",
             &json!({"address": "/show/master", "value": 0.5}),
-            &state,
         )
         .unwrap()
         .unwrap();
-        assert!(res["content"][0]["text"]
+        assert!(matches!(&cmd, Command::SetParam { address, .. } if address == "/show/master"));
+        let (remote_cmd, wait) = start_bus(&json!(1), cmd);
+        let RemoteCommand::BusCall(req) = remote_cmd else {
+            panic!("expected BusCall");
+        };
+        assert_eq!(req.clone(), req);
+        req.reply(Ok(json!({"ok": true, "command": "param.set"})));
+        let res = wait.finish(Duration::from_millis(50));
+        assert!(res["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
             .contains("param.set"));
-        assert!(
-            matches!(&cmds[..], [RemoteCommand::Bus(Command::SetParam { address, .. })] if address == "/show/master")
-        );
 
-        assert!(call_generated(
+        assert!(parse_command(
             McpProfile::Companion,
             "lumap_set_param",
             &json!({"address": "/show/master", "value": 0.5}),
-            &state
         )
         .is_err());
-        assert!(call_generated(McpProfile::Show, "lumap_set_param", &json!({}), &state).is_err());
-        assert!(
-            call_generated(McpProfile::Show, "companion_say", &json!({}), &state)
-                .unwrap()
-                .is_none()
-        );
-        assert!(
-            call_generated(McpProfile::Show, "lumap_nope", &json!({}), &state)
-                .unwrap()
-                .is_none()
-        );
-        let (q, none) = call_generated(McpProfile::Studio, "lumap_query_cues", &json!({}), &state)
+        assert!(parse_command(McpProfile::Show, "lumap_set_param", &json!({})).is_err());
+        assert!(parse_command(McpProfile::Show, "companion_say", &json!({}))
+            .unwrap()
+            .is_none());
+        assert!(parse_command(McpProfile::Show, "lumap_nope", &json!({}))
+            .unwrap()
+            .is_none());
+        let q = call_query(McpProfile::Studio, "lumap_query_cues", &state)
             .unwrap()
             .unwrap();
-        assert!(none.is_empty() && q["content"][0]["text"].as_str().unwrap().contains("cues"));
-        assert!(call_generated(
-            McpProfile::Companion,
-            "lumap_query_state",
-            &json!({}),
-            &state
-        )
-        .is_err());
+        assert!(q["content"][0]["text"].as_str().unwrap().contains("cues"));
+        assert!(call_query(McpProfile::Companion, "lumap_query_state", &state).is_err());
     }
 }

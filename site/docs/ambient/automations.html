@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
             <li><a href="room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -181,6 +183,7 @@
           <li class="level-2"><a href="#conditions">Conditions</a></li>
           <li class="level-2"><a href="#actions">Actions</a></li>
           <li class="level-2"><a href="#where-to-find-them">Where to find them</a></li>
+          <li class="level-2"><a href="#when-rules-end-hold-state-and-catch-up">When rules end, hold state, and catch up</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -191,13 +194,16 @@
 allows it, <strong>THEN DO</strong> something. They live at the top of the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> workspace's panel, above
 the Room Lamp, and are saved in the show file.</p>
 <h2 id="starting-from-a-blueprint">Starting from a blueprint <a class="heading-link" href="#starting-from-a-blueprint" aria-label="Link to: Starting from a blueprint"><span aria-hidden="true">#</span></a></h2>
-<p>The blueprint buttons are grouped by what starts them: <em>Time and sun</em>, <em>Room and presence</em>,
-<em>Notifications</em>, <em>Devices and controller</em>. A blueprint names things by what they are for (a
-hallway, a status panel, a mix <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, a camera zone). When you add one, lumap points each of those
-at the closest thing your show has (a surface whose name holds &quot;hallway&quot;, the ambient piece
-showing your devices, the cue called &quot;Big Mix&quot;) and says in the status line what it moved, or
-what it could not find. <em>+ Blank rule</em> starts from nothing, as a rule called
-<em>Custom rule</em>. When you have rules, the blueprints are folded under <em>Starter recipes</em>.</p>
+<p>At first, Automations shows up to four plain-sentence cards matched to what this room can do
+right now (for example, <em>&quot;When the sun sets, put up the evening scene&quot;</em>). Each card is a
+sentence with one or two blanks to pick from. If the chosen action stays on (such as <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>,
+hiding a surface, or changing the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a>), lumap asks <em>And when does it end?</em> with a sensible
+answer already chosen. Cards that need hardware or content this room does not have yet (such as
+a camera or battery) sit under <em>More ideas</em>, each saying what it lacks.</p>
+<p>Press <em>Try it</em> to run the actions for real for ten seconds and put everything back cleanly (or press
+<em>Put it back</em> sooner). Press <em>Keep it</em> to save and turn the rule on; lumap confirms what will
+happen and when it will run next. <em>+ Blank rule</em> under <em>More ideas</em> starts from nothing as
+<em>Custom rule</em>. When you already have rules, the starter cards fold under <em>Add an automation</em>.</p>
 <h2 id="the-card">The card <a class="heading-link" href="#the-card" aria-label="Link to: The card"><span aria-hidden="true">#</span></a></h2>
 <p>Each rule is one card that reads as a sentence in three lanes:</p>
 <ul>
@@ -212,15 +218,15 @@ conditions, joined with &quot;and&quot;; &quot;always&quot; when there are none.
 when an action could not do what it asked. <em>Waiting: not triggered yet</em> means the trigger has
 not come. The <strong>Cooldown</strong> chips set how often the rule may fire at most. <em>Try it</em> does
 what the rule does now, for real, without waiting for its moment. For ten seconds the button is <em>Put it
-back</em>: the room is as it was before. While a show runs nothing can be tried. <em>Edit</em> opens the three lane editors; in <strong>AND IF</strong> each check
+back</em>: the room is as it was before. While a show runs nothing can be tried. <em>Change</em> opens the three lane editors; in <strong>AND IF</strong> each check
 shows <code>[ok]</code> or <code>[no]</code> for the room as it is right now. Right-click a rule's name or its live
-trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplicate rule</em>, <em>Copy trace line</em> and
+trace for <em>Try it for real</em>, <em>Turn rule off</em> (or on), <em>Duplicate rule</em>, <em>Copy trace line</em> and
 <em>Delete this rule</em>; undo brings a deleted rule back.</p>
 <h2 id="triggers">Triggers <a class="heading-link" href="#triggers" aria-label="Link to: Triggers"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Triggers"><table class="api-table">
 <thead><tr><th scope="col">WHEN</th><th scope="col">Comes from</th></tr></thead>
 <tbody>
-<tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test notification</em></td></tr>
+<tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test alert (for real)</em></td></tr>
 <tr><td>Cue <a class="term" data-term="go" href="../perform/cues.html">GO</a></td><td>A cue starting</td></tr>
 <tr><td><a class="term" data-term="ambient" href="room-switch.html">Ambient</a> changes</td><td>The ambient scene coming onto or leaving the wall</td></tr>
 <tr><td>Camera zone, Hand <a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a></td><td>Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn</td></tr>
@@ -235,6 +241,7 @@ trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplic
 <tr><td>Presence</td><td>The room's presence state turning active, greeting, resting or dark</td></tr>
 <tr><td>Music changes</td><td>The show's soundtrack, else the computer's media session, starting, stopping or changing song</td></tr>
 <tr><td>Projector moved</td><td>The camera finding that the rig no longer fits its scan</td></tr>
+<tr><td>Inbound <a class="term" data-term="webhook" href="#let-another-service-start-a-rule">webhook</a></td><td>Any local Home Assistant automation, Node-RED flow, or shortcut calling <code>POST /api/hook/&lt;id&gt;</code></td></tr>
 </tbody></table></div>
 <p>Battery, Wi-Fi and the media session are only read while a rule waits for them. The camera is the
 same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
@@ -243,24 +250,32 @@ out again is one visit, however long they stay (up to five minutes without movin
 <p>A trigger can be wide or narrow. Left empty, it means any: <em>Any camera zone</em>, <em>Any hand gesture</em>,
 <em>Presence changes</em>. On the card the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> reads <em>Ambient turns on</em> or <em>Ambient turns off</em>, and
 shaking a phone that is the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> reads <em>Controller shaken</em>.</p>
-<p>To see whether your rules answer, fill in <em>Test topic</em> and <em>Test message</em> and press <em>Send test
-notification</em>. It is a real notification: every rule that waits for it runs.</p>
+<p>To see whether your rules answer, open <em>Connect other things</em>, fill in <em>Alert name</em> and
+<em>Message</em>, and press <em>Send test alert (for real)</em>. It is a real alert: every rule that waits for
+it runs.</p>
 <h3 id="let-another-service-start-a-rule">Let another service start a rule <a class="heading-link" href="#let-another-service-start-a-rule" aria-label="Link to: Let another service start a rule"><span aria-hidden="true">#</span></a></h3>
 <p>Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
-<em>Notification</em> rule answers it. It does that with a <strong>webhook</strong>: a web address the service calls when
-the thing happens. Open <em>Webhook &amp; OSC notifications</em> under your rules, press <em>Start remote webhook</em>,
-and copy the address it shows into the other service. The address holds a secret part, so give it
-only to services you trust. The line under it shows the words to send.</p>
+<em>Notification</em> or <em>Inbound webhook</em> rule answers it:</p>
+<ul>
+<li>Open <strong>Smart home &amp; webhooks</strong> under <em>Controllers</em> / <em>Automations</em> to configure outbound targets
+(<strong>+ Add Home Assistant</strong> or <strong>+ Add webhook</strong>, tested in the background with <strong>Test connection</strong>)
+and inbound webhook endpoints (<strong>+ Add inbound webhook</strong> -&gt; <code>POST /api/hook/&lt;id&gt;</code>).</li>
+<li>Outbound targets stay limited to local network addresses and block cloud metadata endpoints by
+default unless explicitly overridden under <em>Advanced network settings</em>.</li>
+<li>Inbound webhooks accept optional <code>X-Webhook-Secret</code>, <code>Authorization: Bearer</code>, or <code>?secret=</code>
+credentials per endpoint alongside optional <em>Notification</em> webhooks under <em>Connect other things</em>.</li>
+</ul>
 <h2 id="conditions">Conditions <a class="heading-link" href="#conditions" aria-label="Link to: Conditions"><span aria-hidden="true">#</span></a></h2>
 <p><em>Between hours</em>, <em>Ambient is on</em>, <em>Show is running</em>, and <em>Sun is up</em> (untick it for <em>After
 sunset</em>).</p>
 <h2 id="actions">Actions <a class="heading-link" href="#actions" aria-label="Link to: Actions"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">Rumble</a>, flash the controller's LED, the <a class="term" data-term="room-lamp" href="room-lamp.html">Room Lamp</a>'s mode, a <em>Wall toast</em> (a short message that
 shows on the wall for a few seconds and goes), a cue <a class="term" data-term="go" href="../perform/cues.html">GO</a>, any
-parameter (a number, on or off, or text), the ambient scene on or off (<em>Send ambient away</em>), blackout, show or hide a
+parameter with <em>+ Change setting</em> (a number, on or off, or text), the ambient scene on or off (<em>Send ambient away</em>), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (<em>Flash surface</em>), an Atmosphere, a style
-pack, one ambient piece, and the room pet's pose.</p>
+pack, one ambient piece, the room pet's pose, and <strong>Call webhook / Home Assistant</strong> (sending a
+service call or <a class="term" data-term="json" href="../developers/lab.html">JSON</a> payload to a configured local target without stalling the frame loop).</p>
 <p>Everything a rule changes in the show goes through the same checks as a person: in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> a
 rule cannot change what the live show refuses, flashes and notices stay dark during a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>,
 and an <a class="term" data-term="atmosphere" href="atmospheres.html">Atmosphere</a> is sent as the <code>apply_atmosphere</code> command, so it is refused while a show has
@@ -277,6 +292,21 @@ live is written to the show file a moment later, so the room keeps it after a re
 battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
 controller buttons. Each card shows a one-line <em>Live trace</em> of what it did last and why, and
 blueprints are fitted to your show.</p>
+<h2 id="when-rules-end-hold-state-and-catch-up">When rules end, hold state, and catch up <a class="heading-link" href="#when-rules-end-hold-state-and-catch-up" aria-label="Link to: When rules end, hold state, and catch up"><span aria-hidden="true">#</span></a></h2>
+<p>Automations can hold a change temporarily and restore your room cleanly when they finish:</p>
+<ul>
+<li><strong>End policies (<code>RuleEnd</code>):</strong> Set an automation to <em>Keep changes</em>, <em>After duration</em>, <em>Revert when done</em> (ends when the trigger leaves, such as someone coming back or AC power returning), or <em>Until event</em>. When multiple rules overlap on the same setting, lumap keeps a LIFO stack so the previous value restores in order when the newest rule expires.</li>
+<li><strong>Person-first override respect:</strong> If you adjust a setting yourself while a rule is holding it,
+lumap marks that change manual so the expiring rule never overwrites what you set. Manual <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>
+is likewise never cleared automatically by welcome-back rules.</li>
+<li><strong>Catch-up on wake or startup:</strong> Toggle <em>Catch up on start/wake</em> to evaluate state/window rules
+once on startup or wake, or leave it off so missed schedules log <code>SkippedLate</code> in the rule
+trace, while remaining active holds restore safely across app restarts without changing <code>.lumap.toml</code> compatibility.</li>
+<li><strong>Night stand-up path light (<code>night_standup_path_light</code>):</strong> One-click dark-hours <a class="term" data-term="blueprint" href="#starting-from-a-blueprint">blueprint</a> that
+projects a gentle 60-second warm amber glow (<code>Path Light (60 s)</code>) onto floor or doorway surfaces
+when presence or an IR/Kinect-capable camera sees you step out of bed (honestly noting when an
+unlit webcam cannot see in pitch darkness).</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -287,7 +317,7 @@ blueprints are fitted to your show.</p>
             <a class="prev" rel="prev" href="controller-lamps.html"><span>Previous</span>Controllers as lamps</a>
             <a class="next" rel="next" href="presence.html"><span>Next</span>Presence and the manual override</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/automations.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Automations&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fautomations.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/automations.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Automations&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fautomations.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -45,7 +45,7 @@ fn wall_camera(name: &str, shown: &Shown, behind: usize) -> FakeCamera {
                         })
                     },
                 );
-                let img = studio::photograph(&room, &gray, &cam);
+                let img = studio::photograph_numbered(&room, &gray, &cam, n);
                 Frame {
                     width: img.width,
                     height: img.height,

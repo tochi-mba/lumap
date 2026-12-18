@@ -74,7 +74,7 @@ fn blackout_is_put_on_and_ended_from_one_place_at_every_window_size() {
         h.state_mut().editor.project.blackout = true;
         settle(&mut h);
         assert!(h.query_by_label("Blackout").is_none());
-        press(&mut h, crate::editor::panels::shell::LIGHT_AGAIN);
+        press(&mut h, END_BLACKOUT);
         assert!(!h.state().editor.project.blackout, "{width}");
     }
 }

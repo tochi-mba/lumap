@@ -146,6 +146,24 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/ambient/resume 1",
     ),
     command(
+        "/ambient/night",
+        "Toggle Evening wind-down warm-amber filter and brightness ceiling",
+        "0 or 1",
+        "/ambient/night 1",
+    ),
+    command(
+        "/ambient/follower/pin",
+        "Pin all follower screens onto their current wall, or unpin to resume following",
+        "0 or 1",
+        "/ambient/follower/pin 1",
+    ),
+    command(
+        "/ambient/grab",
+        "Enable or disable room grab-and-snap movement",
+        "0 or 1",
+        "/ambient/grab 1",
+    ),
+    command(
         "/ambient/active",
         "Only sent back: 1 while the scene is on the wall",
         "not answered",
@@ -483,10 +501,28 @@ pub const VISION_OSC: &[Osc] = &[
         "/lumap/stage/point/0 0.42 0.61 0.9 1",
     ),
     command(
-        "/lumap/stage/hand/0",
-        "The first hand, where it is on the stage",
-        "across and down the stage, 1 while it pinches, 1 while it is seen",
-        "/lumap/stage/hand/0 0.42 0.61 0 1",
+        "/lumap/stage/hand/<n>",
+        "Tracked hand n (0 to 11), where it is on the stage, as in stage.json",
+        "x, y (0 to 1), pinch (0 or 1), seen (1 while seen, 0 once when gone), depth z_m (0 if 2D), confidence (0 to 1)",
+        "/lumap/stage/hand/0 0.42 0.61 0 1 0.0 0.95",
+    ),
+    command(
+        "/lumap/stage/touch/<id>",
+        "Wall touch on the stage from dwell buttons, shadow touch, two-camera touch or a depth bridge",
+        "x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released)",
+        "/lumap/stage/touch/wall 0.50 0.40 0.015 1",
+    ),
+    command(
+        "/lumap/stage/viewer/0",
+        "Smoothed viewer eye position and head aim on the stage",
+        "x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost)",
+        "/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1",
+    ),
+    command(
+        "/lumap/stage/pointer/<n>",
+        "Gyro controller pointer n (0 to 7) on the stage with trigger state and player lightbar colour",
+        "x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1)",
+        "/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17",
     ),
     command(
         "/lumap/player/<seat>/here",
@@ -525,10 +561,16 @@ pub const VISION_OSC: &[Osc] = &[
         "/lumap/point/0 0.42 0.61 0.9",
     ),
     command(
-        "/lumap/hand/0",
-        "The first hand the camera follows; the last number is 1 while it pinches",
-        "across and down the camera's picture, each 0 to 1, and 0 or 1",
-        "/lumap/hand/0 0.42 0.61 1",
+        "/lumap/hand/<n>",
+        "Tracked hand n (0 to 11) in the camera's picture; first 3 numbers match /lumap/hand/0",
+        "x, y (0 to 1), pinch (0 or 1), seen (0 or 1), depth z_m (0 if 2D), confidence (0 to 1)",
+        "/lumap/hand/0 0.42 0.61 1 1 0.0 0.95",
+    ),
+    command(
+        "/lumap/stage/body/<id>/joint/<idx>",
+        "External depth-bridge 3D skeleton joint position when a Kinect sensor streams bodies",
+        "x, y, z_m, confidence (0 to 1)",
+        "/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0",
     ),
     command(
         "/lumap/gamepad/steer",

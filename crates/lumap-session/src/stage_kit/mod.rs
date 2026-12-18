@@ -2,6 +2,7 @@
 //! `baked_warp.json`, per-output UV warp/blend PNGs, and `LumapBakedWarp.shader`), and the
 //! Complete Game Kit that adds the engine starter packs.
 
+pub mod film_kit;
 mod packs;
 
 pub use packs::{pack_files, KitPacks};
@@ -177,12 +178,15 @@ mod tests {
             "unity/LumapWarpOutput.cs",
             "unity/LumapHaptics.cs",
             "unity/LumapBakedWarpBinder.cs",
+            "unity/LumapSpatialAudio.cs",
             "unity/builtin/LumapBakedWarp.shader",
             "unity/urp/LumapBakedWarpURP.shader",
             "unity/hdrp/LumapBakedWarpHDRP.shader",
             "godot/lumap_stage.gd",
             "godot/lumap_osc.gd",
+            "godot/lumap_audio.gd",
             "godot/lumap_baked_warp.gdshader",
+            "unreal/LumapStageAdapter.h",
         ] {
             assert!(dir.path().join(rel).is_file(), "{rel} missing");
             assert!(

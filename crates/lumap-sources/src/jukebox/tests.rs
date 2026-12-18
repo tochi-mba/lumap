@@ -646,3 +646,94 @@ fn the_song_heard_is_where_its_sound_is_once_it_is_heard() {
     assert!(j.pause(103.0));
     assert_eq!(j.heard_place(), None, "held");
 }
+
+#[test]
+fn replanning_preserves_the_voice_and_clock_until_its_file_changes() {
+    let out = FakeOut::new(0.0);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let before = two_songs();
+    j.play(0.0, 100.0);
+    tick(&mut j, &out, &before, 100.0);
+    let mut after = before.clone();
+    after.tracks[1].path = "new.flac".into();
+    assert!(!j.replan(&before, &after));
+    tick(&mut j, &out, &after, 101.0);
+    assert_eq!(out.started().len(), 1);
+
+    // Changing crossfade or track 1 while track 0 is playing keeps track 0 alive cleanly.
+    let mut faded = after.clone();
+    faded.crossfade = 2.0;
+    faded.tracks[1].seconds = 15.0;
+    assert!(!j.replan(&after, &faded));
+    tick(&mut j, &out, &faded, 101.5);
+    assert_eq!(out.started().len(), 1);
+
+    // Swapping track 0 stops track 0 so the next tick starts the new song.
+    let mut changed = faded.clone();
+    changed.tracks.swap(0, 1);
+    let clock = j.position(102.0);
+    assert!(j.replan(&faded, &changed));
+    assert_eq!(j.position(102.0), clock);
+    tick(&mut j, &out, &changed, 102.1);
+    assert_eq!(out.started().len(), 2);
+
+    // Removing the currently playing track stops it; editing while stopped starts nothing.
+    let mut removed = changed.clone();
+    removed.tracks.remove(0);
+    assert!(j.replan(&changed, &removed));
+    j.stop();
+    assert!(!j.replan(&removed, &before));
+    tick(&mut j, &out, &before, 103.0);
+    assert_eq!(out.started().len(), 2);
+}
+
+#[test]
+fn replan_seeks_shifted_voice_and_stops_when_list_ends_before_position() {
+    let out = FakeOut::new(0.0);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let before = Soundtrack {
+        crossfade: 0.0,
+        length: None,
+        tracks: vec![
+            Track {
+                path: "a.flac".into(),
+                title: String::new(),
+                seconds: 5.0,
+            },
+            Track {
+                path: "b.flac".into(),
+                title: String::new(),
+                seconds: 10.0,
+            },
+        ],
+    };
+    j.play(0.0, 100.0);
+    tick(&mut j, &out, &before, 107.0);
+    assert_eq!(out.started().len(), 1);
+    assert!(out.started()[0].path.ends_with("b.flac"));
+
+    // Removing the earlier song shifts b.flac earlier on the timeline: a live player seeks it.
+    let mut after = before.clone();
+    after.tracks.remove(0);
+    assert!(j.replan(&before, &after));
+    assert_eq!(out.seeks(), [7.0]);
+    assert_eq!(out.stopped(), 0);
+    assert!(j.playing());
+
+    // Removing the last song while past the end stops the jukebox immediately.
+    let empty = Soundtrack::default();
+    assert!(j.replan(&after, &empty));
+    assert!(!j.playing());
+    assert_eq!(out.stopped(), 1);
+
+    // On a fixed player that cannot seek, shifting starts the replacement at the same second.
+    let fixed = FakeOut::fixed(0.0);
+    let mut j = Jukebox::new(Arc::new(fixed.clone()));
+    j.play(0.0, 100.0);
+    tick(&mut j, &fixed, &before, 107.0);
+    assert!(j.replan(&before, &after));
+    assert_eq!(fixed.stopped(), 1);
+    tick(&mut j, &fixed, &after, 107.0);
+    assert_eq!(fixed.started().len(), 2);
+    assert!(near(fixed.started()[1].play.from, 7.0));
+}

@@ -16,7 +16,7 @@ use lumap_core::project::demo_project;
 #[test]
 fn cue_cards_store_go_update_rename_reorder_and_delete() {
     let mut h = harness(Editor::new(demo_project(), None));
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     assert!(h.query_by_label("No cues yet").is_some());
     assert!(h.query_by_label("Store a cue first").is_some());
 
@@ -80,9 +80,9 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
         .editor
         .set_param("/surface/logo/opacity", ParamValue::Number(0.45));
     h.state_mut().editor.commit();
-    click(&mut h, "Save what is on now into this cue");
+    click(&mut h, "Save what is on now into cue");
     assert!(
-        h.get_by_label("Save what is on now into this cue")
+        h.get_by_label("Save what is on now into cue")
             .accesskit_node()
             .is_disabled(),
         "there is nothing more to save"
@@ -171,6 +171,10 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         .get_by_label("Open MIDI port")
         .accesskit_node()
         .is_disabled());
+    h.state_mut()
+        .panels
+        .midi_ports
+        .push("no such midi port".into());
     h.state_mut().panels.midi_port = "no such midi port".into();
     click(&mut h, "Open MIDI port");
     assert!(h.state().panels.error.is_some());
@@ -276,26 +280,25 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     let door = wait_for_secure_door(&mut h);
     let url = h.state().editor.remote_url().unwrap();
     assert!(url.starts_with(&format!("https://127.0.0.1:{door}/?token=")));
-    assert!(h.query_by_label(url.as_str()).is_some());
+    assert!(h.query_by_label(url.as_str()).is_none());
+    assert!(h
+        .query_by_label(lumap_control::web::RemoteRole::Guest.summary())
+        .is_some());
+    assert!(h.query_by_label("Hold to show PIN").is_none());
     let plain = h
         .state()
         .editor
         .remote_plain_role_url(lumap_control::web::RemoteRole::Full)
         .unwrap();
     assert!(plain.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
-    assert!(h.query_by_label(plain.as_str()).is_some());
+    assert!(h.query_by_label(plain.as_str()).is_none());
     click(&mut h, "Copy plain link");
     let at = |label: &str| h.get_by_label_contains(label).rect().expand(2.0);
-    let (says, below) = (
-        at("Scan with a phone on the same"),
-        at("The phone warns once"),
-    );
+    let (says, below) = (at("Open on a phone"), at("The phone warns once"));
     let qr = egui::Rect::from_min_max(says.left_bottom(), egui::pos2(says.right(), below.top()));
-    let hidden = [at(&url), at(&plain), at("Pairing PIN"), qr];
+    let hidden = [qr];
     picture_tests::picture(&mut h, "phone remote QR card", &hidden);
-    assert!(h
-        .query_by_label("Scan with a phone on the same Wi-Fi:")
-        .is_some());
+    assert!(h.query_by_label("Open on a phone").is_some());
     assert!(h.query_by_label("On").is_some());
 
     // A link for a guest: its own token, and in words what it can do.
@@ -303,7 +306,7 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     click(&mut h, guest_role.label());
     let guest = h.state().editor.remote_role_url(guest_role).unwrap();
     assert!(guest.ends_with("&role=guest"), "{guest}");
-    assert!(h.query_by_label(guest.as_str()).is_some());
+    assert!(h.query_by_label(guest.as_str()).is_none());
     assert!(
         h.query_by_label(url.as_str()).is_none(),
         "one link at a time"
@@ -311,7 +314,9 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     assert!(h.query_by_label(guest_role.summary()).is_some());
     click(&mut h, "Copy remote URL");
     click(&mut h, lumap_control::web::RemoteRole::Full.label());
-    assert!(h.query_by_label(url.as_str()).is_some());
+    assert!(h.query_by_label(url.as_str()).is_none());
+    assert!(h.query_by_label("Hold to show PIN").is_some());
+    assert!(h.query_by_label_contains("Pairing PIN:").is_none());
 
     // The network: Automatic forgets the pinned address, and that is remembered.
     click(&mut h, "Rescan networks");
@@ -688,4 +693,213 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     settle(&mut h);
     assert!(!h.state().canvas.is_stage());
     assert!((h.state().editor.project.output("left").unwrap().blend.gamma - g).abs() < 1e-9);
+}
+
+#[test]
+fn live_lock_remote_card_and_health_pill_hide_tokens_and_start_on_guest() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.remote_host = Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+    h.state_mut().editor.start_ephemeral_remote();
+    let full_token = h
+        .state()
+        .editor
+        .remote
+        .as_ref()
+        .unwrap()
+        .token()
+        .to_string();
+    let guest_token = h
+        .state()
+        .editor
+        .remote
+        .as_ref()
+        .unwrap()
+        .role_token(lumap_control::web::RemoteRole::Guest)
+        .to_string();
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert!(h.query_by_label("LIVE LOCK").is_some());
+
+    // Health pill "Remote: on" hover text never reveals any token or URL.
+    let pill = h.get_by_label("Remote: on");
+    assert_eq!(
+        pill.accesskit_node().description().as_deref(),
+        Some("The phone remote is on")
+    );
+    assert!(h.query_by_label_contains(full_token.as_str()).is_none());
+    assert!(h.query_by_label_contains("?token=").is_none());
+
+    // Folded LIVE LOCK remote card hides token/URL and role controls.
+    assert!(h.query_by_label("Phone remote - On").is_some());
+    assert!(h.query_by_label("Who is this link for?").is_none());
+    assert!(h.query_by_label_contains(full_token.as_str()).is_none());
+    assert!(h.query_by_label_contains(guest_token.as_str()).is_none());
+
+    // Opening it starts on Guest and shows no PIN until Full remote is chosen.
+    click(&mut h, "Phone remote - On");
+    assert!(h
+        .query_by_label(lumap_control::web::RemoteRole::Guest.summary())
+        .is_some());
+    assert!(h.query_by_label("Hold to show PIN").is_none());
+    assert!(h.query_by_label_contains("Pairing PIN:").is_none());
+    assert!(h.query_by_label_contains(full_token.as_str()).is_none());
+    assert!(h.query_by_label_contains(guest_token.as_str()).is_none());
+
+    click(&mut h, lumap_control::web::RemoteRole::Full.label());
+    assert!(h.query_by_label("Hold to show PIN").is_some());
+    assert!(h.query_by_label_contains("Pairing PIN:").is_none());
+    assert!(h.query_by_label_contains(full_token.as_str()).is_none());
+}
+
+#[test]
+fn idle_harness_wakes_and_repaints_on_one_osc_packet() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let port = h.state_mut().editor.start_ephemeral_osc();
+    h.run_steps(5);
+    assert!(
+        !h.ctx.has_requested_repaint(),
+        "idle harness should not keep requesting repaints"
+    );
+    let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let mut pkt = b"/show/master\0\0\0\0,f\0\0".to_vec();
+    pkt.extend_from_slice(&0.25_f32.to_be_bytes());
+    sock.send_to(&pkt, ("127.0.0.1", port)).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while !h.ctx.has_requested_repaint() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "idle harness never received a repaint request from OSC"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    h.step();
+    assert!((h.state().editor.project.master - 0.25).abs() < 1e-6);
+}
+
+#[test]
+fn phone_go_with_no_next_cue_receives_sse_done_with_refusal_reason() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert!(h.state().editor.project.cues.is_empty());
+    let port = h.state_mut().editor.start_ephemeral_remote();
+    let token = h
+        .state()
+        .editor
+        .remote
+        .as_ref()
+        .unwrap()
+        .token()
+        .to_string();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    h.step();
+
+    let mut sse = TcpStream::connect(addr).unwrap();
+    sse.set_read_timeout(Some(std::time::Duration::from_secs(3)))
+        .unwrap();
+    write!(
+        sse,
+        "GET /api/v1/events HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {token}\r\nAccept: text/event-stream\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut seen = String::new();
+    let mut buf = [0u8; 4096];
+    let state_json: serde_json::Value = loop {
+        if let Some(at) = seen.find("event: state\ndata: ") {
+            let after = &seen[at + "event: state\ndata: ".len()..];
+            if let Some(end) = after.find("\n\n") {
+                break serde_json::from_str(after[..end].trim()).unwrap();
+            }
+        }
+        let n = sse.read(&mut buf).unwrap();
+        assert!(n > 0);
+        seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+    };
+    let client_id = state_json["client"].as_str().unwrap().to_string();
+
+    let mut post = TcpStream::connect(addr).unwrap();
+    post.set_read_timeout(Some(std::time::Duration::from_secs(3)))
+        .unwrap();
+    let payload = r#"{"action_id":"tap-go-1"}"#;
+    write!(
+        post,
+        "POST /api/cue/go HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {token}\r\nX-Lumap-Client: {client_id}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+        payload.len()
+    )
+    .unwrap();
+    let mut resp = String::new();
+    post.read_to_string(&mut resp).unwrap();
+    assert!(resp.starts_with("HTTP/1.1 202"), "{resp}");
+    assert!(resp.contains(r#""id":"tap-go-1""#), "{resp}");
+
+    // Pump frames until poll_remote executes GoCue and sends event: done.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let done_json: serde_json::Value = loop {
+        h.step();
+        if let Some(at) = seen.find("event: done\ndata: ") {
+            let after = &seen[at + "event: done\ndata: ".len()..];
+            if let Some(end) = after.find("\n\n") {
+                break serde_json::from_str(after[..end].trim()).unwrap();
+            }
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "never got SSE done event: {seen}"
+        );
+        let n = sse.read(&mut buf).unwrap();
+        assert!(n > 0);
+        seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+    };
+    assert_eq!(done_json["id"], "tap-go-1");
+    assert_eq!(done_json["ok"], false);
+    assert_eq!(done_json["error"], "No next cue");
+}
+
+#[test]
+fn mcp_refused_bus_command_returns_is_error_true() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert!(h.state().editor.project.cues.is_empty());
+    let port = h.state_mut().editor.start_ephemeral_remote();
+    let token = h
+        .state()
+        .editor
+        .remote
+        .as_ref()
+        .unwrap()
+        .token()
+        .to_string();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    h.step();
+
+    let call = std::thread::spawn(move || {
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let body = r#"{"jsonrpc":"2.0","id":77,"method":"tools/call","params":{"name":"lumap_go_cue","arguments":{}}}"#;
+        write!(
+            s,
+            "POST /api/companion/mcp?profile=show HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).unwrap();
+        raw
+    });
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while !call.is_finished() && std::time::Instant::now() < deadline {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let raw = call.join().unwrap();
+    let (_, resp_body) = raw.split_once("\r\n\r\n").unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(resp_body.trim()).unwrap();
+    assert_eq!(parsed["id"], 77);
+    assert_eq!(parsed["result"]["isError"], true);
+    assert_eq!(parsed["result"]["content"][0]["text"], "No next cue");
 }

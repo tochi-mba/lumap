@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -174,7 +176,7 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#reference">Reference</a></li><li aria-current="page">Platforms</li></ol></nav>
 <h1 id="platforms">Platforms</h1>
 <p>What lumap does on each platform, generated from <code>docs/platforms.json</code> by <code>cargo xtask platforms</code>; CI fails when this file is stale. A <em>supported</em> cell names the test or file that proves it; <em>planned</em> is on the way; <em>n/a</em> does not apply there.</p>
-<p>Totals: windows: 38 supported, macos: 27 supported, linux: 27 supported.</p>
+<p>Totals: windows: 40 supported, macos: 27 supported, linux: 27 supported.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Platforms"><table class="api-table">
 <thead><tr><th scope="col">Capability</th><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Proof</th></tr></thead>
 <tbody>
@@ -190,6 +192,7 @@
 <tr><td>Live input from <a class="term" data-term="spout" href="../design/media.html">Spout</a> senders</td><td>supported</td><td>n/a</td><td>n/a</td><td><code>lifecycle</code></td></tr>
 <tr><td>Live input from <a class="term" data-term="syphon" href="requirements.html#not-supported-yet">Syphon</a> servers</td><td>n/a</td><td>planned</td><td>n/a</td><td>``</td></tr>
 <tr><td>Webcam capture and Camera live input</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/camera</code></td></tr>
+<tr><td>Show a window or a display live on a surface (gfxcapture)</td><td>supported</td><td>planned</td><td>planned</td><td><code>crates/lumap-sources/src/live_input/screens</code></td></tr>
 <tr><td><a class="term" data-term="action-camera" href="../rig/action-camera.html">Action camera</a> Wi-Fi adapter advisor and netsh join without dropping the main camera</td><td>supported</td><td>planned</td><td>planned</td><td><code>advisor_picks_spare_adapter_and_refuses_main_camera_adapter</code></td></tr>
 <tr><td>Structured-light room scan and measured projector overlap</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-session/src/scan</code></td></tr>
 <tr><td><a class="term" data-term="wall-photo" href="../design/whole-room.html#map-with-the-wall">Wall photo</a>, automatic surfaces and object picker</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-vision/src/find</code></td></tr>
@@ -213,6 +216,7 @@
 <tr><td>Ambient scene between shows; its clock shows local time (the offset is asked of PowerShell on Windows, of date elsewhere)</td><td>supported</td><td>supported</td><td>supported</td><td><code>this_system_says_its_offset</code></td></tr>
 <tr><td><a class="term" data-term="device-status" href="../design/status-and-now-playing.html">Device status</a> panel: the computer's battery and Wi-Fi and the linked phone's battery, read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_reads_device_status_and_elsewhere_it_is_unknown</code></td></tr>
 <tr><td>Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>windows_media_reader_matches_os_capabilities</code></td></tr>
+<tr><td><a class="term" data-term="react-to-any-music-this-computer-plays" href="../perform/music.html">React to any music this computer plays</a>: live system audio in bands with its beat (WASAPI loopback on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start</code></td></tr>
 <tr><td><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a>: the computer's own notifications scroll across the wall as they arrive</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_has_a_reader_and_it_ends_with_lumap</code></td></tr>
 <tr><td><a class="term" data-term="system-hud" href="../design/room-widgets.html">System HUD</a> widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput)</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/telemetry.rs</code></td></tr>
 <tr><td>System HUD temperature: the warmest thermal zone, read without administrator rights</td><td>supported</td><td>n/a</td><td>supported</td><td><code>the_windows_line_reads_into_percentages_and_unknowns</code></td></tr>
@@ -227,7 +231,7 @@
             <a class="prev" rel="prev" href="project-file.html"><span>Previous</span>The project file</a>
             <a class="next" rel="next" href="glossary.html"><span>Next</span>Glossary</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/docs/platforms.json">Made from docs/platforms.json</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Platforms&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fplatforms.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/docs/platforms.json">Made from docs/platforms.json</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Platforms&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fplatforms.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

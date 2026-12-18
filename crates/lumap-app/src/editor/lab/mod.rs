@@ -27,6 +27,11 @@ pub(crate) mod presenter;
 mod preview;
 pub(crate) mod preview_clip;
 pub(crate) mod progress;
+pub(crate) mod proof;
+mod proof_render;
+mod proof_score;
+#[cfg(test)]
+mod proof_tests;
 pub(crate) mod rig;
 pub(crate) mod scheduled_preview;
 pub(crate) use lumap_session::lab::warm;
@@ -96,6 +101,10 @@ pub(super) enum Wait {
     Preview {
         pending: Pending,
         run: Box<preview::Run>,
+    },
+    Proof {
+        pending: Pending,
+        run: Box<proof::Run>,
     },
     Shot {
         pending: Pending,
@@ -235,15 +244,22 @@ impl LabCore {
                     | Wait::Placed { .. }
                     | Wait::Glare { .. }
                     | Wait::Preview { .. }
+                    | Wait::Proof { .. }
             )
         })
     }
 
-    /// True while a glare check is capturing photo 2 against the live projected show.
+    /// True while a glare check or proof sheet is capturing against the live projected show.
     pub(crate) fn photographing_live_show(&self) -> bool {
-        self.waits
-            .iter()
-            .any(|w| matches!(w, Wait::Glare { run, .. } if run.photographing_live_show()))
+        self.waits.iter().any(|w| {
+            matches!(
+                w,
+                Wait::Glare { run, .. } if run.photographing_live_show()
+            ) || matches!(
+                w,
+                Wait::Proof { run, .. } if run.photographing_live_show()
+            )
+        })
     }
 
     /// Answers new requests and finishes waiting ones; call once per frame.
@@ -423,8 +439,11 @@ impl LabCore {
                     ));
                     return;
                 }
-                // A minimised editor paints no window: the picture is drawn instead.
-                if ctx.input(|i| i.viewport().minimized == Some(true)) {
+                // A minimised editor paints no window, and private media stays redacted when
+                // `share_assistant_media` is off: render through the redacted software pass.
+                if !app.editor.share_assistant_media
+                    || ctx.input(|i| i.viewport().minimized == Some(true))
+                {
                     drawn::answer(app, &id, pending);
                     return;
                 }
@@ -499,6 +518,7 @@ impl LabCore {
             | LabRequest::Closeup { .. }
             | LabRequest::ProjectorCheck { .. }
             | LabRequest::OutlineCheck { .. }
+            | LabRequest::Proof { .. }
                 if self.checking_the_wall() || app.live.align.busy() =>
             {
                 pending.reply(Reply::Error(409, CHECKING.into()));
@@ -668,6 +688,15 @@ impl LabCore {
                 }),
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
+            LabRequest::Proof { cues, surfaces } => {
+                match proof::Run::start(app, &cues, surfaces, self.core.dir.clone(), now) {
+                    Ok(run) => self.waits.push(Wait::Proof {
+                        pending,
+                        run: Box::new(run),
+                    }),
+                    Err(e) => pending.reply(Reply::Error(409, e)),
+                }
+            }
         }
     }
 
@@ -694,7 +723,13 @@ impl LabCore {
                 UiEvent::ClickAt { x, y } => plugin::click(egui::pos2(*x, *y)),
                 UiEvent::Type { label, text } => {
                     let mut frames = match label {
-                        Some(l) => plugin::click(find_w(l, None)?.centre()),
+                        Some(l) => plugin::click(
+                            plugin::field(&s.tree, l)
+                                .ok_or_else(|| {
+                                    format!("No editable text field labelled {l:?} on screen.")
+                                })?
+                                .centre(),
+                        ),
                         None => Vec::new(),
                     };
                     frames.push(vec![egui::Event::Text(text.clone())]);
@@ -776,7 +811,11 @@ impl LabCore {
                 projector,
             } => match rx.try_recv() {
                 Ok(img) => {
-                    pending.reply(images::color_image_png(&img));
+                    if let Some(id) = projector.filter(|_| !app.editor.share_assistant_media) {
+                        drawn::answer(app, &id, pending);
+                    } else {
+                        pending.reply(images::color_image_png(&img));
+                    }
                     None
                 }
                 Err(_)
@@ -818,6 +857,20 @@ impl LabCore {
                 }
             }
             Wait::Glare { pending, run } => glare::advance_wait(app, ctx, pending, run, now),
+            Wait::Proof { pending, mut run } => match run.tick(app, now) {
+                None => {
+                    ctx.request_repaint();
+                    Some(Wait::Proof { pending, run })
+                }
+                Some(Ok(json)) => {
+                    pending.reply(Reply::Json(json));
+                    None
+                }
+                Some(Err(e)) => {
+                    pending.reply(Reply::Error(500, e));
+                    None
+                }
+            },
             other @ (Wait::Closeup { .. }
             | Wait::Placed { .. }
             | Wait::Preview { .. }

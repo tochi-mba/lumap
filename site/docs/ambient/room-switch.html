@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
             <li><a href="room-switch.html" aria-current="page">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -181,6 +183,7 @@
           <li class="level-2"><a href="#by-hand-and-while-live">By hand, and while live</a></li>
           <li class="level-2"><a href="#who-is-in-the-room">Who is in the room</a></li>
           <li class="level-2"><a href="#kept-in-the-room">Kept in the room</a></li>
+          <li class="level-2"><a href="#room-behaviors">Room behaviors</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -195,7 +198,8 @@ section above the controllers.</p>
 <p><strong>One switch.</strong> The top of the Ambient <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> has the room's one switch: <em>On Now</em> (on the
 wall now, until switched or a <a class="term" data-term="go" href="../perform/cues.html">GO</a>), <em>Auto Between Shows</em> (it comes by itself whenever the
 room is quiet while live) and <em>Off</em> (it stays away until asked for, and the wall shows the
-show's picture).</p>
+show's picture). Plain-sentence <a class="term" data-term="automation" href="automations.html">Automations</a> sit beside the scene so you can
+try and keep rules such as turning on the evening scene at sunset.</p>
 <h2 id="when-it-plays">When it plays <a class="heading-link" href="#when-it-plays" aria-label="Link to: When it plays"><span aria-hidden="true">#</span></a></h2>
 <p>With the switch on <em><a class="term" data-term="auto-between-shows" href="#the-switch">Auto Between Shows</a></em> and lumap live, the scene fades in
 once the room has been quiet for <em>Comes back after</em> seconds (20 at first). <a class="term" data-term="go" href="../perform/cues.html">GO</a> takes it away
@@ -239,8 +243,44 @@ darkens an empty room and greets whoever walks in; a change by hand is a <em>Man
 until <em>Resume Auto</em>. See <a href="presence.html">Presence and the manual override</a>.</p>
 <h2 id="kept-in-the-room">Kept in the room <a class="heading-link" href="#kept-in-the-room" aria-label="Link to: Kept in the room"><span aria-hidden="true">#</span></a></h2>
 <p>The scene is the room's, not only the show's: it is kept beside the
-settings (<code>ambient-room.toml</code>) whenever it changes, and a new show, a show opened without a
-scene of its own and the next start of lumap all take it back, with the projector it is on.</p>
+settings (<code>ambient-room.toml</code>) whenever it changes - along with your <strong>Follower screens</strong>,
+<strong>Evening wind-down</strong> settings, <strong>Grab &amp; move in the room</strong> preferences, and <strong>Memory Pins</strong> - so
+a new show, a show opened without a scene of its own, and the next start of lumap all take them
+back with the projector they live on.</p>
+<h2 id="room-behaviors">Room behaviors <a class="heading-link" href="#room-behaviors" aria-label="Link to: Room behaviors"><span aria-hidden="true">#</span></a></h2>
+<p>Under <strong><a class="term" data-term="pieces-on-your-wall" href="pieces.html#the-room-canvas">Pieces on your wall</a></strong>, the <strong>Room behaviors</strong> cards stay one compact line while turned off
+and expand when active:</p>
+<ul>
+<li><strong>Wake on camera motion (Presence).</strong> Rests, darkens, and greets as people come and go.</li>
+<li><strong>Follower screens (<code>Add Follower</code>).</strong> Named logical slots (primary screen, <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a>) that
+glide between walls over a <code>300-500 ms</code> crossfade as you move, snap to <em>Desk</em>, <em>Kitchen</em>, or
+<em>Bed</em> zone layouts under <em>Follower fine tuning</em>, and lock in place with <strong>Pinned here</strong>
+(<code>/ambient/follower/pin</code>).</li>
+<li><strong>Grab &amp; move in the room (<code>/ambient/grab</code>).</strong> Opt-in spatial rearrange mode: hold a <strong>Hand
+pinch</strong> (<code>180 ms</code> dwell), point and hold trigger with a <strong>Controller gyro pointer</strong>, or cycle
+items with <code>L1</code>/<code>R1</code> and hop walls with the left stick / D-pad (<strong>Cross / A</strong> drops, <strong>Circle / B</strong>
+cancels). Magnetic edge hysteresis prevents boundary flicker, triggers light haptic ticks and
+optional sound feedback, and pauses automatically during live <a class="term" data-term="cue" href="../perform/cues.html">Cue</a> shows and wall games.</li>
+<li><strong>Evening wind-down (<code>/ambient/night</code>).</strong> Shifts every wall to warm amber and caps peak
+white <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a> (<em>Max brightness ceiling</em>) immediately or on a schedule, settling into sleep blackout
+(with an optional soft floor sliver) after sustained stillness.</li>
+<li><strong>Focus / Do Not Disturb (<code>/ambient/focus</code>).</strong> Freezes non-pinned follower screens, softens
+casual wall notifications into a quiet corner dot (<em>Calm corner alert</em> -- dismiss with <strong>Clear quiet alert</strong>),
+and mutes automatic companion <a class="term" data-term="tts" href="../interactive/companion.html">TTS</a> or piece chimes while letting critical safety alerts through.</li>
+<li><strong>Saved room Atmospheres &amp; spatial sound (<code>ambient-room.toml</code>).</strong> Capture any room layout via
+<em>Save room as Atmosphere</em> (for example, <em>Work mode</em> or <em>Movie night</em>) and recall it over a
+<code>400 ms</code> <a class="term" data-term="crossfade" href="../perform/music.html">crossfade</a>, paired with surface-anchored <strong>Piece audio &amp; chimes</strong> (tick/tock clocks, minute
+detents, 1-12 counting hour strikes or quarter bells with subtle visual chime pulses, quiet hours,
+and timer/memory-pin completion tones), <strong>Interaction sound packs</strong> for grab/drop/snap/menus, and
+velocity-reactive <strong>Gyro pointer audio</strong> (<em>Play test sweep (L -&gt; R)</em>). Spatial wall placement
+requires stereo speakers (left &lt;-&gt; right) or surround speakers (around the room); on a single mono
+speaker all cues still play centered.</li>
+<li><strong>Wall controls &amp; menus.</strong> Open radial/list <strong>Spatial menus</strong> on pins, clocks, followers, and walls
+via controller stick/buttons, gyro beam, or hand dwell/pinch, and place interactive <strong>Wall Buttons</strong>
+(for bedroom/doorway lights, wind-down, cues, or follower pins) with anti-bounce <a class="term" data-term="cooldown" href="automations.html#the-card">cooldowns</a>.</li>
+</ul>
+<p>Live toggles for <strong>Evening wind-down</strong>, <strong>Focus / Do Not Disturb</strong>, <strong>Grab &amp; move in the room</strong>, and
+<strong>Following / Pinned here</strong> also appear in Perform's <strong>Room ambient</strong> card and the <strong><a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a></strong> console.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -249,10 +289,10 @@ scene of its own and the next start of lumap all take it back, with the projecto
             <li><a href="presence.html">Presence and the manual override</a><span>The room notices when somebody is there, and you can overrule it.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="../design/camera-as-content.html"><span>Previous</span>The camera as content</a>
+            <a class="prev" rel="prev" href="../design/screens.html"><span>Previous</span>Screens and windows</a>
             <a class="next" rel="next" href="atmospheres.html"><span>Next</span>Atmospheres</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/room-switch.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20ambient%20scene&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Froom-switch.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/room-switch.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20ambient%20scene&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Froom-switch.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

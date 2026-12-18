@@ -8,6 +8,7 @@ files: [docs/design/surfaces.md, docs/design/room-effects.md, docs/interactive/a
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
+
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
 Interactive, Perform). `docs-manual-split-by-workspace` has moved the text onto pages; this
 makes those pages easy to follow, to `docs/STYLE.md`.
@@ -55,3 +56,19 @@ Done looks like:
 - Every menu item named exists in the code under that menu (listed in the PR).
 
 Note (2026-12-15, doc-links): 2026-12-15, every Design page read in full. More faults: looks.md says the same thing three times; clocks.md, status-and-now-playing.md, style-packs.md and room-widgets.md repeat their table in prose under 'More on ...'; room-effects.md 'Four more' and 'Eight more' are hard to follow and use inside names; widgets.md is over the 1200 words STYLE allows; blend modes are never explained (surfaces.md); corner-pin.md never says keystone, the word people search for.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/surfaces.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/design/room-effects.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/interactive/audience-view.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/STYLE.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/manual.md` -- already named in task; update behavior and examples to match final code.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

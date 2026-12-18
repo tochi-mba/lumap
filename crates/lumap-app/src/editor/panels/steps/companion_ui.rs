@@ -4,6 +4,9 @@
 //! speech synthesis, manage blurry/shadowed/manual dead zones so the screen stays legible on any
 //! mapped wall, track the room camera, preview what the AI sees off-thread, and export the SDK.
 
+#[path = "companion_pins_ui.rs"]
+pub mod companion_pins_ui;
+
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke, Vec2};
@@ -71,7 +74,12 @@ pub fn card(
             .show(ui, |ui| {
                 ui.add_enabled_ui(false, |ui| {
                     identity_and_avatar_section(ui, editor, actions);
-                    sdk_footer_section(ui, editor, actions);
+                    egui::CollapsingHeader::new("Developers")
+                        .id_salt("lumap-companion-disabled-developers")
+                        .default_open(false)
+                        .show(ui, |ui| {
+                            sdk_footer_section(ui, editor, actions);
+                        });
                 })
                 .response
                 .on_disabled_hover_text("Turn on AI Companion above to change these.");
@@ -82,16 +90,59 @@ pub fn card(
     if let crate::editor::state::stage::CompanionStatus::SuppressedBy(by) =
         editor.stage_state().companion_status
     {
-        ui.label(
-            RichText::new(format!(
-                "AI Companion is suppressed while {by} owns the wall."
-            ))
-            .color(crate::theme::LIVE)
-            .small(),
+        crate::theme::notice(
+            ui,
+            &format!("Paused while {by} is using the wall."),
+            crate::theme::LIVE,
+        );
+    }
+    if let Some(warn) = editor.companion.voice.status_warning() {
+        crate::theme::notice(
+            ui,
+            &format!("{warn} -- showing speech bubbles only until voice recovers."),
+            crate::theme::WARNING,
+        );
+    }
+    if editor.companion_bubble_suppressed() {
+        crate::theme::notice(
+            ui,
+            "Speech bubbles are paused here -- no mapped surface is wide enough to read comfortably.",
+            crate::theme::WARNING,
         );
     }
 
-    super::companion_studio::studio(ui, editor, state, comp_ui, actions);
+    let cfg = editor.project.companion.clone();
+    ui.horizontal_wrapped(|ui| {
+        super::companion_menu::around(ui, editor, actions, |ui| avatar_thumbnail(ui, &cfg));
+        let surface_label = editor
+            .companion
+            .last_placement
+            .surface
+            .as_deref()
+            .unwrap_or("free space");
+        ui.vertical(|ui| {
+            ui.strong(super::companion_tell_ui::companion_display_name(editor));
+            ui.label(
+                RichText::new(format!(
+                    "{} · {surface_label}",
+                    editor.companion.mood.label()
+                ))
+                .weak()
+                .small(),
+            );
+        });
+    });
+
+    super::companion_tell_ui::talk_section(ui, editor);
+    ui.add_space(4.0);
+    egui::CollapsingHeader::new("More")
+        .id_salt("lumap-companion-more")
+        .default_open(false)
+        .show(ui, |ui| {
+            speech_box(ui, editor);
+            ui.add_space(4.0);
+            super::companion_studio::studio(ui, editor, state, comp_ui, actions);
+        });
 }
 
 /// Name, projector, face image, style and accent colour.
@@ -103,7 +154,9 @@ pub(super) fn identity_and_avatar_section(
     let cfg = editor.project.companion.clone();
 
     ui.horizontal_wrapped(|ui| {
-        super::companion_menu::around(ui, editor, actions, |ui| avatar_thumbnail(ui, &cfg));
+        if !cfg.enabled {
+            super::companion_menu::around(ui, editor, actions, |ui| avatar_thumbnail(ui, &cfg));
+        }
         let lbl = ui.label("Assistant name");
         let mut name = cfg.name.clone();
         let name_r = ui
@@ -146,7 +199,12 @@ pub(super) fn identity_and_avatar_section(
         {
             actions.pick_companion_avatar = true;
         }
-        if !cfg.avatar_path.trim().is_empty() && ui.small_button("Clear face").clicked() {
+        if !cfg.avatar_path.trim().is_empty()
+            && ui
+                .small_button("Clear face")
+                .on_hover_text("Return to the procedural animated avatar face")
+                .clicked()
+        {
             editor.apply_companion_command(CompanionCommand::SetAvatar(String::new()));
         }
         let mut style = cfg.avatar_style;
@@ -156,12 +214,18 @@ pub(super) fn identity_and_avatar_section(
                 for s in AvatarStyle::ALL {
                     ui.selectable_value(&mut style, s, s.label());
                 }
-            });
+            })
+            .response
+            .on_hover_text("Choose how the procedural avatar face looks");
         if style != cfg.avatar_style {
             editor.companion_settings(|c| c.avatar_style = style);
         }
+        let accent_lbl = ui.label("Accent colour");
         let mut col = cfg.accent;
-        let col_r = ui.color_edit_button_rgba_unmultiplied(&mut col);
+        let col_r = ui
+            .color_edit_button_rgba_unmultiplied(&mut col)
+            .labelled_by(accent_lbl.id)
+            .on_hover_text("Tint colour for the companion's glow ring, eyes, and bubble border");
         if col_r.changed() {
             editor.companion_settings_live(false, |c| c.accent = col);
         }
@@ -190,19 +254,7 @@ fn avatar_thumbnail(ui: &mut egui::Ui, cfg: &CompanionConfig) {
     );
     let path = cfg.avatar_path.trim();
     if !path.is_empty() {
-        let path_key = ui.make_persistent_id("lumap-companion-avatar-path");
-        let res_key = ui.make_persistent_id("lumap-companion-avatar-res");
-        let prev_path: Option<String> = ui.data(|d| d.get_temp(path_key));
-        if prev_path.as_deref() != Some(path) {
-            let outcome = load_circular_avatar_texture(ui.ctx(), path);
-            ui.data_mut(|d| {
-                d.insert_temp(path_key, path.to_string());
-                d.insert_temp(res_key, outcome);
-            });
-        }
-        if let Some(Ok(tex)) =
-            ui.data(|d| d.get_temp::<Result<egui::TextureHandle, String>>(res_key))
-        {
+        if let Some(tex) = resolve_avatar_texture_off_thread(ui, path) {
             ui.painter().image(
                 tex.id(),
                 rect,
@@ -239,10 +291,73 @@ fn avatar_thumbnail(ui: &mut egui::Ui, cfg: &CompanionConfig) {
     );
 }
 
-fn load_circular_avatar_texture(
-    ctx: &egui::Context,
-    path: &str,
-) -> Result<egui::TextureHandle, String> {
+#[derive(Clone, Default)]
+struct AvatarDecodeJob {
+    state: std::sync::Arc<std::sync::Mutex<AvatarDecodeState>>,
+}
+
+#[derive(Default)]
+struct AvatarDecodeState {
+    path: String,
+    decoded: Option<Result<egui::ColorImage, String>>,
+    texture: Option<Result<egui::TextureHandle, String>>,
+}
+
+fn resolve_avatar_texture_off_thread(ui: &egui::Ui, path: &str) -> Option<egui::TextureHandle> {
+    let job_key = ui.make_persistent_id("lumap-companion-avatar-job");
+    let job: AvatarDecodeJob = ui.data_mut(|d| {
+        d.get_temp_mut_or_default::<AvatarDecodeJob>(job_key)
+            .clone()
+    });
+    let mut need_spawn = false;
+    let mut ready_pixels = None;
+    if let Ok(mut guard) = job.state.lock() {
+        if guard.path != path {
+            guard.path = path.to_string();
+            guard.decoded = None;
+            guard.texture = None;
+            need_spawn = true;
+        } else if guard.texture.is_none() {
+            ready_pixels = guard.decoded.take();
+        }
+    }
+    if need_spawn {
+        let arc = job.state.clone();
+        let path_owned = path.to_string();
+        let ctx = ui.ctx().clone();
+        let _ = std::thread::Builder::new()
+            .name("lumap-avatar-decode".into())
+            .spawn(move || {
+                let outcome = decode_circular_avatar_pixels(&path_owned);
+                if let Ok(mut guard) = arc.lock() {
+                    if guard.path == path_owned {
+                        guard.decoded = Some(outcome);
+                    }
+                }
+                ctx.request_repaint();
+            });
+    }
+    if let Some(decoded) = ready_pixels {
+        let tex_res = decoded.map(|cimg| {
+            ui.ctx().load_texture(
+                "lumap-companion-avatar-thumb",
+                cimg,
+                egui::TextureOptions::LINEAR,
+            )
+        });
+        if let Ok(mut guard) = job.state.lock() {
+            if guard.path == path {
+                guard.texture = Some(tex_res);
+            }
+        }
+    }
+    job.state
+        .lock()
+        .ok()
+        .and_then(|g| g.texture.as_ref().and_then(|r| r.as_ref().ok().cloned()))
+}
+
+fn decode_circular_avatar_pixels(path: &str) -> Result<egui::ColorImage, String> {
     let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
     let (w, h) = img.dimensions();
     let side = w.min(h).max(1);
@@ -265,16 +380,11 @@ fn load_circular_avatar_texture(
             pixels.push(Color32::from_rgba_unmultiplied(px[0], px[1], px[2], px[3]));
         }
     }
-    let cimg = egui::ColorImage {
+    Ok(egui::ColorImage {
         size: [out_px as usize, out_px as usize],
         source_size: Vec2::splat(out_px as f32),
         pixels,
-    };
-    Ok(ctx.load_texture(
-        "lumap-companion-avatar-thumb",
-        cimg,
-        egui::TextureOptions::LINEAR,
-    ))
+    })
 }
 
 /// Mood and screen size.
@@ -348,21 +458,63 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
     let clamp_note = placement
         .blocked_by
         .map_or(String::new(), |r| format!(" · avoided {}", r.label()));
-    ui.label(
-        RichText::new(format!(
+    let legibility_text = if placement.legibility_known {
+        format!(
             "At ({:.0}%, {:.0}%) · {} · legibility {:.0}%{}",
             editor.companion.position[0] * 100.0,
             editor.companion.position[1] * 100.0,
             surface_label,
             placement.legibility * 100.0,
             clamp_note
-        ))
-        .color(status_color)
-        .small(),
-    );
+        )
+    } else {
+        format!(
+            "At ({:.0}%, {:.0}%) · {} · Not scanned: I cannot tell what is sharp{}",
+            editor.companion.position[0] * 100.0,
+            editor.companion.position[1] * 100.0,
+            surface_label,
+            clamp_note
+        )
+    };
+    ui.label(RichText::new(legibility_text).color(status_color).small());
 
+    if editor.companion.face_dimmed {
+        crate::theme::notice(
+            ui,
+            "Face light dimmed -- someone stepped in front of the companion.",
+            crate::theme::WARNING,
+        );
+    }
+    if let Some(perch) = &editor.companion.active_perch {
+        ui.label(
+            RichText::new(format!(
+                "Resting on scanned ledge ({:.0}%-{:.0}% across at {:.0}% height)",
+                perch.x0 * 100.0,
+                perch.x1 * 100.0,
+                perch.y * 100.0
+            ))
+            .color(crate::theme::SIGNAL)
+            .small(),
+        );
+    }
+
+    placement_action_buttons(ui, editor, &cfg);
+}
+
+fn placement_action_buttons(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionConfig) {
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button("Move to clearest spot").clicked() {
+        let has_spots = !editor.companion.safe_spots.is_empty();
+        if ui
+            .add_enabled(
+                has_spots,
+                egui::Button::new("Move to clearest spot").small(),
+            )
+            .on_hover_text("Move to the sharpest, unshadowed spot on a mapped surface")
+            .on_disabled_hover_text(
+                "No clear spot found yet; scan a surface or widen what it avoids",
+            )
+            .clicked()
+        {
             if let Some(spot) = editor.companion.safe_spots.first().cloned() {
                 editor.apply_companion_command(CompanionCommand::Move {
                     x: Some(spot.x),
@@ -373,7 +525,11 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
                 });
             }
         }
-        if ui.small_button("Return home").clicked() {
+        if ui
+            .small_button("Return home")
+            .on_hover_text("Send the companion back to its home position")
+            .clicked()
+        {
             let [hx, hy] = cfg.home;
             editor.apply_companion_command(CompanionCommand::Move {
                 x: Some(hx),
@@ -383,15 +539,19 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
                 instant: false,
             });
         }
-        let mut follow = cfg.follow_camera;
+        let prev_follow = match cfg.follow_camera {
+            FollowCameraMode::TowardUser => FollowCameraMode::BesideUser,
+            other => other,
+        };
+        let mut follow = prev_follow;
         egui::ComboBox::from_label("Camera awareness")
             .selected_text(follow.label())
             .show_ui(ui, |ui| {
-                for f in FollowCameraMode::ALL {
+                for f in [FollowCameraMode::Off, FollowCameraMode::BesideUser] {
                     ui.selectable_value(&mut follow, f, f.label());
                 }
             });
-        if follow != cfg.follow_camera {
+        if follow != prev_follow {
             editor.companion_settings(|c| c.follow_camera = follow);
         }
     });
@@ -418,6 +578,20 @@ pub(super) fn voice_group(ui: &mut egui::Ui, editor: &mut Editor) {
         {
             editor.companion_settings(|c| c.speak_audio = speak_audio);
         }
+        let mut spatial_voice = cfg.spatial_voice;
+        if ui
+            .add_enabled(
+                speak_audio,
+                egui::Checkbox::new(&mut spatial_voice, "Voice follows companion on wall"),
+            )
+            .on_hover_text(
+                "Pans companion speech across your room speakers to match where its avatar sits on the wall",
+            )
+            .on_disabled_hover_text("Turn on Speak aloud (TTS) first.")
+            .changed()
+        {
+            editor.companion_settings(|c| c.spatial_voice = spatial_voice);
+        }
         let mut adaptive = cfg.adaptive_text_scale;
         if ui
             .checkbox(&mut adaptive, "Adaptive text size on soft walls")
@@ -425,6 +599,14 @@ pub(super) fn voice_group(ui: &mut egui::Ui, editor: &mut Editor) {
             .changed()
         {
             editor.companion_settings(|c| c.adaptive_text_scale = adaptive);
+        }
+        let mut far_away = cfg.far_away;
+        if ui
+            .checkbox(&mut far_away, "Far away")
+            .on_hover_text("Make speech words larger for viewers standing further back")
+            .changed()
+        {
+            editor.companion_settings(|c| c.far_away = far_away);
         }
         let mut idle_sleep = cfg.idle_sleep_seconds;
         let idle_lbl = ui.label("Idle sleep (s)");
@@ -533,6 +715,8 @@ pub(super) fn boundaries_section(
         ui.data_mut(|d| d.insert_temp(pick_key, pick));
     }
 
+    avoid_pin_picker_row(ui, editor);
+
     ui.horizontal_wrapped(|ui| {
         if ui
             .small_button("+ Add center dead zone")
@@ -545,12 +729,54 @@ pub(super) fn boundaries_section(
                 reason: DeadZoneReason::UserBlocked,
             });
         }
-        if !cfg.dead_zones.is_empty() && ui.small_button("Clear dead zones").clicked() {
+        if !cfg.dead_zones.is_empty()
+            && crate::theme::danger_button(ui, "Clear dead zones")
+                .on_hover_text("Remove every keep-out rectangle (undo brings them back)")
+                .clicked()
+        {
             editor.apply_companion_command(CompanionCommand::ClearDeadZones);
         }
     });
 
     dead_zone_list(ui, editor, &cfg);
+    companion_pins_ui::pins_section(ui, editor);
+}
+
+fn avoid_pin_picker_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let pin_names: Vec<String> = editor
+        .project
+        .surfaces
+        .iter()
+        .flat_map(|s| s.pins.iter().map(|p| p.name.clone()))
+        .collect();
+    if pin_names.is_empty() {
+        return;
+    }
+    let pin_key = ui.make_persistent_id("lumap-companion-avoid-pin-pick");
+    let mut pin_pick: String = ui
+        .data(|d| d.get_temp(pin_key))
+        .unwrap_or_else(|| pin_names[0].clone());
+    if !pin_names.contains(&pin_pick) {
+        pin_pick.clone_from(&pin_names[0]);
+    }
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_label("Named pin to avoid")
+            .selected_text(pin_pick.clone())
+            .width(120.0)
+            .show_ui(ui, |ui| {
+                for pname in &pin_names {
+                    ui.selectable_value(&mut pin_pick, pname.clone(), pname.as_str());
+                }
+            });
+        if ui
+            .small_button("Keep away from pin")
+            .on_hover_text("Add an undoable dead zone around this named wall pin")
+            .clicked()
+        {
+            let _ = editor.companion_avoid_pin(&pin_pick, None);
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(pin_key, pin_pick));
 }
 
 /// Each dead zone: label, reason, place and size, and Remove.
@@ -671,8 +897,24 @@ pub(super) fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &m
             actions.export_companion_sdk = true;
         }
         if let Some(url) = editor.remote_plain_base_url() {
-            if ui.button("Copy Companion API URL").clicked() {
-                ui.ctx().copy_text(format!("{url}/api/companion"));
+            let copied_key = ui.make_persistent_id("lumap-companion-copied-url");
+            if ui
+                .button("Copy Companion API URL")
+                .on_hover_text("Copy the local HTTP address for external companion scripts")
+                .clicked()
+            {
+                let full = format!("{url}/api/companion");
+                ui.ctx().copy_text(full.clone());
+                ui.data_mut(|d| d.insert_temp(copied_key, (std::time::Instant::now(), full)));
+            }
+            if let Some((at, copied)) = ui.data(|d| d.get_temp::<(std::time::Instant, String)>(copied_key)) {
+                if at.elapsed().as_secs_f32() < 4.0 {
+                    ui.label(
+                        RichText::new(format!("Copied {copied}"))
+                            .color(crate::theme::SIGNAL)
+                            .small(),
+                    );
+                }
             }
         }
     });

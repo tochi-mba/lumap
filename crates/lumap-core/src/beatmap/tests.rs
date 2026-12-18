@@ -199,3 +199,58 @@ fn the_kept_beat_goes_to_the_project_file_and_back() {
         .beatmap
         .is_empty());
 }
+
+#[test]
+fn waltz_metre_downbeat_shift_and_beatless_tap_work() {
+    // 3/4 waltz at 120 BPM has 1.5s bars; doubling and tapping preserve 3/4.
+    let waltz = SongBeat {
+        path: "waltz.flac".into(),
+        bpm: 120.0,
+        bars: vec![0.2, 1.7, 3.2, 4.7],
+        energy: vec![0.3, 0.7, 0.5, 0.9],
+    };
+    assert_eq!(waltz.beats_per_bar(), 3);
+    let doubled = waltz.scaled(2.0);
+    assert_eq!(doubled.bpm, 240.0);
+    assert!(near(doubled.bars[1], 0.95));
+    let tapped_waltz = waltz.at_bpm(90.0);
+    assert!(near(tapped_waltz.bars[1] - tapped_waltz.bars[0], 2.0));
+    assert_eq!(tapped_waltz.beats_per_bar(), 3);
+
+    // Switching metre between 3/4 and 4/4 keeps tempo and resamples energy.
+    let four_four = waltz.with_metre(4);
+    assert_eq!(four_four.bpm, 120.0);
+    assert_eq!(four_four.beats_per_bar(), 4);
+    assert!(near(four_four.bars[1] - four_four.bars[0], 2.0));
+
+    // Halving prefers the stronger bar parity when odd bars hold the drops.
+    let odd_drop = SongBeat {
+        path: "drop.flac".into(),
+        bpm: 160.0,
+        bars: vec![0.0, 1.5, 3.0, 4.5, 6.0],
+        energy: vec![0.1, 0.95, 0.15, 0.9, 0.1],
+    };
+    let halved = odd_drop.scaled(0.5);
+    assert_eq!(halved.bpm, 80.0);
+    assert_eq!(halved.bars, vec![1.5, 4.5]);
+
+    // Shifting bar start moves "one" by whole beats or snaps to a tap point.
+    let shifted = beat().shift_bars(1);
+    assert!(near(shifted.bars[0], 1.0));
+    let snapped = beat().bar_starts_at(2.75);
+    assert!(snapped.bars.iter().any(|b| near(*b, 2.75)));
+
+    // Beatless song with loudness windows supports tapping BPM across its full length.
+    let beatless = SongBeat {
+        path: "ambient.flac".into(),
+        bpm: 0.0,
+        bars: vec![0.0, 2.5, 5.0, 7.5, 10.0],
+        energy: vec![0.1, 0.3, 0.9, 0.6, 0.2],
+    };
+    assert!(!beatless.has_clear_beat());
+    assert_eq!(beatless.scaled(2.0), beatless);
+    let tapped = beatless.at_bpm_anchored(120.0, Some(2.5));
+    assert_eq!(tapped.bpm, 120.0);
+    assert!(tapped.bars.len() >= 5);
+    assert!(tapped.bars.iter().any(|b| near(*b, 2.5)));
+}

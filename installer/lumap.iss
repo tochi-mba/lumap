@@ -59,15 +59,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Messages]
 SelectTasksLabel2=Choose how {#AppName} should be set up, then click Next.%n%nIt installs for you only, without administrator rights, and brings its own ffmpeg for video, the user guides (docs folder) and the Unity and Godot game starter packs (examples folder).
 FinishedHeadingLabel=Ready for the wall
-FinishedLabelNoIcons={#AppName} is installed. Plug in the projectors and click Create projector(s) on the welcome screen.
-FinishedLabel={#AppName} is installed. Plug in the projectors and click Create projector(s) on the welcome screen.
+FinishedLabelNoIcons={#AppName} is installed. Plug in the projector, switch it on and start lumap. The welcome page does the rest.
+FinishedLabel={#AppName} is installed. Plug in the projector, switch it on and start lumap. The welcome page does the rest.
 ConfirmUninstall=Remove {#AppName} from this PC?%n%nYour projects and media are not touched.
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "After installing:"; Flags: checkedonce
-Name: "addtopath"; Description: "Add the lumap command to my PATH"; GroupDescription: "After installing:"; Flags: checkedonce
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "After installing:"; Flags: unchecked
+Name: "addtopath"; Description: "For developers: use lumap from a command window"; GroupDescription: "After installing:"; Flags: unchecked
+Name: "firewall"; Description: "Let phones reach lumap through Windows Firewall (Private networks only)"; GroupDescription: "After installing:"; Flags: unchecked
 Name: "associate"; Description: "Open .lumap.toml projects with lumap"; GroupDescription: "After installing:"; Flags: checkedonce
-Name: "startup"; Description: "Start with Windows: go live with the show opened last"; GroupDescription: "After installing:"; Flags: unchecked
+Name: "startup"; Description: "When this computer starts, put the last show on the wall (for a permanent installation)"; GroupDescription: "After installing:"; Flags: unchecked
 
 [Files]
 Source: "prepare-upgrade.ps1"; Flags: dontcopy
@@ -78,11 +79,24 @@ Source: "{#Source}\lumap\python\*"; DestDir: "{app}\python"; Flags: ignoreversio
 Source: "{#Source}\lumap\assistant\*"; DestDir: "{app}\assistant"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\examples\*"; DestDir: "{app}\examples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Source}\lumap\docs.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\styles.css"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\docs.css"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\app.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\docs.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\search.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\terms.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\terms.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\favicon.svg"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\fonts\*"; DestDir: "{app}\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Source}\lumap\images\*"; DestDir: "{app}\images"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\THIRD-PARTY-LICENCES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\assets\fonts\LICENSE-Inter.txt"; DestDir: "{app}\assets\fonts"; Flags: ignoreversion
+Source: "{#Source}\lumap\assets\library\*"; DestDir: "{app}\assets\library"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#AppExe}"
@@ -111,8 +125,13 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
+; Optional Private-network firewall rule when ticked by the installer user.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command ""Start-Process netsh -ArgumentList 'advfirewall firewall add rule name=\""lumap Phone Remote\"" dir=in action=allow program=\""{app}\{#AppExe}\"" profile=private enable=yes' -Verb RunAs -WindowStyle Hidden -Wait"""; Flags: waituntilterminated runhidden; Tasks: firewall
 ; An update started from inside lumap installs silently, then opens it again.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchAfterUpdate
+
+[UninstallRun]
+RunOnceId: "RemoveFirewallRule"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command ""if (Get-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue) {{ Start-Process netsh -ArgumentList 'advfirewall firewall delete rule name=\""lumap Phone Remote\""' -Verb RunAs -WindowStyle Hidden -Wait }"""; Flags: runhidden
 
 [Code]
 const

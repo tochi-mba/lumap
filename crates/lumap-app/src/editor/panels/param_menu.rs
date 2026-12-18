@@ -29,6 +29,8 @@ pub const CAMERA_LEARN: &str = "Camera Learn (zone / gesture)";
 pub const STOP_CAMERA_LEARN: &str = "Stop Camera Learn";
 /// Copies the parameter's OSC address.
 pub const COPY_OSC: &str = "Copy OSC path";
+/// Opens the docs page for this parameter.
+pub const HELP_FOR_THIS: &str = "Help for this";
 /// Sets Master to nothing at once: every projector black, Blackout untouched.
 pub const MASTER_TO_BLACK: &str = "Master to 0% (black)";
 /// Starts Master down to black over a few seconds.
@@ -334,6 +336,21 @@ fn param_items(
         editor.status = copied_status(address);
         ui.close();
     }
+    if let Some((topic_label, target)) = super::dialogs::help_topics::param_topic(address) {
+        ui.separator();
+        if super::dialogs::help_topics::help_link_button(
+            ui,
+            HELP_FOR_THIS,
+            topic_label,
+            target,
+            editor.show_mode,
+            !editor.open_outputs.is_empty(),
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+    }
 }
 
 fn reset_item(ui: &mut egui::Ui, editor: &mut Editor, address: &str, fmt: fn(f64) -> String) {
@@ -381,12 +398,13 @@ fn midi_items(
         .as_ref()
         .is_some_and(|(a, _)| a == address);
     let learn = if armed { STOP_MIDI_LEARN } else { MIDI_LEARN };
-    if ui
-        .add_enabled(!live, egui::Button::new(learn))
-        .on_hover_text("Then move a MIDI control: it drives this parameter")
-        .on_disabled_hover_text(LOCKED_LIVE)
-        .clicked()
-    {
+    let learn_btn = super::with_term_extra(
+        ui.add_enabled(!live, egui::Button::new(learn))
+            .on_disabled_hover_text(LOCKED_LIVE),
+        "MIDI learn",
+        "Then move a MIDI control: it drives this parameter.",
+    );
+    if learn_btn.clicked() {
         if armed {
             editor.cancel_midi_learn();
         } else if let Some((min, max)) = range {
@@ -430,12 +448,13 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
     } else {
         CAMERA_LEARN
     };
-    if ui
-        .add_enabled(!live, egui::Button::new(learn))
-        .on_hover_text("Then move in a camera zone or make a gesture: it drives this parameter")
-        .on_disabled_hover_text(LOCKED_LIVE)
-        .clicked()
-    {
+    let learn_btn = super::with_term_extra(
+        ui.add_enabled(!live, egui::Button::new(learn))
+            .on_disabled_hover_text(LOCKED_LIVE),
+        "Camera learn",
+        "Then move in a camera zone or make a gesture: it drives this parameter.",
+    );
+    if learn_btn.clicked() {
         if armed {
             editor.cam_learn = None;
         } else {
@@ -484,11 +503,8 @@ pub(in crate::editor::panels) fn blackout_menu(r: &egui::Response, editor: &mut 
             ui.close();
         }
         let held = editor.stage.wall_held;
-        if ui
-            .button(hold_label(held))
-            .on_hover_text("Freeze what the projectors show while you edit in private")
-            .clicked()
-        {
+        let hold_btn = super::with_term_description(ui.button(hold_label(held)), hold_label(held));
+        if hold_btn.clicked() {
             editor.set_wall_held(!held);
             ui.close();
         }
@@ -540,13 +556,13 @@ fn master_fade_items(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-/// Blackout menu's Hold Wall item, named apart from the output menu's "Hold Wall".
+/// Unified Hold the wall / Let it follow again wording across menus and bars.
 #[must_use]
 pub fn hold_label(held: bool) -> &'static str {
     if held {
-        "Let the wall go live again"
+        "Let it follow again"
     } else {
-        "Hold wall snapshot"
+        "Hold the wall"
     }
 }
 
@@ -817,6 +833,7 @@ mod tests {
             CAMERA_LEARN,
             STOP_CAMERA_LEARN,
             COPY_OSC,
+            HELP_FOR_THIS,
             MASTER_TO_BLACK,
             FADE_TO_BLACK,
             FADE_BACK,

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-18
 related: [room-switch.md, automations.md]
 ---
 # Presence and the manual override
@@ -22,10 +22,20 @@ the whole picture, and the badge beside the switch says what it decided:
   *Resting brightness* (a scene with no clock rests as a dim glow of everything). Its sounds
   go quiet with it.
 - **Presence: Dark**: nobody for *Dark after quiet*. The pieces go black (the show under them
-  stays away) to save the lamp, and the room lamp follows.
+  stays away) to save the lamp, and the room lamp follows, keeping a faint floor glow (6%) so the
+  camera can still see whoever walks in.
+- **Presence: Cannot see**: the camera view is too dark or unavailable to judge presence. The
+  room holds its last state instead of going dark by mistake.
 - **Presence: Manual only**: there is no fresh camera picture (none is set up, it would not
   open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
   then decides nothing: the scene stays as bright as it is set and the room is run by hand.
+
+When a scan is on the wall, presence subtracts lumap's own projected picture before looking for
+people, and estimates the phone camera's exposure per frame, so a moving look or blinking clock
+never wakes an empty room. An active hand, controller, or phone remote tap also shows **I see
+someone** beside the badge and keeps the room awake. Pick **Less sensitive**, **Normal**, or
+**More sensitive** directly on the card, or open *Presence fine tuning* for the individual timings and
+thresholds.
 
 A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
 goes on from where it was once the camera looks at the room again. Only a camera that is gone
@@ -54,20 +64,35 @@ stands in the beam](../rig/beam-dimming.md).
 
 These are the room changed by hand: *On Now* or *Off* on the room switch, *Ambient
 brightness*, an Atmosphere, a piece's opacity or visibility from a controller, and the
-phone remote's Ambient button. Each starts a **Manual override** (only when something
+phone remote's Ambient button. Each starts a manual override (only when something
 automatic watches the scene: presence, pieces with hours of the day, or a rule with an ambient
-action). While it holds, the line under the switch says *Manual override active* and:
+action). While it holds, the line under the switch shows *Manual override active* and
+*Yours until Evening* (naming whichever part of the day comes next), along with three choices
+for when it ends:
+
+- *Until Evening* (the default): ends by itself at the next part of the day where the scene
+  changes (or the next part of the day for an all-day scene). If that next change is under
+  30 minutes away, it holds until the part after instead.
+- *For 2 hours*: holds the change for two hours, then returns to *Auto Between Shows*.
+- *Until I say*: keeps the override until you release it or the room is empty.
+
+While an override holds:
 
 - presence stops dimming, resting or darkening (it keeps watching underneath);
 - rules may not change the ambient scene (their attempts are refused and logged);
-- a scene with hours of the day stays at the hour it was taken over at.
+- the room clock never freezes: a bare touch of *Ambient brightness* changes only the
+  brightness and lets the day's pieces keep moving (so dimming the wall at noon never skips
+  the evening), whereas *On Now*, an atmosphere, or a piece edit pins the pieces chosen at
+  that moment while the clock keeps running underneath.
 
-It ends with **Resume Auto** (beside the line, on the phone remote's Room tab, which also
+It ends early with **Resume Auto** (beside the line, on the phone remote's Room tab, which also
 shows the line and what presence sees, `/ambient/resume`, or the switch set back to
-*Auto Between Shows*), which also puts the switch back on *Auto Between Shows*; or by itself
-once presence has seen an empty room for *Override ends after empty* (0 keeps it until
-released by hand; without a camera it is never ended by itself). It is not saved: a restart
-runs the room automatically.
+*Auto Between Shows*), which also restores any brightness held by hand and puts the switch back
+on *Auto Between Shows*; or by itself once presence has seen an empty room for *Override ends
+after empty* (0 skips empty-room early end). The active override and its end choice are kept
+across restarts in `ambient-override.toml` beside `ambient-room.toml`, so relaunching lumap
+does not undo it (and if its end time passed while lumap was closed, automation resumes on
+launch).
 
 ## Addresses
 

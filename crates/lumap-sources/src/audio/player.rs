@@ -6,6 +6,7 @@
 //! [`AudioOut`] is the seam: the app plays through it, and tests play through [`FakeOut`].
 
 use crate::video::Tools;
+use lumap_core::room_sound::Place;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -50,9 +51,27 @@ pub trait Voice: Send {
     fn set_paused(&mut self, _paused: bool) -> bool {
         false
     }
+    /// Soft-pauses or soft-resumes with a short micro-fade (`fade_secs`, typically 10-15 ms) to
+    /// prevent clicks/pops during A/V buffer holds. Defaults to [`Self::set_paused`].
+    fn set_soft_paused(&mut self, paused: bool, _fade_secs: f64) -> bool {
+        self.set_paused(paused)
+    }
+    /// True when the voice is currently stalled/buffering/underrunning while not paused.
+    fn is_buffering(&self) -> bool {
+        false
+    }
     /// Moves the song to `seconds` into its file without stopping it. Returns `false` when the
     /// player cannot: stop the voice and start another one there.
     fn seek(&mut self, _seconds: f64) -> bool {
+        false
+    }
+    /// Updates the voice's room [`Place`] live while it plays. Returns `false` if unsupported.
+    fn set_place(&mut self, _place: Place) -> bool {
+        false
+    }
+    /// Updates the voice's distance low-pass cutoff in Hz live while it plays. Returns `false`
+    /// if unsupported.
+    fn set_lowpass_hz(&mut self, _hz: f64) -> bool {
         false
     }
 }
@@ -327,7 +346,11 @@ struct FakeState {
     volumes: Vec<f64>,
     ramps: Vec<(f64, f64)>,
     pauses: Vec<bool>,
+    soft_pauses: Vec<(bool, f64)>,
+    stalled: bool,
     seeks: Vec<f64>,
+    places: Vec<Place>,
+    lowpasses: Vec<f64>,
     levels: Option<[f32; 2]>,
 }
 
@@ -431,10 +454,39 @@ impl FakeOut {
         self.state().pauses.clone()
     }
 
+    /// Every soft-pause `(paused, fade_secs)` request sent via [`Voice::set_soft_paused`].
+    #[must_use]
+    pub fn soft_pauses(&self) -> Vec<(bool, f64)> {
+        self.state().soft_pauses.clone()
+    }
+
+    /// Simulates audio buffering/underrun (`true`) or healthy playback (`false`).
+    pub fn set_stalled(&self, stalled: bool) {
+        self.state().stalled = stalled;
+    }
+
+    /// True while simulated audio buffering/underrun is active.
+    #[must_use]
+    pub fn is_stalled(&self) -> bool {
+        self.state().stalled
+    }
+
     /// Every place a voice was moved to with [`Voice::seek`], in order.
     #[must_use]
     pub fn seeks(&self) -> Vec<f64> {
         self.state().seeks.clone()
+    }
+
+    /// Every spatial [`Place`] update sent via [`Voice::set_place`], in order.
+    #[must_use]
+    pub fn places(&self) -> Vec<Place> {
+        self.state().places.clone()
+    }
+
+    /// Every distance low-pass cutoff update sent via [`Voice::set_lowpass_hz`], in order.
+    #[must_use]
+    pub fn lowpasses(&self) -> Vec<f64> {
+        self.state().lowpasses.clone()
     }
 
     /// A fake that lists these outputs and can play on each of them.
@@ -516,6 +568,9 @@ impl Voice for FakeVoice {
         if let Some(held) = self.held {
             return Some(held);
         }
+        if self.out.state().stalled {
+            return None;
+        }
         let now = self.out.state().now;
         (now >= self.heard_from).then_some(self.play.from + (now - self.heard_from))
     }
@@ -562,6 +617,18 @@ impl Voice for FakeVoice {
         true
     }
 
+    fn set_soft_paused(&mut self, paused: bool, fade_secs: f64) -> bool {
+        if self.out.fixed {
+            return false;
+        }
+        self.out.state().soft_pauses.push((paused, fade_secs));
+        self.set_paused(paused)
+    }
+
+    fn is_buffering(&self) -> bool {
+        !self.out.mute && self.held.is_none() && self.out.state().stalled
+    }
+
     fn seek(&mut self, seconds: f64) -> bool {
         if self.out.fixed {
             return false;
@@ -574,6 +641,22 @@ impl Voice for FakeVoice {
             self.held = Some(seconds);
         }
         self.out.state().seeks.push(seconds);
+        true
+    }
+
+    fn set_place(&mut self, place: Place) -> bool {
+        if self.out.fixed {
+            return false;
+        }
+        self.out.state().places.push(place);
+        true
+    }
+
+    fn set_lowpass_hz(&mut self, hz: f64) -> bool {
+        if self.out.fixed {
+            return false;
+        }
+        self.out.state().lowpasses.push(hz);
         true
     }
 }
@@ -747,9 +830,18 @@ mod tests {
         let mut voice = fixed.start(Path::new("a.flac"), &play).unwrap();
         assert!(!voice.set_volume(0.5) && !voice.set_volume_over(0.5, 1.0));
         assert!(!voice.set_paused(true) && !voice.seek(3.0));
+        assert!(!voice.set_place(Place::center()) && !voice.set_lowpass_hz(1500.0));
         assert!(fixed.volume_changes().is_empty() && fixed.pauses().is_empty());
+        assert!(fixed.places().is_empty() && fixed.lowpasses().is_empty());
         // The real one-process-a-song player is not live either.
         assert!(!Ffplay.live());
+
+        // A live fake records spatial place and low-pass updates.
+        let mut live_v = out.start(Path::new("b.wav"), &play).unwrap();
+        assert!(live_v.set_place(Place::at(-24.0, 0.4)));
+        assert!(live_v.set_lowpass_hz(3200.0));
+        assert_eq!(out.places(), [Place::at(-24.0, 0.4)]);
+        assert_eq!(out.lowpasses(), [3200.0]);
     }
 
     #[test]

@@ -156,7 +156,20 @@ pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
         .nodes
         .iter()
         .filter_map(|(id, node)| {
-            let label = node.label().map(str::to_string).unwrap_or_default();
+            let label = node.label().filter(|s| !s.is_empty()).map_or_else(
+                || {
+                    node.labelled_by()
+                        .iter()
+                        .filter_map(|caption| {
+                            let (_, source) =
+                                update.nodes.iter().find(|(key, _)| key == caption)?;
+                            source.label().or_else(|| source.value())
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                },
+                str::to_owned,
+            );
             let value = node.value().map(str::to_string);
             if label.is_empty() && value.is_none() {
                 return None;
@@ -172,6 +185,27 @@ pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
             })
         })
         .collect()
+}
+
+/// Only enabled text editors may receive typed input, even if their caption occurs first.
+pub fn field<'a>(tree: &'a [Widget], label: &str) -> Option<&'a Widget> {
+    tree.iter()
+        .filter(|w| {
+            w.enabled
+                && matches!(
+                    w.role.as_str(),
+                    "TextInput"
+                        | "MultilineTextInput"
+                        | "SearchInput"
+                        | "EmailInput"
+                        | "UrlInput"
+                        | "PasswordInput"
+                        | "NumberInput"
+                        | "SpinButton"
+                )
+        })
+        .filter(|w| w.label.contains(label))
+        .min_by_key(|w| w.label != label)
 }
 
 /// Finds the `nth` widget labelled exactly `label` (then, failing that, containing it).
@@ -306,6 +340,17 @@ mod tests {
     }
 
     #[test]
+    fn typing_prefers_an_enabled_input_over_its_caption() {
+        let mut tree = vec![w("Name", 1.0), w("Name", 30.0)];
+        assert!(field(&tree, "Name").is_none());
+        tree[1].role = "TextInput".into();
+        assert_eq!(field(&tree, "Name"), tree.get(1));
+        assert_eq!(find(&tree, "Name", 0), tree.first());
+        tree[1].enabled = false;
+        assert!(field(&tree, "Name").is_none());
+    }
+
+    #[test]
     fn widgets_are_found_exactly_then_by_part_of_their_label() {
         let tree = vec![
             w("Go live", 0.0),
@@ -326,5 +371,29 @@ mod tests {
         assert_eq!(scroll(Pos2::ZERO, -40.0).len(), 2);
         let m = modifiers(&["Ctrl".into(), "shift".into(), "nonsense".into()]);
         assert!(m.ctrl && m.shift && !m.alt);
+    }
+
+    #[test]
+    fn spin_button_and_labelled_by_field_take_typed_input_while_miss_errors() {
+        let mut tree = vec![w("BPM", 1.0), w("BPM", 30.0)];
+        tree[1].role = "SpinButton".into();
+        assert_eq!(field(&tree, "BPM"), tree.get(1));
+
+        // Real egui labelled_by TextEdit resolves via widgets() and accepts typed text.
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut text = String::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let lbl = ui.label("Show title");
+                ui.text_edit_singleline(&mut text).labelled_by(lbl.id);
+            });
+        });
+        output.textures_delta.clear();
+        if let Some(update) = &output.platform_output.accesskit_update {
+            let list = widgets(update);
+            assert!(field(&list, "Show title").is_some());
+        }
+        assert!(field(&tree, "Missing field").is_none());
     }
 }

@@ -18,9 +18,9 @@ pub const RESUME: &str = "Resume game";
 /// Starts again at Wave 1.
 pub const RESTART: &str = "Restart";
 /// Switches the game's sound effects off and on.
-pub const MUTE_SFX: &str = "Mute SFX";
+pub const MUTE_SFX: &str = "Mute game sounds";
 /// Ends the game and gives the wall back.
-pub const EXIT: &str = "Exit to wall";
+pub const EXIT: &str = "End the game";
 /// The pill shown while the game is paused.
 pub const PAUSED_PILL: &str = "Game paused";
 
@@ -105,20 +105,16 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     {
         editor.pause_builtin_game(true);
     }
-    if ui
-        .small_button(RESTART)
-        .on_hover_text("Start the game again from the beginning (R)")
-        .clicked()
-    {
+    if restart(ui, RESTART, hud.score > 0) {
         editor.restart_builtin_game();
     }
-    let mut muted = editor.game.sfx_muted;
+    let mut sounds = !editor.game.sfx_muted;
     if ui
-        .toggle_value(&mut muted, MUTE_SFX)
+        .toggle_value(&mut sounds, MUTE_SFX)
         .on_hover_text("Switch the game's sound effects off or on (blackout mutes them too)")
         .changed()
     {
-        editor.set_game_sfx_muted(muted);
+        editor.set_game_sfx_muted(!sounds);
     }
     if crate::theme::danger_button(ui, EXIT)
         .on_hover_text("End the game and give the wall back to your surfaces (Esc)")
@@ -147,6 +143,27 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
 
 /// Pauses the game once when the editor turns to the Design workspace, where the canvas is for
 /// the map tools. Resuming there plays on: it is the arrival that pauses, not being there.
+pub(super) fn restart(ui: &mut egui::Ui, label: &str, scored: bool) -> bool {
+    if !scored {
+        return ui
+            .small_button(label)
+            .on_hover_text("Start again (R)")
+            .clicked();
+    }
+    let mut confirmed = false;
+    ui.menu_button(label, |ui| {
+        ui.label("Starting again clears this score.");
+        if ui.button("Clear the score and restart").clicked() {
+            confirmed = true;
+            ui.close();
+        }
+        if ui.button("Keep playing").clicked() {
+            ui.close();
+        }
+    });
+    confirmed
+}
+
 fn pause_on_entering_design(ui: &egui::Ui, editor: &mut Editor, ws: Workspace) {
     let id = egui::Id::unique("lumap-arcade-banner-workspace");
     let before: Option<Workspace> = ui.data(|d| d.get_temp(id));

@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/autoshow/mod.rs, crates/lumap-core/src/autoshow/lo
 depends: [the-parts-of-a-song, every-surface-knows-its-part]
 added: 2026-12-15
 ---
+
 What is wrong: **Changes land late.** Seen. A scene's fade starts on the bar and ends after it
 (`autoshow/mod.rs:244`): two beats after in middle passages, half a beat after in loud ones. A
 designer lets the change finish on the bar. Fades are also straight lines, which look like a
@@ -51,3 +52,17 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `showmaker.rs`, `phase.rs`, `bands.rs` in crates/lumap-sources/src/; `bus.rs`, `soundtrack.rs`,
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/perform/show-maker.md` -- automatic show planning, song structure, and transitions.
+  - `docs/perform/music.md` -- soundtrack, tempo/metre strip, markers, and live music edits.
+  - `docs/perform/cues.md` -- Perform Storyboard / Cue list workflow and transitions.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

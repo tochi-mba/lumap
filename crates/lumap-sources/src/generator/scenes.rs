@@ -7,7 +7,7 @@ use super::canvas::{cover, smoothstep, Canvas};
 use super::hash;
 use crate::Frame;
 use lumap_core::project::GeneratorKind;
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 use std::sync::{Arc, OnceLock};
 
 /// A painted pixel dimmer than this is thrown as nothing at all: the dark of a photograph is
@@ -130,45 +130,7 @@ impl EmbeddedTex {
     }
 }
 
-fn vault_tex() -> &'static EmbeddedTex {
-    static TEX: OnceLock<EmbeddedTex> = OnceLock::new();
-    TEX.get_or_init(|| {
-        EmbeddedTex::from_jpeg(
-            include_bytes!("../../../../assets/scenes/astrolabe_vault.jpg"),
-            1.16,
-        )
-    })
-}
-
-fn window_tex() -> &'static EmbeddedTex {
-    static TEX: OnceLock<EmbeddedTex> = OnceLock::new();
-    TEX.get_or_init(|| {
-        EmbeddedTex::from_jpeg(
-            include_bytes!("../../../../assets/scenes/kyoto_window.jpg"),
-            1.12,
-        )
-    })
-}
-
-fn corridor_tex() -> &'static EmbeddedTex {
-    static TEX: OnceLock<EmbeddedTex> = OnceLock::new();
-    TEX.get_or_init(|| {
-        EmbeddedTex::from_jpeg(
-            include_bytes!("../../../../assets/scenes/cathedral_corridor.jpg"),
-            1.14,
-        )
-    })
-}
-
-fn planet_tex() -> &'static EmbeddedTex {
-    static TEX: OnceLock<EmbeddedTex> = OnceLock::new();
-    TEX.get_or_init(|| {
-        EmbeddedTex::from_jpeg(
-            include_bytes!("../../../../assets/scenes/kintsugi_moon.jpg"),
-            1.10,
-        )
-    })
-}
+mod drawn;
 
 /// Makes a painted pixel fit to throw at a wall. `edge` is how much of the picture's light is
 /// kept here (0 at its border, see `Canvas::vignette`). What is left under [`DARK_FLOOR`]
@@ -281,8 +243,6 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
 
     let frame = match kind {
         GeneratorKind::AstrolabeVault => {
-            static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
-            let still = vault_tex().still(&GRID, [0.03, 0.94, 0.03, 0.94], &c, kind);
             let spot_u = 0.5 + 0.26 * phase.sin();
             let spot_v = 0.44 + 0.14 * phase.cos();
             // Embers rising through the vault. Each fades in low down and out again high up,
@@ -315,7 +275,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             let wide = c.w as usize;
             let drawn = c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
-                let base = still.at((x, y), (u, v));
+                let base = drawn::vault(u, v, shape, phase);
                 let lum = (base[0] + base[1] + base[2]) / 3.0;
                 let du = (u - spot_u) / 0.34;
                 let dv = (v - spot_v) / 0.26;
@@ -343,8 +303,6 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             drawn
         }
         GeneratorKind::KyotoWindow => {
-            static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
-            let still = window_tex().still(&GRID, [0.03, 0.94, 0.03, 0.94], &c, kind);
             // Rain running down the glass. A streak fades in at the top of the pane and out at
             // the bottom, so none pops back up. Streaks are measured in shares of the picture:
             // long and thin, leaning a little.
@@ -374,7 +332,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             let bokeh_b = 0.65 + 0.35 * (phase + 0.9).cos();
             let drawn = c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
-                let base = still.at((x, y), (u, v));
+                let base = drawn::rain(u, v, shape, phase);
                 let in_glass = smoothstep(0.15, 0.20, u)
                     * smoothstep(0.85, 0.80, u)
                     * smoothstep(0.16, 0.21, v)
@@ -404,11 +362,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             drawn
         }
         GeneratorKind::CathedralCorridor => {
-            static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
-            let still = corridor_tex().still(&GRID, [0.08, 0.84, 0.02, 0.96], &c, kind);
             c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
-                let base = still.at((x, y), (u, v));
+                let base = drawn::arcade(u, v, shape, phase);
                 let lu = (u - 0.5) * 2.0;
                 let lv = (v - 0.56) * 2.0;
                 let r = lu.abs().max(lv.abs()).max(0.04);
@@ -433,7 +389,6 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
             })
         }
         GeneratorKind::KintsugiMoon => {
-            let tex = planet_tex();
             let lx = 0.65 * phase.cos() - 0.35 * phase.sin();
             let ly = -0.36;
             let lz = 0.64;
@@ -461,7 +416,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 let ndotl = ((ex * lx + ey * ly + ez * lz) / l_len).clamp(0.0, 1.0);
                 let lon = ex.atan2(ez) + phase;
                 let lat = ey.clamp(-1.0, 1.0).asin();
-                let moon = tex.sample((lon / TAU).rem_euclid(1.0), 0.5 + lat / PI, true);
+                let moon = drawn::porcelain(lon, lat);
                 let shade = 0.14 + 0.86 * ndotl.powf(1.35);
                 // A rim of gold just inside the horizon, darkening into it.
                 let corona = (-((er - 0.945) / 0.042).powi(2)).exp();
@@ -565,6 +520,62 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scene_art_is_accounted_for_and_old_names_still_animate() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/scenes");
+        let manifest = std::fs::read_to_string(assets.join("SOURCES.md")).unwrap();
+        for entry in std::fs::read_dir(assets).unwrap() {
+            let name = entry.unwrap().file_name();
+            let name = name.to_str().unwrap();
+            if name != "SOURCES.md" {
+                assert!(manifest.contains(name), "{name}");
+            }
+        }
+        for name in [
+            "astrolabe_vault",
+            "kyoto_window",
+            "cathedral_corridor",
+            "kintsugi_moon",
+        ] {
+            let kind: GeneratorKind =
+                serde_json::from_value(serde_json::Value::String(name.into())).unwrap();
+            for (w, h) in [(128, 64), (64, 128)] {
+                let frames: Vec<_> = [0.7, 2.3, 4.1]
+                    .into_iter()
+                    .map(|t| render(kind, t, Canvas::new(w, h), [1.0; 4]).unwrap())
+                    .collect();
+                assert_ne!(frames[0].rgba, frames[1].rgba);
+                assert_ne!(frames[1].rgba, frames[2].rgba);
+                for (ti, f) in frames.iter().enumerate() {
+                    for x in 0..w {
+                        assert_eq!(
+                            f.pixel(i64::from(x), 0),
+                            [0, 0, 0, 255],
+                            "{name} top border at {x} ({w}x{h}, t#{ti})"
+                        );
+                        assert_eq!(
+                            f.pixel(i64::from(x), i64::from(h - 1)),
+                            [0, 0, 0, 255],
+                            "{name} bottom border at {x} ({w}x{h}, t#{ti})"
+                        );
+                    }
+                    for y in 0..h {
+                        assert_eq!(
+                            f.pixel(0, i64::from(y)),
+                            [0, 0, 0, 255],
+                            "{name} left border at {y} ({w}x{h}, t#{ti})"
+                        );
+                        assert_eq!(
+                            f.pixel(i64::from(w - 1), i64::from(y)),
+                            [0, 0, 0, 255],
+                            "{name} right border at {y} ({w}x{h}, t#{ti})"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_scene_renders_cleanly_and_honors_tint() {

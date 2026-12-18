@@ -232,7 +232,27 @@ pub fn field(sharp: &Rgba, map: &ProjectorMap, cells: u32) -> BlurField {
 /// Computes the 90th-percentile projector white-minus-black difference on directly read pixels.
 #[must_use]
 pub fn reference_contrast(map: &ProjectorMap, white: &Gray, black: &Gray) -> f32 {
-    if white.width == 0 || white.height == 0 || black.width == 0 || black.height == 0 {
+    reference_contrast_f32(
+        map,
+        white.width,
+        white.height,
+        &crate::exposure::divide_f32(white, 1.0),
+        black.width,
+        black.height,
+        &crate::exposure::divide_f32(black, 1.0),
+    )
+}
+
+fn reference_contrast_f32(
+    map: &ProjectorMap,
+    ww: u32,
+    wh: u32,
+    white_f: &[f32],
+    bw: u32,
+    bh: u32,
+    black_f: &[f32],
+) -> f32 {
+    if ww == 0 || wh == 0 || bw == 0 || bh == 0 {
         return 32.0;
     }
     let (pw, ph) = (map.proj_w.max(1), map.proj_h.max(1));
@@ -247,21 +267,19 @@ pub fn reference_contrast(map: &ProjectorMap, white: &Gray, black: &Gray) -> f32
             let Some(c) = map.get(x, y) else {
                 continue;
             };
-            let cx = (c.x.round().max(0.0) as u32)
-                .min(white.width - 1)
-                .min(black.width - 1);
-            let cy = (c.y.round().max(0.0) as u32)
-                .min(white.height - 1)
-                .min(black.height - 1);
-            diffs.push(white.get(cx, cy).saturating_sub(black.get(cx, cy)));
+            let cx = (c.x.round().max(0.0) as u32).min(ww - 1).min(bw - 1);
+            let cy = (c.y.round().max(0.0) as u32).min(wh - 1).min(bh - 1);
+            let wi = (cy * ww + cx) as usize;
+            let bi = (cy * bw + cx) as usize;
+            diffs.push((white_f[wi] - black_f[bi]).max(0.0));
         }
     }
     if diffs.is_empty() {
         return 32.0;
     }
-    diffs.sort_unstable();
+    diffs.sort_by(f32::total_cmp);
     let idx = (diffs.len() * 9) / 10;
-    f32::from(diffs[idx.min(diffs.len() - 1)]).max(32.0)
+    diffs[idx.min(diffs.len() - 1)].max(32.0)
 }
 
 /// Computes focus blur, cast-shadow attenuation, and ambient washout across a projector's picture
@@ -273,6 +291,20 @@ pub fn room_optics(
     white: &Gray,
     black: &Gray,
     cells: u32,
+) -> RoomOptics {
+    room_optics_with_gains(sharp, map, white, black, cells, 1.0, 1.0)
+}
+
+/// Same as [`room_optics`], dividing `white` and `black` by their exposure gains in `f32`.
+#[must_use]
+pub fn room_optics_with_gains(
+    sharp: &Rgba,
+    map: &ProjectorMap,
+    white: &Gray,
+    black: &Gray,
+    cells: u32,
+    white_gain: f64,
+    black_gain: f64,
 ) -> RoomOptics {
     let (pw, ph) = (map.proj_w.max(1), map.proj_h.max(1));
     let width = cells.clamp(1, pw);
@@ -287,7 +319,17 @@ pub fn room_optics(
         }
     };
     let has_photos = white.width > 0 && white.height > 0 && black.width > 0 && black.height > 0;
-    let ref_diff = reference_contrast(map, white, black);
+    let white_f = crate::exposure::divide_f32(white, white_gain);
+    let black_f = crate::exposure::divide_f32(black, black_gain);
+    let ref_diff = reference_contrast_f32(
+        map,
+        white.width,
+        white.height,
+        &white_f,
+        black.width,
+        black.height,
+        &black_f,
+    );
     let (cw, ch) = (
         f64::from(pw) / f64::from(width),
         f64::from(ph) / f64::from(height),
@@ -318,14 +360,15 @@ pub fn room_optics(
                     let cy = (c.y.round().max(0.0) as u32)
                         .min(white.height - 1)
                         .min(black.height - 1);
-                    let blk = black.get(cx, cy);
-                    let diff = f32::from(white.get(cx, cy).saturating_sub(blk));
+                    let blk = black_f[(cy * black.width + cx) as usize];
+                    let wht = white_f[(cy * white.width + cx) as usize];
+                    let diff = (wht - blk).max(0.0);
                     let norm = (diff / ref_diff).clamp(0.0, 1.0);
                     let mut l = (0.08 + 0.92 * norm.powf(0.55)).clamp(0.08, 1.0);
                     if map.is_guessed(px, py) {
                         l = (l * if norm < 0.25 { 0.45 } else { 0.72 }).max(0.08);
                     }
-                    let amb = ((f32::from(blk) / 255.0 - 0.14).max(0.0) * 0.40).clamp(0.0, 0.30);
+                    let amb = ((blk / 255.0 - 0.14).max(0.0) * 0.40).clamp(0.0, 0.30);
                     l_sum += l;
                     a_sum += amb;
                 }
@@ -335,6 +378,164 @@ pub fn room_optics(
         }
     }
     RoomOptics::new(blur, light, ambient)
+}
+
+/// Side length in camera pixels of each tile used for per-axis blur estimation.
+pub const BLUR_TILE: u32 = 32;
+
+/// Discrete Gaussian blur levels (standard deviation in projector pixels) used when reading
+/// sub-pixel coordinates from stripe grey values.
+pub const BLUR_SIGMAS: [f32; 8] = [0.25, 0.75, 1.25, 2.0, 3.0, 4.5, 7.0, 11.0];
+
+/// Minimum samples required for a tile's width bucket before trusting its 80th percentile.
+const TILE_MIN_SAMPLES: usize = 6;
+
+/// Per-tile kept stripe contrast ratios collected separately for X and Y axes.
+#[derive(Debug, Clone)]
+pub struct TileContrast {
+    /// Number of tiles horizontally.
+    cols: u32,
+    /// Number of tiles vertically.
+    rows: u32,
+    x: Vec<[Vec<f32>; 4]>,
+    y: Vec<[Vec<f32>; 4]>,
+}
+
+impl TileContrast {
+    /// Creates an empty collector covering a `width` by `height` camera image.
+    pub fn new(width: u32, height: u32) -> Self {
+        let cols = width.div_ceil(BLUR_TILE);
+        let rows = height.div_ceil(BLUR_TILE);
+        let n = cols as usize * rows as usize;
+        Self {
+            cols,
+            rows,
+            x: (0..n)
+                .map(|_| std::array::from_fn(|_| Vec::new()))
+                .collect(),
+            y: (0..n)
+                .map(|_| std::array::from_fn(|_| Vec::new()))
+                .collect(),
+        }
+    }
+
+    /// Number of tile columns.
+    pub fn cols(&self) -> u32 {
+        self.cols
+    }
+
+    /// Number of tile rows.
+    pub fn rows(&self) -> u32 {
+        self.rows
+    }
+
+    /// Records one unclipped camera pixel's kept contrast ratios on both axes.
+    pub fn push_pixel(
+        &mut self,
+        cx: u32,
+        cy: u32,
+        x_kept: [Option<f64>; 4],
+        y_kept: [Option<f64>; 4],
+    ) {
+        if self.cols == 0 || self.rows == 0 {
+            return;
+        }
+        let tx = (cx / BLUR_TILE).min(self.cols - 1);
+        let ty = (cy / BLUR_TILE).min(self.rows - 1);
+        let idx = (ty * self.cols + tx) as usize;
+        for (dst, src) in [
+            (self.x[idx].iter_mut(), x_kept),
+            (self.y[idx].iter_mut(), y_kept),
+        ] {
+            for (bucket, val) in dst.zip(src) {
+                if let Some(v) = val.filter(|v| v.is_finite()) {
+                    bucket.push(v.clamp(0.0, 1.2) as f32);
+                }
+            }
+        }
+    }
+
+    /// Returns the 80th-percentile kept contrast per [`WIDTHS`] entry for tile `(tx, ty)`.
+    pub fn tile_p80(&self, tx: u32, ty: u32, is_y: bool) -> [Option<f32>; 4] {
+        if tx >= self.cols || ty >= self.rows {
+            return [None; 4];
+        }
+        let idx = (ty * self.cols + tx) as usize;
+        let buckets = if is_y { &self.y[idx] } else { &self.x[idx] };
+        std::array::from_fn(|k| {
+            let src = &buckets[k];
+            if src.len() < TILE_MIN_SAMPLES {
+                return None;
+            }
+            let mut copy = src.clone();
+            Some(percentile_80(&mut copy))
+        })
+    }
+
+    /// Returns the image-wide 80th-percentile kept contrast per [`WIDTHS`] entry for one axis.
+    pub fn global_p80(&self, is_y: bool) -> [Option<f32>; 4] {
+        let grid = if is_y { &self.y } else { &self.x };
+        std::array::from_fn(|k| {
+            let total: usize = grid.iter().map(|tile| tile[k].len()).sum();
+            if total < TILE_MIN_SAMPLES {
+                return None;
+            }
+            let step = (total / 4096).max(1);
+            let mut sample = Vec::with_capacity(total.div_ceil(step));
+            let mut seen = 0usize;
+            for tile in grid {
+                for &v in &tile[k] {
+                    if seen.is_multiple_of(step) {
+                        sample.push(v);
+                    }
+                    seen += 1;
+                }
+            }
+            (!sample.is_empty()).then(|| percentile_80(&mut sample))
+        })
+    }
+
+    /// Picks the [`BLUR_SIGMAS`] index whose expected 80th-percentile contrasts best match
+    /// `observed` (filling missing widths from `fallback`).
+    pub fn best_sigma_index(
+        observed: [Option<f32>; 4],
+        fallback: [Option<f32>; 4],
+        expected_p80: &[[f32; 4]; 8],
+    ) -> usize {
+        let mut best_idx = 0usize;
+        let mut best_err = f32::INFINITY;
+        let mut used = false;
+        for (s, exp) in expected_p80.iter().enumerate() {
+            let mut err = 0.0f32;
+            let mut count = 0usize;
+            for k in 0..4 {
+                let Some(obs) = observed[k].or(fallback[k]) else {
+                    continue;
+                };
+                let d = obs - exp[k];
+                err += d * d;
+                count += 1;
+            }
+            if count > 0 {
+                used = true;
+                if err < best_err {
+                    best_err = err;
+                    best_idx = s;
+                }
+            }
+        }
+        if used {
+            best_idx
+        } else {
+            0
+        }
+    }
+}
+
+fn percentile_80(vals: &mut [f32]) -> f32 {
+    let idx = ((vals.len() - 1) * 4) / 5;
+    let (_, &mut v, _) = vals.select_nth_unstable_by(idx, f32::total_cmp);
+    v
 }
 
 #[cfg(test)]
@@ -491,5 +692,57 @@ mod tests {
         assert!(optics.ambient[2] > 0.05, "{}", optics.ambient[2]);
         // Occluded right cell: dark shadow floor.
         assert!(optics.light[18] < 0.15, "{}", optics.light[18]);
+    }
+
+    #[test]
+    fn tile_contrast_separates_sharp_and_soft_tiles_per_axis() {
+        let mut tc = TileContrast::new(64, 32);
+        assert_eq!((tc.cols(), tc.rows()), (2, 1));
+        for y in 0..32 {
+            for x in 0..32 {
+                // Left tile: sharp on X, soft on Y.
+                tc.push_pixel(
+                    x,
+                    y,
+                    [Some(0.95), Some(0.99), Some(1.0), Some(1.0)],
+                    [Some(0.15), Some(0.62), Some(0.97), Some(1.0)],
+                );
+                // Right tile: soft on both axes.
+                tc.push_pixel(
+                    x + 32,
+                    y,
+                    [Some(0.36), Some(0.89), Some(1.0), Some(1.0)],
+                    [Some(0.36), Some(0.89), Some(1.0), Some(1.0)],
+                );
+            }
+        }
+        let expected: [[f32; 4]; 8] = [
+            [0.98, 1.0, 1.0, 1.0],
+            [0.85, 0.99, 1.0, 1.0],
+            [0.65, 0.96, 1.0, 1.0],
+            [0.36, 0.89, 1.0, 1.0],
+            [0.14, 0.62, 0.97, 1.0],
+            [0.03, 0.30, 0.82, 0.99],
+            [0.0, 0.08, 0.50, 0.91],
+            [0.0, 0.01, 0.20, 0.65],
+        ];
+        let gx = tc.global_p80(false);
+        let gy = tc.global_p80(true);
+        assert_eq!(
+            TileContrast::best_sigma_index(tc.tile_p80(0, 0, false), gx, &expected),
+            0
+        );
+        assert_eq!(
+            TileContrast::best_sigma_index(tc.tile_p80(0, 0, true), gy, &expected),
+            4
+        );
+        assert_eq!(
+            TileContrast::best_sigma_index(tc.tile_p80(1, 0, false), gx, &expected),
+            3
+        );
+        assert_eq!(
+            TileContrast::best_sigma_index(tc.tile_p80(1, 0, true), gy, &expected),
+            3
+        );
     }
 }

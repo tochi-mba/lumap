@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -176,6 +178,8 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#export-complete-game-kit">Export Complete Game Kit...</a></li>
           <li class="level-2"><a href="#stagejson-version-2">stage.json version 2</a></li>
+          <li class="level-2"><a href="#adaptive-room-layout-and-simulator-fixtures">Adaptive room layout and simulator fixtures</a></li>
+          <li class="level-2"><a href="#spatial-audio-and-vision-osc-audio-bus">Spatial audio and Vision OSC audio bus</a></li>
           <li class="level-2"><a href="#auto-sync-stagejson">Auto-sync stage.json</a></li>
           <li class="level-2"><a href="#what-the-game-hears">What the game hears</a></li>
           <li class="level-2"><a href="#spout-the-feed-and-osc">Spout, the feed and OSC</a></li>
@@ -209,7 +213,9 @@ Breaker</a> uses the same roles: a portal <a class="term" data-term="warp" href=
 <tr><td><code>baked_warp.json</code>, <code>warp_&lt;projector&gt;.png</code>, <code>blend_&lt;projector&gt;.png</code></td><td>Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running.</td></tr>
 <tr><td><code>unity/*.cs</code></td><td><code>LumapStage</code> (loads <a class="term" data-term="stagejson" href="#stagejson-version-2">stage.json</a>, sizes the <a href="https://docs.unity3d.com/ScriptReference/RenderTexture.html">RenderTexture</a>, reloads on change), <code>LumapSpout</code> (gives the picture and its name to <a class="term" data-term="klakspout" href="unity.html">KlakSpout</a>'s sender), <code>LumapInput</code> (keys and buttons with either of Unity's input systems), <code>LumapWarpOutput</code> (the baked warp on a camera of its own), <code>LumapVisionOsc</code> (camera, players and phone gamepad over OSC), <code>LumapHaptics</code> (rumble and light bar), <code>LumapBakedWarpBinder</code> (feeds a warp material), <code>LumapRoomBreaker</code>.</td></tr>
 <tr><td><code>unity/builtin</code>, <code>unity/urp</code>, <code>unity/hdrp</code></td><td>The baked warp shader for each pipeline.</td></tr>
-<tr><td><code>godot/</code></td><td><code>lumap_stage.gd</code>, <code>lumap_osc.gd</code> and <code>lumap_baked_warp.gdshader</code>.</td></tr>
+<tr><td><code>godot/</code></td><td><code>lumap_stage.gd</code>, <code>lumap_osc.gd</code>, <code>lumap_audio.gd</code>, and <code>lumap_baked_warp.gdshader</code>.</td></tr>
+<tr><td><code>unreal/</code></td><td><code>LumapStageAdapter.h</code> (C++ struct helper for <code>layout_profile</code> and <code>spatial_audio</code>).</td></tr>
+<tr><td><code>unity/*.cs</code></td><td>Also includes <code>LumapSpatialAudio.cs</code> (maps stage coordinates onto <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibrated</a> audio speakers).</td></tr>
 <tr><td><code>README.md</code></td><td>What is in the kit, for this room: canvas size, <a class="term" data-term="spout" href="../design/media.html">Spout</a> name, ports, each surface's role.</td></tr>
 </tbody></table></div>
 <p>From the command line: <code>lumap export-stage &lt;show&gt; --out &lt;folder&gt; --complete</code>.</p>
@@ -232,8 +238,52 @@ each with <code>kind</code>, <code>output_id</code>, <code>outline_flat</code> o
 <li><code>safe_map</code>, once the <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> has mapped the wall: the legibility grid of one projector
 (<code>width</code>, <code>height</code>, <code>legibility</code> and <code>cells</code> row by row from the top) and its best <code>spots</code>
 on the stage.</li>
+<li><code>layout_profile</code>: precomputed adaptive room graph (<code>primary_surface</code>, left-to-right <code>surface_order</code>,
+adjacent <code>neighbors</code> with <code>left</code>/<code>right</code>/<code>floor</code>/<code>ceiling</code>/<code>corner</code> edges, <code>best_hud_spot</code>,
+<code>has_door</code>, <code>has_ledges</code>, <code>minimum_viable_room</code> as <code>&quot;single_wall&quot;</code> or <code>&quot;multi_surface&quot;</code>,
+<code>playable_bounds</code> excluding <a class="term" data-term="safemap" href="companion.html">SafeMap</a> blur/shadows/clutter/doors, privacy-safe <code>zone_tags</code>/<code>zones</code>
+for active Follower/Bed/Desk/Kitchen zones, and <code>surface_descriptors</code> with <code>role_tags</code>,
+normalized/pixel sizes, and optional physical dimensions).</li>
+<li><code>spatial_audio</code>: <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibrated</a> room speaker topology (<code>channel_mode</code>, <code>speaker_channels</code>,
+<code>speakers</code> as <code>{ id, round_deg }</code>, and an honest <code>calibration_warning</code> when running on Mono),
+controller gyro <code>pointer_audio</code> parameters, and <code>surface_matrix</code> (<code>sound_angle_deg</code>,
+<code>sound_depth</code>, <code>sound_pan</code>, <code>weights</code>, and <code>[fl, fr, rl, rr, center, lfe]</code> <code>mix_5_1</code>).</li>
 </ul>
 <p>A version 1 file still reads: every new field has a default.</p>
+<h2 id="adaptive-room-layout-and-simulator-fixtures">Adaptive room layout and simulator fixtures <a class="heading-link" href="#adaptive-room-layout-and-simulator-fixtures" aria-label="Link to: Adaptive room layout and simulator fixtures"><span aria-hidden="true">#</span></a></h2>
+<p>Games can adapt automatically from one plain bedroom wall up to corner desks, door-and-shelf
+walls, or multi-projector wrap-around rooms without hardcoding surface IDs:</p>
+<ul>
+<li><strong>Rust SDK helpers (<code>lumap_core::game</code>):</strong> <code>adapt_game_viewports(&amp;StageLayout, min_aspect, max_panes)</code>
+solves 1..N viewport panes respecting <code>playable_bounds</code> and <code>min_aspect</code>; query helpers
+<code>get_primary_surface</code>, <code>get_surfaces_left_to_right</code>, <code>find_by_role_or_fallback</code>,
+<code>get_best_hud_position</code>, and <code>generate_ledge_colliders</code> provide safe single-wall fallbacks.</li>
+<li><strong>Engine starter helpers (<code>lumap_core::game</code>):</strong> <a class="term" data-term="unity" href="unity.html">Unity</a> (<code>GetPrimarySurface()</code>,
+<code>GetSurfacesLeftToRight()</code>, <code>FindByRoleOrFallback()</code>, <code>GetBestHudPosition()</code>,
+<code>GenerateLedgeColliders()</code>), Godot 4 (<code>get_primary_surface()</code>, <code>get_surfaces_left_to_right()</code>,
+<code>find_by_role_or_fallback()</code>, <code>get_best_hud_position()</code>, <code>generate_ledge_colliders()</code>), and Unreal
+(<code>LumapStageAdapter.h</code>).</li>
+<li><strong>Synthetic room simulator fixtures:</strong> <code>bundled_room_fixtures()</code> provides
+<code>single-wall-bedroom.stage.json</code>, <code>l-corner-desk.stage.json</code>, <code>wall-door-and-shelf.stage.json</code>,
+and <code>wide-dual-projector.stage.json</code> for testing room adaptation without owning multiple rooms.</li>
+</ul>
+<h2 id="spatial-audio-and-vision-osc-audio-bus">Spatial audio and Vision OSC audio bus <a class="heading-link" href="#spatial-audio-and-vision-osc-audio-bus" aria-label="Link to: Spatial audio and Vision OSC audio bus"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Panning oracle (<code>spatial_audio.surface_matrix</code> + <code>resolve_sfx_at</code> / <code>resolve_emitter_pos</code>):</strong>
+<a class="term" data-term="unity" href="unity.html">Unity</a> (<code>LumapSpatialAudio.cs</code>), Godot 4 (<code>lumap_audio.gd</code>), FMOD, and Wwise can read precomputed
+speaker weights and <code>mix_5_1</code> (<code>[fl, fr, rl, rr, center, lfe]</code>) directly when rendering their own
+audio engine.</li>
+<li><strong>Live OSC audio-reactivity &amp; layout updates (Vision OSC port):</strong><ul>
+<li><code>/lumap/stage/layout</code>: live stage summary emitted whenever the room layout or speaker count changes.</li>
+<li><code>/lumap/stage/audio/beat</code>, <code>/lumap/stage/audio/energy</code>, <code>/lumap/stage/audio/bands</code>: throttled
+normalized floats (<code>[low, mid, high]</code> for bands) while music or ambient audio plays.</li>
+<li><code>/lumap/stage/audio/pointer/&lt;n&gt;</code>: controller gyro pointer ray audio feedback (<code>[pan, gain, freq_hz, angle_deg, trigger]</code>).</li>
+<li><code>/lumap/stage/audio/mix</code>: spatial mix guidance <code>[pan, gain, lowpass_hz, fl, fr, rl, rr, center, lfe]</code>.</li>
+</ul>
+</li>
+<li><strong>Room-speaker SFX trigger (<code>/game/sound/place</code>):</strong> sends <code>&lt;cue&gt; &lt;x&gt; &lt;y&gt; &lt;gain&gt;</code> (or comma-separated)
+through <code>room_sound::Place</code> and lumap's spatialized <code>MixerEngine</code> across stereo or surround speakers.</li>
+</ul>
 <h2 id="auto-sync-stagejson">Auto-sync stage.json <a class="heading-link" href="#auto-sync-stagejson" aria-label="Link to: Auto-sync stage.json"><span aria-hidden="true">#</span></a></h2>
 <p>After a first export, <em>Auto-sync stage.json</em> rewrites <code>stage.json</code> in that folder whenever the
 room changes (a surface moved, a mask drawn, a role chosen); lumap looks once a second and
@@ -282,7 +332,7 @@ Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 
             <a class="prev" rel="prev" href="../reference/whats-new/0-12.html"><span>Previous</span>What's new in lumap 0.12</a>
             <a class="next" rel="next" href="unity.html"><span>Next</span>Unity, step by step</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

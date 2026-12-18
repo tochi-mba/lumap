@@ -199,7 +199,7 @@ mod tests {
         let mut p = lumap_core::project::Project::default();
         p.sources.push(lumap_core::project::Source {
             id: "w".into(),
-            kind: SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
+            kind: SourceKind::Widget(WidgetConfig::preset(WidgetKind::TimerPomodoro)),
         });
         let cam: Arc<dyn CameraBackend> =
             Arc::new(FakeCamera::solid("fake", 16, 16, [0, 0, 0, 255]));

@@ -14,14 +14,14 @@ in front of the wall (the side of a box, under a shelf) or a glossy door glares.
 ## Adding a camera
 
 Rig's Camera card lists the main camera at the top and every extra camera under it.
-*+ Add camera* opens a short sheet: the device (any system camera, or *Action camera (Wi-Fi)*),
-its purpose (*Second view*, *Audience view*, *Drawing*, *Film only*) and a name.
+*+ Add camera* opens a short sheet: the device (any system camera, or *Wi-Fi camera* with an inline *Stream URL*, *Protocol*, and *Open Wi-Fi / probe setup* shortcut),
+its purpose (*Main*, *Second view*, *Audience view*, *Drawing*, *Film only*) and a name. On a *Wi-Fi camera* row, lumap shows its live protocol and resolution badge, redacted URL, and *Edit / Re-test* controls.
 
 Every camera is equal to the main one:
 
 - *Rotate left*, *Rotate right* and *Mirror* turn and flip its own picture, kept
   in the show with the camera (`[[camera.views]]` `view`), so a phone on its side is upright in
-  scans, checks and the room view;
+  scans, checks and the room view (even an existing extra camera scan map reorients automatically);
 - *Look through it* shows its live picture, to aim it, and turns into *Stop looking*. When the
   camera stops, its last picture stays, dimmed, with its age over it (*Last picture, 2 min ago*);
 - under it, its lag behind the projectors as the last scan measured it (*Runs 640 ms behind
@@ -68,13 +68,16 @@ result says what the new camera adds (*Sees 18% the wall camera cannot; agrees w
 
 ## Walkaround
 
-*Use walkaround* (Rig's Camera card) builds a view of the room from one camera carried to
-several spots. *Take photo from here* keeps what the camera sees; a photo from where the last
-one was taken is refused (*carry it to the next spot first*). A spot that matches the room's
+At the end of a scan lumap now asks for **one** extra photo automatically only when it knows it
+will help (see [Scan the room](scan.md#one-more-look-only-when-it-helps)). *Use walkaround* (Rig's
+Camera card) remains available when you want to add extra views by hand from around the room, with
+no fixed count of three. *Take photo from here* keeps what the camera sees; a photo from where the
+last one was taken is refused (*carry it to the next spot first*). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers *Scan from this spot*, which scans
-from there and gives the spot its own map. The spots with a map are fused into one view (lines
-under the card say what each spot adds), and the room map counts for each part of the wall how
-many spots saw it.
+from there and gives the spot its own map. The room scan stays in place. You can retry a stopped
+scan with *Scan from this spot* or choose *Remove* beside a spot to forget its photo and map. The
+spots with a map are fused into one view (lines under the card say what each spot adds), and the
+room map counts for each part of the wall how many spots saw it.
 
 Once two spots have a map (or two cameras scanned together), lumap works out where the two
 cameras stood and draws the room map with its depth: what stands off the wall stands off it. The
@@ -107,7 +110,8 @@ What each role does today:
 
 - *Main*: becomes the show's camera in place of the one chosen at the top of the card.
 - Only a camera with its own map from the scan places a hand, a light or a shadow on the wall. If
-  you turn or mirror an extra camera afterwards, its card says to scan again first.
+  you turn or mirror an extra camera afterwards, its saved scan views reorient with it automatically;
+  if the main camera is nudged during a live show, a scanned backup camera can take over hand tracking.
 - *Second view* and *Audience view*: join every scan. The projector shows its patterns once and
   every such camera is photographed with the main one; the scan sheet lists them under
   *Participating cameras:*. Each one's scan is kept in `<show>.scan/<projector>/views/<camera>/`.
@@ -128,8 +132,30 @@ lets one camera photograph the wall from several places (*Test this spot*, *Take
 here*). Tick *I watch from here* to keep the last photo's spot as a seat; *View from seat* and *Spin the
 view* turn the little room map. Seats are what the *Audience:* entries are.
 
-**What can go wrong.** Each extra camera is photographed at the moment the main camera is, with
-no wait of its own: a camera that runs well behind the main one (a phone over Wi-Fi) reads
-poorly. Give extra cameras a cable, or keep the slowest camera as Main. An extra camera added
-after a scan has no scan until you scan again. With more than one camera, the check before going
-live names any camera that has no picture or is frozen (*Camera trouble:*).
+**What can go wrong.** A camera that runs far behind the main one (such as a phone over Wi-Fi)
+slows the scan down while the scan waits for it to catch up: give extra cameras a cable when you
+can. An extra camera added after a scan has no scan until you scan again. With more than one
+camera, the check before going live names any camera that has no picture or is frozen (*Camera
+trouble:*).
+
+**One clock for all cameras.** Every distinct camera picture is dated to when it was taken
+(`arrived - delay`), along with a timing spread equal to half a frame interval plus measured
+arrival unevenness. Delays come from the scan, the sighting proof, or live projector expectation
+matching; a camera with no known delay may still count people, never place them on the wall. If a
+camera sends the exact same picture twice, lumap skips analysing it and leaves its timestamps
+unchanged so a stuck camera ages out instead of being believed forever. When multiple cameras see
+the same spot, a camera more than 0.5 s behind the quickest one never steers; it confirms, counts,
+and keeps the track number alive, while drawn positions glide over 0.15 s and pointing stays sharp
+(carried forward for at most 0.4 s).
+
+## Two cameras vs an active depth sensor
+
+Standard RGB cameras remain the first-class default: one webcam handles scans, zones, and hands,
+and adding a second RGB camera unlocks blind-spot coverage, eye-safe beam dimming, and two-view
+triangulated wall touch.
+
+In rooms run in near-total darkness, an optional external depth bridge (such as Kinect v1 over USB
+2.0 + 12V adapter at 640x480 with 2 full skeletons, or Kinect v2 over dedicated USB 3.0 + PC
+adapter at 512x424 ToF depth with 6 full skeletons and `FaceFrame`) streams person masks, 3D bodies,
+and 1-3 cm wall taps without visible light. Whenever depth frames pause for 1.5 seconds, lumap
+returns cleanly to standard webcam mode.

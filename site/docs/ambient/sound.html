@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
             <li><a href="room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -175,9 +177,15 @@
 <h1 id="ambient-sound">Ambient sound</h1>
 <p>Give a piece a sound that comes from where it is on the wall.</p>
 <p><strong>Sound.</strong> A piece can make a sound (birdsong on the window light, a pet's footsteps, rain on
-the hallway). It is heard from where the piece is: more in the left speaker for a piece on
-the left, and quieter and duller the farther away it is, so a bird down the hallway sounds
-far off. A sound can follow a track (where a character is at each moment of its film), so it
+the hallway). Where you hear it depends honestly on your connected speaker setup (configured under
+<em>Settings -&gt; Speakers</em>, which automatically saves profiles per computer):</p>
+<ul>
+<li><strong>Surround speakers (4.0, 5.1, or 7.1):</strong> Soundscapes, chimes, <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> voice, and spatial <a class="term" data-term="cue" href="../perform/cues.html">cues</a> pan smoothly across front, side, and rear speakers around the room (<code>WAVE_FORMAT_EXTENSIBLE</code> channel mapping + <code>&lt;80 Hz</code> LFE subwoofer crossover). You can also switch on <strong>Spread stereo songs to surround</strong> (<em>Songs all round</em>) to fill room speakers softly at <code>-6 dB</code> behind you.</li>
+<li><strong>Stereo speakers or headphones:</strong> Sounds pan left to right across the front and grow quieter and duller the farther away they are down a hallway (<code>18,000 Hz</code> down to <code>1,500 Hz</code> or muffled to <code>900 Hz</code> behind cover). Front-vs-rear speaker panning is not simulated without rear speakers.</li>
+<li><strong>Mono / Single speaker:</strong> Every sound still plays clearly, centered on your speaker.</li>
+</ul>
+<p>Use <strong>&quot;Find my speakers&quot;</strong> in <em>Settings -&gt; Speakers</em> (a guided 3-knock wizard) whenever plugging into a new room receiver or swapping L/R cables, ending with a clock-direction chime check round the room. Knocks automatically pause during live shows and quiet hours.</p>
+<p>A sound can follow a track (where a character is at each moment of its film), so it
 moves with what is seen and goes muffled while the character is behind a door. This is called
 <strong>spatial sound</strong>. <em>Near to far</em> on a piece sets the distance by hand: 0 is close to the wall, 1 is
 quiet and muffled.</p>
@@ -192,7 +200,7 @@ is a <em>Backdrop</em> that dims behind clocks and banners, and its sound (pick 
 the piece's level and near-to-far distance (<code>depth</code>), attach or clear a spatial <a class="term" data-term="json" href="../developers/lab.html">JSON</a> track,
 and preview the sound once). <strong>Settings</strong> beside it shows what the piece shows in the panel
 on the right; <em>Back to Ambient</em> there returns to the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a>. The <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> also surfaces ambient sound mute and level controls whenever pieces have
-sound. Each sound is made ready once with <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> the first time
+sound, plus a <strong>Spatial Soundboard</strong> mini-map where you can drag ambient loops onto walls or tap any wall to trigger a one-shot chime from that direction (surfacing accurate panning on <strong>Surround</strong> rigs, left-right panning + depth muffling on <strong>Stereo</strong>, and clear centered playback on <strong>Mono</strong> speakers). Each sound is made ready once with <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> the first time
 it plays (a few seconds), into the computer's temporary folder.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -204,7 +212,7 @@ it plays (a few seconds), into the computer's temporary folder.</p>
             <a class="prev" rel="prev" href="day-parts.html"><span>Previous</span>Parts of the day</a>
             <a class="next" rel="next" href="notifications.html"><span>Next</span>Notifications on the wall</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/sound.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Ambient%20sound&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fsound.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/sound.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Ambient%20sound&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fsound.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

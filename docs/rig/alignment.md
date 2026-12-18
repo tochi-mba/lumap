@@ -50,4 +50,6 @@ with these choices:
 
 **Before going live** the check adds a camera line: *Check with the camera* tests that each
 projector is still where it was scanned; *Re-align* moves every surface of a bumped projector to
-follow it; if the camera itself moved, *Scan again*.
+follow it; if the camera itself moved, *Scan again*. During a scan itself, a bump of 1 to 4 camera
+pixels is corrected automatically on the later photos; a bump under 1 px carries on, and a bump
+over 4 px starts the stripes over.

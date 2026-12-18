@@ -52,6 +52,19 @@ pub(super) fn list(
                 ui.set_width(ui.available_width());
                 let label = name_and_brightness(ui, editor, piece, &mut edits);
                 super::piece_menu::attach(&label, editor, &piece.id);
+                if let Some(zone) = piece.zone {
+                    ui.label(
+                        RichText::new(format!(
+                            "Zone {:.0}% x {:.0}% at {:.0}% left, {:.0}% down",
+                            zone.w * 100.0,
+                            zone.h * 100.0,
+                            zone.x * 100.0,
+                            zone.y * 100.0,
+                        ))
+                        .weak()
+                        .small(),
+                    );
+                }
                 let label_id = label.id;
                 let open = when_and_actions(ui, a, piece, &parts, label_id, &mut edits);
                 if let Some(findings) = editor.ambient_lint.get(&piece.id) {
@@ -83,6 +96,7 @@ fn name_and_brightness(
         // right-clicks) aimed at the name.
         let slider = ui.spacing().slider_width + ui.spacing().interact_size.x + 24.0;
         let room = (ui.available_width() - slider).max(40.0);
+        let slider_name = format!("{name} brightness");
         let label = ui
             .scope(|ui| {
                 ui.set_max_width(room);
@@ -102,8 +116,8 @@ fn name_and_brightness(
                         .fixed_decimals(0)
                         .suffix("%"),
                 )
-                .labelled_by(label.id)
                 .on_hover_text("How bright this piece shines onto its surface");
+            r.widget_info(|| egui::WidgetInfo::slider(true, pct, &slider_name));
             crate::editor::panels::param_menu::param_menu(
                 &r,
                 editor,

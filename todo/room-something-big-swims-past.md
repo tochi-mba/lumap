@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/room_fx/topography.rs, crates/lumap-core/src/pro
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
+
 Pitch: A whale half as wide as the room glides along the wall and passes behind your wardrobe,
 your lamp and your shelf.
 
@@ -36,3 +37,17 @@ Done when: No lit pixel falls on the near things (test), and on the wall the cut
 projector px of the real edge.
 
 Size: medium. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/room-effects.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/camera.md` -- camera selection, orientation, and health readouts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-something-big-swims-past.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

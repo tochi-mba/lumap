@@ -88,6 +88,7 @@ What is wanted and why, and what done looks like (tests, docs).
 - `files`: paths that exist, so CI catches a task that went stale.
 - `depends`: tasks that must be done first; a task waiting on one cannot be claimed.
 - ASCII only.
+- `## Docs & ADRs to update`: every task ends with a checklist naming the user docs, terminology/glossary updates (`docs/terms.json`, `docs/ordinary-names.txt`), troubleshooting notes, `CHANGELOG.md` / What's new entries, `docs/adr/` Architecture Decision Records (or `docs/plans/` notes), and optional `tryout/` cards that belong with the change. Whoever implements the task must carry out those doc/ADR updates and add any extra docs or ADRs they discover along the way.
 
 ## How it works
 

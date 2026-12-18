@@ -69,7 +69,9 @@ pub fn generator_menu(ui: &mut egui::Ui, editor: &mut Editor) {
                 .into_iter()
                 .filter(|g| g.category() == category)
             {
-                if ui.button(format!("Generator: {}", g.label())).clicked() {
+                let response = ui.button(format!("Generator: {}", g.label()));
+                crate::editor::ghost_overlay::Destination::Selected.point(&response);
+                if response.clicked() {
                     editor.add_source(SourceKind::Generator {
                         pattern: g,
                         speed: 1.0,

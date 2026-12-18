@@ -2,6 +2,9 @@
 updated: 2026-12-15
 related: [each-game.md, game-mode.md, players.md, game-night.md, own-game.md]
 ---
+
+In multiplayer games the keyboard and first controller share Player 1 until both are used together. Hold one and press the other, or press them within 180 milliseconds. The first stays Player 1 and the second joins as Player 2 until the game restarts.
+
 # The built-in room games
 
 Which games there are, where they are played, and how to move and press in them.

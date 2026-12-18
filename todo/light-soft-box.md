@@ -5,9 +5,10 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-sources/src/room_light.rs, crates/lumap-core/src/levels.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [library-patterns-become-light-and-set-up]
+depends: []
 added: 2026-12-15
 ---
+
 Kind: scenery you can use. Goes on: one surface or the whole projector.
 
 Pitch: The wall in front of you becomes a large soft lamp that makes your face look good on a call
@@ -37,3 +38,17 @@ Done when: the render's edge falls to black with no step over 2 %, warmth values
 known lamp colours, and before and after photos on the rig show the difference.
 
 Size: small. Wow: 3.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-light-soft-box.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

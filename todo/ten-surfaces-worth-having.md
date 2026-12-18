@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/scan/data.
 depends: [one-solve-for-the-whole-room, object-tree]
 added: 2026-12-15
 ---
+
 A plain part of a wall counts as a full surface and its worth decides; the hand-made shows do use
 them.
 
@@ -64,3 +65,16 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-ten-surfaces-worth-having.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

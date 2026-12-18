@@ -22,8 +22,30 @@ pub const COMMAND_TOOL: &str = "lumap_command";
 pub const QUERY_TOOL: &str = "lumap_query";
 /// Tool giving the local scan pre-flight verdict.
 pub const PREFLIGHT_TOOL: &str = "preflight_check";
+/// Tool handing a companion conversation over to the full Co-Pilot for show work.
+pub const HAND_OVER_TOOL: &str = "hand_over";
 /// Most diff lines shown on one approval card.
 pub const MAX_DIFF_LINES: usize = 40;
+
+/// Command `cmd` tags permitted during a lightweight companion small-talk run.
+pub const COMPANION_ALLOWED_COMMANDS: &[&str] = &[
+    "companion_move",
+    "companion_mood",
+    "companion_look_at",
+    "companion_quiet",
+    "companion_card",
+    "ambient_add_piece",
+    "ambient_remove_piece",
+    "ambient_replace_piece",
+    "ambient_move_piece",
+    "ambient_set_piece",
+    "show_ambient",
+    "toggle_ambient",
+    "apply_atmosphere",
+];
+
+/// Query `query` tags permitted during a lightweight companion small-talk run.
+pub const COMPANION_ALLOWED_QUERIES: &[&str] = &["ambient", "companion_zones", "companion_events"];
 
 /// One change the Co-Pilot made: the whole show before and after it.
 #[derive(Debug, Clone)]
@@ -55,9 +77,10 @@ pub fn schema_catalog(schema: &Value, tag: &str) -> Vec<(String, Vec<String>, St
     out
 }
 
-fn catalog_text(schema: &Value, tag: &str) -> String {
+fn catalog_text_filtered(schema: &Value, tag: &str, allowed: Option<&[&str]>) -> String {
     schema_catalog(schema, tag)
         .into_iter()
+        .filter(|(name, _, _)| allowed.is_none_or(|list| list.contains(&name.as_str())))
         .map(|(name, fields, doc)| {
             if fields.is_empty() {
                 format!("- {name}: {doc}")
@@ -67,6 +90,54 @@ fn catalog_text(schema: &Value, tag: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn catalog_text(schema: &Value, tag: &str) -> String {
+    catalog_text_filtered(schema, tag, None)
+}
+
+/// Tool definitions (Messages API `tools` entries) for the lightweight companion small-talk run:
+/// ambient & companion commands/queries plus [`HAND_OVER_TOOL`], never show-maker tools.
+#[must_use]
+pub fn companion_tool_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": COMMAND_TOOL,
+            "description": format!(
+                "Run one companion or ambient command. Pass {{\"command\": {{\"cmd\": <name>, ...fields}}}}. \
+                 Commands:\n{}",
+                catalog_text_filtered(&command_schema_json(), "cmd", Some(COMPANION_ALLOWED_COMMANDS))
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {"command": {"type": "object", "description": "A companion or ambient command tagged by `cmd`."}},
+                "required": ["command"]
+            }
+        }),
+        json!({
+            "name": QUERY_TOOL,
+            "description": format!(
+                "Read the ambient room, companion zones, or companion events. Pass {{\"query\": {{\"query\": <name>, ...fields}}}}. \
+                 Queries:\n{}",
+                catalog_text_filtered(&query_schema_json(), "query", Some(COMPANION_ALLOWED_QUERIES))
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {"query": {"type": "object", "description": "A companion/ambient query tagged by `query`."}},
+                "required": ["query"]
+            }
+        }),
+        json!({
+            "name": HAND_OVER_TOOL,
+            "description": "Hand over to the full Co-Pilot for show work (surfaces, warps, cues, scans, cameras, or show settings) after telling the person and asking.",
+            "input_schema": {
+                "type": "object",
+                "properties": {"reason": {"type": "string", "description": "Short summary of the show task requested."}},
+                "required": ["reason"],
+                "additionalProperties": false
+            }
+        }),
+    ]
 }
 
 /// Tool definitions (Messages API `tools` entries) for the Co-Pilot.
@@ -384,11 +455,11 @@ pub fn dry_run_answer(editor: &mut Editor, actor: Actor, cmd: &Command, now: f64
     })
 }
 
-/// Answers a read-only [`Query`] from the editor.
+/// Answers a read-only [`Query`] from the editor, with optional companion-mode filtering.
 #[must_use]
-pub fn answer_query(editor: &Editor, query: &Query) -> Value {
+pub fn answer_query_for(editor: &Editor, query: &Query, for_companion: bool) -> Value {
     let p = &editor.project;
-    match query {
+    let mut val = match query {
         Query::State => json!({
             "name": p.name,
             "show_mode": editor.show_mode,
@@ -401,7 +472,7 @@ pub fn answer_query(editor: &Editor, query: &Query) -> Value {
             "unsaved": editor.dirty,
         }),
         Query::StageState => json!({ "stage": format!("{:?}", editor.stage_state()) }),
-        Query::Ambient => editor.ambient_listing_json(false),
+        Query::Ambient => editor.ambient_listing_json(for_companion),
         Query::Surfaces => Value::Array(
             p.surfaces
                 .iter()
@@ -416,9 +487,8 @@ pub fn answer_query(editor: &Editor, query: &Query) -> Value {
         Query::Cues => json!({
             "cues": p.cues.iter().map(|c| json!({"id": c.id, "name": c.name, "fade_seconds": c.fade_seconds, "follow_seconds": c.follow_seconds, "waits_for_go": c.wait_for_go || c.follow_seconds.is_none()})).collect::<Vec<_>>(),
         }),
-        Query::CompanionZones | Query::CompanionEvents { .. } => json!({
-            "companion": serde_json::to_value(&p.companion).unwrap_or(Value::Null),
-        }),
+        Query::CompanionZones => super::state::companion_view::companion_zones_json(editor),
+        Query::CompanionEvents { since } => editor.companion_events_json(since.unwrap_or(0)),
         Query::Logs { .. } => json!({ "status": editor.status }),
         Query::Activity { limit } => {
             let audit = editor.bus.recent_audit();
@@ -429,7 +499,72 @@ pub fn answer_query(editor: &Editor, query: &Query) -> Value {
             "command": command_schema_json(),
             "query": query_schema_json(),
         }),
+    };
+    if for_companion {
+        scrub_value_paths(editor, &mut val);
     }
+    val
+}
+
+/// Answers a read-only [`Query`] from the editor.
+#[must_use]
+pub fn answer_query(editor: &Editor, query: &Query) -> Value {
+    answer_query_for(editor, query, false)
+}
+
+/// Replaces any known local filesystem paths in `text` so companion runs never leak them.
+#[must_use]
+pub fn scrub_local_paths(editor: &Editor, text: &str) -> String {
+    let mut out = text.to_string();
+    let avatar = editor.project.companion.avatar_path.trim();
+    if !avatar.is_empty() {
+        out = out.replace(avatar, "[face]");
+        let slash = avatar.replace('\\', "/");
+        out = out.replace(&slash, "[face]");
+    }
+    if let Some(path) = &editor.path {
+        let s = path.to_string_lossy();
+        if !s.is_empty() {
+            out = out.replace(s.as_ref(), "[show]");
+            out = out.replace(&s.replace('\\', "/"), "[show]");
+        }
+    }
+    out
+}
+
+fn scrub_value_paths(editor: &Editor, val: &mut Value) {
+    match val {
+        Value::String(s) => *s = scrub_local_paths(editor, s),
+        Value::Array(arr) => {
+            for item in arr {
+                scrub_value_paths(editor, item);
+            }
+        }
+        Value::Object(map) => {
+            for item in map.values_mut() {
+                scrub_value_paths(editor, item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn is_companion_command(cmd: &Command) -> bool {
+    let Ok(v) = serde_json::to_value(cmd) else {
+        return false;
+    };
+    v["cmd"]
+        .as_str()
+        .is_some_and(|tag| COMPANION_ALLOWED_COMMANDS.contains(&tag))
+}
+
+fn is_companion_query(q: &Query) -> bool {
+    let Ok(v) = serde_json::to_value(q) else {
+        return false;
+    };
+    v["query"]
+        .as_str()
+        .is_some_and(|tag| COMPANION_ALLOWED_QUERIES.contains(&tag))
 }
 
 /// The Co-Pilot's tools over one editor (the app's, or a CLI-loaded one).
@@ -523,15 +658,34 @@ impl BusTools<'_> {
     }
 }
 
-impl ToolExecutor for BusTools<'_> {
-    fn tools(&self) -> Vec<Value> {
-        tool_definitions()
-    }
-
-    fn preview(&mut self, call: &ToolCall) -> ToolPreview {
+impl BusTools<'_> {
+    /// Previews `call`, refusing show-maker tools when `companion_only` is true.
+    pub fn preview_for(&mut self, call: &ToolCall, companion_only: bool) -> ToolPreview {
         match call.name.as_str() {
-            COMMAND_TOOL => self.preview_command(call),
+            COMMAND_TOOL => {
+                if companion_only
+                    && parse_command(call)
+                        .as_ref()
+                        .is_ok_and(|c| !is_companion_command(c))
+                {
+                    return ToolPreview {
+                        refused: Some(
+                            "That command needs the full Co-Pilot; ask the person and call hand_over(reason)."
+                                .into(),
+                        ),
+                        ..ToolPreview::default()
+                    };
+                }
+                self.preview_command(call)
+            }
             QUERY_TOOL => match parse_query(call) {
+                Ok(q) if companion_only && !is_companion_query(&q) => ToolPreview {
+                    refused: Some(
+                        "That query needs the full Co-Pilot; ask the person and call hand_over(reason)."
+                            .into(),
+                    ),
+                    ..ToolPreview::default()
+                },
                 Ok(q) => ToolPreview {
                     needs_approval: !self.auto_approve_read_only,
                     summary: format!("Read {q:?}"),
@@ -542,11 +696,23 @@ impl ToolExecutor for BusTools<'_> {
                     ..ToolPreview::default()
                 },
             },
-            PREFLIGHT_TOOL => ToolPreview {
+            PREFLIGHT_TOOL if !companion_only => ToolPreview {
                 needs_approval: !self.auto_approve_read_only,
                 summary: "Check the scan locally".into(),
                 ..ToolPreview::default()
             },
+            HAND_OVER_TOOL => {
+                let reason = call.input["reason"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Show work requested");
+                ToolPreview {
+                    needs_approval: true,
+                    summary: format!("Hand over to full Co-Pilot: {reason}"),
+                    ..ToolPreview::default()
+                }
+            }
             other => ToolPreview {
                 refused: Some(format!("unknown tool {other:?}")),
                 ..ToolPreview::default()
@@ -554,18 +720,28 @@ impl ToolExecutor for BusTools<'_> {
         }
     }
 
-    fn is_mutating(&self, call: &ToolCall) -> bool {
-        call_is_mutating(call)
-    }
-
-    fn execute(&mut self, call: &ToolCall) -> ToolResult {
-        let (content, is_error) = match call.name.as_str() {
-            COMMAND_TOOL => self.run_command(call),
+    /// Executes `call`, enforcing `companion_only` restrictions and scrubbing local paths when true.
+    pub fn execute_for(&mut self, call: &ToolCall, companion_only: bool) -> ToolResult {
+        let (mut content, is_error) = match call.name.as_str() {
+            COMMAND_TOOL => match parse_command(call) {
+                Ok(ref c) if companion_only && !is_companion_command(c) => (
+                    "That command needs the full Co-Pilot; call hand_over(reason).".into(),
+                    true,
+                ),
+                _ => self.run_command(call),
+            },
             QUERY_TOOL => match parse_query(call) {
-                Ok(q) => (answer_query(self.editor, &q).to_string(), false),
+                Ok(ref q) if companion_only && !is_companion_query(q) => (
+                    "That query needs the full Co-Pilot; call hand_over(reason).".into(),
+                    true,
+                ),
+                Ok(q) => (
+                    answer_query_for(self.editor, &q, companion_only).to_string(),
+                    false,
+                ),
                 Err(e) => (e, true),
             },
-            PREFLIGHT_TOOL => {
+            PREFLIGHT_TOOL if !companion_only => {
                 let projector = call.input["projector"].as_str().unwrap_or("");
                 let v = super::assistant_tools::preflight_check(self.editor, projector);
                 let body = json!({
@@ -574,8 +750,19 @@ impl ToolExecutor for BusTools<'_> {
                 });
                 (body.to_string(), false)
             }
+            HAND_OVER_TOOL => {
+                let reason = call.input["reason"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Show work requested");
+                (format!("Handed over to full Co-Pilot: {reason}"), false)
+            }
             other => (format!("unknown tool {other:?}"), true),
         };
+        if companion_only {
+            content = scrub_local_paths(self.editor, &content);
+        }
         ToolResult {
             tool_use_id: call.id.clone(),
             content,
@@ -585,6 +772,117 @@ impl ToolExecutor for BusTools<'_> {
     }
 }
 
+impl ToolExecutor for BusTools<'_> {
+    fn tools(&self) -> Vec<Value> {
+        tool_definitions()
+    }
+
+    fn preview(&mut self, call: &ToolCall) -> ToolPreview {
+        self.preview_for(call, false)
+    }
+
+    fn is_mutating(&self, call: &ToolCall) -> bool {
+        call_is_mutating(call)
+    }
+
+    fn execute(&mut self, call: &ToolCall) -> ToolResult {
+        self.execute_for(call, false)
+    }
+}
+
 #[cfg(test)]
 #[path = "assistant_bus_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod companion_query_tests {
+    use super::*;
+    use lumap_core::companion::CompanionEventKind;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn companion_zones_and_events_queries_return_live_zones_and_events() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.companion_settings(|c| c.enabled = true);
+        editor.push_companion_event(
+            CompanionEventKind::UserMessage,
+            "keep away from the light switch",
+            None,
+            None,
+        );
+        let zones = answer_query(&editor, &Query::CompanionZones);
+        assert!(zones.get("surfaces").is_some(), "{zones}");
+        assert!(zones.get("dead_zones").is_some(), "{zones}");
+        assert!(zones.get("safe_spots").is_some(), "{zones}");
+
+        let all_events = answer_query(&editor, &Query::CompanionEvents { since: None });
+        let arr = all_events["events"].as_array().unwrap();
+        assert_eq!(arr.len(), 1);
+        assert_eq!(arr[0]["message"], "keep away from the light switch");
+
+        let seq = arr[0]["seq"].as_u64().unwrap();
+        let none_after = answer_query(&editor, &Query::CompanionEvents { since: Some(seq) });
+        assert!(none_after["events"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn keep_away_from_light_switch_resolves_pin_and_adds_undoable_dead_zone() {
+        use lumap_core::project::Pin;
+        let mut e = Editor::new(demo_project(), None);
+        e.project.surfaces[0].pins.push(Pin {
+            name: "light switch".into(),
+            at: Vec2::new(0.25, 0.50),
+        });
+        let before_undo = e.history.undo_len();
+        let dz = e
+            .companion_avoid_pin("keep away from the light switch", None)
+            .unwrap();
+        assert!(dz.label.contains("light switch"));
+        assert_eq!(e.project.companion.dead_zones.len(), 1);
+        assert_eq!(e.history.undo_len(), before_undo + 1);
+        assert!(e.undo());
+        assert!(e.project.companion.dead_zones.is_empty());
+    }
+
+    #[test]
+    fn memory_pin_lifecycle_safemap_nudge_zone_wake_and_dismiss_undo() {
+        use lumap_core::memory_pins::{AWAKE_PIN_ALPHA, DIM_PIN_ALPHA};
+        use lumap_core::project::Pin;
+        let mut e = Editor::new(demo_project(), None);
+        e.project.surfaces[0].pins.push(Pin {
+            name: "light switch".into(),
+            at: Vec2::new(0.50, 0.50),
+        });
+        let placed = e
+            .add_memory_pin(
+                "wall-left",
+                [0.50, 0.50],
+                "Grab keys",
+                Some("front-door".into()),
+                Some(2_000_000_000),
+                Some("daily".into()),
+            )
+            .unwrap();
+        assert!(placed.nudged);
+        assert_eq!(placed.reason.as_deref(), Some("light switch"));
+
+        e.tick_memory_pins(1_999_999_900, &[]);
+        let dim = e.list_memory_pins(false);
+        assert_eq!(dim.len(), 1);
+        assert!((dim[0].brightness - DIM_PIN_ALPHA).abs() < 1e-6);
+
+        e.tick_memory_pins(2_000_000_005, &["front-door".into()]);
+        let awake = e.list_memory_pins(false);
+        assert!((awake[0].brightness - AWAKE_PIN_ALPHA).abs() < 1e-6);
+        assert!(awake[0].due);
+
+        assert!(e.dismiss_memory_pin(&placed.pin.id));
+        assert!(e.list_memory_pins(false).is_empty());
+        assert!(e.undo());
+        assert_eq!(e.list_memory_pins(false).len(), 1);
+        assert!(e.dismiss_memory_pin(&placed.pin.id));
+        assert!(e.restore_memory_pin(&placed.pin.id));
+        assert_eq!(e.list_memory_pins(false).len(), 1);
+    }
+}

@@ -26,6 +26,18 @@ pub enum PendingChoice {
     Cancel,
 }
 
+/// The user's choice in the live-show close confirmation modal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveCloseAnswer {
+    /// Keep the live show running.
+    KeepRunning,
+    /// Stop the show and continue closing (optionally remembering not to ask again).
+    StopAndClose {
+        /// Persist `allow_close_during_show = true` when checked.
+        dont_ask_again: bool,
+    },
+}
+
 /// Things the panels ask the app to do; the app runs them after the frame.
 #[derive(Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
@@ -68,6 +80,10 @@ pub struct Actions {
     pub resolve_pending: Option<PendingChoice>,
     /// Show (true) or skip (false) the start page when lumap opens.
     pub start_page: Option<bool>,
+    /// Allow closing immediately while a live show is running (Settings switch).
+    pub allow_close_during_show: Option<bool>,
+    /// User answer from the "A show is running" close confirmation modal.
+    pub live_close_answer: Option<LiveCloseAnswer>,
     /// Leave the start page for the editor.
     pub leave_home: bool,
     /// New ffmpeg path to remember and use.
@@ -91,6 +107,8 @@ pub struct Actions {
     pub update_mode: Option<crate::update::flow::Mode>,
     /// A look picked on the start page, to put on every surface.
     pub look: Option<String>,
+    /// Walkaround spot id waiting for its scan to finish.
+    pub scan_spot: Option<String>,
     /// Start a scan, drift check or re-align (of one projector, or of all).
     pub scan: Option<(crate::editor::scan::Kind, Option<String>)>,
     /// That scan is careful (slower, for daylight), whatever the checkbox says.
@@ -229,6 +247,12 @@ pub struct Actions {
     pub fix_scan_with_claude: Option<String>,
     /// Updated AI Assistant settings from Settings or the panel's photo-consent toggle.
     pub assistant_settings: Option<crate::settings::AssistantSettings>,
+    /// Save a Claude API key into the OS password store.
+    pub claude_key_save: Option<String>,
+    /// Test a Claude API key (empty string tests the stored or environment key).
+    pub claude_key_test: Option<String>,
+    /// Delete the stored Claude API key from the OS password store.
+    pub claude_key_forget: bool,
     /// Auto-open placed projector windows if none are open yet (e.g. when launching a game).
     pub open_placed_outputs: bool,
     /// Quick-launch Room Breaker from Welcome / Command Palette.
@@ -245,6 +269,8 @@ pub struct Actions {
     pub set_ui_mode: Option<crate::settings::UiMode>,
     /// How large the editor's text is from now on.
     pub set_text_size: Option<crate::settings::TextSize>,
+    /// Density and animation preferences are independent of the show.
+    pub appearance: Option<(bool, bool)>,
     /// Start a blank room from the Welcome screen (leaving Home once pending resolves).
     pub new_blank: bool,
     /// Load the 1-projector or 2-projector demo project from the Welcome screen.
@@ -271,6 +297,12 @@ pub struct Actions {
     pub wall_sim_all_projectors: bool,
     /// Dismiss the unplugged-projector Wall Sim prompt pill for the active project.
     pub dismiss_wall_sim_prompt: bool,
+    /// Capture a camera proof sheet across cues ("Show me how it looks").
+    pub proof_sheet: bool,
+    /// Apply a fix action from the proof sheet.
+    pub proof_apply_fix: Option<lumap_control::lab::Action>,
+    /// Dismiss the latest proof sheet card.
+    pub proof_dismiss: bool,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).
@@ -310,12 +342,23 @@ pub enum PerformTab {
 pub struct PanelState {
     /// File dialogs (native, or scripted in tests).
     pub dialogs: Box<dyn FileDialogs>,
+    pub(super) choosing: Option<super::chooser::PendingFile>,
     /// The start page is up instead of the editor.
     pub home: bool,
     /// Active top-level workspace (`Rig | Design | Ambient | Interactive | Perform`).
     pub workspace: shell::Workspace,
     /// Sub-tab inside `Workspace::Design`'s unified left rail.
     pub design_tab: DesignTab,
+    /// Hidden Design rails. Other workspaces keep their own panels.
+    pub hide_library_rail: bool,
+    /// Hide the properties rail without losing selection or panel width.
+    pub hide_inspector: bool,
+    /// Start a fresh pair of resizable Design rails on layout reset.
+    pub layout_revision: u32,
+    /// Prefer the right rail when the viewport has room for only one.
+    pub compact_inspector: bool,
+    /// Surface to scroll into view on the next outliner frame.
+    pub reveal_layer: Option<String>,
     /// Sub-tab inside `Workspace::Perform`'s left rail.
     pub perform_tab: PerformTab,
     /// Active tab inside the right-hand Surface Inspector.
@@ -516,6 +559,36 @@ pub struct PanelState {
     pub wall_sim_open: bool,
     /// True when an unplugged projector should show the Simulated Wall prompt bar.
     pub wall_sim_prompt: bool,
+    /// True when a live show or cue is running (pauses speaker knock calibration).
+    pub live_show_active: bool,
+    /// True when Focus or Night Quiet hours are active (pauses speaker knock calibration).
+    pub quiet_hours_active: bool,
+    /// Active ambient sound ceiling (`0..=1`) used to keep speaker knocks gentle.
+    pub ambient_sound_level: f32,
+    /// Latest proof sheet summary and image for Perform.
+    pub proof_summary: Option<crate::editor::lab::proof::ProofSummary>,
+    /// Cached texture for the latest proof sheet image `(sheet_path, texture)`.
+    pub proof_tex: Option<(String, egui::TextureHandle)>,
+    /// Masked draft typed into Settings -> Companion / AI -> Claude key.
+    pub claude_key_draft: String,
+    /// Whether a Claude key is stored in the OS password store (`None` while loading).
+    pub claude_key_stored: Option<bool>,
+    /// True when `ANTHROPIC_API_KEY` is present in the environment.
+    pub claude_key_env: bool,
+    /// True while a Claude key test request is in flight.
+    pub claude_key_testing: bool,
+    /// Result banner `(ok, message)` for the Claude key field.
+    pub claude_key_status: Option<(bool, String)>,
+    /// Background OS password store / key test receiver.
+    pub claude_key_job: Option<std::sync::mpsc::Receiver<settings::settings_claude::ClaudeKeyJob>>,
+    /// Today's Claude spend mirrored from `LiveState.assistant` for Settings display.
+    pub companion_today_usd: f64,
+    /// The live-show close confirmation modal is open.
+    pub live_close_open: bool,
+    /// Checkbox state in the live-show close confirmation modal.
+    pub live_close_dont_ask: bool,
+    /// State of the "It looks wrong" diagnostic helper window.
+    pub looks_wrong: looks_wrong::LooksWrongState,
 }
 
 impl Default for PanelState {
@@ -527,9 +600,15 @@ impl Default for PanelState {
             .unwrap_or_default();
         Self {
             dialogs: Box::new(NativeDialogs),
+            choosing: None,
             home: false,
             workspace: shell::Workspace::default(),
             design_tab: DesignTab::default(),
+            hide_library_rail: false,
+            hide_inspector: false,
+            layout_revision: 0,
+            compact_inspector: false,
+            reveal_layer: None,
             perform_tab: PerformTab::default(),
             surface_tab: SurfaceTab::default(),
             ui_mode: crate::settings::UiMode::default(),
@@ -629,6 +708,21 @@ impl Default for PanelState {
             place_by_light: scan::place_by_light::PlaceByLightState::default(),
             wall_sim_open: false,
             wall_sim_prompt: false,
+            live_show_active: false,
+            quiet_hours_active: false,
+            ambient_sound_level: 0.55,
+            proof_summary: None,
+            proof_tex: None,
+            claude_key_draft: String::new(),
+            claude_key_stored: None,
+            claude_key_env: lumap_session::state::companion_tell::anthropic_key_set(),
+            claude_key_testing: false,
+            claude_key_status: None,
+            claude_key_job: None,
+            companion_today_usd: 0.0,
+            live_close_open: false,
+            live_close_dont_ask: false,
+            looks_wrong: looks_wrong::LooksWrongState::default(),
         }
     }
 }
@@ -704,7 +798,7 @@ fn param_slider(
 ) {
     let mut v = num(editor, address);
     let span = Some((*range.start(), *range.end()));
-    let r = ui.add(egui::Slider::new(&mut v, range).text(label));
+    let r = with_term_description(ui.add(egui::Slider::new(&mut v, range).text(label)), label);
     param_menu::param_menu(&r, editor, address, span, param_menu::plain);
     if param_menu::moved(&r) {
         let live_allowed = editor.show_mode
@@ -732,7 +826,7 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
         .get_param(address)
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let r = ui.checkbox(&mut v, label);
+    let r = with_term_description(ui.checkbox(&mut v, label), label);
     if r.changed() {
         editor.set_param(address, ParamValue::Bool(v));
         editor.commit();
@@ -747,6 +841,11 @@ pub use status_bar::{status_bar, StatusBarCtx};
 mod widgets;
 pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
 pub use widgets::{drop_overlay, KEYS_WHILE_TYPING, SHORTCUTS};
+#[allow(unused_imports)]
+pub(in crate::editor) use widgets::{
+    term_description, term_goes_to, term_label, term_rich_label, with_term_description,
+    with_term_extra,
+};
 
 /// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
 /// `Studio` opens it inline by default). Users can still toggle the section manually in either mode.
@@ -793,7 +892,10 @@ pub(in crate::editor::panels) fn midi_learn_button(
         .as_ref()
         .is_some_and(|(a, _)| a == address);
     let r = ui
-        .selectable_label(armed, if armed { "MIDI…" } else { "MIDI" })
+        .add(crate::theme::Switch::toggle(
+            armed,
+            if armed { "MIDI…" } else { "MIDI" },
+        ))
         .on_hover_text(format!("Click, then move a MIDI control to map {address}"));
     r.widget_info(move || {
         egui::WidgetInfo::labeled(
@@ -816,10 +918,11 @@ mod inspectors;
 mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
+pub mod looks_wrong;
 pub mod output_pill;
 pub mod param_menu;
 pub mod scan;
-mod settings;
+pub(crate) mod settings;
 pub mod shell;
 mod shell_chrome;
 mod source_settings;

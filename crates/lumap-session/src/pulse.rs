@@ -24,6 +24,16 @@ const BEAT_TAU: f64 = 0.15;
 /// A level under this is silence, as it is for the room's ear.
 const SILENT: f32 = 0.01;
 
+/// True when either of lumap's own players (`jukebox` or `ambient_sound`) is loud enough to
+/// hear.
+#[must_use]
+pub fn own_sounding(levels: [Option<[f32; 2]>; 2]) -> bool {
+    levels
+        .into_iter()
+        .flatten()
+        .any(|[l, r]| l.max(r) >= SILENT)
+}
+
 /// The level to hear: the louder of lumap's own players while one sounds, else the outside
 /// meter.
 fn loudest(levels: [Option<[f32; 2]>; 2], outside: Option<f32>) -> Option<f32> {
@@ -64,6 +74,8 @@ pub struct PulseFollower {
     born: Option<Instant>,
     /// The ear's beat pulse at the last hearing: a rise is a new beat.
     last_pulse: f32,
+    /// Last `LiveEar` beat hit seen, to gate fast beats under the photosafe flash rate.
+    last_live_hit: f32,
     /// When the last beat the looks answer came, in seconds of the follower's clock.
     beat_at: Option<f64>,
 }
@@ -75,6 +87,46 @@ impl PulseFollower {
     pub fn clock(&mut self, now: Instant) -> f64 {
         now.saturating_duration_since(*self.born.get_or_insert(now))
             .as_secs_f64()
+    }
+
+    /// [`PulseFollower::follow`] preferring `LiveEar`'s predictive beat when lumap's own
+    /// players are silent and `outside.live_ear` is active.
+    pub fn follow_with_live(
+        &mut self,
+        levels: [Option<[f32; 2]>; 2],
+        outside: &lumap_sources::now_playing::OutsideHearing,
+        known: Option<KnownBeat>,
+        now: Instant,
+    ) -> AudioPulse {
+        if own_sounding(levels) || outside.live_ear.is_none() {
+            return self.follow(levels, outside.level, known, now);
+        }
+        let Some(snap) = outside.live_ear else {
+            return AudioPulse::QUIET;
+        };
+        let secs = self.clock(now);
+        self.ear.hear(snap.peak, secs);
+        let rose = snap.beat_hit > self.last_live_hit + 1e-4;
+        self.last_live_hit = snap.beat_hit;
+        if rose && self.beat_at.is_none_or(|at| secs - at >= BEAT_GAP_LEAST) {
+            self.beat_at = Some(secs);
+        }
+        if snap.peak < SILENT && snap.bar_energy < SILENT {
+            return AudioPulse::QUIET;
+        }
+        let hit = if snap.place.bpm <= 180.0 {
+            snap.beat_hit
+        } else {
+            self.beat_at
+                .map_or(0.0, |at| (-(secs - at).max(0.0) / BEAT_TAU).exp() as f32)
+        };
+        AudioPulse {
+            env: snap.peak,
+            bass: snap.bar_energy,
+            beat_phase: snap.beat_phase,
+            beat_hit: hit,
+        }
+        .clamped()
     }
 
     /// What the sound is doing at `now`, from the levels of lumap's own players (left and
@@ -371,5 +423,40 @@ mod tests {
             None
         );
         assert_eq!(bands_heard([None, None], [None, None]), None);
+    }
+
+    #[test]
+    fn live_ear_drives_pulse_only_when_own_players_are_silent() {
+        use lumap_sources::audio::live_ear::LiveEarSnapshot;
+        use lumap_sources::now_playing::OutsideHearing;
+        use lumap_sources::SongPlace;
+
+        let mut f = PulseFollower::default();
+        let t0 = Instant::now();
+        let outside = OutsideHearing {
+            level: Some(0.8),
+            bands: Some([0.5; lumap_sources::bands::BANDS]),
+            live_ear: Some(LiveEarSnapshot {
+                place: SongPlace {
+                    beats: 12.25,
+                    bpm: 128.0,
+                },
+                known: true,
+                peak: 0.75,
+                bar_energy: 0.6,
+                beat_hit: 0.95,
+                beat_phase: 0.25,
+                ..LiveEarSnapshot::default()
+            }),
+            protected_stream: false,
+        };
+        let p = f.follow_with_live([None, None], &outside, None, t0);
+        assert!((p.env - 0.75).abs() < 1e-6);
+        assert!((p.beat_hit - 0.95).abs() < 1e-6);
+        assert!((p.beat_phase - 0.25).abs() < 1e-6);
+
+        // When lumap's own player sounds, it takes over from outside audio.
+        let own = f.follow_with_live([Some([0.4, 0.3]), None], &outside, None, t0);
+        assert!((own.env - 0.4).abs() < 1e-6);
     }
 }

@@ -87,22 +87,21 @@ pub fn slug(label: &str) -> String {
 pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, guard: Guard<'_>) {
     let pts = guard.apply(&s.points);
     // A name the user gave this area in the scan sheet wins over the scan's own.
-    let given = guard
-        .scan
-        .found
-        .iter()
-        .position(|f| f.points == s.points)
-        .and_then(|i| editor.scans.found_name(output, i).map(slug));
+    let index = guard.scan.found.iter().position(|f| f.points == s.points);
+    let given = index.and_then(|i| editor.scans.found_name(output, i).map(slug));
     let name = given.unwrap_or_else(|| slug(&s.label));
-    match s.kind {
+    let added = match s.kind {
         SuggestionKind::Quad if pts.len() == 4 => {
             let q = Quad {
                 corners: [pts[0], pts[1], pts[2], pts[3]],
             };
-            editor.add_surface_shaped(output, &name, WarpKind::Quad(q), Vec::new());
+            editor.add_surface_shaped(output, &name, WarpKind::Quad(q), Vec::new())
         }
-        _ => {
-            let _ = add_bounded(editor, output, &name, &pts, true);
+        _ => add_bounded(editor, output, &name, &pts, true),
+    };
+    if let (Some(id), Some(i)) = (added, index) {
+        if let Some(surface) = editor.project.surface_mut(&id) {
+            crate::scan::rematch::remember_suggestion(surface, guard.scan, i);
         }
     }
 }

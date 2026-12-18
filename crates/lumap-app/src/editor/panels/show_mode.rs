@@ -110,6 +110,7 @@ fn lock_bar(
                     crate::theme::pill_tone(ui, text, crate::theme::PillTone::Warning)
                         .on_hover_text(format!("Power saving: {}", editor.power.reason));
                 }
+                crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let unlock = if armed {
                         crate::theme::danger_button(ui, "Tap again to unlock editor")
@@ -128,8 +129,11 @@ fn lock_bar(
                         }
                     }
                     if ui
-                        .selectable_label(state.wall_sim_open, "Wall Sim")
-                        .on_hover_text("Toggle Simulated Wall Mini-Window (Ctrl+Shift+M)")
+                        .add(crate::theme::Switch::toggle(
+                            state.wall_sim_open,
+                            "Practice wall",
+                        ))
+                        .on_hover_text("Toggle Practice wall (Ctrl+Shift+M)")
                         .clicked()
                     {
                         actions.toggle_wall_sim = true;
@@ -234,25 +238,18 @@ fn playlist(ui: &mut egui::Ui, editor: &Editor, clock: f64) {
 /// The phone remote: its address, PIN and QR code, or the button that starts it.
 fn remote(ui: &mut egui::Ui, editor: &Editor, state: &PanelState, actions: &mut Actions) {
     ui.add_space(6.0);
-    let url = editor.remote_url();
-    egui::CollapsingHeader::new(if let Some(u) = &url {
-        format!("Phone remote · {u}")
+    let running = editor.remote.is_some();
+    egui::CollapsingHeader::new(if running {
+        "Phone remote - On"
     } else {
-        "Phone remote · Off".to_string()
+        "Phone remote - Off"
     })
     .id_salt("lumap-show-mode-remote")
     .default_open(false)
     .show(ui, |ui| {
-        if let Some(u) = &url {
-            if let Some(pin) = editor.remote_pin() {
-                ui.label(
-                    RichText::new(format!("Pairing PIN: {pin}"))
-                        .monospace()
-                        .strong(),
-                );
-            }
-            steps::controllers::qr_code(ui, u);
-            steps::controllers::plain_link(ui, editor, lumap_control::web::RemoteRole::Full);
+        if running {
+            let role = steps::controllers::remote_role_picker(ui, editor);
+            steps::controllers::pairing_code(ui, editor, role, Some(actions));
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Remote server is off.").weak().small());

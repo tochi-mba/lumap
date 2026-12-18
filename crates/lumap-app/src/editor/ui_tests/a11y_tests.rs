@@ -9,7 +9,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use lumap_core::project::{demo_project, GeneratorKind, SourceKind};
 
 /// Roles a person clicks, types into or drags.
-const INTERACTIVE: &[Role] = &[
+pub(super) const INTERACTIVE: &[Role] = &[
     Role::Button,
     Role::CheckBox,
     Role::ComboBox,
@@ -139,7 +139,7 @@ fn every_control_has_a_name() {
 
 /// How many kinds of content there are. A new [`SourceKind`] fails to compile in [`slot`]
 /// until it is given a slot here and a sample in [`one_of_each_kind`].
-const KINDS: usize = 20;
+const KINDS: usize = 21;
 
 /// Each kind's place in [`one_of_each_kind`]: an exhaustive match, so no kind is forgotten.
 fn slot(kind: &SourceKind) -> usize {
@@ -164,12 +164,13 @@ fn slot(kind: &SourceKind) -> usize {
         SourceKind::Pet(_) => 17,
         SourceKind::Illusion(_) => 18,
         SourceKind::Widget(_) => 19,
+        SourceKind::Screen(_) => 20,
     }
 }
 
 /// One source of every kind, on the demo project's `left` projector and `bars` pattern. Files
 /// that do not exist are fine: the inspector draws its controls either way.
-fn one_of_each_kind() -> Vec<SourceKind> {
+pub(super) fn one_of_each_kind() -> Vec<SourceKind> {
     use lumap_core::project::{
         BannerLook, BannerStyle, Brush, ClockFace, DeviceStatus, NowPlaying, PaintInput,
         PictureFrame, Playback, RoomEffect, RoomTuning, TestPattern, WidgetConfig,
@@ -263,6 +264,7 @@ fn one_of_each_kind() -> Vec<SourceKind> {
         SourceKind::Pet(lumap_core::pet::PetConfig::default()),
         SourceKind::Illusion(lumap_core::illusion::IllusionConfig::default()),
         SourceKind::Widget(WidgetConfig::default()),
+        SourceKind::Screen(lumap_core::project::ScreenShare::default()),
     ]
 }
 

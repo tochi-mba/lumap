@@ -344,7 +344,7 @@ fn output_inspector_places_and_opens_windows() {
         h.get_all_by_label("Floating window").count() >= 2,
         "the card and the display picker both say where it is"
     );
-    click(&mut h, "Open window");
+    click(&mut h, "Turn this projector on");
     assert_eq!(h.state().editor.open_outputs, ["left"]);
     settle(&mut h);
     assert!(
@@ -392,7 +392,7 @@ fn output_inspector_places_and_opens_windows() {
     click(&mut h, "Flash the names");
     assert!(h.state().editor.identify_until.is_some());
     settle(&mut h);
-    click(&mut h, "Close window");
+    click(&mut h, "Turn this projector off");
     assert!(h.state().editor.open_outputs.is_empty());
     click(&mut h, "On in show mode");
     assert!(!h.state().editor.project.output("left").unwrap().enabled);

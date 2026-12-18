@@ -3,6 +3,7 @@
 //! wait for its answers.
 
 use super::alias::hide;
+use super::errors::{brief_state, classify_error};
 use super::routes::{dispatch, Dispatch, Refusal};
 use super::{LabRequest, Pace, Pending, Reply};
 use serde_json::json;
@@ -68,6 +69,7 @@ impl Config {
             // looking for a lamp blinks it in front of every projector's scan.
             | LabRequest::PreviewClip { .. }
             | LabRequest::LocateController { .. }
+            | LabRequest::Proof { .. }
             | LabRequest::Realign => self.long_reply,
             // The alignment check photographs every projector, maybe for several rounds.
             LabRequest::Act(actions)
@@ -414,10 +416,14 @@ impl Worker {
         let client = sanitize_client(one(&headers, "X-Lumap-Lab-Client"));
         let declared = request.body_length();
         let body = read_body(request.as_reader(), declared, self.config.max_body)?;
+        let (dispatch_url, brief) = parse_brief_query(request.url());
         Ok(
-            match dispatch(request.method().as_str(), request.url(), &body)? {
+            match dispatch(request.method().as_str(), dispatch_url, &body)? {
                 Dispatch::Ping => Reply::Json(self.ping()),
-                Dispatch::App(lab_request) => self.ask(lab_request, client),
+                Dispatch::App(lab_request) => match self.ask(lab_request, client) {
+                    Reply::Json(value) if brief => Reply::Json(brief_state(&value)),
+                    other => other,
+                },
             },
         )
     }
@@ -487,10 +493,17 @@ fn respond(request: tiny_http::Request, reply: Reply) {
             extra.push(format!("X-Lumap-Frame: {frame_seq}"));
             ("image/png", png)
         }
-        Reply::Error(_, message) => (
+        Reply::Structured(_, detail) => (
             "application/json",
-            hide(&json!({ "error": message }).to_string()).into_bytes(),
+            hide(&detail.to_json().to_string()).into_bytes(),
         ),
+        Reply::Error(status, message) => {
+            let payload = match classify_error(status, &message) {
+                Some(detail) => detail.to_json(),
+                None => json!({ "error": message }),
+            };
+            ("application/json", hide(&payload.to_string()).into_bytes())
+        }
     };
     let mut response = tiny_http::Response::from_data(body).with_status_code(status);
     for header in [
@@ -506,6 +519,15 @@ fn respond(request: tiny_http::Request, reply: Reply) {
     }
     // A client that hung up has nothing left to be told.
     let _ = request.respond(response);
+}
+
+/// Extracts `?brief=1` / `?brief=true` on `/lab/state` without disturbing other route queries.
+fn parse_brief_query(url: &str) -> (&str, bool) {
+    match url {
+        "/lab/state?brief=1" | "/lab/state?brief=true" => ("/lab/state", true),
+        "/lab/state?brief=0" | "/lab/state?brief=false" => ("/lab/state", false),
+        other => (other, false),
+    }
 }
 
 /// Checks a request's headers: a local `Host` (DNS rebinding), no `Origin` (browsers send one,

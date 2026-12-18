@@ -85,7 +85,7 @@ pub fn section(
             words: row.name.clone(),
         });
         // Only while this window has the person's attention.
-        if ui.input(|i| i.focused) {
+        if !editor.show_mode && ui.input(|i| i.focused) {
             editor.glow_at(&row.projector, row.quad);
         }
     }
@@ -118,7 +118,7 @@ fn answer(editor: &mut Editor, rows: &[EdgeRow], ask: &Ask) {
         }
     };
     if let Err(why) = did {
-        editor.status = why;
+        editor.problem(why);
     }
 }
 
@@ -196,7 +196,7 @@ fn all_at_once(ui: &mut egui::Ui, editor: &mut Editor, rows: &[EdgeRow]) {
     });
     if let Some(on) = want {
         if let Err(why) = editor.switch_all_room_edges(on) {
-            editor.status = why;
+            editor.problem(why);
         }
     }
 }
@@ -580,7 +580,10 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
     let label = format!("Best for clock/text: {}", best.surface_id);
     let color = if selected_already { SIGNAL } else { MUTED };
     if ui
-        .add(egui::Button::new(RichText::new(label).color(color).small()).frame(false))
+        .add_sized(
+            [0.0, crate::theme::TARGET],
+            egui::Button::new(RichText::new(label).color(color).small()).frame(false),
+        )
         .on_hover_text(format!(
             "{} · click to select {} for clocks, lyrics, or labels",
             best.reason, best.surface_id
@@ -592,5 +595,204 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
             mask: None,
         };
         editor.extra_selected.clear();
+    }
+}
+
+pub(super) fn warning_for_cached(
+    ctx: &egui::Context,
+    editor: &Editor,
+    id: &str,
+) -> Option<(String, String)> {
+    #[derive(Clone)]
+    struct CachedWarn {
+        scan_ptr: usize,
+        output: String,
+        warp: lumap_core::warp::WarpKind,
+        value: Option<(String, String)>,
+    }
+    let surface = editor.project.surface(id)?;
+    let scan = editor.scans.get(&surface.output)?;
+    let scan_ptr = std::sync::Arc::as_ptr(&scan) as usize;
+    let cache_id = egui::Id::NULL.with(("lumap-content-warn-cache", id));
+    if let Some(hit) = ctx.data(|d| d.get_temp::<CachedWarn>(cache_id)) {
+        if hit.scan_ptr == scan_ptr && hit.output == surface.output && hit.warp == surface.warp {
+            return hit.value;
+        }
+    }
+    let value = crate::editor::scan::surface::seen(&scan, surface).and_then(|seen| {
+        let text = seen.warning(id)?;
+        let more = seen
+            .say(id)
+            .or_else(|| seen.troubles.first().map(|t| t.text.clone()))
+            .unwrap_or_default();
+        Some((text, more))
+    });
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            cache_id,
+            CachedWarn {
+                scan_ptr,
+                output: surface.output.clone(),
+                warp: surface.warp.clone(),
+                value: value.clone(),
+            },
+        )
+    });
+    value
+}
+
+fn warn_button(ui: &mut egui::Ui, id: &str, text: &str, more: &str) -> bool {
+    ui.add(egui::Button::new(RichText::new(text).color(crate::theme::LIVE).small()).frame(false))
+        .on_hover_text(format!("{more}\n\nClick to select {id}"))
+        .clicked()
+}
+
+pub(super) fn warnings_summary(ui: &mut egui::Ui, editor: &mut Editor, ids: &[String]) {
+    let warnings: Vec<(String, String, String)> = ids
+        .iter()
+        .filter_map(|id| warning_for_cached(ui.ctx(), editor, id).map(|(t, m)| (id.clone(), t, m)))
+        .collect();
+    let mut select = None;
+    if warnings.len() == 1 {
+        let (id, text, more) = &warnings[0];
+        if warn_button(ui, id, text, more) {
+            select = Some(id.clone());
+        }
+    } else if warnings.len() > 1 {
+        let hdr = RichText::new(format!("{} surface scan warnings", warnings.len()))
+            .color(crate::theme::LIVE)
+            .small();
+        egui::CollapsingHeader::new(hdr)
+            .id_salt("content-scan-warnings")
+            .default_open(false)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("content-scan-warnings-scroll")
+                    .max_height(130.0)
+                    .show(ui, |ui| {
+                        for (id, text, more) in &warnings {
+                            if warn_button(ui, id, text, more) {
+                                select = Some(id.clone());
+                            }
+                        }
+                    });
+            });
+    }
+    if let Some(id) = select {
+        editor.selection = Selection::Surface { id, mask: None };
+        editor.extra_selected.clear();
+    }
+}
+
+/// Renders the library category filter pills.
+pub(super) fn filters(ui: &mut egui::Ui, filter: &mut super::content::Filter) {
+    use super::content::Filter;
+    ui.horizontal_wrapped(|ui| {
+        for (which, text) in [
+            (Filter::All, "All"),
+            (Filter::Looks, "Looks"),
+            (Filter::Widgets, "Widgets"),
+            (Filter::RoomEffects, "Room FX"),
+            (Filter::Creatures3d, "Creatures & 3D"),
+            (Filter::Media, "Project Media"),
+            (Filter::Light, "Light"),
+            (Filter::SetUp, "Set up"),
+        ] {
+            if crate::theme::choice(ui, *filter == which, text).clicked() {
+                *filter = which;
+            }
+        }
+    });
+}
+
+/// Renders the All view's `"More looks"` / `"Fewer looks"` toggle button.
+pub(super) fn more_looks_toggle(ui: &mut egui::Ui, more: &mut bool, n: usize, names: &str) {
+    let (label, hint) = if *more {
+        (
+            super::content::FEWER_LOOKS,
+            "Only the first category, as the library opens".to_string(),
+        )
+    } else {
+        (
+            super::content::MORE_LOOKS,
+            format!("{n} more looks: {names}"),
+        )
+    };
+    if ui.button(label).on_hover_text(hint).clicked() {
+        *more = !*more;
+    }
+    ui.add_space(6.0);
+}
+
+/// Renders the small `"one surface"` or `"whole projector"` scope tag on a library tile.
+pub(super) fn draw_scope_tag(ui: &egui::Ui, r: &egui::Response, tag: &str) {
+    if !ui.is_rect_visible(r.rect) {
+        return;
+    }
+    let painter = ui.painter_at(r.rect);
+    let font = egui::FontId::proportional(9.5);
+    let galley = painter.layout_no_wrap(tag.to_string(), font, MUTED);
+    let pad = egui::vec2(5.0, 2.0);
+    let pill =
+        egui::Rect::from_min_size(r.rect.min + egui::vec2(6.0, 6.0), galley.size() + pad * 2.0);
+    painter.rect_filled(
+        pill,
+        egui::CornerRadius::same(4),
+        egui::Color32::from_black_alpha(195),
+    );
+    painter.galley(pill.min + pad, galley, MUTED);
+}
+
+/// Paints the drawing webcam preview, dimming and reporting frame age when stale/frozen.
+pub(super) fn paint_camera_preview_with_stale_age(
+    ui: &mut egui::Ui,
+    texture: &egui::TextureHandle,
+    stale_secs: Option<u64>,
+    desk_seen: Option<&lumap_session::vision::Seen>,
+) {
+    let size = texture.size_vec2();
+    let width = ui.available_width().min(300.0);
+    let height = width * size.y / size.x.max(1.0);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+    let tint = stale_secs.map_or(egui::Color32::WHITE, |_| egui::Color32::from_gray(70));
+    ui.painter().image(
+        texture.id(),
+        rect,
+        egui::Rect::from_min_max(egui::pos2(1.0, 0.0), egui::pos2(0.0, 1.0)),
+        tint,
+    );
+    if let Some(secs) = stale_secs {
+        let msg = format!("This picture is {secs} s old");
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let text_w = (rect.width() - 12.0).max(1.0);
+        let galley = ui.painter().layout(msg.clone(), font, TEXT, text_w);
+        let at = rect.center() - galley.size() / 2.0;
+        ui.painter().rect_filled(
+            egui::Rect::from_min_size(at, galley.size()).expand(6.0),
+            4.0,
+            INK.gamma_multiply(0.85),
+        );
+        ui.painter().galley(at, galley, TEXT);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &msg));
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_description("Drawing webcam preview, not live");
+        });
+        return;
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Image, true, "Drawing webcam preview")
+    });
+    if let Some(seen) = desk_seen {
+        let (cw, ch) = (f64::from(seen.size.0.max(1)), f64::from(seen.size.1.max(1)));
+        for hand in &seen.hands {
+            let p = lumap_vision::gestures::pinch_point(hand);
+            let at = egui::pos2(
+                rect.right() - (p.x / cw) as f32 * rect.width(),
+                rect.top() + (p.y / ch) as f32 * rect.height(),
+            );
+            ui.painter().circle_filled(at, 7.0, SIGNAL);
+            ui.painter()
+                .circle_stroke(at, 10.0, Stroke::new(2.0, egui::Color32::WHITE));
+        }
     }
 }

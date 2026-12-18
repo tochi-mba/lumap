@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/bands.rs, crates/lumap-session/src/room.rs, doc
 depends: []
 added: 2026-12-15
 ---
+
 Pitch: A row of round little birds sits on your real shelf, and there is never quite room for the
 last one.
 
@@ -40,3 +41,17 @@ Done when: a test with one bird too many always has exactly one fall and the cou
 people laugh without being told what to watch.
 
 Size: medium. Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-creature-shove-up.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

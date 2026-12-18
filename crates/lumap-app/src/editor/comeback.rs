@@ -46,5 +46,38 @@ impl LumapApp {
             self.last_resume = Some(resume.clone());
             crate::recover::note(resume);
         }
+        self.record_last_night(false);
+    }
+
+    /// Saves the periodic (60 s) or clean-close `LastNight` snapshot when not on the untouched demo.
+    pub(super) fn record_last_night(&mut self, on_close: bool) {
+        let Some(path) = crate::recover::last_night_path() else {
+            return;
+        };
+        let ws = match self.panels.workspace {
+            super::panels::shell::Workspace::Rig => crate::recover::LastWorkspace::Rig,
+            super::panels::shell::Workspace::Design => crate::recover::LastWorkspace::Design,
+            super::panels::shell::Workspace::Ambient => crate::recover::LastWorkspace::Ambient,
+            super::panels::shell::Workspace::Interactive => {
+                crate::recover::LastWorkspace::Interactive
+            }
+            super::panels::shell::Workspace::Perform => crate::recover::LastWorkspace::Perform,
+        };
+        let Some(snap) = crate::recover::LastNightRecorder::capture(
+            &self.editor,
+            ws,
+            crate::recover::now_unix_secs(),
+        ) else {
+            return;
+        };
+        let res = if on_close {
+            self.last_night.record_on_close(&snap, &path)
+        } else {
+            self.last_night
+                .record_if_due(&snap, std::time::Instant::now(), &path)
+        };
+        if let Err(err) = res {
+            log::warn!("last night snapshot skipped: {err}");
+        }
     }
 }

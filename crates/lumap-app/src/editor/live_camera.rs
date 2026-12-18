@@ -3,18 +3,23 @@
 use super::scan::{self, Kind, ScanSession};
 use super::vision::{self, ShadowInput};
 use super::{panels, LumapApp};
+
+#[path = "live_camera_osc.rs"]
+mod live_camera_osc;
 use eframe::egui;
+use live_camera_osc::floats_text;
 use lumap_core::cammap::{CamEvent, CamKey, Gesture, PRESS_AT};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{CameraRole, SourceKind};
 use lumap_core::warp::WarpKind;
+use lumap_session::state::game_dev::OscDir;
 use lumap_vision::Gray;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lumap_session::state::game_dev::OscDir;
-
 const SHADOW_EVERY: Duration = Duration::from_millis(150);
+/// How long projector snapshots stay queued for delayed-camera shadow lookup.
+const SHADOW_HISTORY: Duration = Duration::from_secs(6);
 /// A picture of what a game lit that is older than this says nothing about now.
 const LIT_FADES: Duration = Duration::from_secs(2);
 
@@ -28,14 +33,6 @@ fn afterglow(now: &mut Gray, before: &Gray) {
     }
 }
 const GRAB: f64 = 0.04;
-
-/// OSC float arguments as the monitor shows them.
-fn floats_text(args: &[f32]) -> String {
-    args.iter()
-        .map(|a| format!("{a:.3}"))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
 
 /// How old the vision worker's last report may be and still say who is in the room. A camera
 /// that froze or went quiet says nothing either ([`super::camera::CameraHub::seeing`]), so the
@@ -53,7 +50,13 @@ pub(super) fn presence_reading(
     let fresh = seen
         .at
         .is_some_and(|at| now.saturating_duration_since(at) <= PRESENCE_FRESH);
-    let room = seen.presence.filter(|_| wanted && fresh)?;
+    if !(wanted && fresh) {
+        return None;
+    }
+    if seen.cannot_see {
+        return Some(crate::editor::state::ambient_presence::PresenceReading::cannot_see());
+    }
+    let room = seen.presence?;
     Some(crate::editor::state::ambient_presence::PresenceReading {
         motion: room.energy,
         at: room.centre.map(|c| [c.x, c.y]),
@@ -103,74 +106,9 @@ impl LumapApp {
         }
     }
 
-    /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
-    /// and points the built-in game's paddle or cursor when one runs.
+    /// Streams camera zones, light spots, multi-hand poses, touches, and viewer pose over UDP OSC.
     pub(super) fn stream_game_vision(&mut self, seen: &vision::Seen) {
-        let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
-        if self.editor.camera_plays_game() && w > 0.0 {
-            // Where the hand or the light is along the stage, through the scan: the camera
-            // seldom looks square at the wall, and its picture is not the stage.
-            let cam = self.vision.as_ref().map(|v| v.camera().to_string());
-            let when = seen.at.unwrap_or_else(Instant::now);
-            if let Some(hand) = seen.hands.first() {
-                let tip = lumap_vision::gestures::pinch_point(hand);
-                let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
-                self.editor.camera_points(at, when);
-            } else if let Some((pos, _)) = seen.spot {
-                let at = self.editor.game_pointer_at(pos, seen.size, cam.as_deref());
-                self.editor.camera_sees_light(at, when);
-            }
-        }
-        if !self.ensure_game_osc(true) {
-            return;
-        }
-        let pinching = seen
-            .gestures
-            .iter()
-            .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
-        if w > 0.0 && h > 0.0 {
-            // Where they are on the stage, as the game's own picture has it.
-            let cam = self.vision.as_ref().map(|v| v.camera().to_string());
-            let on_stage = |at| self.editor.game_pointer_at(at, seen.size, cam.as_deref());
-            let light = seen.spot.map(|(at, s)| (on_stage(at), s as f32));
-            let hand = seen.hands.first();
-            let hand = hand.map(|h| (on_stage(lumap_vision::gestures::pinch_point(h)), pinching));
-            let news = self.editor.stage_osc(light, hand);
-            self.editor.game.pending_game_osc.extend(news);
-            self.flush_phone_gamepad_osc();
-        }
-        let Some((_, _, sender)) = &self.live.game_osc else {
-            return;
-        };
-        let mut sent: Vec<(String, Vec<f32>)> = Vec::new();
-        for (id, value) in &seen.zones {
-            let addr = format!("/lumap/zone/{id}");
-            sender.send_floats(&addr, &[*value as f32]);
-            self.editor.game.osc_sent += 1;
-            sent.push((addr, vec![*value as f32]));
-        }
-        if w > 0.0 && h > 0.0 {
-            if let Some((pos, strength)) = seen.spot {
-                let args = [(pos.x / w) as f32, (pos.y / h) as f32, strength as f32];
-                sender.send_floats("/lumap/point/0", &args);
-                self.editor.game.osc_sent += 1;
-                sent.push(("/lumap/point/0".into(), args.to_vec()));
-            }
-            if let Some(hand) = seen.hands.first() {
-                let tip = lumap_vision::gestures::pinch_point(hand);
-                let args = [
-                    (tip.x / w) as f32,
-                    (tip.y / h) as f32,
-                    if pinching { 1.0 } else { 0.0 },
-                ];
-                sender.send_floats("/lumap/hand/0", &args);
-                self.editor.game.osc_sent += 1;
-                sent.push(("/lumap/hand/0".into(), args.to_vec()));
-            }
-        }
-        for (addr, args) in sent {
-            self.editor.note_osc(OscDir::Out, &addr, floats_text(&args));
-        }
+        self.stream_game_vision_impl(seen);
     }
 
     /// The camera being watched, as the hub opens it.
@@ -181,53 +119,55 @@ impl LumapApp {
             .unwrap_or_default()
     }
 
-    /// What each projector with a shadow effect shows now, as its camera should see it.
+    /// What each projector with a shadow effect showed when the camera captured its frame.
     pub(super) fn shadow_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
         let camera = self.watching();
+        let projectors = self.room.shadow_projectors();
+        (!projectors.is_empty()).then(|| self.feed_expect(&camera, now));
+        let delay = self
+            .lag_of(Some(&camera))
+            .unwrap_or_default()
+            .min(SHADOW_HISTORY);
         let mut out = Vec::new();
-        for projector in self.room.shadow_projectors() {
+        for projector in projectors {
             let Some(scan) = self.editor.scans.get(&projector) else {
                 continue;
             };
-            // A camera the scan has no map of cannot say what is on this wall.
             let Some(eye) = scan.eye(&camera) else {
                 continue;
             };
-            // What one camera should see says nothing about another's picture.
             let kept = format!("{projector}\n{camera}");
             let fresh = self
                 .live
                 .shadows
                 .get(&kept)
-                .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
-            if !fresh {
-                // What the camera should see where nobody stands: the show behind the effects
-                // that follow the shadows, under their backlight, and never what they draw in
-                // a shadow. A fill in this picture changes what its own shadow is expected to
-                // look like, and the room strobes at the pace it is refreshed.
+                .is_some_and(|(t, _)| now >= *t && now.duration_since(*t) < SHADOW_EVERY);
+            let newest = (!fresh).then(|| {
                 let watchers = self.room.shadow_watchers(&projector);
-                let expect = super::scene_for(&mut self.editor, &projector)
-                    .map(|scene| super::room::expectation(&scene, &watchers, (160, 90)));
-                let steady = match expect {
-                    Some(expect) => {
+                let steady = super::scene_for(&mut self.editor, &projector).map_or_else(
+                    || Gray::new(160, 90),
+                    |scene| {
+                        let exp = super::room::expectation(&scene, &watchers, (160, 90));
                         self.room
-                            .set_backdrop(&projector, Arc::new(expect.backdrop), now);
-                        expect.steady
-                    }
-                    None => Gray::new(160, 90),
-                };
-                let input = ShadowInput {
+                            .set_backdrop(&projector, Arc::new(exp.backdrop), now);
+                        exp.steady
+                    },
+                );
+                ShadowInput {
                     projector: projector.clone(),
                     white: Arc::new(eye.white.clone()),
                     black: Arc::new(eye.black.clone()),
                     projected: Arc::new(in_camera(eye.corr, &steady)),
                     paint: Vec::new(),
-                };
-                self.live.shadows.insert(kept.clone(), (now, input));
-            }
-            if let Some((_, input)) = self.live.shadows.get(&kept) {
-                out.push(input.clone());
-            }
+                }
+            });
+            out.extend(pick_delayed_shadow(
+                &mut self.live.shadows,
+                &kept,
+                now,
+                delay,
+                newest,
+            ));
         }
         out
     }
@@ -243,12 +183,21 @@ impl LumapApp {
     /// the camera sees them late, so what was lit a moment ago fades from this picture slowly.
     pub(super) fn spot_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
         let camera = self.watching();
+        self.feed_expect(&camera, now);
         let mut out = Vec::new();
         let painters = self.room.spot_projectors();
         let mut projectors = painters.clone();
-        if self.editor.camera_plays_game() {
-            let scans = self.editor.scans.ready();
-            projectors.extend(scans.iter().map(|s| s.projector.clone()));
+        let (game, comp) = (&self.editor.project.game, &self.editor.project.companion);
+        let comp_on =
+            comp.enabled && comp.follow_camera != lumap_core::companion::FollowCameraMode::Off;
+        if self.editor.camera_plays_game() || (game.enabled && game.stream_vision) || comp_on {
+            projectors.extend(
+                self.editor
+                    .scans
+                    .ready()
+                    .into_iter()
+                    .map(|s| s.projector.clone()),
+            );
             projectors.sort();
             projectors.dedup();
         }
@@ -412,6 +361,10 @@ impl LumapApp {
     /// Where the hand points on each scanned projector, and grabbing corners with a pinch.
     pub(super) fn hand_cursor(&mut self, seen: &vision::Seen) {
         self.editor.hand_cursor.clear();
+        if !self.allow_hand_cursor(seen) {
+            self.release_grab();
+            return;
+        }
         let Some(hand) = seen.hands.first() else {
             self.release_grab();
             return;
@@ -545,11 +498,18 @@ impl LumapApp {
             return;
         };
         self.live.careful = self.panels.scan_careful || actions.scan_careful;
+        if actions.scan_spot.is_some() && self.scan.as_ref().is_some_and(|s| !s.finished()) {
+            self.panels.error = Some("Finish the current scan first.".into());
+            return;
+        }
         if self.scan_waits(kind, projector.as_deref()) {
+            self.wait_for_spot(actions.scan_spot.clone());
             return;
         }
         if let Err(e) = self.start_scan(kind, projector.as_deref(), now) {
             self.panels.error = Some(e);
+        } else if let Some(id) = &actions.scan_spot {
+            self.capture_for_spot(id.clone());
         } else if kind != Kind::Drift
             && self.panels.locate_after_scan
             && self.editor.lamps_to_look_for()
@@ -631,30 +591,47 @@ impl LumapApp {
 
     /// Prompts for a folder and exports the Complete Game Kit there.
     pub(crate) fn export_game_kit_dialog(&mut self, packs: lumap_session::stage_kit::KitPacks) {
-        if let Some(dir) = self.panels.dialogs.pick_folder() {
-            match self.editor.export_game_kit(&dir, packs) {
-                Ok(_) => self.panels.game_kit = None,
-                Err(e) => self.panels.error = Some(e.to_string()),
-            }
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_folder(),
+            move |app, answer| {
+                if let Some(dir) = answer {
+                    match app.editor.export_game_kit(&dir, packs) {
+                        Ok(_) => app.panels.game_kit = None,
+                        Err(e) => app.panels.error = Some(e.to_string()),
+                    }
+                }
+            },
+        );
     }
 
     /// Prompts for a folder and exports the `lumap.companion.v1` SDK bundle there.
     pub(crate) fn export_companion_sdk_dialog(&mut self) {
-        if let Some(dir) = self.panels.dialogs.pick_folder() {
-            if let Err(e) = self.editor.export_companion_sdk(&dir) {
-                self.panels.error = Some(e.to_string());
-            }
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_folder(),
+            move |app, answer| {
+                if let Some(dir) = answer {
+                    if let Err(e) = app.editor.export_companion_sdk(&dir) {
+                        app.panels.error = Some(e.to_string());
+                    }
+                }
+            },
+        );
     }
 
     /// Prompts for an image file and sets it as the AI Companion's uploaded face.
     pub(crate) fn pick_companion_avatar_dialog(&mut self) {
-        if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
-            self.editor.apply_companion_command(
-                lumap_core::companion::CompanionCommand::SetAvatar(path.display().to_string()),
-            );
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_media().into_iter().next(),
+            move |app, answer| {
+                if let Some(path) = answer {
+                    app.editor.apply_companion_command(
+                        lumap_core::companion::CompanionCommand::SetAvatar(
+                            path.display().to_string(),
+                        ),
+                    );
+                }
+            },
+        );
     }
 
     /// Prompts for an image file and puts it in `slot` of the companion's animated face.
@@ -662,19 +639,24 @@ impl LumapApp {
         &mut self,
         slot: panels::steps::companion_rig_ui::RigSlot,
     ) {
-        if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
-            let mut rig = self
-                .editor
-                .project
-                .companion
-                .avatar_rig
-                .clone()
-                .unwrap_or_else(|| slot.empty_rig());
-            slot.set(&mut rig, path.display().to_string());
-            self.editor.apply_companion_command(
-                lumap_core::companion::CompanionCommand::SetAvatarRig(Some(rig)),
-            );
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_media().into_iter().next(),
+            move |app, answer| {
+                if let Some(path) = answer {
+                    let mut rig = app
+                        .editor
+                        .project
+                        .companion
+                        .avatar_rig
+                        .clone()
+                        .unwrap_or_else(|| slot.empty_rig());
+                    slot.set(&mut rig, path.display().to_string());
+                    app.editor.apply_companion_command(
+                        lumap_core::companion::CompanionCommand::SetAvatarRig(Some(rig)),
+                    );
+                }
+            },
+        );
     }
 }
 
@@ -739,6 +721,34 @@ fn nearest_corner(editor: &super::Editor, projector: &str, n: Vec2) -> Option<(S
         }
     }
     best.map(|(s, i, _)| (s, i))
+}
+
+fn pick_delayed_shadow(
+    shadows: &mut std::collections::HashMap<String, (Instant, ShadowInput)>,
+    kept: &str,
+    now: Instant,
+    delay: Duration,
+    newest: Option<ShadowInput>,
+) -> Option<ShadowInput> {
+    let prefix = format!("{kept}\n@");
+    if let Some(input) = newest {
+        let mut seq = 0u64;
+        shadows.retain(|k, (t, _)| match k.strip_prefix(&prefix) {
+            None => true,
+            Some(rest) if now >= *t && now.duration_since(*t) <= SHADOW_HISTORY => {
+                seq = seq.max(rest.parse::<u64>().map_or(0, |s| s + 1));
+                true
+            }
+            Some(_) => false,
+        });
+        shadows.insert(format!("{prefix}{seq}"), (now, input.clone()));
+        shadows.insert(kept.to_string(), (now, input));
+    }
+    shadows
+        .iter()
+        .filter(|(k, _)| *k == kept || (!delay.is_zero() && k.starts_with(&prefix)))
+        .min_by_key(|(_, (t, _))| (*t + delay).max(now).duration_since((*t + delay).min(now)))
+        .map(|(_, (_, i))| i.clone())
 }
 
 /// A low-resolution projector picture as the camera would see it (camera-space luma).
@@ -948,5 +958,37 @@ mod tests {
         assert!(app.live.beacon.is_some());
         assert!(app.live.reveal_after_beacon);
         assert!(app.editor.reveal.is_none());
+    }
+
+    #[test]
+    fn shadow_inputs_compensates_for_late_camera_without_false_shadows() {
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        let scan = crate::editor::wall::tests::leaning_scan("left");
+        app.editor.scans.put(scan);
+        app.live.camera_lag = Some(Duration::from_millis(1500));
+        let bg = app.editor.project.surfaces[0].source.clone();
+        app.editor.add_source(SourceKind::Room {
+            projector: "left".into(),
+            effect: lumap_core::project::RoomEffect::ShadowFill,
+            color: [0.0; 4],
+            speed: 1.0,
+            text: String::new(),
+            tuning: lumap_core::project::RoomTuning::default(),
+        });
+        app.room.sync(&mut app.editor, None);
+        let t0 = Instant::now();
+        for step in 0..16u64 {
+            let v = if step < 8 { 0.0 } else { 0.95 };
+            let _ = app.editor.edit(|p| {
+                p.sources.iter_mut().find(|s| s.id == bg).unwrap().kind = SourceKind::Solid {
+                    color: [v, v, v, 1.0],
+                };
+            });
+            app.editor.poll_sources(true);
+            let got = app.shadow_inputs(t0 + Duration::from_millis(step * 150));
+            if step == 14 {
+                assert!(*got[0].projected.data.iter().max().unwrap() < 130);
+            }
+        }
     }
 }

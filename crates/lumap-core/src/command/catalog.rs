@@ -4,6 +4,7 @@
 
 use super::{Command, Query};
 use crate::companion::ambient::PieceWhat;
+use crate::companion::CompanionMood;
 use crate::params::ParamValue;
 use crate::project::RoomEffect;
 
@@ -31,6 +32,11 @@ pub fn variant_name(cmd: &Command) -> &'static str {
         Command::ToggleGameMode { .. } => "toggle_game_mode",
         Command::ApplyRoomEffect { .. } => "apply_room_effect",
         Command::SetCompanionEnabled { .. } => "set_companion_enabled",
+        Command::CompanionMove { .. } => "companion_move",
+        Command::CompanionMood { .. } => "companion_mood",
+        Command::CompanionLookAt { .. } => "companion_look_at",
+        Command::CompanionQuiet { .. } => "companion_quiet",
+        Command::CompanionCard { .. } => "companion_card",
         Command::DispatchNotification { .. } => "dispatch_notification",
         Command::SelectSurface { .. } => "select_surface",
         Command::AddSurface { .. } => "add_surface",
@@ -57,6 +63,7 @@ pub fn variant_name(cmd: &Command) -> &'static str {
 
 /// One example of every command variant (`GoCue` once, with an id).
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn command_examples() -> Vec<Command> {
     let s = String::new;
     vec![
@@ -92,6 +99,30 @@ pub fn command_examples() -> Vec<Command> {
             effect: RoomEffect::Trace,
         },
         Command::SetCompanionEnabled { enabled: true },
+        Command::CompanionMove {
+            x: None,
+            y: None,
+            surface: Some("the shelf".into()),
+            size: None,
+            instant: false,
+        },
+        Command::CompanionMood {
+            mood: CompanionMood::Happy,
+        },
+        Command::CompanionLookAt {
+            target: Some("the door".into()),
+        },
+        Command::CompanionQuiet {
+            minutes: Some(60),
+            quiet: None,
+        },
+        Command::CompanionCard {
+            title: "Timer".into(),
+            body: "Tea is ready".into(),
+            bullets: Vec::new(),
+            progress: None,
+            clear: false,
+        },
         Command::DispatchNotification {
             topic: s(),
             title: s(),

@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
             <li><a href="camera-as-content.html">The camera as content</a></li>
+            <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -183,9 +185,9 @@ from the internet. Every widget has a <em>Widget brightness cap</em> (<a class="
 <li><strong>Audio scope</strong> moves with the music lumap hears (the beat bus): a <em>Vinyl platter</em> turning
 with the track's title on its label, a <em>Radial spectrum</em>, an <em>Oscilloscope ribbon</em> or a pair of
 <em>VU meters</em>: two needles that jump with how loud the sound is, each with a dot that stays a
-moment at the loudest point. It draws 24 times a second. While lumap's own player sounds,
-the spectrum and the trace show sixteen frequency bands from 40 Hz to 12 kHz; music from
-other apps has only a level, and they follow its loudness instead.</li>
+moment at the loudest point. It draws 24 times a second. Both lumap's own player and live
+system audio from other apps (on Windows) drive the spectrum and trace with sixteen frequency
+bands from 40 Hz to 12 kHz; when only a level meter is available, they follow loudness instead.</li>
 <li><strong>Habit grid</strong> keeps twelve weeks of check-ins with the current and best streak. <em>Check in
 today</em> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>, OSC <code>/source/&lt;id&gt;/checkin</code> (<code>YYYY-MM-DD</code>; a leading <code>-</code> takes a day
 back), or <code>POST /api/widget/habit</code> with <code>{}</code> (today where the show is), <code>{&quot;date&quot;: ...}</code>,
@@ -231,7 +233,7 @@ go to <code>api.open-meteo.com</code> for the forecast. Nothing else is sent.</p
             <a class="prev" rel="prev" href="widgets.html"><span>Previous</span>Widgets</a>
             <a class="next" rel="next" href="clocks.html"><span>Next</span>Clocks</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20and%20studio%20widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-widgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20and%20studio%20widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-widgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

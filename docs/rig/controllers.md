@@ -106,6 +106,26 @@ stops when no camera is set up or the camera gives no picture.
 placing* to leave it. When a lamp is taken away for good, *Forget its place* under *More* makes lumap
 forget where it stood; undo brings it back.
 
+## Point at a wall (motion pointer & grab)
+
+PlayStation DualSense and DualShock 4 motion sensors let you aim straight across walls like a laser
+pointer with zero camera needed:
+
+- **Point & Paint.** Under Design's Paint controls, switch input from *Camera* to **Controller**
+  (selecting a pad seat) and hold the left trigger to paint across mapped walls; press **Reset
+  center** / **Center aim** while pointing at the center of your wall to zero drift, and pick *Soft
+  brush* or *Crisp pen* style.
+- **Game Mode pointers.** When Game Mode OSC is running, aimed controllers stream normalized
+  coordinates, trigger state, and player colour to Unity/external games on `/lumap/stage/pointer/<n>`
+  (and fall back onto `/lumap/point/0` when seat 0 pulls the trigger with no camera light spot).
+- **Ambient grab & snap.** With *Grab & move in the room* enabled in Ambient, aim a motion
+  controller with `L2`/`R2` - or use any standard controller (`L1`/`R1` to pick an item, stick or
+  D-pad to hop between walls, **Cross / A** to drop, **Circle / B** to cancel) - to rearrange
+  follower screens and ambient pieces as an undoable edit.
+- **Wall controls & spatial gyro audio.** Open radial **Spatial menus** on walls, pins, and pieces
+  with your stick, gyro pointer, or hand dwell/pinch, and optionally turn on **Gyro pointer audio**
+  so pointing across walls plays a directional stereo/surround sound beam.
+
 ## What only a real controller shows
 
 These were built against fake pads and recorded packets; check them on the rig:

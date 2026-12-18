@@ -15,6 +15,11 @@ use lumap_session::state::try_out::STOP_FIRST;
 use std::sync::Arc;
 use std::time::Instant;
 
+#[path = "next_look_decide.rs"]
+mod next_look_decide;
+#[path = "next_look_ui.rs"]
+mod next_look_ui;
+
 /// The found surfaces start drawing in this long after the results show, one this long after
 /// the other, each taking this long (seconds).
 const FIRST: f32 = 0.35;
@@ -69,18 +74,18 @@ pub(super) fn show(
     if scanned.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             for id in &scanned {
-                if ui
-                    .selectable_label(chosen.as_ref() == Some(id), id)
-                    .clicked()
-                {
+                if crate::theme::choice(ui, chosen.as_ref() == Some(id), id).clicked() {
                     ui_state.chosen = Some(id.clone());
                 }
             }
         });
         ui.add_space(4.0);
     }
+    let mut ask_next_look = false;
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
-        if let Some((index, name)) = result(ui, editor, session, &scan, max_h, ui_state, actions) {
+        let (renamed, asks) = result(ui, editor, session, &scan, max_h, ui_state, actions);
+        ask_next_look = asks;
+        if let Some((index, name)) = renamed {
             editor.scans.rename_found(&scan.projector, index, &name);
         }
     }
@@ -99,7 +104,7 @@ pub(super) fn show(
     }
     ui.add_space(6.0);
     controller_beacon_banner(ui, editor, state, actions);
-    action_buttons(ui, editor, &scanned, chosen, actions);
+    action_buttons(ui, editor, &scanned, chosen, ask_next_look, actions);
 }
 
 /// The effects to try on the wall. One that is on says so, and the same press takes it off.
@@ -120,7 +125,7 @@ fn try_on_wall(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
             ("Trace the room", RoomEffect::Trace),
             ("Bouncing light", RoomEffect::Bounce),
         ] {
-            let tile = crate::theme::Switch::toggle(on == Some(effect), label);
+            let tile = crate::theme::Switch::choice(on == Some(effect), label);
             if ui
                 .add_enabled(!editor.show_mode, tile)
                 .on_hover_text("Lights the whole wall. Press again to take it off.")
@@ -129,6 +134,9 @@ fn try_on_wall(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
             {
                 actions.try_effect = Some(effect);
             }
+        }
+        if editor.show_mode {
+            ui.label(RichText::new("Stop the show first").weak().small());
         }
     });
     if let Some(effect) = on {
@@ -147,9 +155,10 @@ fn try_on_wall(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
 
 fn action_buttons(
     ui: &mut egui::Ui,
-    editor: &Editor,
+    editor: &mut Editor,
     scanned: &[String],
     chosen: Option<String>,
+    ask_next_look: bool,
     actions: &mut Actions,
 ) {
     if !scanned.is_empty() {
@@ -158,20 +167,39 @@ fn action_buttons(
     }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "See them in Design").clicked() {
+        let design_clicked = if ask_next_look {
+            ui.button("See them in Design").clicked()
+        } else {
+            crate::theme::primary_button(ui, "See them in Design").clicked()
+        };
+        if design_clicked {
             actions.review_found = true;
         }
-        if !scanned.is_empty()
-            && ui
-                .button("Show it on the wall")
-                .on_hover_text(
-                    "Draws the room's edges and found surfaces on the real wall - and sweeps \
-                     any located controller lightbar in sync. If outlines sit beside real edges, \
-                     scan again.",
-                )
-                .clicked()
-        {
-            actions.scan_reveal = true;
+        let playing_reveal = editor.reveal.is_some();
+        let reveal_label = if playing_reveal {
+            super::done_menu::REVEAL_STOP
+        } else {
+            super::done_menu::REVEAL
+        };
+        let reveal_hint = if playing_reveal {
+            "Stop playing the room's edges on the real wall"
+        } else {
+            "Draws the room's edges and found surfaces on the real wall - and sweeps \
+             any located controller lightbar in sync. If outlines sit beside real edges, \
+             scan again."
+        };
+        if !scanned.is_empty() && ui.button(reveal_label).on_hover_text(reveal_hint).clicked() {
+            if playing_reveal {
+                if let Some(reveal) = editor.reveal.take() {
+                    if !editor.show_mode {
+                        editor
+                            .open_outputs
+                            .retain(|id| !reveal.opened().contains(id));
+                    }
+                }
+            } else {
+                actions.scan_reveal = true;
+            }
         }
         if !scanned.is_empty() && ui.button("Fix it with Claude").clicked() {
             actions.fix_scan_with_claude = chosen.or_else(|| scanned.first().cloned());
@@ -267,17 +295,18 @@ fn found_labels(editor: &Editor, scan: &ScanData) -> Vec<String> {
 }
 
 /// One projector's results: the picture, and beside it the facts. Returns a found surface the
-/// user just renamed (its place in the list and the new name).
+/// user just renamed (its place in the list and the new name) and whether the next-look prompt
+/// is asking for one more photo.
 #[allow(clippy::too_many_lines)]
 fn result(
     ui: &mut egui::Ui,
-    editor: &Editor,
+    editor: &mut Editor,
     session: &ScanSession,
     scan: &Arc<ScanData>,
     max_h: f32,
     ui_state: &mut ScanUi,
     actions: &mut Actions,
-) -> Option<(usize, String)> {
+) -> (Option<(usize, String)>, bool) {
     let t = ui.input(|i| i.time);
     let key = Arc::as_ptr(scan) as usize;
     if ui_state.results.as_ref().is_none_or(|r| r.key != key) {
@@ -344,7 +373,7 @@ fn result(
         .map(|(began, ended)| ended - began);
     let mut flat = ui_state.flat;
     let Some(results) = &ui_state.results else {
-        return None;
+        return (None, false);
     };
     let labels = found_labels(editor, scan);
     let pointed = ui_state.spots.shown();
@@ -361,24 +390,24 @@ fn result(
     ui.horizontal_wrapped(|ui| {
         if results.relief.is_some() {
             let mut shade = !flat;
-            ui.toggle_value(&mut shade, "Relief")
+            crate::theme::toggle(ui, &mut shade, "How deep")
                 .on_hover_text("Shade everything standing off the main wall");
             flat = !shade;
         }
         if results.focus.is_some() {
-            ui.toggle_value(&mut show_focus, "Focus blur")
+            crate::theme::toggle(ui, &mut show_focus, "How sharp")
                 .on_hover_text("Overlay measured projector blur (yellow = soft, coral = blurred)");
         }
         if results.unreached.is_some() {
-            ui.toggle_value(&mut show_unreached, "Unreached shadows")
+            crate::theme::toggle(ui, &mut show_unreached, "Where no light reaches")
                 .on_hover_text("Overlay shadowed camera pixels blocked from projector light");
         }
         if !scan.stats.troubles.is_empty() {
-            ui.toggle_value(&mut show_troubles, "Troubles")
+            crate::theme::toggle(ui, &mut show_troubles, "What went wrong")
                 .on_hover_text("Highlight clipped, washed-out, or blurred trouble regions");
         }
         if !scan.features.is_empty() {
-            ui.toggle_value(&mut show_features, "Room edges")
+            crate::theme::toggle(ui, &mut show_features, "Edges and corners")
                 .on_hover_text("Edges that look good lit, and clutter better left dark");
         }
     });
@@ -506,10 +535,26 @@ fn result(
     let pointing = &mut ui_state.spots;
     let mut hovered = None;
     let mut renamed = None;
+    let mut ask_next_look = false;
+    let mut stop_reveal = false;
     let projector = scan.projector.as_str();
+    let playing_reveal = editor.reveal.is_some();
+    let active_try = editor.trying().and_then(|t| match t.kind {
+        SourceKind::Room { effect, .. } => Some(effect),
+        _ => None,
+    });
+    let show_mode = editor.show_mode;
     let mut side = |ui: &mut egui::Ui| {
         let mut menu = |ui: &mut egui::Ui| {
-            super::done_menu::show(ui, projector, &mut layers, actions);
+            stop_reveal |= super::done_menu::show(
+                ui,
+                projector,
+                playing_reveal,
+                show_mode,
+                active_try,
+                &mut layers,
+                actions,
+            );
         };
         let about = Facts {
             session,
@@ -520,6 +565,7 @@ fn result(
             took,
         };
         renamed = facts(ui, &about, pointing, &mut hovered, &mut menu);
+        ask_next_look = next_look_ui::show(ui, scan, &labels, key);
     };
     let picture = if avail_w >= 640.0 {
         let width = (avail_w * 0.60).min(max_pic_h * 16.0 / 9.0).floor();
@@ -543,7 +589,27 @@ fn result(
         side(ui);
         picture
     };
-    picture.context_menu(|ui| super::done_menu::show(ui, projector, &mut layers, actions));
+    picture.context_menu(|ui| {
+        stop_reveal |= super::done_menu::show(
+            ui,
+            projector,
+            playing_reveal,
+            show_mode,
+            active_try,
+            &mut layers,
+            actions,
+        );
+    });
+    if stop_reveal {
+        actions.scan_reveal = false;
+        if let Some(reveal) = editor.reveal.take() {
+            if !editor.show_mode {
+                editor
+                    .open_outputs
+                    .retain(|id| !reveal.opened().contains(id));
+            }
+        }
+    }
     flat = layers.relief.map_or(flat, |shade| !shade);
     show_focus = layers.focus.unwrap_or(show_focus);
     show_unreached = layers.unreached.unwrap_or(show_unreached);
@@ -558,7 +624,7 @@ fn result(
     ui_state.done_unreached = show_unreached;
     ui_state.done_hide_troubles = !show_troubles;
     ui_state.done_features = show_features;
-    renamed
+    (renamed, ask_next_look)
 }
 
 /// What stands at a projector pixel: the wall, something off it, or nothing the camera saw.
@@ -762,4 +828,55 @@ fn drift(ui: &mut egui::Ui, session: &ScanSession, actions: &mut Actions) {
             actions.scan_close = true;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn try_on_wall_shows_stop_first_when_live_and_play_room_toggles_to_stop() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.show_mode = true;
+        let scanned = vec!["left".to_string()];
+        let actions = Actions::default();
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(520.0, 200.0))
+            .build_ui_state(
+                |ui, (ed, act): &mut (Editor, Actions)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    action_buttons(ui, ed, &scanned, Some("left".into()), false, act);
+                },
+                (editor, actions),
+            );
+        h.run_steps(2);
+        assert!(h
+            .get_by_label("Snow that settles")
+            .accesskit_node()
+            .is_disabled());
+        assert!(h.query_by_label("Stop the show first").is_some());
+        assert!(h.query_by_label(super::super::done_menu::REVEAL).is_some());
+
+        h.state_mut().0.show_mode = false;
+        h.state_mut().0.reveal = Some(reveal::Reveal::new(
+            vec!["left".into()],
+            Vec::new(),
+            Instant::now(),
+        ));
+        h.run_steps(2);
+        assert!(h.query_by_label("Stop the show first").is_none());
+        assert!(h
+            .query_by_label(super::super::done_menu::REVEAL_STOP)
+            .is_some());
+        h.get_by_label(super::super::done_menu::REVEAL_STOP).click();
+        h.run_steps(2);
+        assert!(h.state().0.reveal.is_none());
+        assert!(h.query_by_label(super::super::done_menu::REVEAL).is_some());
+    }
 }

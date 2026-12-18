@@ -151,6 +151,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     state.poll_midi_ports(now);
     reconnect(editor, state);
     ports(ui, editor, state, actions, now);
+    super::super::dialogs::help_topics::card_help_button(
+        ui,
+        "MIDI learn help",
+        super::super::dialogs::help_topics::CardHelp::Midi,
+        editor.show_mode,
+        !editor.open_outputs.is_empty(),
+    );
     if let Some(name) = editor.midi.as_ref().map(|m| m.name().to_string()) {
         ui.horizontal_wrapped(|ui| {
             let heard = editor.last_midi.is_some();
@@ -213,10 +220,12 @@ fn ports(
         }
         if ui
             .add_enabled(
-                !state.midi_port.is_empty(),
+                !state.midi_port.is_empty() && state.midi_ports.contains(&state.midi_port),
                 egui::Button::new("Open MIDI port"),
             )
-            .on_disabled_hover_text("Plug a controller in, then choose it in the list.")
+            .on_disabled_hover_text(
+                "Plug a controller in, refresh MIDI ports and choose it in the list.",
+            )
             .clicked()
         {
             actions.midi_port = Some(state.midi_port.clone());

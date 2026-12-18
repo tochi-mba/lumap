@@ -89,6 +89,9 @@ fn named(h: &Harness<'static, LumapApp>, want: impl Fn(&str) -> bool) -> Vec<Str
 fn into_view(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
     h.get_by_label(label).scroll_to_me();
     h.run_steps(25);
+    // Wrapped library rows can move again after the first scroll.
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(6);
     h.get_by_label(label).rect()
 }
 
@@ -198,7 +201,13 @@ fn the_glow_on_the_wall_goes_when_the_list_the_focus_or_editing_does() {
         let at = into_view(&mut h, &label).center();
         h.hover_at(at);
         h.run_steps(10);
-        assert!(!h.state().editor.edge_glow_on("left").is_empty(), "{what}");
+        assert!(
+            !h.state().editor.edge_glow_on("left").is_empty(),
+            "{what}: pointer {at:?}, row {:?}, preview {:?}, glow rule {:?}",
+            h.get_by_label(&label).rect(),
+            h.state().canvas.preview.is_some(),
+            h.state().editor.edge_glow_rule()
+        );
         end(&mut h);
         h.run_steps(40);
         assert!(h.state().editor.edge_glow_on("left").is_empty(), "{what}");
@@ -404,4 +413,61 @@ fn pictures_of_the_rooms_edges() {
         std::thread::sleep(std::time::Duration::from_millis(16));
     }
     p.save("edges 6 the wall while pointing");
+}
+
+#[test]
+fn add_as_separate_surfaces_adds_valid_and_skips_shallow_suggestions() {
+    use lumap_vision::find::{Suggestion, SuggestionKind};
+
+    let mut h = harness(Editor::new(show(), None));
+    design_surfaces(&mut h);
+    let mut s = scan("left");
+    let (pw, ph) = (f64::from(s.photo.width), f64::from(s.photo.height));
+    s.found = vec![
+        Suggestion {
+            kind: SuggestionKind::Quad,
+            points: vec![
+                Vec2::new(pw * 0.1, ph * 0.1),
+                Vec2::new(pw * 0.4, ph * 0.1),
+                Vec2::new(pw * 0.4, ph * 0.5),
+                Vec2::new(pw * 0.1, ph * 0.5),
+            ],
+            score: 0.9,
+            label: "Panel, left".into(),
+        },
+        Suggestion {
+            kind: SuggestionKind::Quad,
+            points: vec![
+                Vec2::new(pw * 0.55, ph * 0.2),
+                Vec2::new(pw * 0.85, ph * 0.2),
+                Vec2::new(pw * 0.85, ph * 0.6),
+                Vec2::new(pw * 0.55, ph * 0.6),
+            ],
+            score: 0.8,
+            label: "Grazed side, right".into(),
+        },
+    ];
+    s.stretch = vec![Some(1.2), Some(lumap_vision::square::SHALLOW + 1.0)];
+    put(&mut h.state_mut().editor, s);
+    h.state_mut().canvas.show_found = true;
+    settle(&mut h);
+
+    assert!(h.query_by_label("Add as separate surfaces").is_some());
+    assert!(h.query_by_label("Combine into one surface").is_none());
+    let before = h.state().editor.project.surfaces.len();
+    click(&mut h, "Add as separate surfaces");
+
+    assert_eq!(h.state().editor.project.surfaces.len(), before + 1);
+    assert!(h.state().editor.project.surface("panel-left").is_some());
+    assert!(h
+        .state()
+        .editor
+        .project
+        .surface("grazed-side-right")
+        .is_none());
+    assert_eq!(
+        h.state().editor.status,
+        "Added 1, skipped 1 too shallow to map cleanly."
+    );
+    assert!(!h.state().canvas.show_found);
 }

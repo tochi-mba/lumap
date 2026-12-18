@@ -1,5 +1,5 @@
 //! The content panel's controls for camera content: a room effect (which one, tint, speed),
-//! paint (light or hand, brush, colour, width, fade, clear) and the live camera.
+//! paint (light, hand or controller, brush, colour, width, fade, clear) and the live camera.
 
 use super::super::super::room::whole::{self, ShowOn};
 use super::super::super::{camera::CameraHub, Editor, Selection};
@@ -90,8 +90,12 @@ pub fn apply_room_effect(
     apply_full_frame_effect(editor, projector, effect.label(), &kind, status)
 }
 
-/// Puts a live wall-painting source (`PaintInput::Light` or `Hand`) across `projector` and
-/// every other scanned projector.
+/// Plain-English reason shown when Controller paint is disabled because no gyro pad is connected.
+pub const NO_GYRO_REASON: &str =
+    "Needs a PlayStation or gyro-capable controller (no gyroscope reported)";
+
+/// Puts a live wall-painting source (`PaintInput::Light`, `Hand`, or `Controller`) across
+/// `projector` and every other scanned projector.
 pub fn apply_paint_effect(
     editor: &mut Editor,
     projector: &str,
@@ -108,11 +112,17 @@ pub fn apply_paint_effect(
     let title = match input {
         PaintInput::Light => "Paint with light",
         PaintInput::Hand => "Paint with your hand",
+        PaintInput::Controller => "Paint with a controller",
     };
-    let handless = (input == PaintInput::Hand).then(hands_missing).flatten();
-    let status = match handless {
-        Some(why) => format!("{title} is on {projector}, but hands cannot be followed. {why}"),
-        None => format!("{title} is live on {projector}"),
+    let status = match input {
+        PaintInput::Hand => match hands_missing() {
+            Some(why) => format!("{title} is on {projector}, but hands cannot be followed. {why}"),
+            None => format!("{title} is live on {projector}"),
+        },
+        PaintInput::Controller if !editor.has_gyro_pad() => format!(
+            "{title} is on {projector}, waiting for a PlayStation or gyro-capable controller"
+        ),
+        _ => format!("{title} is live on {projector}"),
     };
     apply_full_frame_effect(editor, projector, title, &kind, status)
 }
@@ -310,12 +320,19 @@ pub fn controls(
             ui.separator();
             scan_note(ui, editor, projector, false, actions);
             show_on_row(ui, editor, id);
+            let gyro_ok = editor.has_gyro_pad();
             let mut i = *input;
             egui::ComboBox::from_label("Draw with")
                 .selected_text(i.label())
                 .show_ui(ui, |ui| {
                     for v in PaintInput::ALL {
-                        ui.selectable_value(&mut i, v, v.label());
+                        let disabled = v == PaintInput::Controller && !gyro_ok;
+                        let resp = ui
+                            .add_enabled(!disabled, egui::Button::selectable(i == v, v.label()))
+                            .on_disabled_hover_text(NO_GYRO_REASON);
+                        if resp.clicked() {
+                            i = v;
+                        }
                     }
                 });
             let mut b = *brush;
@@ -384,10 +401,16 @@ pub fn controls(
                     PaintInput::Hand => {
                         "Pinch thumb and finger to draw, open your hand to stop, make a fist to clear."
                     }
+                    PaintInput::Controller => {
+                        "Hold trigger to aim · Release to rest · Click stick to centre"
+                    }
                 })
                 .weak()
                 .small(),
             );
+            if i == PaintInput::Controller {
+                controller_paint_controls(ui, editor);
+            }
             if i == PaintInput::Hand {
                 if let Some(why) = hands_missing() {
                     ui.colored_label(
@@ -433,6 +456,43 @@ pub fn controls(
         }
         _ => {}
     }
+}
+
+/// Sensitivity slider and calm calibration status pill for `PaintInput::Controller`.
+fn controller_paint_controls(ui: &mut egui::Ui, editor: &mut Editor) {
+    let mut deg = editor.pad_pointer_degrees();
+    let r_deg = ui.add(
+        egui::Slider::new(&mut deg, 10.0..=90.0)
+            .text("Degrees across wall")
+            .suffix("°"),
+    );
+    if r_deg.changed() {
+        editor.set_pad_pointer_degrees(deg);
+    }
+    if !editor.has_gyro_pad() {
+        ui.colored_label(crate::theme::LIVE, NO_GYRO_REASON);
+        return;
+    }
+    let cal = editor.pad_pointer_calibration();
+    ui.horizontal_wrapped(|ui| {
+        let (pill, tone) = match cal {
+            lumap_core::pad_pointer::CalibrationStatus::Calibrated => {
+                ("Calibrated", crate::theme::PillTone::Signal)
+            }
+            lumap_core::pad_pointer::CalibrationStatus::Calibrating => (
+                "Waiting for 2 s still on a table...",
+                crate::theme::PillTone::Warning,
+            ),
+            lumap_core::pad_pointer::CalibrationStatus::NeedsStillness => (
+                "Waiting for 2 s still on a table...",
+                crate::theme::PillTone::Neutral,
+            ),
+        };
+        crate::theme::pill_tone(ui, pill, tone);
+        if cal != lumap_core::pad_pointer::CalibrationStatus::Calibrated {
+            ui.label(RichText::new("Set it down to steady it").weak().small());
+        }
+    });
 }
 
 /// Under camera content whose camera is not sending pictures: that it is starting, or why it is
@@ -522,10 +582,29 @@ fn drawing_camera(
         return;
     };
     let t = ui.input(|input| input.time);
-    if state
-        .camera_tex
-        .as_ref()
-        .is_none_or(|(at, _)| t - *at >= 0.08)
+    let age_id = egui::Id::NULL.with(("drawing-camera-age", &device));
+    let seen = stream.frames_seen();
+    let seeing = camera.seeing(&device);
+    let health = camera.health(&device);
+    let prev_age = ui.data(|d| d.get_temp::<(u64, f64)>(age_id));
+    let fresh_t = if (seeing && seen > 0 && prev_age.is_none_or(|(had, _)| had != seen))
+        || (seen > 0 && prev_age.is_none())
+    {
+        ui.data_mut(|d| d.insert_temp(age_id, (seen, t)));
+        t
+    } else {
+        prev_age.map_or(t, |(_, at)| at)
+    };
+    let stale_secs = if !seeing || health.reason.is_trouble() || (seen > 0 && t - fresh_t >= 2.0) {
+        Some((t - fresh_t).max(0.0).floor() as u64)
+    } else {
+        None
+    };
+    if (seeing || state.camera_tex.is_none())
+        && state
+            .camera_tex
+            .as_ref()
+            .is_none_or(|(at, _)| t - *at >= 0.08)
     {
         if let Some(frame) = stream.latest() {
             let image =
@@ -549,29 +628,10 @@ fn drawing_camera(
         ui.label(RichText::new("Starting the drawing webcam…").weak());
         return;
     };
-    let size = texture.size_vec2();
-    let width = ui.available_width().min(300.0);
-    let height = width * size.y / size.x.max(1.0);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-    ui.painter().image(
-        texture.id(),
-        rect,
-        egui::Rect::from_min_max(egui::pos2(1.0, 0.0), egui::pos2(0.0, 1.0)),
-        egui::Color32::WHITE,
+    let desk_seen = state.desk_seen.as_ref().or(state.seen.as_ref());
+    super::content_features::paint_camera_preview_with_stale_age(
+        ui, texture, stale_secs, desk_seen,
     );
-    if let Some(seen) = state.desk_seen.as_ref().or(state.seen.as_ref()) {
-        let (cw, ch) = (f64::from(seen.size.0.max(1)), f64::from(seen.size.1.max(1)));
-        for hand in &seen.hands {
-            let p = lumap_vision::gestures::pinch_point(hand);
-            let at = egui::pos2(
-                rect.right() - (p.x / cw) as f32 * rect.width(),
-                rect.top() + (p.y / ch) as f32 * rect.height(),
-            );
-            ui.painter().circle_filled(at, 7.0, crate::theme::SIGNAL);
-            ui.painter()
-                .circle_stroke(at, 10.0, egui::Stroke::new(2.0, egui::Color32::WHITE));
-        }
-    }
 }
 
 /// Room and paint content need the projector's scan: say so when there is none, and offer a
@@ -638,6 +698,7 @@ pub fn library_section(
     let paint_fx: Vec<(PaintInput, &str)> = [
         (PaintInput::Light, "Paint with light"),
         (PaintInput::Hand, "Paint with your hand"),
+        (PaintInput::Controller, "Paint with a controller"),
     ]
     .into_iter()
     .filter(|(input, name)| matches_query(query, name, &format!("paint {}", input.label())))
@@ -687,11 +748,23 @@ pub fn library_section(
                 }
                 menu.attach(ui, &r, editor, &Tile::Room(e), e.label());
             }
+            let gyro_ok = editor.has_gyro_pad();
             for (input, name) in paint_fx {
-                let (r, _) = tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
-                if r.clicked() {
-                    clicked = Some(Tile::Paint(input));
-                }
+                let disabled = input == PaintInput::Controller && !gyro_ok;
+                let r = if disabled {
+                    ui.add_enabled_ui(false, |ui| {
+                        tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None).0
+                    })
+                    .inner
+                    .on_disabled_hover_text(NO_GYRO_REASON)
+                } else {
+                    let (r, _) =
+                        tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
+                    if r.clicked() {
+                        clicked = Some(Tile::Paint(input));
+                    }
+                    r
+                };
                 menu.attach(ui, &r, editor, &Tile::Paint(input), name);
             }
         });
@@ -825,5 +898,57 @@ mod tests {
             Some(SourceKind::Room { speed, .. }) if (*speed - 3.0).abs() < 1e-6
         ));
         assert!(apply_room_effect(&mut editor, "nowhere", RoomEffect::Snow).is_err());
+    }
+
+    #[test]
+    fn controller_paint_explains_when_no_gyro_pad_is_connected() {
+        let mut editor = Editor::new(demo_project(), None);
+        assert!(!editor.has_gyro_pad());
+        let surface = apply_paint_effect(&mut editor, "left", PaintInput::Controller).unwrap();
+        assert_eq!(editor.project.surface(&surface).unwrap().output, "left");
+        assert!(editor.status.contains("PlayStation or gyro-capable"));
+    }
+
+    #[test]
+    fn frozen_drawing_webcam_dims_and_reports_picture_age() {
+        use egui_kittest::kittest::Queryable as _;
+        use lumap_sources::live_input::camera::{CameraBackend, CameraInfo, FakeCamera};
+        use lumap_sources::Frame;
+        use std::sync::Arc;
+
+        let cam = Arc::new(FakeCamera::stepped(
+            vec![CameraInfo::new("Desk Cam", "Desk Cam")],
+            Arc::new(|n| Frame::solid(32, 18, [100 + (n % 50) as u8, 120, 140, 255])),
+        ));
+        let mut hub = crate::editor::camera::fakes::listed(CameraHub::new(
+            Arc::clone(&cam) as Arc<dyn CameraBackend>
+        ));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while hub.stream("Desk Cam").is_none() {
+            assert!(std::time::Instant::now() < deadline, "camera did not open");
+            hub.ensure("Desk Cam", std::time::Instant::now());
+            hub.tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        cam.advance();
+        hub.ensure("Desk Cam", std::time::Instant::now());
+        let ed = Editor::new(demo_project(), None);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(360.0, 420.0))
+            .build_ui_state(
+                |ui, (ed, cam_hub, st): &mut (Editor, CameraHub, PanelState)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        return ui.ctx().request_repaint();
+                    }
+                    drawing_camera(ui, ed, cam_hub, st);
+                },
+                (ed, hub, PanelState::default()),
+            );
+        h.input_mut().time = Some(1.0);
+        h.step();
+        h.input_mut().time = Some(13.0);
+        h.step();
+        assert!(h.query_by_label("This picture is 12 s old").is_some());
     }
 }

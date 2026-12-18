@@ -193,8 +193,8 @@ fn touch_sim_button(ui: &mut egui::Ui, state: &mut WallSimState, mode: WallSimMo
              and Spot.",
         )
         .on_disabled_hover_text(
-            "Not in Wipe: there a drag in the picture moves the divider. Choose Simulated or \
-             Raw to use the touch simulator.",
+            "Not in Side by side: there a drag in the picture moves the divider. Choose \
+             Simulated or As sent to use the touch simulator.",
         )
         .clicked()
     {
@@ -210,7 +210,7 @@ fn viewpoint_combo(
     state: &mut WallSimState,
 ) {
     let label = match &state.view {
-        WallSimView::FollowCanvas => "View: Auto".to_string(),
+        WallSimView::FollowCanvas => "Same as the canvas".to_string(),
         WallSimView::AllProjectors(s) => format!("View: {}", s.label()),
         WallSimView::SingleProjector(id) => format!("Proj: {id}"),
     };
@@ -222,7 +222,7 @@ fn viewpoint_combo(
     let current = label.clone();
     egui::ComboBox::from_id_salt("wall-sim-view-combo")
         .selected_text(label)
-        .width(120.0)
+        .width(148.0)
         .show_ui(ui, |ui| {
             if ui
                 .selectable_label(
@@ -265,14 +265,14 @@ fn viewpoint_combo(
         })
         .response
         .on_hover_text(format!(
-            "Whose eyes to look through. Follow Canvas shows what the editor shows; right now \
-             that is {shown}."
+            "Whose eyes to look through. Same as the canvas shows what the editor shows; right \
+             now that is {shown}."
         ))
         .widget_info(|| {
             let mut info = egui::WidgetInfo::labeled(
                 egui::accesskit::Role::ComboBox,
                 true,
-                "Simulated Wall view",
+                "Practice wall view",
             );
             info.current_text_value = Some(current.clone());
             info
@@ -304,7 +304,7 @@ fn options_items(
         .on_hover_text(
             "Turn the divider between upright (left and right) and level (top and bottom).",
         )
-        .on_disabled_hover_text("Choose Wipe first: only Wipe has a divider.")
+        .on_disabled_hover_text("Choose Side by side first: only Side by side has a divider.")
         .clicked()
     {
         state.split_vertical = !state.split_vertical;
@@ -313,7 +313,7 @@ fn options_items(
     for (value, label, help) in [
         (
             &mut cfg.follow_hold_wall,
-            "Respect Hold Wall",
+            "Respect Hold the wall",
             "While the wall is held, show the held picture here too instead of your newest edits.",
         ),
         (
@@ -362,16 +362,9 @@ pub(super) fn context_menu_items(
     ctx_uv: Option<[f32; 2]>,
 ) -> bool {
     let mut changed = false;
-    for (mode, lbl) in [
-        (WallSimModeSetting::SimulatedWall, "Simulated wall"),
-        (WallSimModeSetting::RawProjector, "As sent to the projector"),
-        (
-            WallSimModeSetting::SplitWipeCompare,
-            "Bare wall and picture side by side",
-        ),
-    ] {
+    for mode in MODES {
         if ui
-            .selectable_label(cfg.mode == mode, lbl)
+            .selectable_label(cfg.mode == mode, mode_label(mode))
             .on_hover_text(mode_help(mode))
             .clicked()
         {
@@ -447,5 +440,41 @@ mod tests {
         let levels: Vec<Option<f32>> = LIGHT_PRESETS.iter().map(|p| p.1).collect();
         assert_eq!(levels, [Some(0.0), Some(0.25), None, Some(0.80)]);
         assert_eq!(LIGHT_PRESETS[2].2, AmbientLightMode::MeasuredFromScan);
+    }
+
+    #[test]
+    fn viewpoint_combo_and_context_menu_use_plain_names() {
+        use egui_kittest::kittest::Queryable as _;
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        let canvas = CanvasState::default();
+        let mut state = WallSimState::default();
+        let mut cfg = WallSimSettings::default();
+        let eff = WallSimView::FollowCanvas;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(520.0, 260.0))
+            .build_ui(|ui| {
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    crate::theme::apply(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                bottom_micro_bar(ui, &mut editor, &canvas, &mut state, &mut cfg);
+                ui.separator();
+                context_menu_items(ui, &mut editor, &mut state, &mut cfg, &eff, None);
+            });
+        h.run_steps(2);
+        assert_eq!(
+            egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label("Practice wall view"))
+                .value()
+                .as_deref(),
+            Some("Same as the canvas")
+        );
+        h.get_by_label("Practice wall view").click();
+        h.run_steps(2);
+        assert!(h.query_by_label("Same as the canvas").is_some());
+        assert!(h.query_by_label("View: Auto").is_none());
+        assert!(h.query_all_by_label("As sent").count() >= 2);
+        assert!(h.query_all_by_label("Side by side").count() >= 2);
+        assert!(h.query_by_label("Room and light").is_some());
     }
 }

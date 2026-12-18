@@ -20,8 +20,6 @@ use std::sync::Arc;
 const CHUNK_FRAMES: usize = 4096;
 /// Pieces that wait between the decoder and the mixer: about two seconds of sound.
 const QUEUE: usize = 24;
-/// Bytes in one stereo frame of 32-bit floats.
-const FRAME_BYTES: usize = CHANNELS * 4;
 
 /// What a [`PcmFeed`] handed over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +36,16 @@ pub trait PcmFeed: Send {
     /// moves on. Never waits: fewer frames than `out` holds means the rest is not decoded yet,
     /// or that the song is over, which [`Fed::ended`] tells apart.
     fn read(&mut self, out: &mut [f32]) -> Fed;
+
+    /// Interleaved channel count produced by [`Self::read_channels`] (defaults to stereo `2`).
+    fn channels(&self) -> usize {
+        CHANNELS
+    }
+
+    /// Reads interleaved frames with `self.channels()` samples per frame into `out`.
+    fn read_channels(&mut self, out: &mut [f32]) -> Fed {
+        self.read(out)
+    }
 }
 
 /// Opens a song's file as a [`PcmFeed`] that starts so many seconds into it.
@@ -56,32 +64,88 @@ pub fn frames_at(seconds: f64) -> usize {
 /// A clip that is already decoded, fed from a place in it.
 #[derive(Debug, Clone)]
 pub struct ClipFeed {
-    clip: PcmClip,
+    samples: Arc<Vec<f32>>,
+    channels: usize,
     cursor: usize,
 }
 
 impl ClipFeed {
-    /// Feeds `clip` from `from` seconds into it.
+    /// Feeds stereo `clip` from `from` seconds into it.
     #[must_use]
     pub fn new(clip: PcmClip, from: f64) -> Self {
         let cursor = frames_at(from).min(clip.frames());
-        Self { clip, cursor }
+        Self {
+            samples: clip.samples,
+            channels: CHANNELS,
+            cursor,
+        }
+    }
+
+    /// Feeds interleaved `channels`-wide `samples` from `from` seconds into it.
+    #[must_use]
+    pub fn with_channels(samples: Arc<Vec<f32>>, channels: usize, from: f64) -> Self {
+        let channels = channels.max(1);
+        let frames = samples.len() / channels;
+        let cursor = frames_at(from).min(frames);
+        Self {
+            samples,
+            channels,
+            cursor,
+        }
     }
 }
 
 impl PcmFeed for ClipFeed {
     fn read(&mut self, out: &mut [f32]) -> Fed {
-        let left = self.clip.frames() - self.cursor;
-        let frames = (out.len() / CHANNELS).min(left);
-        let start = self.cursor * CHANNELS;
-        out[..frames * CHANNELS]
-            .copy_from_slice(&self.clip.samples[start..start + frames * CHANNELS]);
+        self.read_channels(out)
+    }
+
+    fn channels(&self) -> usize {
+        self.channels
+    }
+
+    fn read_channels(&mut self, out: &mut [f32]) -> Fed {
+        let total_frames = self.samples.len() / self.channels;
+        let left = total_frames.saturating_sub(self.cursor);
+        let frames = (out.len() / self.channels).min(left);
+        let start = self.cursor * self.channels;
+        let count = frames * self.channels;
+        out[..count].copy_from_slice(&self.samples[start..start + count]);
         self.cursor += frames;
         Fed {
             frames,
-            ended: self.cursor >= self.clip.frames(),
+            ended: self.cursor >= total_frames,
         }
     }
+}
+
+/// Probes the first audio stream's channel count via `ffprobe` (`None` if unavailable/unknown).
+#[must_use]
+pub fn probe_audio_channels(tools: &Tools, path: &Path) -> Option<usize> {
+    let out = crate::live_input::background(&tools.ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=channels",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|&c| c > 0)
 }
 
 /// A song decoded by an `ffmpeg` child as it plays.
@@ -89,34 +153,46 @@ pub struct FfmpegFeed {
     pieces: Receiver<Vec<f32>>,
     piece: Vec<f32>,
     at: usize,
+    channels: usize,
     ended: bool,
     stop: Arc<AtomicBool>,
 }
 
 impl FfmpegFeed {
-    /// Starts decoding `path` from `from` seconds into it. Returns at once: ffmpeg is started
-    /// on the feed's own thread, and a file it cannot decode is a feed that ends without a
-    /// frame.
+    /// Starts decoding `path` from `from` seconds into it as stereo (`2` channels).
     #[must_use]
     pub fn open(tools: &Tools, path: &Path, from: f64) -> Self {
+        Self::open_channels(tools, path, from, CHANNELS)
+    }
+
+    /// Starts decoding `path` from `from` seconds into it with `channels` output channels.
+    #[must_use]
+    pub fn open_channels(tools: &Tools, path: &Path, from: f64, channels: usize) -> Self {
+        let channels = channels.max(1);
         let (tx, pieces) = sync_channel(QUEUE);
         let stop = Arc::new(AtomicBool::new(false));
         let (ffmpeg, path, flag) = (tools.ffmpeg.clone(), path.to_path_buf(), Arc::clone(&stop));
         let _ = std::thread::Builder::new()
             .name("lumap-song-decode".into())
-            .spawn(move || decode(&ffmpeg, &path, from, &tx, &flag));
+            .spawn(move || decode(&ffmpeg, &path, from, channels, &tx, &flag));
         Self {
             pieces,
             piece: Vec::new(),
             at: 0,
+            channels,
             ended: false,
             stop,
         }
     }
 }
 
-/// The arguments ffmpeg gets to decode a song from `from` seconds, without the program.
+#[cfg(test)]
 fn arguments(path: &Path, from: f64) -> Vec<OsString> {
+    arguments_channels(path, from, CHANNELS)
+}
+
+/// The arguments ffmpeg gets to decode a song from `from` seconds with `channels` channels.
+fn arguments_channels(path: &Path, from: f64, channels: usize) -> Vec<OsString> {
     let mut out: Vec<OsString> = ["-v", "error", "-nostdin"].map(OsString::from).into();
     if from.is_finite() && from > 0.01 {
         out.push("-ss".into());
@@ -124,16 +200,25 @@ fn arguments(path: &Path, from: f64) -> Vec<OsString> {
     }
     out.push("-i".into());
     out.push(path.as_os_str().to_owned());
-    out.extend(["-vn", "-sn", "-ac", "2", "-ar"].map(OsString::from));
+    out.extend(["-vn", "-sn", "-ac"].map(OsString::from));
+    out.push(channels.max(1).to_string().into());
+    out.push("-ar".into());
     out.push(SAMPLE_RATE.to_string().into());
     out.extend(["-f", "f32le", "-"].map(OsString::from));
     out
 }
 
 /// Runs ffmpeg and hands what it decodes to the feed, until the song or the feed is over.
-fn decode(ffmpeg: &Path, path: &Path, from: f64, tx: &SyncSender<Vec<f32>>, stop: &AtomicBool) {
+fn decode(
+    ffmpeg: &Path,
+    path: &Path,
+    from: f64,
+    channels: usize,
+    tx: &SyncSender<Vec<f32>>,
+    stop: &AtomicBool,
+) {
     let child = crate::live_input::background(ffmpeg)
-        .args(arguments(path, from))
+        .args(arguments_channels(path, from, channels))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -142,16 +227,27 @@ fn decode(ffmpeg: &Path, path: &Path, from: f64, tx: &SyncSender<Vec<f32>>, stop
         return;
     };
     if let Some(out) = child.stdout.take() {
-        relay(out, tx, stop);
+        relay_channels(out, tx, stop, channels);
     }
     let _ = child.kill();
     let _ = child.wait();
 }
 
-/// Reads raw little-endian `f32` stereo from `from` and sends it on in pieces of whole frames,
-/// until it ends, the feed is dropped or `stop` is set.
-fn relay(mut from: impl Read, tx: &SyncSender<Vec<f32>>, stop: &AtomicBool) {
-    let mut bytes = vec![0u8; CHUNK_FRAMES * FRAME_BYTES];
+/// Reads raw little-endian `f32` stereo from `from` and sends it on in pieces of whole frames.
+#[cfg(test)]
+fn relay(from: impl Read, tx: &SyncSender<Vec<f32>>, stop: &AtomicBool) {
+    relay_channels(from, tx, stop, CHANNELS);
+}
+
+/// Reads raw little-endian `f32` `channels`-wide frames from `from` and sends whole frames.
+fn relay_channels(
+    mut from: impl Read,
+    tx: &SyncSender<Vec<f32>>,
+    stop: &AtomicBool,
+    channels: usize,
+) {
+    let frame_bytes = channels.max(1) * 4;
+    let mut bytes = vec![0u8; CHUNK_FRAMES * frame_bytes];
     let mut filled = 0;
     loop {
         if stop.load(Ordering::Relaxed) {
@@ -163,7 +259,7 @@ fn relay(mut from: impl Read, tx: &SyncSender<Vec<f32>>, stop: &AtomicBool) {
         if read != 0 && filled < bytes.len() {
             continue;
         }
-        let whole = filled / FRAME_BYTES * FRAME_BYTES;
+        let whole = filled / frame_bytes * frame_bytes;
         if whole > 0 && tx.send(super::samples(&bytes[..whole])).is_err() {
             return;
         }
@@ -177,6 +273,14 @@ fn relay(mut from: impl Read, tx: &SyncSender<Vec<f32>>, stop: &AtomicBool) {
 
 impl PcmFeed for FfmpegFeed {
     fn read(&mut self, out: &mut [f32]) -> Fed {
+        self.read_channels(out)
+    }
+
+    fn channels(&self) -> usize {
+        self.channels
+    }
+
+    fn read_channels(&mut self, out: &mut [f32]) -> Fed {
         let mut n = 0;
         while n < out.len() {
             if self.at >= self.piece.len() {
@@ -199,7 +303,7 @@ impl PcmFeed for FfmpegFeed {
             self.at += take;
         }
         Fed {
-            frames: n / CHANNELS,
+            frames: n / self.channels,
             ended: self.ended,
         }
     }
@@ -347,6 +451,7 @@ mod tests {
             pieces,
             piece: Vec::new(),
             at: 0,
+            channels: CHANNELS,
             ended: false,
             stop: Arc::new(AtomicBool::new(false)),
         };

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-18
 related: [co-pilot.md, ../developers/companion.md]
 ---
 # AI Companion
@@ -25,7 +25,7 @@ policies, camera privacy guard, and live *Preview what your AI sees*) (see [the 
    *Minimal card* (a ring with a dot) or *Retro terminal*. Or press *Upload face image…* to use a
    picture of your own.
 4. Choose whether it follows you. *Stay beside user (camera)* keeps it on a clear place next to you,
-   *Follow user (camera)* moves it towards you, and *Manual / AI only* leaves it where it is put.
+   and *Manual / AI only* leaves it where it is put.
 
 A picture of your own can blink and talk too. Give it one *Sprite sheet image*, with every face in
 rows and columns, or separate pictures: the *Head layer* and the eyes and mouth over it.
@@ -40,8 +40,21 @@ rows and columns, or separate pictures: the *Head layer* and the eyes and mouth 
 | *Pause during running shows* | Steps aside while a cue list runs |
 | *Adaptive text size on soft walls* | Makes the words bigger where the picture is soft |
 
-*Idle sleep (s)* is how many seconds without anything happening make it look sleepy; 0 turns that off.
+*Idle sleep (s)* is how many seconds without anything happening make it look sleepy; 0 turns that off. Coming into view, a room greeting, or talking to it wakes it again (with a small stretch) instead of leaving it asleep, and finishing a reply restores your chosen mood instead of sticking on an old expression.
 On the canvas, *Best AI spot* marks the place lumap would choose for it.
+
+### Room attention, mood & quiet restraint
+
+- **Looks at what happens:** Focuses for 1 to 6 seconds on who is speaking, a visible hand, a wall piece or note that just changed (turning within half a second), a ball in an arcade game, or its own words, and looks **out into the room** beside the wall when nobody is visible on camera. Eyes dart then rest, stay near you while listening, lift up and away while thinking, never stare past 4 seconds, and blink at natural uneven intervals.
+- **Slow room mood without touching your show:** Quiet internal energy and cheer follow room presence, time of day, music loudness and confident beats, conversation, and hushes. They guide gentle sway, colour warmth, posture, occasional small habits (every 40 to 90 seconds, never the same twice in a row), startle jolts on sudden loud sounds, and beat nods when the rhythm is sure - never altering saved show settings.
+- **Easy on the eyes:** When nobody is talking, idle motion stays under 2 % of picture height; Focus, Night Mode, or hushes halve all movement; and while a film plays, idle sway and pulse flicker pause completely.
+
+When you send a message, the companion nods at once while thinking and shows a speech bubble scaled
+to the projector and wall blur (or hides crowded bubbles on tiny surfaces while speaking aloud).
+The persistent speech helper starts when AI Companion turns on, says curly apostrophes and quotes
+cleanly without popping a window, ducks songs and ambient sounds underneath it, and stops the
+moment you mute, clear speech, switch AI Companion off, or blackout the room. If the speech helper
+cannot run, the card warns *Voice is not working* and keeps speaking via bubbles.
 
 ## What your AI may see
 
@@ -52,6 +65,34 @@ the picture it gets:
 - *Mask user dead zones* leaves out the places you marked as off limits.
 - *Let external AI override view filters* lets the assistant ask for another view than the one you
   set here. Leave it off unless you trust the program.
+
+## Room knowledge & Wall notes (Memory Pins)
+
+- **Room places & obstacles.** The companion understands where mapped walls, doorways, shelves,
+  light switches, and controllers stand, can perch cleanly along scanned ledges, and points at a
+  matching surface when asked.
+- **Memory Pins.** Pin reminders, sticky notes, or countdown timers onto any mapped surface from
+  the Companion card, natural phrases (`pin grab keys on the front door`), or the phone remote's
+  **Wall notes** card (`POST /api/pins`). lumap automatically nudges pins clear of switches,
+  shadows, and clutter, dims or brightens zone-gated pins as you walk past, rings a chime at the
+  pin's wall position when its countdown finishes, hides them when a Cue show runs if ticked, and
+  keeps them in `ambient-room.toml` across shows.
+- **One-Box conversation & Companion manners.** Instead of juggling separate buttons, type natural
+  requests in the Companion card or Phone Remote (`put a clock on the wall`, `quiet for an hour`,
+  `show only clock and companion`, `undo all that`) using `POST /api/companion/tell`. Hold an open
+  palm in front of a camera (or tap *Quiet for an hour* / *Never speaks*) to hush spoken replies;
+  tap *Hide the ambient room pieces* / *Wake up* / *Only when I talk to it* anytime (always-on
+  wake word capture waits on future built-in speech recognition). Speaker output pans
+  horizontally to match the companion's position on the wall across stereo or surround outputs.
+- **Fast small-talk mind, memory, queue & daily budget.** When no outside AI is listening and
+  Claude is set up under *Settings... > Companion / AI* (*Claude key*), small talk runs a light,
+  fast companion turn (using *Haiku 5.5 (fast, low cost)* at low effort, up to 4 turns and 400
+  tokens, with ambient and companion tools only -- never the show-maker checklist or local file
+  paths). It carries up to the last 6 exchanges while the newest is under 10 minutes old so
+  follow-ups like "the left one" work naturally, asks to hand over to the full Co-Pilot for real
+  show edits, queues messages visibly while another answer is running, falls back after 15 seconds
+  if a connected outside AI stops replying, stops with a plain sentence if *Companion day limit* is
+  reached, and shows today's Claude cost on the Companion card.
 
 *Developer plug-in (lumap.companion.v1)*, at the end of the card, saves the files a programmer needs
 to connect an assistant.

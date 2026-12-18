@@ -5,9 +5,10 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-sources/src/soundscape.rs, crates/lumap-sources/src/ambient_sound.rs, crates/lumap-session/src/state/ambient_recipes.rs]
-depends: [sound-comes-from-where-it-is]
+depends: []
 added: 2026-12-15
 ---
+
 What is wrong: the six built-in soundscapes are one 12 second loop each, at 24 kHz, the same every time
 (`soundscape.rs`: SECONDS, RATE, "the same on every machine and every run"). After a minute you know
 every crackle. A picture of rain on one door also puts all of the rain in that door.
@@ -34,3 +35,16 @@ Done when: the beds of any two speakers are unrelated (correlation under 0.1); t
 no repeated 5 seconds; loudness matches the old loops within 1 dB, so nobody's room gets louder after an
 update; a listen to all six, and what was heard is written in the change.
 Size: medium. Value: 4. Sure: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/ambient/sound.md` -- spatial ambient sound routing and volume rules.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-sound-weather-all-round.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -47,6 +47,27 @@ impl Mask {
             && self.feather.is_finite()
     }
 
+    /// Sorted `x` coordinates where the polygon boundary crosses the horizontal line `y`,
+    /// using the half-open edge rule `(a.y > y) != (b.y > y)` so vertices on `y` are counted
+    /// cleanly without doubling or dropping crossings.
+    pub fn row_crossings(&self, y: f64, out: &mut Vec<f64>) {
+        out.clear();
+        let n = self.points.len();
+        if n < 3 {
+            return;
+        }
+        let mut j = n - 1;
+        for i in 0..n {
+            let (a, b) = (self.points[i], self.points[j]);
+            if (a.y > y) != (b.y > y) {
+                let x = (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x;
+                out.push(x);
+            }
+            j = i;
+        }
+        out.sort_by(f64::total_cmp);
+    }
+
     /// Even-odd point-in-polygon test.
     pub fn contains(&self, p: Vec2) -> bool {
         let n = self.points.len();
@@ -115,7 +136,7 @@ impl Mask {
 }
 
 /// Distance from `p` to segment `ab`.
-fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
+pub fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
     let ab = b - a;
     let len2 = ab.dot(ab);
     if len2 < 1e-18 {
@@ -242,5 +263,43 @@ mod tests {
                 .unwrap();
         assert!(m.subtract);
         assert_eq!(m.feather, 0.0);
+    }
+
+    #[test]
+    fn row_crossings_handles_concave_and_vertices_on_scanline() {
+        let c = Mask::hole(vec![
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 0.3),
+            Vec2::new(0.3, 0.3),
+            Vec2::new(0.3, 0.7),
+            Vec2::new(1.0, 0.7),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ]);
+        let mut xs = Vec::new();
+        c.row_crossings(0.15, &mut xs);
+        assert_eq!(xs, vec![0.0, 1.0]);
+        c.row_crossings(0.5, &mut xs);
+        assert_eq!(xs, vec![0.0, 0.3]);
+        // Horizontal edge at y = 0.3: crossings still pair cleanly with even count.
+        c.row_crossings(0.3, &mut xs);
+        assert_eq!(xs.len() % 2, 0);
+        // Outside polygon vertically.
+        c.row_crossings(1.5, &mut xs);
+        assert!(xs.is_empty());
+        // Diamond vertex exactly on y = 0.5: two edges cross y = 0.5 at x = 0.5, leaving empty [0.5, 0.5].
+        let diamond = Mask::hole(vec![
+            Vec2::new(0.5, 0.0),
+            Vec2::new(1.0, 0.5),
+            Vec2::new(0.5, 1.0),
+            Vec2::new(0.0, 0.5),
+        ]);
+        diamond.row_crossings(0.5, &mut xs);
+        assert_eq!(xs, vec![0.0, 1.0]);
+        diamond.row_crossings(0.0, &mut xs);
+        assert_eq!(xs, vec![0.5, 0.5]);
+        diamond.row_crossings(1.0, &mut xs);
+        assert!(xs.is_empty());
     }
 }

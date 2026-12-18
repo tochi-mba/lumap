@@ -51,3 +51,41 @@ fn the_editor_fits_its_first_window_at_every_text_size() {
         }
     }
 }
+
+#[test]
+fn spacing_and_motion_are_saved_without_changing_zoom_or_mode() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
+    let zoom = h.ctx.zoom_factor();
+    let mode = h.state().settings.ui_mode;
+    click(&mut h, "Comfortable");
+    click(&mut h, "Reduce motion");
+    settle(&mut h);
+    let saved = Settings::load();
+    assert!(saved.comfortable && saved.reduce_motion);
+    assert_eq!(saved.ui_mode, mode);
+    assert!((h.ctx.zoom_factor() - zoom).abs() < 0.001);
+    assert!(h.ctx.global_style().animation_time < f32::EPSILON);
+    assert!(h.ctx.global_style().spacing.interact_size.y > 29.0);
+    click(&mut h, "Compact");
+    assert!(!Settings::load().comfortable);
+}
+
+#[test]
+fn focus_canvas_keeps_the_safety_controls_and_restores_the_library() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.workspace = Workspace::Design;
+    settle(&mut h);
+    click(&mut h, "Library");
+    click(&mut h, "Layout");
+    click(&mut h, "Focus canvas");
+    settle(&mut h);
+    assert!(h.query_by_label("Search library").is_none());
+    assert!(h.query_by_label("Blackout").is_some());
+    click(&mut h, "Show panels");
+    settle(&mut h);
+    assert!(h.query_by_label("Search library").is_some());
+}

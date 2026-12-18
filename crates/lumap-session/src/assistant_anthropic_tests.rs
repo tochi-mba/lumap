@@ -184,3 +184,62 @@ fn agent_loop_runs_over_the_streaming_client() {
     assert!(names.contains(&"save_note"));
     assert!(client.transport.streams.is_empty());
 }
+
+#[test]
+fn cached_input_is_billed_at_one_twentieth_and_guide_prices_match() {
+    use crate::assistant_loop::estimate_cost_usd_detailed;
+    // Guide: 5,000 in + 200 out = $0.0006 on Haiku 5.5, $0.024 on Opus 5.5.
+    let haiku = estimate_cost_usd_detailed("claude-haiku-5-5", 5_000, 0, 0, 200);
+    assert!((haiku - 0.0006).abs() < 1e-9, "haiku={haiku}");
+    let opus = estimate_cost_usd_detailed("claude-opus-5-5", 5_000, 0, 0, 200);
+    assert!((opus - 0.024).abs() < 1e-9, "opus={opus}");
+
+    // Cache read tokens in SSE must NOT be folded into full-price input_tokens.
+    let stream = [
+        r"event: message_start",
+        r#"data: {"type":"message_start","message":{"id":"m1","usage":{"input_tokens":1000,"cache_creation_input_tokens":2000,"cache_read_input_tokens":100000,"output_tokens":1}}}"#,
+        r"event: content_block_start",
+        r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+        r"event: content_block_delta",
+        r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#,
+        r"event: content_block_stop",
+        r#"data: {"type":"content_block_stop","index":0}"#,
+        r"event: message_delta",
+        r#"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":100}}"#,
+        r"event: message_stop",
+        r#"data: {"type":"message_stop"}"#,
+    ]
+    .join("\n");
+    let mut asm = SseAssembler::default();
+    for line in stream.lines() {
+        asm.feed_line(line);
+    }
+    let turn = asm.finish().unwrap();
+    assert_eq!(turn.input_tokens, 1_000);
+    assert_eq!(turn.cache_creation_input_tokens, 2_000);
+    assert_eq!(turn.cache_read_input_tokens, 100_000);
+    assert_eq!(turn.output_tokens, 100);
+    let cost = estimate_cost_usd_detailed(
+        "claude-haiku-5-5",
+        turn.input_tokens,
+        turn.cache_creation_input_tokens,
+        turn.cache_read_input_tokens,
+        turn.output_tokens,
+    );
+    // 1000*0.10 + 2000*0.125 + 100000*0.005 + 100*0.50 = 100 + 250 + 500 + 50 = 900 -> $0.0009.
+    assert!((cost - 0.0009).abs() < 1e-9, "cost={cost}");
+}
+
+#[test]
+fn resolve_api_key_prefers_stored_key_and_test_transport_works() {
+    assert_eq!(
+        resolve_api_key(Some("  sk-stored-1  ")).unwrap(),
+        "sk-stored-1"
+    );
+    let mut fake = FakeTransport::new(vec![sse_script("OK", &[], 10, 2)]);
+    test_api_key_with_transport(&mut fake).unwrap();
+    assert_eq!(fake.bodies.len(), 1);
+    let req: Value = serde_json::from_str(&fake.bodies[0].0).unwrap();
+    assert_eq!(req["model"], COMPANION_MODEL);
+    assert_eq!(req["max_tokens"], 16);
+}

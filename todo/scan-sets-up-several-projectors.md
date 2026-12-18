@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/overlap.rs, crates/lumap-core/src/blend.rs, crat
 depends: []
 added: 2026-12-14
 ---
+
 The user's rule: with a camera (or several), the scan must work everything out for two, three or more projectors the way it does for one. Nobody should arrange rectangles on the Stage by the amount they overlap on the wall, or press a button to take measured blends.
 
 Today: each projector is scanned in turn; 'Use measured blends' is a button on the scan results that sets one width per edge from the scans' camera footprints (lumap-vision overlap.rs blend_widths); Suggest blends works from Stage rectangles; blending is four edge ramps per output; no black level; colour matched by eye; tests and goldens use two outputs.
@@ -21,3 +22,17 @@ Wanted, in this order:
 6. Edge cases, each with a plain message and a test: no overlap (a gap: say so, no blend, offer to leave it or shrink the picture); a sliver overlap too thin to blend; the camera sees only part of a projector or not all of them at once (scan per camera position and chain through a projector seen in both; with several cameras merge them); one projector failed or has an old scan while its neighbour is new (say which is stale, never mix silently); a projector moved (re-measure only what changed); a projector switched off or its window closed (its neighbours take back full brightness in what was the overlap, and give it back when it returns); different brightness between units; an obstacle shadowing one projector inside the overlap (the other fills it); exposure too high to measure (say so); two projectors on separate walls (no blend, no warning).
 7. Tests and docs: three-in-a-row and overlapped-corner golden cases, a stacked pair, unit tests for the mask weights summing to one, UI tests that a second finished scan applies blends by itself, the manual's blending chapter rewritten around the scan.
 Done: with fake cameras, scanning two and three projectors leaves blends, layout and masks set with no further click; every edge case above has a test and a message; goldens match the oracle.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/several-cameras.md` -- multi-camera calibration, walkaround, or audience-view behavior.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-scan-sets-up-several-projectors.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

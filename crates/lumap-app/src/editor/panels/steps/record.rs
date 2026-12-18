@@ -137,7 +137,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
             ),
         );
     }
-    policy(ui, state, "Record by itself");
+    policy(ui, state, "Record every show by itself");
     cameras(ui, editor, state, view);
     if view.active() {
         if view.phase == Phase::Waiting {

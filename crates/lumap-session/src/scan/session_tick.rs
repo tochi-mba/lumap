@@ -93,11 +93,15 @@ impl ScanSession {
         }
         let leading = !self.shown
             && self.frame == 0
+            && self.story.verify.retaking_wb.is_none()
             && self.leading(editor, stream.as_ref(), &id, (w, h), now);
         let warm = self
             .live_since
             .is_some_and(|t| now.duration_since(t) >= WARM_UP);
-        if !self.extras.is_empty() {
+        if !self.extras.is_empty()
+            && self.story.verify.closing_wb.is_none()
+            && self.story.verify.retaking_wb.is_none()
+        {
             let moment = Moment {
                 now,
                 led: self.led,
@@ -111,6 +115,11 @@ impl ScanSession {
         }
         let Some(code) = &self.code else { return };
         let frames = code.frames().to_vec();
+        let pattern = self
+            .story
+            .verify
+            .closing_pattern()
+            .unwrap_or_else(|| frames[self.frame]);
         if let Some((pattern, gray)) = self.held.take() {
             // The main camera has its photo; a slower extra camera is still due one.
             if self.extras.done(self.frame) {
@@ -121,7 +130,7 @@ impl ScanSession {
             return;
         }
         if !self.shown {
-            let gray = code.render(&frames[self.frame]);
+            let gray = code.render(&pattern);
             editor.scan_pattern = Some((id, Arc::new(gray_frame(&gray))));
             self.shown = true;
             self.shown_at = now;
@@ -144,14 +153,21 @@ impl ScanSession {
         }
         self.collected_seen = seen;
         let Some(fresh) = stream.latest() else { return };
-        if self.waiting_out_blank(editor, &fresh, frames[self.frame], now) {
+        if self.waiting_out_blank(editor, &fresh, pattern, now) {
             return;
         }
-        match self.ready(&fresh, frames[self.frame], now) {
+        match self.ready(&fresh, pattern, now) {
             Ready::Wait => return,
             Ready::Collect if self.settling(now) => return,
             Ready::Collect => {}
             Ready::Blind => {
+                if self.story.verify.closing_wb.is_some() {
+                    log::warn!(target: "lumap::scan", "{id}: closing white/black check skipped; camera did not show it");
+                    self.story.verify.closing_wb = None;
+                    self.story.verify.closing_checked = true;
+                    self.finish_projector(editor, &id, frames.len(), now);
+                    return;
+                }
                 // A picture with nothing behind it will not show the next try either.
                 let dead = lumap_core::feed::is_dead(fresh.width, fresh.height, &fresh.rgba);
                 if self.visibility_retries < 2 && !dead {
@@ -160,7 +176,7 @@ impl ScanSession {
                     // this projector again, after a missed white by holding black until it is
                     // seen.
                     self.visibility_retries += 1;
-                    self.lead_sure = frames[self.frame] == PatternFrame::White;
+                    self.lead_sure = pattern == PatternFrame::White;
                     self.retry_visibility(editor);
                 } else {
                     self.blind(editor, &id, &fresh);
@@ -175,13 +191,15 @@ impl ScanSession {
         let Some(photo) = camera::median(&self.collected) else {
             return;
         };
-        if frames[self.frame] == PatternFrame::White {
+        let aux_wb =
+            self.story.verify.closing_wb.is_some() || self.story.verify.retaking_wb.is_some();
+        if pattern == PatternFrame::White && !aux_wb {
             self.lead_sure = false;
             let lively = lumap_vision::feed::liveliness(photo.width, photo.height, &photo.data);
             self.white_lively = lively >= 2.0 * lumap_vision::feed::BLANK;
             self.white_color = Some(photo.clone());
         }
-        if std::env::var_os("LUMAP_SCAN_DEBUG").is_some() {
+        if !aux_wb && std::env::var_os("LUMAP_SCAN_DEBUG").is_some() {
             // Every photographed pattern, for looking at what the camera really saw.
             let dir = self.root.join(&id).join("captures");
             let path = dir.join(format!("{:02}.png", self.frame));
@@ -193,8 +211,56 @@ impl ScanSession {
                 }
             });
         }
-        let gray = Gray::from_rgba(&photo);
-        let pattern = frames[self.frame];
+        let mut gray = Gray::from_rgba(&photo);
+        if self.story.verify.has_shift() {
+            let (dx, dy) = self.story.verify.camera_shift;
+            gray = super::verify::shift_back(&gray, dx, dy);
+        }
+        if let Some(step) = self.story.verify.closing_wb {
+            if step == 0 {
+                self.story.verify.closing_black = Some(gray);
+                self.story.verify.closing_wb = Some(1);
+                self.shown = false;
+            } else {
+                self.check_closing_wb(&id, &gray);
+                self.story.verify.closing_wb = None;
+                self.story.verify.closing_checked = true;
+                self.finish_projector(editor, &id, frames.len(), now);
+            }
+            return;
+        }
+        if let Some(resume_frame) = self.story.verify.retaking_wb {
+            if self.frame == 1 {
+                self.story.verify.retake_black = Some(gray.clone());
+                self.black_gray = Some(gray);
+                self.frame = 0;
+                self.shown = false;
+            } else {
+                let retake_black = self
+                    .story
+                    .verify
+                    .retake_black
+                    .take()
+                    .or_else(|| self.black_gray.clone());
+                self.white_gray = Some(gray.clone());
+                if let (Some(rb), Some(f)) = (retake_black, self.framing.as_ref()) {
+                    self.story
+                        .verify
+                        .install_fresh_wb(&gray, &rb, resume_frame, &f.footprint);
+                    if let Some(d) = &mut self.decoder {
+                        d.add(0, &gray);
+                        d.add(1, &rb);
+                    }
+                    self.black_gray = Some(rb);
+                } else {
+                    self.story.verify.retaking_wb = None;
+                }
+                self.frame = resume_frame;
+                self.shown = false;
+                self.last_pattern = None;
+            }
+            return;
+        }
         log::debug!(
             target: "lumap::scan",
             "{id}: {} of {} {pattern:?} photographed {} ms after it went up",
@@ -209,11 +275,26 @@ impl ScanSession {
             self.retry_visibility(editor);
             return;
         }
-        if self.late_pair(&id, pattern, &gray) {
-            // Back to this pair's pattern: both photos again, with a longer wait.
-            self.frame -= 1;
-            self.shown = false;
-            return;
+        match self.verify_pair(&id, pattern, &gray) {
+            super::verify::Outcome::Accept => {}
+            super::verify::Outcome::Repeat { .. }
+            | super::verify::Outcome::RepeatShifted { .. } => {
+                // Back to this pair's pattern: both photos again.
+                self.frame -= 1;
+                self.shown = false;
+                return;
+            }
+            super::verify::Outcome::RestartStripes { .. } => {
+                self.visibility_retries += 1;
+                self.retry_visibility(editor);
+                return;
+            }
+            super::verify::Outcome::RetakeWhiteBlack { .. } => {
+                // Re-shoot black then white in place, then resume at this pair.
+                self.frame = 1;
+                self.shown = false;
+                return;
+            }
         }
         if let Some(d) = &mut self.decoder {
             d.add(self.frame, &gray);
@@ -242,19 +323,29 @@ impl ScanSession {
             return;
         }
         if self.frame >= count {
-            log::info!(
-                target: "lumap::scan",
-                "{id}: {}",
-                self.tally.summary(count, now.duration_since(self.began), &self.lags)
-            );
-            self.dispatch(editor, id);
-            self.current += 1;
-            self.code = None;
-            self.decoder = None;
-            if self.current >= self.projectors.len() {
-                self.phase = Phase::Decoding;
-                editor.scan_pattern = None;
+            if self.kind != Kind::Drift && self.story.verify.should_close_wb() {
+                self.story.verify.begin_closing_wb();
+                return;
             }
+            self.finish_projector(editor, id, count, now);
+        }
+    }
+
+    /// Logs the projector summary, hands its photos to a worker, and moves to the next projector.
+    fn finish_projector(&mut self, editor: &mut Editor, id: &str, count: usize, now: Instant) {
+        log::info!(
+            target: "lumap::scan",
+            "{id}: {}",
+            self.tally
+                .summary(count, now.duration_since(self.began), &self.lags)
+        );
+        self.dispatch(editor, id);
+        self.current += 1;
+        self.code = None;
+        self.decoder = None;
+        if self.current >= self.projectors.len() {
+            self.phase = Phase::Decoding;
+            editor.scan_pattern = None;
         }
     }
 
@@ -277,6 +368,7 @@ impl ScanSession {
                 self.judge_light(now);
                 if let (Some(w), Some(b)) = (&self.white_gray, &self.black_gray) {
                     let framing = lumap_vision::framing::check(w, b);
+                    self.story.verify.set_initial_wb(w, b, &framing.footprint);
                     self.watch = Watch::from_footprint(&framing.footprint);
                     self.detail = Detail::new(w, b, &framing.footprint);
                     self.preview = self.code.as_ref().map(|code| {
@@ -335,6 +427,7 @@ impl ScanSession {
     /// than the camera can see change nothing, and count once the camera's lag has passed.
     /// Then two frames in a row must agree (auto-exposure settling). A camera that does not
     /// react when its projector goes from white to black cannot see it.
+    #[allow(clippy::too_many_lines)]
     pub(super) fn ready(
         &mut self,
         fresh: &Arc<Frame>,
@@ -395,8 +488,13 @@ impl ScanSession {
                     moved = false;
                 }
             }
-            // A pair photographed a second time gets twice the patience.
-            let limit = sync::limit(self.lag, &self.lags) * if self.reshot { 2 } else { 1 };
+            // A pair photographed a second time (or after a late frame) gets longer patience.
+            let mult = self
+                .story
+                .verify
+                .wait_multiplier()
+                .max(if self.reshot { 2 } else { 1 });
+            let limit = sync::limit(self.lag, &self.lags) * mult;
             // A change that is sure to show is waited for, not timed.
             let sure = !self.after_blank && self.sure_to_show(pattern);
             let patience = PATIENCE.max(self.lag.unwrap_or_default() * 5 / 2);

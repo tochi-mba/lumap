@@ -8,6 +8,7 @@ files: [.github/workflows/ci.yml, xtask/src/main.rs, xtask/src/coverage.rs, crat
 depends: [missed-pictures-counted]
 added: 2026-12-12
 ---
+
 What is left of this task (the CI wiring, SHA pins, workspace coverage floors, accessibility
 walk over every content kind and dialog, property tests, `/lab/state.perf` and the scene-build
 budget test are in; see `xtask/src/scripts.rs`, `xtask/src/coverage.rs`,
@@ -32,3 +33,16 @@ Done looks like: per-crate floors read from a measured report, the two extra bud
 and the Windows test and installer jobs green with ffmpeg required.
 
 Note (2026-12-14, update-stuck): installer/update-test.ps1 hung in about one run in three in the quiet update (third installer run, /CLOSEAPPLICATIONS) with nothing logged. prepare-upgrade.ps1 now stops everything running from the install folder until it stays quiet, and the test gives each installer 2 min with /LOG and prints the Inno logs, lumap's log and every process started since it began. If it still times out, read that output: a stall inside the Restart Manager means the app should pass /NOCLOSEAPPLICATIONS (prepare-upgrade does the closing).
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/get-started/window.md` -- check whether workspace overview, workflows, or shortcuts changed.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-overhaul-p9-ci-perf-coverage-harness.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

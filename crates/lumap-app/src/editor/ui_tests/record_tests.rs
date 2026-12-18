@@ -37,7 +37,7 @@ fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfil
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     (h, fake, dir)
 }
 
@@ -156,7 +156,7 @@ fn record_every_show_starts_with_the_show_ends_with_it_and_is_in_the_check() {
     click(&mut h, "Go live");
     assert!(h.query_by_label_contains("record the show").is_none());
     click(&mut h, "Not yet");
-    click(&mut h, "Record by itself");
+    click(&mut h, "Record every show by itself");
     click(&mut h, "Every live show");
     assert_eq!(
         h.state().settings.record_policy,
@@ -540,7 +540,7 @@ fn two_cameras(
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     (h, fake, dir)
 }
 

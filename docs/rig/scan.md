@@ -9,8 +9,9 @@ Let the camera find the wall, the doors and the boxes your projectors light.
 **Scan the room** (Rig ▸ *Camera*). Pick the camera, *Look through it* to aim it so
 every projector's picture is inside the frame, then *Scan the room*. Each projector in turn
 shows white, black and stripe patterns while the others stay black: about twenty seconds each.
-Keep the camera still and stay out of the light. Lights on or off, lumap measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
-(`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`) and the
+Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
+one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
+(`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`, `room.toml`) and the
 projector remembers its folder (`scan = "…"` in the project file).
 Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
 (before any scan, on the camera check and Quick Scan): *Check projector drift*, *Check
@@ -22,8 +23,9 @@ the button looks for one after another: see [Controllers](controllers.md#locate-
 own Unity or Godot game for the room: see [The game kit](../developers/game-kit.md).
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
-has said why it will not open, 45 for one that is still starting (a phone on a busy computer
-can take half a minute).
+has said why it will not open, 45 for one that is still starting (a phone or Wi-Fi camera on a busy network
+can take a moment). If a Wi-Fi camera does not answer in Pre-Flight, check that the camera is
+powered on and on the same network, or open **Wi-Fi cameras** in the Studio to probe it.
 
 ## Aiming the camera
 
@@ -34,6 +36,18 @@ follows the camera as you move it, a bar and an arrow mark each side it runs off
 frame shows how much of the picture to fill. When the view has looked right for a second and a
 half the scan checks again by itself (once per projector; after that, *Check again*). *Scan
 anyway* scans with the view as it is.
+
+## Review surface positions
+
+After moving the projector, scan the room again. If the new scan can be matched to the old one,
+lumap lists the proposed moves for each projector. Compare the yellow outlines in the two camera
+pictures. For two similar doors, for example, check the handle and the nearby wall before choosing
+*Yes, move it*. Choose *No, keep it dark* if this is a different door.
+
+*Use new places* moves the surfaces and keeps your edits, names and content. Missing surfaces
+stay in the project with their visibility off. New faces are available in the scan results.
+*Keep the old places* saves the scan without moving any surfaces. Undo reverses the adoption
+and the surface changes together.
 
 ## What it found
 
@@ -47,12 +61,33 @@ At the same moment the scanned projectors play it **on the real wall** for a few
 the **reveal**: a line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the
 room, and an honest check: outlines that sit beside the real edges mean the camera or the
-projector moved, so scan again. *Show it on the wall* plays it again. It never plays in show
+projector moved, so scan again. *Play the room on the wall* plays it again, becoming *Stop playing the room* while it plays. It never plays in show
 mode.
 
-*Try on your wall now* puts an effect over the whole wall to look at: *Snow that settles*, *Trace the
-room* or *Bouncing light*. It is not in your show. Press it again to take it off; another one, a new
-scan or closing the sheet takes it off too. *Keep it in my show* adds it.
+Try-out tiles (*Snow that settles*, *Trace the room*, *Bouncing light*) preview on the wall without
+changing your show (no undo step). Press the same tile again, pick another, press `Esc`, or leave
+the sheet to take it off; *Keep it in my show* adds it in one undo step. While a show is live,
+they stay disabled with *Stop the show first*.
+
+## One more look, only when it helps
+
+At the end of a scan, lumap checks whether one extra photo from another spot is worth taking:
+
+1. If one flat plane explains at least 95 % of the readings within noise and neither shadow nor glare
+   covers more than 2 % of the picture, it says *One look was enough: this wall is flat.*
+2. If every found surface corner is already known within 1 camera pixel, it says *One look was enough.*
+3. Otherwise it tests eight viewpoints around the camera (20 and 35 degrees to each side, plus
+   lower and higher) and offers the best one only when it at least halves the worst corner's doubt
+   or uncovers at least 2 % of the picture behind known steps.
+
+When it asks, it names the gain in plain words (for example: *One photo from the left would show
+the side of Box 2 and set its size.*) with one highlighted button (**Take one more look**) and a
+plain **Good enough**. If ignored for 20 seconds, the prompt hides itself and the scan stays saved.
+Choose **With this camera** to hold the scanning camera still in the suggested spot, or **With
+another phone** to send one photo over your home network through `POST /api/photo/upload` (which
+also works on the plain `http://` link without trusting the self-signed certificate). A follow-up
+photo needs at least 12 tags and a fit error of 2 px or less; otherwise lumap says *That photo did
+not fit. Nothing was changed.*
 
 ## Put the scan right
 
@@ -63,9 +98,16 @@ The result says where it could not read the wall, as numbered spots. Point at on
 | *Too-bright* | The camera saw pure white. | Less camera exposure or projector brightness, then scan again. |
 | *Washed-out* | The room's light was stronger than the projector. | Close the curtains or dim the lights, then scan again. |
 | *Blurry* | The finest stripes were too soft to read. | Focus the projector or the camera, or press *Sharpen unsure spots*. |
+| *lit by bounced light* | Light bounced off a bright wall or object nearby and flipped wide stripes. | Aim the projector more straight on, cover the reflecting wall, or scan that area again on its own. |
 
 *Fix it with Claude* asks the [Co-Pilot](../interactive/co-pilot.md) to look at the scan, say what
 went wrong and propose changes. It needs an API key, and nothing changes before you say yes.
+
+## It looks wrong
+
+Beside the wall line above the canvas (and inside *Check & fine-tune*), **It looks wrong** helps when the wall does not look right and you do not want to guess technical names. It first checks everything that needs no camera (no open projector, blackout, Master at 0, a held wall, missing media files, slow drawing, dead sound, or a scan that did not load) and offers that single sentence with a one-click fix button.
+
+When none of those explains it (or when you choose *Pick what you see*), it shows six small drawings (*Nothing there*, *Slid off*, *Too dark*, *Blurred*, *A bright spot*, and *Frozen*) and runs the matching check, comparing with the live camera view when a camera is on. Each answer gives one plain-English sentence, one primary fix button, and *That did not help* to step to the next most likely cause.
 
 Right-click the picture for the rest:
 
@@ -74,3 +116,52 @@ Right-click the picture for the rest:
 - *Fix the scan with Claude* is the same as the button.
 - *Shade the relief* and *Show the trouble spots* switch the shading and the numbered spots on the
   picture.
+
+## One model of the room
+
+Each projector's scan folder keeps `room.toml` alongside `scan.toml` (and copies it when you save a
+room spot). It holds the fitted wall and object planes (`[[plane]]`), detected edge lines
+(`[[line]]`) with how much of each line was backed by real points and which photos saw it, line
+crossings (`[[corner]]`), faces (`[[face]]`) pointing to closed loops of lines with parent/child
+links such as panels on a door, solver checks (`[[rule]]`), and your manual adjustments
+(`[[edit]]`).
+
+Keeping names, parent links, and edits in `room.toml` lets a saved scan reopen with the same
+surfaces and names, and lets screens explain inferred boundaries (such as `"I worked this side out
+from the other three"` when three sides were seen and the fourth was derived). If `room.toml` is
+missing, damaged, or written by a newer version, lumap rebuilds the model cleanly from the scan's
+photos, replays saved edits when compatible, and notes `"remade from the photos"`.
+
+## Wall directions for squaring
+
+When you choose *Fit to scan ▸ Square to the object* or *Make level* on a four-corner surface,
+lumap reads the room's upright edges from the full-size photo (straightened for lens bend) to find
+one vertical *up* direction for the room, then finds each face's horizontal *level* direction from at
+least three non-upright edges on that face (or edges totaling at least a quarter of its width)
+within three degrees of square to *up*. Squaring then happens on the wall's own plane rather than
+in the camera's perspective; *Square as I see it* stays available in the same menu when you want a
+surface rectangular from the camera's viewpoint instead. If a face has too few straight edges,
+lumap falls back cleanly to camera-view squaring.
+
+## Checking each stripe pair as it runs
+
+After each stripe pair is photographed, lumap checks on a small thumbnail that the pattern plus
+its inverse still equals the white plus black baseline after adjusting for exposure
+(`e(x) = (P/g + Q/h) / S - 1`). When at least 2 % of the lit view is off by 15 % or more, lumap
+names the cause and acts right away instead of waiting for the decode:
+
+- **A late camera frame** (collapsed contrast or residual shaped like the previous pattern):
+  repeats the pair and waits longer for later patterns.
+- **The camera moved** (errors of both signs along strong edges): measures the shift in camera
+  pixels. Under 1 px carries on; from 1 to 4 px corrects the later photos and repeats the pair;
+  over 4 px starts the stripes over from white and black.
+- **The room's light changed** (smooth residual growing over several pairs or a large instant
+  shift): photographs black and white again in place and keeps the baseline snapshot nearest in
+  time.
+- **Something moved in the light** (a compact blob): repeats the pair.
+
+Each pair is repeated at most twice, and a projector scan repeats at most eight pairs in all.
+Any pair still off after its repeats is recorded as suspect for the next stage. If over a third
+of checked pairs fail (after at least six pairs), lumap turns the check off for that scan, logs
+it, and finishes as usual. At the end of the projector's stripes, closing black and white photos
+are compared with the opening pair in the same way.

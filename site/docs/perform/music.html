@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -182,6 +184,27 @@ the cues, to hear the order and the fades. <a class="term" data-term="go" href="
 cue of a list that runs itself moves the music to that cue's place, so the two stay together.
 lumap listens for where the sound really is and makes the cues wait when a song starts late, so
 pictures land on the beat they were made for.</p>
+<p>Tick <strong>React to any music this computer plays</strong> to let audio-reactive looks, locked looks, the
+<a class="term" data-term="audio-scope" href="../design/room-widgets.html">Audio scope</a>, and the Now Playing panel follow whatever Spotify, a browser, or another app plays
+through your speakers on Windows (lumap listens only while this is on, and the sound is never
+saved or sent). lumap's own songs still take over whenever they play. If an app blocks its
+sound from being heard while the volume meter moves, lumap shows <em>This app does not let its
+sound be heard</em> and falls back to the level meter.</p>
+<h2 id="audio-and-video-sync">Audio and video sync <a class="heading-link" href="#audio-and-video-sync" aria-label="Link to: Audio and video sync"><span aria-hidden="true">#</span></a></h2>
+<p>While soundtrack audio plays and is healthy, its playback clock drives <a class="term" data-term="cue" href="cues.html">cues</a>, surface videos, and
+beat-locked visuals (targeting <code>&lt;= 20 ms</code> drift over long shows without accumulating frame-time
+error). On <code>GO</code> or a cue jump, active cue videos pre-warm together behind a bounded <code>2.0 s</code>
+pre-roll barrier (<em>Syncing audio &amp; video...</em>) so audio and surface films start together on frame 0.</p>
+<p>Two sync modes are available (stored per show with no file-format change):</p>
+<ul>
+<li><strong>Keep audio and video locked (wait on buffer)</strong> (default): if audio buffers or stalls, the show
+clock, videos, cues, and beat-locked visuals wait (<em>Waiting for audio...</em>). If any active cue
+video stalls past a short <code>120 ms</code> grace window, audio soft-pauses with a <code>12 ms</code> micro-fade to
+avoid pops and waits (<code>Waiting for &lt;source&gt;...</code>) until the decoder catches up, up to an <code>8 s</code>
+safety cap so a broken file reports an error instead of deadlocking the show.</li>
+<li><strong>Never pause audio (live DJ)</strong>: audio keeps playing smoothly if a video stalls, and the video
+re-seeks to the live audio position when it recovers.</li>
+</ul>
 <p>Songs are played by <code>ffplay</code>, which comes with <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> and is looked for beside the ffmpeg lumap
 uses (<code>LUMAP_FFPLAY</code> names another). The check before going live says when it is missing or a
 song's file has gone. Song files are stored in the project as paths, like media.</p>
@@ -192,12 +215,13 @@ song and choose <em>Halve its tempo</em> or <em>Double its tempo</em>.</p>
           <ul>
             <li><a href="show-maker.html">The show maker</a><span>Let lumap build a whole show from your surfaces and your songs.</span></li>
             <li><a href="self-running-list.html">A list that runs itself</a><span>Let the cues follow one another with nobody at the keyboard.</span></li>
+            <li><a href="go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="self-running-list.html"><span>Previous</span>A list that runs itself</a>
             <a class="next" rel="next" href="show-maker.html"><span>Next</span>The show maker</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/music.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Music&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fmusic.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/music.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Music&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fmusic.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

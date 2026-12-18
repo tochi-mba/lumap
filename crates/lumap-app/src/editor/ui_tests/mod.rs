@@ -43,6 +43,7 @@ pub(super) fn monitors() -> Vec<MonitorInfo> {
 /// Tests that write `settings.toml` share one file (the config dir is process-wide), so each
 /// of them holds this lock for its whole body.
 pub(super) fn settings_guard() -> std::sync::MutexGuard<'static, ()> {
+    config_dir();
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -157,6 +158,12 @@ pub(super) fn workspace(h: &mut Harness<'static, LumapApp>, tab: &str) {
     click(h, tab);
 }
 
+/// Open the operator view for cue, recording and take controls.
+pub(super) fn cue_list(h: &mut Harness<'static, LumapApp>) {
+    workspace(h, "Perform");
+    click(h, "Cue list");
+}
+
 /// Switches to `Design` and activates the `Surfaces` left-rail tab.
 pub(super) fn design_surfaces(h: &mut Harness<'static, LumapApp>) {
     click(h, "Design");
@@ -211,6 +218,63 @@ pub(super) fn drag(h: &mut Harness<'static, LumapApp>, from: egui::Pos2, to: egu
     settle(h);
 }
 
+/// Fixture covering every major domain object on top of `demo_project()` for the machine UI audit.
+pub(super) fn full_show() -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    let mut source_ids = Vec::new();
+    for kind in a11y_tests::one_of_each_kind() {
+        source_ids.push(e.add_source(kind));
+    }
+    let out_id = e.project.outputs.first().map(|o| o.id.clone());
+    let surf_ids: Vec<String> = e.project.surfaces.iter().map(|s| s.id.clone()).collect();
+    if let (Some(out), Some(s0), Some(s1)) = (out_id, surf_ids.first(), surf_ids.get(1)) {
+        e.create_group(&out, "Room walls", &[s0.clone(), s1.clone()]);
+    }
+    if let Some(s0) = surf_ids.first() {
+        e.add_mask(s0);
+        if let Some(src) = source_ids.first() {
+            e.project.ambient.enabled = true;
+            e.project
+                .ambient
+                .pieces
+                .push(lumap_core::project::Piece::new("amb-audit-1", s0, src));
+        }
+    }
+    e.store_cue("Intro", 1.0);
+    if let Some(rule) = lumap_core::rules::Rule::preset("notification_rumble") {
+        e.add_rule(rule);
+    }
+    e.project
+        .soundtrack
+        .tracks
+        .push(lumap_core::soundtrack::Track {
+            path: "room.wav".into(),
+            title: "Room Hum".into(),
+            seconds: 42.0,
+        });
+    e.project.companion.enabled = true;
+    e.project
+        .companion
+        .dead_zones
+        .push(lumap_core::companion::vision::DeadZone {
+            id: "dz-window".into(),
+            label: "Window".into(),
+            rect: [0.1, 0.1, 0.25, 0.25],
+            reason: lumap_core::companion::vision::DeadZoneReason::Window,
+            outline: Vec::new(),
+        });
+    e.project.midi.learn(
+        lumap_core::midimap::MidiKey::Cc {
+            channel: 0,
+            controller: 7,
+        },
+        "/show/master",
+        lumap_core::midimap::MidiMode::Fader,
+    );
+    e.project.countdown.enabled = true;
+    e
+}
+
 mod a11y_tests;
 mod align_tests;
 mod ambient_rule_menu_tests;
@@ -234,6 +298,7 @@ mod control_tests;
 mod core_tests;
 mod cue_pictures;
 mod disabled_reason_tests;
+pub(crate) mod every_control_tests;
 mod game_pictures;
 mod game_tests;
 mod golive_tests;
@@ -246,6 +311,7 @@ mod layout_tests;
 mod library_menu_tests;
 mod live_safety_tests;
 mod looks_tests;
+mod looks_wrong_tests;
 mod map_tests;
 mod map_toolbar_tests;
 mod mask_pin_menu_tests;
@@ -280,10 +346,12 @@ mod startup_tests;
 mod status_tests;
 mod surface_inspector_tests;
 mod switch_tests;
+mod terms_tests;
 mod text_size_tests;
 mod turn_tests;
 mod update_tests;
 mod wall_sim_tests;
+mod wifi_camera_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through
 /// the same harness the UI tests use, so the README and the website show the real app. Ignored
@@ -294,7 +362,12 @@ mod wall_sim_tests;
 fn render_doc_screenshots() {
     let _settings = settings_guard();
     let _dir = config_dir();
-    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
+    let comparison = std::env::var_os("LUMAP_CAPTURE_DIR");
+    let out = comparison.clone().map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/images"),
+        PathBuf::from,
+    );
+    std::fs::create_dir_all(&out).unwrap();
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(1400.0, 860.0))
         .with_pixels_per_point(1.0)
@@ -351,6 +424,20 @@ fn render_doc_screenshots() {
             .unwrap();
     }
     // The Library's live widgets, the four art clocks among them.
+    if comparison.is_some() {
+        h.state_mut().panels.workspace = super::panels::shell::Workspace::Design;
+        h.state_mut().editor.selection = Selection::Surface {
+            id: "wall-left".into(),
+            mask: None,
+        };
+        h.run_steps(4);
+        h.render().unwrap().save(out.join("selected.png")).unwrap();
+        h.set_size(egui::vec2(900.0, 640.0));
+        h.run_steps(4);
+        h.render().unwrap().save(out.join("narrow.png")).unwrap();
+        h.set_size(egui::vec2(1400.0, 860.0));
+        h.state_mut().editor.selection = Selection::None;
+    }
     let panels = &mut h.state_mut().panels;
     panels.workspace = super::panels::shell::Workspace::Design;
     panels.design_tab = super::panels::DesignTab::Library;
@@ -374,6 +461,44 @@ fn render_doc_screenshots() {
     h.state_mut().panels.home = true;
     h.run_steps(4);
     h.render().unwrap().save(out.join("welcome.png")).unwrap();
+    if comparison.is_some() {
+        capture_output_states(&mut h, &out);
+    }
+}
+
+fn capture_output_states(h: &mut Harness<'static, LumapApp>, out: &std::path::Path) {
+    // Render synthetic projector viewports in a separate context so they cannot cover the editor.
+    egui::Context::set_immediate_viewport_renderer(|_, viewport| {
+        let mut output =
+            egui::Context::default().run_ui(egui::RawInput::default(), viewport.viewport_ui_cb);
+        output.textures_delta.clear();
+    });
+    h.ctx.set_embed_viewports(false);
+    let ui = h.state_mut();
+    ui.panels.home = false;
+    ui.panels.workspace = super::panels::shell::Workspace::Design;
+    let display = ui.monitors[1].clone();
+    ui.editor.place_output("left", Some(&display));
+    ui.editor.open_outputs.push("left".into());
+    ui.editor.set_wall_held(true);
+    h.run_steps(4);
+    h.render().unwrap().save(out.join("held.png")).unwrap();
+
+    h.state_mut().monitors.truncate(1);
+    h.run_steps(4);
+    h.render()
+        .unwrap()
+        .save(out.join("disconnected.png"))
+        .unwrap();
+
+    let ui = h.state_mut();
+    ui.editor = Editor::new(lumap_core::project::Project::default(), None);
+    ui.panels = super::panels::PanelState::default();
+    ui.panels.home = false;
+    ui.panels.workspace = super::panels::shell::Workspace::Rig;
+    ui.panels.design_tab = super::panels::DesignTab::Surfaces;
+    h.run_steps(4);
+    h.render().unwrap().save(out.join("empty.png")).unwrap();
 }
 
 #[test]

@@ -29,6 +29,8 @@ pub fn ports() -> Result<Vec<String>, MidiError> {
 
 /// An open input port delivering decoded events.
 pub struct MidiListener {
+    /// Repaint signal for pending input.
+    pub wake: crate::InputWake,
     name: String,
     rx: Receiver<MidiEvent>,
     _connection: midir::MidiInputConnection<()>,
@@ -61,6 +63,8 @@ impl MidiListener {
             .ok_or_else(|| MidiError::NoPort(name.to_string()))?;
         let port_name = input.port_name(&port).unwrap_or_else(|_| name.to_string());
         let (tx, rx) = channel();
+        let wake = crate::InputWake::default();
+        let signal = wake.clone();
         let connection = input
             .connect(
                 &port,
@@ -68,6 +72,7 @@ impl MidiListener {
                 move |_stamp, bytes, ()| {
                     if let Some(ev) = parse(bytes) {
                         let _ = tx.send(ev);
+                        signal.notify();
                     }
                 },
                 (),
@@ -75,6 +80,7 @@ impl MidiListener {
             .map_err(|e| MidiError::Connect(port_name.clone(), e.to_string()))?;
         log::info!("MIDI listening on {port_name}");
         Ok(Self {
+            wake,
             name: port_name,
             rx,
             _connection: connection,

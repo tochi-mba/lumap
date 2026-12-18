@@ -8,6 +8,7 @@ files: [docs/get-started/files.md, docs/get-started/top-bar.md, docs/get-started
 depends: []
 added: 2026-12-15
 ---
+
 From the keyword audit of 2026-12-15: every page of Get started and Reference, the three What's
 new pages and troubleshooting, read in full. The other sections have their docs-rewrite-* tasks;
 these pages had none.
@@ -42,3 +43,20 @@ What to do: mend the above, to `docs/STYLE.md`; rebuild with `cargo xtask docs`.
 Done when: each point is gone; `cargo xtask check-docs` and `check-site-docs` pass; somebody who has
 never used lumap can say after reading files.md what a show file is and how to get an older one
 back.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/get-started/files.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/get-started/top-bar.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/get-started/wall-sim.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/reference/osc.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/reference/shortcuts.md` -- already named in task; update behavior and examples to match final code.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-docs-rewrite-get-started-and-reference.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

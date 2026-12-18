@@ -45,6 +45,7 @@ impl LumapApp {
                     || id.starts_with(lumap_core::project::OWN_SOURCE)
                     || id == lumap_core::game::GAME_SOURCE_ID
                     || id == lumap_core::companion::COMPANION_SOURCE_ID
+                    || id == lumap_core::companion::COMPANION_BUBBLE_SOURCE_ID
             });
             gpu.retain_surfaces(|id| {
                 self.editor.project.surfaces.iter().any(|s| s.id == id) || id.starts_with("__")

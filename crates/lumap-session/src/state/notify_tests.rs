@@ -234,3 +234,152 @@ fn osc_and_direct_notifications_take_the_same_road() {
     assert!(again.message.unwrap().contains("held back"));
     assert_eq!(e.rules.recent.len(), 2);
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod focus_tests {
+    use super::*;
+    use lumap_core::geom::Vec2;
+    use lumap_core::project::{demo_project, Output, Surface};
+    use lumap_core::warp::{Quad, WarpKind};
+
+    fn two_wall_editor() -> Editor {
+        let mut p = demo_project();
+        p.outputs = vec![Output {
+            id: "out1".into(),
+            width: 1920,
+            height: 1080,
+            enabled: true,
+            ..p.outputs[0].clone()
+        }];
+        let base_surface = p.surfaces[0].clone();
+        let mk = |id: &str, x0: f64, x1: f64| Surface {
+            id: id.into(),
+            output: "out1".into(),
+            source: p.sources[0].id.clone(),
+            warp: WarpKind::Quad(Quad {
+                corners: [
+                    Vec2::new(x0, 0.1),
+                    Vec2::new(x1, 0.1),
+                    Vec2::new(x1, 0.9),
+                    Vec2::new(x0, 0.9),
+                ],
+            }),
+            ..base_surface.clone()
+        };
+        p.surfaces = vec![mk("left", 0.05, 0.35), mk("right", 0.65, 0.95)];
+        Editor::new(p, None)
+    }
+
+    #[test]
+    fn focus_freezes_non_pinned_followers_and_resumes_cleanly_on_exit() {
+        let mut e = two_wall_editor();
+        let src = e.project.sources[0].id.clone();
+        let slot_id = e.add_follower_slot("Primary", &src);
+        let pinned_id = e.add_follower_slot("Pinned", &src);
+        assert!(e.pin_follower_slot(&pinned_id, Some("left")));
+        e.feed_follower_position(Some([0.15, 0.5]), 1.0);
+        assert_eq!(
+            e.follower_current_surface(&slot_id).as_deref(),
+            Some("left")
+        );
+        assert!(e.set_focus_enabled(true));
+        assert!(e.focus_should_freeze_followers());
+        e.feed_follower_position(Some([0.85, 0.5]), 2.0);
+        assert_eq!(
+            e.follower_current_surface(&slot_id).as_deref(),
+            Some("left")
+        );
+        assert!(e.set_focus_enabled(false));
+        assert!(!e.focus_should_freeze_followers());
+        assert_eq!(
+            e.follower_current_surface(&slot_id).as_deref(),
+            Some("right")
+        );
+        assert_eq!(
+            e.follower_current_surface(&pinned_id).as_deref(),
+            Some("left")
+        );
+    }
+
+    #[test]
+    fn focus_downgrades_casual_wall_toast_to_dot_but_keeps_safety_alerts_visible() {
+        let mut e = Editor::new(demo_project(), None);
+        let now = Instant::now();
+        assert!(e.set_focus_enabled(true));
+        assert_eq!(
+            e.dispatch_wall_toast("mail", "Sam sent a photo", [90, 180, 255], 3000, now),
+            WallToastOutcome::CornerDot
+        );
+        assert!(e.active_wall_toast(now).is_none());
+        match e.active_wall_toast_or_dot(now) {
+            WallToastDisplay::CalmDot(dot) => {
+                assert_eq!((dot.count, dot.summary.as_str()), (1, "Sam sent a photo"));
+            }
+            other => panic!("expected calm corner dot, got {other:?}"),
+        }
+        assert_eq!(
+            e.dispatch_wall_toast(
+                "safety",
+                "Overheat warning on Projector 1",
+                [240, 80, 80],
+                4000,
+                now
+            ),
+            WallToastOutcome::Banner
+        );
+        assert!(e.active_wall_toast(now).is_some());
+        assert!(matches!(
+            e.active_wall_toast_or_dot(now),
+            WallToastDisplay::Banner { .. }
+        ));
+    }
+
+    #[test]
+    fn receive_notice_softens_casual_wall_toast_and_preserves_safety_alert_in_focus() {
+        let mut e = Editor::new(demo_project(), None);
+        assert!(e.set_focus_enabled(true));
+        let before = notices::newest();
+        e.receive_notice(
+            NoticeOrigin::Web,
+            Notification::new("chat", "Alex", "Lunch?"),
+            None,
+            1.0,
+        );
+        assert!(notices::since(before)
+            .into_iter()
+            .all(|n| n.body != "Lunch?"));
+        assert_eq!(e.focus_toast_indicator().unwrap().count, 1);
+        e.receive_notice(
+            NoticeOrigin::Web,
+            Notification::new("alarm", "Smoke alarm", "Hallway sensor triggered"),
+            None,
+            2.0,
+        );
+        assert!(notices::since(before)
+            .into_iter()
+            .any(|n| n.body == "Hallway sensor triggered"));
+    }
+
+    #[test]
+    fn companion_instant_hush_all_roads_and_night_show_game_focus_gates() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.companion.enabled = true;
+        e.set_companion_talk_policy(TalkPolicy::NowAndThen);
+        assert!(e.companion_speak_first(UnpromptedReason::OwnerTimer, "Timer finished", 1.0));
+        assert!(e.companion.speech.is_some());
+        assert!(e.handle_companion_phrase("shh", HushSource::TypedText, 1.1));
+        assert!(e.companion.speech.is_none());
+        assert!(e.companion.turn_effects.nod);
+        assert!(e.companion_quiet_status().is_some());
+        e.call_companion_back();
+        assert_eq!(e.companion_quiet_status(), None);
+        e.set_night_mode(true);
+        assert!(!e.companion_speak_first(UnpromptedReason::OwnerDoorbell, "Doorbell", 2.0));
+        e.set_night_mode(false);
+        e.set_focus_enabled(true);
+        assert!(!e.companion_speak_first(UnpromptedReason::OwnerDoorbell, "Doorbell", 3.0));
+        e.set_focus_enabled(false);
+        assert!(e.companion_speak_first(UnpromptedReason::OwnerDoorbell, "Doorbell", 4.0));
+    }
+}

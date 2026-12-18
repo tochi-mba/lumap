@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
             <li><a href="room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -178,6 +180,8 @@
           <li class="level-2"><a href="#the-rooms-clock">The room's clock</a></li>
           <li class="level-2"><a href="#follow-the-real-sun">Follow the real sun</a></li>
           <li class="level-2"><a href="#see-another-hour-now">See another hour now</a></li>
+          <li class="level-2"><a href="#the-day-on-one-strip">The day on one strip</a></li>
+          <li class="level-2"><a href="#last-light-and-bedside-path-light">Last Light and bedside path light</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -211,6 +215,29 @@ clock, which can be out by an hour. Type your own latitude and longitude for the
 <h2 id="see-another-hour-now">See another hour now <a class="heading-link" href="#see-another-hour-now" aria-label="Link to: See another hour now"><span aria-hidden="true">#</span></a></h2>
 <p><em>Preview an hour</em> shows how the scene looks at another time of day, without waiting for it: tick it
 and drag <em>Hour</em> from 0 to 24. Untick it to go back to the real time.</p>
+<h2 id="the-day-on-one-strip">The day on one strip <a class="heading-link" href="#the-day-on-one-strip" aria-label="Link to: The day on one strip"><span aria-hidden="true">#</span></a></h2>
+<p>Under <strong>Ambient -&gt; Timing, style &amp; daylight</strong>, the <strong>Day strip</strong> lays out your entire 24-hour
+room rhythm along one interactive horizontal timeline (<code>Midnight -&gt; Dawn -&gt; Noon -&gt; Dusk -&gt; Midnight</code>):</p>
+<ul>
+<li><strong>Day parts and local sun markers:</strong> Shows today's sunrise and sunset ticks alongside draggable
+day-part handles so you can tune Dawn, Morning, Midday, Afternoon, Golden hour, Dusk, Evening, and
+Night hours directly with undo support.</li>
+<li><strong>Evening wind-down and Sunrise Wake:</strong> Shows the amber wind-down ramp, sleep window, and
+clickable <em>Sunrise Wake</em> indicator (wind-down end) together with <strong><a class="term" data-term="focus--do-not-disturb" href="room-switch.html#room-behaviors">Focus mode</a></strong> and chime quiet
+windows.</li>
+<li><strong>Piece bars and scrub preview:</strong> Click any piece's active span or drag its start/end edge handles
+directly, or click/scrub along the ruler (<code>Click to peek at &lt;hour&gt;</code>) to preview the room at that
+moment with one-click reset back to live time.</li>
+</ul>
+<p>Look <a class="term" data-term="crossfade" href="../perform/music.html">crossfade</a> duration (<code>Crossfade parts</code> minutes) smoothly blends transitioning ambient soundscapes
+between day parts as the clock crosses boundaries.</p>
+<h2 id="last-light-and-bedside-path-light">Last Light and bedside path light <a class="heading-link" href="#last-light-and-bedside-path-light" aria-label="Link to: Last Light and bedside path light"><span aria-hidden="true">#</span></a></h2>
+<p>Add <strong>Last Light</strong> from <em>Light</em> in Design (or control its wake time from the
+<a class="term" data-term="bedside-nightstand-dock" href="../interactive/phone-remote.html#bedside-nightstand-dock">Bedside Nightstand Dock</a>) for a calm sunset
+climb up to bedtime, an optional faint floor night glow (capped safely below <code>15 %</code>), and a reversed
+<em><a class="term" data-term="sunrise-wake" href="#the-day-on-one-strip">Sunrise Wake</a></em> transition in the morning. When someone gets up after dark, the <strong>Night stand-up path
+light</strong> rule preset (<a class="term" data-term="automation" href="automations.html">Automations</a>) or Nightstand Dock can project a warm amber
+60-second glow onto floor or doorway surfaces.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -221,7 +248,7 @@ and drag <em>Hour</em> from 0 to 24. Untick it to go back to the real time.</p>
             <a class="prev" rel="prev" href="pieces.html"><span>Previous</span>Pieces and the room canvas</a>
             <a class="next" rel="next" href="sound.html"><span>Next</span>Ambient sound</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/day-parts.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Parts%20of%20the%20day&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fday-parts.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/day-parts.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Parts%20of%20the%20day&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fday-parts.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

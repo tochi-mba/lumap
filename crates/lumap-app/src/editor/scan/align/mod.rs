@@ -131,7 +131,18 @@ impl Report {
     /// Whether every measured side is within the tolerance (and at least one was measured).
     pub fn aligned(&self) -> bool {
         let t = self.tally();
-        t.off == 0 && t.within > 0
+        t.off == 0
+            && t.within > 0
+            && self.surfaces.iter().all(|s| {
+                s.skipped.is_none()
+                    && !s.checks.is_empty()
+                    && s.checks.iter().all(|c| {
+                        matches!(
+                            c.result,
+                            align::Measure::Measured(_) | align::Measure::Not(align::Why::OnFrame)
+                        )
+                    })
+            })
     }
 
     /// Whether applying would move anything.
@@ -217,6 +228,8 @@ pub struct Align {
     pub round: u32,
     /// The worst side of each round, for the auto mode's story.
     pub history: Vec<f64>,
+    /// Shapes saved just before an automatic correction.
+    pub previous: Vec<(lumap_core::project::Surface, f64)>,
     /// The sheet's picture of each projector's photo.
     pub textures: Vec<(String, egui::TextureHandle)>,
     /// Which projector's photo the sheet shows.
@@ -263,9 +276,10 @@ impl LumapApp {
             }
         };
         let a = &mut self.live.align;
-        if a.asked != surfaces || a.report.is_none() {
+        if auto || a.asked != surfaces || a.report.is_none() {
             a.round = 0;
             a.history.clear();
+            a.previous.clear();
         }
         a.asked = surfaces.to_vec();
         a.round += 1;
@@ -290,17 +304,25 @@ impl LumapApp {
         a.shown = 0;
         match ended {
             Err(e) => {
+                a.previous.clear();
                 a.error = Some(e);
                 a.auto_left = 0;
                 a.apply_when_done = false;
             }
-            Ok(report) => {
-                let worst = report
-                    .surfaces
-                    .iter()
-                    .flat_map(|s| &s.checks)
-                    .filter_map(|c| c.reading().map(|r| r.worst))
-                    .fold(0.0, f64::max);
+            Ok(mut report) => {
+                let (revert, worst) =
+                    revert_worse_surfaces(&mut report, std::mem::take(&mut a.previous));
+                if !revert.is_empty() {
+                    a.auto_left = 0;
+                    self.editor.edit(move |project| {
+                        for old in revert {
+                            if let Some(s) = project.surfaces.iter_mut().find(|s| s.id == old.id) {
+                                s.follow(old.warp);
+                                s.masks = old.masks;
+                            }
+                        }
+                    });
+                }
                 a.history.push(worst);
                 let aligned = report.aligned();
                 a.report = Some(Report {
@@ -363,6 +385,14 @@ impl LumapApp {
                 continue;
             };
             if let Some((warp, masks)) = align::apply(surface, outline, &s.shifts, s.size) {
+                if self.live.align.auto_left > 0 {
+                    let error = s
+                        .checks
+                        .iter()
+                        .filter_map(|c| c.reading().map(|r| r.worst))
+                        .fold(0.0, f64::max);
+                    self.live.align.previous.push((surface.clone(), error));
+                }
                 edits.push((s.id.clone(), warp, masks));
             }
         }
@@ -432,5 +462,145 @@ impl LumapApp {
         }
         self.live.align.auto_left = 0;
         self.live.align.apply_when_done = false;
+    }
+}
+
+/// Restores surfaces whose measured error grew (or disappeared) after an alignment step, and returns
+/// the worst remaining/restored error across the report.
+fn revert_worse_surfaces(
+    report: &mut Report,
+    previous: Vec<(lumap_core::project::Surface, f64)>,
+) -> (Vec<lumap_core::project::Surface>, f64) {
+    let mut revert = Vec::new();
+    let mut restored_errors = std::collections::HashMap::new();
+    for (old, error) in previous {
+        if let Some(surface) = report.surfaces.iter_mut().find(|s| s.id == old.id) {
+            let worst = surface
+                .checks
+                .iter()
+                .filter_map(|c| c.reading().map(|r| r.worst))
+                .reduce(f64::max);
+            if worst.is_none_or(|now| now > error) {
+                surface.shifts.clear();
+                surface.checks.clear();
+                surface.skipped =
+                    Some("Correction made alignment worse. Restored the previous shape.".into());
+                restored_errors.insert(old.id.clone(), error);
+                revert.push(old);
+            }
+        }
+    }
+    let worst = report
+        .surfaces
+        .iter()
+        .map(|s| {
+            restored_errors.get(&s.id).copied().unwrap_or_else(|| {
+                s.checks
+                    .iter()
+                    .filter_map(|c| c.reading().map(|r| r.worst))
+                    .fold(0.0, f64::max)
+            })
+        })
+        .fold(0.0, f64::max);
+    (revert, worst)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumap_vision::align::{Measure, Reading, Why};
+
+    fn measured_check(worst: f64) -> Check {
+        Check {
+            cam: Vec::new(),
+            result: Measure::Measured(Reading {
+                samples: Vec::new(),
+                ends: None,
+                median: worst,
+                worst,
+            }),
+        }
+    }
+
+    #[test]
+    fn report_aligned_requires_all_checked_sides_measured_or_on_frame() {
+        let report = Report {
+            surfaces: vec![Surface {
+                id: "s1".into(),
+                projector: "p1".into(),
+                size: (1920, 1080),
+                outline: None,
+                checks: vec![
+                    measured_check(0.5),
+                    Check {
+                        cam: Vec::new(),
+                        result: Measure::Not(Why::OnFrame),
+                    },
+                ],
+                shifts: Vec::new(),
+                skipped: None,
+            }],
+            tolerance: 1.5,
+            round: 1,
+            applied: false,
+            photos: Vec::new(),
+        };
+        assert!(report.aligned());
+
+        let incomplete = Report {
+            surfaces: vec![Surface {
+                id: "s1".into(),
+                projector: "p1".into(),
+                size: (1920, 1080),
+                outline: None,
+                checks: vec![
+                    measured_check(0.5),
+                    Check {
+                        cam: Vec::new(),
+                        result: Measure::Not(Why::NoEdge),
+                    },
+                ],
+                shifts: Vec::new(),
+                skipped: None,
+            }],
+            tolerance: 1.5,
+            round: 1,
+            applied: false,
+            photos: Vec::new(),
+        };
+        assert!(!incomplete.aligned());
+    }
+
+    #[test]
+    fn revert_worse_surfaces_preserves_restored_error_and_clears_bad_checks() {
+        let project = lumap_core::project::demo_project();
+        let old_surface = project.surfaces[0].clone();
+        let mut report = Report {
+            surfaces: vec![Surface {
+                id: old_surface.id.clone(),
+                projector: old_surface.output.clone(),
+                size: (1920, 1080),
+                outline: None,
+                checks: vec![measured_check(9.5)],
+                shifts: vec![Shift::default()],
+                skipped: None,
+            }],
+            tolerance: 1.5,
+            round: 2,
+            applied: false,
+            photos: Vec::new(),
+        };
+
+        let (reverted, worst) =
+            revert_worse_surfaces(&mut report, vec![(old_surface.clone(), 2.2)]);
+        assert_eq!(reverted.len(), 1);
+        assert_eq!(reverted[0].id, old_surface.id);
+        assert!((worst - 2.2).abs() < 1e-12);
+        assert!(report.surfaces[0].checks.is_empty());
+        assert!(report.surfaces[0].shifts.is_empty());
+        assert!(report.surfaces[0]
+            .skipped
+            .as_deref()
+            .is_some_and(|s| s.contains("Restored")));
     }
 }

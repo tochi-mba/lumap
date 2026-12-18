@@ -284,6 +284,95 @@ impl Command {
                 auth_scope: AuthScope::ExternalControl,
                 camera_sensitive: false,
             },
+            Self::CompanionMove {
+                x, y, surface, ..
+            } => CommandMeta {
+                id: "companion.move",
+                title: "Move companion",
+                shortcut: None,
+                says: match (surface, x, y) {
+                    (Some(place), _, _) => format!("move companion to {place}"),
+                    (None, Some(px), Some(py)) => format!("move companion to ({px:.2}, {py:.2})"),
+                    _ => "move companion home".into(),
+                },
+                place: Some("Interactive"),
+                live_policy: LivePolicy::Allowed,
+                live_refusal: None,
+                undo_mode: UndoMode::LiveTransient,
+                risk: Risk::StageVisible,
+                auth_scope: AuthScope::ExternalControl,
+                camera_sensitive: false,
+            },
+            Self::CompanionMood { mood } => CommandMeta {
+                id: "companion.mood",
+                title: "Set companion mood",
+                shortcut: None,
+                says: format!("set companion mood to {}", mood.slug()),
+                place: Some("Interactive"),
+                live_policy: LivePolicy::Allowed,
+                live_refusal: None,
+                undo_mode: UndoMode::LiveTransient,
+                risk: Risk::StageVisible,
+                auth_scope: AuthScope::ExternalControl,
+                camera_sensitive: false,
+            },
+            Self::CompanionLookAt { target } => CommandMeta {
+                id: "companion.look_at",
+                title: "Companion look at",
+                shortcut: None,
+                says: match target {
+                    Some(t) => format!("look at {t}"),
+                    None => "look at the person".into(),
+                },
+                place: Some("Interactive"),
+                live_policy: LivePolicy::Allowed,
+                live_refusal: None,
+                undo_mode: UndoMode::LiveTransient,
+                risk: Risk::StageVisible,
+                auth_scope: AuthScope::ExternalControl,
+                camera_sensitive: false,
+            },
+            Self::CompanionQuiet { minutes, quiet } => {
+                let wake = *quiet == Some(false) || *minutes == Some(0);
+                CommandMeta {
+                    id: "companion.quiet",
+                    title: if wake { "Wake companion" } else { "Quiet companion" },
+                    shortcut: None,
+                    says: if wake {
+                        "wake companion up".into()
+                    } else if let Some(m) = minutes {
+                        format!("quiet companion for {m} minutes")
+                    } else {
+                        "quiet companion".into()
+                    },
+                    place: Some("Interactive"),
+                    live_policy: LivePolicy::Allowed,
+                    live_refusal: None,
+                    undo_mode: UndoMode::LiveTransient,
+                    risk: Risk::StageVisible,
+                    auth_scope: AuthScope::ExternalControl,
+                    camera_sensitive: false,
+                }
+            },
+            Self::CompanionCard { title, clear, .. } => CommandMeta {
+                id: "companion.card",
+                title: if *clear { "Clear companion card" } else { "Show companion card" },
+                shortcut: None,
+                says: if *clear {
+                    "clear companion card".into()
+                } else if title.trim().is_empty() {
+                    "show companion card".into()
+                } else {
+                    format!("show card {title}")
+                },
+                place: Some("Interactive"),
+                live_policy: LivePolicy::Allowed,
+                live_refusal: None,
+                undo_mode: UndoMode::LiveTransient,
+                risk: Risk::StageVisible,
+                auth_scope: AuthScope::ExternalControl,
+                camera_sensitive: false,
+            },
             Self::DispatchNotification { topic, .. } => CommandMeta {
                 id: "rules.notify",
                 title: "Send notification",

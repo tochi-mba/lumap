@@ -182,3 +182,120 @@ fn a_show_that_starts_ends_the_check_and_keeps_the_windows() {
     assert_eq!(editor.open_outputs, [projector]);
     assert!(check.found().is_empty());
 }
+
+fn step_aim(
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    rig: &FakeRig,
+    shown: &Shown,
+    now: Instant,
+) -> bool {
+    let on = editor.scan_pattern.as_ref().map(|(_, f)| Arc::clone(f));
+    shown.lock().unwrap().push(on);
+    for i in 0..2 {
+        rig.camera(i).advance();
+    }
+    let done = editor.tick_wall_aim(hub, now);
+    let asked = Instant::now();
+    while !done
+        && editor
+            .sightings
+            .aim
+            .as_ref()
+            .is_some_and(AimSession::is_thinking)
+    {
+        assert!(asked.elapsed() < Duration::from_mins(1));
+        std::thread::sleep(Duration::from_millis(2));
+        if editor.tick_wall_aim(hub, now) {
+            return true;
+        }
+    }
+    done
+}
+
+#[test]
+fn aiming_starts_gentle_auto_exits_after_got_it_and_reports_overlapping_projectors() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.outputs.truncate(2);
+    editor.sightings.sync(dir.path());
+    let left_id = editor.project.outputs[0].id.clone();
+    let right_id = editor.project.outputs[1].id.clone();
+    let shown = Shown::default();
+    let (sees_cam, away_cam) = ("aim-sees", "aim-away");
+    let rig = Arc::new(FakeRig::new(vec![
+        camera(sees_cam, &shown, true),
+        camera(away_cam, &shown, false),
+    ]));
+    let mut hub = CameraHub::new(Arc::clone(&rig) as Arc<_>);
+    let start = Instant::now();
+    for k in [sees_cam, away_cam] {
+        assert!(eventually(|| hub.ensure(k, start).is_some()));
+    }
+    editor.start_wall_aim(
+        vec![sees_cam.into(), away_cam.into()],
+        std::slice::from_ref(&left_id),
+        Vec::new(),
+        start,
+    );
+    assert_eq!(
+        editor.sightings.aim_status().unwrap().level,
+        sighting::GENTLE_LEVEL
+    );
+    let mut now = start;
+    let mut saw_got_it = false;
+    let mut finished = false;
+    for _ in 0..320 {
+        if step_aim(&mut editor, &mut hub, &rig, &shown, now) {
+            finished = true;
+            break;
+        }
+        if let Some(st) = editor.sightings.aim_status() {
+            if st.primary.kind == sighting::AimKind::GotIt {
+                saw_got_it = true;
+                assert!(st.primary.border_signal);
+                assert_eq!(st.primary.words, "Got it");
+                assert_eq!(st.cameras.len(), 2);
+            }
+        }
+        now += Duration::from_millis(66);
+    }
+    assert!(saw_got_it, "aiming reached Got it");
+    assert!(finished, "aiming auto-exited 3s after Got it");
+    assert!(editor.scan_pattern.is_none());
+    assert!(editor.open_outputs.is_empty());
+    assert_eq!(editor.sees(sees_cam, &left_id), Sees::All);
+
+    // Simulate overlapping projector pair: sees left, not right.
+    let kept_left = editor.sightings.of(sees_cam, &left_id).unwrap().clone();
+    editor.sightings.keep(Kept {
+        projector: right_id,
+        said: Said::No,
+        advice: Some("Does not see it.".into()),
+        ..kept_left
+    });
+    assert_eq!(
+        editor.sees_pair_summary(sees_cam).as_deref(),
+        Some("Sees Left, not Right")
+    );
+}
+
+#[test]
+fn aiming_ends_on_three_minute_timeout_and_show_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let proj = editor.project.outputs[0].id.clone();
+    let mut hub = CameraHub::new(Arc::new(FakeRig::new(Vec::new())));
+    let t0 = Instant::now();
+    editor.start_wall_aim(Vec::new(), std::slice::from_ref(&proj), Vec::new(), t0);
+    assert!(!editor.tick_wall_aim(&mut hub, t0));
+    assert!(editor.tick_wall_aim(&mut hub, t0 + AIM_TIMEOUT));
+    assert!(!editor.sightings.is_aiming());
+    assert!(editor.scan_pattern.is_none());
+
+    editor.start_wall_aim(Vec::new(), std::slice::from_ref(&proj), Vec::new(), t0);
+    assert!(!editor.tick_wall_aim(&mut hub, t0));
+    editor.show_mode = true;
+    assert!(editor.tick_wall_aim(&mut hub, t0 + Duration::from_secs(1)));
+    assert!(!editor.sightings.is_aiming());
+}

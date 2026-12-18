@@ -6,6 +6,10 @@
 //! where it stood, its picture is set up as it was and the projector is on the same display;
 //! everybody asks [`Editor::sees`] or [`Editor::sees_wall`] and nobody decides for themselves.
 
+#[path = "sighting_aim.rs"]
+mod aim;
+pub use aim::{AimCameraStatus, AimSession, AimStatus, AIM_TIMEOUT, GOT_IT_HOLD};
+
 use crate::camera::CameraHub;
 use crate::state::Editor;
 use lumap_core::camview::CameraView;
@@ -29,9 +33,9 @@ const ENOUGH: f64 = sighting::ROUND + sighting::MAX_DELAY + 2.0;
 const START_WAIT: Duration = Duration::from_secs(20);
 /// How long the projector's window may take to fill its display.
 const WINDOW_WAIT: Duration = Duration::from_secs(2);
-/// The light squares, gentle first: at full light a phone in a dark room burns out.
-const GENTLE: u8 = 170;
-const BRIGHT: u8 = 255;
+/// The light squares, gentle first (`60 %` grey): at full light a phone in a dark room burns out.
+const GENTLE: u8 = sighting::GENTLE_LEVEL;
+const BRIGHT: u8 = sighting::BRIGHT_LEVEL;
 /// How often a camera's view is compared with the view it was checked in.
 const COMPARE_EVERY: Duration = Duration::from_millis(500);
 /// How long the view must have been another one, or the same again, before that counts.
@@ -127,7 +131,7 @@ struct Standing {
     other_since: Option<Instant>,
 }
 
-/// The answers of a show's room.
+/// The answers of a show's room, plus an active wall-aiming session if running.
 #[derive(Debug, Default)]
 pub struct Sightings {
     kept: Vec<Kept>,
@@ -135,6 +139,7 @@ pub struct Sightings {
     root: Option<PathBuf>,
     standing: HashMap<String, Standing>,
     compared: Option<Instant>,
+    pub(crate) aim: Option<AimSession>,
 }
 
 /// Where a projector's picture goes: another size or another display is another picture.
@@ -343,7 +348,8 @@ struct Watching {
     said: Option<Sighting>,
 }
 
-/// A check under way: the patchwork on one projector after another, and every camera asked.
+/// A check under way: the patchwork on one projector after another, and every camera asked,
+/// or a live aiming session that keeps going until every square has a dot.
 pub struct Check {
     cameras: Vec<String>,
     /// The projectors, with their place in the show.
@@ -360,6 +366,8 @@ pub struct Check {
     open_before: Vec<String>,
     /// What every camera was found to see.
     found: Vec<(String, String, Sighting)>,
+    /// Present when running in continuous wall-aiming mode (`Aim it`).
+    aim: Option<AimSession>,
 }
 
 impl Check {
@@ -383,17 +391,51 @@ impl Check {
             watching: Vec::new(),
             open_before: editor.open_outputs.clone(),
             found: Vec::new(),
+            aim: None,
         }
+    }
+
+    /// Starts a check in continuous wall-aiming mode (`Aim it`) that stays on until every
+    /// square has a dot (plus a 3 s hold), 3 minutes pass, or show mode starts.
+    pub fn start_aiming(
+        editor: &Editor,
+        cameras: Vec<String>,
+        projectors: &[String],
+        now: Instant,
+    ) -> Self {
+        let open_before = editor.open_outputs.clone();
+        let mut check = Self::start(editor, cameras.clone(), projectors);
+        check.aim = Some(AimSession::start(
+            editor,
+            cameras,
+            projectors,
+            open_before,
+            now,
+        ));
+        check
+    }
+
+    /// Live aiming status when this check is in aiming mode.
+    #[must_use]
+    pub fn aim_status(&self) -> Option<&AimStatus> {
+        self.aim.as_ref().map(AimSession::status)
     }
 
     /// The projector on now, and how many come after it.
     pub fn projector(&self) -> Option<(&str, usize)> {
+        if let Some(aim) = &self.aim {
+            let st = aim.status();
+            return (!st.projector.is_empty()).then_some((st.projector.as_str(), st.after));
+        }
         let (id, _) = self.projectors.get(self.current)?;
         Some((id, self.projectors.len() - self.current - 1))
     }
 
     /// How far it is, `0..=1`.
     pub fn progress(&self, now: Instant) -> f32 {
+        if let Some(aim) = &self.aim {
+            return (aim.status().elapsed / AIM_TIMEOUT.as_secs_f64()).clamp(0.0, 1.0) as f32;
+        }
         let here = self.began.map_or(0.0, |t| {
             let at = now.saturating_duration_since(t).as_secs_f64();
             (at / (sighting::ROUND + sighting::MAX_DELAY)).min(1.0)
@@ -407,9 +449,21 @@ impl Check {
         &self.found
     }
 
+    /// Whether any camera's sighting judgement is still running on a background thread.
+    #[must_use]
+    pub fn is_thinking(&self) -> bool {
+        if let Some(aim) = &self.aim {
+            return aim.is_thinking();
+        }
+        self.watching.iter().any(|c| c.thinking.is_some())
+    }
+
     /// Goes on with the check; call once a frame. True when it is over: the projectors are then
     /// as they were and the answers are kept.
     pub fn tick(&mut self, editor: &mut Editor, hub: &mut CameraHub, now: Instant) -> bool {
+        if let Some(aim) = &mut self.aim {
+            return aim.tick(editor, hub, now);
+        }
         let Some((id, index)) = self.projectors.get(self.current).cloned() else {
             self.stop(editor);
             return true;
@@ -519,6 +573,10 @@ impl Check {
 
     /// Ends it and puts the projectors back as they were.
     pub fn stop(&self, editor: &mut Editor) {
+        if let Some(aim) = &self.aim {
+            aim.stop(editor);
+            return;
+        }
         editor.scan_pattern = None;
         if !editor.show_mode {
             editor.open_outputs.clone_from(&self.open_before);

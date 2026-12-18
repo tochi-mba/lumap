@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -177,6 +179,7 @@
           <li class="level-2"><a href="#playing-the-built-in-games-from-the-editor">Playing the built-in games from the editor</a></li>
           <li class="level-2"><a href="#sound-and-steering">Sound and steering</a></li>
           <li class="level-2"><a href="#your-own-game">Your own game</a></li>
+          <li class="level-3"><a href="#vision-osc-payloads">Vision OSC payloads</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -188,7 +191,7 @@
 <p><strong>Interactive -&gt; Game Mode</strong> opens with the Arcade launcher: a tile for each game (<em>Play Room
 Breaker</em>, <em>Play Light Chase</em> and so on, and <em>Connect your own game</em> for a <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> or other engine
 over <a class="term" data-term="spout" href="../design/media.html">Spout</a>), and <em>Game sound volume</em> for the game's sound effects. While a game has the wall a
-banner sits over the canvas: its score and what else it counts, <em>Launch</em>, <em>Pause game</em> / <em>Resume game</em>, <em>Restart</em>, <em>Mute SFX</em>
+banner sits over the canvas: its score and what else it counts, <em>Launch</em>, <em>Pause game</em> / <em>Resume game</em>, <em>Restart</em>, <em>Mute game sounds</em>
 (its own mute, apart from the show's sound; a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> mutes it too) and <em>Exit to wall</em>, which
 ends the game and gives the wall back to your surfaces through the stage's one owner.</p>
 <ul>
@@ -221,6 +224,22 @@ small speaker in the controller. That works only with the cable in; without it t
 <p>With a game of your own on the wall, <em>Game surface</em> says where its picture goes: <em>All surfaces
 (stage)</em> spreads it over everything you mapped, or pick one surface. <em>Fallback to Ambient when game
 closes</em> shows the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when the game stops, and not a black wall.</p>
+<h3 id="vision-osc-payloads">Vision OSC payloads <a class="heading-link" href="#vision-osc-payloads" aria-label="Link to: Vision OSC payloads"><span aria-hidden="true">#</span></a></h3>
+<p>While Game Mode streams vision over <a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> (port <code>9001</code> by default), lumap sends every tracked hand,
+wall touch, light spot, zone, and viewer head pose in one steady format across webcams, dual
+cameras, and external depth bridges:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Vision OSC payloads"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">Arguments</th><th scope="col">Notes</th></tr></thead>
+<tbody>
+<tr><td><code>/lumap/hand/&lt;n&gt;</code></td><td><code>[x, y, pinch, seen, z_m, confidence]</code></td><td>Camera space (<code>n = 0..11</code>, capped at 12 hands / 6 people). First 3 floats match legacy <code>/lumap/hand/0</code>; <code>z_m</code> is <code>0.0</code> for 2D webcams.</td></tr>
+<tr><td><code>/lumap/stage/hand/&lt;n&gt;</code></td><td><code>[x, y, pinch, seen, z_m, confidence]</code></td><td>Stage space (<code>0..1</code>), matching <code>stage.json</code>. Sends <code>seen = 0</code> once when a hand leaves.</td></tr>
+<tr><td><code>/lumap/stage/touch/&lt;id&gt;</code></td><td><code>[x, y, depth_m_or_strength, touching]</code></td><td>Shared by dwell buttons, single-camera shadow touch, two-camera touch, and depth bridges (<code>touching = 1</code> on contact, <code>0</code> once on release).</td></tr>
+<tr><td><code>/lumap/stage/viewer/0</code></td><td><code>[x, y, z, yaw, pitch, seen]</code></td><td>Smoothed viewer eye pose (<code>yaw</code> and <code>pitch</code> in radians; <code>seen = 0</code> once when lost).</td></tr>
+<tr><td><code>/lumap/stage/pointer/&lt;n&gt;</code></td><td><code>[x, y, aiming, trigger, r, g, b]</code></td><td>Gyro controller pointer (<code>n = 0..7</code>) with player <a class="term" data-term="light-bar" href="../rig/controllers.html">lightbar</a> RGB (<code>0..1</code>). Mirrors seat <code>0</code> onto <code>/lumap/point/0</code> when trigger is held and no camera torch/laser spot is active.</td></tr>
+<tr><td><code>/lumap/stage/point/0</code></td><td><code>[x, y, strength, seen]</code></td><td>Brightest moving spot on the stage.</td></tr>
+<tr><td><code>/lumap/point/0</code></td><td><code>[x, y, strength]</code></td><td>Brightest moving spot in the camera's picture.</td></tr>
+<tr><td><code>/lumap/zone/&lt;id&gt;</code></td><td><code>[value]</code></td><td>Movement or presence in a camera zone (<code>0..1</code>).</td></tr>
+</tbody></table></div>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -233,7 +252,7 @@ closes</em> shows the <a class="term" data-term="ambient-scene" href="../ambient
             <a class="prev" rel="prev" href="phone-remote.html"><span>Previous</span>Phone remote</a>
             <a class="next" rel="next" href="players.html"><span>Next</span>Players and their controllers</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/game-mode.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Game%20Mode%20and%20Room%20Breaker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fgame-mode.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/game-mode.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Game%20Mode%20and%20Room%20Breaker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fgame-mode.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -3,7 +3,7 @@
 use super::super::super::camera::CameraHub;
 use super::super::super::scan::room3d::{self, Room3d, RoomJob};
 use super::super::super::scan::walkaround::{
-    check_spot_before_scan, detect_spot_change, SpotChange, WalkaroundSpot, WalkaroundState,
+    detect_spot_change, SpotChange, WalkaroundSpot, WalkaroundState,
 };
 use super::super::super::scan::{walkaround_store, Kind, ScanData};
 use super::super::super::Editor;
@@ -17,15 +17,19 @@ use std::sync::Arc;
 /// What the camera sees from where it stands now, and the wall's map from there when its
 /// picture matches a scan's own photo (see [`walkaround_sample`]). A spot is never handed
 /// another place's map or a made-up one: a camera that has moved gets its photo and no map.
-fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
+fn active_camera(editor: &Editor, hub: &mut CameraHub) -> Option<String> {
     let chosen = editor.project.camera.main_camera();
-    let device = if chosen.is_empty() {
+    if chosen.is_empty() {
         hub.devices().first().map(|d| d.name.clone())
     } else {
         Some(chosen)
-    };
+    }
+}
+
+fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
+    let device = active_camera(editor, hub);
     let live = device
-        .and_then(|dev| hub.stream(&dev).and_then(|s| s.latest()))
+        .and_then(|dev| hub.latest(&dev, std::time::Instant::now()))
         .map(|frame| Gray::from_rgba(&super::super::super::camera::to_rgba(&frame)));
     let scans = editor.scans.ready();
     // The scan the camera stands in, if any: the first whose photo the picture matches.
@@ -47,8 +51,14 @@ fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
     unplaced.unwrap_or_else(|| walkaround_sample::sample(live.as_ref(), None))
 }
 
-/// How many walkaround spots give a good 3D view of the room.
-const TARGET_SPOTS: usize = 3;
+/// Button label for saving the camera's current spot.
+const TAKE_PHOTO: &str = "Take photo from here";
+
+/// Renders an accessible status line readable by screen readers.
+fn status_line(ui: &mut egui::Ui, text: &str) {
+    let resp = ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+}
 
 /// Renders the Walkaround controls and the top-down room map inside Setup.
 pub fn section(
@@ -66,9 +76,9 @@ pub fn section(
             ui.add(
                 egui::Label::new(
                     RichText::new(
-                        "Only one camera? Take it to a few places around the room. Each photo \
-                         shows lumap the wall from a new side, so it can see around furniture \
-                         and judge depth.",
+                        "lumap asks for one more look at the end of a scan only when it helps. \
+                         Turn this on only if you want to add extra views by hand from around \
+                         the room.",
                     )
                     .weak()
                     .small(),
@@ -82,10 +92,24 @@ pub fn section(
             if !wk.enabled {
                 return;
             }
-            load_saved(editor, wk);
-            take_scanned_map(editor, wk);
+            if let Some(dev) = active_camera(editor, hub) {
+                let _ = hub.ensure(&dev, std::time::Instant::now());
+            }
+            let current = editor.path.as_ref().map(|_| spots_folder(editor));
+            if wk.loaded != current {
+                *wk = WalkaroundState::default();
+                wk.enabled = true;
+                state.walk_depth = WalkDepth::default();
+                load_saved(editor, wk);
+            }
+            if !spot_list_rows(ui, editor, wk, &mut state.walk_depth) {
+                return;
+            }
             capture_row(ui, editor, hub, wk);
             scan_here_row(ui, wk, actions);
+            if !wk.status.is_empty() {
+                status_line(ui, &wk.status);
+            }
             check_result(ui, wk);
             for line in &wk.fused {
                 ui.add(egui::Label::new(RichText::new(line).weak().small()).wrap());
@@ -98,9 +122,75 @@ pub fn section(
                     .request_repaint_after(std::time::Duration::from_millis(250));
             }
             draw_3d_preview(ui, wk);
-            ui.add(egui::Label::new(RichText::new(depth.says()).weak().small()).wrap());
+            status_line(ui, &depth.says());
             legend(ui);
         });
+}
+
+/// Lists saved walkaround spots and handles mapping or removing one.
+/// Returns `false` when removing a spot failed and the panel should stop early.
+fn spot_list_rows(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    wk: &mut WalkaroundState,
+    walk_depth: &mut WalkDepth,
+) -> bool {
+    let mut remove = None;
+    for spot in &wk.spots {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(&spot.label);
+            if spot.coverage > 0.0 {
+                ui.label(
+                    RichText::new(format!("{:.0}% seen", spot.coverage * 100.0))
+                        .weak()
+                        .small(),
+                );
+            } else if crate::theme::named(
+                ui.small_button("Map this spot"),
+                &format!("Map {}", spot.label),
+            )
+            .clicked()
+            {
+                wk.pending_scan = Some((spot.id.clone(), 0));
+            }
+            if crate::theme::named(ui.small_button("Remove"), &format!("Remove {}", spot.label))
+                .clicked()
+            {
+                remove = Some(spot.id.clone());
+            }
+        });
+    }
+    if let Some(id) = remove {
+        if let Some(dir) = &wk.loaded {
+            if let Err(error) = walkaround_store::remove(dir, &id) {
+                wk.status = error;
+                return false;
+            }
+        }
+        let was_seat = wk
+            .spots
+            .iter()
+            .find(|s| s.id == id)
+            .is_some_and(|s| s.is_seat);
+        wk.spots.retain(|s| s.id != id);
+        if was_seat {
+            editor.remove_viewpoint(&id);
+            if wk.preview.active_seat.as_deref() == Some(id.as_str()) {
+                wk.preview.active_seat = None;
+            }
+        }
+        if wk
+            .pending_scan
+            .as_ref()
+            .is_some_and(|(want, _)| want == &id)
+        {
+            wk.pending_scan = None;
+        }
+        wk.refresh();
+        *walk_depth = WalkDepth::default();
+        wk.status = format!("Removed {}.", id.replace('-', " "));
+    }
+    true
 }
 
 /// The room's depth as two walkaround spots saw it.
@@ -146,52 +236,66 @@ fn room_depth(editor: &Editor, wk: &mut WalkaroundState, kept: &mut WalkDepth) -
     said
 }
 
-/// Progress line, then the two capture buttons.
+/// Extra-view count, then the two capture buttons.
 fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut WalkaroundState) {
-    let done = wk.spots.len();
-    let progress = if done >= TARGET_SPOTS {
-        format!("{done} photos taken - enough for a good 3D view (more never hurts)")
-    } else {
-        format!("Photo {} of {TARGET_SPOTS}", done + 1)
+    let done = wk.spots.iter().filter(|s| s.coverage > 0.0).count();
+    let progress = match done {
+        0 => "No extra views yet".to_string(),
+        1 => "1 extra view saved".to_string(),
+        n => format!("{n} extra views saved"),
     };
     ui.label(RichText::new(progress).strong());
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Test this spot")
-            .on_hover_text(
-                "Checks that the camera here sees the projector clearly and keeps up with it. \
+        if crate::theme::named(
+            ui.button("Test this spot").on_hover_text(
+                "Checks that the camera here has a live picture from a new spot. \
                  Nothing is saved.",
-            )
-            .clicked()
+            ),
+            "Test this spot",
+        )
+        .clicked()
         {
             let spot = sample_spot_frames(editor, hub);
-            if spot.white.width == 0 {
-                // Nothing to judge: say so instead of calling an empty picture too bright.
+            if spot.white.width == 0 || spot.white.height == 0 {
                 wk.last_check = None;
                 wk.status = spot.unplaced.map_or("", Unplaced::says).into();
             } else {
-                wk.check_spot(&spot.white, &spot.black, &[]);
+                check_live_spot(wk, &spot.white);
             }
         }
-        if crate::theme::primary_button(ui, "Take photo from here")
-            .on_hover_text(
-                "Saves what the camera sees from where it stands now. Then move to the next \
-                 spot shown below.",
-            )
-            .clicked()
+        if crate::theme::named(
+            crate::theme::primary_button(ui, TAKE_PHOTO)
+                .on_hover_text("Saves what the camera sees from where it stands now."),
+            TAKE_PHOTO,
+        )
+        .clicked()
         {
             let seen = sample_spot_frames(editor, hub);
-            let idx = wk.spots.len() + 1;
+            if seen.white.width == 0
+                || seen.white.height == 0
+                || seen.unplaced == Some(Unplaced::NoPicture)
+            {
+                wk.status = Unplaced::NoPicture.says().into();
+                return;
+            }
+            let mut idx = wk.spots.len() + 1;
+            while wk.spots.iter().any(|s| s.id == format!("spot-{idx}"))
+                || wk
+                    .loaded
+                    .as_ref()
+                    .is_some_and(|d| d.join(format!("spot-{idx}")).exists())
+            {
+                idx += 1;
+            }
             let az = wk.next_pose.as_ref().map_or(0.0, |n| n.azimuth_deg);
-            let chk = check_spot_before_scan(&seen.white, &seen.black, &[]);
             let why = seen.unplaced;
             let spot = WalkaroundSpot {
                 id: format!("spot-{idx}"),
                 label: spot_label(idx, az),
                 azimuth_deg: az,
                 is_seat: false,
-                lag_ms: chk.measured_lag_ms,
-                lift_levels: chk.lift_levels,
+                lag_ms: 0,
+                lift_levels: 0.0,
                 corr: seen.corr,
                 white: seen.white,
                 black: seen.black,
@@ -228,6 +332,39 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
     });
 }
 
+/// Checks the live camera frame without comparing against an old scan's black photo
+/// (the projector was not told to shine).
+fn check_live_spot(wk: &mut WalkaroundState, live: &Gray) {
+    let mut warnings = Vec::new();
+    let same_spot = wk
+        .spots
+        .last()
+        .filter(|last| last.white.width > 0)
+        .is_some_and(|last| detect_spot_change(&last.white, live) == SpotChange::SameSpot);
+    if same_spot {
+        warnings.push(
+            "The camera has not moved since the last photo: carry it to the next spot first."
+                .into(),
+        );
+    }
+    let check = lumap_vision::walkaround::FramingCheck {
+        good_spot: warnings.is_empty(),
+        lift_levels: 0.0,
+        measured_lag_ms: 0,
+        warnings,
+    };
+    wk.status = if check.good_spot {
+        "Good spot - take the photo.".into()
+    } else {
+        check
+            .warnings
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "Adjust camera spot before scanning.".into())
+    };
+    wk.last_check = Some(check);
+}
+
 /// Where a show's walkaround spots are kept: beside its scans.
 fn spots_folder(editor: &Editor) -> std::path::PathBuf {
     walkaround_store::folder(&editor.scan_root())
@@ -236,9 +373,15 @@ fn spots_folder(editor: &Editor) -> std::path::PathBuf {
 /// Saves the spots with the show's scans; says so when that fails. An unsaved show keeps them
 /// in memory: its first save saves them too.
 pub(crate) fn save_spots(editor: &Editor, wk: &mut WalkaroundState) {
-    if editor.path.is_none() {
+    if editor.path.is_none()
+        || wk
+            .loaded
+            .as_ref()
+            .is_some_and(|d| *d != spots_folder(editor))
+    {
         return;
     }
+    wk.loaded = Some(spots_folder(editor));
     if let Err(e) = walkaround_store::save(&spots_folder(editor), &wk.spots) {
         wk.status = format!("Could not save the photo spots: {e}");
     }
@@ -268,20 +411,28 @@ fn scan_here_row(ui: &mut egui::Ui, wk: &mut WalkaroundState, actions: &mut Acti
     };
     if asked > 0 {
         ui.label(
-            RichText::new(format!("Waiting for the scan from {id}..."))
-                .weak()
-                .small(),
+            RichText::new(format!(
+                "Waiting for the scan from {}...",
+                id.replace('-', " ")
+            ))
+            .weak()
+            .small(),
         );
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "Scan from this spot")
+        let button_label = if wk.status.contains("was stopped") {
+            "Try again"
+        } else {
+            "Scan from this spot"
+        };
+        if crate::theme::primary_button(ui, button_label)
             .on_hover_text(
                 "Scans the room with the camera where it stands now: the photo spot gets its own map of the wall",
             )
             .clicked()
         {
-            wk.pending_scan = Some((id.clone(), now_secs()));
+            actions.scan_spot = Some(id.clone());
             actions.scan = Some((Kind::Full, None));
         }
         if ui.small_button("Not now").clicked() {
@@ -290,55 +441,8 @@ fn scan_here_row(ui: &mut egui::Ui, wk: &mut WalkaroundState, actions: &mut Acti
     });
 }
 
-/// Seconds since 1970, as a scan records when it was taken.
-fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-        .max(1)
-}
-
-/// The scan asked for from a spot has landed: the spot takes its map, and is saved.
-fn take_scanned_map(editor: &Editor, wk: &mut WalkaroundState) {
-    let Some((id, asked)) = wk.pending_scan.clone() else {
-        return;
-    };
-    if asked == 0 {
-        return;
-    }
-    let landed = editor
-        .scans
-        .ready()
-        .into_iter()
-        .find(|s| s.stats.taken >= asked);
-    if let Some(scan) = landed {
-        if wk.give_map(
-            &id,
-            scan.corr.clone(),
-            scan.white.clone(),
-            scan.black.clone(),
-        ) {
-            wk.status = format!("{id} has its own map of the wall now.");
-            save_spots(editor, wk);
-        }
-        wk.pending_scan = None;
-    }
-}
-
-/// `"Spot 2 (right, 35 degrees)"`: plain ASCII so every font draws it.
-fn spot_label(idx: usize, az: f32) -> String {
-    let side = if az < -5.0 {
-        "left"
-    } else if az > 5.0 {
-        "right"
-    } else {
-        "front"
-    };
-    if side == "front" {
-        format!("Spot {idx} (front)")
-    } else {
-        format!("Spot {idx} ({side}, {:.0} degrees)", az.abs())
-    }
+fn spot_label(idx: usize, _az: f32) -> String {
+    format!("Spot {idx}")
 }
 
 /// The result of "Test this spot" in plain words.
@@ -346,15 +450,24 @@ fn check_result(ui: &mut egui::Ui, wk: &WalkaroundState) {
     let Some(chk) = &wk.last_check else {
         return;
     };
-    let (col, head) = if chk.good_spot {
-        (crate::theme::LIVE, "Good spot - take the photo")
+    let (icon, col, head) = if chk.good_spot {
+        (
+            crate::theme::icons::Icon::Check,
+            crate::theme::SIGNAL,
+            "Good spot - take the photo",
+        )
     } else {
-        (crate::theme::WARNING, "Not great here - see below")
+        (
+            crate::theme::icons::Icon::Warning,
+            crate::theme::WARNING,
+            "Not great here - see below",
+        )
     };
-    ui.colored_label(col, head).on_hover_text(format!(
-        "Projector brightens the wall by {:.1} levels; camera runs {} ms behind.",
-        chk.lift_levels, chk.measured_lag_ms
-    ));
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+        crate::theme::icons::paint_icon(ui.painter(), rect, icon, col);
+        ui.colored_label(col, head);
+    });
     for w in &chk.warnings {
         ui.add(egui::Label::new(RichText::new(w).weak().small()).wrap());
     }
@@ -373,9 +486,9 @@ fn next_step(ui: &mut egui::Ui, wk: &WalkaroundState) {
     } else if wk.spots.is_empty() {
         ui.add(
             egui::Label::new(
-                RichText::new(
-                    "Start in front of the wall: aim the camera at it and press Take photo.",
-                )
+                RichText::new(format!(
+                    "Start in front of the wall: aim the camera at it and press {TAKE_PHOTO}."
+                ))
                 .weak()
                 .small(),
             )
@@ -409,19 +522,23 @@ fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
             }
         }
         let first_seat = wk.spots.iter().find(|s| s.is_seat).map(|s| s.id.clone());
-        let fly = ui
-            .add_enabled(first_seat.is_some(), egui::Button::new("View from seat"))
-            .on_hover_text("Turn the map below to look from your seat.")
-            .on_disabled_hover_text("Tick \"I watch from here\" on a spot first.");
+        let fly = crate::theme::named(
+            ui.add_enabled(first_seat.is_some(), egui::Button::new("View from seat"))
+                .on_hover_text("Turn the map below to look from your seat.")
+                .on_disabled_hover_text("Tick \"I watch from here\" on a spot first."),
+            "View from seat",
+        );
         if fly.clicked() {
             if let Some(seat_id) = first_seat {
                 wk.preview.fly_to_seat(&seat_id, &wk.spots);
             }
         }
-        if ui
-            .small_button("Spin the view")
-            .on_hover_text("Turns the map below by 30 degrees. You can also drag it.")
-            .clicked()
+        if crate::theme::named(
+            ui.small_button("Spin the view")
+                .on_hover_text("Turns the map below by 30 degrees. You can also drag it."),
+            "Spin the view",
+        )
+        .clicked()
         {
             wk.preview.step_turntable(30.0);
         }

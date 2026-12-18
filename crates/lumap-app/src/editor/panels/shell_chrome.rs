@@ -2,7 +2,7 @@
 
 use super::super::canvas::CanvasState;
 use super::super::Editor;
-use super::shell::{Workspace, END_BLACKOUT, LIGHT_AGAIN};
+use super::shell::Workspace;
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use std::time::{Duration, Instant};
@@ -110,7 +110,7 @@ pub fn canvas_toolbar(
     ws: Workspace,
 ) {
     super::steps::map::toolbar(ui, editor, canvas, state, actions, ws);
-    active_wall_mode_bar(ui, editor, ws);
+    active_wall_mode_bar_in(ui, editor, Some(state), ws);
     wall_sim_prompt_bar(ui, state, actions);
 }
 
@@ -138,8 +138,18 @@ pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
 }
 
 /// One line, always here: what is on the wall and why, then the buttons that change it.
-#[allow(clippy::too_many_lines)]
+#[cfg(test)]
 fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
+    active_wall_mode_bar_in(ui, editor, None, ws);
+}
+
+#[allow(clippy::too_many_lines)]
+fn active_wall_mode_bar_in(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: Option<&mut PanelState>,
+    ws: Workspace,
+) {
     use crate::editor::state::stage::WallOwner;
     let stage = editor.stage_state();
     egui::Frame::new()
@@ -151,6 +161,9 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 wall_line(ui, editor);
+                if let Some(st) = state {
+                    super::looks_wrong::trigger_button(ui, st);
+                }
                 if stage.owner == WallOwner::Arcade {
                     super::steps::arcade_banner::show(ui, editor, ws);
                 } else if (stage.owner == WallOwner::SpoutGame || editor.project.game.enabled)
@@ -170,30 +183,19 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
                     editor.ambient_show(false);
                 }
                 if stage.wall_held {
-                    if crate::theme::primary_button(ui, "Push to wall")
+                    if crate::theme::primary_button(ui, super::output_pill::PUSH)
                         .on_hover_text("Publish your latest canvas edits onto the projector")
                         .clicked()
                     {
                         editor.push_to_wall();
                     }
                     if ui
-                        .small_button("Resume live")
-                        .on_hover_text("Release Hold Wall so canvas edits stream live")
+                        .small_button(super::param_menu::hold_label(true))
+                        .on_hover_text("Guests keep seeing this picture while you change things")
                         .clicked()
                     {
                         editor.set_wall_held(false);
                     }
-                }
-                if stage.blackout
-                    && crate::theme::named(
-                        ui.small_button(END_BLACKOUT)
-                            .on_hover_text("The picture comes back on every projector (B)"),
-                        LIGHT_AGAIN,
-                    )
-                    .clicked()
-                {
-                    let now = editor.sources.time();
-                    editor.toggle_blackout(now);
                 }
             });
         });
@@ -220,7 +222,7 @@ fn wall_sim_prompt_bar(ui: &mut egui::Ui, state: &PanelState, actions: &mut Acti
                     .small()
                     .color(crate::theme::TEXT),
                 );
-                if crate::theme::primary_button(ui, "Open Wall Sim").clicked() {
+                if crate::theme::primary_button(ui, "Open Practice wall").clicked() {
                     actions.open_wall_sim = Some(true);
                 }
                 if ui.small_button("Dismiss").clicked() {
@@ -256,7 +258,13 @@ fn take_problem(editor: &mut Editor, state: &mut PanelState) {
 
 /// Turns status changes into toasts, drops expired ones, and draws them with the error (which
 /// stays until dismissed) at the bottom.
-pub fn toasts(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState, now: Instant) {
+pub fn toasts(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    now: Instant,
+) {
     take_problem(editor, state);
     if !state.status_seen {
         state.last_status.clone_from(&editor.status);
@@ -284,7 +292,7 @@ pub fn toasts(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState, 
         .interactable(state.error.is_some())
         .show(ctx, |ui| {
             ui.set_max_width(max_toast_w);
-            error_toast(ui, state);
+            error_toast(ui, state, Some(actions));
             for t in &state.toasts {
                 crate::theme::toast_frame(false).show(ui, |ui| {
                     ui.add(egui::Label::new(&t.text).wrap());
@@ -298,13 +306,25 @@ pub fn toasts(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelState, 
 }
 
 /// The error, when there is one, until it is dismissed.
-fn error_toast(ui: &mut egui::Ui, state: &mut PanelState) {
+fn error_toast(ui: &mut egui::Ui, state: &mut PanelState, actions: Option<&mut Actions>) {
     let Some(e) = state.error.clone() else {
         return;
     };
     crate::theme::toast_frame(true).show(ui, |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Danger);
+            if e.contains("in Rig") || e.contains("Add a projector") {
+                if let Some(act) = actions {
+                    if ui
+                        .small_button("Go to Rig")
+                        .on_hover_text("Open Rig stage view to add or place a projector")
+                        .clicked()
+                    {
+                        act.open_stage_view = true;
+                        state.error = None;
+                    }
+                }
+            }
             if ui.small_button("Dismiss").clicked() {
                 state.error = None;
             }
@@ -325,7 +345,7 @@ pub fn live_error(ctx: &egui::Context, editor: &mut Editor, state: &mut PanelSta
         .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -40.0))
         .show(ctx, |ui| {
             ui.set_max_width(most);
-            error_toast(ui, state);
+            error_toast(ui, state, None);
         });
 }
 
@@ -371,5 +391,35 @@ mod tests {
             assert!(ws.done(&all));
             assert_ne!(ws.coach(&none), ws.coach(&all), "{ws:?}");
         }
+    }
+
+    #[test]
+    fn wall_mode_bar_never_duplicates_blackout_and_uses_unified_hold_and_send() {
+        use egui_kittest::kittest::Queryable as _;
+        use lumap_core::project::demo_project;
+
+        let mut editor = super::super::super::Editor::new(demo_project(), None);
+        editor.project.blackout = true;
+        editor.set_wall_held(true);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(800.0, 200.0))
+            .build_ui_state(
+                |ui, ed: &mut super::super::super::Editor| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    super::active_wall_mode_bar(ui, ed, Workspace::Design);
+                },
+                editor,
+            );
+        h.run_steps(2);
+        assert!(h.query_by_label(super::super::output_pill::PUSH).is_some());
+        assert!(h.query_by_label("Let it follow again").is_some());
+        assert!(h
+            .query_by_label(super::super::shell::END_BLACKOUT)
+            .is_none());
+        assert!(h.query_by_label("Blackout").is_none());
     }
 }

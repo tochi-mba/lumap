@@ -2,12 +2,156 @@
 //! reads says "1 cue" or "2 cues" (`lumap_core::words::count`), never "cue(s)", and holds no run
 //! of spaces, which is what is left where a long line was joined badly.
 
-use super::labels::string_literals;
 use anyhow::Context;
 use std::path::Path;
 
-/// A run of spaces this long inside a sentence is a mistake; shorter ones line up columns.
+/// A run of spaces this long inside a sentence is always a mistake.
 const RUN: usize = 4;
+/// Three spaces between prose words is a mistake; uppercase scoreboard columns may use three.
+const PROSE_RUN: usize = 3;
+
+struct Literal {
+    text: String,
+    raw: bool,
+    raw_newline_gap: bool,
+}
+
+/// Scans Rust `source` for string literals while tracking raw strings and unescaped multi-line
+/// indentation gaps (where a trailing `\` was forgotten before a newline).
+fn scanned_literals(source: &str) -> Vec<Literal> {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match c {
+            '/' if next == Some('/') => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+            }
+            '/' if next == Some('*') => {
+                i += 2;
+                while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                    i += 1;
+                }
+                i += 2;
+            }
+            'r' if (next == Some('"') || next == Some('#'))
+                && !chars[..i]
+                    .last()
+                    .is_some_and(|p| p.is_ascii_alphanumeric() || *p == '_') =>
+            {
+                let (mut j, mut hashes) = (i + 1, 0);
+                while chars.get(j) == Some(&'#') {
+                    hashes += 1;
+                    j += 1;
+                }
+                if chars.get(j) != Some(&'"') {
+                    i += 1;
+                    continue;
+                }
+                j += 1;
+                let start = j;
+                while j < chars.len()
+                    && !(chars[j] == '"' && (0..hashes).all(|h| chars.get(j + 1 + h) == Some(&'#')))
+                {
+                    j += 1;
+                }
+                out.push(Literal {
+                    text: chars[start..j.min(chars.len())].iter().collect(),
+                    raw: true,
+                    raw_newline_gap: false,
+                });
+                i = j + 1 + hashes;
+            }
+            '"' => {
+                let (lit, end) = cooked_literal(&chars, i + 1);
+                out.push(lit);
+                i = end + 1;
+            }
+            '\'' => i = skip_char_literal(&chars, i),
+            _ => i += 1,
+        }
+    }
+    out
+}
+
+fn cooked_literal(chars: &[char], start: usize) -> (Literal, usize) {
+    let mut text = String::new();
+    let mut raw_newline_gap = false;
+    let mut j = start;
+    while j < chars.len() && chars[j] != '"' {
+        if chars[j] == '\\' && j + 1 < chars.len() {
+            j += 1;
+            match chars[j] {
+                'n' => text.push('\n'),
+                't' => text.push('\t'),
+                '\n' | '\r' => {
+                    while j + 1 < chars.len() && chars[j + 1].is_whitespace() {
+                        j += 1;
+                    }
+                }
+                'u' if chars.get(j + 1) == Some(&'{') => {
+                    if let Some(close) = chars[j + 2..]
+                        .iter()
+                        .position(|c| *c == '}')
+                        .map(|p| j + 2 + p)
+                    {
+                        let hex: String = chars[j + 2..close].iter().collect();
+                        if let Some(ch) =
+                            u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32)
+                        {
+                            text.push(ch);
+                        }
+                        j = close;
+                    }
+                }
+                other => text.push(other),
+            }
+        } else {
+            if chars[j] == '\n' {
+                let before_spaces = text.chars().rev().take_while(|c| *c == ' ').count();
+                let after_spaces = chars[j + 1..].iter().take_while(|c| **c == ' ').count();
+                let has_more = chars.get(j + 1 + after_spaces).is_some_and(|c| *c != '"');
+                if (after_spaces >= PROSE_RUN && has_more) || before_spaces >= PROSE_RUN {
+                    raw_newline_gap = true;
+                }
+            }
+            text.push(chars[j]);
+        }
+        j += 1;
+    }
+    (
+        Literal {
+            text,
+            raw: false,
+            raw_newline_gap,
+        },
+        j,
+    )
+}
+
+fn skip_char_literal(chars: &[char], i: usize) -> usize {
+    match (chars.get(i + 1), chars.get(i + 2)) {
+        (Some('\\'), _) => {
+            let mut j = i + 2;
+            while j < chars.len() && chars[j] != '\'' {
+                j += 1;
+            }
+            if j == i + 2 {
+                j += 1;
+                while j < chars.len() && chars[j] != '\'' {
+                    j += 1;
+                }
+            }
+            j + 1
+        }
+        (Some(_), Some('\'')) => i + 3,
+        _ => i + 1,
+    }
+}
 
 /// Whether `text` counts with "(s)" after a word.
 fn counts_badly(text: &str) -> bool {
@@ -19,9 +163,34 @@ fn counts_badly(text: &str) -> bool {
     })
 }
 
-/// Whether `text` has a run of spaces between two words.
-fn has_a_gap(text: &str) -> bool {
-    !text.contains('\n') && text.trim().contains(&" ".repeat(RUN))
+/// True when `line` contains no ASCII lowercase letters outside `{...}` placeholders (HUD columns).
+fn is_upper_columns(line: &str) -> bool {
+    let mut depth = 0usize;
+    for c in line.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' if depth > 0 => depth -= 1,
+            _ if depth == 0 && c.is_ascii_lowercase() => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Whether `lit` has a run of spaces between two words, including unescaped multi-line indents.
+fn has_a_gap(lit: &Literal) -> bool {
+    if lit.raw && lit.text.contains('\n') {
+        return false;
+    }
+    if lit.raw_newline_gap {
+        return true;
+    }
+    let four = " ".repeat(RUN);
+    let three = " ".repeat(PROSE_RUN);
+    lit.text.lines().any(|line| {
+        let trimmed = line.trim();
+        trimmed.contains(&four) || (trimmed.contains(&three) && !is_upper_columns(trimmed))
+    })
 }
 
 /// Where the test module at the end of `source` starts, or its end.
@@ -44,15 +213,15 @@ fn tests_start(source: &str) -> usize {
 pub fn problems(file: &str, source: &str) -> Vec<String> {
     let shown = &source[..tests_start(source)];
     let mut problems = Vec::new();
-    for text in string_literals(shown) {
-        let wrong = if counts_badly(&text) {
+    for lit in scanned_literals(shown) {
+        let wrong = if counts_badly(&lit.text) {
             "counts with \"(s)\"; use lumap_core::words::count"
-        } else if has_a_gap(&text) {
+        } else if has_a_gap(&lit) {
             "has a run of spaces inside"
         } else {
             continue;
         };
-        let start: String = text.chars().take(60).collect();
+        let start: String = lit.text.chars().take(60).collect();
         problems.push(format!("{file}: the text \"{start}\" {wrong}"));
     }
     problems
@@ -72,7 +241,12 @@ pub fn screen_reader(lock: &str) -> Option<String> {
 
 /// Whether a file or a folder of this name holds tests.
 fn is_for_tests(name: &str) -> bool {
-    matches!(name, "target" | "tests" | "ui_tests" | "tests.rs") || name.ends_with("_tests.rs")
+    let is_rs = Path::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("rs"));
+    matches!(name, "target" | "tests" | "ui_tests" | "tests.rs")
+        || name.ends_with("_tests.rs")
+        || (name.starts_with("tests_") && is_rs)
 }
 
 /// [`problems`] of every source file under `dir`.
@@ -117,6 +291,22 @@ mod tests {
     }
 
     #[test]
+    fn multiline_indent_joins_and_three_space_prose_gaps_are_found() {
+        let source = concat!(
+            "let unescaped = \"they come\n                  back when it ends\";\n",
+            "let three = \"They come   back.\";\n",
+            "let multi_inline = \"First line.\\nThey come   back.\";\n",
+            "let upper_four = \"LIVES    P1\";\n",
+        );
+        let found = problems("a.rs", source);
+        assert_eq!(found.len(), 4, "{found:?}");
+        assert!(
+            found.iter().all(|p| p.contains("run of spaces")),
+            "{found:?}"
+        );
+    }
+
+    #[test]
     fn the_screen_readers_crate_may_not_leave() {
         assert_eq!(
             screen_reader("[[package]]\nname = \"accesskit_winit\"\n"),
@@ -127,7 +317,16 @@ mod tests {
 
     #[test]
     fn units_columns_indents_and_tests_are_left_alone() {
-        let source = "let a = \"Gap (s)\";\nlet b = \"LIVES   P1\";\nlet c = \"    indented\";\nlet d = \"a\\n        b\";\n#[cfg(test)]\n#[allow(x)]\nmod tests {\nconst T: &str = \"cue(s)\"; }\n";
+        let source = concat!(
+            "let a = \"Gap (s)\";\n",
+            "let b = \"LIVES   P1\";\n",
+            "let hud = \"SCORE {a}   STREAK {}   {clock}\";\n",
+            "let c = \"    indented\";\n",
+            "let d = \"a\\n        b\";\n",
+            "let help = \"Example:\\n  {example}\\n      {what}\";\n",
+            "let code = r#\"\nfn main() {\n    let x = 1;\n}\"#;\n",
+            "#[cfg(test)]\n#[allow(x)]\nmod tests {\nconst T: &str = \"cue(s)\"; }\n",
+        );
         assert_eq!(problems("a.rs", source), Vec::<String>::new());
     }
 }

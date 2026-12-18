@@ -10,6 +10,8 @@ use crate::image::{Gray, Rgba};
 
 /// Threshold below which `white - black` inside the scan footprint counts as unreached shadow.
 pub const SHADOW_LIFT_MAX: u8 = 10;
+/// Default minimum direct-light swing (from 8 to 64 px stripes) for a pixel to count as reached.
+pub const DEFAULT_MIN_DIRECT: u8 = 4;
 
 /// Per-scan unreached pixel mask and occluding edge mask in camera coordinates.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,24 +30,13 @@ pub struct UnreachedReport {
 pub fn compute(white: &Gray, black: &Gray, lit: Option<[u32; 4]>) -> UnreachedReport {
     let (w, h) = (white.width.min(black.width), white.height.min(black.height));
     let mut mask = Gray::new(w, h);
-    let mut occluder_edges = Gray::new(w, h);
     if w == 0 || h == 0 {
-        return UnreachedReport {
-            mask,
-            occluder_edges,
-            unreached_fraction: 0.0,
-        };
+        return empty_report(w, h);
     }
-    let [x0, y0, x1, y1] = lit.unwrap_or([0, 0, w - 1, h - 1]);
-    let (x0, x1) = (x0.min(w - 1), x1.min(w - 1));
-    let (y0, y1) = (y0.min(h - 1), y1.min(h - 1));
-    if x1 < x0 || y1 < y0 {
-        return UnreachedReport {
-            mask,
-            occluder_edges,
-            unreached_fraction: 0.0,
-        };
-    }
+    let Some(bounds) = clamp_bounds(lit, w, h) else {
+        return empty_report(w, h);
+    };
+    let [x0, y0, x1, y1] = bounds;
     let mut total = 0u64;
     let mut dark = 0u64;
     for y in y0..=y1 {
@@ -58,6 +49,80 @@ pub fn compute(white: &Gray, black: &Gray, lit: Option<[u32; 4]>) -> UnreachedRe
             }
         }
     }
+    finish_report(mask, bounds, dark, total)
+}
+
+/// Computes unreached pixels from the direct-light image (`scan.direct`) so a shadow that merely
+/// glows with bounced light still counts as unreached while dark wood with direct light counts as
+/// reached.
+#[must_use]
+pub fn compute_from_direct(
+    direct: &Gray,
+    lit: Option<[u32; 4]>,
+    min_direct: u8,
+) -> UnreachedReport {
+    let (w, h) = (direct.width, direct.height);
+    let mut mask = Gray::new(w, h);
+    if w == 0 || h == 0 {
+        return empty_report(w, h);
+    }
+    let Some(bounds) = clamp_bounds(lit, w, h) else {
+        return empty_report(w, h);
+    };
+    let [x0, y0, x1, y1] = bounds;
+    let mut total = 0u64;
+    let mut dark = 0u64;
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            total += 1;
+            if direct.get(x, y) < min_direct {
+                mask.set(x, y, 255);
+                dark += 1;
+            }
+        }
+    }
+    finish_report(mask, bounds, dark, total)
+}
+
+/// Computes unreached pixels using `direct` when present and matching `white`/`black` dimensions,
+/// otherwise falling back to [`compute`] on `white - black`.
+#[must_use]
+pub fn compute_with_direct(
+    white: &Gray,
+    black: &Gray,
+    direct: Option<&Gray>,
+    lit: Option<[u32; 4]>,
+    min_direct: u8,
+) -> UnreachedReport {
+    if let Some(d) = direct {
+        if d.width == white.width
+            && d.height == white.height
+            && d.width == black.width
+            && d.height == black.height
+        {
+            return compute_from_direct(d, lit, min_direct);
+        }
+    }
+    compute(white, black, lit)
+}
+
+fn empty_report(w: u32, h: u32) -> UnreachedReport {
+    UnreachedReport {
+        mask: Gray::new(w, h),
+        occluder_edges: Gray::new(w, h),
+        unreached_fraction: 0.0,
+    }
+}
+
+fn clamp_bounds(lit: Option<[u32; 4]>, w: u32, h: u32) -> Option<[u32; 4]> {
+    let [x0, y0, x1, y1] = lit.unwrap_or([0, 0, w - 1, h - 1]);
+    let (x0, x1) = (x0.min(w - 1), x1.min(w - 1));
+    let (y0, y1) = (y0.min(h - 1), y1.min(h - 1));
+    (x1 >= x0 && y1 >= y0).then_some([x0, y0, x1, y1])
+}
+
+fn finish_report(mask: Gray, [x0, y0, x1, y1]: [u32; 4], dark: u64, total: u64) -> UnreachedReport {
+    let mut occluder_edges = Gray::new(mask.width, mask.height);
     for y in y0..=y1 {
         for x in x0..=x1 {
             if mask.get(x, y) == 0 {
@@ -203,5 +268,52 @@ mod tests {
         assert_eq!(rgba.height, 60);
         let idx = (25 * 80 + 30) * 4;
         assert_eq!(&rgba.data[idx..idx + 4], &[255, 196, 48, 255]);
+    }
+
+    #[test]
+    fn glowing_shadow_counts_as_unreached_under_direct_light_while_dark_wood_is_reached() {
+        let black = Gray::from_fn(40, 30, |_, _| 15);
+        // x < 15: shadow behind a chair that glows with bounced light (white-black = 40, direct = 1).
+        // 15..25: dark wood directly lit (white-black = 9, direct = 9).
+        // x >= 25: bright wall (white-black = 140, direct = 140).
+        let white = Gray::from_fn(40, 30, |x, _| {
+            if x < 15 {
+                55
+            } else if x < 25 {
+                24
+            } else {
+                155
+            }
+        });
+        let direct = Gray::from_fn(40, 30, |x, _| {
+            if x < 15 {
+                1
+            } else if x < 25 {
+                9
+            } else {
+                140
+            }
+        });
+        let old = compute(&white, &black, None);
+        assert_eq!(
+            old.mask.get(5, 15),
+            0,
+            "brightness-only misses glowing shadow"
+        );
+        assert_eq!(old.mask.get(20, 15), 255, "brightness-only drops dark wood");
+
+        let by_direct =
+            compute_with_direct(&white, &black, Some(&direct), None, DEFAULT_MIN_DIRECT);
+        assert_eq!(
+            by_direct.mask.get(5, 15),
+            255,
+            "glowing shadow is unreached"
+        );
+        assert_eq!(by_direct.occluder_edges.get(14, 15), 255);
+        assert_eq!(by_direct.mask.get(20, 15), 0, "dark wood is reached");
+        assert_eq!(by_direct.mask.get(30, 15), 0);
+
+        let fallback = compute_with_direct(&white, &black, None, None, DEFAULT_MIN_DIRECT);
+        assert_eq!(fallback, old);
     }
 }

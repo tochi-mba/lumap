@@ -7,9 +7,11 @@ use super::super::steps::{camera_light, turn};
 use super::super::Actions;
 use crate::theme::{LIVE, PANEL, RAISED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText, Stroke};
+use lumap_core::project::{redact_url, CameraKind};
 use lumap_core::words::count;
 use lumap_sources::camera_hub::{Health, Reason};
 use lumap_sources::live_input::camera::actioncam::ACTIONCAM_COST;
+use lumap_sources::live_input::camera::{is_netcam_key, stream_metadata};
 use std::time::Instant;
 
 /// What the recovery box says of a camera that needs somebody.
@@ -26,6 +28,13 @@ pub struct CameraRecovery {
 /// The recovery box for a camera's [`Health`], or `None` when it needs none.
 #[must_use]
 pub fn recovery(health: &Health, has_devices: bool) -> Option<CameraRecovery> {
+    recovery_for(health, has_devices, "")
+}
+
+/// The recovery box for a specific `device` / stream key's [`Health`], using clean
+/// network-camera hints (and never battery-pull text) when `device` is a `WifiCam`.
+#[must_use]
+pub fn recovery_for(health: &Health, has_devices: bool, device: &str) -> Option<CameraRecovery> {
     if !has_devices {
         return Some(CameraRecovery {
             reason: None,
@@ -36,7 +45,39 @@ pub fn recovery(health: &Health, has_devices: bool) -> Option<CameraRecovery> {
         });
     }
     let shows = health.reason.is_trouble() || health.reason == Reason::Starting;
-    shows.then(|| CameraRecovery {
+    if !shows {
+        return None;
+    }
+    if is_netcam_key(device) && health.reason.is_trouble() {
+        let detail = if health.reason == Reason::Other && !health.detail.is_empty() {
+            format!(
+                "{}. Check the camera is powered on and on the same network.",
+                health.detail.trim_end_matches('.')
+            )
+        } else if matches!(
+            health.reason,
+            Reason::NoAnswer
+                | Reason::Stopped
+                | Reason::Quiet
+                | Reason::WillNotStart
+                | Reason::Other
+        ) {
+            "Check the camera is powered on and on the same network.".to_string()
+        } else {
+            health.say()
+        };
+        let headline = if health.reason == Reason::NoAnswer {
+            "Wi-Fi camera looks offline".to_string()
+        } else {
+            health.reason.headline().to_string()
+        };
+        return Some(CameraRecovery {
+            reason: Some(health.reason),
+            headline,
+            detail,
+        });
+    }
+    Some(CameraRecovery {
         reason: Some(health.reason),
         headline: health.reason.headline().into(),
         detail: health.say(),
@@ -176,7 +217,18 @@ pub fn preflight_panel(
         let _ = hub.ensure(&selected, now);
     }
     let health = hub.health(&selected);
-    let recovery = recovery(&health, !names.is_empty());
+    let has_any = !names.is_empty() || !selected.is_empty();
+    let recovery = recovery_for(&health, has_any, &selected);
+    let display_selected = if selected.is_empty() {
+        String::new()
+    } else {
+        let friendly = editor.project.camera.main_camera_name();
+        if friendly.is_empty() {
+            redact_url(&selected)
+        } else {
+            friendly
+        }
+    };
 
     egui::Frame::new()
         .fill(PANEL)
@@ -185,7 +237,13 @@ pub fn preflight_panel(
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            preflight_header(ui, &selected, health.reason, recovery.is_some(), hub);
+            preflight_header(
+                ui,
+                &display_selected,
+                health.reason,
+                recovery.is_some(),
+                hub,
+            );
             if health.reason == Reason::Good {
                 ui.horizontal_wrapped(|ui| {
                     crate::editor::panels::steps::sees::pill(ui, editor, &selected);
@@ -269,6 +327,11 @@ fn extra_cameras_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, no
                 reason => (reason.pill(), camera_light::tone(reason)),
             };
             let pill = crate::theme::pill_tone(ui, &format!("{}: {word}", slot.name), tone);
+            if matches!(slot.kind, CameraKind::WifiCam { .. }) && health.reason == Reason::Good {
+                if let Some(meta) = stream_metadata(&key) {
+                    crate::theme::pill_tone(ui, &meta.badge(), crate::theme::PillTone::Neutral);
+                }
+            }
             if health.reason.is_trouble() {
                 pill.on_hover_text(format!(
                     "{}\nA scan goes on without this camera if it is not ready.",

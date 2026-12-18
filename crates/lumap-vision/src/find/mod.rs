@@ -1,4 +1,4 @@
-//! Find ranked quads, polygons and circles in a projector-eye photograph.
+//! Find ranked quads, polygons and circles in a wall or camera photograph.
 use crate::{
     facets,
     features::{self, shapes},
@@ -57,7 +57,7 @@ fn candidate(points: &[Vec2], area: f64, total: f64, flatness: f64) -> Option<Su
         });
     }
     let simplified = features::simplify(points, 2.0, true);
-    (simplified.len() >= 3).then(|| Suggestion {
+    ((3..=12).contains(&simplified.len())).then(|| Suggestion {
         kind: SuggestionKind::Polygon,
         points: simplified,
         score: (0.35 + 0.35 * flatness + 0.2 * (area / total).sqrt()).min(1.0),
@@ -81,7 +81,7 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
         },
     )
     .into_iter()
-    .filter(|f| f.area <= max)
+    .filter(|f| f.area <= max && (corr.is_none() || f.seen > 0.1))
     .filter_map(|f| candidate(&f.outline, f.area, total, f.flatness))
     .collect();
     let grey = Gray::from_rgba(photo);
@@ -94,24 +94,262 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
             }
         }
     }
+    let prep = features::prepared::Prepared::grey(photo);
+    out.retain_mut(|item| {
+        item.points = shapes::refine_polygon(&prep, &item.points, 4.0);
+        if item.kind == SuggestionKind::Polygon && item.points.len() > 12 {
+            let simplified = features::simplify(&item.points, 2.0, true);
+            if !(3..=12).contains(&simplified.len()) {
+                return false;
+            }
+            item.points = simplified;
+        }
+        item.score = item.score * 0.8 + 0.2 * shapes::edge_support(&prep, &item.points);
+        item.points.len() <= 12
+    });
     let max_r = f64::from(photo.width.min(photo.height)) * 0.35;
     for (c, r, score) in features::hough_circles(&edges, 6.0, max_r, 0.55) {
-        let points = (0..32)
+        let (c, r, support, _) =
+            shapes::refine_circle(&prep, c, r, 4.0).unwrap_or((c, r, score, 0.0));
+        let points = (0..12)
             .map(|i| {
-                let a = std::f64::consts::TAU * f64::from(i) / 32.0;
+                let a = std::f64::consts::TAU * f64::from(i) / 12.0;
                 Vec2::new(c.x + r * a.cos(), c.y + r * a.sin())
             })
             .collect();
         out.push(Suggestion {
             kind: SuggestionKind::Circle,
             points,
-            score,
+            score: (score * 0.7 + support * 0.3).clamp(0.0, 1.0),
             label: "Round".into(),
         });
     }
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
-    out.truncate(s.max);
+    let mut kept: Vec<Suggestion> = Vec::new();
+    for item in out {
+        if kept.len() >= s.max {
+            break;
+        }
+        if !kept
+            .iter()
+            .any(|prev| same_outline(&prev.points, &item.points))
+        {
+            kept.push(item);
+        }
+    }
+    let mut out = kept;
     name_suggestions(&mut out, f64::from(photo.width), f64::from(photo.height));
+    out
+}
+
+/// Compare occupied area on a common grid so nested frames remain distinct.
+fn same_outline(a: &[Vec2], b: &[Vec2]) -> bool {
+    if a.len() < 3 || b.len() < 3 {
+        return false;
+    }
+    let bounds = |pts: &[Vec2]| -> (Vec2, Vec2) {
+        let (mut lo, mut hi) = (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN));
+        for p in pts {
+            lo.x = lo.x.min(p.x);
+            lo.y = lo.y.min(p.y);
+            hi.x = hi.x.max(p.x);
+            hi.y = hi.y.max(p.y);
+        }
+        (lo, hi)
+    };
+    let (alo, ahi) = bounds(a);
+    let (blo, bhi) = bounds(b);
+    if ahi.x < blo.x || bhi.x < alo.x || ahi.y < blo.y || bhi.y < alo.y {
+        return false;
+    }
+    let lo = Vec2::new(alo.x.min(blo.x), alo.y.min(blo.y));
+    let hi = Vec2::new(ahi.x.max(bhi.x), ahi.y.max(bhi.y));
+    let step = (hi - lo) * (1.0 / 20.0);
+    if step.x <= 0.0 || step.y <= 0.0 {
+        return false;
+    }
+    let mut union = 0;
+    let mut both = 0;
+    for y in 0..20 {
+        for x in 0..20 {
+            let p = lo + Vec2::new((f64::from(x) + 0.5) * step.x, (f64::from(y) + 0.5) * step.y);
+            let inside = |poly| features::point_in_polygon(p, poly);
+            let (one, two) = (inside(a), inside(b));
+            union += usize::from(one || two);
+            both += usize::from(one && two);
+        }
+    }
+    union > 0 && both * 5 >= union * 4
+}
+
+fn sample_inward(
+    map: &crate::correspondence::Correspondence,
+    p: Vec2,
+    centre: Vec2,
+) -> Option<Vec2> {
+    if let Some(hit) = map.sample(p) {
+        return Some(hit);
+    }
+    let to_centre = centre - p;
+    let len = to_centre.length();
+    if len <= 1e-6 {
+        return None;
+    }
+    let dir = to_centre * (1.0 / len);
+    for step in [1.0, 2.0, 3.0] {
+        if step >= len {
+            break;
+        }
+        if let Some(hit) = map.sample(p + dir * step) {
+            return Some(hit);
+        }
+    }
+    None
+}
+
+fn min_edge_dist_sq(p: Vec2, poly: &[Vec2]) -> f64 {
+    let mut best = f64::MAX;
+    for i in 0..poly.len() {
+        let a = poly[i];
+        let b = poly[(i + 1) % poly.len()];
+        let ab = b - a;
+        let denom = ab.x * ab.x + ab.y * ab.y;
+        let t = if denom > 1e-12 {
+            ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / denom
+        } else {
+            0.0
+        }
+        .clamp(0.0, 1.0);
+        let proj = a + ab * t;
+        let d = p - proj;
+        best = best.min(d.x * d.x + d.y * d.y);
+    }
+    best
+}
+
+fn map_face_to_projector(
+    points: &[Vec2],
+    centre: Vec2,
+    map: &crate::correspondence::Correspondence,
+) -> Option<Vec<Vec2>> {
+    let (mut min_x, mut max_x) = (f64::MAX, f64::MIN);
+    let (mut min_y, mut max_y) = (f64::MAX, f64::MIN);
+    for p in points {
+        min_x = min_x.min(p.x);
+        max_x = max_x.max(p.x);
+        min_y = min_y.min(p.y);
+        max_y = max_y.max(p.y);
+    }
+    let x0 = min_x.floor().clamp(0.0, f64::from(map.cam_w)) as u32;
+    let y0 = min_y.floor().clamp(0.0, f64::from(map.cam_h)) as u32;
+    let x1 = max_x.ceil().clamp(0.0, f64::from(map.cam_w)) as u32;
+    let y1 = max_y.ceil().clamp(0.0, f64::from(map.cam_h)) as u32;
+    let span = (max_x - min_x).min(max_y - min_y);
+    let margin_sq = (span * 0.08).clamp(1.5, 3.0).powi(2);
+    let area = (x1.saturating_sub(x0) as usize) * (y1.saturating_sub(y0) as usize);
+    let step = (area / 1200).isqrt().max(1);
+    let mut pairs = Vec::new();
+    let mut weights = Vec::new();
+    let mut tols = Vec::new();
+    let base_tol = f64::from(map.proj_w.max(map.proj_h)) * 0.025;
+    for y in (y0..y1).step_by(step) {
+        for x in (x0..x1).step_by(step) {
+            let cam = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            if !features::point_in_polygon(cam, points) || min_edge_dist_sq(cam, points) < margin_sq
+            {
+                continue;
+            }
+            let Some(proj) = map.get(x, y) else {
+                continue;
+            };
+            let b = map.band(y as usize * map.cam_w as usize + x as usize);
+            pairs.push((cam, proj));
+            weights.push(crate::correspondence::Correspondence::band_weight(b));
+            tols.push(if b > 0 {
+                base_tol.max(crate::correspondence::Correspondence::band_tolerance(b))
+            } else {
+                base_tol
+            });
+        }
+    }
+    if pairs.len() >= 8 {
+        let settings = crate::homography::RansacSettings {
+            threshold: base_tol,
+            iterations: 200,
+            seed: 7,
+        };
+        if let Some((h, _)) = crate::homography::ransac_weighted(&pairs, &weights, &tols, &settings)
+        {
+            let mapped: Option<Vec<Vec2>> = points
+                .iter()
+                .map(|&p| {
+                    let q = h.map(p)?;
+                    (q.is_finite()
+                        && q.x >= -1.0
+                        && q.y >= -1.0
+                        && q.x <= f64::from(map.proj_w) + 1.0
+                        && q.y <= f64::from(map.proj_h) + 1.0)
+                        .then_some(Vec2::new(
+                            q.x.clamp(0.0, f64::from(map.proj_w)),
+                            q.y.clamp(0.0, f64::from(map.proj_h)),
+                        ))
+                })
+                .collect();
+            if let Some(pts) = mapped {
+                return Some(pts);
+            }
+        }
+    }
+    points
+        .iter()
+        .map(|&p| sample_inward(map, p, centre))
+        .collect()
+}
+
+/// Trace on the camera image, rejecting outlines extending outside measured light.
+#[must_use]
+pub fn from_camera(
+    photo: &Rgba,
+    map: &crate::correspondence::Correspondence,
+    s: &FindSettings,
+) -> Vec<Suggestion> {
+    if !photo.is_consistent() || photo.width != map.cam_w || photo.height != map.cam_h {
+        return Vec::new();
+    }
+    let proj_total = f64::from(map.proj_w) * f64::from(map.proj_h);
+    let min_proj = s.min_area_fraction * proj_total;
+    let max_proj = s.max_area_fraction * proj_total;
+    let mut out: Vec<Suggestion> = Vec::new();
+    for mut item in find_surfaces(
+        photo,
+        Some(&map.proj),
+        &FindSettings {
+            max: s.max.saturating_mul(3),
+            ..*s
+        },
+    ) {
+        if item.points.is_empty() {
+            continue;
+        }
+        let centre = item.points.iter().fold(Vec2::ZERO, |acc, &p| acc + p)
+            * (1.0 / item.points.len() as f64);
+        let Some(points) = map_face_to_projector(&item.points, centre, map) else {
+            continue;
+        };
+        let area = features::polygon_area(&points);
+        if area < min_proj || area > max_proj || points.len() > 12 {
+            continue;
+        }
+        if out.iter().any(|prev| same_outline(&prev.points, &points)) {
+            continue;
+        }
+        item.points = points;
+        out.push(item);
+        if out.len() == s.max {
+            break;
+        }
+    }
+    name_suggestions(&mut out, f64::from(map.proj_w), f64::from(map.proj_h));
     out
 }
 
@@ -207,5 +445,83 @@ mod naming_tests {
         assert_eq!(v[1].label, "Tall panel, left 2");
         assert_eq!(v[2].label, "Wide panel, top right");
         assert_eq!(v[3].label, "Panel, middle");
+    }
+
+    #[test]
+    fn from_camera_on_box_room_keeps_clean_non_overlapping_faces() {
+        use crate::correspondence::Correspondence;
+        use crate::studio::{photograph, truth, CameraModel, Room};
+        let (pw, ph, cw, ch) = (640, 360, 640, 360);
+        let room = Room::box_on_wall(pw, ph, cw, ch);
+        let cam = CameraModel {
+            width: cw,
+            height: ch,
+            blur: 0.3,
+            noise: 0.0,
+            ..Default::default()
+        };
+        let white = Gray::from_fn(pw, ph, |_, _| 255);
+        let photo = photograph(&room, &white, &cam);
+        let mut proj = Vec::with_capacity((cw * ch) as usize);
+        let mut conf = Vec::with_capacity((cw * ch) as usize);
+        for y in 0..ch {
+            for x in 0..cw {
+                if let Some(p) = truth(&room, &cam, x, y) {
+                    proj.push([p.x as f32, p.y as f32]);
+                    conf.push(255);
+                } else {
+                    proj.push([f32::NAN; 2]);
+                    conf.push(0);
+                }
+            }
+        }
+        let corr = Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: pw,
+            proj_h: ph,
+            proj,
+            confidence: conf,
+            band: Vec::new(),
+        };
+        let found = from_camera(&photo, &corr, &FindSettings::default());
+        assert!(!found.is_empty());
+        for s in &found {
+            assert!(s.points.len() <= 12, "too many corners: {}", s.points.len());
+        }
+        for i in 0..found.len() {
+            for j in i + 1..found.len() {
+                assert!(
+                    !same_outline(&found[i].points, &found[j].points),
+                    "duplicate suggestions {i} and {j}"
+                );
+            }
+        }
+        let Some(top_face) = room.faces.last() else {
+            panic!("box room missing top face");
+        };
+        // faces[0] (full wall, >85% frame) and faces[1] (98% occluded behind faces[2..=3],
+        // leaving <0.2% fragments) lie outside FindSettings::default() area bounds; both true
+        // visible box faces (faces[3] whole quad and faces[2] L-shaped visible face) must match.
+        let q2 = &room.faces[2].outline;
+        let q3 = &room.faces[3].outline;
+        let visible_mid = vec![
+            q2[0],
+            q2[1],
+            q2[2],
+            Vec2::new(q3[1].x, q2[2].y),
+            q3[1],
+            Vec2::new(q2[0].x, q3[0].y),
+        ];
+        for (name, target) in [
+            ("mid box face", visible_mid.as_slice()),
+            ("top box face", top_face.outline.as_slice()),
+        ] {
+            assert!(
+                found.iter().any(|s| same_outline(&s.points, target)),
+                "missed {name} {target:?} in {:?}",
+                found.iter().map(|s| &s.points).collect::<Vec<_>>()
+            );
+        }
     }
 }

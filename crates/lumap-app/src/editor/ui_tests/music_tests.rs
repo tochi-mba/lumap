@@ -23,7 +23,7 @@ fn on_show() -> (Harness<'static, LumapApp>, FakeOut) {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().editor.jukebox = Jukebox::new(Arc::new(out.clone()));
     h.state_mut().editor.maker = ShowMaker::new(Arc::new(FakeEar::default()));
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     (h, out)
 }
 

@@ -10,16 +10,22 @@
 
 use super::scan::ScanData;
 use super::Editor;
-use lumap_core::geom::Vec2;
+use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
 use lumap_core::words::count;
 use lumap_vision::follow::{
-    apply_refit_shift, classify_slide, propose_redesign, CandidateFace, RedesignProposal,
-    SlideVerdict,
+    classify_slide, propose_redesign, CandidateFace, RedesignProposal, SlideVerdict,
 };
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
+
+mod realign;
+pub use realign::{
+    apply_homography_refit, fallen_faces_homography, realign_after_bump,
+    realign_after_bump_white_black, restore_bumped_realign, select_guard_spots_for_editor,
+    BumpedRealignBackup, BumpedRealignReport,
+};
 
 /// How long the scene plays between two checks lumap starts by itself.
 pub const WATCH_EVERY: Duration = Duration::from_mins(10);
@@ -331,6 +337,41 @@ fn surface_area_norm(quad: &[Vec2; 4]) -> f64 {
     (sum.abs() * 0.5).clamp(0.001, 1.0)
 }
 
+fn shift_unclamped(points: &mut [Vec2], dx_proj: f64, dy_proj: f64, proj_w: u32, proj_h: u32) {
+    let sx = -dx_proj / f64::from(proj_w.max(1));
+    let sy = -dy_proj / f64::from(proj_h.max(1));
+    for point in points {
+        point.x += sx;
+        point.y += sy;
+    }
+}
+
+fn warp_to_quad(warp: &WarpKind, target: [Vec2; 4]) -> WarpKind {
+    match warp {
+        WarpKind::Quad(_) => WarpKind::Quad(lumap_core::warp::Quad { corners: target }),
+        WarpKind::Bezier(b) => {
+            let src = b.outer_quad().corners;
+            if let Ok(h) = Homography::from_points(src, target) {
+                let mut next = b.clone();
+                let mut ok = true;
+                for pt in &mut next.control_points {
+                    match h.map(*pt) {
+                        Some(m) if m.is_finite() => *pt = m,
+                        _ => {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                if ok {
+                    return WarpKind::Bezier(next);
+                }
+            }
+            WarpKind::Quad(lumap_core::warp::Quad { corners: target })
+        }
+    }
+}
+
 /// Evaluates a projector slide `(dx_proj, dy_proj)` against anchored ambient pieces:
 /// - `< 2 px`: [`FollowOutcome::Unchanged`]
 /// - `2..=20 px` with all faces kept: silently shifts anchored surfaces in-place
@@ -365,12 +406,11 @@ pub fn evaluate_slide(
                     if !anchored {
                         continue;
                     }
-                    let mut corners = match &s.warp {
-                        WarpKind::Quad(q) => q.corners,
-                        WarpKind::Bezier(b) => b.outer_quad().corners,
+                    let points: &mut [Vec2] = match &mut s.warp {
+                        WarpKind::Quad(q) => &mut q.corners,
+                        WarpKind::Bezier(b) => &mut b.control_points,
                     };
-                    apply_refit_shift(&mut corners, dx_proj, dy_proj, pw, ph);
-                    s.warp = WarpKind::Quad(lumap_core::warp::Quad { corners });
+                    shift_unclamped(points, dx_proj, dy_proj, pw, ph);
                     moved_ids.push(s.id.clone());
                 }
             });
@@ -450,12 +490,11 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
             if !is_ambient && s.face_anchor.is_none() {
                 continue;
             }
-            let mut corners = match &s.warp {
-                WarpKind::Quad(q) => q.corners,
-                WarpKind::Bezier(b) => b.outer_quad().corners,
+            let points: &mut [Vec2] = match &mut s.warp {
+                WarpKind::Quad(q) => &mut q.corners,
+                WarpKind::Bezier(b) => &mut b.control_points,
             };
-            apply_refit_shift(&mut corners, dx, dy, pw, ph);
-            s.warp = WarpKind::Quad(lumap_core::warp::Quad { corners });
+            shift_unclamped(points, dx, dy, pw, ph);
         }
         for pc in &mut p.ambient.pieces {
             if pieces.contains(&pc.id) {
@@ -466,20 +505,41 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
     editor.status = format!("Re-fitted {} ambient surfaces", alert.projector);
 }
 
+fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {
+    let pw = f64::from(scan.map.proj_w.max(1));
+    let ph = f64::from(scan.map.proj_h.max(1));
+    let cw = f64::from(scan.corr.cam_w.max(1));
+    let ch = f64::from(scan.corr.cam_h.max(1));
+    let mut out = [Vec2::ZERO; 4];
+    for (i, c) in proj_quad.iter().enumerate() {
+        let cam = scan.map.sample(Vec2::new(c.x * pw, c.y * ph))?;
+        out[i] = Vec2::new(cam.x / cw, cam.y / ch);
+    }
+    Some(out)
+}
+
 /// Applies `"Apply redesign"` from a [`MovedAlert`]: warps each affected surface onto its proposed
 /// candidate face, updates `face_anchor`, and re-enables stopped pieces.
 pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
     let proposals = alert.proposals.clone();
     let stopped = alert.stopped_pieces.clone();
+    let cam_quads: Vec<Option<[Vec2; 4]>> = {
+        let scan = editor.scans.get(&alert.projector);
+        proposals
+            .iter()
+            .map(|prop| {
+                scan.as_ref()
+                    .and_then(|s| camera_quad_for(s, prop.target_quad))
+            })
+            .collect()
+    };
     editor.edit(|p| {
-        for prop in &proposals {
+        for (prop, camera_quad) in proposals.iter().zip(cam_quads) {
             if let Some(s) = p.surface_mut(&prop.surface_id) {
-                s.warp = WarpKind::Quad(lumap_core::warp::Quad {
-                    corners: prop.target_quad,
-                });
-                s.face_anchor = Some(FaceAnchor {
+                s.warp = warp_to_quad(&s.warp, prop.target_quad);
+                s.face_anchor = camera_quad.map(|cq| FaceAnchor {
                     name: prop.target_face.clone(),
-                    camera_quad: prop.target_quad,
+                    camera_quad: cq,
                     area: surface_area_norm(&prop.target_quad),
                 });
             }
@@ -498,158 +558,4 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::state::ambient_presence::PresenceReading;
-    use lumap_core::project::{demo_project, Piece};
-    use lumap_core::warp::Quad;
-
-    #[test]
-    fn a_check_is_due_every_ten_minutes_while_the_scene_is_up() {
-        let mut w = FollowWatch::default();
-        let t0 = Instant::now();
-        // Not before the scene has been up a while, and not at all while it is away.
-        assert!(!w.due(true, t0));
-        assert!(!w.due(true, t0 + WATCH_EVERY / 2));
-        assert!(w.due(true, t0 + WATCH_EVERY));
-        assert!(!w.due(true, t0 + WATCH_EVERY + Duration::from_secs(1)));
-        assert!(!w.due(false, t0 + WATCH_EVERY * 3));
-        assert_eq!(
-            w.next_check, None,
-            "the scene went away: the wait starts again"
-        );
-        assert!(!w.due(true, t0 + WATCH_EVERY * 3));
-        assert!(w.due(true, t0 + WATCH_EVERY * 4));
-    }
-
-    #[test]
-    fn something_in_the_light_is_asked_about_the_third_time_in_a_row() {
-        let mut w = FollowWatch::default();
-        assert!(!w.in_the_way("left", 1));
-        assert!(!w.in_the_way("left", 1));
-        // Whoever it was got up again: the count starts over.
-        w.way_is_free("left");
-        assert!(!w.in_the_way("left", 1));
-        assert!(!w.in_the_way("left", 1));
-        assert!(!w.in_the_way("right", 1), "each projector on its own");
-        assert!(w.in_the_way("left", 1));
-        assert!(!w.in_the_way("left", 1), "asked once");
-        assert!(!w.in_the_way("left", 2), "a new scan starts over");
-        assert!(!w.in_the_way("left", 2));
-        assert!(w.in_the_way("left", 2));
-        // Told that it stays, the projector is left alone until it is scanned again.
-        w.leave_it("left", 2);
-        assert!(w.is_left("left", 2));
-        assert!(!w.is_left("left", 3) && !w.is_left("right", 2));
-    }
-
-    #[test]
-    fn lumap_lights_the_wall_by_itself_only_when_asked_to_and_never_in_the_dark() {
-        let mut e = editor_with_a_piece();
-        e.fixed_clock_secs = Some(14.0 * 3600.0);
-        assert_eq!(e.check_waits(), Some("it is switched off"), "until asked");
-        assert!(e.set_param(
-            "/ambient/check_position",
-            lumap_core::params::ParamValue::Bool(true)
-        ));
-        assert_eq!(e.check_waits(), None);
-        e.project.blackout = true;
-        assert_eq!(e.check_waits(), Some("the wall is blacked out"));
-        e.project.blackout = false;
-        for (hour, night) in [(22.9, false), (23.0, true), (2.5, true), (5.1, false)] {
-            e.fixed_clock_secs = Some(hour * 3600.0);
-            assert_eq!(e.check_waits().is_some(), night, "{hour}");
-        }
-        // A piece that is on all day is checked ten minutes after the night ends; one for the
-        // evening, ten minutes into the evening.
-        let next = |e: &Editor| e.next_check_hour().map(|h| (h * 60.0).round());
-        e.fixed_clock_secs = Some(23.5 * 3600.0);
-        assert_eq!(next(&e), Some(5.0 * 60.0 + 10.0));
-        let all_day = e.project.ambient.pieces.clone();
-        for piece in &mut e.project.ambient.pieces {
-            piece.hours = Some(lumap_core::project::day_part("evening").unwrap().hours);
-        }
-        assert_eq!(next(&e), Some(20.0 * 60.0 + 10.0));
-        e.project.ambient.level = 0.0;
-        assert_eq!(next(&e), None, "it never draws");
-        e.project.ambient.level = 1.0;
-        e.project.ambient.pieces = all_day;
-        e.fixed_clock_secs = Some(5.1 * 3600.0);
-        // Another hour being looked at is not the hour it is.
-        e.preview_hour = Some(23.5);
-        assert_eq!(e.check_waits(), None);
-        e.preview_hour = None;
-        // Nobody has moved for a while: the room rests, then goes dark.
-        e.project.ambient.presence.enabled = true;
-        let still = |e: &mut Editor, t| e.feed_presence(t, Some(PresenceReading::default()));
-        still(&mut e, 0.0);
-        assert_eq!(e.check_waits(), None);
-        for t in [200.0, 1000.0] {
-            still(&mut e, t);
-            assert_eq!(e.check_waits(), Some("the room rests"), "{t}");
-        }
-        e.project.ambient.presence.enabled = false;
-        e.feed_presence(1001.0, None);
-        assert_eq!(e.check_waits(), None);
-        e.project.ambient.level = 0.0;
-        assert_eq!(
-            e.check_waits(),
-            Some("the scene draws nothing at this hour"),
-            "dimmed to nothing"
-        );
-    }
-
-    #[test]
-    fn a_slide_already_followed_is_not_followed_twice() {
-        let mut w = FollowWatch::default();
-        assert_eq!(w.unfollowed("left", 1, (12.0, -3.0)), (12.0, -3.0));
-        w.followed_now("left", 1, (12.0, -3.0));
-        assert_eq!(w.unfollowed("left", 1, (12.0, -3.0)), (0.0, 0.0));
-        assert_eq!(w.unfollowed("left", 1, (15.0, -3.0)), (3.0, 0.0));
-        // A new scan measures from scratch; another projector has followed nothing.
-        assert_eq!(w.unfollowed("left", 2, (15.0, -3.0)), (15.0, -3.0));
-        assert_eq!(w.unfollowed("right", 1, (4.0, 0.0)), (4.0, 0.0));
-    }
-
-    #[test]
-    fn a_slide_is_told_in_the_projectors_size_now() {
-        assert_eq!(
-            in_output_pixels((12.0, -4.5), (160, 90), (160, 90)),
-            (12.0, -4.5)
-        );
-        let (dx, dy) = in_output_pixels((12.0, -4.5), (160, 90), (1920, 1080));
-        assert!((dx - 144.0).abs() < 1e-9 && (dy + 54.0).abs() < 1e-9);
-    }
-
-    fn editor_with_a_piece() -> Editor {
-        let mut p = demo_project();
-        let src = p.sources[0].id.clone();
-        let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
-        s.warp = WarpKind::Quad(Quad {
-            corners: [
-                Vec2::new(0.8, 0.4),
-                Vec2::new(0.95, 0.4),
-                Vec2::new(0.95, 0.6),
-                Vec2::new(0.8, 0.6),
-            ],
-        });
-        p.ambient.put(Piece::new("leaves", "wall-left", &src));
-        Editor::new(p, None)
-    }
-
-    #[test]
-    fn a_face_whose_middle_leaves_the_picture_has_fallen() {
-        let e = editor_with_a_piece();
-        // Its middle is at 0.875 across: 1920 * 0.1 px to the left keeps it on the picture.
-        assert!(fallen_faces(&e, "left", 192.0, 0.0).is_empty());
-        assert!(fallen_faces(&e, "left", 0.0, 300.0).is_empty());
-        // Pushed right by more than the eighth left, it is off.
-        assert_eq!(
-            fallen_faces(&e, "left", -300.0, 0.0),
-            vec!["wall-left".to_string()]
-        );
-        // Another projector's surfaces are not looked at.
-        assert!(fallen_faces(&e, "right", -300.0, 0.0).is_empty());
-        assert!(fallen_faces(&e, "nowhere", -300.0, 0.0).is_empty());
-    }
-}
+mod tests;

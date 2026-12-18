@@ -127,17 +127,19 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 Some(s) => format!("OSC {}", s.local_addr().port()),
                 None => "OSC off".into(),
             };
-            if crate::theme::interactive_pill_mono(
-                ui,
-                &osc_lbl,
-                if editor.osc.is_some() {
-                    crate::theme::PillTone::Signal
-                } else {
-                    crate::theme::PillTone::Neutral
-                },
-            )
-            .on_hover_text("Opens the OSC card in Perform, Control")
-            .clicked()
+            let osc_color = if editor.osc.is_some() {
+                crate::theme::SIGNAL
+            } else {
+                crate::theme::INFO
+            };
+            if ui
+                .link(
+                    crate::theme::mono_small(&osc_lbl)
+                        .underline()
+                        .color(osc_color),
+                )
+                .on_hover_text("Opens the OSC card in Perform, Control")
+                .clicked()
             {
                 actions.open_control_tab = true;
             }
@@ -147,6 +149,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 ui.separator();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
                 fps_readout(ui, editor, pace);
                 ui.separator();
                 if ui
@@ -198,14 +201,16 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 } else {
                     ui.label(RichText::new("saved").weak());
                 }
-                if vp_w >= 960.0 {
+                if vp_w >= 1100.0 && ui.available_width() >= 510.0 {
                     keymap_hints(ui, workspace, selection);
                 }
                 // Last, so it is cut to the room the rest leaves and never runs under it.
-                if vp_w >= 860.0 {
+                if ui.available_width() >= 96.0 {
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        let hint = RichText::new(info_text).small().color(crate::theme::MUTED);
-                        ui.add(egui::Label::new(hint).truncate());
+                        ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
+                        let hint = RichText::new(&info_text).small().color(crate::theme::MUTED);
+                        ui.add(egui::Label::new(hint).truncate())
+                            .on_hover_text(info_text);
                     });
                 }
             });
@@ -227,7 +232,7 @@ fn default_info_hint(workspace: Workspace, selection: &Selection) -> String {
 
 fn keymap_hints(ui: &mut egui::Ui, workspace: Workspace, selection: &Selection) {
     let hints: &[(&str, &str)] = match (workspace, selection) {
-        (Workspace::Rig, _) => &[("1–5", "Workspaces"), ("I", "Flash names"), ("F10", "Live")],
+        (Workspace::Rig, _) => &[("1-5", "Workspaces"), ("I", "Flash names"), ("F10", "Live")],
         (Workspace::Design, Selection::Surface { .. }) => &[
             ("G", "Grid overlay"),
             ("S", "Snap edges"),
@@ -298,26 +303,35 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
     });
 }
 
-/// "Camera moved N px since the scan", with the two ways out. Quiet when it has not.
+/// "Camera moved N px since the scan", with safe recovery choices. Quiet when it has not.
 fn camera_moved(ui: &mut egui::Ui, moved: &crate::editor::moved::Watch, actions: &mut Actions) {
-    let (Some(text), Some(m)) = (moved.notice(), moved.moved.as_ref()) else {
+    let Some(text) = moved.notice() else {
         return;
     };
-    crate::theme::pill(ui, &text, false);
+    let tone = if moved.shifting {
+        crate::theme::PillTone::Live
+    } else {
+        crate::theme::PillTone::Warning
+    };
+    crate::theme::pill_tone(ui, &text, tone);
     if moved.shifting {
+        ui.separator();
         return;
     }
-    if ui
-        .button("Re-align")
-        .on_hover_text("Move the scans to where the camera stands now: nothing is projected")
-        .clicked()
-    {
-        actions.follow_camera = Some((m.dx, m.dy));
+    if let Some((dx, dy)) = moved.can_realign() {
+        if ui
+            .button("Re-align")
+            .on_hover_text("Move the scans to where the camera stands now: nothing is projected")
+            .clicked()
+        {
+            actions.follow_camera = Some((dx, dy));
+        }
     }
-    if ui
-        .button("Scan the room again")
-        .on_hover_text("Scan the room again with the camera where it is")
-        .clicked()
+    if (moved.moved.is_some() || moved.can_realign().is_some())
+        && ui
+            .button("Scan the room again")
+            .on_hover_text("Scan the room again with the camera where it is")
+            .clicked()
     {
         actions.scan = Some((crate::editor::scan::Kind::Full, None));
     }
@@ -360,4 +374,81 @@ pub fn update_banner(
         }
     }
     ui.separator();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    use egui_kittest::Harness;
+    use lumap_core::project::demo_project;
+
+    struct StatusRig {
+        editor: Editor,
+        canvas: CanvasState,
+        pace: crate::editor::pace::Pace,
+        banner: crate::update::flow::Banner,
+        moved: crate::editor::moved::Watch,
+        actions: Actions,
+    }
+
+    #[test]
+    fn osc_is_a_link_snap_is_a_toggle_and_rescan_is_plain_english() {
+        let mut moved = crate::editor::moved::Watch::default();
+        moved.moved = Some(crate::editor::moved::Seen {
+            projector: "left".into(),
+            dx: 12.0,
+            dy: 0.0,
+            moved: 12.0,
+            score: 0.9,
+            sure: true,
+        });
+        let rig = StatusRig {
+            editor: Editor::new(demo_project(), None),
+            canvas: CanvasState::default(),
+            pace: crate::editor::pace::Pace::default(),
+            banner: crate::update::flow::Banner::None,
+            moved,
+            actions: Actions::default(),
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 80.0))
+            .build_ui_state(
+                |ui, r: &mut StatusRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let sctx = StatusBarCtx {
+                        editor: &r.editor,
+                        canvas: &r.canvas,
+                        pace: &r.pace,
+                        now: Instant::now(),
+                        banner: &r.banner,
+                        moved: &r.moved,
+                        keeping_room: false,
+                        workspace: Workspace::Design,
+                        selection: &Selection::None,
+                        info_hint: None,
+                    };
+                    status_bar(ui, &sctx, &mut r.actions);
+                },
+                rig,
+            );
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_label("OSC off").accesskit_node().role(),
+            egui::accesskit::Role::Link
+        );
+        assert!(h
+            .get_by_label("Snap corners")
+            .accesskit_node()
+            .toggled()
+            .is_some());
+        assert!(h.query_by_label("Scan the room again").is_some());
+        h.get_by_label("OSC off").click();
+        h.run_steps(1);
+        assert!(h.state().actions.open_control_tab);
+    }
 }

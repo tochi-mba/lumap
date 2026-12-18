@@ -1,6 +1,9 @@
 //! The Complete Game Kit dialog: which engine packs to write beside `stage.json`, the role a
 //! game gives each surface, and the folder it all goes to.
 
+#[path = "film_kit.rs"]
+pub mod film_kit;
+
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
@@ -37,7 +40,7 @@ fn auto_text(surface: &str) -> String {
     format!("Auto ({})", infer_surface_role(surface))
 }
 
-/// The button that opens the dialog, ticking every pack.
+/// The button that opens the dialog, ticking every pack, plus the Film & Story Kit buttons.
 pub fn open_button(ui: &mut egui::Ui, state: &mut PanelState) {
     if ui
         .button(GAME_KIT)
@@ -50,6 +53,7 @@ pub fn open_button(ui: &mut egui::Ui, state: &mut PanelState) {
     {
         state.game_kit = Some(KitPacks::ALL);
     }
+    film_kit::open_buttons(ui);
 }
 
 /// The dialog, while it is open.
@@ -59,6 +63,7 @@ pub fn dialog(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    film_kit::dialogs(ctx, editor);
     let Some(mut packs) = state.game_kit else {
         return;
     };

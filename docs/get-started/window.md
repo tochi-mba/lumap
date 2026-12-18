@@ -85,3 +85,23 @@ or a card. Studio opens a few sections that Starter leaves folded: *OSC addresse
 developers*. You can still open any of them by hand in Starter. Studio also shows the MIDI learn
 chip and the raw OSC addresses beside a video's or generator's speed; in Starter the address is in
 the slider's tooltip. In a narrow window the two buttons become one that switches between them.
+
+## Settings -> Live shows
+
+Under **Settings -> Live shows**, toggle **Allow closing while a show is running** (*When off, lumap asks before closing during a live show.*). With it off (the default), closing the window during a live show opens an **A show is running** prompt offering **Stop show & close**, **Keep running**, and **Don't ask again while a show is running**; pressing close a second time within three seconds still exits right away. With it on, closing skips the show-running prompt and goes straight to the unsaved-changes check if needed.
+
+## Settings -> Speakers
+
+Under **Settings -> Speakers**, lumap detects your Windows audio endpoint topology (`Mono`,
+`Stereo`, `4.0`, `5.1`, or `7.1` surround) and shows an honest notice of what speaker placement your
+hardware actually supports. Use **"Find my speakers"** to send three gentle calibrated knocks to
+each speaker on the top-down room diagram, swap Front/Rear or L/R channels if cables are backwards,
+confirm with a round-the-room chime check, and toggle **Spread stereo songs to surround** (*Songs all
+round*). Profiles save automatically per computer and audio device configuration.
+
+## Built-in help
+
+Every workspace header has a `?` button, cards throughout Setup/Design/Perform include `?` links beside technical terms, and right-clicking a parameter slider offers a direct **Help** entry (`Help: <setting>`). Press `F1` or `?` anytime (or open **Help** in the menu bar) to jump straight to the matching guide page:
+
+- **Offline or online.** When no projector window is open, lumap opens the bundled local HTML manual beside the app (falling back to the online guide).
+- **Projector-safe.** Whenever any projector window is open, lumap never launches a browser window over the wall -- it opens a dark Studio Help sheet instead with the clickable address, **Copy link**, and a scannable QR code for your phone. In live `Show mode`, external browser triggers are disabled cleanly so nothing interrupts the show.

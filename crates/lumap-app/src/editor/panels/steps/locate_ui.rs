@@ -196,12 +196,7 @@ fn pill_and_button(
             ui.add_enabled(can, egui::Button::new(words).small())
                 .on_disabled_hover_text(why_not)
         };
-        let clicked = button
-            .on_hover_text(format!(
-                "Every controller's light goes dark, then each one's turns white for about a \
-                 second while the camera finds it. {why}"
-            ))
-            .clicked();
+        let clicked = super::super::with_term_extra(button, "Locate controller", why).clicked();
         if clicked {
             actions.locate_controller = Some(true);
         }

@@ -1,12 +1,13 @@
 //! The Companion Studio: the AI Companion card's settings in four tabs, each a step further
 //! (how it looks, where it goes, what it hears and sees, how an AI plugs in). The tab is kept
-//! in `CompanionUiState` (the canvas state), so selecting something on
-//! the canvas never changes it.
+//! in `CompanionUiState` (the canvas state), so selecting something on the canvas never changes it.
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
+use lumap_core::companion::privacy::{effective_wake_word, EarsGate, VoiceModelStage};
 use lumap_core::companion::PrivacyTier;
+use lumap_session::state::companion_mic::{EarsSnapshot, VOICE_DOWNLOAD_TOTAL_MB};
 
 /// The studio's tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -16,7 +17,7 @@ pub enum StudioTab {
     Appearance,
     /// Where it stands, what it avoids, the surfaces it may use.
     Presence,
-    /// Speech, the Tell box, the microphone, privacy and the AI's view.
+    /// Speech, the microphone, privacy and the AI's view.
     Voice,
     /// The API and MCP server, client set-up and the SDK.
     Connect,
@@ -67,14 +68,19 @@ pub fn studio(
             super::companion_vision::surface_policy_section(ui, editor);
         }
         StudioTab::Voice => {
-            super::companion_ui::speech_box(ui, editor);
-            super::companion_tell_ui::tell_section(ui, editor);
             super::companion_ui::voice_group(ui, editor);
             privacy_section(ui, editor);
-            microphone_section(ui, editor, comp_ui, actions);
+            ears_section(ui, editor, comp_ui, actions);
             super::companion_vision::vision_section(ui, editor, comp_ui);
         }
-        StudioTab::Connect => super::companion_connect::connect_tab(ui, editor, state, actions),
+        StudioTab::Connect => {
+            egui::CollapsingHeader::new("Developers")
+                .id_salt("lumap-companion-developers")
+                .default_open(false)
+                .show(ui, |ui| {
+                    super::companion_connect::connect_tab(ui, editor, state, actions);
+                });
+        }
     }
 }
 
@@ -82,6 +88,33 @@ pub fn studio(
 pub const PRIVACY_GROUP: &str = "Privacy";
 /// Shown when the settings match no tier.
 pub const CUSTOM_TIER: &str = "Custom";
+/// Offline voice input section heading.
+pub const EARS_GROUP: &str = "Voice input (offline)";
+/// Press-and-hold push-to-talk button label.
+pub const HOLD_TO_TALK_BUTTON: &str = "Hold to talk";
+/// Mode choice for push-to-talk capture.
+pub const MODE_HOLD: &str = "Push-to-talk mode";
+/// Mode choice for companion wake-name capture.
+pub const MODE_WAKE: &str = "Wake-name mode";
+/// Switch label for temporary microphone mute.
+pub const MUTE_MIC_TOGGLE: &str = "Mute microphone";
+/// Checkbox label enabling local microphone capture.
+pub const LISTEN_MIC_CHECK: &str = "Listen through microphone";
+/// Button label to download optional offline speech models.
+pub const DOWNLOAD_VOICE_MODELS: &str = "Download offline voice models (~240 MB)";
+/// Button label to stop an active offline speech model download.
+pub const STOP_DOWNLOAD_BUTTON: &str = "Stop download";
+/// Button label to retry a failed model download.
+pub const RETRY_DOWNLOAD_BUTTON: &str = "Retry model download (~240 MB)";
+/// Button label to dismiss a persistent ear error notice.
+pub const DISMISS_EARS_ERROR: &str = "Dismiss";
+
+/// Legacy group label preserved for existing test assertions.
+#[cfg(test)]
+pub const MIC_GROUP: &str = "Microphone";
+/// Legacy toggle label preserved for existing test assertions.
+#[cfg(test)]
+pub const TALK_BUTTON: &str = "Talk now";
 
 /// Three privacy tiers over the microphone, camera and vision settings.
 fn privacy_section(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -108,68 +141,400 @@ fn privacy_section(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.label(RichText::new(format!("{name}: {says}")).weak().small());
 }
 
-/// The microphone group.
-pub const MIC_GROUP: &str = "Microphone";
-/// The push-to-talk button.
-pub const TALK_BUTTON: &str = "Talk now";
-
-/// The microphone: on, push to talk or wake word, mute, and the Talk button.
-fn microphone_section(
+fn ears_section(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
     ui.add_space(6.0);
-    crate::theme::section_header(ui, MIC_GROUP);
-    let mic = editor.project.companion.mic.clone();
-    let mut next = mic.clone();
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut next.enabled, "Listen through the microphone")
-            .on_hover_text(
-                "What you say goes to the AI as user_speech events. Needs a speech-to-text \
-                 helper (LUMAP_STT_CMD).",
-            );
-        ui.add_enabled_ui(next.enabled, |ui| {
-            ui.checkbox(&mut next.push_to_talk, "Push to talk")
-                .on_hover_text("Only while Talk now is on; otherwise it waits for the wake word");
-            ui.checkbox(&mut next.muted, "Mute microphone");
-        })
-        .response
-        .on_disabled_hover_text("Turn on Listen through the microphone first.");
-    });
-    let mut wake_done = false;
-    if next.enabled && !next.push_to_talk {
+    crate::theme::section_header(ui, EARS_GROUP);
+    let snap = editor.ears_snapshot();
+    let cfg = editor.project.companion.clone();
+    let in_private = PrivacyTier::of(&cfg) == Some(PrivacyTier::Private);
+
+    ears_status_banner(ui, editor, &snap, &cfg);
+    ears_controls(ui, editor, &cfg, in_private);
+    hold_to_talk_button(ui, editor, comp_ui, actions, &snap, &cfg, in_private);
+    voice_models_section(ui, editor, &snap);
+}
+
+fn ears_status_banner(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    snap: &EarsSnapshot,
+    cfg: &lumap_core::companion::CompanionConfig,
+) {
+    if let Some(err) = &snap.error {
         ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label("Wake word");
-            let r = ui
-                .add(egui::TextEdit::singleline(&mut next.wake_word).desired_width(110.0))
-                .labelled_by(lbl.id);
-            wake_done = r.lost_focus();
+            crate::theme::notice(ui, err, crate::theme::DANGER);
+            if ui.small_button(DISMISS_EARS_ERROR).clicked() {
+                editor.clear_ears_error();
+            }
         });
     }
-    if next != mic {
-        let typing = next.wake_word != mic.wake_word;
-        editor.companion_settings_live(!typing || wake_done, |c| c.mic = next.clone());
-    } else if wake_done {
-        editor.commit();
+
+    let wake = effective_wake_word(cfg);
+    let status = if snap.gate != EarsGate::Allowed {
+        snap.gate.status_note().to_string()
+    } else if snap.listening_now && snap.mic_open {
+        let dev = snap.device_name.as_deref().unwrap_or("microphone");
+        format!("Listening on {dev}…")
+    } else if snap.listening_now {
+        if snap.helper_running {
+            "Listening held - waiting for microphone to open…".into()
+        } else {
+            "Hold active - no microphone helper is running yet.".into()
+        }
+    } else if snap.follow_up_remaining_secs > 0.0 {
+        format!(
+            "Listening for reply ({:.0} s left)…",
+            snap.follow_up_remaining_secs.ceil()
+        )
+    } else if snap.mic_open {
+        if cfg.mic.push_to_talk {
+            "Microphone ready - hold \"Hold to talk\" to speak.".into()
+        } else {
+            format!("Ready - say \"{wake}\" in your first three words.")
+        }
+    } else if snap.helper_available {
+        "Local ear helper ready (microphone opens when listening).".into()
+    } else {
+        let name = super::companion_tell_ui::companion_display_name(editor);
+        format!(
+            "No local ear helper (lumap-ears) installed yet. Set LUMAP_STT_CMD or type in Talk to {name} above."
+        )
+    };
+
+    ui.horizontal_wrapped(|ui| {
+        let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
+        let c = dot_rect.center();
+        if snap.mic_open && snap.listening_now {
+            ui.painter().circle_filled(c, 5.0, crate::theme::SIGNAL);
+        } else if snap.listening_now || snap.follow_up_remaining_secs > 0.0 {
+            ui.painter()
+                .circle_stroke(c, 5.0, Stroke::new(1.5, crate::theme::WARNING));
+        } else {
+            ui.painter()
+                .circle_stroke(c, 4.5, Stroke::new(1.2, crate::theme::MUTED));
+        }
+        ui.label(RichText::new(status).small());
+        if snap.mic_open {
+            ui.add(
+                egui::ProgressBar::new(snap.level.clamp(0.0, 1.0))
+                    .desired_width(68.0)
+                    .desired_height(8.0),
+            );
+        }
+    });
+
+    if let Some(partial) = &snap.partial {
+        ui.label(
+            RichText::new(format!("Heard: \"{partial}\""))
+                .weak()
+                .italics()
+                .small(),
+        );
     }
-    if next.enabled && next.push_to_talk {
-        let was = comp_ui.push_to_talk;
-        ui.add_enabled_ui(!next.muted, |ui| {
-            crate::theme::toggle(ui, &mut comp_ui.push_to_talk, TALK_BUTTON)
-                .on_hover_text("Click to open the microphone, click again to close it");
-        })
-        .response
-        .on_disabled_hover_text("The microphone is muted: untick Mute microphone to talk.");
-        if next.muted {
+    if snap.listening_now || snap.follow_up_remaining_secs > 0.0 {
+        ui.ctx().request_repaint();
+    }
+}
+
+fn ears_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    cfg: &lumap_core::companion::CompanionConfig,
+    in_private: bool,
+) {
+    let mut next = cfg.mic.clone();
+    ui.horizontal_wrapped(|ui| {
+        ui.add_enabled(
+            !in_private,
+            egui::Checkbox::new(&mut next.enabled, LISTEN_MIC_CHECK),
+        )
+        .on_disabled_hover_text("Choose Ask first or Open room to enable microphone input.")
+        .on_hover_text("Everything stays on this computer; nothing is sent or written to disk");
+        if in_private {
+            ui.label(
+                RichText::new("Switch privacy to Ask first or Open room above to turn on.")
+                    .weak()
+                    .small(),
+            );
+        }
+    });
+
+    if !in_private {
+        ui.horizontal_wrapped(|ui| {
+            ui.add_enabled_ui(next.enabled, |ui| {
+                crate::theme::toggle(ui, &mut next.muted, MUTE_MIC_TOGGLE)
+                    .on_hover_text("Stops listening right away and closes the ear helper");
+                if crate::theme::choice(ui, next.push_to_talk, MODE_HOLD)
+                    .on_hover_text("Counts speech from 0.3 s before press to 0.5 s after release")
+                    .clicked()
+                {
+                    next.push_to_talk = true;
+                }
+                if crate::theme::choice(ui, !next.push_to_talk, MODE_WAKE)
+                    .on_hover_text("Listens for the companion's name in the first three words")
+                    .clicked()
+                {
+                    next.push_to_talk = false;
+                }
+            })
+            .response
+            .on_disabled_hover_text("Tick Listen through microphone first.");
+        });
+        if next.enabled && !next.push_to_talk {
+            let wake = effective_wake_word(cfg);
+            ui.label(
+                RichText::new(format!(
+                    "Wake name: \"{wake}\" (change Assistant name in Appearance & Rig)."
+                ))
+                .weak()
+                .small(),
+            );
+        }
+    }
+
+    if next != cfg.mic {
+        editor.companion_settings(|c| c.mic = next);
+    }
+}
+
+fn hold_to_talk_button(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
+    actions: &mut Actions,
+    snap: &EarsSnapshot,
+    cfg: &lumap_core::companion::CompanionConfig,
+    in_private: bool,
+) {
+    if in_private || !cfg.mic.enabled || !cfg.mic.push_to_talk {
+        if comp_ui.push_to_talk {
             comp_ui.push_to_talk = false;
+            actions.companion_push_to_talk = Some(false);
+            editor.set_ears_ui_ptt(false);
         }
-        if comp_ui.push_to_talk != was {
-            actions.companion_push_to_talk = Some(comp_ui.push_to_talk);
+        return;
+    }
+
+    let can_hold = !cfg.mic.muted;
+    let was = comp_ui.push_to_talk;
+    let mut held_now = false;
+    ui.horizontal_wrapped(|ui| {
+        let (fill, border, fg) = if was && can_hold {
+            (
+                crate::theme::SIGNAL,
+                crate::theme::SIGNAL,
+                crate::theme::INK,
+            )
+        } else {
+            (crate::theme::RAISED, crate::theme::LINE, crate::theme::TEXT)
+        };
+        let btn = egui::Button::new(RichText::new(HOLD_TO_TALK_BUTTON).color(fg))
+            .fill(fill)
+            .stroke(Stroke::new(1.0, border))
+            .min_size(Vec2::new(136.0, crate::theme::TARGET))
+            .sense(Sense::click_and_drag());
+        let resp = ui
+            .add_enabled(can_hold, btn)
+            .on_hover_text("Press and hold while speaking (or hold F8 / controller Share)")
+            .on_disabled_hover_text("Untick Mute microphone to talk.");
+        resp.widget_info(move || {
+            egui::WidgetInfo::selected(
+                egui::Role::Button,
+                can_hold,
+                was && can_hold,
+                HOLD_TO_TALK_BUTTON,
+            )
+        });
+        let key_hold = (resp.has_focus()
+            && ui.input(|i| i.key_down(egui::Key::Space) || i.key_down(egui::Key::Enter)))
+            || (!ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_down(egui::Key::F8)));
+        held_now = can_hold && (resp.is_pointer_button_down_on() || key_hold);
+
+        if cfg.mic.muted {
+            ui.label(
+                RichText::new("Untick Mute microphone to talk.")
+                    .weak()
+                    .small(),
+            );
+        } else if !snap.helper_available && !snap.testing_fake {
+            ui.label(
+                RichText::new("Needs lumap-ears or LUMAP_STT_CMD to capture live mic audio.")
+                    .weak()
+                    .small(),
+            );
+        } else if held_now {
+            ui.label(
+                RichText::new("Release when finished - words still count for 0.5 s after.")
+                    .color(crate::theme::SIGNAL)
+                    .small(),
+            );
         }
-    } else if comp_ui.push_to_talk {
-        comp_ui.push_to_talk = false;
-        actions.companion_push_to_talk = Some(false);
+    });
+
+    if held_now != was {
+        comp_ui.push_to_talk = held_now;
+        actions.companion_push_to_talk = Some(held_now);
+        editor.set_ears_ui_ptt(held_now);
+    }
+}
+
+fn voice_models_section(ui: &mut egui::Ui, editor: &mut Editor, snap: &EarsSnapshot) {
+    ui.add_space(4.0);
+    match &snap.models {
+        VoiceModelStage::Ready { model_label, path } => {
+            ui.label(
+                RichText::new(format!(
+                    "Offline speech models ready ({model_label}). Stays on this computer."
+                ))
+                .color(crate::theme::SIGNAL)
+                .small(),
+            )
+            .on_hover_text(path.display().to_string());
+        }
+        VoiceModelStage::Missing { .. } => {
+            ui.label(
+                RichText::new(format!(
+                    "Offline voice models not installed (~{VOICE_DOWNLOAD_TOTAL_MB} MB download: Silero VAD + Moonshine English, MIT licence)."
+                ))
+                .weak()
+                .small(),
+            );
+            if ui
+                .button(DOWNLOAD_VOICE_MODELS)
+                .on_hover_text(
+                    "Downloads once when you ask, checks SHA-256, and keeps all speech on this computer",
+                )
+                .clicked()
+            {
+                editor.start_voice_model_download();
+            }
+        }
+        VoiceModelStage::Downloading { step, progress } => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(step).small());
+                ui.add(
+                    egui::ProgressBar::new(progress.clamp(0.0, 1.0))
+                        .desired_width(140.0)
+                        .show_percentage(),
+                );
+                if ui.small_button(STOP_DOWNLOAD_BUTTON).clicked() {
+                    editor.cancel_voice_model_download();
+                }
+            });
+            ui.ctx().request_repaint();
+        }
+        VoiceModelStage::Failed { message } => {
+            crate::theme::notice(ui, message, crate::theme::DANGER);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(RETRY_DOWNLOAD_BUTTON).clicked() {
+                    editor.start_voice_model_download();
+                }
+                if ui.small_button(DISMISS_EARS_ERROR).clicked() {
+                    editor.clear_ears_error();
+                }
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::ui_tests::{app, settings_guard};
+    use crate::editor::LumapApp;
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    use egui_kittest::Harness;
+    use lumap_core::companion::CompanionCommand;
+    use lumap_core::project::demo_project;
+
+    fn voice_tab_harness() -> Harness<'static, LumapApp> {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.apply_companion_command(CompanionCommand::SetEnabled(true));
+        editor.project.companion.speak_audio = false;
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1400.0, 900.0))
+            .build_ui_state(|ui, a: &mut LumapApp| a.frame(ui), app(editor));
+        crate::theme::apply(&h.ctx);
+        h.run_steps(3);
+        h.get_by_label("Interactive").click();
+        h.run_steps(3);
+        h.get_by_label("More").click();
+        h.run_steps(3);
+        h.get_by_label(StudioTab::Voice.label()).click();
+        h.run_steps(3);
+        h
+    }
+
+    #[test]
+    fn voice_tab_respects_privacy_tiers_shows_honest_model_state_and_tracks_rename() {
+        let _guard = settings_guard();
+        let mut h = voice_tab_harness();
+        assert!(h.query_by_label(EARS_GROUP).is_some());
+        assert!(h.query_by_label(MIC_GROUP).is_none());
+        assert!(h.query_by_label(TALK_BUTTON).is_none());
+
+        // Private disables microphone controls and hides Hold to talk.
+        h.get_by_label(PrivacyTier::Private.label()).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(HOLD_TO_TALK_BUTTON).is_none());
+        assert!(h
+            .query_by_label("Switch privacy to Ask first or Open room above to turn on.")
+            .is_some());
+
+        // Ask first enables Hold to talk button.
+        h.get_by_label(PrivacyTier::AskFirst.label()).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(HOLD_TO_TALK_BUTTON).is_some());
+
+        // Open room switches to wake-name mode using the companion's display name.
+        h.state_mut().editor.project.companion.name = "Lumen".into();
+        h.get_by_label(PrivacyTier::Open.label()).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(HOLD_TO_TALK_BUTTON).is_none());
+        assert!(h
+            .query_by_label("Wake name: \"Lumen\" (change Assistant name in Appearance & Rig).")
+            .is_some());
+        let download_btn = h.query_by_label(DOWNLOAD_VOICE_MODELS);
+        let ready_lbl = h.query_by_label_contains("Offline speech models ready");
+        assert!(download_btn.is_some() || ready_lbl.is_some());
+    }
+
+    #[test]
+    fn hold_to_talk_requires_pointer_down_and_resets_on_release() {
+        let _guard = settings_guard();
+        let mut h = voice_tab_harness();
+        h.get_by_label(PrivacyTier::AskFirst.label()).click();
+        h.run_steps(3);
+
+        let btn = h.get_by_role_and_label(Role::Button, HOLD_TO_TALK_BUTTON);
+        let pos = btn.rect().center();
+        let input = h.input_mut();
+        input.events.push(egui::Event::PointerMoved(pos));
+        input.events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(3);
+        assert!(h.state().canvas.companion.push_to_talk);
+        assert!(h.state().live.companion_mic.push_to_talk_active);
+
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(3);
+        assert!(!h.state().canvas.companion.push_to_talk);
+        assert!(!h.state().live.companion_mic.push_to_talk_active);
     }
 }

@@ -310,16 +310,8 @@ fn a_scene_from_a_tall_photograph_is_drawn_tall() {
     // of its width and height the scene shows.
     let scenes = [
         (GeneratorKind::AbyssalHallway, "abyssal_hallway", 0.96, 0.96),
-        (GeneratorKind::AstrolabeVault, "astrolabe_vault", 0.94, 0.94),
-        (
-            GeneratorKind::CathedralCorridor,
-            "cathedral_corridor",
-            0.84,
-            0.96,
-        ),
         (GeneratorKind::EscherStairwell, "escher_stairwell", 1.0, 1.0),
         (GeneratorKind::GhibliWorkshop, "ghibli_workshop", 1.0, 1.0),
-        (GeneratorKind::KyotoWindow, "kyoto_window", 0.94, 0.94),
         (GeneratorKind::MonolithRift, "monolith_rift", 1.0, 1.0),
         (GeneratorKind::NeonSubway, "neon_subway", 1.0, 1.0),
         (GeneratorKind::NocturnalAlley, "nocturnal_alley", 0.96, 0.96),
@@ -338,6 +330,11 @@ fn a_scene_from_a_tall_photograph_is_drawn_tall() {
             1.0,
         ),
         (GeneratorKind::UkiyoeStorm, "ukiyoe_storm", 1.0, 1.0),
+    ];
+    let drawn_tall = [
+        GeneratorKind::AstrolabeVault,
+        GeneratorKind::CathedralCorridor,
+        GeneratorKind::KyotoWindow,
     ];
     let photographs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/scenes");
     for (kind, name, across, down) in scenes {
@@ -358,8 +355,16 @@ fn a_scene_from_a_tall_photograph_is_drawn_tall() {
         let frame = source.frame(0.5).unwrap();
         assert_eq!((frame.width, frame.height), (w, h), "{kind:?}");
     }
+    for kind in drawn_tall {
+        let (w, h) = native_size(kind);
+        assert!(h > w && w >= 224 && h >= 384, "{kind:?}: {w}x{h}");
+        let mut source = GeneratorSource::new(kind, 1.0, WHITE);
+        assert!(!source.set_shown_aspect(Some(16.0 / 9.0)));
+        let frame = source.frame(0.5).unwrap();
+        assert_eq!((frame.width, frame.height), (w, h), "{kind:?}");
+    }
     // Every other generator is square until it is told where it is shown.
-    let tall = scenes.map(|scene| scene.0);
+    let tall: Vec<GeneratorKind> = scenes.iter().map(|s| s.0).chain(drawn_tall).collect();
     for kind in GeneratorKind::ALL {
         if !tall.contains(&kind) {
             assert_eq!(native_size(kind), (256, 256), "{kind:?}");

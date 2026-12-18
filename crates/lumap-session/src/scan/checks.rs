@@ -12,10 +12,12 @@ use crate::camera::CameraHub;
 use crate::state::Editor;
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::Frame;
-use lumap_vision::graycode::{Axis, PatternFrame};
+use lumap_vision::graycode::{Axis, GrayCode, PatternFrame};
 use lumap_vision::Gray;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use super::verify;
 
 /// How long after the camera's first frame a picture with nothing in it is still taken for a
 /// phone's loading screen and waited out. After that it is a room too dark to tell.
@@ -248,32 +250,107 @@ impl ScanSession {
     /// True when this inverse and its pattern show the same picture although the camera saw
     /// the coarser stripes before them clearly: one photo was taken before a late frame
     /// arrived, so the pair is photographed again (once).
+    #[cfg(test)]
     pub(super) fn late_pair(&mut self, id: &str, pattern: PatternFrame, inverse: &Gray) -> bool {
-        let Some((axis, bit, contrast)) = self.pair(pattern, inverse) else {
-            return false;
-        };
-        let coarser = &mut self.pair_contrast[usize::from(axis == Axis::Y)];
-        log::debug!(target: "lumap::scan", "{id}: {axis:?} bit {bit} contrast {contrast:.2}");
-        if !self.reshot && sync::collapsed(contrast, *coarser) {
-            log::info!(
-                target: "lumap::scan",
-                "{id}: {axis:?} bit {bit} lost its contrast ({contrast:.2} after {:.2}): a late \
-                 camera frame; photographing the pair again",
-                coarser.unwrap_or(0.0)
-            );
-            self.reshot = true;
-            self.tally.reshoots += 1;
-            return true;
-        }
-        *coarser = Some(contrast);
-        let reshot = std::mem::take(&mut self.reshot);
-        self.story.pair(super::story::Pair {
+        matches!(
+            self.verify_pair_with_limit(id, pattern, inverse, 1),
+            verify::Outcome::Repeat { .. }
+        )
+    }
+
+    /// Checks a completed stripe pair against the sum rule (`P/g + Q/h = W/g_w + B/g_b`),
+    /// returning what the session should do next. Subsumes the old `late_pair` contrast collapse
+    /// check as its `RepeatReason::Late` case.
+    pub(super) fn verify_pair(
+        &mut self,
+        id: &str,
+        pattern: PatternFrame,
+        inverse: &Gray,
+    ) -> verify::Outcome {
+        self.verify_pair_with_limit(id, pattern, inverse, verify::MAX_REPEATS_PER_PAIR)
+    }
+
+    fn verify_pair_with_limit(
+        &mut self,
+        id: &str,
+        pattern: PatternFrame,
+        inverse: &Gray,
+        max_pair_repeats: u8,
+    ) -> verify::Outcome {
+        let PatternFrame::Bit {
             axis,
             bit,
+            inverted: true,
+        } = pattern
+        else {
+            return verify::Outcome::Accept;
+        };
+        let (Some(p), Some(w), Some(b), Some(f)) = (
+            self.last_pattern.as_ref(),
+            self.white_gray.as_ref(),
+            self.black_gray.as_ref(),
+            self.framing.as_ref(),
+        ) else {
+            return verify::Outcome::Accept;
+        };
+        let Some(contrast) = sync::pair_contrast(p, inverse, w, b, &f.footprint) else {
+            return verify::Outcome::Accept;
+        };
+        let coarser = self.pair_contrast[usize::from(axis == Axis::Y)];
+        log::debug!(target: "lumap::scan", "{id}: {axis:?} bit {bit} contrast {contrast:.2}");
+        let balanced = pair_is_balanced(self.code.as_ref(), axis, bit);
+        let resume_frame = self.frame.saturating_sub(1);
+        let can_restart = self.visibility_retries < 2;
+        let outcome = self.story.verify.check_pair(&verify::PairCheck {
+            id,
+            axis,
+            bit,
+            balanced,
+            resume_frame,
             contrast,
-            reshot,
+            coarser,
+            pattern: p,
+            inverse,
+            white: w,
+            black: b,
+            footprint: &f.footprint,
+            can_restart,
+            max_pair_repeats,
         });
-        false
+        match outcome {
+            verify::Outcome::Accept => {
+                self.pair_contrast[usize::from(axis == Axis::Y)] = Some(contrast);
+                let reshot =
+                    std::mem::take(&mut self.reshot) || self.story.verify.current_pair_repeats > 0;
+                let repeat_reason = self.story.verify.current_pair_reason;
+                self.story.pair(super::story::Pair {
+                    axis,
+                    bit,
+                    contrast,
+                    reshot,
+                    repeat_reason,
+                });
+            }
+            verify::Outcome::Repeat { .. }
+            | verify::Outcome::RepeatShifted { .. }
+            | verify::Outcome::RetakeWhiteBlack { .. } => {
+                self.reshot = true;
+                self.tally.reshoots += 1;
+            }
+            verify::Outcome::RestartStripes { .. } => {
+                self.reshot = false;
+            }
+        }
+        outcome
+    }
+
+    /// Compares the closing white and black photos against the first white and black photos.
+    pub(super) fn check_closing_wb(&mut self, id: &str, closing_white: &Gray) {
+        if let Some(closing_black) = self.story.verify.closing_black.clone() {
+            self.story
+                .verify
+                .check_closing(id, closing_white, &closing_black);
+        }
     }
     /// True when the camera is sure to show this pattern arrive, so the scan waits to see it
     /// and does not go by the clock. Proved wrong twice for one projector (a picture that has
@@ -286,6 +363,20 @@ impl ScanSession {
             && self.tally.missed < 2
             && detail::sure_to_show(inverted, self.pair_contrast[usize::from(axis == Axis::Y)])
     }
+}
+
+fn pair_is_balanced(code: Option<&GrayCode>, axis: Axis, bit: u32) -> bool {
+    let Some(code) = code else { return true };
+    let (pw, ph) = code.size();
+    let n = match axis {
+        Axis::X => pw,
+        Axis::Y => ph,
+    };
+    if n == 0 {
+        return true;
+    }
+    let on = (0..n).filter(|v| ((v ^ (v >> 1)) >> bit) & 1 != 0).count();
+    (0.4..=0.6).contains(&(on as f64 / f64::from(n)))
 }
 
 #[cfg(test)]

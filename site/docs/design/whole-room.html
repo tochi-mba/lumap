@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
             <li><a href="camera-as-content.html">The camera as content</a></li>
+            <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -194,7 +196,7 @@ picture is redrawn a few times a second.</p>
 <h2 id="map-with-the-wall">Map with the wall <a class="heading-link" href="#map-with-the-wall" aria-label="Link to: Map with the wall"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Map with the wall</strong> (Design). The toolbar is in groups: <em>+ Add</em> (a surface, a <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-out</a>, a
 straight screen), <em>Tools</em> (what works on the scan's wall photo, and <em>Mappings</em>), <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em>,
-<em>Snap</em>, <em><a class="term" data-term="edit-on-the-wall" href="canvas.html">Edit on the wall</a></em> and <em>Fit view</em>. <em>Wall photo</em> (in <em>Overlays</em>) draws what the
+<em>Snap</em>, <em><a class="term" data-term="edit-on-the-wall" href="canvas.html">Edit on the wall</a></em> and <em>Show all of it</em>. <em>Wall photo</em> (in <em>Overlays</em>) draws what the
 projector sees over the canvas (slider for strength). With snapping on (S), corners snap to
 real corners and edges.
 <em>+ Add ▸ Straight screen</em> adds the biggest screen that looks upright and rectangular from
@@ -205,13 +207,14 @@ the corners by hand if you like.
 <em>Tools ▸ Find surfaces</em> shows what the scan found as dashed outlines: click one, then <em>Use only
 this</em> or <em>Combine all into one</em>. <em>Tools ▸ Pick Surface</em>: click anything on the photo to outline
 it, then <em>Make a surface</em> or <em>Cut it out of</em> the selected surface. The strip of the tool in use,
-the found areas and the <em><a class="term" data-term="simulate-room-optics" href="focus-map.html#focus-optics-and-room-edges">Simulate room optics</a></em> pill are stacked in the canvas's top-left corner,
+the found areas and the <em><a class="term" data-term="how-sharp-it-will-look" href="focus-map.html#focus-optics-and-room-edges">How sharp it will look</a></em> pill are stacked in the canvas's top-left corner,
 so none covers another. <em>Hands</em> appears beside <em>Edit on the wall</em> while that is on: pinch near a
 corner on the wall to grab it. A quad surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> also offers the <em>Fit to scan</em> menu:
 <em>Snap to edges</em> (pulls each side onto the strongest edge in the white scan photo), <em>Make level</em>
-(squares a tilted rectangle to real horizontal and vertical on the scanned wall) and <em>Square to
-the object</em> (a rectangle on the object as the camera sees it), also as <em>Square, with a checkerboard</em>:
-the same, with squares on it so you can see on the wall that they come out square. The inspector warns whenever an
+(squares a tilted rectangle to real horizontal and vertical on the scanned wall), <em>Square to
+the object</em> (a rectangle on the wall itself from its straight edges, also as <em>Square, with a
+checkerboard</em> so you can see on the wall that its squares come out square), and <em>Square as I see
+it</em> (a rectangle in the camera's view, for surfaces meant to look square from the sofa). The inspector warns whenever an
 <a class="term" data-term="unreached-shadow" href="focus-map.html#where-the-light-cannot-reach">unreached shadow</a> sits right beside one of the surface's edges
 (<code>/lab/scan/&lt;id&gt;/unreached.png</code>).</p>
         <footer class="docs-foot">
@@ -225,7 +228,7 @@ the same, with squares on it so you can see on the wall that they come out squar
             <a class="prev" rel="prev" href="canvas.html"><span>Previous</span>The canvas</a>
             <a class="next" rel="next" href="picking-surfaces.html"><span>Next</span>Pick surfaces from the scan</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/whole-room.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20whole%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fwhole-room.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/whole-room.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20whole%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fwhole-room.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

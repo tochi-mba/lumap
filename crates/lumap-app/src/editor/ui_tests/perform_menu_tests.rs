@@ -36,7 +36,7 @@ fn menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
 fn a_cue_cards_menu_sets_a_quick_fade_follows_on_duplicates_and_deletes() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     h.state_mut().editor.store_cue("opening", 0.5);
     h.state_mut().editor.store_cue("finale", 0.5);
     h.state_mut().editor.selected_cue = None;
@@ -472,7 +472,7 @@ fn a_companion_dead_zones_menu_renames_and_deletes_it() {
             rect: [0.1, 0.1, 0.2, 0.2],
             reason: DeadZoneReason::Window,
         });
-    click(&mut h, StudioTab::Presence.label());
+    companion_tests::studio_tab(&mut h, StudioTab::Presence);
     settle(&mut h);
     let id = h.state().editor.project.companion.dead_zones[0].id.clone();
     let handle = companion_menu::dead_zone_handle(&id);

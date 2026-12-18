@@ -240,6 +240,7 @@ fn render_project(
         eprintln!("warning: {w}");
     }
     lumap_session::room_scan::attach(&project, &scans, &mut sources);
+    lumap_sources::live_input::localtime::wait_ready(FILE_WAIT);
     sources.poll();
     wait_for_widget_files(&mut sources);
 

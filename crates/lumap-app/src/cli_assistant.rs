@@ -221,6 +221,7 @@ pub fn run_chat(
         allow_photos: run.allow_photos,
         read_only: run.read_only,
         notes_file: notes_path(run.project.as_deref()),
+        ..LoopConfig::default()
     };
     let mut ledger: Vec<AssistantEdit> = Vec::new();
     let mut tools = BusTools {

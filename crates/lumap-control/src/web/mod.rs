@@ -4,22 +4,29 @@
 //! what changed to every open page over `GET /api/v1/events` (server-sent events), answers
 //! `GET /api/state` with the same slim view, and turns `POST /api/param` and `POST
 //! /api/cue/go` into [`RemoteCommand`]s the app drains. Every link carries a token that says
-//! which [`RemoteRole`] it is for, and the server refuses what that role may not do. Vanilla
-//! JS, no CDN, works on any phone browser.
-
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+//! which [`RemoteRole`] it is for, and the server refuses what that role may not do.
+#[cfg(test)]
 use std::io::Read;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
+
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 use lumap_core::params::ParamAddress;
+#[cfg(test)]
 use lumap_core::params::{ParamPatch, ParamValue};
+
+mod types;
+pub use types::{
+    ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame,
+    RemoteScreenSummary, RemoteState, RemoteTransport,
+};
+use types::{
+    CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody, StylePackBody,
+};
 
 /// The page served at `/`.
 pub const PAGE: &str = include_str!("../../assets/remote.html");
@@ -46,367 +53,45 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote.js" => Some(("text/javascript; charset=utf-8", PAGE_JS)),
         "/remote-companion.js" => Some(("text/javascript; charset=utf-8", PAGE_COMPANION_JS)),
         "/remote-ask.js" => Some(("text/javascript; charset=utf-8", PAGE_ASK_JS)),
-        "/manifest.webmanifest" => Some(("application/manifest+json", PAGE_MANIFEST)),
+        "/manifest.webmanifest" => Some(("application/manifest+json", phones::manifest_json())),
         "/icon.svg" => Some(("image/svg+xml", PAGE_ICON)),
-        _ => None,
+        _ => assets::static_asset(path),
     }
 }
 
-/// What the page shows.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct RemoteState {
-    /// Show name.
-    pub name: String,
-    /// Live parameters.
-    pub params: BTreeMap<String, ParamValue>,
-    /// Cues in order.
-    pub cues: Vec<RemoteCue>,
-    /// Index of the current cue.
-    pub current: Option<usize>,
-    /// The show is being recorded through the camera.
-    #[serde(default)]
-    pub recording: bool,
-    /// What is on the wall and why, in the words the app itself shows.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub wall: String,
-    /// The ambient scene, when the show has one.
-    #[serde(default)]
-    pub ambient: Option<RemoteAmbient>,
-    /// Where a running show is, for the page's Pause and position bar; `None` while nothing
-    /// runs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transport: Option<RemoteTransport>,
-    /// Live AI Companion snapshot (`lumap.companion.v1`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion: Option<serde_json::Value>,
-    /// Live AI Companion spatial legibility / dead-zone report (`/api/companion/zones`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion_zones: Option<serde_json::Value>,
-    /// Live AI Companion incremental events feed (`/api/companion/events`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion_events: Option<serde_json::Value>,
-    /// The ambient scene as the companion's AI sees it (`/api/companion/ambient`): an
-    /// [`lumap_core::companion::ambient::AmbientListing`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion_ambient: Option<serde_json::Value>,
-    /// The room's edges the scans found and whether each is lit, as the library lists them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub room_edges: Vec<RemoteEdge>,
-    /// Live Game Mode snapshot for the phone gamepad view.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub game: Option<RemoteGame>,
-    /// Live AI Assistant feed, pending approvals, and session cost for the Phone Remote Ask tab.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assistant: Option<serde_json::Value>,
-    /// Today's date where the show is (`YYYY-MM-DD`), for a Habit grid check-in sent without
-    /// a date. Empty until the app says.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub today: String,
-    /// The port the same page is served on over https, while the secure door is open. The
-    /// server fills it in ([`RemoteServer::serve_secure`]); what the app publishes is ignored.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secure_port: Option<u16>,
-}
-
-/// A running show's place, as the page's Pause button and position bar see it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-pub struct RemoteTransport {
-    /// Paused: its cues, its fade and its music stand still (`/cue/resume` lets it go on).
-    pub paused: bool,
-    /// Seconds into the show.
-    pub position: f64,
-    /// How long the show lasts, when it ends by itself (the bar's end).
-    #[serde(default)]
-    pub length: Option<f64>,
-}
-
-/// An edge of the room as the phone remote's Room tab shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RemoteEdge {
-    /// The projector whose scan found it.
-    pub projector: String,
-    /// What to switch it by.
-    pub id: String,
-    /// What it is called in the library.
-    pub name: String,
-    /// Whether it is lit.
-    pub on: bool,
-    /// Lit by a surface a person made: not switched here.
-    pub yours: bool,
-}
-
-/// The ambient scene (what the room shows between shows) as the page sees it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct RemoteAmbient {
-    /// Some of it is on the wall.
-    pub showing: bool,
-    /// Held on the wall (`true`) rather than leaving on show activity.
-    #[serde(default)]
-    pub held: bool,
-    /// Automatically shows between shows when idle.
-    #[serde(default)]
-    pub enabled: bool,
-    /// Ambient master level (`0.0..=1.0`).
-    #[serde(default)]
-    pub level: f64,
-    /// Seconds until it comes back by itself, while it waits.
-    pub next_in: Option<f64>,
-    /// True when at least one ambient piece carries a sound.
-    #[serde(default)]
-    pub has_sound: bool,
-    /// Room-wide ambient sound enable flag (`true` = audible, `false` = muted).
-    #[serde(default)]
-    pub sound: bool,
-    /// Room-wide ambient sound volume (`0.0..=1.0`).
-    #[serde(default)]
-    pub sound_level: f64,
-    /// Latest measured room luminance (`0.0..=1.0`), when known.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub room_light_luma: Option<f32>,
-    /// Active ambient style pack across widgets (`None` = default widget colours).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub style_pack: Option<lumap_core::style_pack::StylePack>,
-    /// The presence badge's word (`active`, `greeting`, `resting`, `dark`) while presence
-    /// runs the room; `None` when presence is off.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub presence_state: Option<String>,
-    /// A manual override holds: automation (presence, the clock, the rules) is paused until
-    /// Resume Auto (`/ambient/resume`).
-    #[serde(default, rename = "override")]
-    pub override_on: bool,
-    /// What the room switch says about the override, while it holds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub override_line: Option<String>,
-}
-
-/// Live Game Mode state published to the phone remote for touch gamepad control.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct RemoteGame {
-    /// True while Game Mode is active.
-    pub active: bool,
-    /// True when running the built-in Room Breaker game (false = external Spout game over OSC).
-    pub builtin: bool,
-    /// Built-in Room Breaker score.
-    pub score: u32,
-    /// Built-in Room Breaker lives left.
-    pub lives: u8,
-    /// Current wave.
-    pub wave: u32,
-    /// Waiting to launch the ball.
-    pub waiting_launch: bool,
-    /// True once all lives are exhausted.
-    pub game_over: bool,
-    /// How hard Room Breaker plays (`/game/difficulty`), so every phone shows the same choice.
-    #[serde(default)]
-    pub difficulty: lumap_core::arcade::Difficulty,
-    /// The built-in game's name.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub title: String,
-    /// Its score, clock or lives and where it is, in one line.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub line: String,
-    /// Its cursor goes up and down as well as across.
-    #[serde(default)]
-    pub up_and_down: bool,
-}
-
-/// A cue as the page sees it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteCue {
-    /// Id.
-    pub id: String,
-    /// Name.
-    pub name: String,
-    /// Fade seconds.
-    pub fade: f64,
-}
-
-/// Something the page asked for.
-#[derive(Debug, Clone, PartialEq)]
-pub enum RemoteCommand {
-    /// Set a parameter.
-    Param(ParamPatch),
-    /// GO a cue by id, or the next one when `None`.
-    CueGo(Option<String>),
-    /// Stop the running cue fade / self-running list.
-    CueStop,
-    /// Incoming notification webhook for IFTTT rules.
-    Notify {
-        /// Topic/category (`"alert"`, `"doorbell"`, …).
-        topic: String,
-        /// Short headline.
-        title: String,
-        /// Optional message detail.
-        body: String,
-        /// Optional RGB colour accent.
-        color: Option<[u8; 3]>,
-    },
-    /// AI Companion control command (`lumap.companion.v1`).
-    Companion(lumap_core::companion::CompanionCommand),
-    /// A change to the ambient scene from the companion's AI, its names already made exact
-    /// against the published listing (`POST /api/companion/ambient`).
-    CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
-    /// Phone Remote Gamepad touch controller input.
-    GameInput {
-        /// Horizontal paddle velocity steer (`-1.0..=1.0`).
-        steer: Option<f32>,
-        /// Normalised horizontal touch position (`0.0..=1.0`).
-        pointer_x: Option<f32>,
-        /// Fire / launch button press.
-        launch: bool,
-        /// Restart wave / game button press.
-        restart: bool,
-        /// Vertical steer (`-1.0..=1.0`, positive up), for a cursor that goes anywhere.
-        steer_y: Option<f32>,
-        /// Normalised vertical touch position (`0.0..=1.0`, down the stage).
-        pointer_y: Option<f32>,
-    },
-    /// Ambient room illuminance reading from the phone remote light sensor (lux).
-    RoomLightLux(f32),
-    /// Set or clear the ambient style pack from the phone remote.
-    AmbientStylePack(Option<lumap_core::style_pack::StylePack>),
-    /// Light an edge of the room a scan found, or take its light off (`POST /api/room/edge`).
-    RoomEdge {
-        /// The projector whose scan found it.
-        projector: String,
-        /// Its id in the list ([`RemoteEdge::id`]).
-        id: String,
-        /// On or off.
-        on: bool,
-    },
-    /// Ask the Claude room assistant from the Phone Remote (`POST /remote/ask`).
-    AssistantAsk(String),
-    /// Approve (`true`) or Skip/Deny (`false`) a pending assistant approval from the Phone Remote.
-    AssistantApprove {
-        /// Pending approval request id.
-        id: String,
-        /// `true` to approve, `false` to skip/deny.
-        allow: bool,
-    },
-    /// Stop the running assistant run from the Phone Remote.
-    AssistantStop,
-    /// Undo every change the assistant's last run made (`POST /remote/assistant/undo`).
-    AssistantUndo,
-    /// A canonical command from an MCP client (`show` / `studio` profiles), run through the
-    /// command bus as the MCP actor so its scope and live-show policy apply.
-    Bus(lumap_core::command::Command),
-    /// An MCP client's `lumap_preview`: try the command without running it and answer with the
-    /// dry-run verdict, the diff and the ghost outlines.
-    Preview(crate::mcp_preview::PreviewRequest),
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct LightBody {
-    lux: f32,
-}
-
-/// The body of `POST /api/room/edge`.
-#[derive(Debug, Deserialize)]
-pub(super) struct RoomEdgeBody {
-    projector: String,
-    id: String,
-    on: bool,
-}
-
-#[derive(Debug, Deserialize)]
-struct StylePackBody {
-    pack: Option<String>,
-}
-
-impl StylePackBody {
-    fn resolve(&self) -> Result<Option<lumap_core::style_pack::StylePack>, &'static str> {
-        match self.pack.as_deref().map(str::trim) {
-            None | Some("" | "none") => Ok(None),
-            Some(name) => lumap_core::style_pack::StylePack::parse(name)
-                .map(Some)
-                .ok_or("unknown style pack"),
-        }
-    }
-}
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(default)]
-struct GameInputBody {
-    steer: Option<f32>,
-    pointer_x: Option<f32>,
-    launch: bool,
-    restart: bool,
-    steer_y: Option<f32>,
-    pointer_y: Option<f32>,
-}
-
-impl GameInputBody {
-    fn validate(&self) -> Result<(), String> {
-        if self.steer.is_some_and(|s| !s.is_finite()) {
-            return Err("steer must be a finite number".into());
-        }
-        if self.pointer_x.is_some_and(|p| !p.is_finite()) {
-            return Err("pointer_x must be a finite number".into());
-        }
-        if self.steer_y.is_some_and(|s| !s.is_finite()) {
-            return Err("steer_y must be a finite number".into());
-        }
-        if self.pointer_y.is_some_and(|p| !p.is_finite()) {
-            return Err("pointer_y must be a finite number".into());
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct ParamBody {
-    address: String,
-    value: ParamValue,
-}
-
-#[derive(Debug, Deserialize, Default)]
-pub(super) struct CueBody {
-    #[serde(default)]
-    id: Option<String>,
-}
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(default)]
-struct NotifyBody {
-    topic: String,
-    title: String,
-    body: String,
-    color: Option<[u8; 3]>,
-}
-
-impl NotifyBody {
-    fn valid(&self) -> bool {
-        !(self.topic.trim().is_empty()
-            && self.title.trim().is_empty()
-            && self.body.trim().is_empty())
-    }
-}
-
+/// Handles are exported in [`crate::web::types`] and [`crate::web`].
+mod assets;
 mod assistant;
 pub mod auth;
+mod batch6_routes;
+mod batch7_routes;
+pub mod cast;
 mod companion;
+pub mod crowd;
+pub mod dock;
+mod intake;
 mod mcp_route;
 pub mod nics;
+pub mod palette;
+pub mod phones;
+pub mod photo_upload;
 pub mod roles;
+pub mod room_walk;
+pub mod second_screen;
+pub mod sketchpad;
+pub mod soundboard;
 mod stream;
 pub mod tls;
+pub mod trackpad_keyboard;
 mod widget_routes;
 pub mod wire;
-use auth::RemoteAuth;
+pub use auth::RemoteAuth;
 use companion::companion_view_response;
 pub(crate) use companion::{companion_ambient_change, parse_companion_command};
+pub use intake::RemoteContact;
 pub use nics::{lan_interfaces, lan_ip, rescan_lan_interfaces, LanInterface, NicKind};
 pub use roles::RemoteRole;
 use stream::Hub;
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(default)]
-struct PairBody {
-    pin: Option<String>,
-    token: Option<String>,
-}
 
 mod routes;
 pub use routes::{
@@ -416,63 +101,8 @@ pub use routes::{
 /// What a role is told when it asks for something that is not its to ask for.
 const FORBIDDEN: &str = r#"{"error":"this link is not allowed to do that"}"#;
 
-fn handle_pair(
-    auth: &RemoteAuth,
-    allowed: bool,
-    body: &str,
-) -> (u16, &'static str, String, Option<String>) {
-    if !allowed {
-        return (403, "text/plain", "forbidden".into(), None);
-    }
-    let now = Instant::now();
-    let Ok(parsed) = serde_json::from_str::<PairBody>(body) else {
-        return (
-            400,
-            "application/json",
-            "{\"error\":\"expected JSON body\"}".into(),
-            None,
-        );
-    };
-    // Only a PIN is short enough to guess. A phone that holds a link is not kept out because
-    // somebody else is trying PINs.
-    if parsed.pin.is_some() && auth.is_rate_limited(now) {
-        return (
-            429,
-            "application/json",
-            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
-            None,
-        );
-    }
-    // The PIN is read off the desktop, so it gives everything; a token gives its own role. A PIN
-    // is judged alone: a guest's token beside a wrong one must not make the try a success, or
-    // whoever holds a guest link could guess for as long as they like.
-    let role = match parsed.pin.as_deref() {
-        Some(pin) => auth.verify_pin(pin).then_some(RemoteRole::Full),
-        None => parsed.token.as_deref().and_then(|t| auth.role_of_token(t)),
-    };
-    if let Some(role) = role {
-        // Nor does a token's success wipe out the wrong PINs before it.
-        if parsed.pin.is_some() {
-            auth.reset_failures();
-        }
-        (
-            200,
-            "application/json",
-            format!("{{\"ok\":true,\"role\":\"{}\"}}", role.slug()),
-            Some(auth.session_cookie_for(role)),
-        )
-    } else {
-        if parsed.pin.is_some() {
-            auth.record_failure(now);
-        }
-        (
-            401,
-            "application/json",
-            "{\"error\":\"invalid pin\"}".into(),
-            None,
-        )
-    }
-}
+#[cfg(test)]
+use auth::handle_pair;
 
 fn send_http_text(
     request: tiny_http::Request,
@@ -481,9 +111,25 @@ fn send_http_text(
     text: String,
     set_cookie: Option<String>,
 ) {
+    send_http_text_opt(request, status, mime, text, set_cookie, false);
+}
+
+fn send_http_text_opt(
+    request: tiny_http::Request,
+    status: u16,
+    mime: &str,
+    text: String,
+    set_cookie: Option<String>,
+    close: bool,
+) {
     let mut response = tiny_http::Response::from_string(text).with_status_code(status);
     if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", mime) {
         response = response.with_header(h);
+    }
+    if close {
+        if let Ok(h) = tiny_http::Header::from_bytes("Connection", "close") {
+            response = response.with_header(h);
+        }
     }
     if let Some(cookie) = set_cookie {
         if let Ok(h) = tiny_http::Header::from_bytes("Set-Cookie", cookie.as_bytes()) {
@@ -516,15 +162,22 @@ fn send_static(
 
 /// The running server.
 pub struct RemoteServer {
+    /// Repaint signal for pending input.
+    pub wake: crate::InputWake,
     addr: SocketAddr,
+    tls_relay_port: u16,
+    reachability: intake::Gate,
+    gate_thread: Option<std::thread::JoinHandle<()>>,
     auth: Arc<RemoteAuth>,
+    phones: Arc<phones::PhoneStore>,
     hub: Arc<Hub>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
     last_view_request: Arc<AtomicU64>,
     last_events_read: Arc<AtomicU64>,
+    photos_in: Arc<photo_upload::PhotoUploadInbox>,
     rx: Receiver<RemoteCommand>,
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+
     /// The same server over https, once [`RemoteServer::serve_secure`] opened it.
     secure: Option<tls::SecureDoor>,
     /// Keeps that door open, once asked to ([`RemoteServer::keep_secure`]).
@@ -586,13 +239,23 @@ impl RequestMeta {
     }
 }
 
+/// At most this many companion view image responses may stream concurrently on their own threads.
+const MAX_VIEW_RESPONSES: usize = 16;
+
 /// The parts of a running server a request is answered from.
 struct Served<'a> {
+    wake: &'a crate::InputWake,
+    stop: &'a AtomicBool,
+    gate: &'a intake::Gate,
     auth: &'a RemoteAuth,
+    phones: &'a Arc<phones::PhoneStore>,
+    key_limiter: &'a Mutex<lumap_core::couch_input::KeyRateLimiter>,
     hub: &'a Arc<Hub>,
     view: &'a Mutex<Option<Vec<u8>>>,
     view_req: &'a AtomicU64,
+    view_responses: &'a Arc<AtomicUsize>,
     events_read: &'a AtomicU64,
+    photos_in: &'a Arc<photo_upload::PhotoUploadInbox>,
     tx: &'a Sender<RemoteCommand>,
     /// MCP previews waiting for the editor on their own threads.
     previews: &'a Arc<AtomicUsize>,
@@ -618,41 +281,263 @@ pub fn reads_companion_events(method: &str, path: &str, body: &str) -> bool {
     }
 }
 
-fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
-    let mut body = String::new();
-    let _ = request
-        .as_reader()
-        .take(64 * 1024)
-        .read_to_string(&mut body);
-    let meta = RequestMeta::of(&request);
-    let (method, path) = (meta.method.as_str(), meta.path());
+fn hook_secret_from(meta: &RequestMeta) -> Option<String> {
+    if let Some(s) = meta
+        .header("X-Webhook-Secret")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(s.to_string());
+    }
+    if let Some(auth_val) = meta.header("Authorization") {
+        let trimmed = auth_val.trim();
+        if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
+            let tok = trimmed[7..].trim();
+            if !tok.is_empty() {
+                return Some(tok.to_string());
+            }
+        }
+    }
+    auth::query_value(&meta.url, "secret")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn authorize_and_read(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    pairing: bool,
+    hook_req: bool,
+    role: Option<RemoteRole>,
+) -> Option<(tiny_http::Request, String)> {
+    let peer_addr = request.remote_addr().copied();
+    let method = meta.method.as_str();
     let allowed = meta.may_post();
-    let refuse = |request: tiny_http::Request, status: u16, text: &str| {
-        send_http_text(request, status, "application/json", text.into(), None);
+    let unread_body = method != "GET" && method != "HEAD" && request.body_length().unwrap_or(1) > 0;
+    let fixed_empty_body = request.body_length() == Some(0);
+    let reject = |request: tiny_http::Request, status: u16, text: &str| {
+        if request.body_length().is_none_or(|n| n > 64 * 1024) && method != "GET" {
+            served.gate.drop_addr(peer_addr);
+        }
+        if unread_body {
+            served.gate.close_upload(peer_addr);
+        }
+        send_http_text_opt(
+            request,
+            status,
+            "application/json",
+            text.into(),
+            None,
+            unread_body,
+        );
     };
+    let public_post = pairing
+        || hook_req
+        || meta.path() == "/api/phones/invite/redeem"
+        || meta.path() == "/api/phones/pending";
+    if !public_post && role.is_none() {
+        reject(request, 401, r#"{"error":"authentication required"}"#);
+        return None;
+    }
+    if !allowed {
+        reject(request, 403, FORBIDDEN);
+        return None;
+    }
+    if method == "POST" {
+        let limit = routes::post_body_limit(meta.path());
+        if request.body_length().is_none_or(|n| n > limit) {
+            served.gate.close_upload(peer_addr);
+            send_http_text_opt(
+                request,
+                413,
+                "application/json",
+                r#"{"error":"missing or excessive body length"}"#.into(),
+                None,
+                true,
+            );
+            return None;
+        }
+        return intake::read(request, pairing, served.gate);
+    }
+    if !fixed_empty_body && !served.gate.complete(&request) {
+        served.gate.drop_addr(peer_addr);
+        return None;
+    }
+    Some((request, String::new()))
+}
+
+fn dispatch_inbound_hook(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    body: String,
+) {
+    let hook_id = meta.path().strip_prefix("/api/hook/").unwrap_or("").trim();
+    if hook_id.is_empty() || hook_id.contains('/') {
+        send_http_text(
+            request,
+            400,
+            "application/json",
+            r#"{"error":"invalid hook id"}"#.into(),
+            None,
+        );
+        return;
+    }
+    let payload_json = if body.trim().is_empty() {
+        "{}".to_string()
+    } else {
+        body
+    };
+    let _ = served.tx.send(RemoteCommand::InboundHook {
+        hook_id: hook_id.to_string(),
+        secret: hook_secret_from(meta),
+        payload_json,
+    });
+    served.wake.notify();
+    send_http_text(
+        request,
+        202,
+        "application/json",
+        r#"{"ok":true}"#.into(),
+        None,
+    );
+}
+
+fn handle_early_static_or_upload(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    fixed_empty_body: bool,
+    peer_addr: Option<SocketAddr>,
+    phone: std::net::IpAddr,
+) -> Option<tiny_http::Request> {
+    let (method, path) = (meta.method.as_str(), meta.path());
     if method == "GET" {
         if let Some((mime, text)) = static_asset(path) {
-            // A link's token becomes its role's cookie, so the page can drop it from the
-            // address bar and still be let in.
+            if !fixed_empty_body && !served.gate.complete(&request) {
+                served.gate.drop_addr(peer_addr);
+                return None;
+            }
             let cookie = served
                 .auth
                 .query_role(&meta.url)
                 .map(|role| served.auth.session_cookie_for(role));
             send_static(request, mime, text, cookie);
-            return;
+            return None;
+        }
+        if let Some((mime, bytes)) = batch7_routes::static_binary_asset(path) {
+            if !fixed_empty_body && !served.gate.complete(&request) {
+                served.gate.drop_addr(peer_addr);
+                return None;
+            }
+            batch7_routes::send_binary_asset(request, mime, bytes, None);
+            return None;
         }
     }
-    if method == "POST" && path == "/api/pair" {
-        let (st, mime, text, cookie) = handle_pair(served.auth, allowed, &body);
+    if path.starts_with("/go/")
+        || (path.starts_with("/api/shortcut/") && !path.starts_with("/api/shortcuts"))
+    {
+        batch7_routes::serve_public_shortcut(request, served, meta, fixed_empty_body);
+        return None;
+    }
+    let _ = phone;
+    Some(request)
+}
+
+#[allow(clippy::too_many_lines)]
+fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
+    let Some(phone) = served.gate.peer(&request) else {
+        return;
+    };
+    let peer_addr = request.remote_addr().copied();
+    if request
+        .headers()
+        .iter()
+        .any(|h| h.field.equiv("Transfer-Encoding"))
+    {
+        served.gate.drop_addr(peer_addr);
+        send_http_text(
+            request,
+            413,
+            "application/json",
+            r#"{"error":"chunked uploads are not supported"}"#.into(),
+            None,
+        );
+        return;
+    }
+    let fixed_empty_body = request.body_length() == Some(0);
+    if fixed_empty_body && !served.gate.complete(&request) {
+        served.gate.drop_addr(peer_addr);
+        return;
+    }
+    let meta = RequestMeta::of(&request);
+    let Some(request) =
+        handle_early_static_or_upload(request, served, &meta, fixed_empty_body, peer_addr, phone)
+    else {
+        return;
+    };
+    let (method, path) = (meta.method.as_str(), meta.path());
+    let pairing = method == "POST" && path == "/api/pair";
+    let hook_req = method == "POST" && path.starts_with("/api/hook/");
+    let (role, caller_phone) = batch7_routes::resolve_caller(
+        served.auth,
+        served.phones,
+        &meta.headers,
+        &meta.url,
+        unix_secs(),
+    );
+    if method == "POST" && path == "/api/cast/upload" {
+        batch7_routes::handle_cast_upload_http(request, served, &meta, role);
+        return;
+    }
+    if method == "POST" && path == photo_upload::UPLOAD_PATH {
+        photo_upload::handle_http(
+            request,
+            served.gate,
+            served.wake,
+            served.photos_in,
+            &meta,
+            role,
+        );
+        return;
+    }
+    let allowed = meta.may_post();
+    let Some((request, body)) = authorize_and_read(request, served, &meta, pairing, hook_req, role)
+    else {
+        return;
+    };
+    if served.stop.load(Ordering::Relaxed) || !served.gate.complete(&request) {
+        served.gate.drop_addr(peer_addr);
+        return;
+    }
+    if pairing {
+        let (st, mime, text, cookie) = batch7_routes::handle_pair_with_phones(
+            phone,
+            served.auth,
+            served.phones,
+            allowed,
+            &body,
+            false,
+            unix_secs(),
+        );
         send_http_text(request, st, mime, text, cookie);
         return;
     }
-    let Some(role) = served.auth.role_for(&meta.headers, &meta.url) else {
-        refuse(request, 401, "{\"error\":\"authentication required\"}");
+    if hook_req {
+        dispatch_inbound_hook(request, served, &meta, body);
+        return;
+    }
+    if path == "/api/phones" || path.starts_with("/api/phones/") {
+        batch7_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body);
+        return;
+    }
+    let Some(role) = role else {
         return;
     };
     if method == "GET" && !role.may_read(path) {
-        refuse(request, 403, FORBIDDEN);
+        send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
         return;
     }
     if reads_companion_events(method, path, &body) {
@@ -660,116 +545,252 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
             .events_read
             .store(unix_secs().max(1), Ordering::Relaxed);
     }
-    if method == "GET" && path == "/api/v1/events" {
+    if method == "GET" && (path == "/api/v1/events" || path == "/api/companion/view.png") {
+        serve_special_get(request, served, &meta, role, caller_phone.as_ref(), path);
+        return;
+    }
+    dispatch(request, served, &meta, role, caller_phone.as_ref(), &body);
+}
+
+fn serve_special_get(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    role: RemoteRole,
+    caller_phone: Option<&phones::KnownPhoneSummary>,
+    path: &str,
+) {
+    if path == "/api/v1/events" {
         let ask_seq = auth::query_value(&meta.url, "ask_since")
             .and_then(|n| n.parse().ok())
             .unwrap_or(0);
-        stream::serve(request, served.hub, role, ask_seq);
-        return;
-    }
-    if method == "GET" && path == "/api/companion/view.png" {
-        served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
-        let _ = request.respond(companion_view_response(served.view));
-        return;
-    }
-    let snapshot = served.hub.snapshot();
-    if method == "POST" && path == "/api/companion/mcp" {
-        if role == RemoteRole::Full {
-            let answer = mcp_route::respond(
-                allowed,
-                &body,
-                &snapshot,
-                served.view,
-                served.view_req,
-                served.tx,
-                auth::query_value(&meta.url, "profile"),
-            );
-            match answer {
-                mcp_route::McpAnswer::Now(response) => {
-                    let _ = request.respond(response);
-                }
-                mcp_route::McpAnswer::Preview(wait) => {
-                    mcp_route::answer_later(request, wait, served.previews);
-                }
-            }
-        } else {
-            refuse(request, 403, FORBIDDEN);
-        }
-        return;
-    }
-    let (status, mime, text) = if allowed {
-        let parsed = parse_request_as(role, method, &meta.url, &body, &snapshot);
-        if parsed.status == 200 {
-            for c in parsed.commands {
-                let _ = served.tx.send(c);
-            }
-        }
-        (parsed.status, parsed.mime, parsed.body)
+        let snap = served.hub.snapshot();
+        let caller_seat = served
+            .auth
+            .seat_code_from_headers(&meta.headers)
+            .and_then(|c| snap.seat_map.get(&c).copied());
+        let guard = batch7_routes::stream_phone_guard(served.phones, caller_phone);
+        stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
-        log::warn!(
-            "phone remote: refused a {method} {} from another page",
-            meta.path()
-        );
-        (403, "text/plain", "forbidden".into())
+        served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
+        let response = companion_view_response(served.view);
+        if served.view_responses.fetch_add(1, Ordering::SeqCst) >= MAX_VIEW_RESPONSES {
+            served.view_responses.fetch_sub(1, Ordering::SeqCst);
+            send_http_text_opt(
+                request,
+                503,
+                "application/json",
+                r#"{"error":"too many companion view requests"}"#.into(),
+                None,
+                true,
+            );
+            return;
+        }
+        let count = Arc::clone(served.view_responses);
+        if std::thread::Builder::new()
+            .name("lumap-remote-view".into())
+            .spawn(move || {
+                let _ = request.respond(response);
+                count.fetch_sub(1, Ordering::SeqCst);
+            })
+            .is_err()
+        {
+            served.view_responses.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
+fn dispatch(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    role: RemoteRole,
+    caller_phone: Option<&phones::KnownPhoneSummary>,
+    body: &str,
+) {
+    let method = meta.method.as_str();
+    let snapshot = served.hub.snapshot();
+    if method == "POST" && meta.path() == "/api/companion/mcp" {
+        batch7_routes::dispatch_companion_mcp(request, served, meta, role, body, &snapshot);
+        return;
+    }
+    if method == "POST" && meta.path() == "/api/game/join" {
+        batch7_routes::dispatch_game_join(request, served, meta, role);
+        return;
+    }
+    let seat_code = served.auth.seat_code_from_headers(&meta.headers);
+    let caller_seat = seat_code
+        .as_deref()
+        .and_then(|c| snapshot.seat_map.get(c).copied());
+    let action_id = if method == "POST" {
+        routes::extract_action_id(meta.path(), body, meta.header("X-Lumap-Action-Id"))
+    } else {
+        None
     };
+    let stream_id = meta
+        .header("X-Lumap-Client")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let parsed = routes::parse_request_with_context(
+        role,
+        seat_code.as_deref(),
+        caller_seat,
+        caller_phone.map(|p| p.id.as_str()),
+        Some(served.key_limiter),
+        method,
+        &meta.url,
+        body,
+        &snapshot,
+    );
+    let (status, mime, text) =
+        finish_parsed_dispatch(served, parsed, action_id, stream_id.as_deref());
     send_http_text(request, status, mime, text, None);
+}
+
+fn finish_parsed_dispatch(
+    served: &Served<'_>,
+    parsed: ParsedWebRequest,
+    action_id: Option<String>,
+    stream_id: Option<&str>,
+) -> (u16, &'static str, String) {
+    if parsed.status != 200 {
+        return (parsed.status, parsed.mime, parsed.body);
+    }
+    if let Some(id) = action_id.filter(|_| !parsed.commands.is_empty()) {
+        let total = parsed.commands.len();
+        for (i, c) in parsed.commands.into_iter().enumerate() {
+            let cmd = if i + 1 == total {
+                RemoteCommand::Tracked {
+                    command: Box::new(c),
+                    reply: ActionReply::new(
+                        Arc::clone(served.hub),
+                        stream_id.map(str::to_string),
+                        id.clone(),
+                    ),
+                }
+            } else {
+                c
+            };
+            let _ = served.tx.send(cmd);
+            served.wake.notify();
+        }
+        return (
+            202,
+            "application/json",
+            serde_json::json!({ "id": id }).to_string(),
+        );
+    }
+    for c in parsed.commands {
+        let _ = served.tx.send(c);
+        served.wake.notify();
+    }
+    (parsed.status, parsed.mime, parsed.body)
 }
 
 impl RemoteServer {
     /// Binds `0.0.0.0:port` (`0` picks a free port) and serves on a background thread.
     pub fn bind(port: u16) -> Result<Self, String> {
-        let server = tiny_http::Server::http(("0.0.0.0", port)).map_err(|e| e.to_string())?;
-        let addr = crate::platform::listen_addr_ip(server.server_addr())?;
+        Self::bind_with_phones(port, Arc::new(phones::PhoneStore::new_in_memory()))
+    }
+
+    /// Binds `0.0.0.0:port` sharing `phones` with the desktop editor UI.
+    pub fn bind_with_phones(port: u16, phones: Arc<phones::PhoneStore>) -> Result<Self, String> {
+        let server = tiny_http::Server::http(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+        let upstream = crate::platform::listen_addr_ip(server.server_addr())?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let gate = intake::Gate::default();
+        let reachability = gate.clone();
+        let (addr, tls_relay_port, gate_thread) =
+            gate.listen(port, upstream.port(), Arc::clone(&stop))?;
         let auth = Arc::new(RemoteAuth::new());
+        let key_limiter = Arc::new(Mutex::new(
+            lumap_core::couch_input::KeyRateLimiter::default(),
+        ));
         let hub = Arc::new(Hub::new());
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
         let last_view_request = Arc::new(AtomicU64::new(0));
         let last_events_read = Arc::new(AtomicU64::new(0));
+        let photos_in = Arc::new(photo_upload::PhotoUploadInbox::default());
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
-        let stop = Arc::new(AtomicBool::new(false));
-        let (auth_t, hub_t, view_t, view_req_t, stop_t) = (
+        let wake = crate::InputWake::default();
+        let signal = wake.clone();
+        let (auth_t, phones_t, limiter_t, hub_t, view_t, view_req_t, stop_t) = (
             Arc::clone(&auth),
+            Arc::clone(&phones),
+            Arc::clone(&key_limiter),
             Arc::clone(&hub),
             Arc::clone(&companion_view_png),
             Arc::clone(&last_view_request),
             Arc::clone(&stop),
         );
         let events_read_t = Arc::clone(&last_events_read);
+        let photos_in_t = Arc::clone(&photos_in);
         let previews_t = Arc::new(AtomicUsize::new(0));
-        let thread = std::thread::Builder::new()
+        let view_responses_t = Arc::new(AtomicUsize::new(0));
+        std::thread::Builder::new()
             .name("lumap-remote".into())
             .spawn(move || {
                 let served = Served {
+                    gate: &gate,
+                    stop: &stop_t,
+                    wake: &signal,
                     auth: &auth_t,
+                    phones: &phones_t,
+                    key_limiter: &limiter_t,
                     hub: &hub_t,
                     view: &view_t,
                     view_req: &view_req_t,
+                    view_responses: &view_responses_t,
                     events_read: &events_read_t,
+                    photos_in: &photos_in_t,
                     tx: &tx,
                     previews: &previews_t,
                 };
-                while !stop_t.load(Ordering::Relaxed) {
-                    let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(100)) else {
-                        continue;
-                    };
-                    handle_remote_request(request, &served);
-                }
+                std::thread::scope(|scope| {
+                    for _ in 0..4 {
+                        scope.spawn(|| {
+                            while !stop_t.load(Ordering::Relaxed) {
+                                if let Ok(Some(request)) =
+                                    server.recv_timeout(Duration::from_millis(50))
+                                {
+                                    handle_remote_request(request, &served);
+                                }
+                            }
+                        });
+                    }
+                });
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| {
+                stop.store(true, Ordering::Relaxed);
+                e.to_string()
+            })?;
         log::info!("phone remote on http://{addr}");
         Ok(Self {
+            wake,
             addr,
+            tls_relay_port,
+            reachability,
+            gate_thread: Some(gate_thread),
             auth,
+            phones,
             hub,
             companion_view_png,
             last_view_request,
             last_events_read,
+            photos_in,
             rx,
             stop,
-            thread: Some(thread),
+
             secure: None,
             keeper: None,
         })
+    }
+
+    /// Returns the shared [`phones::PhoneStore`] used by HTTP endpoints and desktop UI.
+    #[must_use]
+    pub fn phones(&self) -> Arc<phones::PhoneStore> {
+        Arc::clone(&self.phones)
     }
 
     /// Opens the secure door: the same page and API over https on `port` (`0` picks a free
@@ -804,7 +825,7 @@ impl RemoteServer {
         // A door already open lets go of its port first, so it can be opened again on it.
         self.secure = None;
         let (cert, made) = tls::cert::load_or_make(dir, names, unix_secs())?;
-        let door = tls::SecureDoor::open(port, &cert, self.addr.port())?;
+        let door = tls::SecureDoor::open(port, &cert, self.tls_relay_port)?;
         let addr = door.addr();
         self.secure = Some(door);
         self.publish((*self.hub.snapshot()).clone());
@@ -841,11 +862,17 @@ impl RemoteServer {
             .chain(picked)
             .map(|ip| ip.to_string())
             .collect();
-        let opened = keeper.poll(&names, &mut self.secure, self.addr.port());
+        let opened = keeper.poll(&names, &mut self.secure, self.tls_relay_port);
         if opened {
             self.publish((*self.hub.snapshot()).clone());
         }
         opened
+    }
+
+    /// Distinct non-self phone count and time of the latest non-self request, if any arrived.
+    #[must_use]
+    pub fn contact_summary(&self) -> Option<RemoteContact> {
+        self.reachability.contact_summary()
     }
 
     /// Bound address.
@@ -864,7 +891,7 @@ impl RemoteServer {
     }
 
     /// 6-digit numeric PIN displayed alongside the QR code for manual browser pairing.
-    pub fn pin(&self) -> &str {
+    pub fn pin(&self) -> String {
         self.auth.pin()
     }
 
@@ -908,6 +935,12 @@ impl RemoteServer {
         last > 0 && unix_secs().saturating_sub(last) <= within_secs
     }
 
+    /// Drains validated photos uploaded via `POST /api/photo/upload` since the last call.
+    #[must_use]
+    pub fn drain_photos(&self) -> Vec<photo_upload::UploadedPhoto> {
+        self.photos_in.drain()
+    }
+
     /// Commands received since the last call.
     pub fn drain(&self) -> Vec<RemoteCommand> {
         let mut out = Vec::new();
@@ -922,10 +955,20 @@ impl RemoteServer {
 
 impl Drop for RemoteServer {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        // Every open page is told the remote stopped, then its stream ends.
+        // Every open page is told the remote stopped, then its stream ends cleanly before sockets close.
+        let had_streams = self.hub.streams() > 0;
         self.hub.close();
-        if let Some(t) = self.thread.take() {
+        let deadline = Instant::now() + Duration::from_millis(100);
+        while self.hub.streams() > 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        if had_streams {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.stop.store(true, Ordering::SeqCst);
+        self.secure = None;
+        if let Some(t) = self.gate_thread.take() {
+            t.thread().unpark();
             let _ = t.join();
         }
     }

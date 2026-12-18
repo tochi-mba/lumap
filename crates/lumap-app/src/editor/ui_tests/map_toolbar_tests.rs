@@ -107,7 +107,7 @@ fn adding_and_tools_are_two_menus_and_the_scan_tools_wait_for_a_scan() {
         "Add surface",
         "Add cut-out",
         "Straight screen",
-        "Pick Surface",
+        "Pick a thing in the photo",
         "Pin a point",
         "Even out bright and pale",
         "Mappings",
@@ -123,7 +123,7 @@ fn adding_and_tools_are_two_menus_and_the_scan_tools_wait_for_a_scan() {
         "Overlays",
         "Snap",
         "Edit on the wall",
-        "Fit view",
+        "Show all of it",
     ] {
         assert!(
             h.query_by_label(group).is_some(),
@@ -148,7 +148,7 @@ fn adding_and_tools_are_two_menus_and_the_scan_tools_wait_for_a_scan() {
     click(&mut h, TOOLS_MENU);
     for item in [
         "Find surfaces",
-        "Pick Surface",
+        "Pick a thing in the photo",
         "Pin a point",
         "Even out bright and pale",
     ] {
@@ -162,7 +162,7 @@ fn adding_and_tools_are_two_menus_and_the_scan_tools_wait_for_a_scan() {
         "saved mappings need no scan"
     );
     click(&mut h, TOOLS_MENU);
-    assert!(h.query_by_label("Pick Surface").is_none());
+    assert!(h.query_by_label("Pick a thing in the photo").is_none());
 
     scan_left(&mut h);
     click(&mut h, TOOLS_MENU);
@@ -170,7 +170,7 @@ fn adding_and_tools_are_two_menus_and_the_scan_tools_wait_for_a_scan() {
     assert!(h
         .query_by_label(&format!("Find surfaces ({found})"))
         .is_some());
-    click(&mut h, "Pick Surface");
+    click(&mut h, "Pick a thing in the photo");
     assert_eq!(h.state().canvas.tool, Tool::Pick);
     assert!(
         h.query_by_label("Pick tool").is_some(),

@@ -85,8 +85,8 @@
         },
         {
           "file": "rig/action-camera.md",
-          "title": "An action camera over Wi-Fi",
-          "description": "Use an action camera that makes its own Wi-Fi network."
+          "title": "Wi-Fi cameras",
+          "description": "Connect Wi-Fi body cameras, action cameras, RTSP/ONVIF IP cameras, and phone IP camera apps."
         },
         {
           "file": "rig/scan.md",
@@ -240,6 +240,11 @@
           "file": "design/camera-as-content.md",
           "title": "The camera as content",
           "description": "Put the live camera picture on a surface."
+        },
+        {
+          "file": "design/screens.md",
+          "title": "Screens and windows",
+          "description": "Show a live window or display, cover it in one press, and control it from your phone."
         }
       ]
     },
@@ -493,6 +498,11 @@
           "anchor": "troubleshooting"
         },
         {
+          "file": "reference/whats-new/0-16.md",
+          "title": "What's new in lumap 0.16",
+          "description": "A unified dark Studio refresh across every workspace, hardened phone remote controls, and automatic phone reachability diagnostics."
+        },
+        {
           "file": "reference/whats-new/0-15.md",
           "title": "What's new in lumap 0.15",
           "description": "Five new room games, any number of controllers, and cameras that recover by themselves."
@@ -565,6 +575,10 @@
     {
       "file": "plans/",
       "why": "Plans for building lumap. They say what was intended, not what it does."
+    },
+    {
+      "file": "adr/",
+      "why": "Architecture Decision Records for implementers, not end-user documentation."
     }
   ],
   "moved": [

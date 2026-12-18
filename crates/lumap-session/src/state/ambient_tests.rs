@@ -281,7 +281,7 @@ fn the_wall_shows_the_scene_mixed_in_and_the_show_is_not_changed() {
     e.tick_show(0.0);
     e.tick_show(0.5);
     assert!((e.ambient_mix() - 0.5).abs() < 1e-9, "half way in");
-    e.poll_sources(false);
+    e.poll_sources_now(false);
     assert!(
         e.sources.frame("ambient-logo").is_some(),
         "its content is drawn"

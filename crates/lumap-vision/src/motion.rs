@@ -1,42 +1,118 @@
 //! Brightness-normalised motion and presence zones.
+use crate::expect::{too_dark_to_judge, ExpectedRange};
 use crate::Gray;
 use lumap_core::geom::Vec2;
+
+/// Background memory time constant in seconds (gives ~0.015 per frame at 30 fps).
+const BG_TAU: f64 = 2.2;
+/// Per-pixel noise adaptation time constant in seconds.
+const NOISE_TAU: f64 = 8.0;
+/// Baseline sensor noise floor in grey levels.
+const MIN_NOISE: f32 = 4.0;
+/// Minimum absolute delta above background to count as motion above noise.
+const MIN_DELTA: f32 = 10.0;
+
 /// Running-background motion detector.
 pub struct MotionDetector {
     background: Vec<f32>,
+    /// Per-pixel running noise estimate in grey levels.
+    noise: Vec<f32>,
     /// The last picture, its brightness evened out as the background's is.
     latest: Vec<f32>,
     motion: Gray,
     ready: bool,
+    too_dark: bool,
+    last_t: Option<f64>,
 }
 impl MotionDetector {
     /// Creates a detector.
     pub fn new(w: u32, h: u32) -> Self {
+        let n = w as usize * h as usize;
         Self {
-            background: vec![0.0; w as usize * h as usize],
-            latest: vec![0.0; w as usize * h as usize],
+            background: vec![0.0; n],
+            noise: vec![MIN_NOISE; n],
+            latest: vec![0.0; n],
             motion: Gray::new(w, h),
             ready: false,
+            too_dark: false,
+            last_t: None,
         }
     }
-    /// Updates from a camera frame while ignoring global exposure changes.
+    /// Updates from a camera frame while ignoring global exposure changes (assumes 30 fps).
     pub fn update(&mut self, f: &Gray) {
+        let t = self.last_t.map_or(0.0, |prev| prev + 1.0 / 30.0);
+        self.update_expected(f, None, t);
+    }
+
+    /// Updates from camera frame `f` at `t` seconds, subtracting any expected projected light
+    /// `expected` (with exposure fit) and using a time-constant background outside projector reach.
+    pub fn update_expected(&mut self, f: &Gray, expected: Option<&ExpectedRange>, t: f64) {
         if f.width != self.motion.width || f.height != self.motion.height {
             *self = Self::new(f.width, f.height);
         }
-        let mean = f.data.iter().map(|&v| f32::from(v)).sum::<f32>() / f.data.len().max(1) as f32;
+        let n = f.data.len();
+        if n == 0 {
+            return;
+        }
+        let dt = self
+            .last_t
+            .map_or(1.0 / 30.0, |prev| (t - prev).clamp(1e-3, 1.0));
+        self.last_t = Some(t);
+        let alpha = (1.0 - (-dt / BG_TAU).exp()) as f32;
+        let alpha_noise = (1.0 - (-dt / NOISE_TAU).exp()) as f32;
+        self.too_dark = too_dark_to_judge(f);
+
+        let exp =
+            expected.filter(|e| e.width == f.width && e.height == f.height && e.lo.len() == n);
+        let mean = if exp.is_none() {
+            f.data.iter().map(|&v| f32::from(v)).sum::<f32>() / n as f32
+        } else {
+            0.0
+        };
+
         for (i, &v) in f.data.iter().enumerate() {
-            let normal = f32::from(v) - mean + 128.0;
+            let obs = f32::from(v);
+            let normal = match exp {
+                Some(e) if e.reach[i] => {
+                    let lo = f32::from(e.lo[i]);
+                    let hi = f32::from(e.hi[i]);
+                    let residual = if obs < lo {
+                        obs - lo
+                    } else if obs > hi {
+                        obs - hi
+                    } else {
+                        0.0
+                    };
+                    128.0 + residual
+                }
+                Some(e) => (obs - e.offset) / e.gain.max(0.25),
+                None => obs - mean + 128.0,
+            };
             if self.ready {
                 let d = (normal - self.background[i]).abs();
-                self.motion.data[i] = (d * 5.0).clamp(0.0, 255.0) as u8;
-                self.background[i] = self.background[i] * 0.985 + normal * 0.015;
+                let thresh = (self.noise[i] * 2.5).max(MIN_DELTA);
+                self.motion.data[i] = if d > thresh {
+                    (d * 5.0).clamp(0.0, 255.0) as u8
+                } else {
+                    if d < self.noise[i] * 3.0 {
+                        self.noise[i] = (self.noise[i] * (1.0 - alpha_noise) + d * alpha_noise)
+                            .clamp(2.5, 24.0);
+                    }
+                    0
+                };
+                self.background[i] = self.background[i] * (1.0 - alpha) + normal * alpha;
             } else {
                 self.background[i] = normal;
             }
             self.latest[i] = normal;
         }
         self.ready = true;
+    }
+
+    /// True when the last picture was too dark to judge whether anyone is in the room.
+    #[must_use]
+    pub fn cannot_see(&self) -> bool {
+        self.too_dark
     }
     /// Motion amount inside a normalised polygon.
     pub fn zone(&self, poly: &[Vec2], sensitivity: f64) -> f64 {
@@ -63,35 +139,62 @@ impl MotionDetector {
             (sum / f64::from(n) * sensitivity * 5.0).clamp(0.0, 1.0)
         }
     }
-    /// Motion over the whole picture, `0..=1` (as [`Self::zone`] of the whole frame at
-    /// sensitivity 1), and where it is: the motion-weighted centre in normalised picture
-    /// coordinates, or `None` when nothing moves. What room presence reads, so it needs no
-    /// zone of its own.
+    /// Motion over the whole picture, `0..=1`, counting only connected patches of at least a
+    /// third of a percent of the picture standing well above per-pixel noise, and where it is:
+    /// the motion-weighted centre in normalised picture coordinates, or `None` when nothing moves.
     pub fn presence(&self) -> (f64, Option<Vec2>) {
-        let (w, h) = (self.motion.width, self.motion.height);
-        let (mut sum, mut sx, mut sy) = (0.0, 0.0, 0.0);
-        let mut n = 0u64;
-        for y in 0..h {
-            for x in 0..w {
-                let v = f64::from(self.motion.get(x, y)) / 255.0;
-                n += 1;
-                // Faint sensor noise says nothing about where somebody is.
-                if v >= 0.2 {
-                    sum += v;
-                    sx += v * (f64::from(x) + 0.5);
-                    sy += v * (f64::from(y) + 0.5);
-                }
-            }
-        }
-        if n == 0 {
+        let (w, h) = (self.motion.width as usize, self.motion.height as usize);
+        let n = w * h;
+        if n == 0 || !self.ready || self.too_dark {
             return (0.0, None);
         }
-        let all: f64 = self.motion.data.iter().map(|&v| f64::from(v) / 255.0).sum();
-        #[allow(clippy::cast_precision_loss)]
-        let energy = (all / n as f64 * 5.0).clamp(0.0, 1.0);
-        let centre =
-            (sum > 1e-9).then(|| Vec2::new(sx / sum / f64::from(w), sy / sum / f64::from(h)));
-        (energy, centre)
+        let min_area = ((n as f64 / 300.0).ceil() as usize).max(2);
+        let mut seen = vec![false; n];
+        let mut stack = Vec::new();
+        let mut patch = Vec::new();
+        let (mut total_v, mut total_px, mut sx, mut sy) = (0.0, 0usize, 0.0, 0.0);
+
+        for start in 0..n {
+            if self.motion.data[start] == 0 || seen[start] {
+                continue;
+            }
+            seen[start] = true;
+            stack.push(start);
+            patch.clear();
+            while let Some(i) = stack.pop() {
+                patch.push(i);
+                let (x, y) = (i % w, i / w);
+                for (dx, dy) in [(-1isize, 0), (1, 0), (0, -1), (0, 1)] {
+                    let (xx, yy) = (x as isize + dx, y as isize + dy);
+                    if xx >= 0 && yy >= 0 && xx < w as isize && yy < h as isize {
+                        let j = yy as usize * w + xx as usize;
+                        if self.motion.data[j] > 0 && !seen[j] {
+                            seen[j] = true;
+                            stack.push(j);
+                        }
+                    }
+                }
+            }
+            if patch.len() < min_area {
+                continue;
+            }
+            for &i in &patch {
+                let v = f64::from(self.motion.data[i]) / 255.0;
+                let (x, y) = (i % w, i / w);
+                total_v += v;
+                total_px += 1;
+                sx += v * (x as f64 + 0.5);
+                sy += v * (y as f64 + 0.5);
+            }
+        }
+        if total_px == 0 || total_v <= 1e-9 {
+            return (0.0, None);
+        }
+        let patch_frac = total_px as f64 / n as f64;
+        let mean_v = total_v / total_px as f64;
+        let energy = (patch_frac * 20.0 * mean_v).clamp(0.0, 1.0);
+        let centre = Vec2::new(sx / total_v / w as f64, sy / total_v / h as f64);
+        (energy, Some(centre))
     }
 
     /// Debug motion image.
@@ -232,6 +335,7 @@ fn inside(p: Vec2, poly: &[Vec2]) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -323,5 +427,121 @@ mod tests {
         let at = presses(30, |t| (5.0..6.0).contains(&t) || (18.0..19.0).contains(&t));
         assert_eq!(at.len(), 2, "{at:?}");
         assert!(presses(10, |_| false).is_empty());
+    }
+
+    #[test]
+    fn same_result_at_5_and_30_fps_and_small_figure_wakes_while_noise_does_not() {
+        let run = |fps: usize| {
+            let mut m = MotionDetector::new(160, 90);
+            let mut out = Vec::new();
+            for k in 0..fps * 5 {
+                let t = k as f64 / fps as f64;
+                let g = Gray::from_fn(160, 90, |x, y| {
+                    // Somebody enters at t = 1..2 s, then stands still at (70..78, 30..40) (~0.55%).
+                    if t >= 1.0 && (70..78).contains(&x) && (30..40).contains(&y) {
+                        180
+                    } else {
+                        50
+                    }
+                });
+                m.update_expected(&g, None, t);
+                if (t - 1.2).abs() < 0.11 || (t - 4.8).abs() < 0.11 {
+                    out.push((t, m.presence().0));
+                }
+            }
+            out
+        };
+        let r30 = run(30);
+        let r5 = run(5);
+        // Right after appearing (t ~ 1.2 s), both wake the room (>= 0.06).
+        assert!(r30[0].1 >= 0.06, "30fps early: {r30:?}");
+        assert!(r5[0].1 >= 0.06, "5fps early: {r5:?}");
+        // After ~3.8 s standing still, both have adapted at the same rate per second (< 0.03).
+        let last30 = r30.last().unwrap().1;
+        let last5 = r5.last().unwrap().1;
+        assert!(
+            (last30 - last5).abs() < 0.02,
+            "30fps={last30}, 5fps={last5}"
+        );
+
+        // Scattered single-pixel speckles do not pass the 1/3% connected-patch requirement.
+        let mut m = MotionDetector::new(160, 90);
+        m.update_expected(&Gray::from_fn(160, 90, |_, _| 50), None, 0.0);
+        m.update_expected(
+            &Gray::from_fn(
+                160,
+                90,
+                |x, y| if x % 8 == 0 && y % 8 == 0 { 250 } else { 50 },
+            ),
+            None,
+            0.1,
+        );
+        assert_eq!(m.presence(), (0.0, None));
+
+        // Too dark to judge sets cannot_see and produces no motion.
+        m.update_expected(&Gray::from_fn(160, 90, |_, _| 3), None, 0.2);
+        assert!(m.cannot_see());
+        assert_eq!(m.presence(), (0.0, None));
+    }
+
+    #[test]
+    fn moving_look_subtracted_by_expected_range_gives_zero_motion_and_flat_zone_meters() {
+        use crate::correspondence::Correspondence;
+        use crate::expect::{Expect, ScanView, SHOWN_H, SHOWN_W};
+        use std::sync::Arc;
+
+        let mut proj = Vec::with_capacity((SHOWN_W * SHOWN_H) as usize);
+        for y in 0..SHOWN_H {
+            for x in 0..SHOWN_W {
+                proj.push([x as f32 + 0.5, y as f32 + 0.5]);
+            }
+        }
+        let scan = ScanView {
+            corr: Arc::new(Correspondence {
+                cam_w: SHOWN_W,
+                cam_h: SHOWN_H,
+                proj_w: SHOWN_W,
+                proj_h: SHOWN_H,
+                proj,
+                confidence: vec![255; (SHOWN_W * SHOWN_H) as usize],
+                band: Vec::new(),
+            }),
+            white: Arc::new(Gray::from_fn(SHOWN_W, SHOWN_H, |_, _| 210)),
+            black: Arc::new(Gray::from_fn(SHOWN_W, SHOWN_H, |_, _| 20)),
+        };
+        let mut exp = Expect::new();
+        exp.set_scan("left", scan.clone(), Some(1.5));
+        let mut det = MotionDetector::new(SHOWN_W, SHOWN_H);
+        let zone = [
+            Vec2::new(0.1, 0.1),
+            Vec2::new(0.9, 0.1),
+            Vec2::new(0.9, 0.9),
+            Vec2::new(0.1, 0.9),
+        ];
+
+        let look = |t: f64| {
+            Gray::from_fn(SHOWN_W, SHOWN_H, |x, _| {
+                let cx = ((t * 0.6).sin() * 0.5 + 0.5) * f64::from(SHOWN_W);
+                let dist = (f64::from(x) - cx).abs();
+                (30.0 + (1.0 - (dist / 24.0).min(1.0)) * 210.0) as u8
+            })
+        };
+        for k in 0..100 {
+            let t = f64::from(k) * 0.05;
+            exp.push_shown("left", &look(t), t);
+            let shown_cam = look((t - 1.5).max(0.0));
+            let cam = Gray::from_fn(SHOWN_W, SHOWN_H, |x, y| {
+                let b = f64::from(scan.black.get(x, y));
+                let w = f64::from(scan.white.get(x, y));
+                let s = f64::from(shown_cam.get(x, y)) / 255.0;
+                (b + (w - b) * s).clamp(0.0, 255.0) as u8
+            });
+            let range = exp.observe(&cam, t);
+            det.update_expected(&cam, range.as_ref(), t);
+            if t >= 2.0 {
+                assert_eq!(det.presence(), (0.0, None), "t={t}");
+                assert!(det.zone(&zone, 1.0) < 1e-9, "zone not flat at t={t}");
+            }
+        }
     }
 }

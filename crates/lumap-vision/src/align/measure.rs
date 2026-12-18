@@ -52,7 +52,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            edge_reach: 8.0,
+            edge_reach: 4.0,
             line_reach: 8.0,
             least: 12.0,
             tolerance: 1.0,
@@ -291,7 +291,13 @@ impl Look<'_> {
     /// The edge's offset along `n` from `p`, where one is found.
     fn edge(&self, p: Vec2, n: Vec2) -> Option<f64> {
         let s = self.settings;
-        edge_offset_step(&self.prep, p, n, s.edge_reach, s.step)
+        edge_offset_step(&self.prep, p, n, s.edge_reach, s.step).or_else(|| {
+            if (s.edge_reach - 4.0).abs() < 1e-6 {
+                edge_offset_step(&self.prep, p, n, 8.0, s.step)
+            } else {
+                None
+            }
+        })
     }
 
     /// Where the line is along `n` from the edge point `q`: the centre of its light over the

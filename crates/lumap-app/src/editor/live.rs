@@ -146,6 +146,8 @@ pub struct LiveState {
     pub(crate) playlist: super::playlist::PlaylistState,
     /// Latest camera glare / stray-light reports keyed by projector id.
     pub(crate) glare_reports: HashMap<String, lumap_vision::glare::GlareReport>,
+    /// Latest proof sheet summary and rendered image.
+    pub(crate) last_proof: Option<super::lab::proof::ProofSummary>,
     /// Moved-projector alert and redesign proposals when an anchored piece fell off.
     pub(crate) moved_alert: Option<super::follow::MovedAlert>,
     /// Something stays in a projector's light, or it was zoomed: scan again, or leave it?
@@ -308,7 +310,10 @@ impl LumapApp {
     /// A scan, drift check or re-align is under way. One that has finished but whose sheet is
     /// still open is not: the wall is free again.
     pub(crate) fn scan_running(&self) -> bool {
-        self.scan.as_ref().is_some_and(|s| !s.finished()) || self.live.closer.busy()
+        self.scan
+            .as_ref()
+            .is_some_and(|s| !s.finished() || !s.proposals().is_empty())
+            || self.live.closer.busy()
     }
 
     /// Starts a scan, drift check or re-align of one projector, or of every projector that is
@@ -487,7 +492,33 @@ impl LumapApp {
         if !session.finished() || self.live.settled {
             return;
         }
+        if !self.live.lab_scan && self.panels.scan_sheet && session.review_places(&self.editor) {
+            return;
+        }
         self.live.settled = true;
+        if let Some((id, map)) = session.finish_spot(&self.editor) {
+            let wk = &mut self.panels.walkaround;
+            self.panels.scan_sheet = false;
+            self.live.pending_controller_scan = false;
+            let spot_name = id.replace('-', " ");
+            if wk
+                .pending_scan
+                .as_ref()
+                .is_some_and(|(want, _)| want == &id)
+            {
+                let ok = map.is_some_and(|m| wk.give_map(&id, m.corr, m.white, m.black));
+                if ok {
+                    wk.pending_scan = None;
+                    wk.status = format!("{spot_name} has its own map of the wall now.");
+                    panels::scan::walkaround_ui::save_spots(&self.editor, wk);
+                } else {
+                    wk.status = format!("The scan from {spot_name} was stopped.");
+                    wk.pending_scan = Some((id, 0));
+                }
+                self.editor.status.clone_from(&wk.status);
+            }
+            return;
+        }
         self.live.camera_lag = session.lag().or(self.live.camera_lag);
         let kind = session.kind;
         self.live.outcome = Some(match session.phase().clone() {
@@ -636,6 +667,12 @@ impl LumapApp {
     pub(crate) fn scan_sheet(&mut self, ctx: &egui::Context, actions: &mut panels::Actions) {
         let closer = self.live.closer.progress();
         if self.panels.scan_sheet {
+            if let Some(session) = self.scan.as_mut() {
+                if !session.proposals().is_empty() {
+                    panels::scan::review_places(ctx, session, &self.editor);
+                    return;
+                }
+            }
             panels::scan::sheet(
                 ctx,
                 &mut self.editor,
@@ -706,8 +743,12 @@ impl LumapApp {
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         self.panels.desk_seen = self.live.desk.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
-        self.editor
-            .tick_companion(now, now_secs, self.panels.seen.as_ref());
+        let comp_seen = self.panels.seen.as_ref().or(self.panels.desk_seen.as_ref());
+        let was_dimmed = self.editor.companion.face_dimmed;
+        self.editor.tick_companion(now, now_secs, comp_seen);
+        if self.editor.companion.face_dimmed != was_dimmed {
+            self.editor.invalidate_frame_scenes();
+        }
         let pause_view = self.editor.power.pause_previews && !self.editor.show_mode;
         if !pause_view
             && !self.optical_scan_active()

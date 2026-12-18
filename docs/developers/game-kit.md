@@ -29,7 +29,9 @@ The button opens a dialog:
 | `baked_warp.json`, `warp_<projector>.png`, `blend_<projector>.png` | Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running. |
 | `unity/*.cs` | `LumapStage` (loads stage.json, sizes the [RenderTexture](https://docs.unity3d.com/ScriptReference/RenderTexture.html), reloads on change), `LumapSpout` (gives the picture and its name to KlakSpout's sender), `LumapInput` (keys and buttons with either of Unity's input systems), `LumapWarpOutput` (the baked warp on a camera of its own), `LumapVisionOsc` (camera, players and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapRoomBreaker`. |
 | `unity/builtin`, `unity/urp`, `unity/hdrp` | The baked warp shader for each pipeline. |
-| `godot/` | `lumap_stage.gd`, `lumap_osc.gd` and `lumap_baked_warp.gdshader`. |
+| `godot/` | `lumap_stage.gd`, `lumap_osc.gd`, `lumap_audio.gd`, and `lumap_baked_warp.gdshader`. |
+| `unreal/` | `LumapStageAdapter.h` (C++ struct helper for `layout_profile` and `spatial_audio`). |
+| `unity/*.cs` | Also includes `LumapSpatialAudio.cs` (maps stage coordinates onto calibrated audio speakers). |
 | `README.md` | What is in the kit, for this room: canvas size, Spout name, ports, each surface's role. |
 
 From the command line: `lumap export-stage <show> --out <folder> --complete`.
@@ -54,8 +56,51 @@ role is only what the name suggests). The file also has:
 - `safe_map`, once the AI Companion has mapped the wall: the legibility grid of one projector
   (`width`, `height`, `legibility` and `cells` row by row from the top) and its best `spots`
   on the stage.
+- `layout_profile`: precomputed adaptive room graph (`primary_surface`, left-to-right `surface_order`,
+  adjacent `neighbors` with `left`/`right`/`floor`/`ceiling`/`corner` edges, `best_hud_spot`,
+  `has_door`, `has_ledges`, `minimum_viable_room` as `"single_wall"` or `"multi_surface"`,
+  `playable_bounds` excluding SafeMap blur/shadows/clutter/doors, privacy-safe `zone_tags`/`zones`
+  for active Follower/Bed/Desk/Kitchen zones, and `surface_descriptors` with `role_tags`,
+  normalized/pixel sizes, and optional physical dimensions).
+- `spatial_audio`: calibrated room speaker topology (`channel_mode`, `speaker_channels`,
+  `speakers` as `{ id, round_deg }`, and an honest `calibration_warning` when running on Mono),
+  controller gyro `pointer_audio` parameters, and `surface_matrix` (`sound_angle_deg`,
+  `sound_depth`, `sound_pan`, `weights`, and `[fl, fr, rl, rr, center, lfe]` `mix_5_1`).
 
 A version 1 file still reads: every new field has a default.
+
+## Adaptive room layout and simulator fixtures
+
+Games can adapt automatically from one plain bedroom wall up to corner desks, door-and-shelf
+walls, or multi-projector wrap-around rooms without hardcoding surface IDs:
+
+- **Rust SDK helpers (`lumap_core::game`):** `adapt_game_viewports(&StageLayout, min_aspect, max_panes)`
+  solves 1..N viewport panes respecting `playable_bounds` and `min_aspect`; query helpers
+  `get_primary_surface`, `get_surfaces_left_to_right`, `find_by_role_or_fallback`,
+  `get_best_hud_position`, and `generate_ledge_colliders` provide safe single-wall fallbacks.
+- **Engine starter helpers (`lumap_core::game`):** Unity (`GetPrimarySurface()`,
+  `GetSurfacesLeftToRight()`, `FindByRoleOrFallback()`, `GetBestHudPosition()`,
+  `GenerateLedgeColliders()`), Godot 4 (`get_primary_surface()`, `get_surfaces_left_to_right()`,
+  `find_by_role_or_fallback()`, `get_best_hud_position()`, `generate_ledge_colliders()`), and Unreal
+  (`LumapStageAdapter.h`).
+- **Synthetic room simulator fixtures:** `bundled_room_fixtures()` provides
+  `single-wall-bedroom.stage.json`, `l-corner-desk.stage.json`, `wall-door-and-shelf.stage.json`,
+  and `wide-dual-projector.stage.json` for testing room adaptation without owning multiple rooms.
+
+## Spatial audio and Vision OSC audio bus
+
+- **Panning oracle (`spatial_audio.surface_matrix` + `resolve_sfx_at` / `resolve_emitter_pos`):**
+  Unity (`LumapSpatialAudio.cs`), Godot 4 (`lumap_audio.gd`), FMOD, and Wwise can read precomputed
+  speaker weights and `mix_5_1` (`[fl, fr, rl, rr, center, lfe]`) directly when rendering their own
+  audio engine.
+- **Live OSC audio-reactivity & layout updates (Vision OSC port):**
+  - `/lumap/stage/layout`: live stage summary emitted whenever the room layout or speaker count changes.
+  - `/lumap/stage/audio/beat`, `/lumap/stage/audio/energy`, `/lumap/stage/audio/bands`: throttled
+    normalized floats (`[low, mid, high]` for bands) while music or ambient audio plays.
+  - `/lumap/stage/audio/pointer/<n>`: controller gyro pointer ray audio feedback (`[pan, gain, freq_hz, angle_deg, trigger]`).
+  - `/lumap/stage/audio/mix`: spatial mix guidance `[pan, gain, lowpass_hz, fl, fr, rl, rr, center, lfe]`.
+- **Room-speaker SFX trigger (`/game/sound/place`):** sends `<cue> <x> <y> <gain>` (or comma-separated)
+  through `room_sound::Place` and lumap's spatialized `MixerEngine` across stereo or surround speakers.
 
 ## Auto-sync stage.json
 

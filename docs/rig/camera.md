@@ -95,3 +95,25 @@ further, and each is off until you turn it on:
   [the AI Companion](../developers/companion.md).
 - **The lab.** `lumap --lab` serves camera photos to programs on this computer only; see
   [the lab](../developers/lab.md).
+
+## Standard webcam vs optional dark-room depth sensors
+
+Standard RGB webcams (Tier 1) are the default and need no extra drivers, adapters, or sidecars on
+Windows, macOS, or Linux.
+
+For pitch-black rooms where RGB webcams cannot see people or wall touches, lumap also accepts an
+optional local depth and body feed (Tier 2) such as the Windows Kinect sidecar
+(`lumap-kinect-bridge.exe` placed beside `lumap.exe`):
+
+| Sensor | Resolution & streams | Tracking & power trade-offs |
+|---|---|---|
+| Standard webcam (Tier 1 default) | RGB video (640x480 to 1080p) | Zero extra software; needs room or projector light to see people and shadows. |
+| Kinect v1 (Xbox 360 / Microsoft 1414) | 640x480 depth + player-index mask + IR (SDK v1.8) | 2 full skeletons + up to 6 player positions; runs over USB 2.0 + external 12V adapter; slightly wider minimum range and softer edges than v2. |
+| Kinect v2 (Xbox One / Windows v2) | 512x424 active ToF depth + IR + `BodyIndexFrame` (SDK v2.0) | 6 full skeletons + `FaceFrame` head pose; sharper dark-room edges and 1-3 cm wall tap accuracy; requires a dedicated USB 3.0 controller + Xbox One PC USB 3.0 Adapter (or 12V mod). |
+
+If the external depth sensor is unplugged or the sidecar stops for 1.5 seconds, lumap falls back
+automatically to standard webcam tracking without interrupting a live show.
+
+## Use my phone
+
+Under **Rig -> Camera**, click **Use my phone** for a step-by-step Android & iPhone webcam guide (for apps such as Camo, Iriun, or DroidCam) alongside an automatic **Check for phone camera** arrival watcher. When your phone appears as a new video device, click **Use this phone camera** once to select it and start scanning right away.

@@ -91,6 +91,7 @@ fn surface(warp: WarpKind, masks: Vec<Mask>) -> Surface {
         face_anchor: None,
         nicknames: Vec::new(),
         room_edge: None,
+        made_from: None,
     }
 }
 
@@ -544,4 +545,39 @@ fn a_few_point_mask_on_a_mesh_has_curved_sides_and_moves_back_through_the_mesh()
         "{:?}",
         masks[0].points
     );
+}
+
+#[test]
+fn edge_reach_falls_back_to_eight_pixels_when_four_misses() {
+    let object = [
+        Vec2::new(80.0, 60.0),
+        Vec2::new(240.0, 60.0),
+        Vec2::new(240.0, 180.0),
+        Vec2::new(80.0, 180.0),
+    ];
+    // Top edge is 6 px inside the drawn line (> default edge_reach=4, <= 8 px retry).
+    let drawn = [
+        Vec2::new(80.0, 54.0),
+        Vec2::new(240.0, 54.0),
+        Vec2::new(240.0, 180.0),
+        Vec2::new(80.0, 180.0),
+    ];
+    let plain = plain_polygon(CAMERA, &object);
+    let line = lines(CAMERA, &drawn);
+    let photos = Photos {
+        plain: &plain,
+        line: &line,
+        lens: None,
+    };
+    let checks = measure(
+        &quad_sides(drawn),
+        FRAME,
+        &photos,
+        &same,
+        &Settings::default(),
+    );
+    let r = checks[0]
+        .reading()
+        .unwrap_or_else(|| panic!("expected 8px fallback to find top edge: {:?}", checks[0]));
+    assert!((r.median - 6.0).abs() < 0.6, "median {} vs 6.0", r.median);
 }

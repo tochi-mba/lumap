@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+            <li><a href="whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -195,12 +197,14 @@
           <li class="level-3"><a href="#the-scan-fails-in-daylight">The scan fails in daylight</a></li>
           <li class="level-3"><a href="#outlines-land-beside-the-real-edges">Outlines land beside the real edges</a></li>
           <li class="level-3"><a href="#the-cameras-picture-is-on-its-side">The camera's picture is on its side</a></li>
+          <li class="level-3"><a href="#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect">A Wi-Fi camera didn't expose a standard stream or fails to connect</a></li>
           <li class="level-2"><a href="#control">Control</a></li>
           <li class="level-3"><a href="#a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering</a></li>
           <li class="level-3"><a href="#osc-messages-do-not-arrive">OSC messages do not arrive</a></li>
           <li class="level-3"><a href="#the-phone-remotes-page-will-not-open">The phone remote's page will not open</a></li>
           <li class="level-3"><a href="#the-phone-remote-asks-for-a-pin">The phone remote asks for a PIN</a></li>
           <li class="level-3"><a href="#the-phones-screen-goes-to-sleep">The phone's screen goes to sleep</a></li>
+          <li class="level-3"><a href="#hold-to-talk-is-missing-or-stops-on-the-phone">Hold to talk is missing or stops on the phone</a></li>
           <li class="level-2"><a href="#files-and-updates">Files and updates</a></li>
           <li class="level-3"><a href="#a-show-will-not-open">A show will not open</a></li>
           <li class="level-3"><a href="#recover-after-a-crash">Recover after a crash</a></li>
@@ -246,8 +250,8 @@ displays</strong>.</li>
 plugged in shows as <em>(not connected)</em>.</li>
 <li>With several projectors, <strong>Use every display</strong> in Rig puts one on each display.</li>
 </ol>
-<p>If the projector is missing on show day, <strong>Open Wall Sim</strong> in the <em>Projector unplugged</em> bar
-lets you rehearse on the photo of the scanned room. See <a class="term" data-term="wall-sim" href="../get-started/wall-sim.html">Wall Sim</a>.</p>
+<p>If the projector is missing on show day, <strong>Open Practice wall</strong> in the <em>Projector unplugged</em> bar
+lets you rehearse on the photo of the scanned room. See <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a>.</p>
 <h3 id="the-wall-shows-the-windows-desktop">The wall shows the Windows desktop <a class="heading-link" href="#the-wall-shows-the-windows-desktop" aria-label="Link to: The wall shows the Windows desktop"><span aria-hidden="true">#</span></a></h3>
 <p>The projector window is not open, or Windows put its desktop on the projector.</p>
 <ol>
@@ -402,6 +406,13 @@ place the surface.</li>
 <h3 id="the-cameras-picture-is-on-its-side">The camera's picture is on its side <a class="heading-link" href="#the-cameras-picture-is-on-its-side" aria-label="Link to: The camera's picture is on its side"><span aria-hidden="true">#</span></a></h3>
 <p>A phone in portrait sends the room on its side. On Rig's <strong>Camera</strong> card, press <strong>Rotate left</strong>
 or <strong>Rotate right</strong> (and <strong>Mirror</strong> if needed). See <a href="../rig/camera.html">The camera</a>.</p>
+<h3 id="a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect">A Wi-Fi camera didn't expose a standard stream or fails to connect <a class="heading-link" href="#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect" aria-label="Link to: A Wi-Fi camera didn't expose a standard stream or fails to connect"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li><strong>Password prompt (<code>Needs the Wi-Fi password printed on the camera</code>):</strong> Some camera hotspots (<code>ZC_M11_*</code> and similar body cameras) require WPA2 authentication. Click <strong>Use 12345678</strong> (the most common printed default) or type the password printed on the camera, then click <strong>Connect</strong>.</li>
+<li><strong><code>Camera didn't expose a standard stream</code> (for example port 8899):</strong> Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click <strong>Copy probe report</strong> to save the port details, try <strong>Enter custom RTSP/HTTP URL manually</strong> if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via <strong>Use my phone</strong>.</li>
+<li><strong>ONVIF or RTSP login (<code>Camera asked for a username and password</code>):</strong> Open the <strong>Network camera / URL</strong> tab under <strong>Wi-Fi cameras</strong> (or <strong>Edit / Re-test</strong> on the camera's row) and enter the session-only <strong>Username</strong> and <strong>Password</strong>.</li>
+<li><strong>Offline after setup:</strong> Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi. See <a href="../rig/action-camera.html">Wi-Fi cameras</a>.</li>
+</ol>
 <h2 id="control">Control <a class="heading-link" href="#control" aria-label="Link to: Control"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering <a class="heading-link" href="#a-midi-controller-is-not-listed-or-stops-answering" aria-label="Link to: A MIDI controller is not listed or stops answering"><span aria-hidden="true">#</span></a></h3>
 <p>The <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>X is no
@@ -428,13 +439,13 @@ does not move, the messages are not reaching lumap.</li>
 </ol>
 <p>See <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>.</p>
 <h3 id="the-phone-remotes-page-will-not-open">The phone remote's page will not open <a class="heading-link" href="#the-phone-remotes-page-will-not-open" aria-label="Link to: The phone remote's page will not open"><span aria-hidden="true">#</span></a></h3>
+<p>Click <strong>My phone can't open it</strong> under the <a class="term" data-term="qr-code" href="../interactive/phone-remote.html">QR code</a> in <strong><a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone remote</a></strong>: lumap checks whether any phone has reached the port yet, whether Windows Firewall is blocking it on private networks (with <strong>Fix it</strong> to allow lumap on private networks only and <strong>Remove the rule</strong> beside it), and which network the code points at.</p>
 <ol>
-<li>The phone must be on the same network as the computer. Turn off a <a class="term" data-term="vpn" href="../interactive/phone-remote.html">VPN</a> on either.</li>
+<li>The phone must be on the same network as the computer. Turn off mobile data or a <a class="term" data-term="vpn" href="../interactive/phone-remote.html">VPN</a> on either, or open <strong>Mobile hotspot</strong> on the computer when a guest Wi-Fi keeps devices apart.</li>
 <li>Under <strong>Remote network</strong>, pick the network the phone is on (or <strong>Rescan networks</strong> after
 joining another Wi-Fi). <em>Automatic</em> may pick a virtual network on a machine with <a class="term" data-term="wsl" href="../interactive/phone-remote.html">WSL</a>,
 Hyper-V or Docker.</li>
-<li>Windows Firewall must let lumap accept connections (allow it when Windows asks, on private
-networks).</li>
+<li>Windows Firewall must let lumap accept connections (allow it on private networks only).</li>
 <li>The page says <em>lumap cannot be reached</em> when the computer stopped answering; it reconnects
 by itself.</li>
 </ol>
@@ -443,6 +454,25 @@ by itself.</li>
 again. After several wrong PINs it says <em>too many pairing attempts; wait 30 seconds</em>.</p>
 <h3 id="the-phones-screen-goes-to-sleep">The phone's screen goes to sleep <a class="heading-link" href="#the-phones-screen-goes-to-sleep" aria-label="Link to: The phone's screen goes to sleep"><span aria-hidden="true">#</span></a></h3>
 <p>Tap the page once (<em>Tap once to keep the screen on</em>); it then says <em><a class="term" data-term="screen-stays-on" href="../interactive/phone-remote.html">Screen stays on</a></em>.</p>
+<ol>
+<li>Over <strong>HTTPS</strong>, lumap requests the browser Wake Lock. If the browser refuses it (for example because of battery saver or a tapped-through <a class="term" data-term="self-signed-certificate" href="../interactive/phone-remote.html">self-signed certificate</a>), tapping the page falls back to a silent looping clip.</li>
+<li>Over plain <strong>HTTP</strong>, browsers do not provide the Wake Lock <a class="term" data-term="api" href="../interactive/co-pilot.html">API</a>, so the page relies on that silent looping clip started by your first tap. Leaving the page pauses it and returning tries to resume it.</li>
+<li>If the phone still sleeps, check that low-power / battery-saver mode is off, or open the <a class="term" data-term="http" href="../developers/lab.html">HTTPS</a> link. If a browser still withholds Wake Lock after tapping through the certificate warning, the remaining option is a certificate the phone trusts (a profile on iPhone, or a user CA on Android).</li>
+</ol>
+<h3 id="hold-to-talk-is-missing-or-stops-on-the-phone">Hold to talk is missing or stops on the phone <a class="heading-link" href="#hold-to-talk-is-missing-or-stops-on-the-phone" aria-label="Link to: Hold to talk is missing or stops on the phone"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li><strong>Missing button on plain HTTP:</strong> <em>Hold to talk</em> requires a secure context (<code>https://</code> or <code>localhost</code>). On plain <code>http://</code> the Ask tab hides the button and shows <strong>Open the secure page</strong> when lumap's HTTPS port is open.</li>
+<li><strong>Missing button even on HTTPS:</strong> If a phone browser reports <code>window.isSecureContext</code> as false after tapping through the certificate warning, <em>Hold to talk</em> stays hidden instead of showing a broken button or looping back to the same page. Install a certificate the phone trusts (a profile on iPhone, or a user CA on Android), or type in the box instead.</li>
+<li><strong>Errors while talking:</strong><ul>
+<li><em>The microphone is not allowed on this page. Type instead.</em> -- allow microphone access in the browser's site settings for this address.</li>
+<li><em>No microphone was found on this device. Type instead.</em> -- check that the phone has an active microphone not held by another app.</li>
+<li><em>Speech recognition could not reach its service. Type instead.</em> -- the browser tried to reach its online speech service and failed (common on offline LANs). Type instead or check local speech support.</li>
+<li><em>Voice recognition is not available for this language. Type instead.</em> -- the device language is unsupported by the browser's speech engine.</li>
+<li><em>Voice is not available locally on this browser. Type instead.</em> -- on-device recognition is unavailable; download the browser's local language pack or type instead.</li>
+<li><em>Voice could not start on this page. Type instead.</em> -- the browser refused to start speech recognition (retry or type instead).</li>
+</ul>
+</li>
+</ol>
 <h2 id="files-and-updates">Files and updates <a class="heading-link" href="#files-and-updates" aria-label="Link to: Files and updates"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-show-will-not-open">A show will not open <a class="heading-link" href="#a-show-will-not-open" aria-label="Link to: A show will not open"><span aria-hidden="true">#</span></a></h3>
 <p>The editor shows the file's name and the reason. <em>project schema 5 is newer than this build
@@ -536,9 +566,9 @@ line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) c
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="requirements.html"><span>Previous</span>System requirements</a>
-            <a class="next" rel="next" href="whats-new/0-15.html"><span>Next</span>What's new in lumap 0.15</a>
+            <a class="next" rel="next" href="whats-new/0-16.html"><span>Next</span>What's new in lumap 0.16</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -104,7 +104,9 @@ function renderAsk() {
     btn.disabled = off || busy;
   });
   $('ask-busy').hidden = !busy;
-  $('ask-busy-text').textContent = waiting ? 'Claude is waiting for your answer' : 'Claude is working...';
+  const queued = (a && Number(a.queued_count)) || 0;
+  const qSuffix = queued > 0 ? ` (${queued} queued)` : '';
+  $('ask-busy-text').textContent = (waiting ? 'Claude is waiting for your answer' : 'Claude is working...') + qSuffix;
   $('ask-stop').disabled = !(a && a.running);
   $('ask-undo').disabled = busy || !(a && a.can_undo);
   renderAskBudget(a);
@@ -160,7 +162,7 @@ function voiceAllowed() {
 // instead of a Hold to talk that cannot work. The session cookie goes with it (same address).
 function renderSecureOffer() {
   const port = Number(state.secure_port) || 0;
-  const offer = !voiceAllowed() && port > 0 && port < 65536;
+  const offer = !voiceAllowed() && port > 0 && port < 65536 && location.protocol !== 'https:';
   $('ask-secure').hidden = !offer;
   if (offer) $('ask-secure-link').setAttribute('href', `https://${location.hostname}:${port}/`);
 }
@@ -174,16 +176,36 @@ function bindVoice() {
   const btn = $('ask-voice');
   btn.hidden = false;
   let listening = null;
+  let voiceConsent = false;
   const idle = () => {
     listening = null;
-    btn.classList.remove('lit');
+    setLit(btn, false);
     btn.textContent = 'Hold to talk';
+  };
+  const stopListening = () => {
+    if (!listening) return;
+    try { listening.stop(); } catch (_err) { idle(); }
   };
   btn.addEventListener('pointerdown', event => {
     event.preventDefault();
     if (listening) return;
     try {
       const rec = new Recognition();
+      if ('processLocally' in rec) {
+        try {
+          rec.processLocally = true;
+          if (!rec.processLocally) throw new Error('Local speech unavailable');
+        } catch (_err) {
+          toast('Voice is not available locally on this browser. Type instead.', 'bad');
+          idle();
+          return;
+        }
+      } else if (!voiceConsent) {
+        voiceConsent = confirm('This browser may send your voice to its speech service. Allow that for this page?');
+        if (voiceConsent) toast('Voice enabled - hold to talk now');
+        idle();
+        return;
+      }
       rec.lang = navigator.language || 'en-US';
       rec.interimResults = true;
       rec.continuous = true;
@@ -195,6 +217,12 @@ function bindVoice() {
       rec.onerror = failure => {
         if (failure.error === 'not-allowed' || failure.error === 'service-not-allowed') {
           toast('The microphone is not allowed on this page. Type instead.', 'bad');
+        } else if (failure.error === 'audio-capture') {
+          toast('No microphone was found on this device. Type instead.', 'bad');
+        } else if (failure.error === 'network') {
+          toast('Speech recognition could not reach its service. Type instead.', 'bad');
+        } else if (failure.error === 'language-not-supported') {
+          toast('Voice recognition is not available for this language. Type instead.', 'bad');
         } else if (failure.error !== 'no-speech' && failure.error !== 'aborted') {
           toast('Did not catch that. Type instead.', 'bad');
         }
@@ -202,17 +230,19 @@ function bindVoice() {
       rec.onend = idle;
       rec.start();
       listening = rec;
-      btn.classList.add('lit');
+      setLit(btn, true);
       btn.textContent = 'Listening...';
       buzz(10);
     } catch (e) {
+      toast('Voice could not start on this page. Type instead.', 'bad');
       idle();
     }
   });
   ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(name => {
-    btn.addEventListener(name, () => {
-      if (listening) listening.stop();
-    });
+    btn.addEventListener(name, stopListening);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopListening();
   });
   btn.addEventListener('contextmenu', event => event.preventDefault());
 }

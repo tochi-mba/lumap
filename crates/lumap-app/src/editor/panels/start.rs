@@ -8,6 +8,8 @@ use crate::update::flow::Banner;
 use crate::update::CheckUi;
 use eframe::egui::{self, RichText};
 
+mod recent_preview;
+
 /// Inputs for rendering the start page.
 pub struct StartPageCtx<'a> {
     /// Detected connected monitors / projectors.
@@ -40,6 +42,10 @@ pub const STEPS: [&str; 3] = ["1. Projector", "2. Scan", "3. Effect"];
 
 /// The button that starts an empty show.
 pub const EMPTY_ROOM: &str = "New Empty Room";
+/// The one bright button on the welcome page when a previous session is available.
+pub const CONTINUE_LAST_NIGHT_BUTTON: &str = "Put last night's show back on the wall";
+/// Secondary choice to dismiss the last-night reminder and start fresh without deleting files.
+pub const START_FRESH_INSTEAD: &str = "Start fresh instead";
 
 /// How wide the buttons of setting up a room are, so they stand in one column.
 const BUTTON_WIDTH: f32 = 168.0;
@@ -111,12 +117,24 @@ pub fn start_page(
         .show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.set_max_width(ui.available_width().min(720.0));
+                    ui.set_max_width(ui.available_width().min(820.0));
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
+                        let has_last_night = continue_last_night_card(ui, ctx, actions);
+                        if has_last_night {
+                            ui.add_space(16.0);
+                        }
                         let displays = displays_found(monitors, editor_monitor);
-                        start_card(ui, monitors, &displays, current_show, progress, actions);
+                        start_card(
+                            ui,
+                            monitors,
+                            &displays,
+                            current_show,
+                            progress,
+                            !has_last_night,
+                            actions,
+                        );
                         if !saved_mappings.is_empty() || state.deleted_room.is_some() {
                             ui.add_space(16.0);
                             spots_card(ui, &saved_mappings, state.deleted_room.as_ref(), actions);
@@ -150,6 +168,53 @@ pub fn start_page(
 }
 
 fn header(ui: &mut egui::Ui) {
+    // The art belongs to the built-in scene collection. Decode once, never on a show frame.
+    if ui.available_width() < 640.0 {
+        heading(ui);
+        return;
+    }
+    ui.horizontal(|ui| {
+        let width = ui.available_width();
+        ui.allocate_ui_with_layout(
+            egui::vec2(width * 0.55, 116.0),
+            egui::Layout::top_down(egui::Align::Min),
+            heading,
+        );
+        let size = egui::vec2(ui.available_width(), 116.0);
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let key = egui::Id::unique("welcome-scene");
+        let tex = ui
+            .data(|d| d.get_temp::<egui::TextureHandle>(key))
+            .or_else(|| {
+                let frame = lumap_sources::generator::render_sized(
+                    lumap_core::project::GeneratorKind::AstrolabeVault,
+                    1.5,
+                    [1.0; 4],
+                    320,
+                    180,
+                );
+                let pixels = egui::ColorImage::from_rgba_unmultiplied([320, 180], &frame.rgba);
+                let tex =
+                    ui.ctx()
+                        .load_texture("Astrolabe vault", pixels, egui::TextureOptions::LINEAR);
+                ui.data_mut(|d| d.insert_temp(key, tex.clone()));
+                Some(tex)
+            });
+        if let Some(tex) = tex {
+            let aspect = rect.aspect_ratio() / tex.aspect_ratio();
+            let uv = egui::Rect::from_center_size(
+                egui::pos2(0.5, 0.5),
+                egui::vec2(aspect.min(1.0), aspect.recip().min(1.0)),
+            );
+            egui::Image::new(&tex)
+                .uv(uv)
+                .corner_radius(12)
+                .paint_at(ui, rect);
+        }
+    });
+}
+
+fn heading(ui: &mut egui::Ui) {
     ui.label(
         RichText::new("REX TECHNOLOGIES")
             .size(11.0)
@@ -158,13 +223,12 @@ fn header(ui: &mut egui::Ui) {
     );
     ui.label(
         RichText::new("Welcome to lumap")
-            .size(34.0)
+            .size(32.0)
             .family(crate::theme::strong_family()),
     );
     ui.label(
         RichText::new(
-            "Map light onto walls, objects and stages with one projector or many across five \
-             workspaces: Rig, Design, Ambient, Interactive, and Perform.",
+            "Turn walls, objects and stages into a canvas. Try a scene or connect your first projector.",
         )
         .weak(),
     );
@@ -175,7 +239,7 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
         .fill(crate::theme::PANEL)
         .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
-        .corner_radius(egui::CornerRadius::same(14))
+        .corner_radius(egui::CornerRadius::same(crate::theme::TOKENS.radius_lg))
         .inner_margin(egui::Margin::same(18))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -190,6 +254,7 @@ fn start_card(
     displays: &str,
     current_show: Option<&str>,
     progress: [bool; 3],
+    allow_primary_highlight: bool,
     actions: &mut Actions,
 ) {
     card(ui, |ui| {
@@ -199,13 +264,18 @@ fn start_card(
             }
             ui.add_space(10.0);
         }
-        try_it(ui, monitors, actions);
+        try_it(
+            ui,
+            monitors,
+            actions,
+            allow_primary_highlight && current_show.is_none(),
+        );
         ui.add_space(12.0);
         set_up_my_room(
             ui,
             monitors.len().saturating_sub(1),
             displays,
-            current_show.is_none(),
+            allow_primary_highlight && current_show.is_none() && monitors.len() > 1,
             progress,
             actions,
         );
@@ -230,12 +300,21 @@ fn start_card(
                 actions.add_media = true;
                 actions.leave_home = true;
             }
+            let ctx = ui.ctx().clone();
+            super::dialogs::help_topics::help_link_button(
+                ui,
+                "New here? Follow the first show",
+                "Your first show",
+                super::dialogs::help_topics::FIRST_SHOW_TARGET,
+                super::dialogs::help_topics::is_show_mode(&ctx),
+                super::dialogs::help_topics::has_open_outputs(&ctx),
+            );
         });
     });
 }
 
 /// Path 1: the demo. With no projector plugged in it plays in the Wall Sim preview.
-fn try_it(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions) {
+fn try_it(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions, fresh: bool) {
     crate::theme::section_header(ui, PATHS[0]);
     let no_projector = monitors.len() <= 1;
     ui.label(
@@ -251,8 +330,12 @@ fn try_it(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions) {
     let one_key = ui.make_persistent_id("lumap-welcome-one-projector");
     let mut one: bool = ui.data(|d| d.get_temp(one_key)).unwrap_or(false);
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button(TRY_DEMO)
+        let demo = if fresh && no_projector {
+            crate::theme::primary_button(ui, TRY_DEMO)
+        } else {
+            ui.button(TRY_DEMO)
+        };
+        if demo
             .on_hover_text("Two projectors side by side with blended edges, or one if ticked")
             .clicked()
         {
@@ -427,11 +510,13 @@ fn spots_card(
         let limit = if show_all { saved_mappings.len() } else { 6 };
         for m in saved_mappings.iter().take(limit) {
             ui.horizontal(|ui| {
-                let label = if m.has_scan {
-                    format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
-                } else {
-                    format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
-                };
+                let label = format!(
+                    "{}: {}, {}{}",
+                    m.name,
+                    lumap_core::words::count(m.outputs, "projector"),
+                    lumap_core::words::count(m.surfaces, "surface"),
+                    if m.has_scan { ", scanned" } else { "" }
+                );
                 let mut b = ui.button(label);
                 if !m.note.is_empty() {
                     b = b.on_hover_text(&m.note);
@@ -466,25 +551,48 @@ fn spots_card(
 
 fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
     let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
-    if recent.is_empty() {
+    if settings.recent.is_empty() {
         return;
     }
     let all_key = ui.make_persistent_id("lumap-welcome-recent-all");
     card(ui, |ui| {
         let mut show_all: bool = ui.data(|d| d.get_temp(all_key)).unwrap_or(false);
         crate::theme::section_header(ui, "Recent shows");
-        let limit = if show_all { recent.len() } else { 6 };
-        for p in recent.iter().take(limit) {
+        let limit = if show_all { settings.recent.len() } else { 6 };
+        let visible_paths = settings
+            .recent
+            .iter()
+            .take(limit)
+            .filter(|path| recent.contains(path))
+            .cloned()
+            .collect::<Vec<_>>();
+        let previews = recent_preview::load(ui.ctx(), &visible_paths);
+        for p in settings.recent.iter().take(limit) {
             let name = p.file_name().map_or_else(
                 || p.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             );
-            ui.horizontal(|ui| {
-                if ui.button(&name).clicked() {
-                    actions.open_path = Some(p.clone());
-                }
-                if let Some(dir) = p.parent() {
-                    ui.label(RichText::new(dir.display().to_string()).weak().small());
+            let exists = recent.contains(p);
+            ui.horizontal_wrapped(|ui| {
+                if exists {
+                    recent_preview::paint(ui, previews.get(p));
+                    if ui
+                        .button(&name)
+                        .on_hover_text(p.display().to_string())
+                        .clicked()
+                    {
+                        actions.open_path = Some(p.clone());
+                    }
+                } else {
+                    ui.label(RichText::new(&name).color(crate::theme::WARNING))
+                        .on_hover_text(p.display().to_string());
+                    if ui
+                        .small_button("Find show")
+                        .on_hover_text("Open the show from its new location")
+                        .clicked()
+                    {
+                        actions.open = true;
+                    }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let del = ui
@@ -499,13 +607,18 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
                     }
                 });
             });
+            if let Some(dir) = p.parent() {
+                let location = dir.display().to_string();
+                ui.add(egui::Label::new(RichText::new(&location).weak().small()).truncate())
+                    .on_hover_text(location);
+            }
         }
-        if recent.len() > 6
+        if settings.recent.len() > 6
             && ui
                 .small_button(if show_all {
                     "Show fewer recent shows".to_string()
                 } else {
-                    format!("Show all recent shows ({})", recent.len())
+                    format!("Show all recent shows ({})", settings.recent.len())
                 })
                 .clicked()
         {
@@ -552,5 +665,335 @@ fn footer(
         || check.detail.contains("Couldn't check")
     {
         ui.label(RichText::new(&check.detail).weak().small());
+    }
+}
+
+fn cached_2s<K: Clone + PartialEq + Send + Sync + 'static, V: Clone + Send + Sync + 'static>(
+    ctx: &egui::Context,
+    id: &str,
+    key: K,
+    compute: impl FnOnce() -> V,
+) -> V {
+    #[derive(Clone)]
+    struct Entry<K, V>(std::time::Instant, K, V);
+    let cache_id = egui::Id::NULL.with(id);
+    let now = std::time::Instant::now();
+    if let Some(hit) = ctx.data(|d| d.get_temp::<Entry<K, V>>(cache_id)) {
+        if hit.1 == key && now.saturating_duration_since(hit.0).as_secs() < 2 {
+            return hit.2;
+        }
+    }
+    let value = compute();
+    ctx.data_mut(|d| d.insert_temp(cache_id, Entry(now, key, value.clone())));
+    value
+}
+
+fn continue_last_night_card(
+    ui: &mut egui::Ui,
+    ctx: &StartPageCtx<'_>,
+    actions: &mut Actions,
+) -> bool {
+    let (last, trouble) = cached_2s(
+        ui.ctx(),
+        "lumap-welcome-ln",
+        ctx.settings.last_night.clone(),
+        || ctx.settings.effective_last_night(),
+    );
+    let dismiss_key = egui::Id::NULL.with("lumap-welcome-dismiss-ln");
+    let err_key = egui::Id::NULL.with("lumap-welcome-dismiss-ln-err");
+    if let Some(last) = last {
+        if ui.data(|d| d.get_temp::<u64>(dismiss_key)) == Some(last.saved_at_unix) {
+            return false;
+        }
+        render_last_night_card(ui, &last, ctx, dismiss_key, actions);
+        return true;
+    }
+    let Some(msg) = trouble.filter(|_| !ui.data(|d| d.get_temp::<bool>(err_key)).unwrap_or(false))
+    else {
+        return false;
+    };
+    card(ui, |ui| {
+        crate::theme::section_header(ui, "Continue last night");
+        crate::theme::notice(ui, &msg, crate::theme::WARNING);
+        ui.add_space(6.0);
+        if ui
+            .add(egui::Button::new("Dismiss notice").min_size(egui::vec2(0.0, 26.0)))
+            .clicked()
+        {
+            ui.data_mut(|d| d.insert_temp(err_key, true));
+        }
+    });
+    true
+}
+
+fn render_last_night_card(
+    ui: &mut egui::Ui,
+    last: &crate::recover::LastNight,
+    ctx: &StartPageCtx<'_>,
+    dismiss_key: egui::Id,
+    actions: &mut Actions,
+) {
+    let show = last.display_show_name();
+    let when = crate::recover::format_time_ago(last.saved_at_unix, crate::recover::now_unix_secs());
+    let file_ok = last.path.as_deref().is_some_and(|p| {
+        cached_2s(ui.ctx(), "lumap-welcome-ln-file", p.to_path_buf(), || {
+            p.is_file()
+        })
+    });
+    let report = lumap_session::resume::preview_windows_on_monitors(
+        &last.windows,
+        ctx.monitors,
+        ctx.editor_monitor,
+    );
+    let (readout, warn) = report.readout_lines(
+        last.windows.len(),
+        ctx.monitors,
+        super::steps::setup::display_name,
+    );
+
+    card(ui, |ui| {
+        crate::theme::section_header(ui, "Continue last night");
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!("{show} - last saved {when}"))
+                    .family(crate::theme::strong_family())
+                    .color(crate::theme::TOKENS.text),
+            )
+            .wrap(),
+        );
+        needs(ui, &last.scene_summary());
+        for line in readout {
+            needs(ui, &line);
+        }
+        if let Some(msg) = warn {
+            ui.add_space(4.0);
+            crate::theme::notice(ui, msg, crate::theme::WARNING);
+        }
+        if last.show_mode {
+            needs(ui, "Live Show Mode stays off until you press Go live.");
+        }
+        ui.add_space(8.0);
+        let why_not = format!(
+            "Cannot find {show} where it was saved. Use Locate show… or {START_FRESH_INSTEAD}."
+        );
+        ui.horizontal_wrapped(|ui| {
+            let btn = crate::theme::primary_button_enabled(
+                ui,
+                file_ok,
+                CONTINUE_LAST_NIGHT_BUTTON,
+                &why_not,
+            );
+            btn.widget_info(move || {
+                egui::WidgetInfo::labeled(egui::Role::Button, file_ok, CONTINUE_LAST_NIGHT_BUTTON)
+            });
+            if btn
+                .on_hover_text(format!(
+                    "Open {show} and restore connected projector windows"
+                ))
+                .clicked()
+                && file_ok
+            {
+                if let Some(path) = &last.path {
+                    actions.open_path = Some(path.clone());
+                }
+                // Never open windows before an unsaved-changes confirmation modal settles.
+                if ctx.current_show.is_none() && !report.open_outputs.is_empty() {
+                    actions.open_placed_outputs = true;
+                }
+            }
+            if !file_ok
+                && ui
+                    .add(egui::Button::new("Locate show…").min_size(egui::vec2(0.0, 26.0)))
+                    .clicked()
+            {
+                actions.open = true;
+            }
+            let fresh = ui
+                .add(egui::Button::new(START_FRESH_INSTEAD).min_size(egui::vec2(0.0, 26.0)))
+                .on_hover_text(
+                    "Hide this reminder and start fresh. Your show file stays where it is.",
+                );
+            fresh.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, START_FRESH_INSTEAD)
+            });
+            if fresh.clicked() {
+                ui.data_mut(|d| d.insert_temp(dismiss_key, last.saved_at_unix));
+            }
+        });
+        if !file_ok {
+            ui.add_space(4.0);
+            ui.add(
+                egui::Label::new(RichText::new(&why_not).color(crate::theme::WARNING).small())
+                    .wrap(),
+            );
+        }
+    });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::recover::{LastNight, LastWindow, LastWorkspace};
+    use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::Harness;
+
+    struct StartRig {
+        monitors: Vec<MonitorInfo>,
+        settings: Settings,
+        current_show: Option<String>,
+        panels: PanelState,
+        last_actions: Actions,
+    }
+
+    fn harness_for(
+        monitors: Vec<MonitorInfo>,
+        last: LastNight,
+        current_show: Option<&str>,
+        width: f32,
+    ) -> Harness<'static, StartRig> {
+        let rig = StartRig {
+            monitors,
+            settings: Settings {
+                last_night: Some(last),
+                ..Settings::default()
+            },
+            current_show: current_show.map(str::to_string),
+            panels: PanelState::default(),
+            last_actions: Actions::default(),
+        };
+        Harness::builder()
+            .with_size(egui::vec2(width, 820.0))
+            .build_ui_state(
+                |ui, r: &mut StartRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let mut actions = Actions::default();
+                    let check = CheckUi {
+                        checking: false,
+                        enabled: true,
+                        detail: String::new(),
+                    };
+                    let ctx = StartPageCtx {
+                        monitors: &r.monitors,
+                        editor_monitor: Some("DISPLAY1"),
+                        settings: &r.settings,
+                        current_show: r.current_show.as_deref(),
+                        check: &check,
+                        banner: &Banner::None,
+                        progress: [false; 3],
+                    };
+                    start_page(ui, &ctx, &mut r.panels, &mut actions);
+                    if actions.open_path.is_some() {
+                        r.last_actions.open_path = actions.open_path;
+                    }
+                    r.last_actions.open_placed_outputs |= actions.open_placed_outputs;
+                    r.last_actions.check_placed |= actions.check_placed;
+                },
+                rig,
+            )
+    }
+
+    fn mon(name: &str, x: i32, width: u32, height: u32) -> MonitorInfo {
+        MonitorInfo {
+            name: name.into(),
+            x,
+            y: 0,
+            width,
+            height,
+            scale: 1.0,
+        }
+    }
+
+    fn ln(path: std::path::PathBuf, show_name: &str, ts: u64) -> LastNight {
+        LastNight {
+            path: Some(path),
+            show_name: show_name.into(),
+            windows: vec![LastWindow {
+                output_id: "left".into(),
+                display_name: Some("DISPLAY2".into()),
+                width: 1280,
+                height: 720,
+            }],
+            show_mode: true,
+            ambient_enabled: true,
+            master: 0.8,
+            cue: Some("c1".into()),
+            cue_name: Some("Sunset".into()),
+            workspace: LastWorkspace::Perform,
+            saved_at_unix: ts,
+        }
+    }
+
+    #[test]
+    fn continue_last_night_opens_show_and_windows_when_display_connected() {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("friday.lumap.toml");
+        lumap_core::project::demo_project().save(&show).unwrap();
+        let displays = vec![
+            mon("DISPLAY1", 0, 1920, 1080),
+            mon("DISPLAY2", 1920, 1280, 720),
+        ];
+        let ts = crate::recover::now_unix_secs();
+        let mut h = harness_for(displays, ln(show.clone(), "Friday Night", ts), None, 900.0);
+        h.run_steps(3);
+        assert!(h.query_by_label("Continue last night").is_some());
+        assert!(h
+            .query_by_label_contains("Friday Night - last saved")
+            .is_some());
+        assert!(h
+            .query_by_label_contains("Workspace: Perform · Master: 80% · Ambient: On · Cue: Sunset")
+            .is_some());
+        assert!(h
+            .query_by_label("Live Show Mode stays off until you press Go live.")
+            .is_some());
+        let btn = h.get_by_label(CONTINUE_LAST_NIGHT_BUTTON);
+        assert!(btn.rect().height() >= 24.0);
+        btn.click();
+        h.run_steps(2);
+        assert_eq!(h.state().last_actions.open_path, Some(show));
+        assert!(h.state().last_actions.open_placed_outputs && !h.state().last_actions.check_placed);
+    }
+
+    #[test]
+    fn unplugged_projector_missing_file_and_unsaved_guard_work_in_narrow_view() {
+        let dir = tempfile::tempdir().unwrap();
+        let (missing, existing) = (
+            dir.path().join("gone.lumap.toml"),
+            dir.path().join("here.lumap.toml"),
+        );
+        lumap_core::project::demo_project().save(&existing).unwrap();
+        let mut h = harness_for(
+            vec![mon("DISPLAY1", 0, 1920, 1080)],
+            ln(missing, "Missing Show", 1_700_000_000),
+            Some("Unsaved work"),
+            440.0,
+        );
+        h.run_steps(3);
+        assert!(h
+            .query_by_label(lumap_session::resume::PROJECTOR_OFF_LINE)
+            .is_some());
+        assert!(h
+            .query_by_label_contains("Cannot find Missing Show where it was saved.")
+            .is_some());
+        assert!(h.query_by_label("Locate show…").is_some());
+        h.get_by_label(START_FRESH_INSTEAD).click();
+        h.run_steps(2);
+        assert!(h.query_by_label(CONTINUE_LAST_NIGHT_BUTTON).is_none());
+
+        h.state_mut().last_actions = Actions::default();
+        h.state_mut().settings.last_night = Some(ln(existing.clone(), "Here", 1_700_000_001));
+        h.state_mut().monitors = vec![
+            mon("DISPLAY1", 0, 1920, 1080),
+            mon("DISPLAY2", 1920, 1280, 720),
+        ];
+        h.run_steps(3);
+        h.get_by_label(CONTINUE_LAST_NIGHT_BUTTON).click();
+        h.run_steps(2);
+        assert_eq!(h.state().last_actions.open_path, Some(existing));
+        assert!(!h.state().last_actions.open_placed_outputs);
     }
 }

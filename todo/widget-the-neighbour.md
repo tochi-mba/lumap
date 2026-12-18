@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/live_input/now_playing.rs, crates/lumap-sources
 depends: []
 added: 2026-12-15
 ---
+
 Pitch: When the music is too loud too late, a window you had not noticed lights up on the wall and
 the neighbour's silhouette walks up to the glass.
 
@@ -47,3 +48,17 @@ Done when: A fake level over the limit for 15 seconds at 23:00 lights the window
 21:00 does not; the four poses can be told apart from across the room as plain silhouettes.
 
 Size: small. Wow: 5
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-widget-the-neighbour.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -97,10 +97,74 @@ pub fn toolbar(
                 .on_hover_text("Snap corners to the grid, edges and centre (S)");
             edit_on_wall_group(ui, editor, canvas, designing && scan.is_some());
             if canvas.view == CanvasView::Projector
-                && ui.button("Fit view").on_hover_text(FIT_VIEW_HINT).clicked()
+                && ui
+                    .button("Show all of it")
+                    .on_hover_text(FIT_VIEW_HINT)
+                    .clicked()
             {
                 canvas.reset_view();
             }
+        }
+        if workspace == Workspace::Design {
+            design_layout(ui, state);
+        }
+        let sim = ui
+            .add(egui::Button::selectable(
+                state.wall_sim_open,
+                "Practice wall",
+            ))
+            .on_hover_text("Open Practice wall without a physical projector (Ctrl+Shift+M)");
+        crate::theme::says_on(&sim, state.wall_sim_open);
+        if sim.clicked() {
+            actions.toggle_wall_sim = true;
+        }
+    });
+}
+
+/// Keep the exit reachable even if both rails are hidden.
+fn design_layout(ui: &mut egui::Ui, state: &mut PanelState) {
+    let focused = state.hide_library_rail && state.hide_inspector;
+    if focused {
+        if crate::theme::primary_button(ui, "Show panels").clicked() {
+            state.hide_library_rail = false;
+            state.hide_inspector = false;
+        }
+        return;
+    }
+    ui.menu_button("Layout", |ui| {
+        if ui.ctx().content_rect().width() < 960.0 {
+            if ui.button("Show browser").clicked() {
+                state.hide_library_rail = false;
+                state.compact_inspector = false;
+                ui.close();
+            }
+            if ui.button("Show inspector").clicked() {
+                state.hide_inspector = false;
+                state.compact_inspector = true;
+                ui.close();
+            }
+        }
+        for (name, hidden) in [
+            ("Surfaces and library", &mut state.hide_library_rail),
+            ("Inspector", &mut state.hide_inspector),
+        ] {
+            let mut visible = !*hidden;
+            if ui.checkbox(&mut visible, name).changed() {
+                *hidden = !visible;
+                ui.close();
+            }
+        }
+        if ui.button("Reset layout").clicked() {
+            state.layout_revision = state.layout_revision.wrapping_add(1);
+            state.compact_inspector = false;
+            state.hide_library_rail = false;
+            state.hide_inspector = false;
+            ui.close();
+        }
+        if ui.button("Focus canvas").clicked() {
+            state.hide_library_rail = true;
+            state.hide_inspector = true;
+            ui.close();
         }
     });
 }
@@ -193,6 +257,7 @@ fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_s
             );
         });
     });
+    crate::editor::ghost_overlay::Destination::New.point(&menu.response);
     menu.response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADD_MENU));
 }
@@ -271,7 +336,10 @@ fn scan_tools(
         .on_disabled_hover_text(NEEDS_SCAN);
     let picking = canvas.tool == Tool::Pick;
     if ui
-        .add(crate::theme::Switch::toggle(picking, "Pick Surface"))
+        .add(crate::theme::Switch::toggle(
+            picking,
+            "Pick a thing in the photo",
+        ))
         .on_hover_text("Click any object in the wall photo to turn it into a surface. Esc to stop.")
         .on_disabled_hover_text(NEEDS_SCAN)
         .clicked()

@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
             <li><a href="camera-as-content.html">The camera as content</a></li>
+            <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -190,7 +192,7 @@ picture is sharp, tinted in signal where it is soft (no fine text or thin lines)
 colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
 scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
 pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
-reads the blur under it (&quot;12 px blur: soft: no fine text&quot;). <em><a class="term" data-term="simulate-room-optics" href="#focus-optics-and-room-edges">Simulate room optics</a></em> (in
+reads the blur under it (&quot;12 px blur: soft: no fine text&quot;). <em><a class="term" data-term="how-sharp-it-will-look" href="#focus-optics-and-room-edges">How sharp it will look</a></em> (in
 <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em>, off until you turn it on) draws the canvas, stage view, and <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em> view the
 way the room really shows them: blurred by the scan's focus, dimmed where objects cast shadows
 or block the beam, and lifted slightly by room light washout so you see shadows and readability
@@ -216,10 +218,10 @@ in the way. <em>Unreached shadows</em> in Design's <em><a class="term" data-term
 when you right-click the canvas). Keep words and
 faces off them, or light that place with a second projector.</p>
 <h2 id="focus-optics-and-room-edges">Focus, optics and room edges <a class="heading-link" href="#focus-optics-and-room-edges" aria-label="Link to: Focus, optics and room edges"><span aria-hidden="true">#</span></a></h2>
-<p><em>Focus map</em>, <em>Simulate room optics</em>, <em><a class="term" data-term="unreached-shadow" href="#where-the-light-cannot-reach">Unreached shadows</a></em> and <em>Room edges</em> are in Design's
-<em>Overlays</em> menu and are described above. The scan
-results sheet has the same layers as toggles (<em>Relief</em>, <em>Focus blur</em>, <em>Unreached shadows</em>,
-<em>Troubles</em>, <em>Room edges</em>). Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> lists the edges too, with a switch that lights
+<p><em>Focus map</em>, <em>How sharp it will look</em>, <em>Where no light reaches</em> and <em>Edges and corners</em> are in Design's
+<em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em> menu and are described above. The scan
+results sheet has the same layers as toggles (<em>How deep</em>, <em>How sharp</em>, <em>Where no light reaches</em>,
+<em>What went wrong</em>, <em>Edges and corners</em>). Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> lists the edges too, with a switch that lights
 each one; see <a href="room-effects.html#light-on-the-rooms-edges">Light on the room's edges</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -231,7 +233,7 @@ each one; see <a href="room-effects.html#light-on-the-rooms-edges">Light on the 
             <a class="prev" rel="prev" href="picking-surfaces.html"><span>Previous</span>Pick surfaces from the scan</a>
             <a class="next" rel="next" href="library.html"><span>Next</span>The content library</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/focus-map.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Focus%20map%20and%20room%20realism&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Ffocus-map.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/focus-map.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Focus%20map%20and%20room%20realism&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Ffocus-map.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

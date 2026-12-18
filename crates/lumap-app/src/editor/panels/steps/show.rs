@@ -3,19 +3,83 @@
 //! a made show fold under their scene. GO and the rest of the transport are in the safety bus
 //! (`bus.rs`). While the show is live the same list is drawn locked.
 
+#[path = "storyboard.rs"]
+pub mod storyboard;
+
 use super::super::super::canvas::CanvasState;
 use super::super::super::state::Transport;
 use super::super::super::Editor;
 use super::super::{draft_field, Actions, PanelState, PerformTab};
 use eframe::egui::{self, RichText, Sense, Stroke};
+use lumap_core::autoshow::is_made;
 use lumap_core::cues::{start_times, Cue};
 use lumap_core::soundtrack::clock;
 use lumap_core::timeline::reach;
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 /// What a dragged cue card carries: its index.
 #[derive(Debug, Clone, Copy)]
-struct CueDrag(usize);
+pub(super) struct CueDrag(pub(super) usize);
+
+/// Which cue view is shown on Perform (`Storyboard` for visual building, `CueList` for stage
+/// operators wanting every row, time, and hit toggle).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PerformView {
+    /// Visual Storyboard cards with thumbnails and plain-English presets.
+    #[default]
+    Storyboard,
+    /// Full stage-operator cue table with exact times and hit toggles.
+    CueList,
+}
+
+#[derive(Debug, Clone, Default)]
+struct PerformViewCache {
+    last_path: Option<PathBuf>,
+    view: PerformView,
+}
+
+fn is_legacy_cue_table(cues: &[Cue]) -> bool {
+    if cues.is_empty() || cues.iter().any(|c| is_made(&c.id)) {
+        return false;
+    }
+    cues.iter().any(|c| c.wait_for_go)
+        || (cues.len() >= 3 && cues.iter().all(|c| c.follow_seconds.is_none()))
+}
+
+fn active_perform_view(ctx: &egui::Context, editor: &Editor) -> PerformView {
+    let key = egui::Id::unique("lumap-perform-view-mode");
+    ctx.data_mut(|d| {
+        let mut cache = d.get_temp::<PerformViewCache>(key).unwrap_or_default();
+        if editor.path.is_some() && cache.last_path != editor.path {
+            cache.last_path.clone_from(&editor.path);
+            cache.view = if is_legacy_cue_table(&editor.project.cues) {
+                PerformView::CueList
+            } else {
+                PerformView::Storyboard
+            };
+            d.insert_temp(key, cache.clone());
+        } else if cache.last_path.is_some() && editor.path.is_none() {
+            cache.last_path = None;
+            cache.view = PerformView::Storyboard;
+            d.insert_temp(key, cache.clone());
+        }
+        cache.view
+    })
+}
+
+fn set_perform_view(ctx: &egui::Context, path: Option<&Path>, view: PerformView) {
+    let key = egui::Id::unique("lumap-perform-view-mode");
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            PerformViewCache {
+                last_path: path.map(Path::to_path_buf),
+                view,
+            },
+        );
+    });
+}
 
 /// A cue's title: its name, or its id when it has none.
 pub(super) fn title(cue: &Cue) -> &str {
@@ -107,9 +171,8 @@ const LONGEST_WAIT: f64 = 3600.0;
 /// The height kept for the running order under the recording card, in points.
 const RUNNING_ORDER: f32 = 200.0;
 
-/// The left panel on Show (Perform): switchable between Cues and the Scene Outliner. While the
-/// show is live it is the same list, locked: a cue can be sent with its GO, and storing,
-/// editing and reordering wait for the unlock.
+/// The left panel on Show (Perform): switchable between Storyboard, Cue list, and Layers.
+/// While the show is live the active cue view is drawn locked.
 pub fn cue_list(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -120,27 +183,43 @@ pub fn cue_list(
 ) {
     let vp = ui.ctx().content_rect();
     let locked = editor.show_mode;
+    let mut view = active_perform_view(ui.ctx(), editor);
     egui::Panel::left("lumap-cues")
         .default_size((vp.width() * 0.22).clamp(165.0, 300.0))
         .size_range(155.0..=(vp.width() * 0.38).max(190.0))
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             if !locked {
-                ui.horizontal(|ui| {
-                    let cues_active = state.perform_tab == PerformTab::Cues;
-                    if crate::theme::choice(ui, cues_active, "Cues").clicked() {
+                ui.horizontal_wrapped(|ui| {
+                    let story_active =
+                        state.perform_tab == PerformTab::Cues && view == PerformView::Storyboard;
+                    if crate::theme::choice(ui, story_active, "Storyboard").clicked() {
                         state.perform_tab = PerformTab::Cues;
+                        view = PerformView::Storyboard;
+                        set_perform_view(ui.ctx(), editor.path.as_deref(), view);
+                    }
+                    let list_active =
+                        state.perform_tab == PerformTab::Cues && view == PerformView::CueList;
+                    if crate::theme::choice(ui, list_active, "Cue list").clicked() {
+                        state.perform_tab = PerformTab::Cues;
+                        view = PerformView::CueList;
+                        set_perform_view(ui.ctx(), editor.path.as_deref(), view);
                     }
                     let layers_active = state.perform_tab == PerformTab::Layers;
                     if crate::theme::choice(ui, layers_active, "Layers").clicked() {
                         state.perform_tab = PerformTab::Layers;
                     }
                 });
+                proof_controls(ui, editor, state, actions);
                 ui.separator();
                 if state.perform_tab == PerformTab::Layers {
                     super::outliner::scene_outliner(ui, editor, canvas, state, 28.0);
                     return;
                 }
+            }
+            if view == PerformView::Storyboard {
+                storyboard::panel(ui, editor, state, actions, now, locked);
+                return;
             }
             ui.horizontal_wrapped(|ui| {
                 ui.heading("Cues");
@@ -243,7 +322,7 @@ fn running_order(
 }
 
 /// The countdown the first GO starts on the wall: on or off, how long, and what it says.
-fn countdown_settings(ui: &mut egui::Ui, editor: &mut Editor) {
+pub(super) fn countdown_settings(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut cd = editor.project.countdown.clone();
     let mut cd_changed = false;
     ui.horizontal_wrapped(|ui| {
@@ -340,7 +419,9 @@ fn card(
     };
     let selected = editor.selected_cue == Some(i);
     let frame = egui::Frame::new()
-        .fill(if selected {
+        .fill(if current {
+            crate::theme::SELECTED
+        } else if selected {
             crate::theme::RAISED
         } else {
             crate::theme::PANEL
@@ -374,7 +455,10 @@ fn card(
                         }),
                 );
                 let text = if current {
-                    RichText::new(&name).color(crate::theme::SIGNAL)
+                    RichText::new(&name)
+                        .size(15.0)
+                        .family(crate::theme::strong_family())
+                        .color(crate::theme::SIGNAL)
                 } else {
                     RichText::new(&name)
                 };
@@ -604,7 +688,14 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
         if ui
             .add_enabled(
                 !changes.is_empty(),
-                egui::Button::new("Save what is on now into this cue"),
+                egui::Button::new(format!(
+                    "Save what is on now into {}",
+                    if cue_name.is_empty() {
+                        &cue_id
+                    } else {
+                        &cue_name
+                    }
+                )),
             )
             .on_hover_text(update_hint(&changes))
             .on_disabled_hover_text(NOTHING_NEW)
@@ -687,6 +778,101 @@ fn when_row(ui: &mut egui::Ui, editor: &mut Editor, cue_id: &str, i: usize) {
             {
                 editor.set_cue_wait(i, wait);
             }
+        }
+    });
+}
+
+/// Minimal Perform proof-sheet trigger ("Show me how it looks") and worst-first summary card.
+fn proof_controls(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let has_open_output = !editor.open_outputs.is_empty();
+    ui.add_space(2.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(!state.lab.busy, egui::Button::new("Show me how it looks"))
+            .on_hover_text(
+                "Step through cues, wait out fades, photograph the wall, and score every surface worst-first.",
+            )
+            .on_disabled_hover_text("A lab check is already running")
+            .clicked()
+        {
+            actions.proof_sheet = true;
+        }
+        if !has_open_output {
+            ui.label(RichText::new("open a projector first").weak().small());
+        }
+    });
+    let Some(summary) = state.proof_summary.clone() else {
+        return;
+    };
+    ui.add_space(4.0);
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.strong("Proof sheet");
+            ui.label(RichText::new(&summary.mode).weak().small());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button("Dismiss").clicked() {
+                    actions.proof_dismiss = true;
+                }
+            });
+        });
+        if summary.sheet_image.width > 0 && summary.sheet_image.height > 0 {
+            let needs_upload = state
+                .proof_tex
+                .as_ref()
+                .is_none_or(|(p, _)| *p != summary.sheet_path);
+            if needs_upload {
+                let img = egui::ColorImage::from_rgba_unmultiplied(
+                    [
+                        summary.sheet_image.width as usize,
+                        summary.sheet_image.height as usize,
+                    ],
+                    &summary.sheet_image.data,
+                );
+                let tex =
+                    ui.ctx()
+                        .load_texture("lumap-proof-sheet", img, egui::TextureOptions::LINEAR);
+                state.proof_tex = Some((summary.sheet_path.clone(), tex));
+            }
+            if let Some((_, tex)) = &state.proof_tex {
+                let max_w = ui.available_width().clamp(120.0, 260.0);
+                let aspect =
+                    summary.sheet_image.height as f32 / summary.sheet_image.width.max(1) as f32;
+                ui.add(egui::Image::new((
+                    tex.id(),
+                    egui::vec2(max_w, (max_w * aspect).max(48.0)),
+                )));
+            }
+        }
+        for warn in &summary.warnings {
+            ui.label(RichText::new(warn).small().color(crate::theme::WARNING));
+        }
+        for mark in summary.marks.iter().take(5) {
+            ui.horizontal_wrapped(|ui| {
+                let col = if mark.mark == crate::editor::lab::proof::ProofMarkKind::Ok {
+                    crate::theme::SIGNAL
+                } else {
+                    crate::theme::LIVE
+                };
+                ui.label(
+                    RichText::new(format!("{}: {}", mark.surface, mark.summary))
+                        .small()
+                        .color(col),
+                );
+                if let Some(fix) = &mark.fix {
+                    if ui
+                        .small_button("Apply fix")
+                        .on_hover_text("Run this fix action now")
+                        .clicked()
+                    {
+                        actions.proof_apply_fix = Some(fix.clone());
+                    }
+                }
+            });
         }
     });
 }

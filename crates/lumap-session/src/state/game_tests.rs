@@ -2,7 +2,7 @@
 
 use super::*;
 use lumap_core::project::{demo_project, Piece};
-use lumap_sources::{Frame, StaticSource};
+use lumap_sources::{Frame, FrameSource, StaticSource};
 use std::sync::Arc;
 
 #[test]
@@ -139,7 +139,11 @@ fn arcade_frame_source_draws_once_for_each_change_and_never_into_a_frame_still_h
     let mut e = Editor::new(demo_project(), None);
     e.start_builtin_game();
     let arcade = Arc::clone(e.game.arcade.as_ref().unwrap());
-    let mut src = ArcadeFrameSource::new(Arc::clone(&arcade), lumap_core::arcade::Dark::default());
+    let mut src = ArcadeFrameSource::new(
+        Arc::clone(&arcade),
+        lumap_core::arcade::Dark::default(),
+        e.session_crowd_controller(),
+    );
     let launch = ArcadeInput {
         launch: true,
         ..ArcadeInput::default()

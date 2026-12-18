@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/sun.rs, crates/lumap-app/src/editor/panels/steps/c
 depends: [media-bring-it-to-life, look-window-light]
 added: 2026-12-15
 ---
+
 Pitch: Your holiday photo fills a door panel like a window, and its sunshine falls on the real
 shelf beside it.
 
@@ -36,3 +37,17 @@ Done when: a render of three landscapes shows no torn edges at 3 % drift; the pa
 warms with the hour in a test.
 
 Size: medium. Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-media-the-photo-lets-its-light-in.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

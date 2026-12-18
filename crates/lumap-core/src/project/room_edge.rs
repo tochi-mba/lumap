@@ -318,6 +318,7 @@ fn edge_surface(id: &str, output: &str, source: &str, z: i32, edge: RoomEdge) ->
         face_anchor: None,
         nicknames: Vec::new(),
         room_edge: Some(edge),
+        made_from: None,
     }
 }
 

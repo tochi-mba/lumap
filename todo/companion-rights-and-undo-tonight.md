@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/command/mod.rs, crates/lumap-session/src/state/com
 depends: []
 added: 2026-12-15
 ---
+
 One table of rights for every way in. todo/one-door-for-assistants.md needs the same table for
 outside assistants: whichever is built first makes it, the other uses it.
 
@@ -48,3 +49,18 @@ beside each line. **Size** medium. **Value** 4. **Sure** 4.
 Paths: `core`, `session`, `app`, `sources`, `control`, `vision` stand for crates/lumap-core/src
 and so on; `mod.rs` alone is crates/lumap-core/src/companion/mod.rs. Read from the code on
 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/companion.md` -- AI Companion behavior, privacy tiers, voice, and wall presence.
+  - `docs/interactive/co-pilot.md` -- Co-Pilot permissions, actions, and approvals.
+  - `docs/developers/companion.md` -- companion API/command/rights contract.
+  - `docs/interactive/phone-remote.md` -- phone remote controls, guest permissions, and offline/HTTPS behavior.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-companion-rights-and-undo-tonight.md -- document permission/privacy tier boundaries, external helper / secret handling, and local-only/SSRF invariants.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

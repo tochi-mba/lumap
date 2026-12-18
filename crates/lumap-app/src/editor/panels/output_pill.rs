@@ -4,19 +4,21 @@
 //! `DISCONNECTED`, `HOLDING WALL`, `BLACKOUT`) plus 1-click wall controls (`Flash the names`,
 //! `Test picture`, `Hold Wall`, `Push changes to wall`) and monitor click-to-assign.
 
+use super::super::canvas::PressPreview;
 use super::super::outputs::waiting_for_monitor;
 use super::super::{displays, Editor, MonitorInfo, Selection};
 use super::{hint_on_hover, steps::setup, Actions, PanelState};
 use crate::theme::{interactive_pill, pill_tone, PillTone, Switch};
-use eframe::egui::{self, RichText, Stroke};
+use eframe::egui::{self, RichText};
+use lumap_core::geom::Vec2;
 use lumap_core::project::Overlay;
 use std::time::Instant;
 
 /// Puts the changes made in private on the held wall.
-pub const PUSH: &str = "Push changes to wall";
+pub const PUSH: &str = "Send to the wall";
 /// Why [`PUSH`] is greyed out.
 pub const NOTHING_HELD: &str =
-    "Nothing is held. Press Hold Wall first, edit in private, then push the changes here.";
+    "Nothing is held. Press Hold the wall first, edit in private, then send the changes here.";
 
 /// High-level state surfaced on the top-bar Output Status Pill.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,16 +69,18 @@ impl OutputStatus {
     #[must_use]
     pub const fn hint(&self) -> &'static str {
         match self {
-            Self::Blackout => "Global Blackout is active. Open Output menu to clear.",
+            Self::Blackout => {
+                "Every projector is black. Press End blackout in the top bar (or B) to light the wall again."
+            }
             Self::Off => "All projectors are off. Click to open projectors or pick a monitor.",
             Self::Disconnected => {
                 "Assigned projector display is unplugged. Reconnect or pick another monitor."
             }
             Self::HoldingWall => {
-                "Hold Wall active: projector outputs stay frozen until Push to Wall."
+                "The picture stays still until you choose Send to the wall."
             }
             Self::LiveFullscreen(_) => {
-                "Projector is live fullscreen on its display. Click for Hold Wall & monitor routing."
+                "Projector is live fullscreen on its display. Click for Hold the wall & monitor routing."
             }
             Self::NotFullscreen => {
                 "A projector window does not fill its display. Close it and open it again."
@@ -190,7 +194,17 @@ pub fn pill_and_popover(
 ) {
     let status = classify(editor, monitors);
     let label = status.label();
-    let pill_r = interactive_pill(ui, &label, status.tone()).on_hover_text(status.hint());
+    let compact = if let OutputStatus::LiveFullscreen(display) = &status {
+        if display.chars().count() > 18 {
+            format!("LIVE: {}...", display.chars().take(15).collect::<String>())
+        } else {
+            label.clone()
+        }
+    } else {
+        label.clone()
+    };
+    let pill_r = interactive_pill(ui, &compact, status.tone())
+        .on_hover_text(format!("{label}\n{}", status.hint()));
     hint_on_hover(&mut state.info_hint, &pill_r, status.hint());
     if pill_r.clicked() {
         state.output_popover_open = !state.output_popover_open;
@@ -280,7 +294,6 @@ fn popover_wall_actions(
 ) {
     let open = !editor.open_outputs.is_empty();
     let held = editor.stage.wall_held;
-    let blackout = editor.project.blackout;
     let test_card_on = editor
         .project
         .outputs
@@ -289,9 +302,13 @@ fn popover_wall_actions(
 
     ui.horizontal_wrapped(|ui| {
         let primary_clicked = if open {
-            crate::theme::danger_button(ui, "Close projectors").clicked()
+            crate::theme::danger_button(ui, "Turn the wall off")
+                .on_hover_text("Close every projector window")
+                .clicked()
         } else {
-            crate::theme::primary_button(ui, "Show on wall").clicked()
+            crate::theme::primary_button(ui, "Turn the wall on")
+                .on_hover_text("Open every projector window on its display")
+                .clicked()
         };
         if primary_clicked {
             actions.toggle_projectors = true;
@@ -314,11 +331,14 @@ fn popover_wall_actions(
         {
             editor.identify(Instant::now());
         }
-        if ui
-            .add(Switch::toggle(test_card_on, "Test picture"))
-            .on_hover_text("A grid on every projector, to line them up")
-            .clicked()
-        {
+        let test_r = super::with_term_description(
+            ui.add(Switch::toggle(test_card_on, "Test picture")),
+            "Test picture",
+        );
+        if let Some(first) = editor.project.outputs.first() {
+            full_frame_preview(&first.id, "Test picture").point(&test_r);
+        }
+        if test_r.clicked() {
             let next = (!test_card_on).then_some(Overlay::Grid);
             let ids: Vec<String> = editor
                 .project
@@ -330,10 +350,11 @@ fn popover_wall_actions(
                 editor.set_overlay(&id, next);
             }
         }
-        if ui
-            .add(Switch::toggle(held, "Hold Wall"))
-            .on_hover_text("Guests keep seeing this picture while you change things. Press again to let the wall follow you")
-            .clicked()
+        if super::with_term_description(
+            ui.button(super::param_menu::hold_label(held)),
+            super::param_menu::hold_label(held),
+        )
+        .clicked()
         {
             editor.set_wall_held(!held);
         }
@@ -345,23 +366,30 @@ fn popover_wall_actions(
         {
             editor.push_to_wall();
         }
-        if ui
-            .add(Switch::toggle(blackout, "Blackout wall"))
-            .on_hover_text("Every projector black at once (B). Press again for the picture")
-            .clicked()
-        {
-            let now = editor.sources.time();
-            editor.toggle_blackout(now);
-        }
-        if ui
-            .add(Switch::toggle(state.wall_sim_open, "Simulated wall"))
-            .on_hover_text("A small window that shows your wall without a projector (Ctrl+Shift+M)")
-            .clicked()
+        if super::with_term_extra(
+            ui.add(Switch::toggle(state.wall_sim_open, "Practice wall")),
+            "Practice wall",
+            "Shortcut: Ctrl+Shift+M.",
+        )
+        .clicked()
         {
             actions.toggle_wall_sim = true;
             state.output_popover_open = false;
         }
     });
+}
+
+fn full_frame_preview(output: &str, words: &str) -> PressPreview {
+    PressPreview {
+        output: output.to_string(),
+        outline: vec![
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ],
+        words: words.to_string(),
+    }
 }
 
 /// What the button that puts projector `id` on a display says.
@@ -393,61 +421,16 @@ fn popover_monitor_list(
     ui.add_space(4.0);
 
     for (idx, m) in monitors.iter().enumerate() {
-        let assigned: Vec<String> = editor
-            .project
-            .outputs
-            .iter()
-            .filter(|o| displays::placed_on(o, monitors).is_some_and(|pm| pm.name == m.name))
-            .map(|o| o.id.clone())
-            .collect();
-        let any_live = assigned
-            .iter()
-            .any(|id| editor.open_outputs.iter().any(|open| open == id));
-        let is_ed = is_editor_monitor(m, idx, monitors.len(), editor_monitor);
-        let dpi_pct = (m.scale * 100.0).round() as u32;
-
-        crate::theme::card_frame().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.label(setup::display_label(m));
-                let press = target
-                    .as_ref()
-                    .map_or_else(|| "Make a projector for it".into(), |id| show_here(id));
-                let response = crate::theme::named(
-                    ui.small_button(press.as_str()),
-                    &format!("{press}: {}", setup::display_label(m)),
-                );
-                if response
-                    .on_hover_text("The whole of this display becomes the projector's picture")
-                    .clicked()
-                {
-                    if let Some(tid) = &target {
-                        editor.place_output(tid, Some(m));
-                        editor.selection = Selection::Output(tid.clone());
-                        if !editor.open_outputs.is_empty() && !editor.open_outputs.contains(tid) {
-                            editor.open_outputs.push(tid.clone());
-                        }
-                    } else {
-                        actions.create_outputs = true;
-                    }
-                }
-                if is_ed {
-                    pill_tone(ui, "Editor", PillTone::Neutral);
-                }
-                if dpi_pct != 100 {
-                    pill_tone(ui, &format!("{dpi_pct}%"), PillTone::Neutral);
-                }
-                if any_live {
-                    pill_tone(ui, "Live", PillTone::Signal);
-                } else if !assigned.is_empty() {
-                    pill_tone(
-                        ui,
-                        &format!("Assigned: {}", assigned.join(", ")),
-                        PillTone::Neutral,
-                    );
-                }
-            });
-        });
+        popover_monitor_row(
+            ui,
+            editor,
+            monitors,
+            idx,
+            m,
+            editor_monitor,
+            target.as_deref(),
+            actions,
+        );
     }
 
     for o in &editor.project.outputs {
@@ -470,5 +453,189 @@ fn popover_monitor_list(
             );
         }
     }
-    let _ = Stroke::NONE;
+}
+
+#[allow(clippy::too_many_arguments)]
+fn popover_monitor_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    monitors: &[MonitorInfo],
+    idx: usize,
+    m: &MonitorInfo,
+    editor_monitor: Option<&str>,
+    target: Option<&str>,
+    actions: &mut Actions,
+) {
+    let assigned: Vec<String> = editor
+        .project
+        .outputs
+        .iter()
+        .filter(|o| displays::placed_on(o, monitors).is_some_and(|pm| pm.name == m.name))
+        .map(|o| o.id.clone())
+        .collect();
+    let any_live = assigned
+        .iter()
+        .any(|id| editor.open_outputs.iter().any(|open| open == id));
+    let is_ed = is_editor_monitor(m, idx, monitors.len(), editor_monitor);
+    let dpi_pct = (m.scale * 100.0).round() as u32;
+
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            let display_name = setup::display_label(m);
+            ui.label(&display_name);
+            let press = target.map_or_else(|| "Make a projector for it".into(), show_here);
+            let assign = crate::editor::stage::assignment_target(editor, monitors);
+            let hint = crate::editor::stage::click_to_move_projector_here(
+                assign.as_ref().map(|(id, placed)| (id.as_str(), *placed)),
+            );
+            let response = crate::theme::named(
+                ui.small_button(press.as_str()),
+                &format!("{press}: {display_name}"),
+            )
+            .on_hover_text(format!(
+                "{hint}. The whole of this display becomes the projector's picture."
+            ));
+            if response.hovered() || response.has_focus() {
+                crate::editor::stage::flash_display_on_hover(ui.ctx(), &m.name);
+                if let Some(tid) = target {
+                    full_frame_preview(tid, &format!("{tid} -> {display_name}")).point(&response);
+                }
+            }
+            if response.clicked() {
+                if let Some(tid) = target {
+                    editor.place_output(tid, Some(m));
+                    editor.selection = Selection::Output(tid.to_string());
+                    if !editor.open_outputs.is_empty()
+                        && !editor.open_outputs.iter().any(|id| id == tid)
+                    {
+                        editor.open_outputs.push(tid.to_string());
+                    }
+                } else {
+                    actions.create_outputs = true;
+                }
+            }
+            if is_ed {
+                pill_tone(ui, "Editor", PillTone::Neutral);
+            }
+            if dpi_pct != 100 {
+                pill_tone(ui, &format!("{dpi_pct}%"), PillTone::Neutral);
+            }
+            if any_live {
+                pill_tone(ui, "Live", PillTone::Signal);
+            } else if !assigned.is_empty() {
+                pill_tone(
+                    ui,
+                    &format!("Assigned: {}", assigned.join(", ")),
+                    PillTone::Neutral,
+                );
+            }
+        });
+    });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::ghost_overlay::PreviewRequest;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    use egui_kittest::Harness;
+    use lumap_core::project::demo_project;
+
+    struct PopoverRig {
+        editor: Editor,
+        state: PanelState,
+        monitors: Vec<MonitorInfo>,
+        actions: Actions,
+        seen_preview: Option<PreviewRequest>,
+    }
+
+    #[test]
+    fn popover_has_unified_labels_no_duplicate_blackout_and_hover_preview_on_displays() {
+        let state = PanelState {
+            output_popover_open: true,
+            ..PanelState::default()
+        };
+        let rig = PopoverRig {
+            editor: Editor::new(demo_project(), None),
+            state,
+            monitors: vec![
+                MonitorInfo {
+                    name: r"\\.\DISPLAY1".into(),
+                    x: 0,
+                    y: 0,
+                    width: 1920,
+                    height: 1080,
+                    scale: 1.0,
+                },
+                MonitorInfo {
+                    name: r"\\.\DISPLAY2".into(),
+                    x: 1920,
+                    y: 0,
+                    width: 1920,
+                    height: 1080,
+                    scale: 1.0,
+                },
+            ],
+            actions: Actions::default(),
+            seen_preview: None,
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1024.0, 640.0))
+            .build_ui_state(
+                |ui, r: &mut PopoverRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    pill_and_popover(
+                        ui,
+                        1024.0,
+                        &mut r.editor,
+                        &mut r.state,
+                        &r.monitors,
+                        Some(r"\\.\DISPLAY1"),
+                        &mut r.actions,
+                    );
+                    r.seen_preview = PreviewRequest::take(ui.ctx());
+                },
+                rig,
+            );
+        h.run_steps(3);
+
+        assert!(h.query_by_label("Turn the wall on").is_some());
+        assert!(h.query_by_label("Flash the names").is_some());
+        assert!(h.query_by_label("Test picture").is_some());
+        assert!(h.query_by_label("Hold the wall").is_some());
+        assert!(h.query_by_label(PUSH).is_some());
+        assert!(h.query_by_label("Practice wall").is_some());
+        // No duplicate blackout inside the displays popover.
+        assert!(h.query_by_label("Blackout").is_none());
+        assert!(h.query_by_label("Blackout wall").is_none());
+        assert!(h.query_by_label("End blackout").is_none());
+
+        // Hold the wall is a plain button (no toggle state), switching text to Let it follow again.
+        assert!(h
+            .get_by_label("Hold the wall")
+            .accesskit_node()
+            .toggled()
+            .is_none());
+        h.get_by_label("Hold the wall").click();
+        h.run_steps(2);
+        assert!(h.state().editor.stage.wall_held);
+        assert!(h.query_by_label("Let it follow again").is_some());
+
+        // Focus/hover on a display's "Show <id> here" button sets a frame-scoped PressPreview.
+        let Some(show_btn) = h.query_all_by_label_contains("Show left here:").next() else {
+            panic!("display assignment button");
+        };
+        show_btn.focus();
+        h.run_steps(2);
+        let Some(req) = h.state().seen_preview.clone() else {
+            panic!("display button focus sets preview");
+        };
+        assert_eq!(req.preview.output, "left");
+    }
 }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-18
 related: [window.md, ../reference/shortcuts.md]
 ---
 # The top bar and the command palette
@@ -26,13 +26,13 @@ On the right, from the edge inwards:
 - The **output pill**: `Output: Off`, `PREVIEW WINDOW` (projector windows open but not
   full screen on a display), `LIVE: Disp 2`, `HOLDING WALL`, `DISCONNECTED` (a projector's display
   is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Show on wall* / *Close
-  projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold Wall* (press it
-  again to let the wall follow you), *Push changes to wall* (greyed out until you hold the wall), *Blackout wall*, *Simulated wall*,
+  projectors*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold the wall* (press it
+  again to let the wall follow you), *Send to the wall* (greyed out until you hold the wall), *Blackout*, *Simulated wall*,
   the list of displays to put a projector on, and *Open Stage view*.
-- **Wall Sim**: the simulated wall (`Ctrl+Shift+M`), see [Wall Sim](wall-sim.md).
+- **Blackout** (*End blackout* while the wall is black, `B`).
 - **Studio** and **Starter**: how much of each panel opens by itself, see
   [Starter and Studio](window.md#starter-and-studio).
-- Then, only when the window is wide enough: **Co-Pilot**, **Blackout** (*End blackout* while the wall is black, `B`), **Push to wall**
+- Then, only when the window is wide enough: **Co-Pilot**, **Send to the wall**
   (while the wall is held), **Identify** (`I`), **Undo** and **Redo**, **Ctrl+K**, and the
   **Master** fader and **Ambient sound** switch (when an ambient piece has a sound). Perform has
   no Master here: it is on the console under the bar. *Undo* says *Nothing to undo yet.* on
@@ -41,6 +41,12 @@ On the right, from the edge inwards:
 As the window narrows these last items go, the last-listed first. The command palette, Settings
 and the Co-Pilot stay in **Menu**; Undo (`Ctrl+Z`), Redo (`Ctrl+Y`) and Blackout (`B`) keep
 their keys.
+
+Above the canvas, **Wall Sim** opens the [simulated wall](wall-sim.md) (`Ctrl+Shift+M`).
+In Design, open Layout to hide either side panel. Focus canvas hides both panels and keeps
+the output controls in reach. Choose Show panels to restore the side panels. In a narrow window,
+choose Show browser or Show inspector in Layout. Drag the edge of either panel to resize it.
+lumap remembers those widths, and Reset layout restores their defaults.
 
 Under the bar is the **coach bar**: *Rig guide*, *Design guide* and so on, one sentence on what to
 do next and one button to do it (*Add projector* or *Use every display* in Rig, *Add your
@@ -51,25 +57,24 @@ Above the canvas, in every workspace, one line says **what is on the wall and wh
 cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
 *The wall is dark: no piece is set for this hour.*, *Nothing is on the wall. No
 projector window is open.* Beside it are the buttons that change it: *End blackout*, *Turn up
-Master*, *Take the pattern off*, *Hide ambient*, *Stop game mode*, or *Push to wall* and *Resume
-live* while the wall is held. When several things are in the way it names the first and says how
+Master*, *Take the pattern off*, *Hide ambient*, *Stop game mode*, or *Send to the wall* and *Let it follow again* while the wall is held. **Send to the wall** replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
 many more there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the
 top of its page. If you are editing and the wall does not change, look here first.
 
 ## Hold Wall
 
-Change the show without anybody seeing you work. *Hold Wall*, in the output pill, freezes what every
-projector shows. Your changes then stay on the canvas. When you like them, *Push changes to wall*
-puts them on the wall, and the wall stays held for the next change. *Resume Live* ends the hold:
+Change the show without anybody seeing you work. *Hold the wall*, in the output pill, freezes what every
+projector shows. Your changes then stay on the canvas. When you like them, *Send to the wall*
+puts them on the wall immediately, without a fade, and the wall stays held for the next change. *Let it follow again* ends the hold:
 from then on every change shows on the wall at once. While the wall is held, the output pill says
 `HOLDING WALL` and the bar above the canvas says *Wall held*. A blackout still works.
 
-Right-click menus call it *Hold wall snapshot*, and *Let the wall go live again* to end it. After a push
-the status bar says *Pushed changes to wall (fade)*. The change arrives at once today; the fade is not built yet.
+Right-click menus call it *Hold the wall*, and *Let it follow again* to end it. After a push
+the status bar confirms that the new picture is held.
 
-## Test Card
+## Test picture
 
-*Test Card*, in the output pill, puts an alignment grid on every projector at once, so you can
+*Test picture*, in the output pill, puts an alignment grid on every projector at once, so you can
 focus them and see where they reach. Choose it again to take the grid away. It never changes your
 show.
 

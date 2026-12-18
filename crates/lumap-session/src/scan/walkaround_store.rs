@@ -28,18 +28,32 @@ struct Stored {
     order: usize,
 }
 
-/// Saves every spot under `dir` (one folder each), replacing spots saved before that are no
-/// longer in the list.
-pub fn save(dir: &Path, spots: &[WalkaroundSpot]) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    if let Ok(old) = std::fs::read_dir(dir) {
-        for entry in old.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if entry.path().is_dir() && !spots.iter().any(|s| s.id == name) {
-                let _ = std::fs::remove_dir_all(entry.path());
+/// Forget a single recorded spot only on explicit removal. Keep unrelated files.
+pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
+    if !id
+        .strip_prefix("spot-")
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err("Unknown spot name".into());
+    }
+    let at = dir.join(id);
+    if at.is_symlink() || dir.is_symlink() {
+        return Err("Cannot remove a linked spot".into());
+    }
+    for name in ["spot.toml", "white.png", "black.png", "cam2proj.png"] {
+        if let Err(err) = std::fs::remove_file(at.join(name)) {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                return Err(err.to_string());
             }
         }
     }
+    let _ = std::fs::remove_dir(at);
+    Ok(())
+}
+
+/// Save only listed spots. A missing entry may simply have failed to load.
+pub fn save(dir: &Path, spots: &[WalkaroundSpot]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     for (order, spot) in spots.iter().enumerate() {
         if spot.id.is_empty() || spot.id.contains(['/', '\\', '.']) {
             return Err(format!(
@@ -48,6 +62,9 @@ pub fn save(dir: &Path, spots: &[WalkaroundSpot]) -> Result<(), String> {
             ));
         }
         let at = dir.join(&spot.id);
+        if at.is_symlink() || dir.is_symlink() {
+            return Err("Cannot save a linked spot".into());
+        }
         std::fs::create_dir_all(&at).map_err(|e| e.to_string())?;
         for (name, g) in [("white.png", &spot.white), ("black.png", &spot.black)] {
             if g.width > 0 && g.height > 0 {
@@ -220,9 +237,14 @@ mod tests {
         }
         assert!(state.preview.points_3d.iter().any(|(_, v)| *v >= 2));
 
-        // Saving fewer spots forgets the others; a bad name is refused.
+        // Saving fewer spots keeps the others on disk; explicit remove deletes only that spot,
+        // and a bad name is refused.
         save(&dir, &spots[..1]).unwrap();
+        assert_eq!(load(&dir).len(), 3);
+        remove(&dir, "spot-2").unwrap();
+        remove(&dir, "spot-3").unwrap();
         assert_eq!(load(&dir).len(), 1);
+        assert!(remove(&dir, "../x").is_err());
         let mut bad = scanned("../x", 0, 0.0);
         bad.id = "../x".into();
         assert!(save(&dir, &[bad]).is_err());

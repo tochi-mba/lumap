@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/room_light.rs, crates/lumap-vision/src/room_fie
 depends: [looks-know-hour-beat-and-dial]
 added: 2026-12-15
 ---
+
 Two brainstormers, one idea: any small real thing (a switch, a handle, a hook) pinned in Map
 throws a drawn shadow that goes round it once in twelve hours.
 
@@ -66,3 +67,16 @@ lands on it and leaves. No camera, music or people. No scan: place the middle by
 Hard part: The projector's real shadow of the same thing is always there and points one way. Offer
 things that stand out a little, and make the drawn shadow at least five times as long, so there is
 no doubt which one is the hand.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-widget-a-real-thing-tells-the-time.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -138,6 +138,15 @@ pub struct DriftReport {
     pub camera_moved: f64,
 }
 
+/// Whether a scan updates the show's room scan or only maps one walkaround photo spot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Purpose {
+    /// Updates the room's scan folders, `ScanStore`, and surfaces.
+    Room,
+    /// Captures a map for one walkaround spot without touching the show's scan or store.
+    Spot(String),
+}
+
 /// What to do with a fresh camera frame while a pattern is up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ready {
@@ -249,7 +258,10 @@ pub struct ScanSession {
     /// What the sheet tells of this projector's scan.
     story: story::Story,
     workers: Vec<Receiver<WorkerResult>>,
+    purpose: Purpose,
     scans: Vec<ScanData>,
+    rematches: Option<Vec<super::rematch::RematchPlan>>,
+    reviewed: bool,
     drifts: Vec<DriftReport>,
     /// Projectors that could not be scanned, and why.
     problems: Vec<String>,
@@ -341,7 +353,10 @@ impl ScanSession {
             preview: None,
             story: story::Story::default(),
             workers: Vec::new(),
+            purpose: Purpose::Room,
             scans: Vec::new(),
+            rematches: None,
+            reviewed: false,
             drifts: Vec::new(),
             problems: Vec::new(),
             restore_open: editor.open_outputs.clone(),
@@ -364,6 +379,11 @@ impl ScanSession {
     /// Where it is.
     pub fn phase(&self) -> &Phase {
         &self.phase
+    }
+
+    /// Whether this scan updates the show or only a single walkaround spot.
+    pub fn purpose(&self) -> &Purpose {
+        &self.purpose
     }
 
     /// True once it stopped, for whatever reason.
@@ -545,6 +565,8 @@ mod checks;
 mod session_tick;
 #[path = "story.rs"]
 pub mod story;
+#[path = "verify.rs"]
+mod verify;
 #[path = "workers.rs"]
 mod workers;
 

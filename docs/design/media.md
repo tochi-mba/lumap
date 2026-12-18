@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-15
-related: [library.md, ../get-started/files.md]
+related: [library.md, screens.md, ../get-started/files.md]
 ---
 # Images, video and other content
 
@@ -25,6 +25,7 @@ files) is not content: it joins the show's music, and lumap opens Perform on the
 | Room view | Other content laid over the camera's picture of the room, each scanned projector showing its share; see [Design on the room](design-on-the-room.md) |
 | Room edges | The room's edges from a projector's scan, in camera space, as content for a room view |
 | Camera | The live picture of the show's camera; see [The camera as content](camera-as-content.md) |
+| Screen or window | Live application window or whole display on Windows with one-press **Cover all** privacy; see [Screens and windows](screens.md) |
 | Room, Paint | Room effects and painting with light or a hand; see [Room effects](room-effects.md) |
 | Clock, Notifications, Notice glow, Device status, Now playing, Widget | Live panels; see [Widgets](widgets.md) |
 | Pet, Illusion | A creature that walks the room and 3D illusions; see [Mote and 3D illusions](creatures-and-illusions.md) |

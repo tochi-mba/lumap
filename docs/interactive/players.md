@@ -38,3 +38,20 @@ is nobody's. One that is lost three times within a minute is not waited for agai
 
 Nobody else changes seats while a built-in game runs. Without one, a seat is kept for 20 seconds,
 and the controller is listed under *Not here now* until then. *Give its seat away* ends that at once.
+
+## Phones as players
+
+Up to **eight players** can also join straight from their phones by scanning the Game QR code in the
+[Phone remote](phone-remote.md) (`Game` or `Guest` link). Each phone automatically claims the next
+free seat and colour (using Seat 1 as host when no PC controller holds host rights), gets a tailored
+touch pad for the running game with haptic taps, keeps its seat alive on heartbeat, and pauses or
+yields cleanly if the phone sleeps or disconnects. Only the host seat (or *Full remote*) can change
+round difficulty or restart an active round, and secret card/prompt games keep each seat's hand
+strictly private on that phone.
+
+## The crowd has a say
+
+When all eight player seats are occupied -- or whenever a phone toggles **Watch** in the **Game** tab -- viewers join the **Crowd** without interfering with player controls:
+
+- **10-second live votes.** Built-in games offer two live modifiers every 10 seconds (for example faster/slower beat lanes, cool-wall surge hints, or speed shifts). Every phone gets one vote per round across `>= 44x44` touch buttons while the bottom of the wall displays the live split bar and countdown.
+- **Cheer & safe fallback.** Anyone in the Crowd can tap **Cheer** (rate-limited to once per second per phone) to pulse a warm ambient glow around the edges of the wall. Ties or zero-vote rounds always fall back safely so the game keeps playing cleanly.

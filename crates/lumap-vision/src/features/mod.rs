@@ -22,7 +22,8 @@ pub(crate) use contours::{centres, label_regions, trace};
 pub use corners::corners;
 pub use filters::{blur, canny, sobel};
 pub use hough::hough_circles;
+pub(crate) use polygon::point_in_polygon;
 #[cfg(test)]
-pub(crate) use polygon::{centroid, point_in_polygon, signed_area2};
+pub(crate) use polygon::{centroid, signed_area2};
 pub use polygon::{convex_hull, polygon_area, simplify};
 pub use shapes::{fit_circle, order_quad};

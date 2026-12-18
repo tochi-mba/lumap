@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/panels/scan/studio.rs, crates/lumap-session/
 depends: []
 added: 2026-12-15
 ---
+
 The plan: "It looks wrong".
 
 What: one button, beside the line of `wall-says-what-and-why`, with a help for each thing the eye
@@ -27,3 +28,16 @@ moved projector) and the first answer is right. Size: medium. Value 5. Sure 4.
 Paths are under crates/ unless they start with docs/ or todo/; `state/` is
 crates/lumap-session/src/state/, `panels/` is crates/lumap-app/src/editor/panels/. Read from the
 code on 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-it-looks-wrong.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -14,7 +14,7 @@ Whole scenes in one click: a look, a clock, a lamp and a sound.
   surface the widgets each get their own part of it, never overlapping, placed where the
   projector is sharp (from its scan); with more surfaces they go onto the others. An
   atmosphere replaces the scene as one undo step and works live, from the LIVE LOCK console
-  and Perform's *Room ambient* too, with the scene's *Ambient theme* and brightness. Every
+  and Perform's *Room ambient* too, with the scene's *Style* and brightness. Every
   atmosphere is also in the command palette (`Ctrl+K`, *Ambient preset: ...*).
 - **Living-room suites.** Five more atmospheres move with the room:
   - *Sunlit loft*: *Sun shafts* from sunrise to sunset and *Solar nebula* through the night

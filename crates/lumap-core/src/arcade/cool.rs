@@ -5,6 +5,7 @@
 //! cool one, however far apart the room's things are. Two to eight play until one is left
 //! standing.
 
+use super::crowd::Choice;
 use super::geom;
 use super::players::{colour, seated, tally, MAX_PLAYERS};
 use super::render::Canvas;
@@ -60,6 +61,8 @@ pub struct CoolWall {
     throb_in: [f32; MAX_PLAYERS],
     /// Who the last strike caught.
     caught: [bool; MAX_PLAYERS],
+    /// Surface index preferred by the crowd to heat next (never leaves zero cool surfaces).
+    crowd_heat_first: Option<usize>,
 }
 
 /// A colour `t` of the way from `a` to `b`.
@@ -99,6 +102,7 @@ impl CoolWall {
             length: 1.0,
             throb_in: [0.0; MAX_PLAYERS],
             caught: [false; MAX_PLAYERS],
+            crowd_heat_first: None,
         };
         game.begin_again();
         game
@@ -114,6 +118,7 @@ impl CoolWall {
         self.time = 0.0;
         self.throb_in = [0.0; MAX_PLAYERS];
         self.caught = [false; MAX_PLAYERS];
+        self.crowd_heat_first = None;
     }
 
     /// Whether player `p` is in the game with a life left.
@@ -189,8 +194,24 @@ impl CoolWall {
                 .filter(|i| !order[..stood_on].contains(i))
                 .collect::<Vec<_>>(),
         );
-        for i in (stood_on + 1..n).rev() {
-            let j = stood_on + self.table.random_below(i - stood_on + 1);
+        let crowd_pinned = self
+            .crowd_heat_first
+            .take()
+            .filter(|&pref| pref < n)
+            .and_then(|pref| {
+                order[stood_on..]
+                    .iter()
+                    .position(|&idx| idx == pref)
+                    .map(|rel| {
+                        order.swap(stood_on, stood_on + rel);
+                        1usize
+                    })
+            })
+            .unwrap_or(0);
+        for i in (stood_on + crowd_pinned + 1..n).rev() {
+            let j = stood_on
+                + crowd_pinned
+                + self.table.random_below(i - (stood_on + crowd_pinned) + 1);
             order.swap(i, j);
         }
         let hot = (1 + self.surge as usize / 2 + extra as usize).clamp(stood_on.max(1), n - 1);
@@ -390,6 +411,36 @@ impl CoolWall {
         let (a, b) = (canvas.at([cx - half, 0.115]), canvas.at([cx + half, 0.115]));
         canvas.line(a, b, 1.6 * canvas.unit(), mix(RED, GOLD, left), 0.9);
     }
+    /// Offers two surfaces for the crowd to vote on which heats next.
+    fn crowd_choices(&self) -> Option<[Choice; 2]> {
+        let n = self.table.zones.len();
+        if !matches!(self.phase, Phase::Heating | Phase::Struck(_)) || n < 2 {
+            return None;
+        }
+        let a = (self.surge as usize) % n;
+        let b = (a + 1 + (self.surge as usize / n) % (n - 1)) % n;
+        Some([
+            Choice::new(format!("heat:{a}"), format!("Heat {}", a + 1)).with_rgb(AMBER),
+            Choice::new(format!("heat:{b}"), format!("Heat {}", b + 1)).with_rgb(ICE),
+        ])
+    }
+
+    /// Accepts the crowd's winning surface preference while keeping rules intact.
+    fn apply_crowd_choice(&mut self, choice: &Choice) {
+        if !matches!(self.phase, Phase::Heating | Phase::Struck(_)) {
+            return;
+        }
+        let Some(idx) = choice
+            .id
+            .strip_prefix("heat:")
+            .and_then(|s| s.parse::<usize>().ok())
+        else {
+            return;
+        };
+        if idx < self.table.zones.len() {
+            self.crowd_heat_first = Some(idx);
+        }
+    }
 }
 
 table_game!(
@@ -397,6 +448,12 @@ table_game!(
     GameKind::CoolWall;
     fn light(&self, player: usize) -> Option<[u8; 3]> {
         self.glow(player)
+    }
+    fn crowd_choice(&self) -> Option<[Choice; 2]> {
+        self.crowd_choices()
+    }
+    fn apply_crowd_choice(&mut self, choice: &Choice) {
+        self.apply_crowd_choice(choice);
     }
 );
 
@@ -657,5 +714,30 @@ mod tests {
                 g.render_rgba(320, 180, &mut buf);
             }
         }
+    }
+
+    #[test]
+    fn crowd_choice_heats_preferred_surface_without_ever_removing_last_cool_one() {
+        let mut g = game();
+        assert_eq!(g.crowd_choice(), None);
+        g.step(DT, press(false));
+        let choices = g.crowd_choice().unwrap();
+        let target_idx: usize = choices[1]
+            .id
+            .strip_prefix("heat:")
+            .unwrap()
+            .parse()
+            .unwrap();
+        g.apply_crowd_choice(&choices[1]);
+        // Stand Player 1 on a different surface so target_idx is not already stood on.
+        let other = (target_idx + 1) % g.table.zones.len();
+        g.table.hands[0] = g.table.zones[other].centre();
+        g.begin_surge();
+        assert!(g.heats_at[target_idx].is_some(), "crowd choice heated");
+        assert!(g.heats_at[other].is_some(), "stood-on surface still heats");
+        assert!(
+            g.heats_at.iter().any(Option::is_none),
+            "at least one cool surface always remains"
+        );
     }
 }

@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -183,6 +185,9 @@
           <li class="level-3"><a href="#ambient-interactive-and-perform-keep-their-right-rail">Ambient, Interactive and Perform keep their right rail</a></li>
           <li class="level-2"><a href="#switches-cards-and-messages">Switches, cards and messages</a></li>
           <li class="level-2"><a href="#starter-and-studio">Starter and Studio</a></li>
+          <li class="level-2"><a href="#settings---live-shows">Settings -&gt; Live shows</a></li>
+          <li class="level-2"><a href="#settings---speakers">Settings -&gt; Speakers</a></li>
+          <li class="level-2"><a href="#built-in-help">Built-in help</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -191,7 +196,7 @@
 <p>The welcome screen, the five <a class="term" data-term="workspace" href="#the-workspaces">workspaces</a>, and what each side of the window is for.</p>
 <h2 id="the-welcome-screen">The welcome screen <a class="heading-link" href="#the-welcome-screen" aria-label="Link to: The welcome screen"><span aria-hidden="true">#</span></a></h2>
 <p>The welcome screen offers three paths: <strong>Try it</strong> (<em>Start from the demo</em>, or tick <em>One projector
-only</em>; with no projector plugged in it plays in the <a class="term" data-term="wall-sim" href="wall-sim.html">Wall Sim</a> preview), <strong>Set up my room</strong>
+only</em>; with no projector plugged in it plays in the <a class="term" data-term="practice-wall" href="wall-sim.html">Wall Sim</a> preview), <strong>Set up my room</strong>
 (projector, scan, effect, with a row that shows which steps the open show has done, and what
 each action needs beside it) and <strong>Open a show</strong>. It lists the displays it found once, with
 one <em>Rescan displays</em>.</p>
@@ -253,6 +258,21 @@ or a card. Studio opens a few sections that Starter leaves folded: <em>OSC addre
 developers</em>. You can still open any of them by hand in Starter. Studio also shows the MIDI learn
 chip and the raw <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> addresses beside a video's or generator's speed; in Starter the address is in
 the slider's tooltip. In a narrow window the two buttons become one that switches between them.</p>
+<h2 id="settings---live-shows">Settings -&gt; Live shows <a class="heading-link" href="#settings---live-shows" aria-label="Link to: Settings -&gt; Live shows"><span aria-hidden="true">#</span></a></h2>
+<p>Under <strong>Settings -&gt; Live shows</strong>, toggle <strong>Allow closing while a show is running</strong> (<em>When off, lumap asks before closing during a live show.</em>). With it off (the default), closing the window during a live show opens an <strong>A show is running</strong> prompt offering <strong>Stop show &amp; close</strong>, <strong>Keep running</strong>, and <strong>Don't ask again while a show is running</strong>; pressing close a second time within three seconds still exits right away. With it on, closing skips the show-running prompt and goes straight to the unsaved-changes check if needed.</p>
+<h2 id="settings---speakers">Settings -&gt; Speakers <a class="heading-link" href="#settings---speakers" aria-label="Link to: Settings -&gt; Speakers"><span aria-hidden="true">#</span></a></h2>
+<p>Under <strong><a class="term" data-term="find-my-speakers" href="../ambient/sound.html">Settings -&gt; Speakers</a></strong>, lumap detects your Windows audio endpoint topology (<code>Mono</code>,
+<code>Stereo</code>, <code>4.0</code>, <code>5.1</code>, or <code>7.1</code> surround) and shows an honest notice of what speaker placement your
+hardware actually supports. Use <strong>&quot;Find my speakers&quot;</strong> to send three gentle <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibrated</a> knocks to
+each speaker on the top-down room diagram, swap Front/Rear or L/R channels if cables are backwards,
+confirm with a round-the-room chime check, and toggle <strong><a class="term" data-term="spread-stereo-songs-to-surround" href="../ambient/sound.html">Spread stereo songs to surround</a></strong> (<em>Songs all
+round</em>). Profiles save automatically per computer and audio device configuration.</p>
+<h2 id="built-in-help">Built-in help <a class="heading-link" href="#built-in-help" aria-label="Link to: Built-in help"><span aria-hidden="true">#</span></a></h2>
+<p>Every <a class="term" data-term="workspace" href="#the-workspaces">workspace</a> header has a <kbd>?</kbd> button, cards throughout Setup/Design/Perform include <kbd>?</kbd> links beside technical terms, and right-clicking a parameter slider offers a direct <strong>Help</strong> entry (<code>Help: &lt;setting&gt;</code>). Press <kbd>F1</kbd> or <kbd>?</kbd> anytime (or open <strong>Help</strong> in the menu bar) to jump straight to the matching guide page:</p>
+<ul>
+<li><strong>Offline or online.</strong> When no projector window is open, lumap opens the bundled local HTML manual beside the app (falling back to the online guide).</li>
+<li><strong>Projector-safe.</strong> Whenever any projector window is open, lumap never launches a browser window over the wall -- it opens a dark Studio Help sheet instead with the clickable address, <strong>Copy link</strong>, and a scannable <a class="term" data-term="qr-code" href="../interactive/phone-remote.html">QR code</a> for your phone. In live <code>Show mode</code>, external browser triggers are disabled cleanly so nothing interrupts the show.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -264,7 +284,7 @@ the slider's tooltip. In a narrow window the two buttons become one that switche
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="next" rel="next" href="top-bar.html"><span>Next</span>The top bar and the command palette</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

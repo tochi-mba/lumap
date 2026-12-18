@@ -40,8 +40,16 @@ pub const FIXED_DATE_UNIX: i64 = 1_774_008_000;
 
 /// Where a clock reads the time of day.
 pub trait WallClock: Send {
+    /// Fixed clocks have no dependency on the system time zone.
+    fn ready(&self) -> bool {
+        true
+    }
     /// Seconds since local midnight, `0..86400`.
     fn seconds_of_day(&mut self) -> f64;
+    /// Local time zone offset east of UTC in seconds.
+    fn utc_offset(&mut self) -> i32 {
+        0
+    }
     /// Seconds since 1970 in UTC, for the date (the sun horizon's sunrise and sunset). The
     /// computer's clock unless the clock says otherwise.
     fn unix_secs(&mut self) -> i64 {
@@ -56,11 +64,17 @@ pub trait WallClock: Send {
 pub struct SystemClock;
 
 impl WallClock for SystemClock {
+    fn ready(&self) -> bool {
+        crate::live_input::localtime::ready()
+    }
     fn seconds_of_day(&mut self) -> f64 {
         let utc = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0.0, |d| d.as_secs_f64());
         (utc + f64::from(crate::live_input::localtime::utc_offset())).rem_euclid(DAY)
+    }
+    fn utc_offset(&mut self) -> i32 {
+        crate::live_input::localtime::utc_offset()
     }
 }
 
@@ -549,9 +563,9 @@ pub struct ClockSource {
     drawn: Option<(u64, Arc<Frame>)>,
     /// The show's place (the Ambient scene's location); `None` guesses from the time zone.
     place: Option<SunLocation>,
-    /// Today's sunrise and sunset, and the local day and place they were worked out for.
+    /// Today's sunrise and sunset, and the local day, offset and place they were worked out for.
     sun: Option<SunTimes>,
-    sun_for: Option<(i64, Option<SunLocation>)>,
+    sun_for: Option<(i64, i32, Option<SunLocation>)>,
 }
 
 impl ClockSource {
@@ -572,17 +586,17 @@ impl ClockSource {
     /// Works out today's sunrise and sunset again when the day or the place has changed since
     /// they were last worked out (only the sun horizon asks).
     fn refresh_sun(&mut self) {
-        let offset = crate::live_input::localtime::utc_offset();
+        let offset = self.clock.utc_offset();
         let unix = self.clock.unix_secs();
         let day = (unix + i64::from(offset)).div_euclid(86_400);
-        if self.sun_for == Some((day, self.place)) {
+        if self.sun_for == Some((day, offset, self.place)) {
             return;
         }
         let place = self
             .place
             .unwrap_or_else(|| SunLocation::from_utc_offset(offset));
         let sun = lumap_core::sun::sun_times_unix(place, unix, offset);
-        self.sun_for = Some((day, self.place));
+        self.sun_for = Some((day, offset, self.place));
         if sun != self.sun {
             self.sun = sun;
             self.drawn = None;
@@ -592,6 +606,9 @@ impl ClockSource {
 
 impl FrameSource for ClockSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+        if !self.clock.ready() {
+            return None;
+        }
         let s = self.clock.seconds_of_day();
         if self.look.face == ClockFace::SolarHorizon {
             self.refresh_sun();

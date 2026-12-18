@@ -380,3 +380,47 @@ fn room_light_adaptation_thickens_bright_clock_and_dims_dark_clock() {
         .unwrap_or(0);
     assert!(max_red(&night) > max_blue, "dark room should warm white");
 }
+
+#[test]
+fn a_clock_draws_nothing_until_the_time_zone_is_ready() {
+    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+    struct WaitingClock {
+        ready: Arc<AtomicBool>,
+        offset: Arc<AtomicI32>,
+    }
+    impl WallClock for WaitingClock {
+        fn ready(&self) -> bool {
+            self.ready.load(Ordering::Relaxed)
+        }
+        fn seconds_of_day(&mut self) -> f64 {
+            (time(10, 10, 0) + f64::from(self.utc_offset())).rem_euclid(DAY)
+        }
+        fn utc_offset(&mut self) -> i32 {
+            self.offset.load(Ordering::Relaxed)
+        }
+        fn unix_secs(&mut self) -> i64 {
+            FIXED_DATE_UNIX
+        }
+    }
+    for face in [ClockFace::Digital, ClockFace::SolarHorizon] {
+        let ready = Arc::new(AtomicBool::new(false));
+        let offset = Arc::new(AtomicI32::new(0));
+        let clock_look = look(face, false, true);
+        let mut src = ClockSource::new(
+            clock_look,
+            Box::new(WaitingClock {
+                ready: Arc::clone(&ready),
+                offset: Arc::clone(&offset),
+            }),
+        );
+        assert!(src.frame(0.0).is_none(), "{face:?} drew before zone");
+        assert!(src.frame(0.05).is_none(), "{face:?} drew before zone");
+        offset.store(3 * 3600, Ordering::Relaxed);
+        ready.store(true, Ordering::Relaxed);
+        let drawn = src.frame(0.1).unwrap();
+        if face == ClockFace::Digital {
+            let expected = draw(clock_look, time(13, 10, 0), CLOCK_SIZE);
+            assert_eq!(*drawn, expected, "must show local 13:10, not UTC 10:10");
+        }
+    }
+}

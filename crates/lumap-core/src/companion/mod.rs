@@ -7,17 +7,37 @@
 //! shadowed, cluttered, unmapped, or user-blocked dead zones.
 
 pub mod ambient;
+pub mod attention;
+pub mod manners;
+pub mod mood;
+pub mod perch;
 pub mod places;
 pub mod privacy;
 pub mod rig;
+pub mod rights;
 pub mod safe_map;
 pub mod sdk;
-
+pub mod turn;
+pub mod understand;
 pub mod vision;
+
+pub use attention::{
+    AttentionInput, AttentionKind, AttentionMode, AttentionOutput, AttentionState, AttentionTarget,
+    BlinkClock, PieceWatcher,
+};
+pub use mood::{
+    project_film_playing, CreatureLife, CreatureLifeInput, IdleAct, MoodInput, MoodOutput,
+    MoodState,
+};
 pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
 pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
+pub use rights::{
+    command_right, command_right_with, companion_command_right, local_intent_right, CompanionAsker,
+    CompanionRight, GuestCooldown, RightContext, GUEST_CHANGE_COOLDOWN_SECS,
+};
 pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceShape, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
+pub use turn::{CompanionTurn, TurnEffects, TurnState};
 pub use vision::{
     CompanionViewMode, CompanionVisionConfig, CompanionVisionPatch, DeadZone, DeadZoneReason,
     ZoneMaskStyle,
@@ -31,6 +51,10 @@ pub const PROTOCOL_VERSION: &str = "lumap.companion.v1";
 pub const COMPANION_SOURCE_ID: &str = "__companion__";
 /// Reserved floating surface id injected on the target projector while active.
 pub const COMPANION_SURFACE_ID: &str = "__companion_screen__";
+/// Reserved live source id for the separate wide companion speech bubble.
+pub const COMPANION_BUBBLE_SOURCE_ID: &str = "__companion_bubble__";
+/// Reserved floating surface id injected on the target projector for the wide speech bubble.
+pub const COMPANION_BUBBLE_SURFACE_ID: &str = "__companion_bubble_screen__";
 /// Grid width of the spatial legibility / dead-zone map.
 pub const SAFE_GRID_W: usize = 48;
 /// Grid height of the spatial legibility / dead-zone map.
@@ -93,16 +117,15 @@ pub enum FollowCameraMode {
 }
 
 impl FollowCameraMode {
-    /// Every mode, in UI order.
-    pub const ALL: [Self; 3] = [Self::Off, Self::BesideUser, Self::TowardUser];
+    /// Active modes shown in UI menus (deprecated [`Self::TowardUser`] remains parseable only).
+    pub const ALL: [Self; 2] = [Self::Off, Self::BesideUser];
 
     /// Human label for menus.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Off => "Manual / AI only",
-            Self::BesideUser => "Stay beside user (camera)",
-            Self::TowardUser => "Follow user (camera)",
+            Self::BesideUser | Self::TowardUser => "Stay beside user (camera)",
         }
     }
 
@@ -119,7 +142,9 @@ impl FollowCameraMode {
 }
 
 /// Emotional expression displayed by the avatar and bubble accent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum CompanionMood {
     /// Calm attentive default.
@@ -243,10 +268,16 @@ pub struct CompanionConfig {
     /// Gently enlarge speech bubble text on softer surfaces (`legibility < 0.75`).
     #[serde(default = "default_true_flag")]
     pub adaptive_text_scale: bool,
+    /// Enlarge speech words extra for viewers standing further back from the wall.
+    #[serde(default)]
+    pub far_away: bool,
     /// Camera-driven follow behaviour.
     pub follow_camera: FollowCameraMode,
     /// Also speak text aloud using OS text-to-speech when `say` arrives.
     pub speak_audio: bool,
+    /// Pan companion speech in stereo/surround to follow where its avatar stands on the wall.
+    #[serde(default = "default_true_flag", skip_serializing_if = "is_true_flag")]
+    pub spatial_voice: bool,
     /// User-defined keep-out rectangles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dead_zones: Vec<DeadZone>,
@@ -300,6 +331,11 @@ impl Default for CompanionMicConfig {
     }
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_true_flag(v: &bool) -> bool {
+    *v
+}
+
 const fn default_true_flag() -> bool {
     true
 }
@@ -326,8 +362,10 @@ impl Default for CompanionConfig {
             pause_during_show: true,
             idle_sleep_seconds: 0.0,
             adaptive_text_scale: true,
+            far_away: false,
             follow_camera: FollowCameraMode::Off,
             speak_audio: true,
+            spatial_voice: true,
             dead_zones: Vec::new(),
             vision: CompanionVisionConfig::default(),
             allowed_surfaces: Vec::new(),

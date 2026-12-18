@@ -93,22 +93,19 @@ pub fn hearing(x: f64, depth: f64, hidden: bool) -> Hearing {
     } else {
         0.5
     };
-    let d = if depth.is_finite() {
-        depth.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let mut gain = 1.0 - (1.0 - FARTHEST_GAIN) * d;
-    let mut lowpass_hz = NEAREST_HZ * (FARTHEST_HZ / NEAREST_HZ).powf(d);
-    if hidden {
-        gain *= HIDDEN_GAIN;
-        lowpass_hz = lowpass_hz.min(HIDDEN_HZ);
-    }
+    let (_, gain, lowpass_hz) = crate::room_sound::place_on_wall(x, depth, hidden);
     Hearing {
         gain,
         pan: (x * 2.0 - 1.0) * WIDTH,
         lowpass_hz,
     }
+}
+
+/// Room spatial [`crate::room_sound::Place`], distance `gain`, and `lowpass_hz` for a sound at
+/// normalised wall `x` (`0..=1`), `depth` (`0..=1`), and cover state `hidden`.
+#[must_use]
+pub fn place_of(x: f64, depth: f64, hidden: bool) -> (crate::room_sound::Place, f64, f64) {
+    crate::room_sound::place_on_wall(x, depth, hidden)
 }
 
 /// Spatial hearing adjusted by room presence state (`presence_level` in `0..=1`) and a
@@ -170,6 +167,50 @@ pub struct TrackPoint {
     pub visible: bool,
 }
 
+/// Evaluates a sorted slice of track points at timestamp `t` (seconds) on a wall `width`
+/// pixels wide, returning `(x_norm, depth, hidden)`.
+fn sample_sorted_track(points: &[&TrackPoint], width: f64, t: f64) -> (f64, f64, bool) {
+    let Some(first) = points.first() else {
+        return (0.5, 0.0, false);
+    };
+    let after = points.iter().position(|p| p.t > t);
+    let (a, b) = match after {
+        None => (points[points.len() - 1], points[points.len() - 1]),
+        Some(0) => (*first, *first),
+        Some(i) => (points[i - 1], points[i]),
+    };
+    let f = if b.t > a.t {
+        ((t - a.t) / (b.t - a.t)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let x = a.x + (b.x - a.x) * f;
+    let scale = a.scale + (b.scale - a.scale) * f;
+    (x / width, depth_of(scale), !a.visible)
+}
+
+/// Evaluates `track` live at timestamp `t` (seconds) for a wall `width` pixels across,
+/// returning `(x_norm, depth, hidden)`.
+#[must_use]
+pub fn track_sample(track: &[TrackPoint], width: f64, t: f64) -> (f64, f64, bool) {
+    let mut points: Vec<&TrackPoint> = track.iter().filter(|p| p.t.is_finite()).collect();
+    points.sort_by(|a, b| a.t.total_cmp(&b.t));
+    let width = if width > 0.0 { width } else { 1.0 };
+    sample_sorted_track(&points, width, t)
+}
+
+/// Live spatial `(Place, gain, lowpass_hz)` along `track` at timestamp `t` (seconds) for a
+/// wall `width` pixels across.
+#[must_use]
+pub fn place_along(
+    track: &[TrackPoint],
+    width: f64,
+    t: f64,
+) -> (crate::room_sound::Place, f64, f64) {
+    let (x, depth, hidden) = track_sample(track, width, t);
+    crate::room_sound::place_on_wall(x, depth, hidden)
+}
+
 /// The hearing along `track` every `step` seconds from 0 to `length`, for a wall `width` pixels
 /// across. Between two points the place and size are eased in a straight line; a hidden stretch
 /// stays hidden until the point that shows it again. An empty track is heard from the middle of
@@ -180,30 +221,12 @@ pub fn along(track: &[TrackPoint], width: f64, step: f64, length: f64) -> Vec<(f
     points.sort_by(|a, b| a.t.total_cmp(&b.t));
     let width = if width > 0.0 { width } else { 1.0 };
     let step = if step > 0.0 { step } else { 0.1 };
-    let at = |t: f64| -> Hearing {
-        let Some(first) = points.first() else {
-            return hearing(0.5, 0.0, false);
-        };
-        let after = points.iter().position(|p| p.t > t);
-        let (a, b) = match after {
-            None => (points[points.len() - 1], points[points.len() - 1]),
-            Some(0) => (*first, *first),
-            Some(i) => (points[i - 1], points[i]),
-        };
-        let f = if b.t > a.t {
-            ((t - a.t) / (b.t - a.t)).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let x = a.x + (b.x - a.x) * f;
-        let scale = a.scale + (b.scale - a.scale) * f;
-        hearing(x / width, depth_of(scale), !a.visible)
-    };
     let n = (length.max(0.0) / step).floor() as usize;
     (0..=n)
         .map(|i| {
             let t = i as f64 * step;
-            (t, at(t))
+            let (x, depth, hidden) = sample_sorted_track(&points, width, t);
+            (t, hearing(x, depth, hidden))
         })
         .collect()
 }
@@ -476,5 +499,24 @@ mod tests {
         assert!(kinds.contains(&"teleport"), "{breaks:?}");
         assert!(kinds.contains(&"hidden_teleport"), "{breaks:?}");
         assert!(kinds.contains(&"loop_jump"), "{breaks:?}");
+    }
+
+    #[test]
+    fn place_along_tracks_motion_and_hidden_cover_matching_hearing() {
+        let track = [
+            point(0.0, 0.0, 1.0, true),
+            point(2.0, 1920.0, FAR_SCALE, false),
+        ];
+        let (p0, g0, hz0) = place_along(&track, 1920.0, 0.0);
+        let h0 = hearing(0.0, 0.0, false);
+        assert!(p0.round < 0.0);
+        assert!((g0 - h0.gain).abs() < 1e-9);
+        assert!((hz0 - h0.lowpass_hz).abs() < 1e-6);
+
+        let (p2, g2, hz2) = place_along(&track, 1920.0, 2.0);
+        let h2 = hearing(1.0, 1.0, true);
+        assert!(p2.round > 0.0);
+        assert!((g2 - h2.gain).abs() < 1e-9);
+        assert!((hz2 - h2.lowpass_hz).abs() < 1e-6);
     }
 }

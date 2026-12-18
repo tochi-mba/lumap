@@ -906,3 +906,65 @@ fn music_from_other_apps_is_a_switch_left_out_of_the_file_while_off() {
     assert!(set(&mut p, "/music/outside", ParamValue::Text("loud".into())).is_err());
     assert!(p.outside_music, "a refused value changes nothing");
 }
+
+#[test]
+fn with_companion_preserves_width_and_pixel_roundness_on_wide_projectors() {
+    for (w, h) in [(1920, 1080), (1920, 1200)] {
+        let mut p = demo_project();
+        p.outputs[0].width = w;
+        p.outputs[0].height = h;
+        let out_id = p.outputs[0].id.clone();
+        let copy = p.with_companion(&out_id, [0.5, 0.5], [0.24, 0.24]);
+        let s = copy
+            .surface(crate::companion::COMPANION_SURFACE_ID)
+            .unwrap();
+        let WarpKind::Quad(q) = &s.warp else {
+            panic!("companion surface should be a quad");
+        };
+        let px_w = (q.corners[1].x - q.corners[0].x) * f64::from(w);
+        let px_h = (q.corners[2].y - q.corners[0].y) * f64::from(h);
+        assert!(
+            ((q.corners[1].x - q.corners[0].x) - 0.24).abs() < 1e-6,
+            "width must not shrink: {}",
+            q.corners[1].x - q.corners[0].x
+        );
+        assert!(
+            ((px_w - px_h).abs() / px_w) < 0.02,
+            "circle must be round within 2% on {w}x{h}: {px_w} vs {px_h}"
+        );
+        let with_bubble = copy.with_companion_bubble(&out_id, [0.2, 0.1, 0.6, 0.2]);
+        assert!(with_bubble
+            .surface(crate::companion::COMPANION_BUBBLE_SURFACE_ID)
+            .is_some());
+    }
+}
+
+#[test]
+fn literal_old_files_with_first_four_scenes_open_and_keep_parameters() {
+    for (pattern, expected) in [
+        ("astrolabe_vault", GeneratorKind::AstrolabeVault),
+        ("kyoto_window", GeneratorKind::KyotoWindow),
+        ("cathedral_corridor", GeneratorKind::CathedralCorridor),
+        ("kintsugi_moon", GeneratorKind::KintsugiMoon),
+    ] {
+        let old_toml = format!(
+            r#"schema_version = 1
+name = "Old scene test"
+
+[[sources]]
+id = "s1"
+kind = "generator"
+pattern = "{pattern}"
+speed = 1.25
+"#
+        );
+        let parsed = Project::from_toml(&old_toml).unwrap();
+        match &parsed.sources[0].kind {
+            SourceKind::Generator { pattern, speed, .. } => {
+                assert_eq!(*pattern, expected);
+                assert!((*speed - 1.25).abs() < 1e-6);
+            }
+            other => panic!("expected generator, got {other:?}"),
+        }
+    }
+}

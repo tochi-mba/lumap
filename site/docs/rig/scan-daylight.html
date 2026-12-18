@@ -72,7 +72,7 @@
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html">Several cameras</a></li>
             <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="scan.html">Scan the room</a></li>
             <li><a href="scan-daylight.html" aria-current="page">Scan in daylight</a></li>
             <li><a href="scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -176,7 +178,10 @@
 <p>Scan a bright room with the slower, careful scan.</p>
 <p><strong>Scanning in daylight.</strong> In a sunlit room the camera exposes for the dark things, so pale
 walls and doors sit near the top of its range and the projector adds only a few levels to them:
-a normal scan cannot tell its stripes apart there and leaves them unread. A <em>careful</em> scan reads
+a normal scan cannot tell its stripes apart there and leaves them unread. (A pixel counts as
+reached when the projector's 8 to 64 px stripes actually switch it above sensor noise on both
+axes, so dark wood still reads while shadows that merely glow with bounced light are marked not
+reached.) A <em>careful</em> scan reads
 them. It photographs each stripe slowly (it waits 1.8 s after the camera shows the pattern, then
 takes the median of seven frames, which leaves noise and a stray late frame out), reads
 stripes that differ by as little as three levels, leaves out the finest three stripe pairs, and
@@ -188,7 +193,10 @@ shows <em>careful, for daylight</em>); tick <em>Scan carefully (slower, for dayl
 room</em> to ask for it whatever the room, or press <em>Try again carefully (slower, for daylight)</em> when a scan fails. A
 careful scan of a projector that already has a scan, from the same camera and place, is laid
 over it: it fills the places the earlier scan could not read, and the finer reading of a place
-wins where both read it. The lab asks for one with <code>{&quot;careful&quot;: true}</code> on <code>/lab/scan</code>.</p>
+wins where both read it. The lab asks for one with <code>{&quot;careful&quot;: true}</code> on <code>/lab/scan</code>. If daylight or a <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a> shifts
+smoothly during a scan (seen in the per-pair sum-rule check growing over several pairs, or as a
+large instant smooth shift), lumap retakes black and white in place and records the
+nearest-in-time baseline snapshot while keeping the opening baseline for the closing comparison.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -199,7 +207,7 @@ wins where both read it. The lab asks for one with <code>{&quot;careful&quot;: t
             <a class="prev" rel="prev" href="scan.html"><span>Previous</span>Scan the room</a>
             <a class="next" rel="next" href="scan-details.html"><span>Next</span>How a scan works</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-daylight.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20in%20daylight&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-daylight.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-daylight.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20in%20daylight&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-daylight.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

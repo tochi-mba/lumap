@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/lab/drawn.rs, crates/lumap-control/src/web/w
 depends: []
 added: 2026-12-15
 ---
+
 The plan: The wall in your hand.
 
 What: the phone shows a small live picture of what lumap sends to the wall. Tap a surface to get
@@ -29,3 +30,17 @@ Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-contro
 the code on 2026-12-15, not run: line numbers may have moved.
 
 Note (2026-12-15, screens): A surface that shows a window of the computer (screens-cover-in-one-press) must be a dark card with its name in this picture, never its pixels.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/developers/lab.md` -- local HTTP /lab routes and automation contracts.
+  - `docs/interactive/phone-remote.md` -- phone remote controls, guest permissions, and offline/HTTPS behavior.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-remote-wall-in-your-hand.md -- document permission/privacy tier boundaries, external helper / secret handling, and local-only/SSRF invariants.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

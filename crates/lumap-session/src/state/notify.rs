@@ -22,12 +22,19 @@
 
 use super::Editor;
 use lumap_core::command::Actor;
+use lumap_core::companion::manners::{
+    is_call_back_phrase, is_go_away_phrase, is_hush_phrase, CompanionManners, HushSource,
+    QueuedTurnOutcome, SpeakDecision, SpeakerRole, SpeechContext, TalkPolicy, UnpromptedReason,
+    DEFAULT_HUSH_SECS,
+};
+use lumap_core::focus::{FocusConfig, FocusState, SoftToastIndicator};
 use lumap_core::project::SourceKind;
 use lumap_core::rules::{Notification, RuleEvent, RuleTrigger};
 use lumap_core::words::count;
 use lumap_sources::live_input::notices::{self, NoticeFeed, Picture};
-use std::collections::VecDeque;
-use std::time::Instant;
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// Seconds within which the same notification again is dropped.
 pub const SAME_WITHIN: f64 = 8.0;
@@ -64,6 +71,14 @@ impl NoticeOrigin {
             Actor::Lab | Actor::Mcp | Actor::Assistant => Self::Agent,
             Actor::PhoneRemote => Self::Phone,
             Actor::Osc | Actor::Midi => Self::Osc,
+            Actor::Companion(asker) => match asker {
+                lumap_core::companion::CompanionAsker::Phone
+                | lumap_core::companion::CompanionAsker::GuestPhone => Self::Phone,
+                lumap_core::companion::CompanionAsker::Owner
+                | lumap_core::companion::CompanionAsker::Voice => Self::Hand,
+                lumap_core::companion::CompanionAsker::OutsideAi
+                | lumap_core::companion::CompanionAsker::CoPilot => Self::Agent,
+            },
             Actor::Rule => Self::Rule,
         }
     }
@@ -264,6 +279,8 @@ impl Editor {
                 return None;
             }
         };
+        let is_safety = FocusState::is_safety_warning(&notice.topic, &notice.title, &notice.body);
+        let downgrade = self.focus_state().should_downgrade_toast(is_safety);
         let fired = if route.rules {
             self.dispatch_rule_event(RuleEvent::Notification(notice.clone()), now_s)
         } else {
@@ -274,7 +291,34 @@ impl Editor {
         } else {
             notice.title.clone()
         };
-        if route.wall {
+        if self.keep_personal_on_phone() && !is_safety {
+            self.record_private_phone_note(
+                super::companion_runtime::PhonePrivateKind::Notification,
+                &notice.topic,
+                &title,
+                &notice.body,
+                now_s.max(0.0) as u64,
+            );
+            if route.wall && !self.is_focus_active() {
+                if let Some(badge) = self.wall_private_badge() {
+                    let until = Instant::now() + Duration::from_secs(6);
+                    self.rules.wall_toast = Some((badge, [140, 148, 142], Instant::now(), until));
+                }
+            } else if self.is_focus_active() {
+                self.rules.wall_toast = None;
+            }
+            self.status = self
+                .wall_private_badge()
+                .unwrap_or_else(|| "Private note routed to phone.".into());
+            return Some(fired);
+        }
+        if route.wall && downgrade {
+            if let Some((toast_text, accent, _, _)) = self.rules.wall_toast.take() {
+                self.record_focus_soft_toast(&toast_text, accent);
+            } else {
+                self.record_focus_soft_toast(&title, [140, 148, 142]);
+            }
+        } else if route.wall {
             notices::push_picture(&notice.topic, &title, &notice.body, picture);
         }
         self.tell_about_notice(origin, route, &notice, &title, fired);
@@ -342,9 +386,558 @@ impl Editor {
     }
 }
 
+/// Outcome of routing a `WallToast` through the Focus / Do Not Disturb gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WallToastOutcome {
+    /// Full wall banner shown on projector outputs.
+    Banner,
+    /// Casual notice downgraded to a low-contrast corner indicator dot during Focus.
+    CornerDot,
+    /// Suppressed (e.g., global blackout).
+    Suppressed,
+}
+
+/// What the projector wall displays for notifications at this instant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WallToastDisplay {
+    /// Nothing shown.
+    Hidden,
+    /// Full wall notification banner.
+    Banner {
+        /// Banner headline/body text.
+        text: String,
+        /// RGB accent colour.
+        accent: [u8; 3],
+        /// Opacity `0..=255`.
+        alpha_byte: u8,
+    },
+    /// Calm low-contrast corner indicator dot during Focus.
+    CalmDot(SoftToastIndicator),
+}
+
+#[derive(Debug, Clone)]
+struct SetFocusConfigCmd {
+    session_id: u64,
+    before: FocusConfig,
+    after: FocusConfig,
+}
+
+impl lumap_core::undo::Command<lumap_core::project::Project> for SetFocusConfigCmd {
+    fn apply(&self, p: &mut lumap_core::project::Project) {
+        with_focus_mut(self.session_id, |st| st.config = self.after.clone());
+        lumap_core::focus::write_focus_config(p, &self.after);
+    }
+
+    fn revert(&self, p: &mut lumap_core::project::Project) {
+        with_focus_mut(self.session_id, |st| st.config = self.before.clone());
+        lumap_core::focus::write_focus_config(p, &self.before);
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+fn focus_store() -> &'static Mutex<HashMap<u64, FocusState>> {
+    static STORE: OnceLock<Mutex<HashMap<u64, FocusState>>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub(super) fn with_focus<R>(session_id: u64, f: impl FnOnce(&FocusState) -> R) -> R {
+    match focus_store().lock() {
+        Ok(guard) => match guard.get(&session_id) {
+            Some(st) => f(st),
+            None => f(&FocusState::default()),
+        },
+        Err(_) => f(&FocusState::default()),
+    }
+}
+
+pub(super) fn with_focus_mut<R>(session_id: u64, f: impl FnOnce(&mut FocusState) -> R) -> R {
+    match focus_store().lock() {
+        Ok(mut guard) => f(guard.entry(session_id).or_default()),
+        Err(_) => f(&mut FocusState::default()),
+    }
+}
+
+impl Editor {
+    /// Snapshot of current Focus / Do Not Disturb runtime state.
+    #[must_use]
+    pub fn focus_state(&self) -> FocusState {
+        with_focus(self.session_id, Clone::clone)
+    }
+
+    /// Current Focus / Do Not Disturb settings.
+    #[must_use]
+    pub fn focus_config(&self) -> FocusConfig {
+        with_focus(self.session_id, |st| st.config.clone())
+    }
+
+    /// True when Focus / Do Not Disturb is active.
+    #[must_use]
+    pub fn is_focus_active(&self) -> bool {
+        with_focus(self.session_id, FocusState::is_active)
+    }
+
+    /// True when Focus is pausing non-pinned follower surface swaps.
+    #[must_use]
+    pub fn focus_should_freeze_followers(&self) -> bool {
+        with_focus(self.session_id, FocusState::should_freeze_followers)
+    }
+
+    /// True when Focus is muting automatic companion TTS.
+    #[must_use]
+    pub fn focus_should_mute_voice(&self) -> bool {
+        with_focus(self.session_id, FocusState::should_mute_companion_voice)
+    }
+
+    /// True when Focus is muting ambient piece chimes.
+    #[must_use]
+    pub fn focus_should_mute_chimes(&self) -> bool {
+        with_focus(self.session_id, FocusState::should_mute_piece_chimes)
+    }
+
+    /// Current low-contrast corner indicator dot, if casual wall toasts were softened in Focus.
+    #[must_use]
+    pub fn focus_toast_indicator(&self) -> Option<SoftToastIndicator> {
+        with_focus(self.session_id, |st| st.soft_toast.clone())
+    }
+
+    /// Clears the calm corner indicator dot.
+    pub fn clear_focus_toast_indicator(&mut self) {
+        with_focus_mut(self.session_id, FocusState::clear_soft_toast);
+        self.remote_dirty = true;
+    }
+
+    fn record_focus_soft_toast(&mut self, summary: &str, accent: [u8; 3]) {
+        with_focus_mut(self.session_id, |st| st.record_soft_toast(summary, accent));
+        self.remote_dirty = true;
+    }
+
+    /// Enables or disables Focus / Do Not Disturb, freezing or cleanly restoring followers.
+    pub fn set_focus_enabled(&mut self, enabled: bool) -> bool {
+        let was = self.is_focus_active();
+        if was == enabled {
+            return false;
+        }
+        if enabled {
+            self.enter_focus_mode();
+        } else {
+            self.exit_focus_mode();
+        }
+        true
+    }
+
+    /// Toggles Focus / Do Not Disturb and returns the new enabled state.
+    pub fn toggle_focus(&mut self) -> bool {
+        let next = !self.is_focus_active();
+        let _ = self.set_focus_enabled(next);
+        next
+    }
+
+    /// Updates Focus / Do Not Disturb settings cleanly, syncing freeze and voice state.
+    pub fn edit_focus(&mut self, label: &str, f: impl FnOnce(&mut FocusConfig)) -> bool {
+        let before = self.focus_config();
+        let mut after = before.clone();
+        f(&mut after);
+        if after == before {
+            return false;
+        }
+        if after.enabled == before.enabled {
+            with_focus_mut(self.session_id, |st| st.config = after.clone());
+            if after.enabled && after.freeze_followers != before.freeze_followers {
+                if after.freeze_followers {
+                    self.freeze_non_pinned_followers();
+                } else {
+                    self.unfreeze_focus_followers();
+                }
+            }
+            if after.should_mute_companion_voice() {
+                self.companion.voice.stop();
+            }
+        } else {
+            with_focus_mut(self.session_id, |st| st.config = after.clone());
+            if after.enabled {
+                self.apply_focus_enter_side_effects(&after);
+            } else {
+                self.apply_focus_exit_side_effects();
+            }
+        }
+        lumap_core::focus::write_focus_config(&mut self.project, &after);
+        self.history.push_applied(
+            Some(label.to_string()),
+            Box::new(SetFocusConfigCmd {
+                session_id: self.session_id,
+                before,
+                after,
+            }),
+        );
+        self.history.commit();
+        self.keep_room_ambient();
+        self.dirty = true;
+        self.remote_dirty = true;
+        self.invalidate_frame_scenes();
+        true
+    }
+
+    fn enter_focus_mode(&mut self) {
+        let cfg = self.focus_config();
+        self.apply_focus_enter_side_effects(&cfg);
+        self.dirty = true;
+        self.remote_dirty = true;
+        self.invalidate_frame_scenes();
+    }
+
+    fn apply_focus_enter_side_effects(&mut self, cfg: &FocusConfig) {
+        let now = self.sources.time();
+        let mut surfaces = BTreeMap::new();
+        for status in self.follower_statuses() {
+            if !status.pinned {
+                surfaces.insert(status.id, status.current_surface);
+            }
+        }
+        let speak_audio = Some(self.project.companion.speak_audio);
+        let ambient_sound = Some(self.project.ambient.sound);
+        with_focus_mut(self.session_id, |st| {
+            st.config = cfg.clone();
+            st.enter_focus(now, surfaces, speak_audio, ambient_sound);
+        });
+        if cfg.freeze_followers {
+            self.freeze_non_pinned_followers();
+        }
+        if cfg.mute_companion_voice {
+            self.companion.voice.stop();
+            if let Some(sp) = self.companion.speech.as_mut() {
+                sp.speaking = false;
+            }
+        }
+        self.status = "Focus / Do Not Disturb active".into();
+    }
+
+    fn exit_focus_mode(&mut self) {
+        self.apply_focus_exit_side_effects();
+        self.dirty = true;
+        self.remote_dirty = true;
+        self.invalidate_frame_scenes();
+    }
+
+    fn apply_focus_exit_side_effects(&mut self) {
+        self.unfreeze_focus_followers();
+        self.status = "Focus / Do Not Disturb off".into();
+    }
+
+    fn freeze_non_pinned_followers(&mut self) {
+        let to_freeze: Vec<(String, String)> = with_focus(self.session_id, |st| {
+            st.restore
+                .as_ref()
+                .map(|r| {
+                    r.follower_surfaces
+                        .iter()
+                        .filter_map(|(id, surf)| surf.as_ref().map(|s| (id.clone(), s.clone())))
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        for (slot_id, surface_id) in to_freeze {
+            let _ = self.pin_follower_slot(&slot_id, Some(&surface_id));
+        }
+    }
+
+    fn unfreeze_focus_followers(&mut self) {
+        let snapshot = with_focus_mut(self.session_id, FocusState::exit_focus);
+        let Some(restored) = snapshot else {
+            return;
+        };
+        for slot_id in restored.follower_surfaces.keys() {
+            let _ = self.unpin_follower_slot(slot_id);
+        }
+        let now = self.sources.time();
+        let _ = self.tick_followers(now);
+    }
+
+    /// Routes a `WallToast` banner through Focus: critical safety/error alerts stay visible,
+    /// while casual notices downgrade to a calm corner indicator dot when Focus is active.
+    pub fn dispatch_wall_toast(
+        &mut self,
+        topic: &str,
+        text: &str,
+        accent: [u8; 3],
+        duration_ms: u32,
+        now: Instant,
+    ) -> WallToastOutcome {
+        if self.project.blackout {
+            return WallToastOutcome::Suppressed;
+        }
+        let is_safety = FocusState::is_safety_warning(topic, text, "");
+        if self.focus_state().should_downgrade_toast(is_safety) {
+            self.record_focus_soft_toast(text, accent);
+            return WallToastOutcome::CornerDot;
+        }
+        let ms = u64::from(duration_ms.clamp(500, 15_000));
+        self.rules.wall_toast = Some((
+            text.to_string(),
+            accent,
+            now,
+            now + Duration::from_millis(ms),
+        ));
+        WallToastOutcome::Banner
+    }
+
+    /// Current wall display state: full banner, calm corner indicator dot, or hidden.
+    #[must_use]
+    pub fn active_wall_toast_or_dot(&self, now: Instant) -> WallToastDisplay {
+        if let Some((text, accent, alpha)) = self.active_wall_toast(now) {
+            return WallToastDisplay::Banner {
+                text: text.to_string(),
+                accent,
+                alpha_byte: (alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
+            };
+        }
+        if let Some(dot) = self.focus_toast_indicator() {
+            return WallToastDisplay::CalmDot(dot);
+        }
+        WallToastDisplay::Hidden
+    }
+
+    /// Current companion manners state snapshot (hush timer, policy, hidden, turn queue).
+    #[must_use]
+    pub fn companion_manners(&self) -> CompanionManners {
+        with_manners(self.session_id, Clone::clone)
+    }
+
+    /// Sets the companion talk policy (`OnlyWhenAsked`, `NowAndThen`, `NeverSpeaks`).
+    pub fn set_companion_talk_policy(&mut self, policy: TalkPolicy) {
+        with_manners_mut(self.session_id, |m| m.talk_policy = policy);
+        if policy == TalkPolicy::NeverSpeaks {
+            self.companion.voice.stop();
+        }
+        self.remote_dirty = true;
+    }
+
+    /// Returns `"Quiet until HH:MM"` while the companion is hushed, or `None`.
+    #[must_use]
+    pub fn companion_quiet_status(&self) -> Option<String> {
+        let now_secs = self.companion.turn_clock;
+        with_manners(self.session_id, |m| m.quiet_until_label(now_secs))
+    }
+
+    /// Checks [`CompanionManners::can_speak_first`] against Focus, night, show songs, and games.
+    #[must_use]
+    pub fn companion_can_speak_first(
+        &self,
+        reason: UnpromptedReason,
+        now_secs: f64,
+    ) -> SpeakDecision {
+        let ctx = self.companion_speech_context(now_secs);
+        with_manners_mut(self.session_id, |m| m.can_speak_first(reason, ctx))
+    }
+
+    /// Records the owner's wish for a room topic so contrary guest requests become questions.
+    pub fn record_owner_companion_wish(&mut self, topic: &str, wish: &str) {
+        with_manners_mut(self.session_id, |m| m.record_owner_wish(topic, wish));
+    }
+
+    /// Enqueues a multi-person companion turn in arrival order and returns its sequence number.
+    pub fn enqueue_companion_turn(
+        &mut self,
+        speaker_id: &str,
+        caller_name: Option<&str>,
+        role: SpeakerRole,
+        text: &str,
+        wish_topic: Option<&str>,
+        contrary_to_owner: bool,
+        arrived_at_secs: f64,
+    ) -> u64 {
+        with_manners_mut(self.session_id, |m| {
+            m.enqueue_turn(
+                speaker_id,
+                caller_name.map(str::to_string),
+                role,
+                text,
+                wish_topic.map(str::to_string),
+                contrary_to_owner,
+                arrived_at_secs,
+            )
+        })
+    }
+
+    /// Pops the next multi-person turn in arrival order.
+    pub fn next_companion_turn(&mut self) -> Option<QueuedTurnOutcome> {
+        with_manners_mut(self.session_id, CompanionManners::pop_next_turn)
+    }
+
+    /// Hushes the companion immediately for `duration_secs` (stops voice mid-sentence and nods).
+    pub fn hush_companion(&mut self, duration_secs: f64, source: HushSource) -> bool {
+        let now_secs = self.companion.turn_clock;
+        let local_secs = self.local_secs_since_midnight();
+        self.hush_companion_at(duration_secs, now_secs, local_secs, source)
+    }
+
+    /// Hushes the companion at `now_secs` with optional local wall-clock seconds for `"Quiet until HH:MM"`.
+    pub fn hush_companion_at(
+        &mut self,
+        duration_secs: f64,
+        now_secs: f64,
+        local_secs_since_midnight: Option<u32>,
+        source: HushSource,
+    ) -> bool {
+        with_manners_mut(self.session_id, |m| {
+            m.hush_with_source(duration_secs, now_secs, local_secs_since_midnight, source);
+        });
+        self.silence_companion_now(now_secs);
+        true
+    }
+
+    /// Handles typed/spoken hush (`"shh"`, `"quiet"`, `"not now"`), `"go away"`, or call-back phrases.
+    pub fn handle_companion_phrase(
+        &mut self,
+        text: &str,
+        source: HushSource,
+        now_secs: f64,
+    ) -> bool {
+        if is_hush_phrase(text) {
+            let local_secs = self.local_secs_since_midnight();
+            return self.hush_companion_at(DEFAULT_HUSH_SECS, now_secs, local_secs, source);
+        }
+        if is_go_away_phrase(text) {
+            self.companion_go_away();
+            return true;
+        }
+        if is_call_back_phrase(text) {
+            self.call_companion_back();
+            return true;
+        }
+        false
+    }
+
+    /// Hides the companion via *Go away* until explicitly called back.
+    pub fn companion_go_away(&mut self) {
+        with_manners_mut(self.session_id, CompanionManners::go_away);
+        self.companion.card = None;
+        self.silence_companion_now(self.companion.turn_clock);
+    }
+    /// Explicitly calls a hushed or hidden companion back.
+    pub fn call_companion_back(&mut self) {
+        with_manners_mut(self.session_id, CompanionManners::call_back);
+        self.push_companion_render_state(self.companion.turn_clock);
+        self.remote_dirty = true;
+    }
+
+    /// Attempts an unprompted speak-first utterance; returns `true` only when policy, Focus,
+    /// night, show songs, games, and the hourly quota all permit it.
+    pub fn companion_speak_first(
+        &mut self,
+        reason: UnpromptedReason,
+        text: &str,
+        now_secs: f64,
+    ) -> bool {
+        let ctx = self.companion_speech_context(now_secs);
+        let decision = with_manners_mut(self.session_id, |m| m.try_speak_first(reason, ctx));
+        if decision != SpeakDecision::Speak {
+            return false;
+        }
+        let _ = self.apply_companion_command(lumap_core::companion::CompanionCommand::Say {
+            text: text.to_string(),
+            mood: None,
+            duration: None,
+            speak: None,
+        });
+        true
+    }
+
+    pub(super) fn companion_speech_context(&self, now_secs: f64) -> SpeechContext {
+        let talk_policy = with_manners(self.session_id, |m| m.talk_policy);
+        let game_running = self.builtin_game_active()
+            || (self.project.game.enabled
+                && self.game_standing().phase == super::game::GamePhase::Live);
+        SpeechContext {
+            now_secs,
+            talk_policy,
+            night_active: self.night_status().active,
+            focus_muted: self.focus_should_mute_voice(),
+            show_song_running: self.jukebox.playing() || self.show_running(),
+            game_running,
+            blackout: self.project.blackout,
+        }
+    }
+
+    pub(super) fn local_secs_since_midnight(&self) -> Option<u32> {
+        self.scene_hour()
+            .map(|h| ((h.rem_euclid(24.0) * 3600.0).round() as u32) % 86_400)
+    }
+}
+
+fn manners_store() -> &'static Mutex<HashMap<u64, CompanionManners>> {
+    static STORE: OnceLock<Mutex<HashMap<u64, CompanionManners>>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub(super) fn with_manners<R>(session_id: u64, f: impl FnOnce(&CompanionManners) -> R) -> R {
+    let Ok(guard) = manners_store().lock() else {
+        return f(&CompanionManners::default());
+    };
+    match guard.get(&session_id) {
+        Some(m) => f(m),
+        None => f(&CompanionManners::default()),
+    }
+}
+
+pub(super) fn with_manners_mut<R>(
+    session_id: u64,
+    f: impl FnOnce(&mut CompanionManners) -> R,
+) -> R {
+    let Ok(mut guard) = manners_store().lock() else {
+        let mut fallback = CompanionManners::default();
+        return f(&mut fallback);
+    };
+    let m = guard.entry(session_id).or_default();
+    f(m)
+}
+
 /// How many the Automations card's recent list keeps.
 const RECENT: usize = 12;
 
 #[cfg(test)]
 #[path = "notify_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod second_screen_tests {
+    use super::*;
+    use lumap_core::companion::CompanionCommand;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn keep_personal_on_phone_routes_notices_and_companion_replies_off_wall() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.companion.enabled = true;
+        e.set_keep_personal_on_phone(true);
+        let note = Notification::new("Bank", "Code 4821", "Secret transfer");
+        e.receive_notice(NoticeOrigin::System, note, None, 10.0);
+        assert_eq!(e.private_phone_inbox()[0].title, "Code 4821");
+        assert_eq!(
+            e.wall_private_badge().as_deref(),
+            Some("1 private note on phone")
+        );
+        assert_eq!(
+            e.rules.wall_toast.as_ref().unwrap().0,
+            "1 private note on phone"
+        );
+        e.apply_companion_command(CompanionCommand::Say {
+            text: "Secret appointment at 3 PM.".into(),
+            mood: None,
+            duration: Some(10.0),
+            speak: Some(true),
+        });
+        e.push_companion_render_state(12.0);
+        let render = e.companion.shared.lock().unwrap().clone();
+        assert!(!render.speaking && render.card.is_none());
+        assert_eq!(render.speech.as_deref(), Some("2 private notes on phone"));
+        assert!(e.set_focus_enabled(true));
+        e.push_companion_render_state(12.0);
+        assert_eq!(e.companion.shared.lock().unwrap().speech, None);
+        assert_eq!(e.wall_private_badge(), None);
+        assert_eq!(e.private_phone_inbox().len(), 2);
+    }
+}

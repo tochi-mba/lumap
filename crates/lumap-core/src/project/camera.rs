@@ -6,7 +6,8 @@ use crate::geom::Vec2;
 use serde::{Deserialize, Serialize};
 
 pub use super::camera_slot::{
-    CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
+    redact_url, strip_url_credentials, CameraKind, CameraRole, CameraSlot, WifiCamProtocol,
+    ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
 
 /// The camera a show uses and what it watches for.
@@ -467,17 +468,20 @@ pub enum PaintInput {
     Light,
     /// An index finger, drawing while the hand pinches.
     Hand,
+    /// A gyro-capable game controller, aiming while a trigger is held.
+    Controller,
 }
 
 impl PaintInput {
     /// Every input, in menu order.
-    pub const ALL: [Self; 2] = [Self::Light, Self::Hand];
+    pub const ALL: [Self; 3] = [Self::Light, Self::Hand, Self::Controller];
 
     /// What the interface calls it.
     pub fn label(self) -> &'static str {
         match self {
             Self::Light => "Torch or laser",
             Self::Hand => "Webcam hand (pinch to draw)",
+            Self::Controller => "Controller (hold trigger to draw)",
         }
     }
 }

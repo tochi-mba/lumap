@@ -49,20 +49,24 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
     assert_eq!(source_of(&h, "wall-right"), right);
     click(&mut h, "White");
     assert!(
-        source_of(&h, "logo").starts_with("solid"),
+        source_of(&h, "logo").starts_with("solid")
+            || source_of(&h, "logo").starts_with("light-white"),
         "{}",
         source_of(&h, "logo")
+    );
+    // Checker is a Set up Tool stage overlay: first click opens it without overwriting "logo",
+    // second click closes it cleanly.
+    click(&mut h, "Checker");
+    assert!(h.state().editor.tool_stage_active());
+    assert!(
+        source_of(&h, "logo").starts_with("solid")
+            || source_of(&h, "logo").starts_with("light-white")
     );
     click(&mut h, "Checker");
-    assert!(
-        source_of(&h, "logo").starts_with("test-pattern")
-            || source_of(&h, "logo").starts_with("pattern"),
-        "{}",
-        source_of(&h, "logo")
-    );
-    // One undo puts it back.
+    assert!(!h.state().editor.tool_stage_active());
+    // One undo puts the look back before White.
     click(&mut h, "Undo");
-    assert!(source_of(&h, "logo").starts_with("solid"));
+    assert_eq!(source_of(&h, "logo"), "look-anniversary");
 }
 
 #[test]
@@ -109,12 +113,15 @@ fn filters_narrow_the_library() {
     assert!(h.query_by_label("Anniversary").is_some());
     assert!(h.query_by_label("Grey ramp").is_none());
     assert!(
-        h.query_by_label("Patterns & Solids").is_some(),
+        h.query_by_label("Set up").is_some(),
         "the chip is still there"
     );
-    click(&mut h, "Patterns & Solids");
+    click(&mut h, "Set up");
     assert!(h.query_by_label("Grey ramp").is_some());
     assert!(h.query_by_label("Anniversary").is_none());
+    click(&mut h, "Light");
+    assert!(h.query_by_label("White").is_some());
+    assert!(h.query_by_label("Grey ramp").is_none());
     click(&mut h, "Project Media");
     assert!(h.query_by_label("In this show").is_some());
     assert!(h.query_by_label("Grey ramp").is_none());
@@ -399,7 +406,7 @@ fn magic_wand_pick_surface_creates_surface_from_synthetic_scan_and_trims() {
     h.state_mut().editor.scans.put(scan);
     design_surfaces(&mut h);
 
-    menu(&mut h, "Tools", "Pick Surface");
+    menu(&mut h, "Tools", "Pick a thing in the photo");
     assert!(h
         .query_by_role_and_label(Role::Slider, "Tolerance")
         .is_some());
@@ -589,7 +596,7 @@ fn what_add_makes_goes_on_the_selected_surface_or_the_status_says_where_to_put_i
     use lumap_core::project::SourceKind;
     let mut h = on_content();
     // Off the All view, so the "Mote Pet" tile does not share the menu item's name.
-    click(&mut h, "Patterns & Solids");
+    click(&mut h, "Light");
     let shown = |h: &Harness<'static, LumapApp>| -> Vec<String> {
         let p = &h.state().editor.project;
         p.surfaces.iter().map(|s| s.source.clone()).collect()

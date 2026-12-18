@@ -6,7 +6,7 @@
 //! for each camera pixel, the projector pixel it sees) and `scan.toml` (sizes, camera, quality).
 //! Plain files, so a scan can be inspected and copied with the show.
 
-use super::store::{load_gray, load_rgba, save_gray, save_rgba, stretches};
+use super::store::{load_gray, load_rgba, room_model_io, save_gray, save_rgba, stretches};
 use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
@@ -47,6 +47,9 @@ pub struct ScanData {
     pub snap: snap::SnapIndex,
     /// The main flat wall, and how far everything else stands off it.
     pub wall: Option<screen::Wall>,
+    /// What stands off the main wall, by the fitted two-view room rule (`None` on flat rooms
+    /// or older scans saved without a rule).
+    pub relief: Option<lumap_vision::lens::ReliefMap>,
     /// Where the room steps back, in the camera's picture.
     pub steps: lumap_vision::depth::Steps,
     /// How good the scan is.
@@ -72,6 +75,7 @@ pub struct ScanData {
     merged_cache: std::sync::Mutex<Option<MergedFrom>>,
     /// The room in three dimensions, worked out when first asked for (see `scan::room3d`).
     pub(super) room3d_job: super::room3d::RoomJob,
+    pub(super) room: room_model_io::RoomSlot,
 }
 
 /// A merged map with the camera views it was made from.
@@ -125,6 +129,9 @@ pub struct ScanInfo {
     /// Fitted radial lens distortion model (`k1`, `k2`, centre, scale) per camera scan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lens: Option<LensInfo>,
+    /// Fitted relative exposure gains per scan photo (`[white, black, ...]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gains: Vec<f64>,
 }
 
 /// Fitted radial lens distortion model stored inside `scan.toml`.
@@ -144,6 +151,15 @@ pub struct LensInfo {
     pub rms_before: f64,
     /// RMS camera residual (px) after undistortion.
     pub rms_after: f64,
+    /// Estimated 1-sigma uncertainty of `k1` (`0.0` when identity or legacy scan).
+    #[serde(default)]
+    pub error: f64,
+    /// Source of the distortion estimate.
+    #[serde(default)]
+    pub from: lumap_vision::lens::LensSource,
+    /// Unified two-view camera-projector epipolar rule when fitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<lumap_vision::homography::TwoViewRule>,
 }
 
 impl LensInfo {
@@ -170,6 +186,9 @@ impl From<lumap_vision::lens::LensFit> for LensInfo {
             scale: fit.lens.scale,
             rms_before: fit.rms_before,
             rms_after: fit.rms_after,
+            error: fit.error,
+            from: fit.from,
+            rule: fit.rule,
         }
     }
 }
@@ -235,6 +254,7 @@ impl From<&lumap_vision::trouble::Trouble> for Trouble {
                 lumap_vision::trouble::Kind::Clipped => "clipped",
                 lumap_vision::trouble::Kind::Blurred => "blurred",
                 lumap_vision::trouble::Kind::Washed => "washed",
+                lumap_vision::trouble::Kind::Glow => "glow",
             }
             .into(),
             area: t.area,
@@ -271,6 +291,13 @@ impl ScanData {
     ) -> Self {
         corr.median_filter();
         let map = corr.invert();
+        let cam_gray = (color.width > 0 && color.height > 0).then(|| Gray::from_rgba(color));
+        let taken = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let lens = lumap_vision::lens::fit_from_scan_with_photo(&corr, cam_gray.as_ref())
+            .filter(|fit| !fit.lens.is_identity() || fit.rule.is_some())
+            .map(LensInfo::from);
         let info = ScanInfo {
             camera: camera.to_string(),
             projector_size: (corr.proj_w, corr.proj_h),
@@ -278,17 +305,14 @@ impl ScanData {
             valid_fraction: stats.valid_fraction,
             coverage: map.coverage(),
             mean_contrast: stats.mean_contrast,
-            taken: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()),
+            taken,
             troubles: Vec::new(),
             careful: false,
             merged: false,
             view: lumap_sources::live_input::camera::view_of(camera),
             closeups: Vec::new(),
-            lens: lumap_vision::lens::fit_from_scan(&corr)
-                .filter(|fit| !fit.lens.is_identity())
-                .map(LensInfo::from),
+            lens,
+            gains: Vec::new(),
         };
         Self::derive(RawScan {
             projector,
@@ -316,12 +340,19 @@ impl ScanData {
         let photo = photo::projector_eye(&map, color);
         let grey = Gray::from_rgba(&photo);
         let edges = features::canny(&features::blur(&grey, 1.2), 25.0, 70.0);
-        let found = find::find_surfaces(&photo, Some(&map.cam), &find::FindSettings::default());
+        let found = find::from_camera(color, &corr, &find::FindSettings::default());
         let snap = snap::SnapIndex::build(&photo);
         // A wide-angle camera bends the wall: its pixels are straightened before any plane is
         // fitted to them, or the far parts of a flat wall read as standing off it.
-        let lens = stats.lens.map(LensInfo::to_lens);
+        let lens = stats
+            .lens
+            .map(LensInfo::to_lens)
+            .filter(|l| !l.is_identity());
         let wall = screen::wall_with_lens(&corr, lens.as_ref());
+        let relief = stats
+            .lens
+            .and_then(|l| l.rule)
+            .map(|r| lumap_vision::lens::ReliefMap::from_corr(&corr, lens.as_ref(), r));
         let steps = lumap_vision::depth::steps(&corr);
         let stretch = stretches(&map, &found, wall.as_ref(), &corr, lens.as_ref());
         let lit = lumap_vision::framing::check(&white, &black).bounds;
@@ -341,6 +372,7 @@ impl ScanData {
             stretch,
             snap,
             wall,
+            relief,
             steps,
             stats,
             sharp: Rgba::new(0, 0),
@@ -352,6 +384,7 @@ impl ScanData {
             optics_cache: std::sync::OnceLock::new(),
             merged_cache: std::sync::Mutex::new(None),
             room3d_job: super::room3d::RoomJob::default(),
+            room: std::sync::OnceLock::default(),
         };
         data.find_room_edges();
         data
@@ -452,10 +485,8 @@ impl ScanData {
                 for y in cy..cy + h {
                     for x in cx..cx + w {
                         let i = (y * m.proj_w + x) as usize;
-                        if m.reached[i] > 0 {
-                            reached += 1;
-                            unsure += usize::from(m.unsure[i]);
-                        }
+                        reached += usize::from(m.reached[i] > 0);
+                        unsure += usize::from(m.reached[i] > 0 && m.unsure[i]);
                     }
                 }
                 if reached > 0 && unsure as f64 >= reached as f64 * UNSURE_SHARE {
@@ -474,6 +505,26 @@ impl ScanData {
             .lens
             .map(LensInfo::to_lens)
             .filter(|l| !l.is_identity())
+    }
+
+    /// Unified two-view camera-projector epipolar rule when fitted for a multi-plane room.
+    #[must_use]
+    pub fn rule(&self) -> Option<lumap_vision::homography::TwoViewRule> {
+        self.stats.lens.and_then(|l| l.rule)
+    }
+
+    /// Projective depth relief `(k, error, misread)` at camera pixel `(x, y)` under [`Self::rule`].
+    #[must_use]
+    pub fn relief_at(&self, x: u32, y: u32) -> Option<lumap_vision::homography::ReadingRelief> {
+        self.relief.as_ref()?.get(x, y)
+    }
+
+    /// Wall-flattened grayscale picture of every reading's relief (`0` where unread or misread).
+    #[must_use]
+    pub fn relief_picture(&self) -> Option<Gray> {
+        self.relief
+            .as_ref()
+            .map(lumap_vision::lens::ReliefMap::picture)
     }
 
     /// Full-color camera-space photo (`<= 960 px` wide), falling back to `self.white` grayscale.
@@ -521,24 +572,26 @@ impl ScanData {
         Some((wall.off[i]?, wall.cells[i] == screen::Cell::Off))
     }
 
+    fn overlay_dims(&self, across: u32) -> (u32, u32, u32, u32) {
+        let (pw, ph) = (self.map.proj_w.max(1), self.map.proj_h.max(1));
+        let w = across.clamp(1, pw);
+        let h = (u64::from(w) * u64::from(ph) / u64::from(pw)).max(1) as u32;
+        (pw, ph, w, h)
+    }
+
     /// What stands off the wall, as a white picture `across` pixels wide in the projector's
     /// shape: the further off, the more opaque. `None` when everything is on the wall, or the
     /// scan found none.
     pub fn relief(&self, across: u32) -> Option<Rgba> {
         self.wall.as_ref()?;
-        let (pw, ph) = (self.map.proj_w.max(1), self.map.proj_h.max(1));
-        let width = across.clamp(1, pw);
-        let height = (u64::from(width) * u64::from(ph) / u64::from(pw)).max(1) as u32;
+        let (pw, ph, width, height) = self.overlay_dims(across);
         // Something a twentieth of the projector's longer side off the wall is fully shaded.
         let far = pw.max(ph) as f32 * RELIEF_FAR;
-        let mut any = false;
-        let mut out = Rgba::new(width, height);
+        let (mut any, mut out) = (false, Rgba::new(width, height));
         for y in 0..height {
             for x in 0..width {
-                let (px, py) = (
-                    (u64::from(x) * u64::from(pw) / u64::from(width)) as u32,
-                    (u64::from(y) * u64::from(ph) / u64::from(height)) as u32,
-                );
+                let px = (u64::from(x) * u64::from(pw) / u64::from(width)) as u32;
+                let py = (u64::from(y) * u64::from(ph) / u64::from(height)) as u32;
                 if let Some((off, true)) = self.off_wall(px, py) {
                     let alpha = ((off / far).clamp(0.0, 1.0) * 200.0) as u8 + 55;
                     out.set(x, y, [255, 255, 255, alpha]);
@@ -557,48 +610,40 @@ impl ScanData {
         if cw == 0 || ch == 0 {
             return None;
         }
-        let (pw, ph) = (self.map.proj_w.max(1), self.map.proj_h.max(1));
-        let width = across.clamp(1, pw);
-        let height = (u64::from(width) * u64::from(ph) / u64::from(pw)).max(1) as u32;
+        let (pw, ph, width, height) = self.overlay_dims(across);
         let has_shadows = self.unreached.unreached_fraction > 0.0;
-        let mut out = Rgba::new(width, height);
-        let mut any = false;
-        let mut min_x = u32::MAX;
-        let mut max_x = 0u32;
-        let mut min_y = u32::MAX;
-        let mut max_y = 0u32;
+        let (mut out, mut any) = (Rgba::new(width, height), false);
+        let (mut x0, mut x1, mut y0, mut y1) = (u32::MAX, 0u32, u32::MAX, 0u32);
+        let px_at = |v: u32, p: u32, d: u32| (u64::from(v) * u64::from(p) / u64::from(d)) as u32;
         if has_shadows {
             for y in (0..height).step_by(2) {
                 for x in (0..width).step_by(2) {
-                    let px = (u64::from(x) * u64::from(pw) / u64::from(width)) as u32;
-                    let py = (u64::from(y) * u64::from(ph) / u64::from(height)) as u32;
-                    if self.map.get(px, py).is_some() {
-                        min_x = min_x.min(x);
-                        max_x = max_x.max(x);
-                        min_y = min_y.min(y);
-                        max_y = max_y.max(y);
+                    if self
+                        .map
+                        .get(px_at(x, pw, width), px_at(y, ph, height))
+                        .is_some()
+                    {
+                        (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
                     }
                 }
             }
         }
+        let clip = |c: i64, limit: u32| c.clamp(0, i64::from(limit) - 1) as u32;
         for y in 0..height {
             for x in 0..width {
-                let px = (u64::from(x) * u64::from(pw) / u64::from(width)) as u32;
-                let py = (u64::from(y) * u64::from(ph) / u64::from(height)) as u32;
+                let (px, py) = (px_at(x, pw, width), px_at(y, ph, height));
                 let alpha = if let Some(cam) = self.map.get(px, py) {
-                    let cx = (cam.x.round() as i64).clamp(0, i64::from(cw) - 1);
-                    let cy = (cam.y.round() as i64).clamp(0, i64::from(ch) - 1);
-                    let mut edge = false;
-                    let mut mask = false;
+                    let (cx, cy) = (
+                        clip(cam.x.round() as i64, cw),
+                        clip(cam.y.round() as i64, ch),
+                    );
+                    let (mut edge, mut mask) = (false, false);
                     for dy in -1..=1i64 {
                         for dx in -1..=1i64 {
-                            let sx = (cx + dx).clamp(0, i64::from(cw) - 1) as u32;
-                            let sy = (cy + dy).clamp(0, i64::from(ch) - 1) as u32;
-                            if self.unreached.occluder_edges.get(sx, sy) > 0 {
-                                edge = true;
-                            } else if self.unreached.mask.get(sx, sy) > 0 {
-                                mask = true;
-                            }
+                            let (sx, sy) =
+                                (clip(i64::from(cx) + dx, cw), clip(i64::from(cy) + dy, ch));
+                            edge |= self.unreached.occluder_edges.get(sx, sy) > 0;
+                            mask |= self.unreached.mask.get(sx, sy) > 0;
                         }
                     }
                     if edge {
@@ -608,12 +653,7 @@ impl ScanData {
                     } else {
                         0
                     }
-                } else if has_shadows
-                    && min_x < max_x
-                    && min_y < max_y
-                    && (min_x..=max_x).contains(&x)
-                    && (min_y..=max_y).contains(&y)
-                {
+                } else if has_shadows && (x0..=x1).contains(&x) && (y0..=y1).contains(&y) {
                     72
                 } else {
                     0
@@ -648,6 +688,7 @@ impl ScanData {
         if !self.views.is_empty() {
             super::multicam::save_aux_views(&self.folder, &self.views)?;
         }
+        room_model_io::save_for_scan(self, Some(color))?;
         Ok(())
     }
 
@@ -683,6 +724,38 @@ impl ScanData {
             data.set_sharp(sharp);
         }
         data.views = super::multicam::load_aux_views(folder);
+        room_model_io::load_into_scan(&data, Some(&color));
+        Ok(data)
+    }
+
+    fn rebuild_with_corr(
+        &self,
+        corr: Correspondence,
+        map: ProjectorMap,
+        mut stats: ScanInfo,
+        sharp: Rgba,
+    ) -> Result<Self, String> {
+        let color = load_rgba(&self.folder.join("camera.png"))?;
+        stats.coverage = map.coverage();
+        let raw = RawScan {
+            projector: &self.projector,
+            folder: self.folder.clone(),
+            corr,
+            map,
+            white: self.white.clone(),
+            black: self.black.clone(),
+            color: &color,
+            stats,
+        };
+        self.save_derived(raw, sharp)
+    }
+
+    fn save_derived(&self, raw: RawScan<'_>, sharp: Rgba) -> Result<Self, String> {
+        let color = raw.color;
+        let mut data = Self::derive(raw);
+        data.views.clone_from(&self.views);
+        data.set_sharp(sharp);
+        data.save(color)?;
         Ok(data)
     }
 
@@ -696,23 +769,10 @@ impl ScanData {
         let mut corr = self.corr.clone();
         let put = lumap_vision::closeup::merge(&mut corr, readings);
         let map = corr.invert();
-        let color = load_rgba(&self.folder.join("camera.png"))?;
-        let mut stats = self.stats.clone();
-        stats.coverage = map.coverage();
-        let mut data = Self::derive(RawScan {
-            projector: &self.projector,
-            folder: self.folder.clone(),
-            corr,
-            map,
-            white: self.white.clone(),
-            black: self.black.clone(),
-            color: &color,
-            stats,
-        });
-        data.set_sharp(self.sharp.clone());
-        data.views.clone_from(&self.views);
-        data.save(&color)?;
-        Ok((data, put))
+        Ok((
+            self.rebuild_with_corr(corr, map, self.stats.clone(), self.sharp.clone())?,
+            put,
+        ))
     }
 
     /// This scan with a close-up's readings merged into its map by the checked rules
@@ -726,120 +786,96 @@ impl ScanData {
         mut note: CloseupNote,
     ) -> Result<(Self, CloseupNote), String> {
         let mut corr = self.corr.clone();
-        let merged = lumap_vision::closeup::merge_checked(&mut corr, readings);
+        let m = lumap_vision::closeup::merge_checked(&mut corr, readings);
         note.read = readings.len();
-        note.improved = merged.improved;
-        note.filled = merged.filled;
-        note.flagged = merged.flagged;
-        note.moved = merged.moved;
-        let color = load_rgba(&self.folder.join("camera.png"))?;
+        note.improved = m.improved;
+        note.filled = m.filled;
+        note.flagged = m.flagged;
+        note.moved = m.moved;
         let mut stats = self.stats.clone();
         stats.closeups.push(note.clone());
-        let (corr, map) = if merged.merged() > 0 {
+        let (corr, map) = if m.merged() > 0 {
             let map = corr.invert();
-            stats.coverage = map.coverage();
             (corr, map)
         } else {
             (self.corr.clone(), self.map.clone())
         };
-        let mut data = Self::derive(RawScan {
-            projector: &self.projector,
-            folder: self.folder.clone(),
-            corr,
-            map,
-            white: self.white.clone(),
-            black: self.black.clone(),
-            color: &color,
-            stats,
-        });
         let mut seen = self.sharp.clone();
-        data.views.clone_from(&self.views);
         let (w, h) = (seen.width, seen.height);
-        if !merged.moved && (w, h) == (data.corr.cam_w, data.corr.cam_h) {
+        if !m.moved && (w, h) == (corr.cam_w, corr.cam_h) {
             for ((x, y), px) in sharp {
                 if *x < w && *y < h {
                     seen.set(*x, *y, *px);
                 }
             }
         }
-        data.set_sharp(seen);
-        data.save(&color)?;
-        Ok((data, note))
+        Ok((self.rebuild_with_corr(corr, map, stats, seen)?, note))
     }
 
     /// This scan moved with its camera: what the camera saw at `(x, y)` it now sees at
     /// `(x + dx, y + dy)` (rounded to whole pixels), so the map, the photos and everything
     /// derived from them are moved to match, and its files saved. Heavy (seconds at 1080p).
     pub fn shifted(&self, dx: f64, dy: f64) -> Result<Self, String> {
-        let (sx, sy) = (dx.round() as i64, dy.round() as i64);
-        let (w, h) = (self.corr.cam_w, self.corr.cam_h);
+        let ((sx, sy), (w, h)) = (
+            (dx.round() as i64, dy.round() as i64),
+            (self.corr.cam_w, self.corr.cam_h),
+        );
         let from = |x: u32, y: u32| {
             let (fx, fy) = (i64::from(x) - sx, i64::from(y) - sy);
             (fx >= 0 && fy >= 0 && fx < i64::from(w) && fy < i64::from(h))
                 .then(|| fy as usize * w as usize + fx as usize)
         };
         let mut corr = self.corr.clone();
-        for y in 0..h {
-            for x in 0..w {
-                let i = y as usize * w as usize + x as usize;
-                if let Some(j) = from(x, y) {
-                    corr.proj[i] = self.corr.proj[j];
-                    corr.confidence[i] = self.corr.confidence[j];
-                    corr.set_band(i, self.corr.band(j));
-                } else {
-                    corr.proj[i] = [f32::NAN, f32::NAN];
-                    corr.confidence[i] = 0;
-                }
+        for i in 0..w as usize * h as usize {
+            if let Some(j) = from((i % w as usize) as u32, (i / w as usize) as u32) {
+                (corr.proj[i], corr.confidence[i]) = (self.corr.proj[j], self.corr.confidence[j]);
+                corr.set_band(i, self.corr.band(j));
+            } else {
+                (corr.proj[i], corr.confidence[i]) = ([f32::NAN, f32::NAN], 0);
             }
         }
         let gray = |g: &Gray| {
             Gray::from_fn(g.width, g.height, |x, y| {
-                from(x, y).map_or(0, |j| g.data.get(j).copied().unwrap_or(0))
+                from(x, y).map_or(0, |j| g.data[j])
+            })
+        };
+        let shift_rgba = |src: &Rgba, bg: [u8; 4]| {
+            Rgba::from_fn(src.width, src.height, |x, y| {
+                if src.width != w {
+                    return bg;
+                }
+                from(x, y).map_or(bg, |j| {
+                    [
+                        src.data[j * 4],
+                        src.data[j * 4 + 1],
+                        src.data[j * 4 + 2],
+                        src.data[j * 4 + 3],
+                    ]
+                })
             })
         };
         let old = load_rgba(&self.folder.join("camera.png"))?;
-        let color = Rgba::from_fn(old.width, old.height, |x, y| match from(x, y) {
-            Some(j) if old.width == w => {
-                let k = j * 4;
-                [
-                    old.data[k],
-                    old.data[k + 1],
-                    old.data[k + 2],
-                    old.data[k + 3],
-                ]
-            }
-            _ => [0, 0, 0, 255],
-        });
-        let map = corr.invert();
-        let mut stats = self.stats.clone();
+        let color = shift_rgba(&old, [0, 0, 0, 255]);
+        let sharp = if (self.sharp.width, self.sharp.height) == (w, h) {
+            shift_rgba(&self.sharp, [lumap_vision::focus::UNKNOWN; 4])
+        } else {
+            self.sharp.clone()
+        };
+        let (map, mut stats) = (corr.invert(), self.stats.clone());
         stats.coverage = map.coverage();
-        let mut data = Self::derive(RawScan {
+        // The other cameras did not move with this one: their views stay as they were.
+        let (folder, white, black) = (self.folder.clone(), gray(&self.white), gray(&self.black));
+        let raw = RawScan {
             projector: &self.projector,
-            folder: self.folder.clone(),
+            folder,
             corr,
             map,
-            white: gray(&self.white),
-            black: gray(&self.black),
+            white,
+            black,
             color: &color,
             stats,
-        });
-        // The other cameras did not move with this one: their views stay as they were.
-        data.views.clone_from(&self.views);
-        if self.sharp.width == w && self.sharp.height == h {
-            data.set_sharp(Rgba::from_fn(w, h, |x, y| {
-                from(x, y).map_or([lumap_vision::focus::UNKNOWN; 4], |j| {
-                    let k = j * 4;
-                    [
-                        self.sharp.data[k],
-                        self.sharp.data[k + 1],
-                        self.sharp.data[k + 2],
-                        self.sharp.data[k + 3],
-                    ]
-                })
-            }));
-        }
-        data.save(&color)?;
-        Ok(data)
+        };
+        self.save_derived(raw, sharp)
     }
 
     pub(super) fn load_or_blank_camera_rgba(&self, w: u32, h: u32) -> Rgba {
@@ -888,65 +924,4 @@ fn downscale_rgba(src: &Rgba, max_w: u32) -> Rgba {
 pub use super::store::{Coarse, ScanStore, TURNED};
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod data_tests {
-    use super::*;
-
-    #[test]
-    fn a_second_camera_sees_clean_light_through_the_wall_camera_s_glare() {
-        let mut scan = crate::scan::leaning_scan("wall");
-        let (w, h) = (scan.corr.cam_w, scan.corr.cam_h);
-        // A glare spot: the wall camera's picture is white there.
-        let glare = |x: u32, y: u32| (60..80).contains(&x) && (30..50).contains(&y);
-        scan.white = Gray::from_fn(w, h, |x, y| if glare(x, y) { 255 } else { 120 });
-        scan.stats.troubles = vec![Trouble {
-            kind: "clipped".into(),
-            area: [60, 30, 20, 20],
-            clipped: 1.0,
-            unread: 0,
-            text: "glare".into(),
-        }];
-        // One camera: nothing merged, the trouble stands.
-        assert!(scan.merged().is_none());
-        assert_eq!(scan.open_troubles().len(), 1);
-        assert_eq!(scan.coverage(), scan.stats.coverage);
-        assert!(scan.unsure_areas().is_empty());
-        // A second camera that sees the same wall, with no glare.
-        let side = super::super::multicam::AuxScanView {
-            camera_id: "side".into(),
-            camera_name: "Side".into(),
-            role: lumap_core::project::CameraRole::SecondView,
-            corr: scan.corr.clone(),
-            map: scan.map.clone(),
-            white: Gray::from_fn(w, h, |_, _| 120),
-            black: Gray::new(w, h),
-            stats: scan.stats.clone(),
-            lag_ms: 0,
-        };
-        scan.views.insert("side".into(), side);
-        let merged = scan.merged().unwrap();
-        assert_eq!(merged.camera_ids, vec!["main".to_string(), "side".into()]);
-        assert!(merged.contributions[1].glare_rescued > 0);
-        // Made once, kept while the views stay.
-        assert!(Arc::ptr_eq(&merged, &scan.merged().unwrap()));
-        // The glare is seen past; the cameras agree everywhere; nothing new reached.
-        assert!(scan.open_troubles().is_empty());
-        assert!(scan.unsure_areas().is_empty());
-        assert_eq!(scan.coverage(), scan.stats.coverage);
-        // Another camera joins: merged again.
-        let mut third = scan.views["side"].clone();
-        third.camera_id = "sofa".into();
-        scan.views.insert("sofa".into(), third);
-        assert!(!Arc::ptr_eq(&merged, &scan.merged().unwrap()));
-    }
-
-    #[test]
-    fn downscale_rgba_clamps_width_and_preserves_aspect() {
-        let src = Rgba::from_fn(1920, 1080, |x, _| [u8::from(x > 960) * 200, 120, 80, 255]);
-        let small = downscale_rgba(&src, 960);
-        assert_eq!((small.width, small.height), (960, 540));
-        assert_eq!(small.get(10, 10), [0, 120, 80, 255]);
-        assert_eq!(small.get(900, 10), [200, 120, 80, 255]);
-        assert_eq!(downscale_rgba(&small, 960).width, 960);
-    }
-}
+mod data_tests;

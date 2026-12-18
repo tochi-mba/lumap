@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/sun.rs, crates/lumap-sources/src/generator/canvas.
 depends: [looks-know-hour-beat-and-dial]
 added: 2026-12-15
 ---
+
 Found by three brainstormers. It is only light on a wall, as a real window's is, so it holds from
 every seat. Ship it first with made-up leaves and the hour. The setting Light from (a town, its
 real sun, cloud and wind) is the second step, and needs the internet box ticked for the cloud.
@@ -100,3 +101,17 @@ a scan the patch steps where it crosses a nearer thing.
 Hard part: Real sun angles often miss the wall. Turn the imaginary window to face within 60
 degrees of the sun and keep the patch's middle inside the surface; only its slant, length, colour
 and slow travel need to be true.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-look-window-light.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

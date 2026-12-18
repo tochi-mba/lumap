@@ -5,7 +5,7 @@ use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::rules_pickers::{
     atmosphere_picker, cue_picker, param_picker, pet_picker, piece_picker, pose_picker,
-    rumble_picker, style_pack_picker, surface_picker, RulePickContext,
+    rumble_picker, smart_home_target_picker, style_pack_picker, surface_picker, RulePickContext,
 };
 use eframe::egui::{self, RichText};
 use lumap_core::haptics::LampMode;
@@ -24,8 +24,14 @@ pub(super) fn edit_actions(
         ui.horizontal_wrapped(|ui| {
             ui.push_id(("rule-action", rule_id, i), |ui| {
                 edit_action_row(ui, rule_id, i, action, ctx);
-                let del = ui.small_button("x").on_hover_text("Remove this action");
-                let name = format!("Remove action {}", i + 1);
+                let del = ui
+                    .add(
+                        egui::Button::new("x")
+                            .small()
+                            .min_size(egui::vec2(18.0, 18.0)),
+                    )
+                    .on_hover_text("Remove this action");
+                let name = format!("Remove action {rule_id} {}", i + 1);
                 del.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                 if del.clicked() {
                     del_idx = Some(i);
@@ -91,7 +97,7 @@ fn add_action_buttons(ui: &mut egui::Ui, actions: &mut Vec<RuleAction>, ctx: &Ru
         if ui.small_button("+ Cue GO").clicked() {
             actions.push(RuleAction::CueGo { cue: String::new() });
         }
-        if ui.small_button("+ Set param").clicked() {
+        if ui.small_button("+ Change setting").clicked() {
             actions.push(RuleAction::Param {
                 address: "/show/master".into(),
                 value: ParamValue::Number(0.5),
@@ -115,6 +121,18 @@ fn add_action_buttons(ui: &mut egui::Ui, actions: &mut Vec<RuleAction>, ctx: &Ru
         }
         if ui.small_button("+ Blackout").clicked() {
             actions.push(RuleAction::Blackout { on: true });
+        }
+        if ui.small_button("+ Call Home Assistant / Webhook").clicked() {
+            let first = ctx.smart_home_targets.first();
+            actions.push(RuleAction::CallWebhook {
+                target_id: first.map(|(id, _, _)| id.clone()).unwrap_or_default(),
+                service: if first.is_none_or(|(_, _, ha)| *ha) {
+                    "light.turn_off".into()
+                } else {
+                    String::new()
+                },
+                payload_json: "{}".into(),
+            });
         }
     });
 }
@@ -140,51 +158,21 @@ fn edit_action_row(
             blink,
         } => {
             ui.label("Flash");
-            ui.color_edit_button_srgb(rgb);
-            ui.add(
-                egui::DragValue::new(duration_ms)
-                    .range(200..=15_000)
-                    .speed(100.0)
-                    .suffix(" ms"),
-            )
-            .widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Flash duration")
-            });
+            edit_flash_controls(
+                ui,
+                "Flash colour",
+                "Flash duration",
+                rule_id,
+                i,
+                rgb,
+                duration_ms,
+            );
             ui.checkbox(blink, "Blink");
         }
-        RuleAction::LampMode { mode } => {
-            egui::ComboBox::from_id_salt(("rule-lamp-mode", rule_id, i))
-                .selected_text(mode.label())
-                .show_ui(ui, |ui| {
-                    for m in LampMode::ALL {
-                        ui.selectable_value(mode, m, m.label());
-                    }
-                })
-                .response
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Lamp mode"));
-        }
-        RuleAction::CueGo { cue } => {
-            ui.label("Cue GO");
-            cue_picker(ui, ("rule-act-cue", rule_id), cue, ctx, "Next cue");
-        }
-        RuleAction::Ambient { on } => {
-            ui.checkbox(on, "Show ambient scene");
-        }
-        RuleAction::WallToast { text, duration_ms } => {
-            let lbl = ui.label("Wall toast");
-            ui.add(egui::TextEdit::singleline(text).desired_width(90.0))
-                .labelled_by(lbl.id)
-                .on_hover_text("Empty = notification title/body");
-            ui.add(
-                egui::DragValue::new(duration_ms)
-                    .range(500..=15_000)
-                    .speed(100.0)
-                    .suffix(" ms"),
-            )
-            .widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Toast duration")
-            });
-        }
+        RuleAction::LampMode { .. }
+        | RuleAction::CueGo { .. }
+        | RuleAction::Ambient { .. }
+        | RuleAction::WallToast { .. } => edit_display_action(ui, rule_id, i, action, ctx),
         RuleAction::Param { address, value } => {
             param_picker(ui, rule_id, i, address, ctx);
             param_value(ui, rule_id, i, value);
@@ -207,17 +195,172 @@ fn edit_action_row(
         } => {
             ui.label("Flash surface");
             surface_picker(ui, ("rule-flash-surf", rule_id, i), surface, ctx);
-            ui.color_edit_button_srgb(rgb);
+            edit_flash_controls(
+                ui,
+                "Flash surface colour",
+                "Flash surface duration",
+                rule_id,
+                i,
+                rgb,
+                duration_ms,
+            );
+        }
+        RuleAction::CallWebhook {
+            target_id,
+            service,
+            payload_json,
+        } => edit_webhook_action(ui, rule_id, i, target_id, service, payload_json, ctx),
+        RuleAction::PathLight {
+            duration_secs,
+            max_luminance,
+            ..
+        } => {
+            ui.label("Path light");
+            let dur_lbl = ui.label("Seconds");
+            ui.add(egui::Slider::new(duration_secs, 5.0..=600.0).fixed_decimals(0))
+                .labelled_by(dur_lbl.id)
+                .on_hover_text("How long the floor/doorframe glow stays up before fading out.");
+            let mut pct = *max_luminance * 100.0;
+            let pct_lbl = ui.label("Brightness (%)");
+            if ui
+                .add(egui::Slider::new(&mut pct, 1.0..=12.0).fixed_decimals(0))
+                .labelled_by(pct_lbl.id)
+                .on_hover_text("Low amber ceiling (up to 12%) so eyes adjust at night.")
+                .changed()
+            {
+                *max_luminance = (pct * 0.01).clamp(0.01, 0.12);
+            }
+        }
+    }
+}
+
+fn edit_display_action(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    i: usize,
+    action: &mut RuleAction,
+    ctx: &RulePickContext,
+) {
+    match action {
+        RuleAction::LampMode { mode } => {
+            egui::ComboBox::from_id_salt(("rule-lamp-mode", rule_id, i))
+                .selected_text(mode.label())
+                .show_ui(ui, |ui| {
+                    for m in LampMode::ALL {
+                        ui.selectable_value(mode, m, m.label());
+                    }
+                })
+                .response
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::ComboBox,
+                        true,
+                        format!("Lamp mode {rule_id} {i}"),
+                    )
+                });
+        }
+        RuleAction::CueGo { cue } => {
+            ui.label("Cue GO");
+            cue_picker(ui, ("rule-act-cue", rule_id, i), cue, ctx, "Next cue");
+        }
+        RuleAction::Ambient { on } => {
+            ui.checkbox(on, "Show ambient scene");
+        }
+        RuleAction::WallToast { text, duration_ms } => {
+            let lbl = ui.label("Wall toast");
+            ui.add(egui::TextEdit::singleline(text).desired_width(90.0))
+                .labelled_by(lbl.id)
+                .on_hover_text("Empty = notification title/body");
             ui.add(
                 egui::DragValue::new(duration_ms)
-                    .range(200..=15_000)
+                    .range(500..=15_000)
                     .speed(100.0)
                     .suffix(" ms"),
             )
             .widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Flash duration")
+                egui::WidgetInfo::labeled(
+                    egui::Role::SpinButton,
+                    true,
+                    format!("Toast duration {rule_id} {i}"),
+                )
             });
         }
+        _ => {}
+    }
+}
+
+fn edit_flash_controls(
+    ui: &mut egui::Ui,
+    color_prefix: &str,
+    duration_prefix: &str,
+    rule_id: &str,
+    i: usize,
+    rgb: &mut [u8; 3],
+    duration_ms: &mut u32,
+) {
+    ui.color_edit_button_srgb(rgb).widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::ColorWell,
+            true,
+            format!("{color_prefix} {rule_id} {i}"),
+        )
+    });
+    ui.add(
+        egui::DragValue::new(duration_ms)
+            .range(200..=15_000)
+            .speed(100.0)
+            .suffix(" ms"),
+    )
+    .widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::SpinButton,
+            true,
+            format!("{duration_prefix} {rule_id} {i}"),
+        )
+    });
+}
+
+fn edit_webhook_action(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    i: usize,
+    target_id: &mut String,
+    service: &mut String,
+    payload_json: &mut String,
+    ctx: &RulePickContext,
+) {
+    smart_home_target_picker(ui, ("rule-webhook-target", rule_id, i), target_id, ctx);
+    let is_ha = ctx
+        .smart_home_targets
+        .iter()
+        .find(|(id, _, _)| id == target_id.trim())
+        .is_none_or(|(_, _, ha)| *ha);
+    if is_ha || !service.trim().is_empty() {
+        let svc_lbl = ui.label("Service");
+        ui.add(
+            egui::TextEdit::singleline(service)
+                .desired_width(105.0)
+                .hint_text("light.turn_off"),
+        )
+        .labelled_by(svc_lbl.id)
+        .on_hover_text("Home Assistant service as domain.service");
+    }
+    let body_lbl = ui.label("Extra data (JSON)");
+    ui.add(
+        egui::TextEdit::singleline(payload_json)
+            .desired_width(135.0)
+            .hint_text(r#"{"entity_id":"light.lamp"}"#),
+    )
+    .labelled_by(body_lbl.id)
+    .on_hover_text("Optional JSON details sent with this action");
+    if !payload_json.trim().is_empty()
+        && serde_json::from_str::<serde_json::Value>(payload_json).is_err()
+    {
+        ui.label(
+            RichText::new("Invalid JSON")
+                .small()
+                .color(crate::theme::DANGER_FG),
+        );
     }
 }
 
@@ -248,7 +391,7 @@ fn edit_ambient_action(
     }
 }
 
-/// The value a `Set param` action sends: a number, on or off, or text, with its kind.
+/// The value a `Change setting` action sends: a number, on or off, or text, with its kind.
 fn param_value(ui: &mut egui::Ui, rule_id: &str, i: usize, value: &mut ParamValue) {
     let kind = |v: &ParamValue| match v {
         ParamValue::Number(_) => "Number",
@@ -265,7 +408,7 @@ fn param_value(ui: &mut egui::Ui, rule_id: &str, i: usize, value: &mut ParamValu
             }
         })
         .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Param kind"));
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Setting type"));
     if chosen != kind(value) {
         *value = match chosen {
             "On or off" => ParamValue::Bool(value.as_bool().unwrap_or(true)),
@@ -275,22 +418,21 @@ fn param_value(ui: &mut egui::Ui, rule_id: &str, i: usize, value: &mut ParamValu
     }
     match value {
         ParamValue::Number(v) => {
-            ui.add(egui::DragValue::new(v).speed(0.05)).widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Param value")
-            });
+            ui.add(egui::DragValue::new(v).speed(0.05))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Value"));
         }
         ParamValue::Bool(b) => {
-            ui.checkbox(b, "Param on");
+            ui.checkbox(b, "Turn on");
         }
         ParamValue::Text(t) => {
-            let lbl = ui.label("Param text");
+            let lbl = ui.label("Text");
             ui.add(egui::TextEdit::singleline(t).desired_width(90.0))
                 .labelled_by(lbl.id);
         }
     }
 }
 
-pub(super) fn webhook_guide(
+pub(super) fn webhook_guide_body(
     ui: &mut egui::Ui,
     editor: &Editor,
     state: &mut PanelState,
@@ -301,46 +443,40 @@ pub(super) fn webhook_guide(
         .remote
         .as_ref()
         .map(lumap_control::web::RemoteServer::token);
-    egui::CollapsingHeader::new("Webhook & OSC notifications")
-        .default_open(false)
-        .show(ui, |ui| {
-            if let Some(url) = &remote {
-                let target = match token {
-                    Some(t) => format!("POST {url}/api/notify?token={t}"),
-                    None => format!("POST {url}/api/notify"),
-                };
-                ui.label(RichText::new(target).monospace().small());
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Start phone remote to accept HTTP webhooks:")
-                            .weak()
-                            .small(),
-                    );
-                    if ui.small_button("Start remote webhook").clicked() {
-                        let port = if state.remote_port == 0 {
-                            8080
-                        } else {
-                            state.remote_port
-                        };
-                        actions.remote_port = Some(port);
-                    }
-                });
-            }
+    if let Some(url) = &remote {
+        let target = match token {
+            Some(t) => format!("POST {url}/api/notify?token={t}"),
+            None => format!("POST {url}/api/notify"),
+        };
+        ui.label(RichText::new(target).monospace().small());
+    } else {
+        ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new(
-                    r#"{"topic":"alert","title":"Build ready","body":"Controller will vibrate"}"#,
-                )
-                .monospace()
-                .small()
-                .color(crate::theme::MUTED),
-            );
-            ui.label(
-                RichText::new("OSC: send any text to /notify/alert or /notify/doorbell")
+                RichText::new("Start phone remote to accept HTTP messages:")
                     .weak()
                     .small(),
             );
+            if ui.small_button("Start remote address").clicked() {
+                let port = if state.remote_port == 0 {
+                    8080
+                } else {
+                    state.remote_port
+                };
+                actions.remote_port = Some(port);
+            }
         });
+    }
+    ui.label(
+        RichText::new(r#"{"kind":"alert","title":"Build ready","body":"Controller will vibrate"}"#)
+            .monospace()
+            .small()
+            .color(crate::theme::MUTED),
+    );
+    ui.label(
+        RichText::new("OSC: send any text to /notify/alert or /notify/doorbell")
+            .weak()
+            .small(),
+    );
 }
 
 pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
@@ -403,10 +539,10 @@ mod tests {
                         crate::theme::apply(ui.ctx());
                         themed = true;
                     }
-                    card(ui, ed, st, ac);
+                    egui::ScrollArea::vertical().show(ui, |ui| card(ui, ed, st, ac));
                 });
             h.run();
-            h.get_by_label("+ Sunset -> Evening").click();
+            h.get_by_label("Keep it: sun_evening").click();
             h.run();
             h.get_by_label_contains("Try it: ").click();
             h.run();
@@ -419,6 +555,118 @@ mod tests {
             .engine
             .last_fired(&editor.project.rules[0].id)
             .is_some());
+    }
+
+    #[test]
+    fn three_clicks_creates_sunset_automation_from_empty_card_and_try_it_restores_byte_for_byte() {
+        use egui_kittest::kittest::NodeT;
+        use lumap_core::rules::RuleTrigger;
+        use lumap_session::state::rule_tries::{NOT_IN_A_SHOW, PUT_BACK_FOR};
+
+        let mut editor = Editor::new(demo_project(), None);
+        let before_toml = toml::to_string(&editor.project).unwrap();
+        let mut state = PanelState::default();
+        let mut actions = Actions::default();
+
+        // Click 1 & 2: open empty card, check no jargon/arrows, and press Try it on the sunset card.
+        {
+            let ed = &mut editor;
+            let st = &mut state;
+            let ac = &mut actions;
+            let mut themed = false;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 820.0))
+                .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| card(ui, ed, st, ac));
+                });
+            h.run();
+
+            // At most 4 starter cards; no camera/battery cards; no arrows, "topic", or "*".
+            let try_count = h.query_all_by_label_contains("Try it: ").count();
+            assert!(
+                (1..=4).contains(&try_count),
+                "expected at most 4 starter cards, got {try_count}"
+            );
+            assert!(h.query_by_label("Try it: welcome_back").is_none());
+            assert!(h.query_by_label("Try it: battery_low").is_none());
+            for node in h.root().children_recursive() {
+                if let Some(lbl) = node.accesskit_node().label() {
+                    assert!(!lbl.contains("->"), "arrow in label {lbl:?}");
+                    assert!(!lbl.contains('*'), "asterisk in label {lbl:?}");
+                    assert!(
+                        !lbl.to_ascii_lowercase().contains("topic"),
+                        "jargon 'topic' in label {lbl:?}"
+                    );
+                }
+            }
+            assert!(h
+                .query_by_label("And when does it end?: night_schedule")
+                .is_some());
+            assert!(h.query_by_label("More ideas").is_some());
+            assert!(h.query_by_label("Connect other things").is_some());
+
+            // Click 1: Try it on the sunset card.
+            h.get_by_label("Try it: sun_evening").click();
+            h.run();
+            assert!(h.query_by_label("Put it back: sun_evening").is_some());
+        }
+
+        assert!(
+            editor.ambient.asked_for(),
+            "sunset scene turned on for real"
+        );
+        assert!(editor.project.rules.is_empty(), "not kept yet");
+
+        // Ten seconds later, everything is put back byte-for-byte identical.
+        let future = std::time::Instant::now() + PUT_BACK_FOR + std::time::Duration::from_secs(1);
+        assert!(editor.tick_rule_tries(future));
+        assert!(!editor.ambient.asked_for());
+        assert_eq!(toml::to_string(&editor.project).unwrap(), before_toml);
+
+        // Click 2: Keep it creates the enabled sunset automation and explains what & when next.
+        {
+            let ed = &mut editor;
+            let st = &mut state;
+            let ac = &mut actions;
+            let mut themed = false;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 820.0))
+                .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| card(ui, ed, st, ac));
+                });
+            h.run();
+            h.get_by_label("Keep it: sun_evening").click();
+            h.run();
+            assert!(h
+                .query_all_by_label_contains("Kept: When the sun sets, put up the evening scene")
+                .next()
+                .is_some());
+        }
+
+        assert_eq!(editor.project.rules.len(), 1);
+        let rule_id = editor.project.rules[0].id.clone();
+        assert!(editor.project.rules[0].enabled);
+        assert_eq!(
+            editor.project.rules[0].trigger,
+            RuleTrigger::SunEvent {
+                event: "sunset".into()
+            }
+        );
+
+        // In show mode, Try it is refused with a plain sentence.
+        editor.enter_show_mode();
+        assert_eq!(
+            editor.try_rule(&rule_id, 1.0, std::time::Instant::now()),
+            Err(NOT_IN_A_SHOW.into())
+        );
     }
 
     #[test]
@@ -452,7 +700,7 @@ mod tests {
             h.run();
             h.get_by_label("Cooldown 5 s for sunset_evening").click();
             h.run();
-            h.get_by_label("Edit Sunset -> Evening scene").click();
+            h.get_by_label("Change: Sunset -> Evening scene").click();
             h.run();
             h.get_by_label("+ If after sunset").click();
             h.run();

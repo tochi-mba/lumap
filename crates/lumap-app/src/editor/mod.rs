@@ -1,11 +1,13 @@
 //! The egui editor and show player.
 
+mod batch7_sync;
 mod beams;
 mod camera_use;
 mod canvas;
 mod canvas_arcade;
 mod canvas_dock;
 mod canvas_menu;
+mod chooser;
 mod comeback;
 mod copilot;
 mod displays;
@@ -351,6 +353,8 @@ pub struct LumapApp {
     rule_feeds: rule_feeds::RuleFeeds,
     /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
     last_resume: Option<crate::recover::Resume>,
+    /// Periodic (60 s) and on-close persistence for Welcome -> Continue last night.
+    last_night: crate::recover::LastNightRecorder,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
     /// used to prune GPU caches.
     last_prune_key: (u64, usize, usize, usize, bool),
@@ -437,6 +441,7 @@ impl LumapApp {
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
             rule_feeds: rule_feeds::RuleFeeds::default(),
             last_resume: None,
+            last_night: crate::recover::LastNightRecorder::default(),
             last_prune_key: (0, 0, 0, 0, false),
             settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),
@@ -566,6 +571,12 @@ impl LumapApp {
             .clone_from(&settings.stick_rests);
         self.editor.restore_game_settings(&settings.games);
         self.editor.game.pads.book.clone_from(&settings.pads);
+        let today = assistant::current_epoch_day();
+        self.live
+            .assistant
+            .init_daily_spend_from(&settings.assistant, today);
+        self.panels.companion_today_usd = self.live.assistant.today_cost_usd;
+        panels::settings::settings_claude::spawn_load_claude_key(&mut self.panels);
         self.settings = settings;
         if let Some(news) = self.updater.startup(&mut self.settings.update) {
             self.editor.status = news;
@@ -744,27 +755,38 @@ impl LumapApp {
         }
     }
 
-    /// Closing a live show takes two presses, as leaving it with Escape does: the first is
-    /// held and says so. True while this frame's close is held.
+    /// Closing a live show asks first unless `allow_close_during_show` is enabled: the first
+    /// close opens a confirmation modal (a second close press within `CLOSE_AGAIN` still exits
+    /// right away). True while this frame's close is held.
     fn hold_close_of_a_live_show(&mut self, ctx: &egui::Context, now: Instant) -> bool {
         if !self.editor.show_mode {
             self.live.close_of_show = live::CloseOfShow::Running;
+            self.panels.live_close_open = false;
             return false;
         }
-        if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
+        if self.settings.allow_close_during_show
+            || self.close_confirmed
+            || matches!(self.live.close_of_show, live::CloseOfShow::Agreed)
+        {
+            self.panels.live_close_open = false;
             return false;
+        }
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return self.panels.live_close_open;
         }
         match self.live.close_of_show {
-            live::CloseOfShow::Agreed => false,
             live::CloseOfShow::Asked(at)
                 if now.saturating_duration_since(at) <= live::CLOSE_AGAIN =>
             {
                 self.live.close_of_show = live::CloseOfShow::Agreed;
+                self.panels.live_close_open = false;
                 false
             }
             _ => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.live.close_of_show = live::CloseOfShow::Asked(now);
+                self.panels.live_close_open = true;
+                self.panels.live_close_dont_ask = false;
                 self.editor.status = "The show is running. Close again to stop it.".into();
                 true
             }
@@ -875,10 +897,16 @@ impl LumapApp {
 
     /// Save under a new name through the file dialog.
     pub fn save_as(&mut self) {
+        self.save_as_for(false);
+    }
+
+    /// Save under a new name; when `finish_pending`, carry on with any deferred action once saved.
+    fn save_as_for(&mut self, finish_pending: bool) {
         let suggested = self.editor.path.clone();
-        if let Some(path) = self.panels.dialogs.save_project(suggested.as_deref()) {
-            self.save_to(&path);
-        }
+        self.choose(
+            move |dialogs| dialogs.save_project(suggested.as_deref()),
+            move |app, answer| app.save_as_reply(answer, finish_pending),
+        );
     }
 
     /// Saves the show to `path` and goes on with that file.
@@ -898,17 +926,26 @@ impl LumapApp {
 
     /// Open through the file dialog.
     pub fn open_dialog(&mut self) {
-        if let Some(path) = self.panels.dialogs.pick_project() {
-            self.request(Pending::Open(path));
-        }
+        self.choose(
+            move |dialogs| dialogs.pick_project(),
+            move |app, answer| {
+                if let Some(path) = answer {
+                    app.request(Pending::Open(path));
+                }
+            },
+        );
     }
 
     /// Add media files through the file dialog.
     pub fn add_media_dialog(&mut self) {
-        let files = self.panels.dialogs.pick_media();
-        if !files.is_empty() {
-            self.editor.add_files(&files);
-        }
+        self.choose(
+            |d| d.pick_media(),
+            |app, files| {
+                if !files.is_empty() {
+                    app.editor.add_files(&files);
+                }
+            },
+        );
     }
 }
 

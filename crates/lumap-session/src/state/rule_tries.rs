@@ -4,6 +4,9 @@
 use super::Editor;
 use lumap_core::cues::CueRunner;
 use lumap_core::project::Project;
+use lumap_core::rules::held::HeldRegistry;
+use lumap_core::rules::Rule;
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 /// Why a rule is not tried while the show runs.
@@ -25,6 +28,10 @@ pub struct RuleTry {
     project: Box<Project>,
     cues: CueRunner,
     ambient: bool,
+    held: HeldRegistry,
+    active_spells: HashSet<String>,
+    dirty: bool,
+    before_steps: usize,
     steps: usize,
     at: Instant,
 }
@@ -40,6 +47,24 @@ impl Editor {
         }
         self.try_for_real(id, now, |e| {
             e.test_rule(id, now_s);
+        })
+    }
+
+    /// Runs an unsaved suggestion `rule` under trial key `key` for 10 seconds without adding it
+    /// to the project, keeping everything needed to put the room back cleanly.
+    ///
+    /// # Errors
+    /// While the show runs.
+    pub fn try_preview_rule(
+        &mut self,
+        key: &str,
+        rule: &Rule,
+        now_s: f64,
+        now: Instant,
+    ) -> Result<(), String> {
+        let preview = rule.clone();
+        self.try_for_real(key, now, |e| {
+            e.execute_preview_rule(&preview, now_s);
         })
     }
 
@@ -64,9 +89,14 @@ impl Editor {
             return Err(NOT_IN_A_SHOW.into());
         }
         self.stop_trying();
+        self.restore_any_rule_try();
         let project = Box::new(self.project.clone());
         let cues = self.cues.clone();
         let ambient = self.ambient.asked_for();
+        let held = self.rules.held.clone();
+        let active_spells = self.rules.active_spells.clone();
+        let dirty = self.dirty;
+        let before_steps = self.history.undo_len();
         self.history.commit();
         run(self);
         self.history.commit();
@@ -75,25 +105,67 @@ impl Editor {
             project,
             cues,
             ambient,
+            held,
+            active_spells,
+            dirty,
+            before_steps,
             steps: self.history.undo_len(),
             at: now,
         });
         Ok(())
     }
 
+    /// Remaining duration for an active *Try it* on `key`, or `None` when none is active.
+    #[must_use]
+    pub fn active_try_remaining(&self, key: &str, now: Instant) -> Option<Duration> {
+        let t = self.rules.tried.as_ref()?;
+        if t.rule != key || self.show_mode || self.history.undo_len() != t.steps {
+            return None;
+        }
+        let elapsed = now.saturating_duration_since(t.at);
+        if elapsed >= PUT_BACK_FOR {
+            None
+        } else {
+            PUT_BACK_FOR.checked_sub(elapsed)
+        }
+    }
+
     /// Whether what trying rule `id` changed can still be put back: for [`PUT_BACK_FOR`], while
     /// nobody has changed the show since and it does not run.
     pub fn can_put_back(&self, id: &str, now: Instant) -> bool {
-        self.rules.tried.as_ref().is_some_and(|t| {
-            t.rule == id
-                && !self.show_mode
-                && now.saturating_duration_since(t.at) < PUT_BACK_FOR
-                && self.history.undo_len() == t.steps
-        })
+        self.active_try_remaining(id, now).is_some()
+    }
+
+    /// Automatically puts the room back when the 10-second trial window expires.
+    pub fn tick_rule_tries(&mut self, now: Instant) -> bool {
+        let expired = self.rules.tried.as_ref().is_some_and(|t| {
+            !self.show_mode && now.saturating_duration_since(t.at) >= PUT_BACK_FOR
+        });
+        if !expired {
+            return false;
+        }
+        let Some(tried) = self.rules.tried.take() else {
+            return false;
+        };
+        if self.history.undo_len() != tried.steps {
+            return false;
+        }
+        self.restore_tried(tried)
+    }
+
+    /// Puts back any active trial regardless of key (e.g. before keeping or starting another try).
+    pub fn restore_any_rule_try(&mut self) -> bool {
+        let Some(tried) = self.rules.tried.take() else {
+            return false;
+        };
+        if self.show_mode || self.history.undo_len() != tried.steps {
+            return false;
+        }
+        self.restore_tried(tried)
     }
 
     /// Puts the room back as it was before rule `id` was tried: the show, the cue and the
-    /// ambient scene, and ends its notice, its flashes and its light. One undo step.
+    /// ambient scene, and ends its notice, its flashes and its light.
     pub fn put_back_rule(&mut self, id: &str, now: Instant) -> bool {
         if !self.can_put_back(id, now) {
             return false;
@@ -101,12 +173,22 @@ impl Editor {
         let Some(tried) = self.rules.tried.take() else {
             return false;
         };
+        self.restore_tried(tried)
+    }
+
+    fn restore_tried(&mut self, tried: RuleTry) -> bool {
         self.cancel_master_fade();
         if tried.cues.since != self.cues.since {
             self.cue_stop();
         }
         let ambient = self.project.ambient != tried.project.ambient;
-        self.edit_named("Put back what the automation did", |p| *p = *tried.project);
+        if tried.steps == tried.before_steps {
+            let prev = std::mem::replace(&mut self.project, *tried.project);
+            self.reconcile_after_project_change(&prev);
+            self.dirty = tried.dirty;
+        } else {
+            self.edit_named("Put back what the automation did", |p| *p = *tried.project);
+        }
         if ambient {
             self.keep_room_ambient();
         }
@@ -116,6 +198,8 @@ impl Editor {
         if self.ambient.asked_for() != tried.ambient {
             self.ambient_show(tried.ambient);
         }
+        self.rules.held = tried.held;
+        self.rules.active_spells = tried.active_spells;
         self.rules.wall_toast = None;
         self.rules.notice_lightbar = None;
         self.rules.flashes.clear();
@@ -210,5 +294,55 @@ mod tests {
         assert!(!e.can_put_back("r", now + PUT_BACK_FOR));
         e.edit(|p| p.surfaces[0].visible = false);
         assert!(!e.can_put_back("r", now), "it would take that edit away");
+    }
+
+    #[test]
+    fn trying_a_suggestion_for_ten_seconds_restores_project_byte_for_byte() {
+        use lumap_core::rules::remap::RuleTargets;
+        use lumap_core::rules::suggest::{suggest_for_room, RoomCapabilities};
+
+        let mut e = Editor::new(demo_project(), None);
+        let before_toml = toml::to_string(&e.project).unwrap();
+        let before_dirty = e.dirty;
+        let sug = suggest_for_room(&e.project, &RoomCapabilities::from_project(&e.project));
+        let sunset = sug.featured[0].build_rule(&[0, 0], 0, &RuleTargets::of(&e.project));
+        let now = Instant::now();
+
+        e.try_preview_rule("suggest:sun_evening", &sunset, 1.0, now)
+            .unwrap();
+        assert!(e.ambient.asked_for(), "ambient scene turned on for real");
+        assert!(
+            e.project.rules.is_empty(),
+            "preview must not add the rule yet"
+        );
+        assert!(e.can_put_back("suggest:sun_evening", now + Duration::from_secs(5)));
+        assert!(!e.tick_rule_tries(now + Duration::from_secs(5)));
+
+        assert!(e.tick_rule_tries(now + PUT_BACK_FOR));
+        assert!(!e.ambient.asked_for());
+        assert!(!e.dirty || e.dirty == before_dirty);
+        assert_eq!(toml::to_string(&e.project).unwrap(), before_toml);
+
+        // Blackout preview also restores byte-for-byte after 10 seconds.
+        let blackout = sug
+            .featured
+            .iter()
+            .find(|c| c.id == "night_schedule")
+            .unwrap()
+            .build_rule(&[0, 0], 0, &RuleTargets::of(&e.project));
+        e.try_preview_rule("suggest:night_schedule", &blackout, 2.0, now)
+            .unwrap();
+        assert!(e.project.blackout);
+        assert!(e.tick_rule_tries(now + PUT_BACK_FOR));
+        assert!(!e.project.blackout);
+        assert_eq!(toml::to_string(&e.project).unwrap(), before_toml);
+
+        // Refused in show mode with a plain sentence.
+        e.enter_show_mode();
+        assert_eq!(
+            e.try_preview_rule("suggest:sun_evening", &sunset, 3.0, now),
+            Err(NOT_IN_A_SHOW.into())
+        );
+        assert!(!e.ambient.asked_for());
     }
 }

@@ -6,11 +6,15 @@
 
 pub mod align;
 pub mod ambient_lint;
+pub mod calib;
 pub mod careful;
 pub mod closeup;
 pub mod correspondence;
 pub mod depth;
+pub mod depth_input;
 pub mod doubt;
+pub mod expect;
+pub mod exposure;
 pub mod facets;
 pub mod features;
 pub mod feed;
@@ -40,6 +44,7 @@ pub mod realign;
 pub mod room_features;
 pub mod room_fields;
 pub mod room_fx;
+pub mod room_model;
 pub mod room_view;
 pub mod screen;
 pub mod shadow;

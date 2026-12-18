@@ -15,8 +15,9 @@ pub mod mcp_config;
 pub mod mcp_preview;
 pub mod mcp_tools;
 pub mod midi;
-mod platform;
+pub mod platform;
 pub mod web;
+pub mod webhook;
 
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use rosc::{OscPacket, OscType};
@@ -97,9 +98,36 @@ fn collect(packet: &OscPacket, depth: usize, out: &mut Vec<ParamPatch>) {
     }
 }
 
+type Repaint = Box<dyn Fn() + Send + Sync>;
+
+/// A listener wakes the editor after enqueueing input, even when the scene is still.
+#[derive(Clone, Default)]
+pub struct InputWake(Arc<std::sync::OnceLock<Repaint>>);
+
+impl std::fmt::Debug for InputWake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("InputWake")
+    }
+}
+
+impl InputWake {
+    /// Attach once per listener. Subsequent frames leave the original callback in place.
+    pub fn attach(&self, make: impl FnOnce() -> Box<dyn Fn() + Send + Sync>) {
+        self.0.get_or_init(make);
+    }
+
+    fn notify(&self) {
+        if let Some(wake) = self.0.get() {
+            wake();
+        }
+    }
+}
+
 /// Receives OSC over UDP on a background thread and hands out patches.
 #[derive(Debug)]
 pub struct OscServer {
+    /// Repaint signal for pending input.
+    pub wake: InputWake,
     local_addr: SocketAddr,
     rx: Receiver<ParamPatch>,
     stop: Arc<AtomicBool>,
@@ -119,6 +147,8 @@ impl OscServer {
             .map_err(|e| ControlError::Bind(shown, e))?;
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
+        let wake = InputWake::default();
+        let signal = wake.clone();
         let stop_flag = Arc::clone(&stop);
         let thread = std::thread::Builder::new()
             .name("lumap-osc".into())
@@ -132,6 +162,7 @@ impl OscServer {
                                     if tx.send(patch).is_err() {
                                         return;
                                     }
+                                    signal.notify();
                                 }
                             }
                             Err(e) => log::debug!("bad OSC packet from {from}: {e}"),
@@ -151,6 +182,7 @@ impl OscServer {
             .map_err(|e| ControlError::Bind("thread".into(), e))?;
         log::info!("OSC listening on {local_addr}");
         Ok(Self {
+            wake,
             local_addr,
             rx,
             stop,

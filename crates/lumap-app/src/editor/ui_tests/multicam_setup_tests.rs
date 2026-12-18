@@ -15,11 +15,15 @@ use crate::editor::scan::{placement, ScanData};
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use lumap_core::camview::CameraView;
-use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot};
-use lumap_sources::live_input::actioncam_wifi::{parse_netsh_interfaces, parse_netsh_networks};
-use lumap_sources::live_input::camera::{FakeCamera, FakeRig};
+use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot, WifiCamProtocol};
+use lumap_sources::live_input::actioncam_wifi::{parse_all_netsh_networks, parse_netsh_interfaces};
+use lumap_sources::live_input::camera::{
+    CameraCredentials, DiscoveredLanCamera, FakeCamera, FakeRig, PortCheck, PortState,
+    ProbeCandidate, ProbePreview, ProbeReport,
+};
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::{Gray, Rgba};
+use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -211,7 +215,7 @@ static JOINS: AtomicUsize = AtomicUsize::new(0);
 fn two_adapters() -> Found {
     Ok((
         parse_netsh_interfaces(TWO_ADAPTERS),
-        parse_netsh_networks(NETWORKS),
+        parse_all_netsh_networks(NETWORKS),
     ))
 }
 
@@ -219,24 +223,72 @@ fn two_adapters() -> Found {
 fn one_adapter() -> Found {
     Ok((
         parse_netsh_interfaces(ONE_ADAPTER),
-        parse_netsh_networks(NETWORKS),
+        parse_all_netsh_networks(NETWORKS),
     ))
 }
 
 #[allow(clippy::unnecessary_wraps)] // the shape `WifiTools` takes
-fn fake_join(adapter: &str, ssid: &str) -> Result<String, String> {
+fn fake_join(adapter: &str, ssid: &str, _password: Option<&str>) -> Result<String, String> {
     JOINS.fetch_add(1, Ordering::SeqCst);
     Ok(format!("Joined {ssid} on {adapter}."))
+}
+
+#[allow(clippy::unnecessary_wraps)]
+fn no_adapters() -> Result<Vec<lumap_sources::live_input::actioncam_wifi::WifiAdapter>, String> {
+    Ok(Vec::new())
+}
+
+fn fake_actioncam_probe(
+    target: &str,
+    _bind: Option<Ipv4Addr>,
+    _creds: Option<&CameraCredentials>,
+    on_step: &mut dyn FnMut(&str),
+) -> ProbeReport {
+    on_step(&format!("Checking gateway {target}..."));
+    ProbeReport {
+        host: target.to_string(),
+        working_candidate: Some(ProbeCandidate {
+            url: format!("rtsp://{target}:8080/?action=stream"),
+            protocol: WifiCamProtocol::Generalplus,
+            wakeup_url: None,
+            size: Some((640, 360)),
+            preview: Some(ProbePreview {
+                rgba: vec![120; 4 * 4 * 4],
+                jpeg: None,
+                size: (4, 4),
+            }),
+            summary: "Generalplus GPSOCKET + RTSP ready".into(),
+        }),
+        needs_auth: false,
+        auth_urls: Vec::new(),
+        open_ports: vec![8080, 8081],
+        port_checks: vec![PortCheck {
+            port: 8080,
+            state: PortState::Open,
+            note: "HTTP / RTSP (ActionCam)".into(),
+        }],
+        tried_endpoints: vec!["8080/RTSP: 200 OK".into()],
+        diagnostic_text: format!("Target: {target}"),
+        advice: format!("Found Generalplus camera at {target}."),
+    }
+}
+
+#[allow(clippy::unnecessary_wraps)]
+fn no_lan_cams(_bind: Option<Ipv4Addr>) -> Result<Vec<DiscoveredLanCamera>, String> {
+    Ok(Vec::new())
 }
 
 /// Opens the Wi-Fi section with `find` as the computer's Wi-Fi, and looks.
 fn look(h: &mut Harness<'static, LumapApp>, find: fn() -> Found) {
     h.state_mut().panels.cameras_ui.wifi.tools = WifiTools {
         find,
+        list_adapters: no_adapters,
         join: fake_join,
+        probe: fake_actioncam_probe,
+        discover_lan: no_lan_cams,
     };
-    click(h, "Action camera Wi-Fi (Rig)");
-    click(h, "Look for action cameras (Rig)");
+    click(h, "Wi-Fi cameras (Rig)");
+    click(h, "Scan nearby Wi-Fi");
     assert!(eventually(|| {
         h.run_steps(1);
         h.state().panels.cameras_ui.wifi.found.is_some()
@@ -253,13 +305,13 @@ fn an_action_camera_is_joined_only_on_a_click_after_saying_what_it_cuts_off() {
     assert!(h.query_by_label("ActionCam_7B12 (88% signal)").is_some());
     assert!(h.query_by_label_contains("HomeWifi").is_none());
 
-    // The second adapter carries the internet: the first click only says so.
+    // The second adapter carries the internet: the first click opens the drawer and warns first.
     click(&mut h, "Join ActionCam_7B12");
     assert_eq!(JOINS.load(Ordering::SeqCst), joins, "nothing joined yet");
     assert!(h
         .query_by_label_contains("disconnects it from \"OfficeNet\"")
         .is_some());
-    click(&mut h, "Keep my connection");
+    click(&mut h, "Cancel");
     assert!(h.state().panels.cameras_ui.wifi.confirm.is_none());
     assert_eq!(JOINS.load(Ordering::SeqCst), joins);
 
@@ -273,14 +325,15 @@ fn an_action_camera_is_joined_only_on_a_click_after_saying_what_it_cuts_off() {
     settle(&mut h);
 
     click(&mut h, "Join ActionCam_7B12");
-    click(&mut h, "Yes, join ActionCam_7B12");
+    click(&mut h, "Connect");
     assert!(eventually(|| {
         h.run_steps(1);
         h.state().panels.cameras_ui.wifi.joined.is_some()
+            && h.state().panels.cameras_ui.wifi.probe_report.is_some()
     }));
     assert_eq!(JOINS.load(Ordering::SeqCst), joins + 1);
     settle(&mut h);
-    click(&mut h, "Add ActionCam_7B12 as a camera");
+    click(&mut h, "Add Wi-Fi camera");
     let added = h
         .state()
         .editor
@@ -293,7 +346,9 @@ fn an_action_camera_is_joined_only_on_a_click_after_saying_what_it_cuts_off() {
     assert_eq!(added.name, "ActionCam_7B12");
     // Under the adapter it was joined on, which is all that tells two of them apart.
     let used = match &added.kind {
-        CameraKind::ActionCam { adapter, .. } => adapter.clone(),
+        CameraKind::ActionCam { adapter, .. } | CameraKind::WifiCam { adapter, .. } => {
+            adapter.clone()
+        }
         CameraKind::Device { .. } => None,
     };
     assert_eq!(used.as_deref(), Some("Wi-Fi 2"));
@@ -308,7 +363,7 @@ fn with_one_wifi_adapter_no_join_is_offered_and_a_second_adapter_is_recommended(
     assert!(h.query_by_label("Join ActionCam_7B12").is_none());
     assert!(h.query_by_label_contains("only Wi-Fi adapter").is_some());
     assert!(h
-        .query_by_label("Recommended: a second (USB) Wi-Fi adapter for the action camera.")
+        .query_by_label("Recommended: a second (USB) Wi-Fi adapter for the Wi-Fi camera.")
         .is_some());
 }
 

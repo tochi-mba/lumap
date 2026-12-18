@@ -17,7 +17,7 @@
 
 use crate::correspondence::Correspondence;
 use crate::graycode::{DecodeSettings, GrayCode};
-use crate::trouble::{washed, WASHED_FROM};
+use crate::trouble::{washed_f32, WASHED_FROM};
 use crate::Gray;
 
 /// Stripe pairs a careful scan shows per axis, coarsest first: on a 1920 x 1080 projector the
@@ -42,12 +42,13 @@ pub fn code(w: u32, h: u32) -> GrayCode {
 }
 
 /// The decoder's thresholds for a careful scan: three levels between white and black, and
-/// between a stripe and its inverse, are enough, as each photo is the median of many frames.
+/// three levels plus a small contrast share between a stripe and its inverse, are enough, as each
+/// photo is the median of many frames.
 pub fn settings() -> DecodeSettings {
     DecodeSettings {
         min_contrast: 3,
         min_bit_contrast: 3,
-        min_bit_ratio: 0.25,
+        min_bit_ratio: 0.12,
         min_bits: MIN_BITS,
     }
 }
@@ -83,8 +84,15 @@ impl Light {
 }
 
 /// Measures the room's light against the projector's from the scan's own white and black
-/// photos.
+/// photos, normalizing `white` against `black` via the unlit anchor when present.
 pub fn judge(white: &Gray, black: &Gray) -> Light {
+    let g_white = crate::exposure::anchor_white_gain(white, black).unwrap_or(1.0);
+    judge_with_gains(white, black, g_white, 1.0)
+}
+
+/// Same as [`judge`], using explicit relative exposure gains `(white_gain, black_gain)` divided
+/// in `f32`, while testing highlight clipping on raw `white`.
+pub fn judge_with_gains(white: &Gray, black: &Gray, white_gain: f64, black_gain: f64) -> Light {
     let mut light = Light {
         reached: 0,
         washed: 0,
@@ -95,16 +103,19 @@ pub fn judge(white: &Gray, black: &Gray) -> Light {
     if white.data.len() != black.data.len() {
         return light;
     }
+    let white_f = crate::exposure::divide_f32(white, white_gain);
+    let black_f = crate::exposure::divide_f32(black, black_gain);
     let (mut ambient, mut gain) = (Vec::new(), Vec::new());
-    for (&w, &b) in white.data.iter().zip(&black.data) {
-        let g = w.saturating_sub(b);
-        if g < WASHED_FROM {
+    for i in 0..white.data.len() {
+        let (wf, bf) = (white_f[i], black_f[i]);
+        let g = (wf - bf).max(0.0);
+        if g < f32::from(WASHED_FROM) {
             continue;
         }
         light.reached += 1;
-        light.washed += usize::from(washed(w, b));
-        ambient.push(b);
-        gain.push(g);
+        light.washed += usize::from(washed_f32(wf, bf, white.data[i]));
+        ambient.push(bf.round().clamp(0.0, 255.0) as u8);
+        gain.push(g.round().clamp(0.0, 255.0) as u8);
     }
     let middle = |mut v: Vec<u8>| {
         v.sort_unstable();
@@ -249,10 +260,10 @@ mod tests {
             scan.stats.valid_fraction
         );
         let c = &scan.correspondence;
-        // Camera pixel (12, 10) sees projector pixel (99, 83), in the band 96 to 104.
+        // Camera pixel (12, 10) sees projector pixel (99, 83), in the band [96, 104) x [80, 88).
         let p = c.get(12, 10).expect("read");
         assert_eq!(c.band(10 * 240 + 12), 3);
-        assert_eq!((p.x, p.y), (100.5, 84.5), "{p:?}");
+        assert_eq!((p.x, p.y), (100.0, 84.0), "{p:?}");
     }
 
     /// The white and black photos of the rig's room as a scan takes them, from what was

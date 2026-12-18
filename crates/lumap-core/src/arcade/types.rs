@@ -74,6 +74,59 @@ impl ArcadeSfx {
         Self::Echo5,
         Self::Echo6,
     ];
+
+    /// Converts this effect into a [`super::GameSound`] placed optionally at `[x, y]` (`0..=1`).
+    #[must_use]
+    pub fn with_place(self, place: Option<[f64; 2]>) -> super::GameSound {
+        super::GameSound {
+            at: place.map(|[x, y]| [x as f32, y as f32]),
+            ..self.into()
+        }
+    }
+
+    /// Converts this effect into a [`super::GameSound`] at normalised wall position `x` (`0..=1`).
+    #[must_use]
+    pub fn at_x(self, x: f64) -> super::GameSound {
+        self.with_place(Some([x, 0.5]))
+    }
+}
+
+/// An [`ArcadeSfx`] paired with an optional `[x, y]` normalised wall position (`0..=1`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlacedSfx {
+    /// Which sound effect to trigger.
+    pub sfx: ArcadeSfx,
+    /// Optional normalised `[x, y]` position on the wall (`0..=1`), or `None` for centred.
+    pub place: Option<[f64; 2]>,
+}
+
+impl PlacedSfx {
+    /// Creates a placed SFX event with an optional wall coordinate `[x, y]`.
+    #[must_use]
+    pub const fn new(sfx: ArcadeSfx, place: Option<[f64; 2]>) -> Self {
+        Self { sfx, place }
+    }
+
+    /// Creates a placed SFX event at normalised wall `x` (`0..=1`).
+    #[must_use]
+    pub const fn at_x(sfx: ArcadeSfx, x: f64) -> Self {
+        Self {
+            sfx,
+            place: Some([x, 0.5]),
+        }
+    }
+}
+
+impl From<ArcadeSfx> for PlacedSfx {
+    fn from(sfx: ArcadeSfx) -> Self {
+        Self { sfx, place: None }
+    }
+}
+
+impl From<PlacedSfx> for super::GameSound {
+    fn from(event: PlacedSfx) -> Self {
+        event.sfx.with_place(event.place)
+    }
 }
 
 /// Per-frame player controls passed to [`super::RoomBreaker::step`].
@@ -333,5 +386,19 @@ mod tests {
         assert_eq!(Held::Pad.words("TIE - PRESS R"), "TIE - CROSS OR A");
         assert_eq!(Held::Phone.words("SPACE TO LAUNCH"), "PRESS LAUNCH");
         assert_eq!(Held::Phone.words("TIE - PRESS R"), "TIE - PRESS RESTART");
+    }
+
+    #[test]
+    fn placed_sfx_preserves_optional_wall_coordinates() {
+        let plain: super::super::GameSound = super::PlacedSfx::from(super::ArcadeSfx::Tick).into();
+        assert_eq!(plain.at, None);
+
+        let left: super::super::GameSound =
+            super::PlacedSfx::at_x(super::ArcadeSfx::BrickBreak, 0.1).into();
+        assert_eq!(left.sfx, super::ArcadeSfx::BrickBreak);
+        assert_eq!(left.at, Some([0.1, 0.5]));
+
+        let placed = super::ArcadeSfx::PaddleBounce.with_place(Some([0.85, 0.9]));
+        assert_eq!(placed.at, Some([0.85, 0.9]));
     }
 }

@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/state/ambient_atmosphere.rs, crates/lumap-sessi
 depends: [every-surface-knows-its-part]
 added: 2026-12-15
 ---
+
 What is wrong: **Atmospheres are dealt out in list order. Seen in code.**
 - The look goes on the first surface in the list and the widgets on the rest in turn
   (`state/ambient_atmosphere.rs:63-105`). Size, shape, whether it is hidden, and how sharp it is
@@ -43,3 +44,19 @@ your own room.
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on;
 `state/` is crates/lumap-session/src/state/. Read from the code on 2026-12-15, not run: line
 numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/developers/lab.md` -- local HTTP /lab routes and automation contracts.
+  - `docs/ambient/atmospheres.md` -- saving and recalling room atmospheres.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-room-designs-itself.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

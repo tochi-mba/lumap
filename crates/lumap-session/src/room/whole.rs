@@ -10,6 +10,7 @@
 use crate::Editor;
 use lumap_core::project::{BlendMode, Crop, Project, Source, SourceKind, Surface};
 use lumap_core::warp::{Quad, WarpKind};
+use serde::{Deserialize, Serialize};
 
 /// Where a room or paint source is shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +145,7 @@ fn cover(p: &mut Project, projector: &str, kind: &SourceKind) -> String {
         face_anchor: None,
         nicknames: Vec::new(),
         room_edge: None,
+        made_from: None,
     });
     id
 }
@@ -239,6 +241,383 @@ pub fn show_on(editor: &mut Editor, id: &str, target: &ShowOn) -> bool {
             })
         }
     }
+}
+
+/// Key under [`Project::extra`] storing per-source Hidden Strip Lights settings.
+pub const HIDDEN_STRIP_EXTRA_KEY: &str = "hidden_strip_lights";
+/// Minimum reach of Hidden Strip Lights in projector pixels.
+pub const MIN_STRIP_REACH_PX: f32 = 20.0;
+/// Maximum reach of Hidden Strip Lights in projector pixels.
+pub const MAX_STRIP_REACH_PX: f32 = 300.0;
+/// Default reach of Hidden Strip Lights in projector pixels.
+pub const DEFAULT_STRIP_REACH_PX: f32 = 110.0;
+/// Minimum dark gap next to the object outline in projector pixels.
+pub const MIN_STRIP_GAP_PX: f32 = 0.0;
+/// Maximum dark gap next to the object outline in projector pixels.
+pub const MAX_STRIP_GAP_PX: f32 = 20.0;
+/// Default dark gap next to the object outline in projector pixels.
+pub const DEFAULT_STRIP_GAP_PX: f32 = 6.0;
+
+/// Which sides of the mapped surface receive Hidden Strip Lights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StripWhere {
+    /// Glow spills out on all four sides.
+    #[default]
+    AllRound,
+    /// Glow spills only underneath the surface.
+    Under,
+    /// Glow spills only above the surface.
+    Above,
+    /// Glow spills only on the left and right sides.
+    Sides,
+}
+
+impl StripWhere {
+    /// All placement choices in UI order.
+    pub const ALL: [Self; 4] = [Self::AllRound, Self::Under, Self::Above, Self::Sides];
+
+    /// Plain-English UI label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AllRound => "All round",
+            Self::Under => "Under",
+            Self::Above => "Above",
+            Self::Sides => "Sides",
+        }
+    }
+}
+
+/// Colour source for Hidden Strip Lights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StripColour {
+    /// Warm white LED glow.
+    #[default]
+    WarmWhite,
+    /// Drifts smoothly along the edge between two colours.
+    TwoColours,
+    /// Samples the average colour of what the target surface is showing.
+    FromWhatItShows,
+}
+
+impl StripColour {
+    /// All colour choices in UI order.
+    pub const ALL: [Self; 3] = [Self::WarmWhite, Self::TwoColours, Self::FromWhatItShows];
+
+    /// Plain-English UI label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::WarmWhite => "Warm white",
+            Self::TwoColours => "Two colours",
+            Self::FromWhatItShows => "From what it shows",
+        }
+    }
+}
+
+/// Settings for a Hidden Strip Lights scenery source, stored in `Project::extra`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HiddenStripSettings {
+    /// Mapped surface id whose outline the strip glows behind.
+    pub target_surface: String,
+    /// Which sides of the outline emit light.
+    #[serde(default)]
+    pub where_mode: StripWhere,
+    /// Maximum reach from the surface outline in projector pixels (`20..=300`, default `110`).
+    #[serde(default = "default_strip_reach")]
+    pub reach_px: f32,
+    /// Colour mode (`Warm white` / `Two colours` / `From what it shows`).
+    #[serde(default)]
+    pub colour_mode: StripColour,
+    /// Dark margin next to the surface outline in projector pixels (`0..=20`, default `6`).
+    #[serde(default = "default_strip_gap")]
+    pub gap_px: f32,
+    /// First colour used when `colour_mode == StripColour::TwoColours`.
+    #[serde(default = "default_color_a")]
+    pub color_a: [f32; 4],
+    /// Second colour used when `colour_mode == StripColour::TwoColours`.
+    #[serde(default = "default_color_b")]
+    pub color_b: [f32; 4],
+    /// Whether the glow swells gently with live music (`AudioPulse`).
+    #[serde(default = "default_audio_reactive")]
+    pub audio_reactive: bool,
+}
+
+const fn default_strip_reach() -> f32 {
+    DEFAULT_STRIP_REACH_PX
+}
+const fn default_strip_gap() -> f32 {
+    DEFAULT_STRIP_GAP_PX
+}
+const fn default_color_a() -> [f32; 4] {
+    [1.0, 0.65, 0.28, 1.0]
+}
+const fn default_color_b() -> [f32; 4] {
+    [0.38, 0.75, 1.0, 1.0]
+}
+const fn default_audio_reactive() -> bool {
+    true
+}
+
+impl Default for HiddenStripSettings {
+    fn default() -> Self {
+        Self {
+            target_surface: String::new(),
+            where_mode: StripWhere::AllRound,
+            reach_px: DEFAULT_STRIP_REACH_PX,
+            colour_mode: StripColour::WarmWhite,
+            gap_px: DEFAULT_STRIP_GAP_PX,
+            color_a: default_color_a(),
+            color_b: default_color_b(),
+            audio_reactive: true,
+        }
+    }
+}
+
+impl HiddenStripSettings {
+    /// Clamps numeric fields to valid ranges.
+    #[must_use]
+    pub fn sanitised(mut self) -> Self {
+        self.reach_px = if self.reach_px.is_finite() {
+            self.reach_px.clamp(MIN_STRIP_REACH_PX, MAX_STRIP_REACH_PX)
+        } else {
+            DEFAULT_STRIP_REACH_PX
+        };
+        self.gap_px = if self.gap_px.is_finite() {
+            self.gap_px.clamp(MIN_STRIP_GAP_PX, MAX_STRIP_GAP_PX)
+        } else {
+            DEFAULT_STRIP_GAP_PX
+        };
+        for ch in &mut self.color_a {
+            *ch = if ch.is_finite() {
+                ch.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+        }
+        for ch in &mut self.color_b {
+            *ch = if ch.is_finite() {
+                ch.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+        }
+        self
+    }
+}
+
+/// Reads [`HiddenStripSettings`] for `source_id` from `project.extra`, if configured.
+#[must_use]
+pub fn read_hidden_strip(project: &Project, source_id: &str) -> Option<HiddenStripSettings> {
+    let table = project.extra.get(HIDDEN_STRIP_EXTRA_KEY)?.as_table()?;
+    let entry = table.get(source_id)?;
+    let json = serde_json::to_value(entry).ok()?;
+    serde_json::from_value::<HiddenStripSettings>(json)
+        .ok()
+        .map(HiddenStripSettings::sanitised)
+}
+
+/// Returns `true` when `source_id` is configured as a Hidden Strip Lights source.
+#[must_use]
+pub fn is_hidden_strip_source(project: &Project, source_id: &str) -> bool {
+    read_hidden_strip(project, source_id).is_some()
+}
+
+/// Writes [`HiddenStripSettings`] for `source_id` into `project.extra`.
+pub fn write_hidden_strip(project: &mut Project, source_id: &str, settings: HiddenStripSettings) {
+    let clean = settings.sanitised();
+    let mut map = project
+        .extra
+        .get(HIDDEN_STRIP_EXTRA_KEY)
+        .and_then(|v| serde_json::to_value(v).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+    if let Ok(entry) = serde_json::to_value(clean) {
+        map.insert(source_id.to_string(), entry);
+    }
+    if let Ok(val) = serde_json::from_value(serde_json::Value::Object(map)) {
+        project
+            .extra
+            .insert(HIDDEN_STRIP_EXTRA_KEY.to_string(), val);
+    }
+}
+
+/// Removes `source_id` from `project.extra["hidden_strip_lights"]`.
+pub fn remove_hidden_strip(project: &mut Project, source_id: &str) {
+    let Some(mut map) = project
+        .extra
+        .get(HIDDEN_STRIP_EXTRA_KEY)
+        .and_then(|v| serde_json::to_value(v).ok())
+        .and_then(|v| v.as_object().cloned())
+    else {
+        return;
+    };
+    map.remove(source_id);
+    if map.is_empty() {
+        project.extra.remove(HIDDEN_STRIP_EXTRA_KEY);
+    } else if let Ok(val) = serde_json::from_value(serde_json::Value::Object(map)) {
+        project
+            .extra
+            .insert(HIDDEN_STRIP_EXTRA_KEY.to_string(), val);
+    }
+}
+
+/// Finds the Hidden Strip Lights source and settings attached to `surface_id` (whether
+/// `surface_id` is the target surface or the strip's own full-frame surface).
+#[must_use]
+pub fn hidden_strip_for_surface(
+    project: &Project,
+    surface_id: &str,
+) -> Option<(String, HiddenStripSettings)> {
+    if let Some(surf) = project.surface(surface_id) {
+        if let Some(cfg) = read_hidden_strip(project, &surf.source) {
+            return Some((surf.source.clone(), cfg));
+        }
+    }
+    for s in &project.sources {
+        if let Some(cfg) = read_hidden_strip(project, &s.id) {
+            if cfg.target_surface == surface_id
+                && project.surfaces.iter().any(|sf| sf.source == s.id)
+            {
+                return Some((s.id.clone(), cfg));
+            }
+        }
+    }
+    None
+}
+
+/// Converts a surface's [`WarpKind`] into a closed normalized `[0, 1]^2` outline polygon.
+#[must_use]
+pub fn surface_outline(warp: &WarpKind) -> Vec<[f32; 2]> {
+    match warp {
+        WarpKind::Quad(q) => q.corners.iter().map(|c| [c.x as f32, c.y as f32]).collect(),
+        WarpKind::Bezier(b) => {
+            let n = 16u32;
+            let mut pts = Vec::with_capacity(n as usize * 4);
+            let push = |pts: &mut Vec<[f32; 2]>, p: lumap_core::geom::Vec2| {
+                pts.push([p.x as f32, p.y as f32]);
+            };
+            for k in 0..n {
+                push(&mut pts, b.evaluate(f64::from(k) / f64::from(n), 0.0));
+            }
+            for k in 0..n {
+                push(&mut pts, b.evaluate(1.0, f64::from(k) / f64::from(n)));
+            }
+            for k in 0..n {
+                push(&mut pts, b.evaluate(1.0 - f64::from(k) / f64::from(n), 1.0));
+            }
+            for k in 0..n {
+                push(&mut pts, b.evaluate(0.0, 1.0 - f64::from(k) / f64::from(n)));
+            }
+            pts
+        }
+    }
+}
+
+/// Attaches a full-frame Hidden Strip Lights scenery source behind `target_surface` without
+/// overwriting `target_surface`'s own content, as one undo step. Returns the strip source id.
+pub fn apply_hidden_strip(editor: &mut Editor, target_surface: &str) -> Option<String> {
+    let resolved_target = {
+        let surf = editor.project.surface(target_surface)?;
+        if let Some(cfg) = read_hidden_strip(&editor.project, &surf.source) {
+            cfg.target_surface
+        } else {
+            target_surface.to_string()
+        }
+    };
+    let output = editor.project.surface(&resolved_target)?.output.clone();
+    editor.project.output(&output)?;
+    let existing = hidden_strip_for_surface(&editor.project, &resolved_target);
+    let mut created_id = String::new();
+    let label = format!("Hidden Strip Lights behind {resolved_target}");
+    let done = editor.edit_named(label, |p| {
+        let source_id = if let Some((id, _)) = &existing {
+            id.clone()
+        } else {
+            let id = p.fresh_id("hidden-strip-lights");
+            p.sources.push(Source {
+                id: id.clone(),
+                kind: SourceKind::Solid {
+                    color: [1.0, 0.82, 0.58, 1.0],
+                },
+            });
+            write_hidden_strip(
+                p,
+                &id,
+                HiddenStripSettings {
+                    target_surface: resolved_target.clone(),
+                    ..HiddenStripSettings::default()
+                },
+            );
+            id
+        };
+        created_id.clone_from(&source_id);
+        let full = WarpKind::Quad(Quad::full_frame());
+        if let Some(sf) = p.surfaces.iter_mut().find(|s| s.source == source_id) {
+            sf.output.clone_from(&output);
+            sf.visible = true;
+            sf.opacity = 1.0;
+            sf.blend_mode = BlendMode::Add;
+            sf.warp = full;
+        } else {
+            let z = p
+                .surface(&resolved_target)
+                .map_or(0, |s| s.z)
+                .saturating_sub(1);
+            let sf_id = p.fresh_id("strip-light");
+            p.surfaces.push(Surface {
+                id: sf_id,
+                output,
+                source: source_id,
+                z,
+                visible: true,
+                opacity: 1.0,
+                level: 1.0,
+                source_quad: None,
+                pins: Vec::new(),
+                blend_mode: BlendMode::Add,
+                crop: Crop::default(),
+                warp: full,
+                masks: Vec::new(),
+                locked: false,
+                face_anchor: None,
+                nicknames: Vec::new(),
+                room_edge: None,
+                made_from: None,
+            });
+        }
+    });
+    if !done || created_id.is_empty() {
+        return None;
+    }
+    editor.reload_sources();
+    editor.status = format!("Hidden Strip Lights added behind {resolved_target}.");
+    Some(created_id)
+}
+
+/// Takes Hidden Strip Lights off `target_surface` as one undo step.
+pub fn take_off_hidden_strip(editor: &mut Editor, target_surface: &str) -> bool {
+    let Some((source_id, cfg)) = hidden_strip_for_surface(&editor.project, target_surface) else {
+        return false;
+    };
+    let done = editor.edit_named(
+        format!("Take Hidden Strip Lights off {}", cfg.target_surface),
+        |p| {
+            p.surfaces.retain(|s| s.source != source_id);
+            if !p.source_in_use(&source_id) {
+                p.sources.retain(|s| s.id != source_id);
+                remove_hidden_strip(p, &source_id);
+            }
+            p.prune_groups();
+        },
+    );
+    if done {
+        editor.reload_sources();
+        editor.status = format!("Hidden Strip Lights taken off {}.", cfg.target_surface);
+    }
+    done
 }
 
 #[cfg(test)]
@@ -388,5 +767,144 @@ mod tests {
         ));
         assert!(!show_on(&mut editor, "nobody", &ShowOn::WholeRoom));
         assert_eq!(shown_on(&editor, "nobody"), None);
+    }
+
+    #[test]
+    fn hidden_strip_lights_gap_reach_monotonic_falloff_and_audio_pulse() {
+        use super::super::super::room_view::{render_hidden_strip_frame, StripFields, StripInputs};
+        use lumap_sources::AudioPulse;
+
+        let outline = vec![[0.35, 0.30], [0.65, 0.30], [0.65, 0.70], [0.35, 0.70]];
+        let frame_size = (320, 180);
+        let settings = HiddenStripSettings {
+            target_surface: "shelf".into(),
+            where_mode: StripWhere::AllRound,
+            reach_px: 40.0,
+            colour_mode: StripColour::WarmWhite,
+            gap_px: 6.0,
+            ..HiddenStripSettings::default()
+        };
+        let inputs = StripInputs {
+            settings,
+            outline: outline.clone(),
+            output_size: frame_size,
+            frame_size,
+            unreached: None,
+            sampled_rgb: [1.0, 0.82, 0.58],
+        };
+        let fields = StripFields::build(frame_size, &outline, None, 40.0);
+        let f0 = render_hidden_strip_frame(&fields, &inputs, AudioPulse::QUIET, 0.0);
+        let f5 = render_hidden_strip_frame(&fields, &inputs, AudioPulse::QUIET, 5.0);
+        assert_eq!(f0.rgba, f5.rgba, "quiet mode must hold completely still");
+
+        let luma = |f: &lumap_sources::Frame, x: i64, y: i64| -> u16 {
+            let p = f.pixel(x, y);
+            u16::from(p[0]) + u16::from(p[1]) + u16::from(p[2])
+        };
+        assert_eq!(luma(&f0, 160, 90), 0, "inside surface must be black");
+        for dx in 0..=6 {
+            assert_eq!(luma(&f0, 207 + dx, 90), 0, "gap dx={dx} must be black");
+        }
+        let mut prev = u16::MAX;
+        for dx in 7..40 {
+            let val = luma(&f0, 207 + dx, 90);
+            if dx < 32 {
+                assert!(val > 0, "expected glow at dx={dx}");
+            }
+            assert!(
+                val <= prev && (dx == 7 || val == 0 || val < prev),
+                "expected monotonic falloff at dx={dx}: {val} vs {prev}"
+            );
+            prev = val;
+        }
+        for dx in 40..60 {
+            assert_eq!(
+                luma(&f0, 207 + dx, 90),
+                0,
+                "beyond reach dx={dx} must be black"
+            );
+        }
+
+        let between = AudioPulse {
+            env: 0.8,
+            bass: 0.7,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        };
+        let on_beat = AudioPulse {
+            beat_hit: 1.0,
+            ..between
+        };
+        let f_between = render_hidden_strip_frame(&fields, &inputs, between, 0.0);
+        let f_beat = render_hidden_strip_frame(&fields, &inputs, on_beat, 0.0);
+        assert!(luma(&f_beat, 220, 90) > luma(&f_between, 220, 90));
+    }
+
+    #[test]
+    fn hidden_strip_lights_shadow_compensation_and_editor_sync() {
+        use super::super::super::room_view::{
+            render_hidden_strip_frame, RoomViews, StripFields, StripInputs,
+        };
+        use lumap_sources::AudioPulse;
+        use lumap_vision::room_fields::Field;
+        use std::sync::Arc;
+
+        let outline = vec![[0.35, 0.30], [0.65, 0.30], [0.65, 0.70], [0.35, 0.70]];
+        let frame_size = (320, 180);
+        let unreached = Field::from_fn(320, 180, |x, y| {
+            if (208..218).contains(&x) && (54..126).contains(&y) {
+                1.0
+            } else {
+                0.0
+            }
+        });
+        let fields = StripFields::build(frame_size, &outline, Some(&unreached), 40.0);
+        let inputs = StripInputs {
+            settings: HiddenStripSettings {
+                target_surface: "shelf".into(),
+                where_mode: StripWhere::AllRound,
+                reach_px: 40.0,
+                colour_mode: StripColour::WarmWhite,
+                gap_px: 6.0,
+                ..HiddenStripSettings::default()
+            },
+            outline,
+            output_size: frame_size,
+            frame_size,
+            unreached: Some(Arc::new(unreached)),
+            sampled_rgb: [1.0, 0.82, 0.58],
+        };
+        let fs = render_hidden_strip_frame(&fields, &inputs, AudioPulse::QUIET, 0.0);
+        let luma = |x: i64, y: i64| -> u16 {
+            let p = fs.pixel(x, y);
+            u16::from(p[0]) + u16::from(p[1]) + u16::from(p[2])
+        };
+        for x in 208..224 {
+            assert_eq!(luma(x, 90), 0, "right shadow+gap x={x} must be black");
+        }
+        assert!(luma(226, 90) > 0, "glow starts past shadow far edge + gap");
+        for x in 97..112 {
+            assert_eq!(luma(x, 90), 0, "opposite left side x={x} balanced");
+        }
+        assert!(luma(94, 90) > 0, "left glow resumes past balanced margin");
+
+        let mut editor = Editor::new(demo_project(), None);
+        let orig_logo_src = editor.project.surface("logo").unwrap().source.clone();
+        let before = editor.project.clone();
+        let strip_id = apply_hidden_strip(&mut editor, "logo").unwrap();
+        assert_eq!(
+            editor.project.surface("logo").unwrap().source,
+            orig_logo_src
+        );
+        assert!(hidden_strip_for_surface(&editor.project, "logo").is_some());
+        let mut views = RoomViews::default();
+        views.sync(&mut editor);
+        editor.sources.poll();
+        assert!(editor.sources.frame(&strip_id).is_some());
+        assert!(editor.undo());
+        assert_eq!(editor.project, before);
+        let _ = apply_hidden_strip(&mut editor, "logo").unwrap();
+        assert!(take_off_hidden_strip(&mut editor, "logo"));
+        assert!(hidden_strip_for_surface(&editor.project, "logo").is_none());
     }
 }

@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -176,6 +178,9 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#endpoints">Endpoints</a></li>
           <li class="level-3"><a href="#post-labpreview_clip-motion-preview">POST /lab/preview_clip (motion-preview)</a></li>
+          <li class="level-3"><a href="#get-labstatebrief1">GET /lab/state?brief=1</a></li>
+          <li class="level-3"><a href="#structured-refusals">Structured refusals</a></li>
+          <li class="level-3"><a href="#post-labproof-proof-sheet">POST /lab/proof (proof-sheet)</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -490,7 +495,7 @@ client with <code>--help</code> for its commands.</p>
 <tr><td><code>balance_levels</code>, <code>across_room</code>, <code>share_picture</code>, <code>own_picture</code>, <code>follow_camera</code></td><td>Map's &quot;Tools&quot; ▸ &quot;Even out bright and pale&quot;; the surface menu; the status bar's &quot;Re-align&quot;</td></tr>
 <tr><td><code>apply_look</code>, <code>seek</code>, <code>param</code></td><td>&quot;Apply look&quot;; the content's &quot;Position&quot;; any slider or toggle with an address</td></tr>
 <tr><td><code>store_cue</code>, <code>go</code>, <code>stop_show</code>, <code>add_songs</code>, <code>make_show</code>, <code>clear_show</code></td><td>Show: &quot;Keep this look as a new cue&quot;, &quot;GO&quot;, &quot;<a class="term" data-term="stop-all" href="../perform/cues.html">Stop all</a>&quot;, &quot;Add songs&quot;, &quot;Make the show&quot;, &quot;Remove made show&quot;</td></tr>
-<tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;<a class="term" data-term="identify" href="../rig/projectors.html">Identify</a>&quot;; a projector's Calibration (&quot;Match the greys&quot;); its &quot;Test pattern&quot; picker; &quot;Open window&quot; / &quot;Close window&quot;</td></tr>
+<tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;<a class="term" data-term="flash-the-names" href="../rig/projectors.html">Identify</a>&quot;; a projector's Calibration (&quot;Match the greys&quot;); its &quot;Test pattern&quot; picker; &quot;Open window&quot; / &quot;Close window&quot;</td></tr>
 <tr><td><code>go_live</code>, <code>leave_live</code>, <code>undo</code>, <code>redo</code>, <code>wait</code></td><td>&quot;Go live&quot;; Escape twice; Undo; Redo; (pacing only)</td></tr>
 <tr><td><code>camera</code>, <code>recording</code></td><td>Setup's &quot;Camera&quot;; &quot;Record now&quot;</td></tr>
 <tr><td><code>save_mapping</code>, <code>apply_mapping</code>, <code>export_mapping</code>, <code>import_mapping</code>, <code>delete_mapping</code></td><td>Map: &quot;Tools&quot; ▸ &quot;Mappings&quot; menu &amp; &quot;Room spots &amp; backups&quot; (save/export/import/delete projector spots)</td></tr>
@@ -558,6 +563,31 @@ flashes, and projector wall toasts cleanly while live.</p>
 <h3 id="post-labpreview_clip-motion-preview"><code>POST /lab/preview_clip</code> (<code>motion-preview</code>) <a class="heading-link" href="#post-labpreview_clip-motion-preview" aria-label="Link to: POST /lab/preview_clip (motion-preview)"><span aria-hidden="true">#</span></a></h3>
 <p>Shows a live source (<code>source</code>) on <code>projector</code> over <code>seconds</code> (<code>0.5..=15.0</code>) and captures <code>frames</code> (<code>3..=5</code>, default <code>4</code>) fresh camera photos spread across that motion window, returning JSON:
 <code>{&quot;projector&quot;, &quot;source&quot;, &quot;seconds&quot;, &quot;frames&quot;: [{&quot;index&quot;, &quot;at_seconds&quot;, &quot;width&quot;, &quot;height&quot;, &quot;png_base64&quot;}, ...]}</code>.</p>
+<h3 id="get-labstatebrief1"><code>GET /lab/state?brief=1</code> <a class="heading-link" href="#get-labstatebrief1" aria-label="Link to: GET /lab/state?brief=1"><span aria-hidden="true">#</span></a></h3>
+<p>Returns a compact one-screen summary instead of the full show payload: <code>version</code>, <code>home</code>, <code>step</code>, <code>show</code>, <code>live</code>, <code>blackout</code>, <code>master</code>, <code>status</code>, <code>paused</code>, <code>counting_down</code>, <code>scan_running</code>, <code>scan_outcome</code>, <code>camera_busy</code>, <code>camera</code> (<code>state</code> and <code>chosen</code>), <code>camera_moved</code>, <code>run</code>, <code>fps</code>, <code>busy</code>, compact <code>projectors</code> (<code>id</code>, <code>size</code>, <code>window_open</code>, <code>scanned</code>), compact <code>surfaces</code> (<code>id</code>, <code>projector</code>, <code>content</code>, <code>visible</code>, <code>locked</code>), <code>content_count</code>, compact <code>cues</code> (<code>id</code>, <code>name</code>, <code>running</code>), and <code>more</code> pointing back to <code>GET /lab/state</code>.</p>
+<h3 id="structured-refusals">Structured refusals <a class="heading-link" href="#structured-refusals" aria-label="Link to: Structured refusals"><span aria-hidden="true">#</span></a></h3>
+<p>Known lab and <a class="term" data-term="mcp" href="mcp.html">MCP</a> refusals return:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="{&#10;  &quot;error&quot;: &quot;Projector left's window is not open.&quot;,&#10;  &quot;code&quot;: &quot;window_not_open&quot;,&#10;  &quot;because&quot;: &quot;A projector frame can only be captured while its output window is open.&quot;,&#10;  &quot;fix&quot;: {&quot;do&quot;: &quot;open_window&quot;, &quot;projector&quot;: &quot;left&quot;},&#10;  &quot;retry_after_ms&quot;: null&#10;}">Copy</button><pre tabindex="0"><code class="language-json">{
+  &quot;error&quot;: &quot;Projector left's window is not open.&quot;,
+  &quot;code&quot;: &quot;window_not_open&quot;,
+  &quot;because&quot;: &quot;A projector frame can only be captured while its output window is open.&quot;,
+  &quot;fix&quot;: {&quot;do&quot;: &quot;open_window&quot;, &quot;projector&quot;: &quot;left&quot;},
+  &quot;retry_after_ms&quot;: null
+}</code></pre></div>
+<ul>
+<li>Old clients can keep reading <code>error</code> alone.</li>
+<li><code>code</code> is a stable <code>snake_case</code> identifier from <code>lumap_control::lab::catalog()</code>.</li>
+<li><code>because</code> explains why the request was refused in one sentence.</li>
+<li><code>fix</code> is either a ready <code>POST /lab/act</code> action (for example <code>{&quot;do&quot;: &quot;open_window&quot;, &quot;projector&quot;: &quot;left&quot;}</code>, <code>{&quot;do&quot;: &quot;scan_control&quot;, &quot;verb&quot;: &quot;accept&quot;}</code>, <code>{&quot;do&quot;: &quot;camera&quot;, &quot;busy&quot;: false}</code>, <code>{&quot;do&quot;: &quot;ambient&quot;, &quot;hold&quot;: false}</code>, <code>{&quot;do&quot;: &quot;save&quot;, &quot;path&quot;: &quot;show.lumap&quot;}</code>), an HTTP route descriptor (<code>{&quot;method&quot;: &quot;POST&quot;, &quot;path&quot;: &quot;/lab/act&quot;}</code>), or <code>{&quot;ask_person&quot;: &quot;...&quot;}</code> when only a person can resolve it (such as waking a sleeping <a class="term" data-term="phone-camera" href="../rig/phone-camera.html">phone camera</a> or clicking Resume on the Lab pill).</li>
+<li><code>retry_after_ms</code> gives a wait hint in milliseconds when retrying makes sense (<code>null</code> otherwise).</li>
+<li>MCP bus command refusals and timeouts keep <code>content[0].text</code> as the human-readable error and attach the same structured object in <code>structuredContent</code>.</li>
+<li>Unknown surface, output, cue, and look errors from the command bus append up to three nearest known names (<code>Did you mean ...?</code>).</li>
+<li>Unclassified free-form <code>Reply::Error</code> strings keep the legacy <code>{&quot;error&quot;: &quot;...&quot;}</code> body so existing callers stay compatible.</li>
+</ul>
+<p>Common codes include <code>unauthorized</code>, <code>forbidden_origin</code>, <code>forbidden_host</code>, <code>paused_at_editor</code>, <code>operator_busy</code>, <code>window_not_open</code>, <code>no_camera</code>, <code>camera_asleep</code>, <code>camera_frozen</code>, <code>camera_needs_restart</code>, <code>camera_busy</code>, <code>scan_waiting_advice</code>, <code>scan_already_running</code>, <code>show_running</code>, <code>unknown_surface</code>, <code>unknown_projector</code>, <code>unknown_cue</code>, <code>unknown_look</code>, <code>unknown_param</code>, <code>nothing_to_undo</code>, <code>go_guard_held</code>, <code>manual_override</code>, <code>no_show_file</code>, <code>stopped_at_editor</code>, <code>bad_request</code>, <code>not_found</code>, <code>method_not_allowed</code>, <code>body_too_large</code>, <code>timeout</code>, <code>lab_shutting_down</code>, <code>request_dropped</code>, <code>mcp_timeout</code>, and <code>mcp_profile_forbidden</code>.</p>
+<h3 id="post-labproof-proof-sheet"><code>POST /lab/proof</code> (<code>proof-sheet</code>) <a class="heading-link" href="#post-labproof-proof-sheet" aria-label="Link to: POST /lab/proof (proof-sheet)"><span aria-hidden="true">#</span></a></h3>
+<p>Steps through cues (<code>{&quot;cues&quot;: &quot;all&quot;}</code> for every non-hit cue or the current look when no cues exist, <code>{&quot;cues&quot;: &quot;current&quot;}</code> for the current look only, or <code>{&quot;cues&quot;: [&quot;id-or-name&quot;, ...]}</code> with optional <code>&quot;surfaces&quot;: [...]</code>), waits out fades, waits up to <code>20 s</code> with a status warning if room presence sees someone in the view, photographs through the camera, projects what was meant into camera pixels via each projector's room scan map, and scores every surface worst-first using <code>outline_check</code> (edges), <code>glare_check</code> + <code>lint</code> (light), and meant-vs-captured diff (<code>nothing_arrived</code>). Without a scan, degrades gracefully to <code>photos_only</code>. Writes the visual proof sheet PNG locally to <code>sheet_path</code> and omits <code>sheet_png_base64</code> (<code>photos_local_only: true</code>) unless <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> photo permission (<code>allow_photos</code>) is enabled. Returns JSON:
+<code>{&quot;ok&quot;: true, &quot;mode&quot;: &quot;scanned&quot; | &quot;photos_only&quot; | &quot;mixed&quot;, &quot;sheet_path&quot;, &quot;sheet_png_base64&quot;, &quot;photos_local_only&quot;, &quot;warnings&quot;: [...], &quot;marks&quot;: [{&quot;scene&quot;, &quot;cue_id&quot;, &quot;cue_name&quot;, &quot;surface&quot;, &quot;projector&quot;, &quot;mark&quot;, &quot;severity&quot;, &quot;summary&quot;, &quot;edge_offset_px&quot;, &quot;meant_luma&quot;, &quot;captured_luma&quot;, &quot;glare_peak&quot;, &quot;lint_codes&quot;, &quot;fix&quot;}, ...], &quot;scenes&quot;: [...]}</code>. Every non-<code>ok</code> mark carries a directly runnable <code>fix</code> action payload for <code>POST /lab/act</code>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -567,7 +597,7 @@ flashes, and projector wall toasts cleanly while live.</p>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="mcp.html"><span>Previous</span>MCP</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -18,6 +18,7 @@ hands = ["dep:tract-onnx", "dep:tract-linalg"]
 
 [dependencies]
 lumap-core.workspace = true
+serde.workspace = true
 tract-onnx = { workspace = true, optional = true }
 # Only for its thread pool (`multithread-mm`), which tract leaves off by default.
 tract-linalg = { workspace = true, optional = true, features = ["multithread-mm"] }

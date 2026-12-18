@@ -1,23 +1,97 @@
 //! Runtime tick, camera person tracking, speech bubbles, API JSON, and SDK export for AI Companion.
 
+use super::notify::{with_manners, with_manners_mut};
 use super::Editor;
 use crate::vision::Seen;
+use lumap_core::cammap::Gesture;
+use lumap_core::companion::manners::TalkPolicy;
+use lumap_core::companion::perch::{find_perches, plan_hop_path, LedgeCandidate};
+use lumap_core::companion::places::Unclear;
 use lumap_core::companion::{
-    build_companion_sdk, CompanionEventKind, CompanionMood, FollowCameraMode, SafeMap,
-    PROTOCOL_VERSION,
+    build_companion_sdk, CompanionEventKind, CompanionMood, CompanionTurn, FollowCameraMode,
+    SafeMap, PROTOCOL_VERSION,
 };
+use lumap_core::geom::Vec2;
+use lumap_core::presence::PresenceState;
 use lumap_sources::companion::CompanionRenderState;
+use lumap_vision::room_features::FeatureKind;
 use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
+#[path = "companion_runtime_life.rs"]
+mod life;
+use life::{life_with, life_with_mut};
+
+/// Settling window before emitting `PersonEntered` (seconds).
+pub const ENTER_SETTLE_SECS: f64 = 1.0;
+/// Settling window before emitting `PersonLeft` (seconds).
+pub const LEAVE_SETTLE_SECS: f64 = 4.0;
+
 impl Editor {
+    /// True when speech bubbles are hidden because no mapped surface is wide enough to read comfortably.
+    #[must_use]
+    pub fn companion_bubble_suppressed(&self) -> bool {
+        self.companion
+            .shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .suppress_bubble
+    }
+
     /// Advances companion animation, camera person tracking, speech expiry, and render sync.
     pub fn tick_companion(&mut self, now_inst: Instant, now_secs: f64, seen: Option<&Seen>) {
+        self.companion.turn_clock = now_secs;
+        self.tick_companion_open_hand_hush(now_secs, seen);
+        self.tick_memory_pins_from_seen(seen);
+        {
+            let mut ray = self
+                .companion
+                .pointing_ray
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if ray.as_ref().is_some_and(|r| now_secs >= r.expires_at) {
+                *ray = None;
+            }
+        }
+        if (self.project.blackout
+            || !self.project.companion.enabled
+            || !self.project.companion.speak_audio
+            || self.companion_voice_silenced(now_secs))
+            && self.companion.voice.is_speaking()
+        {
+            self.companion.voice.stop();
+        }
+        let voice_hidden = !self.project.companion.enabled
+            || with_manners(
+                self.session_id,
+                lumap_core::companion::manners::CompanionManners::is_hidden,
+            );
+        let voice_out = self.companion_projector();
+        let voice_x =
+            self.room_x_for_output_x(voice_out.as_deref(), f64::from(self.companion.position[0]));
+        let (v_place, v_lp) = lumap_sources::voice::companion_voice_place(
+            voice_x,
+            0.0,
+            voice_hidden,
+            self.project.companion.spatial_voice,
+        );
+        self.companion.voice.set_place(v_place, v_lp);
+        self.companion.voice_tick = self.companion.voice.tick();
+        let duck = self.companion.voice.ducking();
+        self.jukebox.set_voice_duck(duck);
+        self.ambient_sound.set_voice_duck(duck);
         if !self.project.companion.enabled {
             self.companion.last_tick = Some(now_inst);
             return;
+        }
+        if matches!(self.companion.turn.turn, CompanionTurn::Idle)
+            && self.companion.mood != CompanionMood::Sleepy
+        {
+            self.companion.turn.set_base_mood(self.companion.mood);
         }
         self.sync_companion_source();
         let out_id = self.companion_projector();
@@ -35,7 +109,8 @@ impl Editor {
             self.rebuild_companion_safe_map();
         }
 
-        self.tick_companion_camera(now_inst, seen, scan.as_deref());
+        let hand_or_spot = self.tick_companion_camera(now_inst, now_secs, seen, scan.as_deref());
+        life_with_mut(self.session_id, |l| l.hand_pos = hand_or_spot);
 
         let dt = self
             .companion
@@ -46,97 +121,299 @@ impl Editor {
             .clamp(0.0, 0.1);
         self.companion.last_tick = Some(now_inst);
         let step = (dt * self.project.companion.move_speed.max(0.2) * 4.5).clamp(0.0, 1.0);
-        for k in 0..2 {
-            self.companion.position[k] +=
-                (self.companion.target[k] - self.companion.position[k]) * step;
+        let goal = self
+            .companion
+            .hop_waypoints
+            .front()
+            .copied()
+            .unwrap_or(self.companion.target);
+        for (pos, g) in self.companion.position.iter_mut().zip(goal.iter()) {
+            *pos += (*g - *pos) * step;
+        }
+        if let Some(wp) = self.companion.hop_waypoints.front().copied() {
+            if (self.companion.position[0] - wp[0]).hypot(self.companion.position[1] - wp[1])
+                < 0.015
+            {
+                self.companion.hop_waypoints.pop_front();
+            }
         }
 
-        self.tick_companion_speech_and_idle(now_inst, now_secs);
+        let woken_by_speech = self.wake_companion_if_needed(now_secs);
+        self.tick_companion_speech_and_idle(now_inst, now_secs, woken_by_speech);
+        self.tick_companion_life(now_secs, out_id.as_deref());
         self.push_companion_render_state(now_secs);
+    }
+
+    /// Rebuilds candidate shelf/ledge perches for `out_id` and perches on the best one when idle.
+    pub(super) fn rebuild_companion_perches(&mut self, out_id: &str) {
+        let ledges: Vec<LedgeCandidate> = self
+            .room_edges()
+            .into_iter()
+            .filter(|r| {
+                r.projector == out_id
+                    && !r.keep_dark
+                    && r.sure
+                    && matches!(r.kind, Some(FeatureKind::Ledge | FeatureKind::Lip))
+            })
+            .map(|r| LedgeCandidate {
+                label: r.name,
+                outline: r.quad.map(|p| [p.x, p.y]).to_vec(),
+            })
+            .collect();
+        let perches = find_perches(
+            &ledges,
+            self.companion.safe_map.as_ref(),
+            self.companion.screen_size,
+            &self.companion.rejected_perches,
+        );
+        self.companion.perches = perches;
+        if let Some(best) = self.companion.perches.first().cloned() {
+            let still_valid = self
+                .companion
+                .active_perch
+                .as_ref()
+                .is_some_and(|cur| self.companion.perches.iter().any(|p| p.same_place(cur)));
+            if !still_valid && self.project.companion.follow_camera == FollowCameraMode::Off {
+                let stand = best.stand_center(self.companion.screen_size);
+                self.companion.active_perch = Some(best);
+                self.set_companion_hop_target(stand, false);
+            }
+        } else {
+            self.companion.active_perch = None;
+        }
+    }
+
+    /// Strikes out the active ledge perch if the owner manually moved the companion off it once.
+    pub(super) fn strike_perch_if_moved_off(&mut self, dest: [f32; 2]) {
+        let Some(cur) = self.companion.active_perch.take() else {
+            return;
+        };
+        let stand = cur.stand_center(self.companion.screen_size);
+        if (dest[0] - stand[0]).hypot(dest[1] - stand[1]) > 0.06 {
+            if !self
+                .companion
+                .rejected_perches
+                .iter()
+                .any(|r| r.same_place(&cur))
+            {
+                self.companion.rejected_perches.push(cur);
+            }
+            if let Some(out_id) = self.companion_projector() {
+                self.rebuild_companion_perches(&out_id);
+            }
+        } else {
+            self.companion.active_perch = Some(cur);
+        }
+    }
+
+    /// Sets destination `[x, y]` using hop waypoints around clutter/picture frames or across ledges.
+    pub(super) fn set_companion_hop_target(&mut self, dest: [f32; 2], instant: bool) {
+        self.companion.target = dest;
+        if instant {
+            self.companion.hop_waypoints.clear();
+            self.companion.position = dest;
+            return;
+        }
+        let path = plan_hop_path(
+            self.companion.position,
+            dest,
+            &self.companion.perches,
+            self.companion.safe_map.as_ref(),
+            self.companion.screen_size,
+        );
+        self.companion.hop_waypoints = path.into_iter().collect();
     }
 
     fn tick_companion_camera(
         &mut self,
         now_inst: Instant,
+        now_secs: f64,
         seen: Option<&Seen>,
         scan: Option<&crate::scan::ScanData>,
-    ) {
-        self.companion.camera_person = None;
-        if let (Some(seen), Some(scan)) = (seen, scan) {
-            let at = seen
-                .hands
-                .first()
-                .map(lumap_vision::gestures::pinch_point)
-                .or_else(|| seen.spot.map(|(p, _)| p));
-            let eye = scan.eye(&seen.camera);
-            if let Some(n) = at.and_then(|at| eye?.see(at, seen.size)) {
-                if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
-                    self.companion.camera_person = Some([n.x as f32, n.y as f32]);
-                }
-            }
+    ) -> Option<[f32; 2]> {
+        let out_id = self.companion_projector();
+        let (hand_pos, shadow_hit, presence_pos, spot_pos) =
+            self.sample_person_signals(seen, scan, out_id.as_deref());
+        let person_pos = hand_pos.or(shadow_hit.0).or(presence_pos).or(spot_pos);
+        let person_seen = person_pos.is_some() || self.presence.seeing_someone;
+        self.companion.camera_person = person_pos;
+        if let Some(p) = person_pos {
+            self.companion.last_person_pos = Some(p);
         }
 
-        let person_pos = self.companion.camera_person;
-        let person_seen = person_pos.is_some();
-        if person_seen != self.companion.prev_person_seen {
-            self.companion.prev_person_seen = person_seen;
-            if person_seen {
-                self.companion.last_activity_at = Some(now_inst);
-                self.push_companion_event(
-                    CompanionEventKind::PersonEntered,
-                    "Camera tracking detected a person or hand in the room",
-                    person_pos,
-                    None,
-                );
-            } else {
-                self.push_companion_event(
-                    CompanionEventKind::PersonLeft,
-                    "Camera tracking no longer sees a person in the room",
-                    None,
-                    None,
-                );
-            }
-        } else if person_seen && self.project.companion.follow_camera != FollowCameraMode::Off {
-            self.companion.last_activity_at = Some(now_inst);
-        }
+        let in_front = shadow_hit.1
+            || [hand_pos, person_pos].into_iter().flatten().any(|p| {
+                (p[0] - self.companion.position[0]).abs() < self.companion.screen_size[0] * 0.48
+                    && (p[1] - self.companion.position[1]).abs()
+                        < self.companion.screen_size[1] * 0.48
+            });
+        self.companion.face_dimmed = in_front;
+        let light: f32 = if in_front { 0.15 } else { 1.0 };
+        self.companion
+            .face_light
+            .store(light.to_bits(), Ordering::Relaxed);
+
+        self.settle_companion_presence(now_inst, now_secs, person_seen);
 
         let manual_active = self
             .companion
             .manual_override_until
             .is_some_and(|t| now_inst < t);
         if !manual_active {
-            if let Some([ux, uy]) = self.companion.camera_person {
+            if let Some([ux, uy]) = person_pos {
                 match self.project.companion.follow_camera {
                     FollowCameraMode::Off => {}
-                    FollowCameraMode::TowardUser => self.move_companion_to([ux, uy], false),
-                    FollowCameraMode::BesideUser => {
-                        let offset = self.companion.screen_size[0] * 0.95;
+                    // Beside, never on: retired TowardUser resolves identically to BesideUser.
+                    FollowCameraMode::TowardUser | FollowCameraMode::BesideUser => {
+                        let gap = (self.companion.screen_size[0] * 0.5 + 0.14).max(0.22);
                         if let Some(map) = &self.companion.safe_map {
-                            let right = map
-                                .resolve([(ux + offset).min(0.95), uy], self.companion.screen_size);
-                            let left = map
-                                .resolve([(ux - offset).max(0.05), uy], self.companion.screen_size);
-                            let pick = if right.legibility >= left.legibility {
+                            let right =
+                                map.resolve([(ux + gap).min(0.95), uy], self.companion.screen_size);
+                            let left =
+                                map.resolve([(ux - gap).max(0.05), uy], self.companion.screen_size);
+                            let rd = (right.position[0] - ux).hypot(right.position[1] - uy);
+                            let ld = (left.position[0] - ux).hypot(left.position[1] - uy);
+                            let pick = if rd >= gap * 0.65
+                                && (right.legibility >= left.legibility || ld < gap * 0.65)
+                            {
                                 right
                             } else {
                                 left
                             };
-                            self.companion.target = pick.position;
+                            self.set_companion_hop_target(pick.position, false);
                             self.companion.last_placement = pick;
                         }
                     }
                 }
             }
         }
+        hand_pos.or(spot_pos)
     }
 
-    fn tick_companion_speech_and_idle(&mut self, now_inst: Instant, now_secs: f64) {
-        if let Some(sp) = self.companion.speech.take() {
-            if now_secs > sp.expires_at {
-                let text = sp.text;
-                if self.companion.mood == CompanionMood::Speaking {
-                    self.companion.mood = CompanionMood::Neutral;
+    #[allow(clippy::type_complexity)]
+    fn sample_person_signals(
+        &self,
+        seen: Option<&Seen>,
+        scan: Option<&crate::scan::ScanData>,
+        out_id: Option<&str>,
+    ) -> (
+        Option<[f32; 2]>,
+        (Option<[f32; 2]>, bool),
+        Option<[f32; 2]>,
+        Option<[f32; 2]>,
+    ) {
+        let (mut hand_pos, mut shadow_hit, mut presence_pos, mut spot_pos) =
+            (None, (None, false), None, None);
+        if let (Some(seen), Some(scan)) = (seen, scan) {
+            if let Some(eye) = scan.eye(&seen.camera) {
+                let to_norm = |pt: Vec2| {
+                    eye.see(pt, seen.size)
+                        .filter(|n| (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y))
+                        .map(|n| [n.x as f32, n.y as f32])
+                };
+                hand_pos = seen
+                    .hands
+                    .first()
+                    .map(lumap_vision::gestures::pinch_point)
+                    .and_then(to_norm);
+                if let Some(shadow) = out_id.and_then(|id| seen.shadows.get(id)) {
+                    shadow_hit = analyze_shadow_mask(
+                        shadow,
+                        &eye,
+                        seen.size,
+                        self.companion.position,
+                        self.companion.screen_size,
+                    );
                 }
+                if self.presence.seeing_someone {
+                    if let Some([ax, ay]) = self.presence.motion_at {
+                        presence_pos = to_norm(Vec2::new(
+                            ax * f64::from(seen.size.0.max(1)),
+                            ay * f64::from(seen.size.1.max(1)),
+                        ));
+                    }
+                }
+                spot_pos = seen.spot.and_then(|(at, _)| to_norm(at));
+            }
+        }
+        if presence_pos.is_none() && self.presence.seeing_someone {
+            presence_pos = self
+                .presence
+                .motion_at
+                .map(|[x, y]| [(x as f32).clamp(0.0, 1.0), (y as f32).clamp(0.0, 1.0)]);
+        }
+        (hand_pos, shadow_hit, presence_pos, spot_pos)
+    }
+
+    fn settle_companion_presence(&mut self, now_inst: Instant, now_secs: f64, person_seen: bool) {
+        if person_seen && self.project.companion.follow_camera != FollowCameraMode::Off {
+            self.companion.last_activity_at = Some(now_inst);
+        }
+        if person_seen == self.companion.person_settled {
+            self.companion.person_pending_since = None;
+            return;
+        }
+        let required = if person_seen {
+            ENTER_SETTLE_SECS
+        } else {
+            LEAVE_SETTLE_SECS
+        };
+        match self.companion.person_pending_since {
+            Some((pending, since)) if pending == person_seen => {
+                if (now_secs - since).max(0.0) >= required {
+                    self.companion.person_settled = person_seen;
+                    self.companion.person_pending_since = None;
+                    if person_seen {
+                        self.companion.last_activity_at = Some(now_inst);
+                        let pos = self
+                            .companion
+                            .camera_person
+                            .or(self.companion.last_person_pos);
+                        self.push_companion_event(
+                            CompanionEventKind::PersonEntered,
+                            "Room tracking settled on a person in the room",
+                            pos,
+                            None,
+                        );
+                    } else {
+                        self.push_companion_event(
+                            CompanionEventKind::PersonLeft,
+                            "Room tracking settled: nobody in the room",
+                            None,
+                            None,
+                        );
+                    }
+                }
+            }
+            _ => self.companion.person_pending_since = Some((person_seen, now_secs)),
+        }
+    }
+
+    fn tick_companion_speech_and_idle(
+        &mut self,
+        now_inst: Instant,
+        now_secs: f64,
+        spoken_to: bool,
+    ) {
+        let vt = self.companion.voice_tick;
+        if let Some(mut sp) = self.companion.speech.take() {
+            if vt.speaking && !sp.speaking {
+                sp.speaking = true;
+            }
+            let is_asked = matches!(self.companion.turn.turn, CompanionTurn::AskedYou { .. });
+            let voice_active = sp.speaking && vt.speaking;
+            let voice_ended = sp.speaking && vt.finished;
+            if is_asked {
+                if voice_ended {
+                    sp.speaking = false;
+                }
+                if now_secs <= sp.expires_at {
+                    self.companion.speech = Some(sp);
+                    self.companion.last_activity_at = Some(now_inst);
+                }
+            } else if !voice_active && (voice_ended || now_secs > sp.expires_at) {
+                let text = sp.text;
+                self.companion.mood = self.companion.turn.finish();
                 self.push_companion_event(
                     CompanionEventKind::SpeechFinished,
                     "Companion finished speaking",
@@ -144,20 +421,125 @@ impl Editor {
                     Some(json!({ "text": text })),
                 );
                 self.companion.last_activity_at = Some(now_inst);
+                life_with_mut(self.session_id, |l| {
+                    l.last_activity_seen = self.companion.last_activity_at;
+                    l.last_activity_secs = now_secs;
+                });
             } else {
+                if voice_active && now_secs > sp.expires_at {
+                    sp.expires_at = now_secs + 0.25;
+                }
                 self.companion.speech = Some(sp);
                 self.companion.last_activity_at = Some(now_inst);
             }
         }
-        let idle_sleep = self.project.companion.idle_sleep_seconds;
-        if idle_sleep > 0.0
-            && self.companion.camera_person.is_none()
+        let fx = self.companion.turn.tick(now_secs);
+        if let Some(filler) = fx.speak_filler {
+            if self.companion.speech.is_none() && !self.companion_voice_silenced(now_secs) {
+                self.speak_companion_filler(filler);
+            }
+        }
+        if let Some(sent) = self.companion.tell.waiting {
+            let elapsed = now_inst.saturating_duration_since(sent).as_secs_f32();
+            let nobody =
+                self.companion.tell.last_sent_to == Some(super::companion_tell::Listener::Nobody);
+            if elapsed >= 35.0 || (nobody && elapsed >= 4.0) || fx.expired {
+                self.companion.tell.waiting = None;
+                self.companion.mood = self.companion.turn.finish();
+            } else if self.companion.speech.is_none() {
+                self.companion.mood = if nobody || elapsed >= 30.0 {
+                    CompanionMood::Alert
+                } else {
+                    fx.mood
+                };
+            }
+            self.companion.turn_effects = fx;
+            return;
+        }
+        if fx.expired
+            || (!matches!(self.companion.turn.turn, CompanionTurn::Idle)
+                && self.companion.speech.is_none())
+        {
+            self.companion.mood = fx.mood;
+        }
+        self.companion.turn_effects = fx;
+        if !spoken_to
             && self.companion.speech.is_none()
+            && matches!(self.companion.turn.turn, CompanionTurn::Idle)
             && self.companion.mood != CompanionMood::Sleepy
         {
-            let last = *self.companion.last_activity_at.get_or_insert(now_inst);
-            if now_inst.saturating_duration_since(last).as_secs_f32() >= idle_sleep {
+            let person_seen =
+                self.companion.camera_person.is_some() || self.presence.seeing_someone;
+            let room_sleep = (self.project.ambient.presence.enabled
+                && matches!(
+                    self.presence_look().state,
+                    PresenceState::Resting | PresenceState::Dark
+                )
+                && !person_seen)
+                || self.night_status().asleep;
+            let idle_sleep = self.project.companion.idle_sleep_seconds;
+            let idle_due = idle_sleep > 0.0 && !person_seen && {
+                let last = *self.companion.last_activity_at.get_or_insert(now_inst);
+                let inst_el = now_inst.saturating_duration_since(last).as_secs_f32();
+                let sec_el = life_with(self.session_id, |l| {
+                    (now_secs - l.last_activity_secs).max(0.0) as f32
+                });
+                inst_el.max(sec_el) >= idle_sleep
+            };
+            if room_sleep || idle_due {
                 self.companion.mood = CompanionMood::Sleepy;
+                life_with_mut(self.session_id, |l| l.auto_asleep = true);
+            }
+        }
+    }
+
+    fn companion_active_bubble(&self, now_secs: f64) -> (Option<String>, usize, usize) {
+        let fx = &self.companion.turn_effects;
+        match &self.companion.speech {
+            Some(s) if !self.companion.pages.is_empty() => {
+                let vt = self.companion.voice_tick;
+                let durs = &self.companion.page_durations;
+                let idx = if let (true, true, Some(dur), Some(el)) =
+                    (s.speaking, vt.speaking, vt.duration_secs, vt.elapsed_secs)
+                {
+                    if dur > 0.05 {
+                        let frac = (el / dur).clamp(0.0, 0.999);
+                        ((frac * self.companion.pages.len() as f64) as usize)
+                            .min(self.companion.pages.len().saturating_sub(1))
+                    } else {
+                        0
+                    }
+                } else if durs.len() == self.companion.pages.len() {
+                    let elapsed = (now_secs - s.started_at).max(0.0);
+                    let mut acc = 0.0;
+                    let mut chosen = durs.len().saturating_sub(1);
+                    for (k, d) in durs.iter().enumerate() {
+                        acc += *d;
+                        if elapsed <= acc {
+                            chosen = k;
+                            break;
+                        }
+                    }
+                    chosen
+                } else {
+                    let progress = ((now_secs - s.started_at)
+                        / (s.expires_at - s.started_at).max(0.001))
+                    .clamp(0.0, 1.0);
+                    ((progress * self.companion.pages.len() as f64) as usize)
+                        .min(self.companion.pages.len().saturating_sub(1))
+                };
+                let text = self.companion.pages.get(idx).unwrap_or(&s.text).clone();
+                (Some(text), idx, self.companion.pages.len())
+            }
+            Some(s) => (Some(s.text.clone()), 0, 1),
+            None => {
+                let fallback = fx.bubble_text.clone().or_else(|| {
+                    self.companion.tell.waiting.and_then(|_| {
+                        (self.companion.mood == CompanionMood::Alert)
+                            .then(|| "No reply yet".to_owned())
+                    })
+                });
+                (fallback, 0, 1)
             }
         }
     }
@@ -169,29 +551,92 @@ impl Editor {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let cfg = &self.project.companion;
-        let look = self.companion.camera_person.map_or([0.0, 0.0], |p| {
-            [
-                ((p[0] - self.companion.position[0]) * 4.0).clamp(-1.0, 1.0),
-                ((p[1] - self.companion.position[1]) * 4.0).clamp(-1.0, 1.0),
-            ]
+        let fx = &self.companion.turn_effects;
+        let life_look = self.life_render_look();
+        let (active_page, page_index, page_count) = self.companion_active_bubble(now_secs);
+        let out_id = self.companion_projector();
+        let proj_size = out_id
+            .as_deref()
+            .and_then(|id| self.project.output(id))
+            .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
+        let blur_px = self.companion_blur_at(self.companion.position);
+        let separate_bubble = out_id
+            .as_deref()
+            .is_some_and(|id| self.companion_bubble_rect(id).is_some());
+        let suppress_bubble = !separate_bubble
+            && cfg.stay_on_mapped_surfaces
+            && out_id
+                .as_deref()
+                .is_some_and(|id| !self.companion_surface_rects(id).is_empty());
+        let mut accent = cfg.accent;
+        if self.companion.face_dimmed {
+            accent[0] *= 0.25;
+            accent[1] *= 0.25;
+            accent[2] *= 0.25;
+        }
+        let (hushed, hidden, nodding) = with_manners(self.session_id, |m| {
+            (m.is_hushed(now_secs), m.is_hidden(), m.is_nodding(now_secs))
         });
+        let keep_private = self.keep_personal_on_phone();
+        let focus_active = self.is_focus_active();
+        let wall_speech = if keep_private {
+            if focus_active {
+                None
+            } else if active_page.is_some() || self.companion.card.is_some() {
+                self.wall_private_badge()
+                    .or_else(|| Some("1 private note on phone".into()))
+            } else {
+                self.wall_private_badge()
+            }
+        } else {
+            (!hidden).then_some(active_page).flatten()
+        };
+        let silenced = hushed || hidden || keep_private || self.focus_should_mute_voice();
         let next = CompanionRenderState {
             name: cfg.name.clone(),
             avatar_path: cfg.avatar_path.clone(),
             avatar_rig: cfg.avatar_rig.clone(),
             style: cfg.avatar_style,
-            accent: cfg.accent,
+            accent,
             mood: self.companion.mood,
-            speech: self.companion.speech.as_ref().map(|s| s.text.clone()),
-            speaking: self
-                .companion
-                .speech
-                .as_ref()
-                .is_some_and(|s| s.speaking && now_secs <= s.expires_at),
-            card: self.companion.card.clone(),
-            look_dir: look,
+            speech: wall_speech.clone(),
+            speaking: !silenced
+                && self
+                    .companion
+                    .speech
+                    .as_ref()
+                    .is_some_and(|s| s.speaking && now_secs <= s.expires_at),
+            card: (!hidden && !keep_private)
+                .then(|| self.companion.card.clone())
+                .flatten(),
+            look_dir: life_look.look_dir,
             legibility: self.companion.last_placement.legibility,
             adaptive_text_scale: cfg.adaptive_text_scale,
+            nod: fx.nod || nodding,
+            eyes_up_away: fx.eyes_up_away,
+            thinking_dots: !hidden
+                && !keep_private
+                && fx.show_dots
+                && self.companion.speech.is_none()
+                && fx.bubble_text.is_none(),
+            proj_size,
+            blur_px,
+            far_away: cfg.far_away,
+            page_index,
+            page_count,
+            bubble_width: (self.companion.screen_size[0] * 1.9).clamp(0.44, 0.84),
+            separate_bubble,
+            suppress_bubble: suppress_bubble || hidden || (keep_private && wall_speech.is_none()),
+            mouth_open: (!silenced)
+                .then_some(self.companion.voice_tick.mouth_open)
+                .flatten(),
+            motion_offset: life_look.motion_offset,
+            warmth: life_look.warmth,
+            blink: Some(life_look.blinking),
+            beat_nod: life_look.beat_nod,
+            posture: life_look.posture,
+            calm: life_look.calm,
+            film_playing: life_look.film_playing,
         };
         if *guard != next {
             *guard = next;
@@ -269,6 +714,21 @@ impl Editor {
             "dead_zones": cfg.dead_zones,
             "surfaces": surfaces,
             "safe_spots": self.companion.safe_spots,
+            "manners": with_manners(self.session_id, |m| json!({
+                "talk_policy": m.talk_policy.slug(),
+                "hushed": m.is_hushed(self.companion.turn_clock),
+                "quiet_until": m.quiet_until_label(self.companion.turn_clock),
+                "hidden": m.is_hidden(),
+                "focus_active": self.is_focus_active(),
+            })),
+            "turns": self.companion.tell.recent_turns(4),
+            "listener_line": self.companion_listener_line(),
+            "quiet": self.companion.tell.is_quiet(),
+            "ambient_showing": self.ambient.showing(),
+            "active_undo_count": self.companion.tell.active_undo_count(),
+            "spatial_voice": cfg.spatial_voice,
+            "keep_personal_on_phone": self.keep_personal_on_phone(),
+            "private_badge": self.wall_private_badge(),
         })
     }
 
@@ -308,206 +768,210 @@ impl Editor {
         self.status = format!("exported AI Companion SDK to {}", dir.display());
         Ok(dir.to_path_buf())
     }
-}
 
-/// Stands in for the remote's token in exported files, which may be shared: the person pastes
-/// their own from the companion studio.
-pub const TOKEN_PLACEHOLDER: &str = "PASTE_YOUR_LUMAP_TOKEN";
-
-/// The MCP half of the SDK export: every MCP tool with its input schema, worked avatar rigs, and
-/// the Claude Desktop and Cursor set-up files (with `TOKEN_PLACEHOLDER` for the token).
-#[must_use]
-pub fn mcp_kit_files(api_base: &str) -> Vec<(&'static str, String)> {
-    use lumap_control::mcp::McpProfile;
-    use lumap_control::mcp_config::{client_config, McpClient};
-    use lumap_core::companion::{AvatarRig, LayeredRig, SpriteSheetRig};
-    let pretty = |v: &Value| serde_json::to_string_pretty(v).unwrap_or_else(|_| "{}".into());
-    let rigs = json!({
-        "protocol": PROTOCOL_VERSION,
-        "how": "POST one as {\"rig\": ...} to /api/companion/avatar_rig, or call the MCP tool companion_avatar_rig.",
-        "sprite_sheet": AvatarRig::SpriteSheet(SpriteSheetRig {
-            path: "C:/faces/nova_sheet.png".into(),
-            ..SpriteSheetRig::default()
-        }),
-        "layered": AvatarRig::Layered(LayeredRig {
-            base_path: "C:/faces/nova_base.png".into(),
-            eyes_open_path: "C:/faces/nova_eyes_open.png".into(),
-            eyes_closed_path: "C:/faces/nova_eyes_closed.png".into(),
-            mouth_closed_path: "C:/faces/nova_mouth_closed.png".into(),
-            mouth_open_path: "C:/faces/nova_mouth_open.png".into(),
-            ..LayeredRig::default()
-        }),
-    });
-    let exe = std::env::current_exe()
-        .ok()
-        .map_or_else(|| "lumap".to_string(), |p| p.display().to_string());
-    vec![
-        (
-            "mcp_tools.json",
-            pretty(&json!({
-                "protocol": PROTOCOL_VERSION,
-                "endpoint": format!("{}/api/companion/mcp", api_base.trim_end_matches('/')),
-                "tools": lumap_control::mcp::tool_definitions(),
-            })),
-        ),
-        ("avatar_rig_examples.json", pretty(&rigs)),
-        (
-            "claude_desktop_config.json",
-            client_config(
-                McpClient::ClaudeDesktop,
-                api_base,
-                TOKEN_PLACEHOLDER,
-                McpProfile::Companion,
-                &exe,
-            ),
-        ),
-        (
-            "cursor_mcp.json",
-            client_config(
-                McpClient::Cursor,
-                api_base,
-                TOKEN_PLACEHOLDER,
-                McpProfile::Companion,
-                &exe,
-            ),
-        ),
-    ]
-}
-
-pub(crate) fn norm_outline_rect(pts: &[lumap_core::geom::Vec2]) -> Option<[f32; 4]> {
-    if pts.is_empty() {
-        return None;
-    }
-    let mut min_x = f32::MAX;
-    let mut min_y = f32::MAX;
-    let mut max_x = f32::MIN;
-    let mut max_y = f32::MIN;
-    for p in pts {
-        min_x = min_x.min(p.x as f32);
-        min_y = min_y.min(p.y as f32);
-        max_x = max_x.max(p.x as f32);
-        max_y = max_y.max(p.y as f32);
-    }
-    Some([
-        min_x.clamp(0.0, 1.0),
-        min_y.clamp(0.0, 1.0),
-        (max_x - min_x).clamp(0.02, 1.0),
-        (max_y - min_y).clamp(0.02, 1.0),
-    ])
-}
-
-pub(super) fn surface_norm_rect(surface: &lumap_core::project::Surface) -> Option<[f32; 4]> {
-    norm_outline_rect(&surface.warp.points())
-}
-
-/// Points taken along each side of a Bezier surface for its outline.
-const OUTLINE_STEPS: usize = 8;
-
-/// A surface's true outline in normalised projector space: a quad's four corners, or points
-/// round a Bezier mesh's edge, with its bounding rectangle.
-pub(crate) fn surface_shape(
-    surface: &lumap_core::project::Surface,
-) -> lumap_core::companion::SurfaceShape {
-    use lumap_core::geom::Vec2;
-    use lumap_core::warp::WarpKind;
-    let edge: Vec<Vec2> = match &surface.warp {
-        WarpKind::Quad(q) => q.corners.to_vec(),
-        WarpKind::Bezier(_) => {
-            let n = OUTLINE_STEPS;
-            let t = |i: usize| i as f64 / n as f64;
-            let uvs = (0..n)
-                .map(|i| Vec2::new(t(i), 0.0))
-                .chain((0..n).map(|i| Vec2::new(1.0, t(i))))
-                .chain((0..n).map(|i| Vec2::new(1.0 - t(i), 1.0)))
-                .chain((0..n).map(|i| Vec2::new(0.0, 1.0 - t(i))));
-            uvs.map(|uv| surface.warp.uv_to_output(uv)).collect()
-        }
-    };
-    let finite: Vec<Vec2> = edge
-        .into_iter()
-        .filter(|p| p.x.is_finite() && p.y.is_finite())
-        .collect();
-    lumap_core::companion::SurfaceShape {
-        id: surface.id.clone(),
-        bounds: norm_outline_rect(&finite)
-            .or_else(|| surface_norm_rect(surface))
-            .unwrap_or([0.0, 0.0, 1.0, 1.0]),
-        outline: finite.iter().map(|p| [p.x as f32, p.y as f32]).collect(),
-    }
-}
-
-pub(super) fn clean_f32(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
-    if v.is_finite() {
-        v.clamp(lo, hi)
-    } else {
-        fallback
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blocking_a_diamond_surface_keeps_out_the_diamond_not_its_box() {
-        use lumap_core::companion::{CellState, DeadZoneReason, SafeMap, SurfaceShape};
-        use lumap_core::geom::Vec2;
-        use lumap_core::warp::{Quad, WarpKind};
-        let mut e = Editor::new(lumap_core::project::demo_project(), None);
-        let id = e.project.surfaces[0].id.clone();
-        e.project.surfaces[0].warp = WarpKind::Quad(Quad {
-            corners: [
-                Vec2::new(0.5, 0.0),
-                Vec2::new(1.0, 0.5),
-                Vec2::new(0.5, 1.0),
-                Vec2::new(0.0, 0.5),
-            ],
-        });
-        assert!(e.companion_block_surface(&id, DeadZoneReason::UserBlocked));
-        let zone = e.project.companion.dead_zones.last().unwrap().clone();
-        assert_eq!(zone.outline.len(), 4);
-        assert!(zone.contains(0.5, 0.5));
-        // Inside the diamond's box, outside the diamond: not blocked.
-        assert!(!zone.contains(0.05, 0.05));
-        let wall = SurfaceShape::rect("wall", [0.0, 0.0, 1.0, 1.0]);
-        let map = SafeMap::build_shapes(&e.project.companion, &[wall], None, None, &[]);
-        assert_eq!(map.cell_at(0.05, 0.05), CellState::Clear);
-        assert_eq!(map.cell_at(0.5, 0.5), CellState::UserDeadZone);
+    pub(super) fn companion_voice_silenced(&self, now_secs: f64) -> bool {
+        self.focus_should_mute_voice()
+            || self.companion.tell.is_quiet()
+            || self.companion.tell.focus_mode
+            || with_manners(self.session_id, |m| {
+                m.is_hushed(now_secs) || m.is_hidden() || m.talk_policy == TalkPolicy::NeverSpeaks
+            })
     }
 
-    #[test]
-    fn mcp_kit_lists_every_tool_rigs_and_client_files_without_the_token() {
-        let files = mcp_kit_files("http://192.168.1.5:8080/");
-        let get = |name: &str| {
-            files
+    fn tick_companion_open_hand_hush(&mut self, now_secs: f64, seen: Option<&Seen>) {
+        let open_palm = seen.is_some_and(|s| {
+            s.gestures
                 .iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, c)| c.clone())
-                .unwrap()
-        };
-        let tools: Value = serde_json::from_str(&get("mcp_tools.json")).unwrap();
-        assert_eq!(
-            tools["endpoint"],
-            "http://192.168.1.5:8080/api/companion/mcp"
-        );
-        let names: Vec<&str> = tools["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|t| t["name"].as_str())
-            .collect();
-        for wanted in [
-            "companion_say",
-            "companion_avatar_rig",
-            "companion_dead_zones",
-        ] {
-            assert!(names.contains(&wanted), "{wanted} missing");
+                .any(|g| g.gesture == Gesture::OpenPalm && g.value >= 0.5)
+        });
+        let local_secs = self.local_secs_since_midnight();
+        let triggered = with_manners_mut(self.session_id, |m| {
+            m.update_open_hand(open_palm, now_secs, local_secs)
+        });
+        if triggered {
+            self.silence_companion_now(now_secs);
         }
-        let rigs: Value = serde_json::from_str(&get("avatar_rig_examples.json")).unwrap();
-        assert_eq!(rigs["sprite_sheet"]["kind"], "sprite_sheet");
-        assert_eq!(rigs["layered"]["kind"], "layered");
-        assert!(get("claude_desktop_config.json").contains(TOKEN_PLACEHOLDER));
-        assert!(get("cursor_mcp.json").contains(&format!("token={TOKEN_PLACEHOLDER}")));
+    }
+
+    pub(super) fn silence_companion_now(&mut self, now_secs: f64) {
+        self.companion.voice.stop();
+        self.companion.speech = None;
+        self.companion.tell.waiting = None;
+        self.companion.tell.stop_requested = true;
+        self.companion.mood = self.companion.turn.finish();
+        self.companion.turn_effects = self.companion.turn.tick(now_secs);
+        self.companion.turn_effects.nod = true;
+        self.push_companion_render_state(now_secs);
+        self.remote_dirty = true;
+    }
+}
+
+#[path = "companion_runtime_kit.rs"]
+mod kit;
+
+pub use kit::mcp_kit_files;
+pub(super) use kit::{analyze_shadow_mask, clean_f32, surface_norm_rect};
+pub(crate) use kit::{norm_outline_rect, surface_shape};
+
+/// Category of a note routed strictly to `Full`/`Room` phones in Private Second Screen mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhonePrivateKind {
+    /// Personal notification held off projected walls.
+    Notification,
+    /// Full AI Companion reply held off projected walls.
+    CompanionReply,
+}
+
+/// One personal note in the owner's Private Second Screen phone inbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhonePrivateNote {
+    /// Stable note identifier.
+    pub id: String,
+    /// Monotonic sequence number.
+    pub seq: u64,
+    /// Category of private note.
+    pub kind: PhonePrivateKind,
+    /// Source topic or category label.
+    pub topic: String,
+    /// Short headline.
+    pub title: String,
+    /// Full private message body.
+    pub body: String,
+    /// Capture timestamp in seconds.
+    pub at_secs: u64,
+}
+
+#[derive(Debug, Default)]
+struct SecondScreenInbox {
+    keep_personal: bool,
+    notes: VecDeque<PhonePrivateNote>,
+    next_seq: u64,
+}
+
+fn ss_with_mut<R>(sid: u64, f: impl FnOnce(&mut SecondScreenInbox) -> R) -> R {
+    static STORE: OnceLock<Mutex<HashMap<u64, SecondScreenInbox>>> = OnceLock::new();
+    let store = STORE.get_or_init(|| Mutex::new(HashMap::new()));
+    match store.lock() {
+        Ok(mut g) => f(g.entry(sid).or_default()),
+        Err(_) => f(&mut SecondScreenInbox::default()),
+    }
+}
+
+impl Editor {
+    /// True when `"Keep personal on phone"` is enabled.
+    #[must_use]
+    pub fn keep_personal_on_phone(&self) -> bool {
+        ss_with_mut(self.session_id, |s| s.keep_personal)
+    }
+
+    /// Enables or disables Private Second Screen mode (`"Keep personal on phone"`).
+    pub fn set_keep_personal_on_phone(&mut self, enabled: bool) -> bool {
+        let changed = ss_with_mut(self.session_id, |s| {
+            std::mem::replace(&mut s.keep_personal, enabled) != enabled
+        });
+        if changed {
+            self.push_companion_render_state(self.companion.turn_clock);
+            self.remote_dirty = true;
+            self.invalidate_frame_scenes();
+        }
+        changed
+    }
+
+    /// Appends a personal note or full Companion reply to the private `Full`/`Room` phone inbox.
+    pub fn record_private_phone_note(
+        &mut self,
+        kind: PhonePrivateKind,
+        topic: &str,
+        title: &str,
+        body: &str,
+        at_secs: u64,
+    ) {
+        ss_with_mut(self.session_id, |s| {
+            s.next_seq = s.next_seq.saturating_add(1);
+            while s.notes.len() >= 48 {
+                s.notes.pop_back();
+            }
+            s.notes.push_front(PhonePrivateNote {
+                id: format!("priv-{}", s.next_seq),
+                seq: s.next_seq,
+                kind,
+                topic: topic.into(),
+                title: title.into(),
+                body: body.into(),
+                at_secs,
+            });
+        });
+        self.push_companion_render_state(self.companion.turn_clock);
+        self.remote_dirty = true;
+    }
+
+    /// Routes a full Companion reply to the private phone inbox when Private Second Screen is on.
+    pub fn route_companion_reply_to_phone(&mut self, title: &str, reply: &str, at_secs: u64) {
+        if self.keep_personal_on_phone() && !reply.trim().is_empty() {
+            self.record_private_phone_note(
+                PhonePrivateKind::CompanionReply,
+                "companion",
+                title,
+                reply,
+                at_secs,
+            );
+        }
+    }
+
+    /// Snapshot of private phone inbox notes (for `Full` / `Room` roles only).
+    #[must_use]
+    pub fn private_phone_inbox(&self) -> Vec<PhonePrivateNote> {
+        ss_with_mut(self.session_id, |s| s.notes.iter().cloned().collect())
+    }
+
+    /// Clears all private inbox notes and any wall badge.
+    pub fn clear_private_phone_inbox(&mut self) {
+        ss_with_mut(self.session_id, |s| s.notes.clear());
+        self.push_companion_render_state(self.companion.turn_clock);
+        self.remote_dirty = true;
+    }
+
+    /// Calm neutral wall badge (`"1 private note on phone"`), or `None` during Focus or when empty.
+    #[must_use]
+    pub fn wall_private_badge(&self) -> Option<String> {
+        if !self.keep_personal_on_phone() || self.is_focus_active() {
+            return None;
+        }
+        match ss_with_mut(self.session_id, |s| s.notes.len()) {
+            0 => None,
+            1 => Some("1 private note on phone".into()),
+            n => Some(format!("{n} private notes on phone")),
+        }
+    }
+
+    /// Unified room-ask entry point for natural phrases (`"keep away from the light switch"`,
+    /// `"point at the shelf"`, `"pin grab keys on the door"`).
+    pub fn companion_ask_room(&mut self, phrase: &str) -> Result<String, Unclear> {
+        let lower = phrase.trim().to_ascii_lowercase();
+        let avoid = [
+            "keep away",
+            "stay away",
+            "keep clear",
+            "don't cover",
+            "dont cover",
+            "do not cover",
+            "keep off",
+            "stay off",
+        ];
+        if avoid.iter().any(|p| lower.contains(p)) || lower.starts_with("avoid ") {
+            let dz = self.companion_avoid_pin(phrase, None)?;
+            return Ok(format!("Added dead zone: {}", dz.label));
+        }
+        if lower.starts_with("point ") || lower.starts_with("which one") {
+            let ray = self.point_companion_at(phrase)?;
+            return Ok(format!("Pointing at {}", ray.target_label));
+        }
+        if lower.starts_with("pin ") || lower.starts_with("remember ") {
+            let placed = self.add_memory_pin_from_ask(phrase)?;
+            return Ok(format!("Pinned \"{}\"", placed.pin.text));
+        }
+        Err(Unclear::plain(
+            "Ask me to keep away from a pin, point at a place, or pin a note onto a surface.",
+        ))
     }
 }

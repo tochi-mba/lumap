@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -241,6 +243,9 @@
 <tr><td><code>/ambient/hold</code></td><td>Hold it off</td><td>0 or 1</td><td><code>/ambient/hold 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/override</code></td><td>Take the room over from its own rules, or hand it back</td><td>0 or 1</td><td><code>/ambient/override 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/resume</code></td><td>Hand the room back to its own rules</td><td>nothing, or 1; 0 is ignored</td><td><code>/ambient/resume 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/night</code></td><td>Toggle Evening wind-down warm-amber filter and brightness ceiling</td><td>0 or 1</td><td><code>/ambient/night 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/follower/pin</code></td><td>Pin all follower screens onto their current wall, or unpin to resume following</td><td>0 or 1</td><td><code>/ambient/follower/pin 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/grab</code></td><td>Enable or disable room grab-and-snap movement</td><td>0 or 1</td><td><code>/ambient/grab 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/active</code></td><td>Only sent back: 1 while the scene is on the wall</td><td>not answered</td><td><code>/ambient/active 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/enabled</code></td><td>Comes on between shows by itself</td><td>0 or 1</td><td><code>/ambient/enabled 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/level</code></td><td>Its brightness</td><td>0 to 1</td><td><code>/ambient/level 0.6</code></td><td>no</td></tr>
@@ -358,14 +363,18 @@
 <tbody>
 <tr><td><code>/lumap/zone/&lt;id&gt;</code></td><td>Movement or presence in a camera zone</td><td>0 to 1</td><td><code>/lumap/zone/door 0.8</code></td></tr>
 <tr><td><code>/lumap/stage/point/0</code></td><td>A light the camera sees, where it is on the stage, as in <code>stage.json</code></td><td>across and down the stage, strength, each 0 to 1, and 1 while it is seen (0 once when it is gone)</td><td><code>/lumap/stage/point/0 0.42 0.61 0.9 1</code></td></tr>
-<tr><td><code>/lumap/stage/hand/0</code></td><td>The first hand, where it is on the stage</td><td>across and down the stage, 1 while it pinches, 1 while it is seen</td><td><code>/lumap/stage/hand/0 0.42 0.61 0 1</code></td></tr>
+<tr><td><code>/lumap/stage/hand/&lt;n&gt;</code></td><td>Tracked hand n (0 to 11), where it is on the stage, as in <a class="term" data-term="stagejson" href="../developers/game-kit.html#stagejson-version-2">stage.json</a></td><td>x, y (0 to 1), pinch (0 or 1), seen (1 while seen, 0 once when gone), depth z_m (0 if 2D), confidence (0 to 1)</td><td><code>/lumap/stage/hand/0 0.42 0.61 0 1 0.0 0.95</code></td></tr>
+<tr><td><code>/lumap/stage/touch/&lt;id&gt;</code></td><td>Wall touch on the stage from dwell buttons, shadow touch, two-camera touch or a depth bridge</td><td>x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released)</td><td><code>/lumap/stage/touch/wall 0.50 0.40 0.015 1</code></td></tr>
+<tr><td><code>/lumap/stage/viewer/0</code></td><td>Smoothed viewer eye position and head aim on the stage</td><td>x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost)</td><td><code>/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1</code></td></tr>
+<tr><td><code>/lumap/stage/pointer/&lt;n&gt;</code></td><td>Gyro controller pointer n (0 to 7) on the stage with trigger state and player <a class="term" data-term="light-bar" href="../rig/controllers.html">lightbar</a> colour</td><td>x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1)</td><td><code>/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17</code></td></tr>
 <tr><td><code>/lumap/player/&lt;seat&gt;/here</code></td><td>A controller took that player's seat, or left it</td><td>1 or 0</td><td><code>/lumap/player/2/here 1</code></td></tr>
 <tr><td><code>/lumap/player/&lt;seat&gt;/colour</code></td><td>That player's colour</td><td>red, green, blue, each 0 to 1</td><td><code>/lumap/player/1/colour 0.91 0.44 0.17</code></td></tr>
 <tr><td><code>/lumap/player/&lt;seat&gt;/move</code></td><td>Their left stick, when it changes</td><td>across and up, each -1 to 1</td><td><code>/lumap/player/2/move 0.5 -1</code></td></tr>
 <tr><td><code>/lumap/player/&lt;seat&gt;/press</code></td><td>Their Cross (A)</td><td>1 or 0</td><td><code>/lumap/player/2/press 1</code></td></tr>
 <tr><td><code>/lumap/hello</code></td><td>Once a second; answer with <code>/game/hello</code> on lumap's own port</td><td>1</td><td><code>/lumap/hello 1</code></td></tr>
 <tr><td><code>/lumap/point/0</code></td><td>The brightest moving spot the camera sees, such as a torch</td><td>across and down the camera's picture, and strength, each 0 to 1</td><td><code>/lumap/point/0 0.42 0.61 0.9</code></td></tr>
-<tr><td><code>/lumap/hand/0</code></td><td>The first hand the camera follows; the last number is 1 while it pinches</td><td>across and down the camera's picture, each 0 to 1, and 0 or 1</td><td><code>/lumap/hand/0 0.42 0.61 1</code></td></tr>
+<tr><td><code>/lumap/hand/&lt;n&gt;</code></td><td>Tracked hand n (0 to 11) in the camera's picture; first 3 numbers match /lumap/hand/0</td><td>x, y (0 to 1), pinch (0 or 1), seen (0 or 1), depth z_m (0 if 2D), confidence (0 to 1)</td><td><code>/lumap/hand/0 0.42 0.61 1 1 0.0 0.95</code></td></tr>
+<tr><td><code>/lumap/stage/body/&lt;id&gt;/joint/&lt;idx&gt;</code></td><td>External depth-bridge 3D skeleton joint position when a Kinect sensor streams bodies</td><td>x, y, z_m, confidence (0 to 1)</td><td><code>/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0</code></td></tr>
 <tr><td><code>/lumap/gamepad/steer</code></td><td>The phone game pad's stick</td><td>-1 to 1</td><td><code>/lumap/gamepad/steer -0.4</code></td></tr>
 <tr><td><code>/lumap/gamepad/pointer</code></td><td>Where a finger is across the phone game pad</td><td>0 to 1</td><td><code>/lumap/gamepad/pointer 0.5</code></td></tr>
 <tr><td><code>/lumap/gamepad/launch</code></td><td>The phone game pad's launch button</td><td>1</td><td><code>/lumap/gamepad/launch 1</code></td></tr>
@@ -381,7 +390,7 @@
             <a class="prev" rel="prev" href="shortcuts.html"><span>Previous</span>Keyboard shortcuts</a>
             <a class="next" rel="next" href="cli.html"><span>Next</span>Command line</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

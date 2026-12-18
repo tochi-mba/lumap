@@ -103,8 +103,12 @@ pub fn canvas_overlay(
     let mut updated_rect: Option<(String, [f32; 4])> = None;
     for z in &zones {
         let zr = to_screen_rect(z.rect, rect);
+        let hit_zr = Rect::from_center_size(
+            zr.center(),
+            Vec2::new(zr.width().max(18.0), zr.height().max(18.0)),
+        );
         let body_resp = ui.interact(
-            zr,
+            hit_zr,
             ui.make_persistent_id(("comp-dz-move", &z.id)),
             Sense::drag(),
         );
@@ -164,7 +168,7 @@ pub fn canvas_overlay(
             (3usize, zr.left_bottom(), "bottom-left"),
         ];
         for (idx, pos, cname) in corners {
-            let hr = Rect::from_center_size(pos, Vec2::splat(10.0));
+            let hr = Rect::from_center_size(pos, Vec2::splat(18.0));
             let hresp = ui.interact(
                 hr,
                 ui.make_persistent_id(("comp-dz-corner", &z.id, idx)),
@@ -178,7 +182,7 @@ pub fn canvas_overlay(
                 )
             });
             painter.rect_filled(
-                hr.shrink(2.0),
+                Rect::from_center_size(pos, Vec2::splat(7.0)),
                 2.0,
                 if hresp.hovered() || hresp.dragged() {
                     crate::theme::SIGNAL

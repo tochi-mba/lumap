@@ -5,9 +5,10 @@ status: open
 priority: 3
 area: ambient
 files: [crates/lumap-app/src/editor/live.rs, crates/lumap-sources/src/live_input/awake.rs]
-depends: [what-the-camera-should-see]
+depends: []
 added: 2026-12-15
 ---
+
 What is wrong: ***Dark* "to save the lamp" does not. Seen in code.**
 - Dark is black pixels. `keep_awake` (`app/editor/live.rs:128`) holds the display on whenever a
   projector window is open, whatever presence says. A computer sending black is still a signal:
@@ -38,3 +39,18 @@ twice in 30 min. On the rig: the lamp goes out and returns.
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on;
 `state/` is crates/lumap-session/src/state/. Read from the code on 2026-12-15, not run: line
 numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/ambient/presence.md` -- presence detection and timed manual override rules.
+  - `docs/ambient/room-lamp.md` -- Room Lamp behavior.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-projector-really-off.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

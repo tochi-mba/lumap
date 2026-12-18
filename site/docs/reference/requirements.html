@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -155,6 +156,7 @@
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html" aria-current="page">System requirements</a></li>
             <li><a href="troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
             <li><a href="whats-new/0-13.html">What's new in lumap 0.13</a></li>
@@ -234,7 +236,7 @@ the same network as the computer when it streams over Wi-Fi. See
 <h2 id="network-optional">Network (optional) <a class="heading-link" href="#network-optional" aria-label="Link to: Network (optional)"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li>The <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> needs the phone and the computer on the same network, and Windows Firewall
-allowing lumap to accept connections. lumap serves it on port 8080 by default
+allowing lumap to accept connections (on private networks only; <strong>My phone can't open it</strong> under the <a class="term" data-term="qr-code" href="../interactive/phone-remote.html">QR code</a> checks and offers to add the rule). lumap serves it on port 8080 by default
 (<code>--remote-port</code>).</li>
 <li><a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> listens on port 9000 by default (<code>--osc-port</code>); messages from another computer need the
 firewall to allow them.</li>
@@ -278,7 +280,7 @@ notifications banner.</li>
             <a class="prev" rel="prev" href="glossary.html"><span>Previous</span>Glossary</a>
             <a class="next" rel="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/requirements.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20System%20requirements&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Frequirements.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.15.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/requirements.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20System%20requirements&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Frequirements.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

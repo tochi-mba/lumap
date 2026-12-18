@@ -24,9 +24,31 @@ pub struct Done {
     pub flat: f64,
 }
 
+/// How a four-corner surface is squared from a scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SquareMode {
+    /// Make the surface a true rectangle **on the wall** using the room's own straight edges
+    /// (falling back to the camera's view when the face lacks enough lines).
+    #[default]
+    OnWall,
+    /// Make the surface a rectangle in the camera's straightened view ("square as I see it").
+    AsSeen,
+}
+
 /// Squares surface `id` to the face it lies on, from its projector's scan, and with `checker`
-/// shows a checkerboard on it. One undo step.
+/// shows a checkerboard on it. Uses wall-plane squaring when the face's edges give its direction,
+/// falling back to the camera's view. One undo step.
 pub fn square_surface(editor: &mut Editor, id: &str, checker: bool) -> Result<Done, String> {
+    square_surface_with_mode(editor, id, checker, SquareMode::OnWall)
+}
+
+/// Squares surface `id` from its projector's scan in the requested [`SquareMode`]. One undo step.
+pub fn square_surface_with_mode(
+    editor: &mut Editor,
+    id: &str,
+    checker: bool,
+    mode: SquareMode,
+) -> Result<Done, String> {
     let surface = editor
         .project
         .surface(id)
@@ -42,10 +64,27 @@ pub fn square_surface(editor: &mut Editor, id: &str, checker: bool) -> Result<Do
     let (w, h) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
     let px = q.corners.map(|p| Vec2::new(p.x * w, p.y * h));
     let lens = scan.lens();
-    let squared = lumap_vision::square::square_with_lens(&scan.map, px, lens.as_ref()).ok_or(
-        "The camera saw too little of this surface to square it: move a corner onto the \
-         object, or scan it closer.",
-    )?;
+    let (squared, on_wall) = match mode {
+        SquareMode::OnWall => {
+            if let Some(s) = crate::scan::surface::square_surface_on_wall(&scan, &surface) {
+                (s, true)
+            } else {
+                let s = lumap_vision::square::square_with_lens(&scan.map, px, lens.as_ref())
+                    .ok_or(
+                        "The camera saw too little of this surface to square it: move a corner \
+                         onto the object, or scan it closer.",
+                    )?;
+                (s, false)
+            }
+        }
+        SquareMode::AsSeen => {
+            let s = lumap_vision::square::square_with_lens(&scan.map, px, lens.as_ref()).ok_or(
+                "The camera saw too little of this surface to square it: move a corner onto \
+                     the object, or scan it closer.",
+            )?;
+            (s, false)
+        }
+    };
     let moved = px
         .iter()
         .zip(&squared.corners)
@@ -74,6 +113,8 @@ pub fn square_surface(editor: &mut Editor, id: &str, checker: bool) -> Result<Do
     }
     editor.status = if squared.flat < 0.6 {
         "Squared, but this surface spans more than one face: square each face on its own.".into()
+    } else if on_wall {
+        format!("Squared to the object on the wall (corners moved up to {moved:.0} px).")
     } else {
         format!("Squared to the object (corners moved up to {moved:.0} px).")
     };
@@ -123,5 +164,9 @@ mod tests {
         assert_eq!(back.source, before.source);
         // A surface that is not a quad, or not there, says so.
         assert!(square_surface(&mut editor, "nope", false).is_err());
+        // Explicit "square as I see it" choice also succeeds.
+        let as_seen =
+            square_surface_with_mode(&mut editor, &id, false, SquareMode::AsSeen).unwrap();
+        assert!(as_seen.flat > 0.9);
     }
 }

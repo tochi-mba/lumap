@@ -301,13 +301,13 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
 #[test]
 fn the_automations_card_adds_ifttt_rule_and_triggers_rumble_on_notification() {
     let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.add_starter_rule("notification_rumble");
     // Automations sit beside the Ambient studio, above the Room Lamp.
     workspace(&mut h, "Ambient");
-
-    click(&mut h, "+ Notify -> Rumble");
     assert_eq!(h.state().editor.project.rules.len(), 1);
 
-    click(&mut h, "Send test notification");
+    click(&mut h, "Connect other things");
+    click(&mut h, "Send test alert (for real)");
     assert!(
         h.state().editor.game.pending_rumble.is_some(),
         "test notification should fire the controller rumble action"

@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/project/ambient_sound.rs, crates/lumap-sources/src
 depends: [looks-know-hour-beat-and-dial]
 added: 2026-12-15
 ---
+
 Found by three brainstormers, and one of the cheapest strong effects on the list. Start with the
 light and the feet (no scan, no sound). The muffled song comes second.
 
@@ -86,3 +87,15 @@ nobody in there ever notices you.
 Hard part: The line must lie on the real gap to within a few pixels. Offer "Square to the object"
 (`crates/lumap-session/src/square.rs`) when the tile is dropped on a surface, and give each side
 its own nudge.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-look-somebodys-in-there.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -21,7 +21,12 @@ impl LumapApp {
             self.sync_ambient_room_light(now);
         }
         if !optical || self.lab.photographing_live_show() {
-            self.editor.poll_sources(false);
+            if self.lab.photographing_live_show() {
+                self.editor.poll_sources_now(false);
+            } else {
+                self.editor.enable_content_thread();
+                self.editor.poll_sources(false);
+            }
         }
         self.part("the battery and the rules");
         let sources = &self.editor.project.sources;
@@ -50,6 +55,8 @@ impl LumapApp {
         self.feed_rules(now);
         let clock = self.editor.sources.time();
         self.part("OSC, games and MIDI");
+        self.poll_file(ctx);
+        self.attach_input_wakes(ctx);
         self.poll_osc_and_game_dev(ctx, now);
         self.editor.poll_midi(clock);
         self.part("the companion's microphone and the phone remote");
@@ -65,6 +72,13 @@ impl LumapApp {
             self.editor.remote_assistant = next_asst;
             self.editor.remote_dirty = true;
         }
+        super::batch7_sync::tick_batch7(
+            ctx,
+            &mut self.editor,
+            &self.monitors,
+            self.editor_monitor.as_deref(),
+            clock,
+        );
         self.editor.poll_remote(clock);
         self.part("notifications and the phone's questions");
         let feed = lumap_sources::live_input::notices::SystemFeed;
@@ -143,8 +157,22 @@ impl LumapApp {
         );
     }
 
-    /// Applies what came in over OSC, then the game-developer upkeep (the game feed's meter,
-    /// `stage.json` auto-sync).
+    fn attach_input_wakes(&self, ctx: &egui::Context) {
+        for wake in [
+            self.editor.osc.as_ref().map(|s| &s.wake),
+            self.editor.midi.as_ref().map(|s| &s.wake),
+            self.editor.remote.as_ref().map(|s| &s.wake),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            wake.attach(|| {
+                let ctx = ctx.clone();
+                Box::new(move || ctx.request_repaint())
+            });
+        }
+    }
+
     fn poll_osc_and_game_dev(&mut self, ctx: &egui::Context, now: Instant) {
         let applied = self.editor.poll_osc();
         if applied > 0 {
@@ -162,6 +190,7 @@ impl LumapApp {
             self.themed = true;
         }
         self.size_the_text(ctx);
+        crate::theme::appearance(ctx, self.settings.comfortable, self.settings.reduce_motion);
     }
 
     /// The start page, with the windows it can open.
@@ -210,6 +239,7 @@ impl LumapApp {
             &mut self.panels,
             &mut actions,
         );
+        self.sync_speaker_panel_state();
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         panels::command_palette::palette_modal(
@@ -223,8 +253,15 @@ impl LumapApp {
         super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
-        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, now);
+        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, &mut actions, now);
         self.run_actions(actions, ctx);
+    }
+
+    fn sync_speaker_panel_state(&mut self) {
+        self.panels.live_show_active = self.editor.show_mode || self.editor.show_running();
+        self.panels.quiet_hours_active =
+            self.editor.is_focus_active() || self.editor.night_status().active;
+        self.panels.ambient_sound_level = self.editor.project.ambient.sound_level as f32;
     }
 
     /// The five-workspace studio editor: 40px top bar, optional coach strip, status bar, workspace
@@ -315,7 +352,31 @@ impl LumapApp {
             &self.camera,
             &mut actions,
         );
+        panels::looks_wrong::window(
+            ctx,
+            &mut self.editor,
+            &mut self.panels,
+            &mut panels::looks_wrong::LooksWrongCtx {
+                monitors: &self.monitors,
+                editor_monitor: self.editor_monitor.as_deref(),
+                pace: &self.pace,
+                hub: &mut self.camera,
+                placed: &self.live.placed_reports,
+                placed_checking: self.live.auto_placed.is_some(),
+                drift: self.live.drift.as_deref(),
+                moved: &self.live.moved,
+            },
+            &mut actions,
+        );
+        panels::steps::screens_picker::show_picker_window(
+            ctx,
+            &mut self.editor,
+            &self.monitors,
+            self.editor_monitor.as_deref(),
+            &mut self.panels.thumbs,
+        );
         self.scan_sheet(ctx, &mut actions);
+        self.sync_speaker_panel_state();
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         panels::command_palette::palette_modal(
@@ -329,7 +390,7 @@ impl LumapApp {
         super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
-        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, now);
+        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, &mut actions, now);
         self.show_wall_sim(ctx, now, &mut actions);
         self.run_actions(actions, ctx);
         self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
@@ -361,18 +422,35 @@ impl LumapApp {
                 clock,
             );
         }
-        self.editor_left_rail(ui, ctx, ws, clock, actions);
-        let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
-        panels::inspector(
-            ui,
-            &mut self.editor,
-            &self.monitors,
-            &mut self.camera,
-            &mut self.panels,
-            &mut self.canvas.companion,
-            current_output.as_deref(),
-            actions,
-        );
+        let design = ws == panels::shell::Workspace::Design;
+        let compact = design && ctx.content_rect().width() < 960.0;
+        let show_both = !self.panels.hide_library_rail && !self.panels.hide_inspector;
+        let prefer_right = self.panels.compact_inspector
+            || matches!(self.editor.selection, super::Selection::Surface { .. })
+                && self.panels.design_tab == panels::DesignTab::Surfaces;
+        if !design || !self.panels.hide_library_rail && (!compact || !show_both || !prefer_right) {
+            self.editor_left_rail(ui, ctx, ws, clock, actions);
+        }
+        if !design || !self.panels.hide_inspector && (!compact || !show_both || prefer_right) {
+            let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
+            let rect = panels::inspector(
+                ui,
+                &mut self.editor,
+                &self.monitors,
+                &mut self.camera,
+                &mut self.panels,
+                &mut self.canvas.companion,
+                (
+                    current_output.as_deref(),
+                    self.settings.design_rail_widths[1],
+                ),
+                actions,
+            );
+            if design && !compact {
+                self.remember_rail_width(ctx, rect, 1);
+            }
+        }
+        let revision = self.panels.layout_revision;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
             .show(ui, |ui| {
@@ -414,6 +492,31 @@ impl LumapApp {
                     );
                 }
             });
+        if self.panels.layout_revision != revision {
+            self.settings.design_rail_widths = [0.0; 2];
+            self.settings.save();
+        }
+    }
+
+    /// Save a width when a pointer release lands on the resize edge. Layout clamps never write preferences.
+    fn remember_rail_width(&mut self, ctx: &egui::Context, rect: egui::Rect, index: usize) {
+        let edge = if index == 0 {
+            rect.right()
+        } else {
+            rect.left()
+        };
+        let released = ctx.input(|input| {
+            input.pointer.button_released(egui::PointerButton::Primary)
+                && input
+                    .pointer
+                    .interact_pos()
+                    .is_some_and(|pos| (pos.x - edge).abs() < 8.0 && rect.y_range().contains(pos.y))
+        });
+        let width = rect.width().round();
+        if released && (self.settings.design_rail_widths[index] - width).abs() >= 1.0 {
+            self.settings.design_rail_widths[index] = width;
+            self.settings.save();
+        }
     }
 
     fn editor_left_rail(
@@ -437,9 +540,16 @@ impl LumapApp {
                 );
             }
             panels::shell::Workspace::Design => {
-                egui::Panel::left("lumap-left")
-                    .default_size((vp_w * 0.22).clamp(165.0, 300.0))
-                    .size_range(155.0..=(vp_w * 0.36).max(190.0))
+                let max = (vp_w * 0.36).max(190.0);
+                let preferred = self.settings.design_rail_widths[0];
+                let width = if preferred.is_finite() && preferred > 0.0 {
+                    preferred
+                } else {
+                    (vp_w * 0.22).clamp(165.0, 300.0)
+                };
+                let rail = egui::Panel::left(("lumap-design-left", self.panels.layout_revision))
+                    .default_size(width.clamp(155.0, max))
+                    .size_range(155.0..=max)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let surf_active = self.panels.design_tab == panels::DesignTab::Surfaces;
@@ -469,6 +579,10 @@ impl LumapApp {
                             ),
                         }
                     });
+                let compact_left = ctx.content_rect().width() < 960.0;
+                if !compact_left {
+                    self.remember_rail_width(ctx, rail.response.rect, 0);
+                }
             }
             panels::shell::Workspace::Ambient | panels::shell::Workspace::Interactive => {
                 self.left_sidebar_mode_card(ui, vp_w, ws, actions);
@@ -559,7 +673,7 @@ impl LumapApp {
             &mut actions,
         );
         // System close confirmations and the shortcuts sheet still render during show mode.
-        if self.editor.pending.is_some() || self.panels.help {
+        if self.editor.pending.is_some() || self.panels.help || self.panels.live_close_open {
             panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         }
         self.show_wall_sim(ctx, now, &mut actions);
@@ -588,6 +702,7 @@ impl LumapApp {
         self.panels.camera_busy = self.live.camera_busy;
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
+        self.panels.proof_summary = self.live.last_proof.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
         self.panels.light_notice.clone_from(&self.live.light_notice);
         // The last setlist is looked for on the disk only when its path changes.
@@ -663,6 +778,7 @@ impl LumapApp {
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {
+            self.record_last_night(true);
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
 
@@ -696,6 +812,7 @@ impl LumapApp {
         // stripe cadence stays fast.
         let optical = self.optical_scan_active();
         if (self.editor.sources.has_live() && !self.panels.home)
+            || self.editor.sources.has_pending_content()
             || self.editor.show_mode
             || optical
             || self.editor.identify_until.is_some()
@@ -752,6 +869,10 @@ impl LumapApp {
         }
         if let Some(show) = actions.start_page {
             self.settings.skip_welcome = !show;
+            self.settings.save();
+        }
+        if let Some(allow) = actions.allow_close_during_show {
+            self.settings.allow_close_during_show = allow;
             self.settings.save();
         }
     }

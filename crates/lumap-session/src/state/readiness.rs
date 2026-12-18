@@ -6,6 +6,10 @@ use super::Editor;
 use lumap_core::project::SourceKind;
 use lumap_core::words::count;
 
+#[path = "readiness_free.rs"]
+mod free;
+pub use free::{CameraFreeFix, CameraFreeIssue};
+
 /// What a show has, counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Readiness {
@@ -461,13 +465,59 @@ impl Editor {
         } else {
             Check::ok(format!("{} ready for GO", count(r.cues, "cue")))
         });
-        checks.extend(self.preflight_music());
+        checks.extend(self.preflight_music_cached());
         checks
     }
 
     /// [`Self::preflight_beside`] with the editor on the first display.
     pub fn preflight(&self, monitors: &[MonitorInfo], ffmpeg_ok: bool) -> Vec<Check> {
         self.preflight_beside(monitors, None, ffmpeg_ok)
+    }
+
+    /// [`Self::preflight_music`], cached for two seconds per show/track-list so the Go live
+    /// sheet does not stat every song on disk sixty times a second.
+    fn preflight_music_cached(&self) -> Option<Check> {
+        type MusicKey = (std::path::PathBuf, Vec<String>, bool);
+        type MusicEntry = (std::time::Instant, MusicKey, Option<Check>);
+        const DISK_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+        static MUSIC_CHECK: std::sync::Mutex<Vec<(u64, MusicEntry)>> =
+            std::sync::Mutex::new(Vec::new());
+
+        let music = &self.project.soundtrack;
+        if music.is_empty() {
+            return None;
+        }
+        let key = (
+            self.base_dir(),
+            music.tracks.iter().map(|t| t.path.clone()).collect(),
+            self.jukebox.can_play(),
+        );
+        let now = std::time::Instant::now();
+        {
+            let cache = MUSIC_CHECK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some((_, (at, cached_key, check))) =
+                cache.iter().find(|(sid, _)| *sid == self.session_id)
+            {
+                if *cached_key == key && now.saturating_duration_since(*at) < DISK_CHECK_EVERY {
+                    return check.clone();
+                }
+            }
+        }
+        let check = self.preflight_music();
+        let mut cache = MUSIC_CHECK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, entry)) = cache.iter_mut().find(|(sid, _)| *sid == self.session_id) {
+            *entry = (now, key, check.clone());
+        } else {
+            if cache.len() >= 64 {
+                cache.remove(0);
+            }
+            cache.push((self.session_id, (now, key, check.clone())));
+        }
+        check
     }
 
     /// The music's line of the check, when the show has songs: a song whose file is gone, a
@@ -771,5 +821,38 @@ mod tests {
         let c = e.preflight_placed(&moved, false).unwrap();
         assert!(!c.ok);
         assert_eq!(c.fix, Some(Fix::Realign));
+    }
+
+    #[test]
+    fn preflight_beside_caches_music_disk_checks_within_two_seconds() {
+        use lumap_core::soundtrack::Track;
+        let dir = tempfile::tempdir().unwrap();
+        let song = dir.path().join("song.flac");
+        std::fs::write(&song, b"audio").unwrap();
+
+        let mut e = Editor::new(demo_project(), Some(dir.path().join("show.lumap.toml")));
+        e.jukebox = crate::jukebox::Jukebox::new(std::sync::Arc::new(
+            lumap_sources::audio::player::FakeOut::new(0.0),
+        ));
+        e.project.soundtrack.tracks.push(Track {
+            path: "song.flac".into(),
+            seconds: 12.0,
+            title: String::new(),
+        });
+
+        let first = e.preflight(&[], true);
+        assert!(first
+            .iter()
+            .any(|c| c.ok && c.text.starts_with("Music ready")));
+
+        // Removing the file immediately still returns the cached check within the 2 s TTL.
+        std::fs::remove_file(&song).unwrap();
+        let cached = e.preflight(&[], true);
+        assert!(cached
+            .iter()
+            .any(|c| c.ok && c.text.starts_with("Music ready")));
+
+        // Direct uncached check sees the removed file immediately.
+        assert!(!e.preflight_music().unwrap().ok);
     }
 }

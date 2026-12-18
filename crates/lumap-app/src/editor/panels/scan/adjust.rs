@@ -51,6 +51,7 @@ pub(super) fn show(
         Some(_) => {}
         None => state.scan_ui.aim = None,
     }
+    let guide = session.aim_guide();
     let good = view.is_some_and(|v| v.problems.is_empty());
     let avail_w = ui.available_width();
     let max_pic_h = (max_h - 150.0).clamp(180.0, 420.0);
@@ -59,19 +60,19 @@ pub(super) fn show(
         let size = egui::vec2(width, (width * 9.0 / 16.0).round());
         let side_w = (avail_w - width - 16.0).max(160.0);
         ui.horizontal_top(|ui| {
-            draw_preview(ui, size, shape, view, good, state);
+            draw_preview(ui, size, shape, view, guide.as_ref(), good, state);
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.set_width(side_w);
-                draw_guidance(ui, session, advice, good, actions);
+                draw_guidance(ui, session, advice, guide.as_ref(), good, actions);
             });
         });
     } else {
         let width = avail_w.min(max_pic_h * 16.0 / 9.0).floor();
         let size = egui::vec2(width, (width * 9.0 / 16.0).round());
-        draw_preview(ui, size, shape, view, good, state);
+        draw_preview(ui, size, shape, view, guide.as_ref(), good, state);
         ui.add_space(8.0);
-        draw_guidance(ui, session, advice, good, actions);
+        draw_guidance(ui, session, advice, guide.as_ref(), good, actions);
     }
 }
 
@@ -80,6 +81,7 @@ fn draw_preview(
     size: egui::Vec2,
     shape: f32,
     view: Option<&Framing>,
+    guide: Option<&lumap_vision::sighting::AimGuide>,
     good: bool,
     state: &PanelState,
 ) {
@@ -97,6 +99,9 @@ fn draw_preview(
     if let Some(view) = view {
         marks(&painter, picture, view);
     }
+    if let Some(guide) = guide {
+        super::super::steps::camera::paint_aim_overlay(&painter, picture, guide);
+    }
     caption(&painter, rect, "AIM THE CAMERA");
 }
 
@@ -104,15 +109,30 @@ fn draw_guidance(
     ui: &mut egui::Ui,
     session: &ScanSession,
     advice: &[String],
+    guide: Option<&lumap_vision::sighting::AimGuide>,
     good: bool,
     actions: &mut Actions,
 ) {
-    ui.label(
+    let heading_resp = ui.label(
         RichText::new("Fix the camera first")
             .family(crate::theme::strong_family())
             .size(17.0)
             .color(LIVE),
     );
+    if let Some(g) = guide {
+        let ann = if g.words.is_empty() {
+            g.detail.clone()
+        } else {
+            format!("{}. {}", g.words, g.detail)
+        };
+        heading_resp
+            .ctx
+            .accesskit_node_builder(heading_resp.id, |node| {
+                node.set_role(egui::accesskit::Role::Status);
+                node.set_live(egui::accesskit::Live::Polite);
+                node.set_label(ann);
+            });
+    }
     for a in advice {
         ui.add(egui::Label::new(a).wrap());
     }
