@@ -4,6 +4,9 @@ use super::super::{Editor, Pending};
 use super::{Actions, PanelState, PendingChoice, SHORTCUTS};
 use eframe::egui::{self, RichText};
 
+#[path = "../help_topics.rs"]
+pub mod help_topics;
+
 /// Why "Include camera scans" is greyed out in the Save spot dialog.
 pub const NO_SCAN_TO_INCLUDE: &str =
     "No projector has been scanned yet, so there are no scans to include.";
@@ -19,6 +22,8 @@ pub fn dialogs(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    help_topics::sync_projector_guard(ctx, editor);
+    help_topics::sheet(ctx);
     super::steps::game_kit::dialog(ctx, editor, state, actions);
     super::delete_room::sheet(ctx, &mut state.ask_delete_room, actions);
     if let Some(auto) = editor.recovery.clone() {
@@ -186,9 +191,28 @@ pub fn dialogs(
                         }
                     });
                 ui.add_space(8.0);
-                if ui.button("Close").clicked() {
-                    state.help = false;
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Close").clicked() {
+                        state.help = false;
+                    }
+                    let outputs_open = !editor.open_outputs.is_empty();
+                    help_topics::help_link_button(
+                        ui,
+                        "Open the documentation",
+                        "Documentation",
+                        help_topics::DOCUMENTATION_TARGET,
+                        editor.show_mode,
+                        outputs_open,
+                    );
+                    help_topics::help_link_button(
+                        ui,
+                        "Troubleshooting",
+                        "Troubleshooting",
+                        help_topics::TROUBLESHOOTING_TARGET,
+                        editor.show_mode,
+                        outputs_open,
+                    );
+                });
             });
     }
     if state.save_mapping_open {

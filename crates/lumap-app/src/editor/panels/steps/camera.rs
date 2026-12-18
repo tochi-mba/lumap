@@ -12,6 +12,9 @@ use lumap_core::words::count;
 use lumap_sources::camera_hub::Reason;
 use std::time::Instant;
 
+#[path = "phone_camera.rs"]
+pub mod phone_camera;
+
 /// The camera card's one way into the Calibration Studio's checks, beside "Scan the room".
 pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
 
@@ -20,9 +23,8 @@ pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
 pub struct CamerasUiState {
     /// Whether the inline Add camera sheet is open.
     pub adding: bool,
-    phone: Option<bool>,
-    before_phone: Vec<String>,
-    phone_refresh: Option<Instant>,
+    /// Inline state for the **Use my phone** guide and live arrival watcher.
+    pub phone_guide: phone_camera::PhoneGuideState,
     /// Draft human name in the Add camera sheet.
     pub draft_name: String,
     /// Selected OS device name in the Add camera sheet.
@@ -72,9 +74,15 @@ fn card_body(
     actions: &mut Actions,
 ) {
     crate::theme::section_header(ui, "Camera");
-    super::super::shell::manual(ui, editor, "Camera setup help", "rig/camera");
+    super::super::dialogs::help_topics::card_help_button(
+        ui,
+        "Camera setup help",
+        super::super::dialogs::help_topics::CardHelp::CameraCard,
+        editor.show_mode,
+        !editor.open_outputs.is_empty(),
+    );
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
-    phone_guide(ui, hub, &mut state.cameras_ui, &names);
+    phone_camera::section(ui, editor, hub, &mut state.cameras_ui.phone_guide, &names);
     if names.is_empty() && hub.looking() {
         // The cameras are listed on a thread of their own: the list is a few frames away.
         looking(ui);
@@ -249,6 +257,13 @@ fn card_body(
                 super::super::scan::StudioTab::QuickScan
             });
         }
+        super::super::dialogs::help_topics::card_help_button(
+            ui,
+            "?",
+            super::super::dialogs::help_topics::CardHelp::ScanTheRoom,
+            editor.show_mode,
+            !editor.open_outputs.is_empty(),
+        );
     });
     let has_placed = editor
         .project
@@ -277,53 +292,6 @@ fn card_body(
     }
     super::super::scan::place_by_light::row(ui, editor, hub, state, actions);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
-}
-
-fn phone_guide(
-    ui: &mut egui::Ui,
-    hub: &mut CameraHub,
-    state: &mut CamerasUiState,
-    names: &[String],
-) {
-    ui.collapsing("Use my phone",|ui|{
- ui.horizontal_wrapped(|ui|{
- for (android,label) in [(true,"Android"),(false,"iPhone")]{
- if crate::theme::choice(ui, state.phone==Some(android), label).clicked(){
- state.phone=Some(android);
- state.before_phone=names.to_vec();
- state.phone_refresh=None;
- }
- }
- });
- let platform=lumap_sources::live_input::os::host_platform();
- match state.phone{
- Some(true)=>{
- if matches!(platform,lumap_sources::live_input::os::HostPlatform::Windows){
- ui.label("On Windows 11, open Settings > Bluetooth & devices > Mobile devices > Manage devices. Link the phone and turn on Use as connected camera.");
- }
- ui.label("For a steadier picture, connect a USB data cable. On supported Android 14 or newer phones, tap the USB notification and choose Webcam.");
- }
- Some(false)=>{
- if matches!(platform,lumap_sources::live_input::os::HostPlatform::MacOs){
- ui.label("With Continuity Camera enabled, lock the iPhone and put it near your Mac with the rear camera facing the wall.");
- }else{
- ui.label("Use a webcam app for iPhone and install its companion on this computer. Open both, connect the phone and allow camera access.");
- }
- }
- None=>return,
- }
- if let Some(found)=names.iter().find(|n|!state.before_phone.contains(n)){
- ui.label(format!("Found a new camera: {found}. Choose it in Camera below."));
- return;
- }
- ui.label("Waiting for a camera. If your phone is already listed, choose it below.");
- let interval=std::time::Duration::from_secs(3);
- if !hub.looking() && state.phone_refresh.is_none_or(|t|t.elapsed()>=interval){
- hub.refresh();
- state.phone_refresh=Some(Instant::now());
- }
- ui.ctx().request_repaint_after(interval);
- });
 }
 
 fn controller_scan_controls(

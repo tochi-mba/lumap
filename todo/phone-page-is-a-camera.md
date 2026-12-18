@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: remote
 files: [crates/lumap-control/src/web/stream.rs, crates/lumap-session/src/scan/session_tick.rs]
-depends: [use-my-phone-as-a-camera]
+depends: []
 added: 2026-12-15
 ---
 One page and one listener for both uses: the live picture (proposal 'Use my phone' of the camera

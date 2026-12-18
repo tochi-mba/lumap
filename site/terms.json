@@ -428,5 +428,9 @@
 "live-wall-sketchpad":["Live Wall Sketchpad","Aspect-matched phone drawing pad mapped flat onto any wall plane with fading 4-second Laser Ink or pinned Keep Sketch layers."],
 "spatial-soundboard":["Spatial Soundboard","Phone mini-map for dragging ambient audio loops onto specific walls or triggering directional one-shot corner chimes."],
 "phones-as-players":["Phones as players","Scan the Game QR code on up to eight phones to claim player seats, colours, tailored touch pads, and host round controls."],
+"the-crowd-has-a-say":["The crowd has a say","Spectators and overflowed phones vote every 10 seconds on live game modifiers and tap Cheer to pulse the wall edges."],
+"screen-or-window":["Screen or window","Show any live window or display on a surface with one-press Cover all blackout, auto-lock redaction, and opt-in phone trackpad and keyboard input."],
+"known-phones":["Known phones","Remember paired phones with 180-day cookies, 2-digit Allow approval, 10-minute single-use PINs, instant Remove or Party's over disconnect, and guided Walk the Room calibration."],
+"use-my-phone":["Use my phone","Guided Android and iPhone webcam setup in Rig -> Camera with an automatic arrival watcher for newly connected phone cameras."],
 "room-shortcuts--nfc-tags":["Room shortcuts & NFC tags","Revocable local deep links (`/go/<slug>?k=<secret>`) for writing NFC tags or pinning Home-Screen one-tap room triggers without exposing master tokens."]
 }

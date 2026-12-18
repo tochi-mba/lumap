@@ -10,6 +10,58 @@ pub fn open_in_file_manager(dir: &std::path::Path) {
     let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
 }
 
+/// Formats `path` (and an optional `#fragment`) as a `file://` URL suitable for opening in a
+/// web browser across Windows, macOS, and Linux.
+#[must_use]
+pub fn local_file_url(path: &std::path::Path, fragment: Option<&str>) -> String {
+    let raw = path.to_string_lossy();
+    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    let slashed = stripped.replace('\\', "/");
+    let mut out = if slashed.starts_with('/') {
+        String::from("file://")
+    } else {
+        String::from("file:///")
+    };
+    for byte in slashed.bytes() {
+        let keep =
+            byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b':' | b'-' | b'_' | b'.' | b'~');
+        if keep {
+            out.push(char::from(byte));
+        } else {
+            use std::fmt::Write as _;
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    if let Some(frag) = fragment.map(str::trim).filter(|f| !f.is_empty()) {
+        out.push('#');
+        out.push_str(frag.trim_start_matches('#'));
+    }
+    out
+}
+
+/// Opens a local HTML documentation file in the platform's default browser without blocking the
+/// caller.
+pub fn open_local_docs(path: &std::path::Path) {
+    open_local_docs_at(path, None);
+}
+
+/// Opens a local HTML documentation file (optionally scrolled to `#fragment`) in the platform's
+/// default browser without blocking the caller.
+pub fn open_local_docs_at(path: &std::path::Path, fragment: Option<&str>) {
+    let target = match fragment.map(str::trim).filter(|f| !f.is_empty()) {
+        Some(frag) => local_file_url(path, Some(frag)),
+        None => path.to_string_lossy().into_owned(),
+    };
+    #[cfg(target_os = "windows")]
+    let _ = super::background("cmd")
+        .args(["/C", "start", "", &target])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(&target).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(&target).spawn();
+}
+
 /// The environment variable the Windows speech script reads its words from.
 #[cfg(target_os = "windows")]
 const SPEECH_WORDS: &str = "LUMAP_SPEECH_WORDS";
@@ -745,6 +797,20 @@ mod tests {
         assert_eq!(
             parsed[2].topology(),
             lumap_core::room_sound::SpeakerTopology::Mono
+        );
+    }
+
+    #[test]
+    fn local_file_url_formats_windows_and_unix_paths_with_fragments() {
+        let win = std::path::Path::new(r"\\?\C:\Program Files\lumap\docs\rig\camera.html");
+        assert_eq!(
+            local_file_url(win, Some("phone-camera")),
+            "file:///C:/Program%20Files/lumap/docs/rig/camera.html#phone-camera"
+        );
+        let posix = std::path::Path::new("/usr/share/lumap/docs/get-started/window.html");
+        assert_eq!(
+            local_file_url(posix, None),
+            "file:///usr/share/lumap/docs/get-started/window.html"
         );
     }
 }

@@ -55,3 +55,23 @@ Open `/dock` (or **Nightstand dock** in the Room tab) for a pure `#000000` OLED 
 - **Live Wall Sketchpad & Laser Ink (`/api/sketch/*`):** Draws on an aspect-matched wall preview pad mapped flat onto that surface's projector plane, choosing 4-second fading **Laser Ink** or pinned **Keep Sketch** layers (with Undo, Clear, and per-wall guest permissions).
 - **Spatial Soundboard (`/api/soundboard/*`):** Drag ambient loops onto walls on the room mini-map or tap a wall corner for a one-shot chime, with an honest Mono / Stereo / Surround hardware capability banner matching your connected audio device.
 - **Room shortcuts & NFC tags:** Create scoped local deep links (`/go/<slug>?k=<secret>`) for Atmospheres, Cues, Focus, or Wall Actions that trigger cleanly on tap from iOS Shortcuts, Android Routines, or NFC tags while obeying `LIVE LOCK` during live shows and supporting one-click key revocation or regeneration.
+
+## Known phones
+
+In **Perform -> Control -> Phone remote**, **Known phones** lets lumap remember trusted phones instead of sharing one anonymous link forever:
+
+- **Long-lived cookies & single-use PINs.** Paired phones store a 180-day `lumap_phone` cookie (`Guest` links auto-expire after 12 hours), rename themselves cleanly (`POST /api/phones/me`), and can enter single-use 10-minute 6-digit role PINs issued from the computer.
+- **2-digit Allow gate.** `Full` and `Show` invite links display a matching 2-digit confirmation code on both the phone and computer until you click **Allow** or **Deny**.
+- **Link lifetimes & instant disconnect.** Switch new invite links between **10 minutes** and **Until I close it**, kick any individual device with **Remove**, or tap **Party's over** to disconnect every `Guest` phone immediately with an `event: bye` stream notice.
+
+## Walk the Room
+
+In the **Room** tab (`Full` and `Room` phones), tap **Start Walk the Room** for a 3-step room calibration tour from your couch:
+
+1. **Name walls.** Tap a wall tile or aim with the phone pointer and give each surface a plain-English nickname (`"bed wall"`, `"desk"`, `"door"`) and zone tag.
+2. **Sample room light.** Read the browser light sensor (`AmbientLightSensor` on HTTPS) or choose **Pitch Dark**, **Cozy Lamp**, or **Bright Daylight** to tune SafeMap legibility and Evening Wind-Down limits.
+3. **Knock speakers.** Tap **Knock next speaker**, aim the phone (or pick a clock place over plain HTTP) toward where you hear the three knocks, and save the calibrated surround layout undoably.
+
+## Screen Cover, Trackpad & Couch Keyboard
+
+Shared live windows and displays (see [Screens and windows](../design/screens.md#cover-and-privacy)) appear in the **Cover** bar across the Room tab: every role can tap **Cover** to black them out (`#000000`), while only **Full** remotes can **Uncover** (except after OS lock/sleep, which requires desktop **Uncover**). When enabled on the computer (**Let phones move the pointer** / **Allow remote keyboard**), Full/Room phones also unlock the OLED **Phone Trackpad** and collapsible **Couch Keyboard & Clipboard Drop** drawer with an inline **Cast this URL** shortcut.

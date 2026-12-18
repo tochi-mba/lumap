@@ -193,6 +193,9 @@ pub(in crate::editor::panels) fn source_settings(
                 ui, editor, id, kind, state, actions,
             );
         }
+        SourceKind::Screen(share) => {
+            super::steps::screens_picker::screen_controls(ui, editor, id, share, state);
+        }
     }
 }
 

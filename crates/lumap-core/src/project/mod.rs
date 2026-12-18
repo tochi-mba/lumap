@@ -47,7 +47,7 @@ mod room_edge;
 pub use room_edge::{EdgeLook, RoomEdge, TakenOff};
 
 mod source_def;
-pub use source_def::{Source, SourceKind};
+pub use source_def::{ScreenShare, ScreenShows, Source, SourceKind};
 
 mod output;
 pub use output::{ColorAdjust, Output, Overlay, Placement};

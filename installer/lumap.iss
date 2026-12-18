@@ -79,6 +79,17 @@ Source: "{#Source}\lumap\python\*"; DestDir: "{app}\python"; Flags: ignoreversio
 Source: "{#Source}\lumap\assistant\*"; DestDir: "{app}\assistant"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\examples\*"; DestDir: "{app}\examples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Source}\lumap\docs.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\styles.css"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\docs.css"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\app.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\docs.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\search.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\terms.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\terms.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\favicon.svg"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\fonts\*"; DestDir: "{app}\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Source}\lumap\images\*"; DestDir: "{app}\images"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion

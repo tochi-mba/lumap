@@ -18,9 +18,8 @@ use lumap_core::project::Project;
 use lumap_core::undo::Command;
 use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadState};
 use lumap_sources::live_input::{self, Provider};
-use lumap_sources::{Frame, FrameSource};
 use std::path::PathBuf;
-use std::sync::{Arc, PoisonError};
+use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
@@ -78,82 +77,8 @@ pub struct GameStanding {
     pub builtin_active: bool,
 }
 
-/// Live [`FrameSource`] rendering the running built-in game over pure `#000000` black, at the size the
-/// game asks for: as wide for its height as what it is shown on (the stage, or the one surface
-/// it was given), so nothing is stretched on a stage of two projectors.
-///
-/// The game is drawn once for each change in it (a step or a restart), however often the
-/// frame is asked for: asked again with nothing changed, the same frame comes back. A changed
-/// picture is drawn into the next slot of a 3-slot ring, so it always carries a different
-/// `Arc` pointer from the one before (triggering the GPU texture upload) without a heap
-/// allocation for every frame after warmup.
-pub(super) struct ArcadeFrameSource {
-    game: SharedGame,
-    pool: [Option<Arc<Frame>>; 3],
-    /// The slot holding the newest frame.
-    slot: usize,
-    /// The game's revision the newest frame was drawn at.
-    drawn: Option<u64>,
-    /// The room's clutter, where nothing is lit.
-    dark: lumap_core::arcade::Dark,
-}
-
-impl ArcadeFrameSource {
-    pub(super) fn new(game: SharedGame, dark: lumap_core::arcade::Dark) -> Self {
-        Self {
-            game,
-            dark,
-            pool: [None, None, None],
-            slot: 0,
-            drawn: None,
-        }
-    }
-}
-
-impl FrameSource for ArcadeFrameSource {
-    fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
-        let guard = self.game.lock().unwrap_or_else(PoisonError::into_inner);
-        let revision = guard.revision();
-        if self.drawn == Some(revision) {
-            if let Some(current) = &self.pool[self.slot] {
-                return Some(Arc::clone(current));
-            }
-        }
-        let (width, height) = guard.frame_size();
-        let needed = (width * height * 4) as usize;
-        let idx = (self.slot + 1) % self.pool.len();
-        self.slot = idx;
-        self.drawn = Some(revision);
-        let reused = self.pool[idx]
-            .as_mut()
-            .and_then(Arc::get_mut)
-            .filter(|a| (a.width, a.height) == (width, height) && a.rgba.len() == needed);
-        if let Some(arc) = reused {
-            guard.render_rgba(width, height, &mut arc.rgba);
-            self.dark.put_out(width, height, &mut arc.rgba);
-            return self.pool[idx].clone();
-        }
-        let mut rgba = vec![0u8; needed];
-        guard.render_rgba(width, height, &mut rgba);
-        self.dark.put_out(width, height, &mut rgba);
-        drop(guard);
-        let built = Arc::new(Frame {
-            width,
-            height,
-            rgba,
-        });
-        self.pool[idx] = Some(Arc::clone(&built));
-        Some(built)
-    }
-
-    fn is_live(&self) -> bool {
-        true
-    }
-
-    fn rests(&self) -> bool {
-        false
-    }
-}
+#[cfg(test)]
+pub(super) use super::room_games::ArcadeFrameSource;
 
 /// Runtime Game Mode bookkeeping held on [`Editor`].
 #[derive(Debug)]
@@ -390,6 +315,7 @@ impl Editor {
     }
 
     pub(super) fn stop_builtin_game_runtime(&mut self) {
+        self.reset_crowd();
         self.new_players();
         let g = &mut self.game;
         g.shared_control = super::game_input::SharedControl::default();
@@ -598,6 +524,10 @@ impl Editor {
         }
         self.game.scores.watch(&hud, self.project.game.difficulty);
         self.game_feedback(now, pulse, hud, light);
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        self.tick_crowd(dt, now_ms);
         self.poll_game_source();
     }
 

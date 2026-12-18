@@ -9,6 +9,7 @@ pub mod camera;
 pub mod depth_bridge;
 pub mod device_status;
 pub mod gamepad;
+pub mod input_inject;
 pub mod localtime;
 pub mod notice_colour;
 pub mod notice_frame;
@@ -16,6 +17,7 @@ pub mod notice_pictures;
 pub mod notices;
 pub mod now_playing;
 pub mod os;
+pub mod screens;
 #[cfg(feature = "spout")]
 pub mod spout;
 pub mod startup;

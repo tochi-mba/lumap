@@ -278,6 +278,15 @@ fn start_card(
                 actions.add_media = true;
                 actions.leave_home = true;
             }
+            let ctx = ui.ctx().clone();
+            super::dialogs::help_topics::help_link_button(
+                ui,
+                "New here? Follow the first show",
+                "Your first show",
+                super::dialogs::help_topics::FIRST_SHOW_TARGET,
+                super::dialogs::help_topics::is_show_mode(&ctx),
+                super::dialogs::help_topics::has_open_outputs(&ctx),
+            );
         });
     });
 }

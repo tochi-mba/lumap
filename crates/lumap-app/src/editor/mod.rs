@@ -1,5 +1,6 @@
 //! The egui editor and show player.
 
+mod batch7_sync;
 mod beams;
 mod camera_use;
 mod canvas;

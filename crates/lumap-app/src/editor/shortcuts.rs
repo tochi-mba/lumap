@@ -195,6 +195,11 @@ impl LumapApp {
             });
         };
         if k.escape {
+            if panels::dialogs::help_topics::is_sheet_open(ctx) {
+                panels::dialogs::help_topics::close_sheet(ctx);
+                restore_focus(ctx);
+                return;
+            }
             match active_modal {
                 Some(ActiveModal::Help) => {
                     self.panels.help = false;
@@ -541,9 +546,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             workspace: workspace_cmd,
             escape: i.consume_key(Modifiers::NONE, Key::Escape),
             blackout: i.consume_key(Modifiers::NONE, Key::B),
-            help: i.consume_key(Modifiers::NONE, Key::Questionmark)
-                || i.consume_key(Modifiers::SHIFT, Key::Slash)
-                || i.consume_key(Modifiers::NONE, Key::F1),
+            help: read_help_key(i),
             ..Shortcuts::default()
         };
     }
@@ -579,9 +582,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         grid: i.consume_key(Modifiers::NONE, Key::G),
         snap: i.consume_key(Modifiers::NONE, Key::S),
         lock: i.consume_key(Modifiers::NONE, Key::L),
-        help: i.consume_key(Modifiers::NONE, Key::Questionmark)
-            || i.consume_key(Modifiers::SHIFT, Key::Slash)
-            || i.consume_key(Modifiers::NONE, Key::F1),
+        help: read_help_key(i),
         reset_view: i.consume_key(Modifiers::NONE, Key::Num0),
         workspace: workspace_cmd.or_else(|| {
             [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
@@ -600,6 +601,13 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         select_all,
         zoom_selection,
     }
+}
+
+fn read_help_key(i: &mut egui::InputState) -> bool {
+    i.consume_key(egui::Modifiers::NONE, egui::Key::Questionmark)
+        || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Questionmark)
+        || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Slash)
+        || i.consume_key(egui::Modifiers::NONE, egui::Key::F1)
 }
 
 #[cfg(test)]
@@ -661,6 +669,21 @@ mod tests {
             let (key, modifiers) = chord(field);
             assert_eq!(pressed(key, modifiers, true), nothing, "{field}");
             assert_ne!(pressed(key, modifiers, false), nothing, "{field}");
+        }
+    }
+
+    #[test]
+    fn f1_and_question_mark_consistently_trigger_help_when_not_typing() {
+        let nothing = format!("{:?}", Shortcuts::default());
+        for (key, modifiers) in [
+            (Key::F1, Modifiers::NONE),
+            (Key::Questionmark, Modifiers::NONE),
+            (Key::Questionmark, Modifiers::SHIFT),
+            (Key::Slash, Modifiers::SHIFT),
+        ] {
+            let out = pressed(key, modifiers, false);
+            assert!(out.contains("help: true"), "{key:?} + {modifiers:?}: {out}");
+            assert_eq!(pressed(key, modifiers, true), nothing);
         }
     }
 }

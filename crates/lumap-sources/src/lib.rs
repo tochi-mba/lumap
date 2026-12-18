@@ -477,6 +477,11 @@ pub fn open_source_with(
         SourceKind::Pet(cfg) => Ok(Box::new(pet::PetSource::new(cfg.clone()))),
         SourceKind::Illusion(cfg) => Ok(Box::new(illusion::IllusionSource::new(cfg.clone()))),
         SourceKind::Widget(cfg) => Ok(Box::new(widget::WidgetSource::new(cfg.clone()))),
+        SourceKind::Screen(share) => Ok(live_input::screens::open_source_with(
+            live_input::screens::runtime(),
+            &source.id,
+            share.clone(),
+        )),
     }
 }
 

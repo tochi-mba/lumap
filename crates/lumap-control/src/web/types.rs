@@ -11,6 +11,7 @@ pub use wall_types::*;
 
 /// What the page shows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct RemoteState {
     /// Show name.
     pub name: String,
@@ -115,6 +116,26 @@ pub struct RemoteState {
     /// Server-only cookie-code -> 1-based player seat map (never serialized on wire).
     #[serde(default, skip)]
     pub seat_map: BTreeMap<String, u8>,
+    /// Live screen/window share sources exposed to phones (`id`, `name`, `covered`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screens: Vec<RemoteScreenSummary>,
+    /// Transient runtime toggles gating OS pointer and Couch Keyboard input from phones.
+    #[serde(default)]
+    pub couch_policy: super::trackpad_keyboard::CouchAccessPolicy,
+    /// True while screens are auto-locked until the owner sits back down at the computer.
+    #[serde(default)]
+    pub auto_locked: bool,
+}
+
+/// Summary of one live screen/window share exposed on the Phone Remote Cover bar.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteScreenSummary {
+    /// Screen source id.
+    pub id: String,
+    /// Plain-English display label (`"VLC"`, `"Display 2"`, ...).
+    pub name: String,
+    /// Whether this screen is currently covered (`Cover`).
+    pub covered: bool,
 }
 
 /// A running show's place, as the page's Pause button and position bar see it.
@@ -220,7 +241,7 @@ pub struct RemoteAmbient {
 }
 
 /// Live Game Mode state published to the phone remote for touch gamepad control.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct RemoteGame {
     /// True while Game Mode is active.
@@ -261,6 +282,9 @@ pub struct RemoteGame {
     /// Optional Wi-Fi diagnostic hint after 20 seconds with zero joined phones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wifi_hint: Option<String>,
+    /// Live interactive Crowd voting & cheering state for phones watching or overflowed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crowd: Option<super::crowd::RemoteCrowdState>,
 }
 
 /// A cue as the page sees it.
@@ -466,6 +490,12 @@ pub enum RemoteCommand {
     SetKeepPersonalOnPhone(bool),
     /// Clear Private Second Screen owner inbox notes (`POST /api/second-screen/clear`).
     ClearPrivateInbox,
+    /// Screen cover/uncover, OS trackpad, or Couch Keyboard/Clipboard command.
+    TrackpadKeyboard(super::trackpad_keyboard::TrackpadKeyboardCommand),
+    /// Walk-the-Room 3-step calibration command (`/api/room-walk/*`).
+    RoomWalk(super::room_walk::RoomWalkAction),
+    /// Interactive Crowd voting, cheering, or Watch toggle command (`/api/game/crowd/*`).
+    Crowd(super::crowd::CrowdRouteAction),
 }
 
 #[derive(Debug, Deserialize)]

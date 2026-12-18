@@ -73,14 +73,23 @@ pub fn pill(editor: &Editor) -> (String, bool) {
 
 /// Body of the `Automations` card.
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
-    ui.label(
-        RichText::new(
-            "WHEN something happens (a notification, the sun, the clock, the room, the music), \
-             AND IF the room allows it, THEN DO something on the wall, the controller or the show.",
-        )
-        .weak()
-        .small(),
-    );
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new(
+                "WHEN something happens (a notification, the sun, the clock, the room, the music), \
+                 AND IF the room allows it, THEN DO something on the wall, the controller or the show.",
+            )
+            .weak()
+            .small(),
+        );
+        super::super::dialogs::help_topics::card_help_button(
+            ui,
+            "?",
+            super::super::dialogs::help_topics::CardHelp::Automations,
+            editor.show_mode,
+            !editor.open_outputs.is_empty(),
+        );
+    });
     ui.add_space(4.0);
 
     // Quick-test notification bar so anyone can feel controller vibration & LED flash in one click.

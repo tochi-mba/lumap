@@ -54,6 +54,7 @@ pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
         SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
         SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
+        SourceKind::Screen(s) => format!("screen {}", s.called),
         SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
     }
 }

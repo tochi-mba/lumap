@@ -98,6 +98,8 @@ pub enum Tile {
     Illusion(IllusionShape),
     /// The live camera.
     Camera,
+    /// A live window or display shared onto a wall surface.
+    Screen,
 }
 
 /// Which top-level section the library focuses on.
@@ -229,7 +231,7 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         Tile::Camera => SourceKind::Camera {
             device: String::new(),
         },
-        Tile::Look(_) | Tile::Source(_) => return None,
+        Tile::Look(_) | Tile::Source(_) | Tile::Screen => return None,
     })
 }
 
@@ -933,6 +935,21 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
             }
             None => editor.problem("Add a projector in Rig first."),
         },
+        Tile::Screen => {
+            let mut surfaces = targets(editor, canvas);
+            if surfaces.is_empty() {
+                if let Some(sid) =
+                    proj.and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
+                {
+                    surfaces.push(sid);
+                }
+            }
+            if surfaces.is_empty() {
+                editor.problem("Add a projector in Rig first.");
+            } else {
+                editor.open_screen_picker(surfaces, None, None);
+            }
+        }
         other => {
             let mut surfaces = targets(editor, canvas);
             if surfaces.is_empty() {

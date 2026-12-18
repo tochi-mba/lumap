@@ -8,6 +8,42 @@ use super::{Check, Editor, Fix};
 use lumap_core::words::count;
 use lumap_sources::camera_hub::{CameraStatus, Health, Reason};
 
+/// Live status of one screen source mapped onto a wall surface, for Go-live preflight checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenLiveStatus {
+    /// Screen source id.
+    pub source_id: String,
+    /// Human-readable screen / window name (e.g. `"Film"`).
+    pub name: String,
+    /// Surface display name (e.g. `"Wall"`).
+    pub surface: String,
+    /// True when currently covered by `CoverScreensState`.
+    pub covered: bool,
+}
+
+/// Go-live check row for a screen on a wall, carrying an optional `"Cover"` action beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenLiveCheck {
+    /// Screen source id.
+    pub source_id: String,
+    /// Current cover state.
+    pub covered: bool,
+    /// Underlying readiness check (`Check::ok` when covered, `Check::fix` when uncovered).
+    pub check: Check,
+    /// Button label beside the line when uncovered (`Some("Cover")`).
+    pub action_label: Option<&'static str>,
+}
+
+/// Formats one screen's Go-live privacy line (`"Film on Wall: uncovered, guests will see it"`).
+#[must_use]
+pub fn screen_live_line(name: &str, surface: &str, covered: bool) -> String {
+    if covered {
+        format!("{name} on {surface}: covered")
+    } else {
+        format!("{name} on {surface}: uncovered, guests will see it")
+    }
+}
+
 /// The MIDI line: a port that would not open, controls mapped with no port open, a controller
 /// that has been unplugged since, or ready. `None` when MIDI is not used at all. `ports` are
 /// the MIDI inputs the computer has now, when they are known.
@@ -219,6 +255,32 @@ impl Editor {
         } else {
             Check::fix(format!("Camera trouble: {}", names(&bad)), Fix::Setup)
         })
+    }
+
+    /// Go-live lines for every screen on the wall: names uncovered screens with a `Cover` action.
+    #[must_use]
+    pub fn preflight_screens(&self, screens: &[ScreenLiveStatus]) -> Vec<ScreenLiveCheck> {
+        screens
+            .iter()
+            .map(|s| {
+                let text = screen_live_line(&s.name, &s.surface, s.covered);
+                if s.covered {
+                    ScreenLiveCheck {
+                        source_id: s.source_id.clone(),
+                        covered: true,
+                        check: Check::ok(text),
+                        action_label: None,
+                    }
+                } else {
+                    ScreenLiveCheck {
+                        source_id: s.source_id.clone(),
+                        covered: false,
+                        check: Check::fix(text, Fix::Content),
+                        action_label: Some("Cover"),
+                    }
+                }
+            })
+            .collect()
     }
 
     /// Every line of this file's checks, in the order the sheet shows them.
@@ -710,5 +772,34 @@ mod tests {
 
         // Direct check sees it immediately.
         assert!(!e.preflight_files().unwrap().ok);
+    }
+
+    #[test]
+    fn go_live_lists_every_screen_with_cover_button_when_uncovered() {
+        let e = editor();
+        let rows = e.preflight_screens(&[
+            ScreenLiveStatus {
+                source_id: "s1".into(),
+                name: "Film".into(),
+                surface: "Wall".into(),
+                covered: false,
+            },
+            ScreenLiveStatus {
+                source_id: "s2".into(),
+                name: "Chat".into(),
+                surface: "Side".into(),
+                covered: true,
+            },
+        ]);
+        assert_eq!(rows.len(), 2);
+        assert!(!rows[0].check.ok);
+        assert_eq!(
+            rows[0].check.text,
+            "Film on Wall: uncovered, guests will see it"
+        );
+        assert_eq!(rows[0].action_label, Some("Cover"));
+        assert!(rows[1].check.ok);
+        assert_eq!(rows[1].check.text, "Chat on Side: covered");
+        assert_eq!(rows[1].action_label, None);
     }
 }

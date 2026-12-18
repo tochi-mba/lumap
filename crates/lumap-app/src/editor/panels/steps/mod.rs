@@ -77,6 +77,7 @@ mod rules_actions;
 mod rules_lanes;
 mod rules_pickers;
 pub mod rules_ui;
+pub mod screens_picker;
 pub mod scrub;
 pub mod sees;
 pub mod setup;

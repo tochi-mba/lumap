@@ -11,6 +11,7 @@
 <title>lumap remote</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/remote.css">
 </head>
 <body data-tab="show">
@@ -254,6 +255,9 @@
         </div>
       </div>
     </div>
+    <div id="phone-identity-slot" data-roles="full room show guest game"></div>
+    <div id="trackpad-panel-slot" data-roles="full room show guest game"></div>
+    <div id="room-walk-slot" data-roles="full room"></div>
     <div id="palette-sampler-mount" data-roles="full room"></div>
     <div id="sketchpad-panel-slot" data-roles="full room guest"></div>
     <div id="soundboard-panel-slot" data-roles="full room"></div>
@@ -338,6 +342,7 @@
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
       <div id="game-wifi-hint" class="notice" hidden></div>
       <div id="game-private-hand" class="card" hidden></div>
+      <div id="game-crowd-pad" hidden></div>
       <div id="game-difficulty-row" hidden>
         <div class="row-name" id="game-difficulty-name">Difficulty</div>
         <div class="chips" id="game-difficulty" role="group" aria-labelledby="game-difficulty-name">
@@ -521,6 +526,9 @@
 <script src="/remote-sketchpad.js"></script>
 <script src="/remote-soundboard.js"></script>
 <script src="/remote-shortcuts.js"></script>
+<script src="/remote-trackpad.js"></script>
+<script src="/remote-room-walk.js"></script>
+<script src="/remote-crowd.js"></script>
 <script src="/remote-ask.js"></script>
 </body>
 </html>

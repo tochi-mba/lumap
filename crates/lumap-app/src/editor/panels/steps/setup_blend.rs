@@ -30,18 +30,27 @@ pub(super) fn edge_blending_section(
             },
         )
         .show(ui, |ui| {
-            if several {
-                blend_suggestions(ui, editor, actions);
-            } else {
-                ui.label(
-                    RichText::new(
-                        "Blending fades two overlapping projectors into each other. With one \
-                         projector, a width here only softens that edge of the picture.",
-                    )
-                    .weak()
-                    .small(),
+            ui.horizontal_wrapped(|ui| {
+                if several {
+                    blend_suggestions(ui, editor, actions);
+                } else {
+                    ui.label(
+                        RichText::new(
+                            "Blending fades two overlapping projectors into each other. With one \
+                             projector, a width here only softens that edge of the picture.",
+                        )
+                        .weak()
+                        .small(),
+                    );
+                }
+                super::super::dialogs::help_topics::card_help_button(
+                    ui,
+                    "Edge blending help",
+                    super::super::dialogs::help_topics::CardHelp::EdgeBlending,
+                    editor.show_mode,
+                    !editor.open_outputs.is_empty(),
                 );
-            }
+            });
             blend_edge_rows(ui, editor, id, output);
             param_slider(
                 ui,

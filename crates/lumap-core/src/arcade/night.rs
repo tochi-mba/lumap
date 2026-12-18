@@ -645,6 +645,16 @@ impl RoomGame for Night {
     fn notice(&self) -> Option<String> {
         self.game.notice()
     }
+    fn crowd_choice(&self) -> Option<[super::crowd::Choice; 2]> {
+        (self.phase == Phase::Playing)
+            .then(|| self.game.crowd_choice())
+            .flatten()
+    }
+    fn apply_crowd_choice(&mut self, choice: &super::crowd::Choice) {
+        if self.phase == Phase::Playing {
+            self.game.apply_crowd_choice(choice);
+        }
+    }
 }
 
 #[cfg(test)]

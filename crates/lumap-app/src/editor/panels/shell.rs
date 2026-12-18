@@ -181,6 +181,12 @@ pub fn top_bar(
                         state.workspace = ws;
                     }
                 }
+                super::dialogs::help_topics::workspace_help_button(
+                    ui,
+                    state.workspace,
+                    editor.show_mode,
+                    !editor.open_outputs.is_empty(),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // The controls fill from the right towards the tabs. Nothing they draw
                     // may reach past their own strip onto a tab, whatever the window's width.
@@ -397,6 +403,7 @@ fn top_controls_items(
     if let Some(pill) = state.record.pill() {
         crate::theme::pill(ui, &pill, true);
     }
+    crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
     super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
@@ -615,54 +622,73 @@ fn menu(
 }
 
 fn menu_help(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
+    let show_mode = editor.show_mode;
+    let outputs_open = !editor.open_outputs.is_empty();
     ui.menu_button("Help", |ui| {
-        let topic = match state.workspace {
-            Workspace::Rig => "rig/scan",
-            Workspace::Design => "design/library",
-            Workspace::Interactive => "interactive/room-games",
-            Workspace::Ambient => "ambient/room-switch",
-            Workspace::Perform => "perform/go-live",
-        };
-        manual(
+        let ws_target = super::dialogs::help_topics::workspace_target(state.workspace);
+        if super::dialogs::help_topics::help_link_button(
             ui,
-            editor,
             &format!("Help for {}", state.workspace.label()),
-            topic,
-        );
-        manual(ui, editor, "Documentation", "get-started/window");
-        manual(ui, editor, "Troubleshooting", "reference/troubleshooting");
+            state.workspace.label(),
+            ws_target,
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+        if super::dialogs::help_topics::help_link_button(
+            ui,
+            "Documentation",
+            "Documentation",
+            super::dialogs::help_topics::DOCUMENTATION_TARGET,
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+        if super::dialogs::help_topics::help_link_button(
+            ui,
+            "Troubleshooting",
+            "Troubleshooting",
+            super::dialogs::help_topics::TROUBLESHOOTING_TARGET,
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
         if ui.button("Show keyboard shortcuts").clicked() {
             state.help = true;
             ui.close();
         }
-        if !editor.show_mode && editor.open_outputs.is_empty() {
-            ui.hyperlink_to(
-                "What's new in lumap",
-                "https://github.com/tochi-mba/lumap/releases",
-            );
-            ui.hyperlink_to(
-                "Report a problem",
-                "https://github.com/tochi-mba/lumap/issues/new",
-            );
-        }
-    });
-}
-
-/// Keep a browser from opening over the wall during a performance.
-pub(super) fn manual(ui: &mut egui::Ui, editor: &Editor, label: &str, topic: &str) {
-    let url = format!("https://tochi-mba.github.io/lumap/docs/{topic}.html");
-    if editor.show_mode || !editor.open_outputs.is_empty() {
-        if ui
-            .button(format!("Copy link: {label}"))
-            .on_hover_text(&url)
-            .clicked()
+        if super::dialogs::help_topics::external_url_button(
+            ui,
+            "What's new in lumap",
+            "https://github.com/tochi-mba/lumap/releases",
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
         {
-            ui.ctx().copy_text(url);
             ui.close();
         }
-    } else {
-        ui.hyperlink_to(label, url);
-    }
+        if super::dialogs::help_topics::external_url_button(
+            ui,
+            "Report a problem",
+            "https://github.com/tochi-mba/lumap/issues/new",
+            show_mode,
+            outputs_open,
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+    });
 }
 
 fn menu_tool_items(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
@@ -691,10 +717,6 @@ fn menu_tool_items(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Acti
         .clicked()
     {
         state.coach_dismissed = !state.coach_dismissed;
-        ui.close();
-    }
-    if ui.button("Keyboard shortcuts").on_hover_text("?").clicked() {
-        state.help = true;
         ui.close();
     }
     if ui.button("Check for updates").clicked() {

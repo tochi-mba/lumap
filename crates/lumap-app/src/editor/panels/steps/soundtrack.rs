@@ -351,15 +351,24 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         if made { "Made" } else { "Not made yet" },
         made,
         |ui| {
-            ui.label(
-                RichText::new(
-                    "A whole show from what you mapped: looks on every surface, scenes that \
-                     change with the music, and a hit of light on the bar where it is loud. It \
-                     runs by itself from GO. Your own cues stay.",
-                )
-                .weak()
-                .small(),
-            );
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(
+                        "A whole show from what you mapped: looks on every surface, scenes that \
+                         change with the music, and a hit of light on the bar where it is loud. It \
+                         runs by itself from GO. Your own cues stay.",
+                    )
+                    .weak()
+                    .small(),
+                );
+                super::super::dialogs::help_topics::card_help_button(
+                    ui,
+                    "?",
+                    super::super::dialogs::help_topics::CardHelp::ShowMaker,
+                    editor.show_mode,
+                    !editor.open_outputs.is_empty(),
+                );
+            });
             ui.add_space(4.0);
             if !music_empty {
                 ui.checkbox(

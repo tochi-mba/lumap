@@ -19,6 +19,7 @@
 mod beat;
 mod chase;
 mod cool;
+pub mod crowd;
 mod echo;
 mod games;
 mod geom;

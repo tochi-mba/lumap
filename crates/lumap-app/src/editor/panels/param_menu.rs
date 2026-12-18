@@ -334,6 +334,21 @@ fn param_items(
         editor.status = copied_status(address);
         ui.close();
     }
+    if let Some((topic_label, target)) = super::dialogs::help_topics::param_topic(address) {
+        ui.separator();
+        if super::dialogs::help_topics::help_link_button(
+            ui,
+            topic_label,
+            topic_label,
+            target,
+            editor.show_mode,
+            !editor.open_outputs.is_empty(),
+        )
+        .clicked()
+        {
+            ui.close();
+        }
+    }
 }
 
 fn reset_item(ui: &mut egui::Ui, editor: &mut Editor, address: &str, fmt: fn(f64) -> String) {

@@ -57,6 +57,15 @@ foreach ($section in (Get-ChildItem -Directory (Join-Path $root "docs") | Where-
 Get-ChildItem (Join-Path $root "docs\*.md") |
     Where-Object { $_.Name -notin @("changelog-archive.md", "STYLE.md") } |
     Copy-Item -Destination (Join-Path $payload "docs")
+# Bundle the generated HTML docs and their offline styles/scripts/images so Help works without internet.
+$siteDir = Join-Path $root "site"
+Copy-Item -Recurse -Force (Join-Path $siteDir "docs\*") (Join-Path $payload "docs")
+foreach ($asset in @("docs.html", "styles.css", "docs.css", "app.js", "docs.js", "search.js", "terms.js", "terms.json", "favicon.svg")) {
+    Copy-Item -Force (Join-Path $siteDir $asset) $payload
+}
+foreach ($assetDir in @("fonts", "images")) {
+    Copy-Item -Recurse -Force (Join-Path $siteDir $assetDir) (Join-Path $payload $assetDir)
+}
 foreach ($file in @("README.md", "CHANGELOG.md", "LICENSE.md", "NOTICE.md")) {
     Copy-Item (Join-Path $root $file) $payload
 }

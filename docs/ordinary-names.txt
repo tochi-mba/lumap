@@ -2088,7 +2088,6 @@ Use every display
 Use it as
 Use it for
 Use it now
-Use my phone
 Use only my surfaces
 Use only this
 Use what is on the wall
@@ -2212,3 +2211,49 @@ Your seat
 Yours
 YYYY-MM-DD or YYYY-MM-DD HH:MM
 Zoom to this surface
+A phone as the camera
+Active window
+Allow
+Allow remote keyboard
+Bright Daylight
+Bring pointer to the wall
+Called
+Cast this URL
+Cast URL
+Choose again
+Copy invite link
+Copy link
+Cover
+Cozy Lamp
+Crowd
+Full
+Just now
+Knock next speaker
+Let phones move the pointer
+Link stays open
+Look for newly connected phone webcams now
+Main display
+Memory pin
+New here? Follow the first show
+Newer docs online
+Open it again
+Open the documentation
+Open the first-show tutorial
+Paste & Send Clipboard
+Pitch Dark
+Plain name (e.g. VLC)
+Put on...
+Screen
+Show all windows
+Show it
+Show mouse pointer
+Take off
+The camera
+Uncover
+Until I close it
+Waiting to join
+Watch
+Whole display
+Whole displays
+Window or display
+Your first show

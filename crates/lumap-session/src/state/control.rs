@@ -464,7 +464,7 @@ impl Editor {
         if port == 0 {
             return Ok(());
         }
-        let mut server = RemoteServer::bind(port)?;
+        let mut server = RemoteServer::bind_with_phones(port, self.phone_store())?;
         if let Some(dir) = certificates {
             server.keep_secure(dir, port.checked_add(1).unwrap_or(0));
         }
@@ -478,7 +478,7 @@ impl Editor {
     #[doc(hidden)]
     #[allow(clippy::unwrap_used)]
     pub fn start_ephemeral_remote(&mut self) -> u16 {
-        let server = RemoteServer::bind(0).unwrap();
+        let server = RemoteServer::bind_with_phones(0, self.phone_store()).unwrap();
         let port = server.addr().port();
         self.remote = Some(server);
         self.remote_published_port = None;
@@ -797,6 +797,9 @@ impl Editor {
             | RemoteCommand::GameInput { .. }
             | RemoteCommand::SetKeepPersonalOnPhone(_)
             | RemoteCommand::ClearPrivateInbox) => self.run_batch6_remote_command(other, now),
+            other @ (RemoteCommand::TrackpadKeyboard(_)
+            | RemoteCommand::RoomWalk(_)
+            | RemoteCommand::Crowd(_)) => self.run_batch7_remote_command(other, now),
             other @ (RemoteCommand::AssistantAsk(_)
             | RemoteCommand::AssistantApprove { .. }
             | RemoteCommand::AssistantStop
@@ -849,31 +852,7 @@ impl Editor {
     }
 
     fn remote_game_state(&self) -> Option<RemoteGame> {
-        (self.project.game.enabled || self.builtin_game_active()).then(|| {
-            if let Some(hud) = self.builtin_game_hud() {
-                RemoteGame {
-                    active: true,
-                    builtin: true,
-                    score: hud.score,
-                    lives: hud.lives.min(u32::from(u8::MAX)) as u8,
-                    wave: hud.wave,
-                    waiting_launch: hud.waiting_launch,
-                    game_over: hud.game_over,
-                    difficulty: self.project.game.difficulty,
-                    title: hud.game.title().into(),
-                    line: hud.line(),
-                    up_and_down: hud.game.goes_up_and_down(),
-                    ..RemoteGame::default()
-                }
-            } else {
-                RemoteGame {
-                    active: true,
-                    builtin: false,
-                    difficulty: self.project.game.difficulty,
-                    ..RemoteGame::default()
-                }
-            }
-        })
+        self.build_remote_game_state()
     }
 
     fn remote_params(&self) -> std::collections::BTreeMap<String, ParamValue> {
@@ -992,6 +971,7 @@ impl Editor {
             ..RemoteState::default()
         };
         self.populate_batch6_remote_state(&mut state, now);
+        self.populate_batch7_remote_state(&mut state);
         state
     }
 }

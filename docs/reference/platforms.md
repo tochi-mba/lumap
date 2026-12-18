@@ -6,7 +6,7 @@ related: [requirements.md]
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 38 supported, macos: 27 supported, linux: 27 supported.
+Totals: windows: 39 supported, macos: 27 supported, linux: 27 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@ Totals: windows: 38 supported, macos: 27 supported, linux: 27 supported.
 | Live input from Spout senders | supported | n/a | n/a | `lifecycle` |
 | Live input from Syphon servers | n/a | planned | n/a | `` |
 | Webcam capture and Camera live input | supported | supported | supported | `crates/lumap-sources/src/live_input/camera` |
+| Show a window or a display live on a surface (gfxcapture) | supported | planned | planned | `crates/lumap-sources/src/live_input/screens` |
 | Action camera Wi-Fi adapter advisor and netsh join without dropping the main camera | supported | planned | planned | `advisor_picks_spare_adapter_and_refuses_main_camera_adapter` |
 | Structured-light room scan and measured projector overlap | supported | supported | supported | `crates/lumap-session/src/scan` |
 | Wall photo, automatic surfaces and object picker | supported | supported | supported | `crates/lumap-vision/src/find` |

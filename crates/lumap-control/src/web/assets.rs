@@ -29,6 +29,15 @@ pub const PAGE_SOUNDBOARD_JS: &str = include_str!("../../assets/remote-soundboar
 /// NFC Stickers & Home-Screen Shortcuts builder script, served at `/remote-shortcuts.js`.
 pub const PAGE_SHORTCUTS_JS: &str = include_str!("../../assets/remote-shortcuts.js");
 
+/// Screen Cover bar, 60 Hz OS Trackpad & Couch Keyboard script, served at `/remote-trackpad.js`.
+pub const PAGE_TRACKPAD_JS: &str = include_str!("../../assets/remote-trackpad.js");
+
+/// Walk-the-Room 3-step phone calibration & Known Phones UI script, served at `/remote-room-walk.js`.
+pub const PAGE_ROOM_WALK_JS: &str = include_str!("../../assets/remote-room-walk.js");
+
+/// Crowd voting & cheering pad script, served at `/remote-crowd.js`.
+pub const PAGE_CROWD_JS: &str = include_str!("../../assets/remote-crowd.js");
+
 /// Resolves embedded extension assets by request path.
 #[must_use]
 pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
@@ -43,6 +52,9 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote-sketchpad.js" => Some(("text/javascript; charset=utf-8", PAGE_SKETCHPAD_JS)),
         "/remote-soundboard.js" => Some(("text/javascript; charset=utf-8", PAGE_SOUNDBOARD_JS)),
         "/remote-shortcuts.js" => Some(("text/javascript; charset=utf-8", PAGE_SHORTCUTS_JS)),
+        "/remote-trackpad.js" => Some(("text/javascript; charset=utf-8", PAGE_TRACKPAD_JS)),
+        "/remote-room-walk.js" => Some(("text/javascript; charset=utf-8", PAGE_ROOM_WALK_JS)),
+        "/remote-crowd.js" => Some(("text/javascript; charset=utf-8", PAGE_CROWD_JS)),
         _ => None,
     }
 }

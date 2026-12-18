@@ -67,6 +67,29 @@ pub fn scene_for_companion(
     scene_at(editor, output, include_self, None)
 }
 
+fn live_game_scene(
+    editor: &mut Editor,
+    output: &str,
+    builtin_active: bool,
+) -> Option<lumap_render::Scene> {
+    let game_proj = if builtin_active {
+        editor
+            .project
+            .with_builtin_game(lumap_core::game::GAME_SOURCE_ID)
+    } else {
+        editor.project.with_game(lumap_core::game::GAME_SOURCE_ID)
+    };
+    lumap_render::Scene::build_with(
+        &game_proj,
+        output,
+        &editor.sources,
+        lumap_render::scene::DEFAULT_MESH_DENSITY,
+        &mut editor.mask_cache,
+        !editor.show_mode,
+    )
+    .ok()
+}
+
 /// [`scene_for_companion`], or with `preview` the ambient scene alone as it is at that hour.
 fn scene_at(
     editor: &mut Editor,
@@ -76,22 +99,7 @@ fn scene_at(
 ) -> Option<lumap_render::Scene> {
     let game = editor.game_standing();
     if preview.is_none() && game.phase == super::state::game::GamePhase::Live {
-        let game_proj = if game.builtin_active {
-            editor
-                .project
-                .with_builtin_game(lumap_core::game::GAME_SOURCE_ID)
-        } else {
-            editor.project.with_game(lumap_core::game::GAME_SOURCE_ID)
-        };
-        return lumap_render::Scene::build_with(
-            &game_proj,
-            output,
-            &editor.sources,
-            lumap_render::scene::DEFAULT_MESH_DENSITY,
-            &mut editor.mask_cache,
-            !editor.show_mode,
-        )
-        .ok();
+        return live_game_scene(editor, output, game.builtin_active);
     }
     // The ambient scene is mixed in on a copy; the show itself is never changed by it. Room
     // presence dims its pieces (or keeps only the clocks) on that copy.
@@ -177,6 +185,7 @@ fn scene_at(
         night_status.asleep,
         &mut scene,
     );
+    editor.redact_scene_for_screens(&mut scene, false, false);
     Some(scene)
 }
 

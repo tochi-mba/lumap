@@ -235,13 +235,19 @@ impl Editor {
         patches
             .into_iter()
             .filter(|p| {
+                let addr_str = p.address.to_string();
                 self.note_osc(
                     super::game_dev::OscDir::In,
-                    &p.address.to_string(),
+                    &addr_str,
                     super::game_dev::value_text(&p.value),
                 );
+                if addr_str == "/screens/cover" {
+                    return self
+                        .handle_osc_screens_cover(&p.value, now)
+                        .unwrap_or(false);
+                }
                 let cmd = lumap_core::command::Command::SetParam {
-                    address: p.address.to_string(),
+                    address: addr_str,
                     value: p.value.clone(),
                 };
                 self.dispatch(

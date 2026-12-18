@@ -2,6 +2,7 @@
 //! frame's input, a picture drawn over black onto the mapped surfaces, the sound and rumble it
 //! asks for) and the picker's list of games, [`GameKind`].
 
+use super::crowd::Choice;
 use super::{
     ArcadeHud, ArcadeInput, ArcadeSfx, BeatCatch, CoolWall, Difficulty, EchoTheRoom, GameSound,
     LightChase, MoteFetch, OwnGame, OwnPlay, PaintTheRoom, RoomBreaker,
@@ -67,6 +68,14 @@ pub trait RoomGame: Send + std::fmt::Debug {
     fn notice(&self) -> Option<String> {
         None
     }
+    /// Two safe, rule-compliant choices the watching crowd may vote on over the next 10 seconds,
+    /// or `None` while waiting, over, or when the game has nothing for the crowd.
+    fn crowd_choice(&self) -> Option<[Choice; 2]> {
+        None
+    }
+    /// Applies the crowd's winning choice (`0` or `1` from [`Self::crowd_choice`]). Invalid or
+    /// stale choices are ignored so the crowd never breaks rules or picks a winner.
+    fn apply_crowd_choice(&mut self, _choice: &Choice) {}
 }
 
 /// The built-in games the picker offers.
@@ -359,5 +368,36 @@ mod tests {
         let mut breaker = GameKind::RoomBreaker.build(&kit, Difficulty::Normal);
         assert_eq!(breaker.take_second_rumble(), None, "one player");
         assert_eq!(breaker.hud().seconds_left, None);
+        assert_eq!(breaker.crowd_choice(), None);
+    }
+
+    #[test]
+    fn crowd_choices_are_offered_while_running_and_safe_behind_trait() {
+        let kit = build_stage_kit(&demo_project());
+        for kind in [
+            GameKind::CoolWall,
+            GameKind::BeatCatch,
+            GameKind::LightChase,
+        ] {
+            let mut game = kind.build(&kit, Difficulty::Normal);
+            assert_eq!(
+                game.crowd_choice(),
+                None,
+                "{kind:?} offers none while ready"
+            );
+            game.step(
+                0.02,
+                ArcadeInput {
+                    launch: true,
+                    ..ArcadeInput::default()
+                },
+            );
+            let Some(choices) = game.crowd_choice() else {
+                panic!("active game offers 2 choices");
+            };
+            assert_ne!(choices[0].id, choices[1].id);
+            game.apply_crowd_choice(&choices[0]);
+            game.apply_crowd_choice(&Choice::new("bogus:invalid", "Nope"));
+        }
     }
 }

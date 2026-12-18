@@ -225,7 +225,30 @@ pub(super) fn run_stream<W: Write>(
 
 /// Writes one identified stream to `out` so targeted `done` events and per-seat private hands
 /// reach only this phone.
+#[cfg(test)]
 pub(super) fn run_stream_for<W: Write>(
+    out: &mut W,
+    hub: &Hub,
+    role: RemoteRole,
+    ask_seq: u64,
+    heartbeat: Duration,
+    stream_id: &str,
+    caller_seat: Option<u8>,
+) -> std::io::Result<()> {
+    run_stream_guarded(
+        out,
+        hub,
+        role,
+        ask_seq,
+        heartbeat,
+        stream_id,
+        caller_seat,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn run_stream_guarded<W: Write>(
     out: &mut W,
     hub: &Hub,
     role: RemoteRole,
@@ -233,6 +256,7 @@ pub(super) fn run_stream_for<W: Write>(
     heartbeat: Duration,
     stream_id: &str,
     caller_seat: Option<u8>,
+    phone_guard: Option<(&super::phones::PhoneStore, &str)>,
 ) -> std::io::Result<()> {
     out.write_all(HEAD.as_bytes())?;
     out.flush()?;
@@ -241,10 +265,29 @@ pub(super) fn run_stream_for<W: Write>(
     let mut last_private_hand: Option<String> = None;
     let mut spoke = Instant::now();
     loop {
-        let (version, state, closed, done) =
-            hub.wait_for(seen, stream_id, heartbeat.saturating_sub(spoke.elapsed()));
-        if closed {
-            send(out, "bye", "{}")?;
+        if phone_guard
+            .as_ref()
+            .is_some_and(|(store, pid)| store.is_revoked(pid))
+        {
+            send(out, "bye", r#"{"reason":"revoked"}"#)?;
+            out.write_all(LAST_CHUNK)?;
+            return out.flush();
+        }
+        let mut wait_cap = heartbeat.saturating_sub(spoke.elapsed());
+        if phone_guard.is_some() {
+            wait_cap = wait_cap.min(Duration::from_millis(250));
+        }
+        let (version, state, closed, done) = hub.wait_for(seen, stream_id, wait_cap);
+        let revoked = phone_guard
+            .as_ref()
+            .is_some_and(|(store, pid)| store.is_revoked(pid));
+        if closed || revoked {
+            let reason = if revoked {
+                r#"{"reason":"revoked"}"#
+            } else {
+                "{}"
+            };
+            send(out, "bye", reason)?;
             out.write_all(LAST_CHUNK)?;
             return out.flush();
         }
@@ -310,6 +353,7 @@ pub(super) fn serve(
     role: RemoteRole,
     ask_seq: u64,
     caller_seat: Option<u8>,
+    phone_guard: Option<(Arc<super::phones::PhoneStore>, String)>,
 ) {
     let Some(slot) = hub.claim() else {
         super::send_http_text(
@@ -328,7 +372,10 @@ pub(super) fn serve(
         .name("lumap-remote-events".into())
         .spawn(move || {
             let mut out = request.into_writer();
-            if let Err(e) = run_stream_for(
+            let guard_ref = phone_guard
+                .as_ref()
+                .map(|(s, id)| (s.as_ref(), id.as_str()));
+            if let Err(e) = run_stream_guarded(
                 &mut out,
                 &hub,
                 role,
@@ -336,6 +383,7 @@ pub(super) fn serve(
                 HEARTBEAT,
                 slot.stream_id(),
                 caller_seat,
+                guard_ref,
             ) {
                 log::debug!("phone remote: an event stream ended: {e}");
             }

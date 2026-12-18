@@ -56,6 +56,32 @@ pub(super) fn parse_request_with_seat(
     body: &str,
     state: &RemoteState,
 ) -> ParsedWebRequest {
+    parse_request_with_context(
+        role,
+        seat_id,
+        caller_seat,
+        None,
+        None,
+        method,
+        url,
+        body,
+        state,
+    )
+}
+
+/// Full live request context carrying optional caller phone id and shared key-rate limiter.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn parse_request_with_context(
+    role: RemoteRole,
+    seat_id: Option<&str>,
+    caller_seat: Option<u8>,
+    phone_id: Option<&str>,
+    key_limiter: Option<&std::sync::Mutex<lumap_core::couch_input::KeyRateLimiter>>,
+    method: &str,
+    url: &str,
+    body: &str,
+    state: &RemoteState,
+) -> ParsedWebRequest {
     let reply = |status: u16, mime: &'static str, body: String| ParsedWebRequest {
         status,
         mime,
@@ -71,7 +97,17 @@ pub(super) fn parse_request_with_seat(
             return reply(403, "application/json", FORBIDDEN.into());
         }
     }
-    let parsed = parse_routes(role, seat_id, caller_seat, method, url, body, state);
+    let parsed = parse_routes(
+        role,
+        seat_id,
+        caller_seat,
+        phone_id,
+        key_limiter,
+        method,
+        url,
+        body,
+        state,
+    );
     if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
         return reply(403, "application/json", FORBIDDEN.into());
     }
@@ -80,11 +116,13 @@ pub(super) fn parse_request_with_seat(
 
 /// Every API route: the reply, and the commands it would send, before anyone asks whether
 /// the role may send them.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn parse_routes(
     role: RemoteRole,
     seat_id: Option<&str>,
     caller_seat: Option<u8>,
+    phone_id: Option<&str>,
+    key_limiter: Option<&std::sync::Mutex<lumap_core::couch_input::KeyRateLimiter>>,
     method: &str,
     url: &str,
     body: &str,
@@ -477,6 +515,16 @@ fn parse_routes(
                 body,
                 state,
                 caller_seat,
+            ) {
+                res
+            } else if let Some(res) = super::batch7_routes::parse_batch7_route(
+                role,
+                phone_id.or(seat_id),
+                method,
+                path,
+                body,
+                state,
+                key_limiter,
             ) {
                 res
             } else {

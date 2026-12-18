@@ -63,6 +63,7 @@ enum CommandOp {
     ApplySpot(PathBuf),
     OpenSettings,
     OpenHelp,
+    OpenDocs(&'static str, &'static str),
     OpenSaveSpot,
     GoLive,
     ToggleProjectors,
@@ -445,6 +446,39 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ("Settings…", CommandOp::OpenSettings, None, None),
         ("Keyboard shortcuts", CommandOp::OpenHelp, Some("?"), None),
         (
+            "Open the documentation",
+            CommandOp::OpenDocs(
+                "Documentation",
+                super::dialogs::help_topics::DOCUMENTATION_TARGET,
+            ),
+            None,
+            editor
+                .show_mode
+                .then(|| super::dialogs::help_topics::DISABLED_IN_SHOW_MODE.into()),
+        ),
+        (
+            "Open the first-show tutorial",
+            CommandOp::OpenDocs(
+                "Your first show",
+                super::dialogs::help_topics::FIRST_SHOW_TARGET,
+            ),
+            None,
+            editor
+                .show_mode
+                .then(|| super::dialogs::help_topics::DISABLED_IN_SHOW_MODE.into()),
+        ),
+        (
+            "Troubleshooting",
+            CommandOp::OpenDocs(
+                "Troubleshooting",
+                super::dialogs::help_topics::TROUBLESHOOTING_TARGET,
+            ),
+            None,
+            editor
+                .show_mode
+                .then(|| super::dialogs::help_topics::DISABLED_IN_SHOW_MODE.into()),
+        ),
+        (
             "Show / hide coach tips bar",
             CommandOp::ToggleCoach,
             None,
@@ -635,6 +669,7 @@ fn stays_on_the_start_page(op: &CommandOp) -> bool {
         op,
         CommandOp::OpenSettings
             | CommandOp::OpenHelp
+            | CommandOp::OpenDocs(_, _)
             | CommandOp::OpenSaveSpot
             | CommandOp::Save
             | CommandOp::ApplySpot(_)
@@ -644,6 +679,7 @@ fn stays_on_the_start_page(op: &CommandOp) -> bool {
 }
 
 fn execute(
+    ctx: &egui::Context,
     op: CommandOp,
     editor: &mut Editor,
     canvas: &mut CanvasState,
@@ -655,9 +691,7 @@ fn execute(
     }
     match op {
         CommandOp::Bus(cmd) => execute_bus(cmd, editor, state),
-        CommandOp::GoWorkspace(ws) => {
-            state.workspace = ws;
-        }
+        CommandOp::GoWorkspace(ws) => state.workspace = ws,
         CommandOp::GoDesignTab(tab) => {
             state.workspace = Workspace::Design;
             state.design_tab = tab;
@@ -668,18 +702,14 @@ fn execute(
             editor.selection = Selection::None;
             editor.extra_selected.clear();
         }
-        CommandOp::ToggleCopilot => {
-            actions.assistant_toggle = true;
-        }
+        CommandOp::ToggleCopilot => actions.assistant_toggle = true,
         CommandOp::ReviewScanWithCopilot(proj) => {
             if let Some(id) = proj {
                 actions.fix_scan_with_claude = Some(id);
             }
         }
         CommandOp::ToggleLabPause => state.lab.paused = !state.lab.paused,
-        CommandOp::OpenLabActivity => {
-            state.lab.popover_open = true;
-        }
+        CommandOp::OpenLabActivity => state.lab.popover_open = true,
         CommandOp::ToggleUiMode => {
             let next = match state.ui_mode {
                 crate::settings::UiMode::Starter => crate::settings::UiMode::Studio,
@@ -688,19 +718,24 @@ fn execute(
             state.ui_mode = next;
             actions.set_ui_mode = Some(next);
         }
-        CommandOp::ToggleGrid => canvas.show_grid = !canvas.show_grid,
-        CommandOp::ToggleWallPhoto => canvas.wall_photo = !canvas.wall_photo,
-        CommandOp::ToggleFound => canvas.show_found = !canvas.show_found,
-        CommandOp::ToggleUnreached => canvas.show_unreached = !canvas.show_unreached,
-        CommandOp::ToggleFeatures => canvas.show_features = !canvas.show_features,
-        CommandOp::ToggleFocusMap => canvas.focus.map = !canvas.focus.map,
-        CommandOp::ToggleFocusPreview => canvas.focus.preview = !canvas.focus.preview,
-        CommandOp::ToggleDeadZones => {
-            canvas.companion.show_dead_zones = !canvas.companion.show_dead_zones;
-        }
+        CommandOp::ToggleGrid
+        | CommandOp::ToggleWallPhoto
+        | CommandOp::ToggleFound
+        | CommandOp::ToggleUnreached
+        | CommandOp::ToggleFeatures
+        | CommandOp::ToggleFocusMap
+        | CommandOp::ToggleFocusPreview
+        | CommandOp::ToggleDeadZones => execute_canvas_toggle(&op, canvas),
         CommandOp::ApplySpot(path) => actions.apply_mapping = Some(path),
         CommandOp::OpenSettings => state.settings_open = true,
         CommandOp::OpenHelp => state.help = true,
+        CommandOp::OpenDocs(title, target) => super::dialogs::help_topics::open_target(
+            ctx,
+            title,
+            target,
+            editor.show_mode,
+            !editor.open_outputs.is_empty(),
+        ),
         CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
         CommandOp::GoLive => state.golive = true,
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
@@ -748,6 +783,22 @@ fn execute(
     state.palette.focus_pending = false;
 }
 
+fn execute_canvas_toggle(op: &CommandOp, canvas: &mut CanvasState) {
+    if let Some(flag) = match op {
+        CommandOp::ToggleGrid => Some(&mut canvas.show_grid),
+        CommandOp::ToggleWallPhoto => Some(&mut canvas.wall_photo),
+        CommandOp::ToggleFound => Some(&mut canvas.show_found),
+        CommandOp::ToggleUnreached => Some(&mut canvas.show_unreached),
+        CommandOp::ToggleFeatures => Some(&mut canvas.show_features),
+        CommandOp::ToggleFocusMap => Some(&mut canvas.focus.map),
+        CommandOp::ToggleFocusPreview => Some(&mut canvas.focus.preview),
+        CommandOp::ToggleDeadZones => Some(&mut canvas.companion.show_dead_zones),
+        _ => None,
+    } {
+        *flag = !*flag;
+    }
+}
+
 fn apply_order_selected(editor: &mut Editor, forward: bool, extreme: bool) {
     if let Selection::Surface { id, .. } = editor.selection.clone() {
         if extreme {
@@ -760,10 +811,11 @@ fn apply_order_selected(editor: &mut Editor, forward: bool, extreme: bool) {
 
 fn group_selected_surfaces(editor: &mut Editor) {
     let selected = editor.selected_surfaces();
-    let Some(first) = selected.first() else {
-        return;
-    };
-    let Some(output) = editor.project.surface(first).map(|s| s.output.clone()) else {
+    let Some(output) = selected
+        .first()
+        .and_then(|id| editor.project.surface(id))
+        .map(|s| s.output.clone())
+    else {
         return;
     };
     let members: Vec<String> = selected
@@ -939,7 +991,7 @@ pub fn palette_modal(
     if let Some(idx) = chosen_idx {
         if idx < ranked.len() && ranked[idx].1.disabled_reason.is_none() {
             let (_, item) = ranked.remove(idx);
-            execute(item.op, editor, canvas, state, actions);
+            execute(ctx, item.op, editor, canvas, state, actions);
         }
     }
 }

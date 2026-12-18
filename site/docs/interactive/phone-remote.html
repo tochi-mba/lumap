@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -177,6 +178,9 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#bedside-nightstand-dock">Bedside Nightstand Dock</a></li>
           <li class="level-2"><a href="#match-object-sketchpad-pocket--shortcuts">Match object, Sketchpad, Pocket &amp; Shortcuts</a></li>
+          <li class="level-2"><a href="#known-phones">Known phones</a></li>
+          <li class="level-2"><a href="#walk-the-room">Walk the Room</a></li>
+          <li class="level-2"><a href="#screen-cover-trackpad--couch-keyboard">Screen Cover, Trackpad &amp; Couch Keyboard</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -221,6 +225,22 @@
 <li><strong>Spatial Soundboard (<code>/api/soundboard/*</code>):</strong> Drag ambient loops onto walls on the room mini-map or tap a wall corner for a one-shot chime, with an honest Mono / Stereo / Surround hardware capability banner matching your connected audio device.</li>
 <li><strong>Room shortcuts &amp; NFC tags:</strong> Create scoped local deep links (<code>/go/&lt;slug&gt;?k=&lt;secret&gt;</code>) for <a class="term" data-term="atmosphere" href="../ambient/atmospheres.html">Atmospheres</a>, Cues, Focus, or Wall Actions that trigger cleanly on tap from iOS Shortcuts, Android Routines, or NFC tags while obeying <code>LIVE LOCK</code> during live shows and supporting one-click key revocation or regeneration.</li>
 </ul>
+<h2 id="known-phones">Known phones <a class="heading-link" href="#known-phones" aria-label="Link to: Known phones"><span aria-hidden="true">#</span></a></h2>
+<p>In <strong>Perform -&gt; Control -&gt; Phone remote</strong>, <strong>Known phones</strong> lets lumap remember trusted phones instead of sharing one anonymous link forever:</p>
+<ul>
+<li><strong>Long-lived cookies &amp; single-use PINs.</strong> Paired phones store a 180-day <code>lumap_phone</code> cookie (<code>Guest</code> links auto-expire after 12 hours), rename themselves cleanly (<code>POST /api/phones/me</code>), and can enter single-use 10-minute 6-digit role PINs issued from the computer.</li>
+<li><strong>2-digit Allow gate.</strong> <code>Full</code> and <code>Show</code> invite links display a matching 2-digit confirmation code on both the phone and computer until you click <strong>Allow</strong> or <strong>Deny</strong>.</li>
+<li><strong>Link lifetimes &amp; instant disconnect.</strong> Switch new invite links between <strong>10 minutes</strong> and <strong>Until I close it</strong>, kick any individual device with <strong>Remove</strong>, or tap <strong>Party's over</strong> to disconnect every <code>Guest</code> phone immediately with an <code>event: bye</code> stream notice.</li>
+</ul>
+<h2 id="walk-the-room">Walk the Room <a class="heading-link" href="#walk-the-room" aria-label="Link to: Walk the Room"><span aria-hidden="true">#</span></a></h2>
+<p>In the <strong>Room</strong> tab (<code>Full</code> and <code>Room</code> phones), tap <strong>Start Walk the Room</strong> for a 3-step room <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibration</a> tour from your couch:</p>
+<ol>
+<li><strong>Name walls.</strong> Tap a wall tile or aim with the phone pointer and give each surface a plain-English nickname (<code>&quot;bed wall&quot;</code>, <code>&quot;desk&quot;</code>, <code>&quot;door&quot;</code>) and zone tag.</li>
+<li><strong>Sample room light.</strong> Read the browser light sensor (<code>AmbientLightSensor</code> on <a class="term" data-term="http" href="../developers/lab.html">HTTPS</a>) or choose <strong>Pitch Dark</strong>, <strong>Cozy Lamp</strong>, or <strong>Bright Daylight</strong> to tune SafeMap legibility and Evening Wind-Down limits.</li>
+<li><strong>Knock speakers.</strong> Tap <strong>Knock next speaker</strong>, aim the phone (or pick a clock place over plain HTTP) toward where you hear the three knocks, and save the calibrated surround layout undoably.</li>
+</ol>
+<h2 id="screen-cover-trackpad--couch-keyboard">Screen Cover, Trackpad &amp; Couch Keyboard <a class="heading-link" href="#screen-cover-trackpad--couch-keyboard" aria-label="Link to: Screen Cover, Trackpad &amp; Couch Keyboard"><span aria-hidden="true">#</span></a></h2>
+<p>Shared live windows and displays (see <a class="term" data-term="screen-or-window" href="../design/screens.html#cover-and-privacy">Screens and windows</a>) appear in the <strong>Cover</strong> bar across the Room tab: every role can tap <strong>Cover</strong> to black them out (<code>#000000</code>), while only <strong>Full</strong> remotes can <strong>Uncover</strong> (except after OS lock/sleep, which requires desktop <strong>Uncover</strong>). When enabled on the computer (<strong>Let phones move the pointer</strong> / <strong>Allow remote keyboard</strong>), Full/Room phones also unlock the OLED <strong>Phone Trackpad</strong> and collapsible <strong>Couch Keyboard &amp; Clipboard Drop</strong> drawer with an inline <strong>Cast this URL</strong> shortcut.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

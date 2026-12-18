@@ -36,6 +36,27 @@ pub fn sheet(
         state.poll_midi_ports(std::time::Instant::now());
     }
     checks.extend(editor.preflight_live(state.known_midi_ports(), |device| hub.status_for(device)));
+    let screen_statuses: Vec<lumap_session::state::live_checks::ScreenLiveStatus> = editor
+        .project
+        .surfaces
+        .iter()
+        .filter_map(|sf| {
+            let src = editor.project.source(&sf.source)?;
+            match &src.kind {
+                lumap_core::project::SourceKind::Screen(sc) => {
+                    Some(lumap_session::state::live_checks::ScreenLiveStatus {
+                        source_id: src.id.clone(),
+                        name: sc.called.clone(),
+                        surface: sf.id.clone(),
+                        covered: editor.cover_screens.is_covered(&src.id),
+                    })
+                }
+                _ => None,
+            }
+        })
+        .collect();
+    let screen_checks = editor.preflight_screens(&screen_statuses);
+    let mut cover_screen_id: Option<String> = None;
     let busy_fps = pace
         .costs()
         .filter(|c| {
@@ -66,10 +87,12 @@ pub fn sheet(
     }
     // Keep remediation first without changing the order inside either group.
     checks.sort_by_key(|check| check.ok);
-    let ready = checks.iter().all(|c| c.ok);
+    let ready = checks.iter().all(|c| c.ok) && screen_checks.iter().all(|sc| sc.check.ok);
     let mut fix = None;
     let mut go = false;
     let mut close = false;
+    let show_mode = editor.show_mode;
+    let outputs_open = !editor.open_outputs.is_empty();
     let modal = egui::Modal::new(egui::Id::unique("lumap-golive"))
         .frame(crate::theme::modal_frame())
         .show(ctx, |ui| {
@@ -81,12 +104,13 @@ pub fn sheet(
             } else {
                 "Before you go live"
             });
-            let ok_count = checks.iter().filter(|c| c.ok).count();
-            readiness_track(ui, ok_count, checks.len());
+            let total_checks = checks.len() + screen_checks.len();
+            let ok_count = checks.iter().filter(|c| c.ok).count()
+                + screen_checks.iter().filter(|sc| sc.check.ok).count();
+            readiness_track(ui, ok_count, total_checks);
             ui.label(
                 RichText::new(format!(
-                    "{ok_count} of {} checks ready · Going live locks editing and opens every projector. F10 again goes live; press Escape twice to leave it.",
-                    checks.len()
+                    "{ok_count} of {total_checks} checks ready · Going live locks editing and opens every projector. F10 again goes live; press Escape twice to leave it."
                 ))
                 .weak()
                 .small(),
@@ -114,13 +138,50 @@ pub fn sheet(
                             });
                             match check.fix {
                                 Some(f) => {
-                                    if ui.small_button(f.label()).clicked() {
-                                        fix = Some(f);
-                                    }
+                                    ui.horizontal(|ui| {
+                                        if ui.small_button(f.label()).clicked() {
+                                            fix = Some(f);
+                                        }
+                                        if !check.ok {
+                                            let topic =
+                                                super::dialogs::help_topics::go_live_topic(
+                                                    &check.text,
+                                                );
+                                            super::dialogs::help_topics::help_link_button(
+                                                ui,
+                                                "?",
+                                                f.label(),
+                                                topic,
+                                                show_mode,
+                                                outputs_open,
+                                            );
+                                        }
+                                    });
                                 }
                                 None => {
                                     ui.label("");
                                 }
+                            }
+                            ui.end_row();
+                        }
+                        for sc in &screen_checks {
+                            mark(ui, sc.check.ok);
+                            let line_h = ui.text_style_height(&egui::TextStyle::Body);
+                            ui.allocate_ui(egui::vec2(text_w, line_h), |ui| {
+                                ui.set_width(text_w);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&sc.check.text).color(crate::theme::TEXT),
+                                    )
+                                    .wrap(),
+                                );
+                            });
+                            if let Some(btn_label) = sc.action_label {
+                                if ui.small_button(btn_label).clicked() {
+                                    cover_screen_id = Some(sc.source_id.clone());
+                                }
+                            } else {
+                                ui.label("");
                             }
                             ui.end_row();
                         }
@@ -130,7 +191,7 @@ pub fn sheet(
             egui::ScrollArea::vertical()
                 .id_salt("lumap-golive-scroll")
                 .auto_shrink([false, true])
-                .min_scrolled_height(max_scroll_h.min(checks.len() as f32 * 34.0 + 16.0))
+                .min_scrolled_height(max_scroll_h.min(total_checks as f32 * 34.0 + 16.0))
                 .max_height(max_scroll_h)
                 .show(ui, draw_checks);
             ui.add_space(12.0);
@@ -148,6 +209,12 @@ pub fn sheet(
                 }
             });
         });
+    if let Some(sid) = cover_screen_id {
+        let now_s = editor.sources.time();
+        editor.cover_screens.cover_screen(&sid, now_s);
+        editor.invalidate_frame_scenes();
+        editor.remote_dirty = true;
+    }
     if let Some(f) = fix {
         apply(f, editor, state, (monitors, editor_monitor), actions);
     }

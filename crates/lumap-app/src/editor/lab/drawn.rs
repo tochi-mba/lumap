@@ -11,6 +11,46 @@ use lumap_control::lab::{Pending, Reply};
 
 /// Answers `pending` with projector `id`'s picture, drawn off the frame.
 pub fn answer(app: &mut LumapApp, id: &str, pending: Pending) {
+    let screens: std::collections::HashMap<String, (String, bool)> = app
+        .editor
+        .project
+        .sources
+        .iter()
+        .filter_map(|s| match &s.kind {
+            lumap_core::project::SourceKind::Screen(sc) => Some((
+                s.id.clone(),
+                (
+                    sc.called.clone(),
+                    app.editor.cover_screens.is_covered(&s.id),
+                ),
+            )),
+            _ => None,
+        })
+        .collect();
+    answer_with_screens(
+        app,
+        id,
+        pending,
+        |sid| screens.contains_key(sid),
+        |sid| screens.get(sid).is_some_and(|(_, covered)| *covered),
+        |sid| {
+            screens
+                .get(sid)
+                .map_or_else(|| "Screen".to_string(), |(called, _)| called.clone())
+        },
+    );
+}
+
+/// Answers `pending` with projector `id`'s picture, redacting both personal media and any
+/// screen sources as dark cards with their names so zero screen pixels leave the computer.
+pub fn answer_with_screens(
+    app: &mut LumapApp,
+    id: &str,
+    pending: Pending,
+    is_screen: impl Fn(&str) -> bool,
+    is_covered: impl Fn(&str) -> bool,
+    label_for: impl Fn(&str) -> String,
+) {
     let Some(output) = app.editor.project.output(id) else {
         pending.reply(Reply::Error(404, format!("No projector {id}.")));
         return;
@@ -39,9 +79,15 @@ pub fn answer(app: &mut LumapApp, id: &str, pending: Pending) {
         ));
         return;
     };
-    crate::editor::state::companion_view::hide_personal_media(
-        &app.editor,
-        std::sync::Arc::make_mut(&mut scene),
+    let mutable_scene = std::sync::Arc::make_mut(&mut scene);
+    crate::editor::state::companion_view::hide_personal_media(&app.editor, mutable_scene);
+    crate::editor::state::companion_view::redact_screens_in_scene(
+        mutable_scene,
+        is_screen,
+        is_covered,
+        label_for,
+        true,
+        false,
     );
     std::thread::spawn(move || {
         let img = lumap_render::software::render_at(&scene, w, h);
@@ -143,5 +189,66 @@ mod tests {
             let decoded2 = image::load_from_memory(&bytes2).unwrap().to_rgba8();
             assert!(decoded2.pixels().any(|p| p[0] > 180 && p[1] < 60));
         }
+    }
+
+    #[test]
+    fn lab_and_wall_pictures_redact_screens_and_cover_them_black() {
+        let mut proj = demo_project();
+        proj.outputs[0].width = 64;
+        proj.outputs[0].height = 36;
+        (proj.outputs[0].blend, proj.surfaces[0].crop) = Default::default();
+        proj.sources.push(Source {
+            id: "film-screen".into(),
+            kind: SourceKind::Generator {
+                pattern: GeneratorKind::Caustics,
+                speed: 1.0,
+                color: [1.0, 0.0, 0.0, 1.0],
+                audio_reactive: false,
+                beats_per_cycle: None,
+            },
+        });
+        proj.surfaces[0].source = "film-screen".into();
+        let mut editor = Editor::new(proj, None);
+        editor.open_new_sources();
+        let out_id = editor.project.outputs[0].id.clone();
+
+        let mut app = crate::editor::ui_tests::app(editor);
+        app.editor.share_assistant_media = true;
+        app.editor.sources.insert(
+            "film-screen".into(),
+            Box::new(lumap_sources::StaticSource(std::sync::Arc::new(
+                Frame::solid(16, 16, [250, 20, 20, 255]),
+            ))),
+        );
+        app.editor.sources.poll_one("film-screen");
+
+        // Leaving-computer lab picture redacts an uncovered screen as a dark card (zero red pixels).
+        let (pending, rx) = Pending::new(LabRequest::Projector { id: out_id.clone() });
+        answer_with_screens(
+            &mut app,
+            &out_id,
+            pending,
+            |id| id == "film-screen",
+            |_| false,
+            |_| "Film".to_string(),
+        );
+        let Reply::Png(bytes) = rx.recv_timeout(Duration::from_secs(3)).unwrap() else {
+            panic!("expected PNG reply");
+        };
+        let decoded = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        assert!(!decoded.pixels().any(|p| p[0] > 180 && p[1] < 60));
+
+        // On the wall output, covering a screen turns its draw plain black (zero red pixels).
+        let mut wall_scene = (*scene_for(&mut app.editor, &out_id).unwrap()).clone();
+        crate::editor::state::companion_view::redact_screens_in_scene(
+            &mut wall_scene,
+            |id| id == "film-screen",
+            |id| id == "film-screen",
+            |_| "Film".to_string(),
+            false,
+            false,
+        );
+        let wall_img = lumap_render::software::render_at(&wall_scene, 64, 36);
+        assert!(wall_img.pixels().all(|p| p.0 == [0, 0, 0, 255]));
     }
 }

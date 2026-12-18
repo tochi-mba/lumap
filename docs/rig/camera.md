@@ -113,3 +113,7 @@ optional local depth and body feed (Tier 2) such as the Windows Kinect sidecar
 
 If the external depth sensor is unplugged or the sidecar stops for 1.5 seconds, lumap falls back
 automatically to standard webcam tracking without interrupting a live show.
+
+## Use my phone
+
+Under **Rig -> Camera**, click **Use my phone** for a step-by-step Android & iPhone webcam guide (for apps such as Camo, Iriun, or DroidCam) alongside an automatic **Check for phone camera** arrival watcher. When your phone appears as a new video device, click **Use this phone camera** once to select it and start scanning right away.

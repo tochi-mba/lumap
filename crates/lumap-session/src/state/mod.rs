@@ -407,6 +407,20 @@ pub struct Editor {
     pub master_fade: master_fade::MasterRamp,
     /// Unique per-open-show id so delayed async pickers never land on another unsaved show.
     pub session_id: u64,
+    /// Per-session live screen/window share runtime & picker state.
+    pub screens: screens::ScreensState,
+    /// Non-persisted privacy state for covering/auto-locking live screen shares.
+    pub cover_screens: lumap_core::screens_privacy::CoverScreensState,
+    /// Transient runtime policy gating OS phone pointer and Couch Keyboard input.
+    pub couch_policy: lumap_control::web::trackpad_keyboard::CouchAccessPolicy,
+    /// Multi-phone trackpad arbitration (last-touch wins, 0.5 s drag auto-release).
+    pub trackpad_arbiter: lumap_core::couch_input::TrackpadArbiter,
+    /// Platform-isolated synthetic mouse/keyboard injector (`live_input::input_inject`).
+    pub input_injector: lumap_sources::live_input::input_inject::OsInputInjector,
+    /// Timestamp (secs) of previous desktop-lock/sleep-gap check.
+    pub last_lock_check_secs: Option<f64>,
+    /// Timestamp (secs) of last synchronous OS desktop-security query (throttled to >= 0.25 s).
+    pub last_desktop_poll_secs: Option<f64>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -593,6 +607,13 @@ impl Editor {
             osc_error: None,
             master_fade: master_fade::MasterRamp::default(),
             session_id,
+            screens: screens::ScreensState::default(),
+            cover_screens: lumap_core::screens_privacy::CoverScreensState::new(),
+            couch_policy: lumap_control::web::trackpad_keyboard::CouchAccessPolicy::default(),
+            trackpad_arbiter: lumap_core::couch_input::TrackpadArbiter::new(),
+            input_injector: lumap_sources::live_input::input_inject::OsInputInjector::new(),
+            last_lock_check_secs: None,
+            last_desktop_poll_secs: None,
         }
         .with_sources(sources)
         .with_hydrated_room_extras()
@@ -673,7 +694,9 @@ pub mod companion_mic;
 pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
+mod control_batch7;
 mod control_room_ext;
+pub mod crowd;
 mod cue_edits;
 pub mod edge_glow;
 pub mod game;
@@ -686,7 +709,7 @@ pub mod groups;
 pub mod keep;
 pub mod lamp_glow;
 pub mod lamps;
-mod live_checks;
+pub mod live_checks;
 pub mod master_fade;
 mod music;
 mod new_show;
@@ -700,6 +723,7 @@ pub mod pad_seats;
 pub mod pads;
 pub mod palette_sampler;
 pub mod phone_pointer;
+pub mod phones;
 pub mod player_seats;
 mod readiness;
 mod rebuild_song;
@@ -712,6 +736,7 @@ pub mod roster;
 pub mod rule_tries;
 pub mod rules;
 mod rules_watch;
+pub mod screens;
 pub mod selection;
 mod session;
 pub mod shortcuts;

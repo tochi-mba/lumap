@@ -551,6 +551,21 @@
     if (wall.shortcutsHandle && typeof wall.shortcutsHandle.refresh === 'function') {
       wall.shortcutsHandle.refresh();
     }
+    if (wall.trackpadHandle && typeof wall.trackpadHandle.applyState === 'function') {
+      wall.trackpadHandle.applyState({
+        role: state.role,
+        screens: state.screens || [],
+        room_surfaces: surfaces,
+        allow_phone_pointer: Boolean(state.allow_phone_pointer),
+        allow_remote_keyboard: Boolean(state.allow_remote_keyboard),
+        auto_locked: Boolean(state.auto_locked),
+      });
+    }
+    if (wall.roomWalkHandle) {
+      if (typeof wall.roomWalkHandle.setRole === 'function') wall.roomWalkHandle.setRole(state.role);
+      if (typeof wall.roomWalkHandle.setSecurePort === 'function') wall.roomWalkHandle.setSecurePort(state.secure_port);
+      if (typeof wall.roomWalkHandle.setSurfaces === 'function') wall.roomWalkHandle.setSurfaces(surfaces);
+    }
     if (globalThis.LumapPocket) {
       if ($('pocket-list') && typeof globalThis.LumapPocket.renderPocket === 'function') {
         globalThis.LumapPocket.renderPocket($('pocket-list'), globalThis.LumapPocket.loadPocket(), { doc: document, onToast: toast });
@@ -757,6 +772,43 @@
         onToast: toast,
       });
     }
+    const idSlot = $('phone-identity-slot');
+    if (idSlot && !wall.identityHandle && globalThis.LumapRoomWalk && typeof globalThis.LumapRoomWalk.mountPhoneIdentity === 'function') {
+      wall.identityHandle = globalThis.LumapRoomWalk.mountPhoneIdentity(idSlot, {
+        document,
+        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        toast,
+      });
+    }
+    const rwSlot = $('room-walk-slot');
+    if (rwSlot && !wall.roomWalkHandle && globalThis.LumapRoomWalk && typeof globalThis.LumapRoomWalk.mountRoomWalk === 'function') {
+      wall.roomWalkHandle = globalThis.LumapRoomWalk.mountRoomWalk(rwSlot, {
+        document,
+        window: globalThis,
+        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        toast,
+        role: state.role,
+        securePort: state.secure_port,
+        surfaces: wallSurfaces(),
+      });
+    }
+    const tpSlot = $('trackpad-panel-slot');
+    if (tpSlot && !wall.trackpadHandle && globalThis.LumapTrackpad && typeof globalThis.LumapTrackpad.mountTrackpadPanel === 'function') {
+      wall.trackpadHandle = globalThis.LumapTrackpad.mountTrackpadPanel(tpSlot, {
+        document,
+        window: globalThis,
+        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        initialState: {
+          role: state.role,
+          screens: state.screens || [],
+          room_surfaces: wallSurfaces(),
+          allow_phone_pointer: Boolean(state.allow_phone_pointer),
+          allow_remote_keyboard: Boolean(state.allow_remote_keyboard),
+          auto_locked: Boolean(state.auto_locked),
+        },
+        toast,
+      });
+    }
     if ($('private-inbox-toggle')) {
       onTap($('private-inbox-toggle'), () => {
         const next = !(state.private_inbox && state.private_inbox.keep_personal);
@@ -794,6 +846,10 @@
         if (s && s.soundboard !== undefined) state.soundboard = s.soundboard;
         if (s && s.shortcuts !== undefined) state.shortcuts = s.shortcuts;
         if (s && s.private_inbox !== undefined) state.private_inbox = s.private_inbox;
+        if (s && s.screens !== undefined) state.screens = s.screens;
+        if (s && s.allow_phone_pointer !== undefined) state.allow_phone_pointer = s.allow_phone_pointer;
+        if (s && s.allow_remote_keyboard !== undefined) state.allow_remote_keyboard = s.allow_remote_keyboard;
+        if (s && s.auto_locked !== undefined) state.auto_locked = s.auto_locked;
         return origApplyState.call(this, s);
       };
     }
@@ -808,6 +864,10 @@
         if (Object.prototype.hasOwnProperty.call(set, 'soundboard')) state.soundboard = set.soundboard;
         if (Object.prototype.hasOwnProperty.call(set, 'shortcuts')) state.shortcuts = set.shortcuts;
         if (Object.prototype.hasOwnProperty.call(set, 'private_inbox')) state.private_inbox = set.private_inbox;
+        if (Object.prototype.hasOwnProperty.call(set, 'screens')) state.screens = set.screens;
+        if (Object.prototype.hasOwnProperty.call(set, 'allow_phone_pointer')) state.allow_phone_pointer = set.allow_phone_pointer;
+        if (Object.prototype.hasOwnProperty.call(set, 'allow_remote_keyboard')) state.allow_remote_keyboard = set.allow_remote_keyboard;
+        if (Object.prototype.hasOwnProperty.call(set, 'auto_locked')) state.auto_locked = set.auto_locked;
         return origApplyPatch.call(this, patch);
       };
     }

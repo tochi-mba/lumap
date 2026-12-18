@@ -219,14 +219,46 @@ fn settings_body(
     }
 
     crate::theme::section_header(ui, "Keeping lumap current");
-    ui.horizontal(|ui| {
+    let ctx = ui.ctx().clone();
+    let show_mode = state.live_show_active || super::dialogs::help_topics::is_show_mode(&ctx);
+    let outputs_open = super::dialogs::help_topics::has_open_outputs(&ctx);
+    ui.horizontal_wrapped(|ui| {
         ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));
         ui.separator();
-        ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
+        super::dialogs::help_topics::external_url_button(
+            ui,
+            "Latest releases",
+            crate::update::offer::RELEASES_PAGE,
+            show_mode,
+            outputs_open,
+        );
         if let Some(running) = Version::running() {
             ui.separator();
-            ui.hyperlink_to("What's new in this version", running.whats_new());
+            super::dialogs::help_topics::external_url_button(
+                ui,
+                "What's new in this version",
+                &running.whats_new(),
+                show_mode,
+                outputs_open,
+            );
         }
+    });
+    ui.horizontal_wrapped(|ui| {
+        super::dialogs::help_topics::help_link_button(
+            ui,
+            "Documentation",
+            "Documentation",
+            super::dialogs::help_topics::DOCUMENTATION_TARGET,
+            show_mode,
+            outputs_open,
+        );
+        super::dialogs::help_topics::external_url_button(
+            ui,
+            "Newer docs online",
+            &format!("{}docs.html", super::dialogs::help_topics::DOCS_SITE_ROOT),
+            show_mode,
+            outputs_open,
+        );
     });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -291,7 +323,13 @@ fn settings_body(
                 || crate::update::offer::RELEASES_PAGE.to_string(),
                 Version::whats_new,
             );
-            ui.hyperlink_to("What's new", page);
+            super::dialogs::help_topics::external_url_button(
+                ui,
+                "What's new",
+                &page,
+                show_mode,
+                outputs_open,
+            );
         });
         if !p.notes.is_empty() {
             ui.collapsing("Release notes", |ui| {

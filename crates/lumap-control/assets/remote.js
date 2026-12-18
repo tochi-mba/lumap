@@ -341,7 +341,13 @@ function connect() {
     if (typeof applyDone === 'function') applyDone(JSON.parse(event.data));
   });
   on('ping', () => {});
-  on('bye', () => lost('lumap stopped the remote. Waiting for it...'));
+  on('bye', event => {
+    let reason = '';
+    try { reason = JSON.parse((event && event.data) || '{}').reason || ''; } catch (_e) {}
+    lost(reason === 'revoked'
+      ? 'This phone was removed. Ask the operator to Allow it again.'
+      : 'lumap stopped the remote. Waiting for it...');
+  });
   es.onerror = () => {
     if (sync.es === es) lost('Reconnecting...');
   };

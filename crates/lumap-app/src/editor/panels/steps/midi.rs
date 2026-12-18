@@ -151,6 +151,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     state.poll_midi_ports(now);
     reconnect(editor, state);
     ports(ui, editor, state, actions, now);
+    super::super::dialogs::help_topics::card_help_button(
+        ui,
+        "MIDI learn help",
+        super::super::dialogs::help_topics::CardHelp::Midi,
+        editor.show_mode,
+        !editor.open_outputs.is_empty(),
+    );
     if let Some(name) = editor.midi.as_ref().map(|m| m.name().to_string()) {
         ui.horizontal_wrapped(|ui| {
             let heard = editor.last_midi.is_some();

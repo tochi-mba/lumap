@@ -51,6 +51,9 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
       '/remote-sketchpad.js',
       '/remote-soundboard.js',
       '/remote-shortcuts.js',
+      '/remote-trackpad.js',
+      '/remote-room-walk.js',
+      '/remote-crowd.js',
       '/remote-ask.js',
     ],
   );

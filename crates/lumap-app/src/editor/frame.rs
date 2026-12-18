@@ -72,6 +72,13 @@ impl LumapApp {
             self.editor.remote_assistant = next_asst;
             self.editor.remote_dirty = true;
         }
+        super::batch7_sync::tick_batch7(
+            ctx,
+            &mut self.editor,
+            &self.monitors,
+            self.editor_monitor.as_deref(),
+            clock,
+        );
         self.editor.poll_remote(clock);
         self.part("notifications and the phone's questions");
         let feed = lumap_sources::live_input::notices::SystemFeed;
@@ -344,6 +351,13 @@ impl LumapApp {
             &self.pace,
             &self.camera,
             &mut actions,
+        );
+        panels::steps::screens_picker::show_picker_window(
+            ctx,
+            &mut self.editor,
+            &self.monitors,
+            self.editor_monitor.as_deref(),
+            &mut self.panels.thumbs,
         );
         self.scan_sheet(ctx, &mut actions);
         self.sync_speaker_panel_state();

@@ -110,6 +110,7 @@ fn lock_bar(
                     crate::theme::pill_tone(ui, text, crate::theme::PillTone::Warning)
                         .on_hover_text(format!("Power saving: {}", editor.power.reason));
                 }
+                crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let unlock = if armed {
                         crate::theme::danger_button(ui, "Tap again to unlock editor")

@@ -231,6 +231,130 @@ pub enum SourceKind {
     Illusion(crate::illusion::IllusionConfig),
     /// Live ambient wall widget (timer, countdown, moon/sun, photo frame, quote, to-do, board, weather).
     Widget(WidgetConfig),
+    /// A live window or display captured on this computer.
+    Screen(ScreenShare),
+}
+
+const fn default_screen_fps() -> u32 {
+    30
+}
+
+/// Whether a screen share captures one window or a whole display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenShows {
+    /// One application window.
+    #[default]
+    Window,
+    /// A whole display/monitor.
+    Display,
+    /// An unrecognised `shows` value in a project file; opens as "Choose again".
+    #[serde(other)]
+    Unknown,
+}
+
+impl ScreenShows {
+    /// Short lowercase name for files and diagnostics.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Window => "window",
+            Self::Display => "display",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// Persistent settings for a live window or display share (`kind = "screen"`).
+///
+/// Window titles, OS handles, and folder paths are never stored here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScreenShare {
+    /// The person's own name for this screen share.
+    pub called: String,
+    /// Whether this captures one window or a whole display (`"window"` or `"display"`).
+    pub shows: ScreenShows,
+    /// Plain program executable name (e.g. `"vlc.exe"`), never a folder path or window title.
+    pub app: String,
+    /// Target capture rate in frames per second (default `30`).
+    #[serde(default = "default_screen_fps")]
+    pub fps: u32,
+    /// Whether the mouse pointer is included in the capture (`/source/<id>/pointer`).
+    #[serde(default = "default_true")]
+    pub pointer: bool,
+}
+
+impl Default for ScreenShare {
+    fn default() -> Self {
+        Self {
+            called: String::new(),
+            shows: ScreenShows::Window,
+            app: String::new(),
+            fps: default_screen_fps(),
+            pointer: true,
+        }
+    }
+}
+
+impl ScreenShare {
+    /// Default capture frame rate (30 frames per second).
+    pub const DEFAULT_FPS: u32 = 30;
+    /// Eco-mode capture frame rate (15 frames per second).
+    pub const ECO_FPS: u32 = 15;
+
+    /// Strips any directory components from `raw` so only the plain program file name
+    /// (e.g. `"vlc.exe"`) is ever stored.
+    #[must_use]
+    pub fn sanitize_app(raw: &str) -> String {
+        raw.trim()
+            .rsplit(['/', '\\'])
+            .find(|part| !part.is_empty())
+            .unwrap_or("")
+            .to_string()
+    }
+
+    /// Plain default label derived from a program file name (e.g. `"vlc.exe"` -> `"Vlc"`,
+    /// `"VLC.exe"` -> `"VLC"`), never using any window title or path.
+    #[must_use]
+    pub fn default_called_from_app(app: &str) -> String {
+        let base = Self::sanitize_app(app);
+        let stem = base
+            .strip_suffix(".exe")
+            .or_else(|| base.strip_suffix(".EXE"))
+            .unwrap_or(&base);
+        let stem = stem.trim();
+        if stem.is_empty() {
+            return "Screen".to_string();
+        }
+        if stem.chars().all(|c| !c.is_ascii_uppercase()) {
+            let mut chars = stem.chars();
+            if let Some(first) = chars.next() {
+                return format!("{}{}", first.to_ascii_uppercase(), chars.as_str());
+            }
+        }
+        stem.to_string()
+    }
+
+    /// Reads a live parameter under `/source/<id>/...` (`pointer`).
+    #[must_use]
+    pub fn param(&self, rest: &[&str]) -> Option<crate::params::ParamValue> {
+        match rest {
+            ["pointer"] => Some(crate::params::ParamValue::Bool(self.pointer)),
+            _ => None,
+        }
+    }
+
+    /// Applies a live parameter patch under `/source/<id>/...` (`pointer`).
+    pub fn apply(&mut self, rest: &[&str], value: &crate::params::ParamValue) -> Option<bool> {
+        match rest {
+            ["pointer"] => Some(value.as_bool().is_some_and(|b| {
+                self.pointer = b;
+                true
+            })),
+            _ => None,
+        }
+    }
 }
 
 impl SourceKind {
@@ -283,6 +407,7 @@ impl SourceKind {
             Self::Pet(_) => "pet",
             Self::Illusion(_) => "illusion",
             Self::Widget(_) => "widget",
+            Self::Screen(_) => "screen",
         }
     }
 
@@ -309,4 +434,79 @@ pub struct Source {
     /// What it is.
     #[serde(flatten)]
     pub kind: SourceKind,
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::params::ParamValue;
+
+    #[test]
+    fn screen_share_defaults_round_trip_without_titles_or_paths() {
+        let minimal: Source = toml::from_str("id = \"film\"\nkind = \"screen\"\n").unwrap();
+        let SourceKind::Screen(share) = &minimal.kind else {
+            panic!("expected screen source");
+        };
+        assert_eq!(share.called, "");
+        assert_eq!(share.shows, ScreenShows::Window);
+        assert_eq!(share.app, "");
+        assert_eq!(share.fps, 30);
+        assert!(share.pointer);
+        assert_eq!(minimal.kind.label(), "screen");
+
+        let full = Source {
+            id: "film".into(),
+            kind: SourceKind::Screen(ScreenShare {
+                called: "Film".into(),
+                shows: ScreenShows::Display,
+                app: "vlc.exe".into(),
+                fps: 30,
+                pointer: false,
+            }),
+        };
+        let toml_text = toml::to_string(&full).unwrap();
+        assert!(!toml_text.contains("title"));
+        assert!(!toml_text.contains("hwnd"));
+        assert_eq!(toml::from_str::<Source>(&toml_text).unwrap(), full);
+    }
+
+    #[test]
+    fn unknown_screen_shows_opens_as_unknown() {
+        let src: Source =
+            toml::from_str("id = \"s\"\nkind = \"screen\"\nshows = \"portal\"\n").unwrap();
+        let SourceKind::Screen(share) = &src.kind else {
+            panic!("expected screen source");
+        };
+        assert_eq!(share.shows, ScreenShows::Unknown);
+    }
+
+    #[test]
+    fn screen_share_pointer_param_and_app_sanitization() {
+        let mut share = ScreenShare::default();
+        assert_eq!(share.param(&["pointer"]), Some(ParamValue::Bool(true)));
+        assert_eq!(
+            share.apply(&["pointer"], &ParamValue::Bool(false)),
+            Some(true)
+        );
+        assert!(!share.pointer);
+        assert_eq!(
+            share.apply(&["pointer"], &ParamValue::Text("maybe".into())),
+            Some(false)
+        );
+        assert_eq!(share.apply(&["other"], &ParamValue::Bool(true)), None);
+
+        assert_eq!(
+            ScreenShare::sanitize_app(r"C:\Program Files\VideoLAN\VLC\vlc.exe"),
+            "vlc.exe"
+        );
+        assert_eq!(
+            ScreenShare::default_called_from_app("VLC.exe"),
+            "VLC".to_string()
+        );
+        assert_eq!(
+            ScreenShare::default_called_from_app("chrome.exe"),
+            "Chrome".to_string()
+        );
+    }
 }

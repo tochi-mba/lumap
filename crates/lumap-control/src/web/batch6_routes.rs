@@ -58,17 +58,19 @@ pub(super) fn build_game_join_response(
     seat_id: &str,
     role: RemoteRole,
 ) -> String {
-    let assigned_seat = state.seat_map.get(seat_id).copied().unwrap_or_else(|| {
-        let used: std::collections::HashSet<u8> = state.seat_map.values().copied().collect();
-        (1..=8_u8).find(|s| !used.contains(s)).unwrap_or(1)
-    });
-    let is_host = role == RemoteRole::Full
-        || assigned_seat == 1
-        || state
-            .game
-            .as_ref()
-            .and_then(|g| g.seats.iter().find(|s| s.seat == assigned_seat))
-            .is_some_and(|s| s.is_host);
+    let existing_seat = state.seat_map.get(seat_id).copied();
+    let used: std::collections::HashSet<u8> = state.seat_map.values().copied().collect();
+    let free_seat = (1..=8_u8).find(|s| !used.contains(s));
+    let overflowed_to_crowd = existing_seat.is_none() && free_seat.is_none();
+    let assigned_seat = existing_seat.or(free_seat).unwrap_or(1);
+    let is_host = !overflowed_to_crowd
+        && (role == RemoteRole::Full
+            || assigned_seat == 1
+            || state
+                .game
+                .as_ref()
+                .and_then(|g| g.seats.iter().find(|s| s.seat == assigned_seat))
+                .is_some_and(|s| s.is_host));
     let pad_kind = state
         .game
         .as_ref()
@@ -80,6 +82,7 @@ pub(super) fn build_game_join_response(
     serde_json::json!({
         "ok": true,
         "seat": assigned_seat,
+        "overflowed_to_crowd": overflowed_to_crowd,
         "is_host": is_host,
         "pad_kind": pad_kind,
         "hex_color": hex_color,

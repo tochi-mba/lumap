@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: media
 files: [crates/lumap-app/src/editor/panels/steps/content.rs, docs/design/media.md, crates/lumap-sources/src/live_input/os.rs]
-depends: [screens-cover-in-one-press]
+depends: []
 added: 2026-12-15
 ---
 An idea, not asked for. Somebody wants to show holiday photos. Windows can receive another screen

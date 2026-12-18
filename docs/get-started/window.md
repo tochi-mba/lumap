@@ -94,3 +94,10 @@ hardware actually supports. Use **"Find my speakers"** to send three gentle cali
 each speaker on the top-down room diagram, swap Front/Rear or L/R channels if cables are backwards,
 confirm with a round-the-room chime check, and toggle **Spread stereo songs to surround** (*Songs all
 round*). Profiles save automatically per computer and audio device configuration.
+
+## Built-in help
+
+Every workspace header has a `?` button, cards throughout Setup/Design/Perform include `?` links beside technical terms, and right-clicking a parameter slider offers a direct **Help** entry (`Help: <setting>`). Press `F1` or `?` anytime (or open **Help** in the menu bar) to jump straight to the matching guide page:
+
+- **Offline or online.** When no projector window is open, lumap opens the bundled local HTML manual beside the app (falling back to the online guide).
+- **Projector-safe.** Whenever any projector window is open, lumap never launches a browser window over the wall -- it opens a dark Studio Help sheet instead with the clickable address, **Copy link**, and a scannable QR code for your phone. In live `Show mode`, external browser triggers are disabled cleanly so nothing interrupts the show.

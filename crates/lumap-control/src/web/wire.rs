@@ -130,6 +130,10 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
             state.keep_personal_on_phone,
             role,
         ),
+        "screens": state.screens,
+        "allow_phone_pointer": role == RemoteRole::Full && state.couch_policy.allow_phone_pointer,
+        "allow_remote_keyboard": room && state.couch_policy.allow_remote_keyboard,
+        "auto_locked": role == RemoteRole::Full && state.auto_locked,
         "secure_port": state.secure_port,
     })
 }
@@ -504,8 +508,11 @@ mod tests {
         assert_eq!(
             keys,
             [
+                "allow_phone_pointer",
+                "allow_remote_keyboard",
                 "ambient",
                 "assistant",
+                "auto_locked",
                 "companion",
                 "cues",
                 "current",
@@ -522,6 +529,7 @@ mod tests {
                 "role",
                 "room_edges",
                 "room_surfaces",
+                "screens",
                 "secure_port",
                 "shortcuts",
                 "sketch",
@@ -641,7 +649,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 27);
+        assert_eq!(wire.as_object().unwrap().len(), 31);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["memory_pins"], Value::Null);

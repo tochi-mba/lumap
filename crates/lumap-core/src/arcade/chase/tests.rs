@@ -619,3 +619,27 @@ fn the_scores_of_eight_are_on_one_projector() {
     let (first, last) = (columns[0], *columns.last().unwrap());
     assert!(first > 4 && last < w / 2 - 4, "{first} to {last} of {w}");
 }
+
+#[test]
+fn crowd_choice_adjusts_light_speed_only_while_running_and_decays() {
+    let mut game = panels();
+    assert_eq!(game.crowd_choice(), None);
+    game.step(
+        0.02,
+        ArcadeInput {
+            launch: true,
+            ..ArcadeInput::default()
+        },
+    );
+    let choices = game.crowd_choice().unwrap();
+    assert_eq!(choices[0].id, "speed:fast");
+    assert_eq!(choices[1].id, "speed:slow");
+    game.apply_crowd_choice(&choices[0]);
+    assert!((game.crowd_speed_scale - 1.3).abs() < 1e-6);
+    game.apply_crowd_choice(&choices[1]);
+    assert!((game.crowd_speed_scale - 0.75).abs() < 1e-6);
+    for _ in 0..220 {
+        game.step(0.05, ArcadeInput::default());
+    }
+    assert!((game.crowd_speed_scale - 1.0).abs() < 1e-6);
+}

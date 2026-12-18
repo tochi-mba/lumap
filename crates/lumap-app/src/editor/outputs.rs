@@ -508,6 +508,14 @@ pub fn show_output_windows(
             if identify && scan.is_none() && !editor.project.blackout {
                 handles::draw_identify(ui.painter(), rect, &id, output.width, output.height, index);
             }
+            if scan.is_none() {
+                super::batch7_sync::paint_picker_surface_outline(
+                    ui,
+                    editor,
+                    &id,
+                    &Mapping { rect },
+                );
+            }
             if let Some(lit) = flash.filter(|_| scan.is_none()) {
                 let colour = if lit {
                     egui::Color32::WHITE

@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-sources/src/room_light.rs, crates/lumap-core/src/project/source_def.rs, crates/lumap-app/src/editor/panels/steps/room.rs]
-depends: [screens-on-a-surface]
+depends: []
 added: 2026-12-15
 ---
 An idea, not asked for. On a film night the picture is on one surface and everything round it is

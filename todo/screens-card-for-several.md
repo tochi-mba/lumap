@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-app/src/editor/panels/steps/outliner.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-session/src/scan/text_bands.rs, crates/lumap-session/src/state/objects.rs, crates/lumap-core/src/project/source_def.rs, docs/design/focus-map.md, docs/plans/screens-on-surfaces.md]
-depends: [screens-cover-in-one-press]
+depends: []
 added: 2026-12-15
 ---
 With two or three screens the person needs one place for them. The sketch is in

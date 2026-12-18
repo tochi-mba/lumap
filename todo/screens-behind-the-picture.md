@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: app
 files: [crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/outputs_paint.rs, crates/lumap-sources/src/live_input/mod.rs, crates/lumap-session/src/displays.rs, docs/plans/screens-on-surfaces.md]
-depends: [screens-capture-a-window, screens-measure-the-delay]
+depends: [screens-measure-the-delay]
 added: 2026-12-15
 ---
 The owner's real wish is to work on the surfaces as on monitors. Windows needs a display for that,

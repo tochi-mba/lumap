@@ -550,14 +550,24 @@ pub(super) fn render_media_section(
             matches_query(query, &s.id, &desc).then(|| {
                 (
                     s.id.clone(),
-                    matches!(s.kind, SourceKind::Spout { .. } | SourceKind::Camera { .. }),
+                    matches!(
+                        s.kind,
+                        SourceKind::Spout { .. }
+                            | SourceKind::Camera { .. }
+                            | SourceKind::Screen(_)
+                    ),
                     desc,
                 )
             })
         })
         .collect();
     let show_cam = matches_query(query, "Camera", "live input webcam video");
-    if !media.is_empty() || show_cam || query.is_empty() {
+    let show_screen = matches_query(
+        query,
+        super::screens_picker::SCREEN_TILE_NAME,
+        super::screens_picker::SCREEN_TILE_KEYWORDS,
+    );
+    if !media.is_empty() || show_cam || show_screen || query.is_empty() {
         shown_any = true;
         crate::theme::section_header(ui, "In this show");
         if media.is_empty() {
@@ -569,7 +579,7 @@ pub(super) fn render_media_section(
         }
         grid(ui, |ui| {
             for (id, live, desc) in &media {
-                let frame = editor.sources.frame(id).cloned();
+                let frame = visible_media_frame(editor, id);
                 let thumbs = &mut state.thumbs;
                 let hint = if *live {
                     format!("{desc} · Live input. Right-click for its settings.")
@@ -592,7 +602,7 @@ pub(super) fn render_media_section(
     if matches!(state.library.filter, Filter::Media) {
         missing_media(ui, editor, &media, actions);
     }
-    if query.is_empty() || show_cam {
+    if query.is_empty() || show_cam || show_screen {
         ui.horizontal(|ui| {
             if ui.button("Add media…").clicked() {
                 actions.add_media = true;
@@ -602,23 +612,33 @@ pub(super) fn render_media_section(
             }
         });
         crate::theme::section_header(ui, "Live input");
-        if show_cam {
+        if show_cam || show_screen {
             grid(ui, |ui| {
-                super::content::add_tile(
+                super::screens_picker::live_input_tiles(
                     ui,
                     editor,
                     menu,
                     &mut clicked,
-                    Tile::Camera,
-                    "Camera",
-                    "Live camera video feed",
-                    |_| None,
+                    show_cam,
+                    show_screen,
                 );
             });
         }
         spout_fold(ui, editor, &mut state.spout_sender);
     }
     (shown_any, clicked)
+}
+
+fn visible_media_frame(editor: &Editor, id: &str) -> Option<Arc<lumap_sources::Frame>> {
+    let covered_screen = matches!(
+        editor.project.source(id).map(|s| &s.kind),
+        Some(SourceKind::Screen(_))
+    ) && editor.cover_screens.is_covered(id);
+    if covered_screen {
+        None
+    } else {
+        editor.sources.frame(id).cloned()
+    }
 }
 
 fn missing_media(

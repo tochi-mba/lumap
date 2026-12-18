@@ -80,6 +80,9 @@ impl RemoteRole {
     /// Whether this role may set the parameter at `address`.
     #[must_use]
     pub fn may_set(self, address: &str) -> bool {
+        if address == "/screens/cover" {
+            return true;
+        }
         let under = |prefixes: &[&str]| prefixes.iter().any(|p| address.starts_with(p));
         match self {
             Self::Full => true,
@@ -131,7 +134,8 @@ impl RemoteRole {
             | RemoteCommand::RoomPalette(_)
             | RemoteCommand::Soundboard(_)
             | RemoteCommand::SetKeepPersonalOnPhone(_)
-            | RemoteCommand::ClearPrivateInbox => self.runs_the_room(),
+            | RemoteCommand::ClearPrivateInbox
+            | RemoteCommand::RoomWalk(_) => self.runs_the_room(),
             RemoteCommand::Sketch(act) => match act {
                 super::sketchpad::SketchRouteAction::SetGuestAccess { .. }
                 | super::sketchpad::SketchRouteAction::ClearWall { .. } => self.runs_the_room(),
@@ -144,7 +148,26 @@ impl RemoteRole {
                 super::soundboard::ShortcutRouteAction::Trigger { .. } => true,
                 _ => self.runs_the_room(),
             },
-            RemoteCommand::GameJoin { .. } | RemoteCommand::GameInput { .. } => self.plays(),
+            RemoteCommand::GameJoin { .. }
+            | RemoteCommand::GameInput { .. }
+            | RemoteCommand::Crowd(_) => self.plays(),
+            RemoteCommand::TrackpadKeyboard(cmd) => match cmd {
+                super::trackpad_keyboard::TrackpadKeyboardCommand::ScreenCover {
+                    cover: true,
+                    ..
+                } => true,
+                super::trackpad_keyboard::TrackpadKeyboardCommand::ScreenCover {
+                    cover: false,
+                    ..
+                }
+                | super::trackpad_keyboard::TrackpadKeyboardCommand::SetRemoteScreenPreview(_)
+                | super::trackpad_keyboard::TrackpadKeyboardCommand::Trackpad(_) => {
+                    self == Self::Full
+                }
+                super::trackpad_keyboard::TrackpadKeyboardCommand::Keyboard { .. } => {
+                    self.runs_the_room()
+                }
+            },
             RemoteCommand::PhonePointer(p) => {
                 self.runs_the_room()
                     || (self.plays()
@@ -171,7 +194,7 @@ impl RemoteRole {
     #[must_use]
     pub fn may_read(self, path: &str) -> bool {
         match path {
-            "/api/state" | "/api/v1/events" => true,
+            "/api/state" | "/api/v1/events" | "/api/phones/me" => true,
             "/api/companion"
             | "/api/companion/zones"
             | "/api/companion/events"
@@ -183,7 +206,10 @@ impl RemoteRole {
             | "/api/soundboard"
             | "/api/shortcuts"
             | "/api/pocket/pull"
-            | "/api/second-screen/inbox" => self.runs_the_room(),
+            | "/api/second-screen/inbox"
+            | "/api/room-walk" => self.runs_the_room(),
+            "/api/game/crowd" => self.plays(),
+            "/api/phones" => self == Self::Full,
             "/api/sketch" => super::sketchpad::role_may_read_sketch(self),
             p if super::second_screen::parse_player_private_path(p).is_some() => self.plays(),
             _ => self == Self::Full,

@@ -18,6 +18,7 @@ pub(crate) struct SourceCore {
     pub cameras: HashMap<String, String>,
     pub opened_kinds: HashMap<String, SourceKind>,
     pub backend: Arc<dyn CameraBackend>,
+    pub screens: Arc<live_input::screens::ScreenRuntime>,
     pub source_ms: HashMap<String, f32>,
     pub room_light: Option<room_light::LightAdaptation>,
     pub style_pack: Option<lumap_core::style_pack::PackStyle>,
@@ -79,6 +80,7 @@ impl SourceCore {
             cameras: HashMap::new(),
             opened_kinds: HashMap::new(),
             backend,
+            screens: live_input::screens::runtime(),
             source_ms: HashMap::new(),
             room_light: None,
             style_pack: None,
@@ -108,12 +110,32 @@ impl SourceCore {
             self.sources.remove(&id);
             cache.remove(&id);
             self.cameras.remove(&id);
+            self.screens.detach(&id);
             self.opened_kinds.remove(&id);
             self.source_ms.remove(&id);
         }
 
         let mut errors = Vec::new();
         for s in &project.sources {
+            if let SourceKind::Screen(share) = &s.kind {
+                if self.opened_kinds.get(&s.id) == Some(&s.kind) && self.sources.contains_key(&s.id)
+                {
+                    continue;
+                }
+                self.cameras.remove(&s.id);
+                self.opened_kinds.insert(s.id.clone(), s.kind.clone());
+                cache.remove(&s.id);
+                self.source_ms.remove(&s.id);
+                self.sources.insert(
+                    s.id.clone(),
+                    live_input::screens::open_source_with(
+                        Arc::clone(&self.screens),
+                        &s.id,
+                        share.clone(),
+                    ),
+                );
+                continue;
+            }
             if let SourceKind::Camera { device } = &s.kind {
                 let device = camera_shown(project, device);
                 if self.opened_kinds.get(&s.id) == Some(&s.kind)
@@ -343,39 +365,24 @@ impl SourceSet {
         base_dir: &Path,
         cameras: &Arc<dyn CameraBackend>,
     ) -> (Self, Vec<SourceError>) {
+        Self::open_with_screens(project, base_dir, cameras, &live_input::screens::runtime())
+    }
+
+    /// [`SourceSet::open_with`] using a caller-supplied [`live_input::screens::ScreenRuntime`].
+    pub fn open_with_screens(
+        project: &Project,
+        base_dir: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+        screens: &Arc<live_input::screens::ScreenRuntime>,
+    ) -> (Self, Vec<SourceError>) {
         let mut core = SourceCore::empty(Arc::clone(cameras));
-        let mut errors = Vec::new();
-        for s in &project.sources {
-            core.opened_kinds.insert(s.id.clone(), s.kind.clone());
-            let opened = if let SourceKind::Camera { device } = &s.kind {
-                let device = camera_shown(project, device);
-                core.cameras.insert(s.id.clone(), device.to_string());
-                Ok(live_input::camera::open_source_with(
-                    Arc::clone(cameras),
-                    device,
-                ))
-            } else {
-                open_source_with(s, base_dir, cameras)
-            };
-            match opened {
-                Ok(mut src) => {
-                    src.set_shown_aspect(crate::shown_aspect(project, &s.id));
-                    core.sources.insert(s.id.clone(), src);
-                }
-                Err(e) => {
-                    log::warn!("source {:?}: {e}", s.id);
-                    errors.push(e);
-                    core.sources.insert(
-                        s.id.clone(),
-                        Box::new(StaticSource(Arc::new(missing_frame()))),
-                    );
-                }
-            }
-        }
+        core.screens = Arc::clone(screens);
+        let mut cache = HashMap::new();
+        let errors = core.reload_diff(project, base_dir, cameras, &mut cache);
         (
             Self {
                 core,
-                cache: HashMap::new(),
+                cache,
                 room_meshes: HashMap::new(),
                 outside: crate::now_playing::OutsideMeter::default(),
                 content: None,
@@ -391,7 +398,9 @@ impl SourceSet {
             return;
         }
         let backend = Arc::clone(&self.core.backend);
+        let screens = Arc::clone(&self.core.screens);
         let moved = std::mem::replace(&mut self.core, SourceCore::empty(backend));
+        self.core.screens = screens;
         self.core.time = moved.time;
         self.core.room_light = moved.room_light;
         self.core.style_pack = moved.style_pack;
@@ -459,10 +468,17 @@ impl SourceSet {
         }
     }
 
+    /// Shared screen-capture runtime for this source set.
+    #[must_use]
+    pub fn screens(&self) -> &Arc<live_input::screens::ScreenRuntime> {
+        &self.core.screens
+    }
+
     /// Removes a source and its cached frame, timing stats, and camera binding.
     pub fn remove(&mut self, id: &str) {
         self.cache.remove(id);
         self.core.cameras.remove(id);
+        self.core.screens.detach(id);
         self.core.opened_kinds.remove(id);
         self.core.source_ms.remove(id);
         if let Some(c) = &mut self.content {

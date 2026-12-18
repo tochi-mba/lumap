@@ -104,6 +104,7 @@
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
             <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
@@ -178,6 +179,7 @@
           <li class="level-2"><a href="#seats-and-colours">Seats and colours</a></li>
           <li class="level-2"><a href="#when-a-players-controller-goes-away">When a player's controller goes away</a></li>
           <li class="level-2"><a href="#phones-as-players">Phones as players</a></li>
+          <li class="level-2"><a href="#the-crowd-has-a-say">The crowd has a say</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -218,6 +220,12 @@ touch pad for the running game with haptic taps, keeps its seat alive on heartbe
 yields cleanly if the phone sleeps or disconnects. Only the host seat (or <em><a class="term" data-term="full-remote" href="phone-remote.html">Full remote</a></em>) can change
 round difficulty or restart an active round, and secret card/prompt games keep each seat's hand
 strictly private on that phone.</p>
+<h2 id="the-crowd-has-a-say">The crowd has a say <a class="heading-link" href="#the-crowd-has-a-say" aria-label="Link to: The crowd has a say"><span aria-hidden="true">#</span></a></h2>
+<p>When all eight <a class="term" data-term="player-seat" href="#seats-and-colours">player seats</a> are occupied -- or whenever a phone toggles <strong>Watch</strong> in the <strong>Game</strong> tab -- viewers join the <strong>Crowd</strong> without interfering with player controls:</p>
+<ul>
+<li><strong>10-second live votes.</strong> Built-in games offer two live modifiers every 10 seconds (for example faster/slower beat lanes, cool-wall surge hints, or speed shifts). Every phone gets one vote per round across <code>&gt;= 44x44</code> touch buttons while the bottom of the wall displays the live split bar and countdown.</li>
+<li><strong>Cheer &amp; safe fallback.</strong> Anyone in the Crowd can tap <strong>Cheer</strong> (rate-limited to once per second per phone) to pulse a warm ambient glow around the edges of the wall. Ties or zero-vote rounds always fall back safely so the game keeps playing cleanly.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

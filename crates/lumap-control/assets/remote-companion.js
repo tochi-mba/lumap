@@ -504,6 +504,7 @@ function renderGame() {
       state._gamePad.join().then(info => {
         state._gameJoinPending = false;
         if (info && typeof info.seat === 'number') state.self_seat = info.seat;
+        if (info && typeof info.overflowed_to_crowd === 'boolean') state.overflowed_to_crowd = info.overflowed_to_crowd;
       }).catch(() => { state._gameJoinPending = false; });
     }
     const selfSeatNum = (g && typeof g.self_seat === 'number')
@@ -529,6 +530,33 @@ function renderGame() {
           onSelectCard: card => post('/api/game/input', { card_id: card.id || card.label, action: 'select_card' }, true),
         },
       );
+    }
+  }
+  const crowdHost = $('game-crowd-pad');
+  const crowdApi = globalThis.LumapCrowdPad;
+  if (crowdHost && crowdApi && typeof crowdApi.createCrowdPad === 'function') {
+    if (!state._crowdPad) {
+      state._crowdPad = crowdApi.createCrowdPad({
+        fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
+        navigator: globalThis.navigator,
+      });
+    }
+    const showCrowd = Boolean(g && g.active && (g.crowd || (Array.isArray(g.seats) && g.seats.length > 0)));
+    crowdHost.hidden = !showCrowd;
+    if (showCrowd) {
+      const crowdState = Object.assign({
+        round_id: 0,
+        prompt: '',
+        choices: null,
+        votes: [0, 0],
+        share_first: 0.5,
+        seconds_left: 0,
+        cheers: 0,
+        crowd_count: Number(g.crowd_count || 0),
+        overflowed_to_crowd: Boolean(state.overflowed_to_crowd),
+        watching: false,
+      }, g.crowd || {});
+      state._crowdPad.render(crowdHost, crowdState, { doc: document });
     }
   }
 }
