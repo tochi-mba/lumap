@@ -321,6 +321,7 @@ pub fn accept_stream(
 
 /// Same as [`accept_stream`], writing validated files under `dir`.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn accept_stream_to(
     role: RemoteRole,
     headers: &PhotoHeaders<'_>,
@@ -371,8 +372,8 @@ pub fn accept_stream_to(
     let id = next_photo_id();
     let purpose = headers
         .purpose
-        .map(PhotoPurpose::parse)
-        .unwrap_or(PhotoPurpose::General);
+        .map_or(PhotoPurpose::General, PhotoPurpose::parse);
+
     let tag = headers.tag.and_then(sanitize_tag);
     let seq = headers.seq.and_then(|s| s.trim().parse::<u64>().ok());
     let filename = sanitize_filename(headers.filename.unwrap_or(""), format.ext());
@@ -396,7 +397,7 @@ pub fn accept_stream_to(
     }
 
     let mut written = head_want;
-    let mut buf = [0u8; STREAM_BUF_LEN];
+    let mut buf = vec![0u8; STREAM_BUF_LEN];
     while written < size {
         let remain = size - written;
         let to_read = remain.min(buf.len());

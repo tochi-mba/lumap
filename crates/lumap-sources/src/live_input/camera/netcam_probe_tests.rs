@@ -195,8 +195,7 @@ fn viidure_getmediainfo_discovers_rtsp_port_and_wakeup_url() {
                     let _ = sock.set_nonblocking(false);
                     let _ = sock.set_read_timeout(Some(Duration::from_millis(250)));
                     let mut buf = [0u8; 1024];
-                    loop {
-                        let Ok(n) = sock.read(&mut buf) else { break };
+                    while let Ok(n) = sock.read(&mut buf) {
                         if n == 0 {
                             break;
                         }
@@ -286,8 +285,7 @@ fn rtsp_options_describe_matches_candidate_path_and_detects_401_without_leaking_
                     let _ = sock.set_nonblocking(false);
                     let _ = sock.set_read_timeout(Some(Duration::from_millis(250)));
                     let mut buf = [0u8; 1024];
-                    loop {
-                        let Ok(n) = sock.read(&mut buf) else { break };
+                    while let Ok(n) = sock.read(&mut buf) {
                         if n == 0 {
                             break;
                         }

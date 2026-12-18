@@ -39,10 +39,11 @@ impl RefusalDetail {
     }
 
     /// Returns a copy with `nearest` candidate names attached inside `fix` when non-empty.
+    #[must_use]
     pub fn with_nearest(mut self, nearest: Vec<String>) -> Self {
         if !nearest.is_empty() {
             if let Some(obj) = self.fix.as_object_mut() {
-                obj.insert("nearest".into(), json!(nearest));
+                obj.insert("nearest".into(), nearest.into());
             }
         }
         self

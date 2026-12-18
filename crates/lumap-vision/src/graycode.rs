@@ -135,8 +135,8 @@ impl GrayCode {
 #[derive(Debug, Clone, Copy)]
 pub struct DecodeSettings {
     /// Fallback white-minus-black brightness floor used for washed-out daylight pixels and when
-    /// fewer than 3 wide stripe pairs are available. Otherwise direct-light reachability (`d > 4
-    /// * noise` on both axes and 3 of 5 widest pairs within a factor of 2) decides.
+    /// fewer than 3 wide stripe pairs are available. Otherwise direct-light reachability
+    /// (`d > 4 * noise` on both axes and 3 of 5 widest pairs within a factor of 2) decides.
     pub min_contrast: u8,
     /// Noise floor in brightness levels added to [`Self::min_bit_ratio`] when gating stripes.
     pub min_bit_contrast: u8,

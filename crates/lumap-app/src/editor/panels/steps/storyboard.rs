@@ -247,7 +247,7 @@ fn handle_keyboard_nav(ui: &mut egui::Ui, editor: &mut Editor, scene_indices: &[
         m.focused().is_some_and(|id| {
             scene_indices
                 .iter()
-                .any(|&i| id == egui::Id::new(("sb-card-sel", i)))
+                .any(|&i| id == egui::Id::unique(("sb-card-sel", i)))
         })
     });
     if !has_card_focus {
@@ -273,7 +273,7 @@ fn handle_keyboard_nav(ui: &mut egui::Ui, editor: &mut Editor, scene_indices: &[
         let next_idx = scene_indices[next_pos];
         editor.selected_cue = Some(next_idx);
         ui.ctx()
-            .memory_mut(|m| m.request_focus(egui::Id::new(("sb-card-sel", next_idx))));
+            .memory_mut(|m| m.request_focus(egui::Id::unique(("sb-card-sel", next_idx))));
     } else if enter {
         if let Some(sel) = editor.selected_cue {
             editor.cue_go(sel, now);
@@ -374,7 +374,7 @@ fn card_title_row(
     state: &mut PanelState,
     c: &CardInfo<'_>,
 ) {
-    let rename_id = egui::Id::new(("sb-renaming", c.id));
+    let rename_id = egui::Id::unique(("sb-renaming", c.id));
     let renaming = !c.locked && ui.data(|d| d.get_temp::<bool>(rename_id)).unwrap_or(false);
     ui.horizontal(|ui| {
         ui.label(

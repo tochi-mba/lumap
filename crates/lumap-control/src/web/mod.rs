@@ -447,6 +447,7 @@ fn handle_early_static_or_upload(
     Some(request)
 }
 
+#[allow(clippy::too_many_lines)]
 fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let Some(phone) = served.gate.peer(&request) else {
         return;

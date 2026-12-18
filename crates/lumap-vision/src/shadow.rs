@@ -547,7 +547,7 @@ mod tests {
                 }
             }
         }
-        let latched = latched_at.expect("standing shadow should latch");
+        let latched = latched_at.unwrap_or_else(|| panic!("standing shadow should latch"));
         let after_delay = latched - (t_stand + delay);
         assert!(
             (0.95..=1.2).contains(&after_delay),

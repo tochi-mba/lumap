@@ -104,6 +104,7 @@ const DIP: f64 = 0.5;
 const DIP_TIME: f64 = 1.1;
 
 /// Plays a [`Soundtrack`] along a clock.
+#[allow(clippy::struct_excessive_bools)]
 pub struct Jukebox {
     player: Player,
     sounding: Vec<Sounding>,

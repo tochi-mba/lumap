@@ -48,7 +48,7 @@ fn is_legacy_cue_table(cues: &[Cue]) -> bool {
 }
 
 fn active_perform_view(ctx: &egui::Context, editor: &Editor) -> PerformView {
-    let key = egui::Id::new("lumap-perform-view-mode");
+    let key = egui::Id::unique("lumap-perform-view-mode");
     ctx.data_mut(|d| {
         let mut cache = d.get_temp::<PerformViewCache>(key).unwrap_or_default();
         if editor.path.is_some() && cache.last_path != editor.path {
@@ -69,7 +69,7 @@ fn active_perform_view(ctx: &egui::Context, editor: &Editor) -> PerformView {
 }
 
 fn set_perform_view(ctx: &egui::Context, path: Option<&Path>, view: PerformView) {
-    let key = egui::Id::new("lumap-perform-view-mode");
+    let key = egui::Id::unique("lumap-perform-view-mode");
     ctx.data_mut(|d| {
         d.insert_temp(
             key,

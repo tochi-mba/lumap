@@ -17,15 +17,15 @@ pub(super) fn transport_warp_to_quad(
     to_frame: [Vec2; 4],
 ) -> WarpKind {
     if let Ok(h) = Homography::from_points(from_frame, to_frame) {
-        let mut ok = true;
+        let ok = std::cell::Cell::new(true);
         let moved = warp.map_points(|p| match h.map(p) {
             Some(q) if q.is_finite() => q,
             _ => {
-                ok = false;
+                ok.set(false);
                 p
             }
         });
-        if ok {
+        if ok.get() {
             return moved;
         }
     }

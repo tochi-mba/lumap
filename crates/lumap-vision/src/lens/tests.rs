@@ -57,11 +57,13 @@ fn make_room(lens: LensDistortion, band: u8, mis_mod: Option<u64>) -> Correspond
                 (v / q).floor() * q + q * 0.5
             }
         };
-        Some(if mis_mod.is_some_and(|m| (next_rng(&mut rng) % m) == 0) {
-            Vec2::new(px + 90.0, py - 55.0)
-        } else {
-            Vec2::new(qt(px), qt(py))
-        })
+        Some(
+            if mis_mod.is_some_and(|m| next_rng(&mut rng).is_multiple_of(m)) {
+                Vec2::new(px + 90.0, py - 55.0)
+            } else {
+                Vec2::new(qt(px), qt(py))
+            },
+        )
     })
 }
 

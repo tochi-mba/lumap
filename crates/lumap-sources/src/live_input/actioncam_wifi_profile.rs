@@ -2,16 +2,22 @@
 //! self-cleaning temporary profile file guard, and `netsh` error translation.
 
 use std::fmt::Write as _;
+#[cfg(any(windows, test))]
 use std::fs::OpenOptions;
+#[cfg(any(windows, test))]
 use std::io::Write as _;
+#[cfg(any(windows, test))]
 use std::path::{Path, PathBuf};
+#[cfg(any(windows, test))]
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(any(windows, test))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Manual fallback instruction shown when automatic Wi-Fi switching is declined or unavailable.
 pub const MANUAL_JOIN_FALLBACK: &str =
     "join it in Windows yourself (connect a free Wi-Fi adapter to the camera's network)";
 
+#[cfg(any(windows, test))]
 static TEMP_PROFILE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Coarse brand/category hint derived from a Wi-Fi SSID.
@@ -236,10 +242,12 @@ pub fn build_wlan_profile_xml(ssid: &str, password: Option<&str>) -> Result<Stri
 }
 
 /// Self-deleting temporary XML profile file for `netsh wlan add profile`.
+#[cfg(any(windows, test))]
 pub(super) struct TempProfileFile {
     path: PathBuf,
 }
 
+#[cfg(any(windows, test))]
 impl TempProfileFile {
     /// Creates a unique temporary XML file in `std::env::temp_dir()`.
     pub(super) fn create(xml: &str) -> Result<Self, String> {
@@ -278,6 +286,7 @@ impl TempProfileFile {
     }
 }
 
+#[cfg(any(windows, test))]
 impl Drop for TempProfileFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);

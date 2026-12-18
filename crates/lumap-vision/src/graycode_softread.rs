@@ -356,6 +356,8 @@ pub(crate) fn refine_axis(
     (refined >= agree_lo && refined <= agree_hi).then_some(refined)
 }
 
+type ActivePairs = ([(u32, f32, f32); 20], usize, f32, bool);
+
 fn select_active_pairs(
     profile: &BlurProfile,
     pairs: &[PairObs],
@@ -363,7 +365,7 @@ fn select_active_pairs(
     direct: f32,
     k_lo: i64,
     k_hi: i64,
-) -> Option<([(u32, f32, f32); 20], usize, f32, bool)> {
+) -> Option<ActivePairs> {
     let mut active = [(0u32, 0.0f32, 0.0f32); 20];
     let mut n_active = 0usize;
     let mut oo = 0.0f32;

@@ -53,7 +53,7 @@ fn hartley_params<'a>(pts: impl Iterator<Item = &'a Vec2>) -> Option<(f64, f64, 
 fn jacobi_smallest_n<const N: usize>(
     mut a: [[f64; N]; N],
     sweeps: usize,
-) -> Option<(f64, f64, f64, [f64; N])> {
+) -> (f64, f64, f64, [f64; N]) {
     let mut v = [[0.0_f64; N]; N];
     for (i, row) in v.iter_mut().enumerate() {
         row[i] = 1.0;
@@ -103,12 +103,12 @@ fn jacobi_smallest_n<const N: usize>(
     eigs.sort_by(|x, y| x.0.total_cmp(&y.0));
     let col = eigs[0].1;
     let vec = std::array::from_fn(|r| v[r][col]);
-    Some((eigs[0].0, eigs[1].0, eigs[N - 1].0, vec))
+    (eigs[0].0, eigs[1].0, eigs[N - 1].0, vec)
 }
 
 /// Smallest right singular vector of weighted DLT equations via 9x9 symmetric Jacobi.
-fn jacobi_smallest(a: [[f64; 9]; 9]) -> Option<[f64; 9]> {
-    let (_, second_eig, max_eig, vec) = jacobi_smallest_n(a, 30)?;
+fn jacobi_smallest(a: &[[f64; 9]; 9]) -> Option<[f64; 9]> {
+    let (_, second_eig, max_eig, vec) = jacobi_smallest_n(*a, 30);
     if !max_eig.is_finite() || max_eig <= 1e-15 || second_eig <= 1e-10 * max_eig {
         return None;
     }
@@ -131,7 +131,7 @@ fn solve_normalized_dlt(norm_pairs: &[(Vec2, Vec2, f64)]) -> Option<[f64; 9]> {
             }
         }
     }
-    jacobi_smallest(ata)
+    jacobi_smallest(&ata)
 }
 
 struct NormSetup {
@@ -616,7 +616,7 @@ fn enforce_rank2_and_epipole(f: [f64; 9]) -> Option<([f64; 9], [f64; 3])> {
             fft[r][c] = (0..3).map(|k| f[r * 3 + k] * f[c * 3 + k]).sum();
         }
     }
-    let (_, _, _, e_raw) = jacobi_smallest_n(fft, 20)?;
+    let (_, _, _, e_raw) = jacobi_smallest_n(fft, 20);
     let len = dot3(e_raw, e_raw).sqrt();
     if !len.is_finite() || len < 1e-12 {
         return None;
@@ -745,7 +745,7 @@ fn solve_fundamental_dlt(norm_pairs: &[(Vec2, Vec2, f64)]) -> Option<[f64; 9]> {
             }
         }
     }
-    jacobi_smallest(ata)
+    jacobi_smallest(&ata)
 }
 
 pub(crate) fn line_residual_and_grad(f: &[f64; 9], cam: Vec2, proj: Vec2) -> Option<(f64, f64)> {
@@ -798,8 +798,12 @@ pub(crate) fn canonicalize_rule(
         }
     }
     if neg > pos {
-        f.iter_mut().for_each(|v| *v = -*v);
-        s.iter_mut().for_each(|v| *v = -*v);
+        for v in &mut f {
+            *v = -*v;
+        }
+        for v in &mut s {
+            *v = -*v;
+        }
     }
     (f, e, s)
 }
@@ -945,6 +949,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
     fn fundamental_fit_gives_linear_relief_on_each_plane() {
         let p_cam = [0.45_f64, 0.05, 0.0];
         let (f_cam, f_proj, cw, ch) = (320.0_f64, 520.0_f64, 320.0_f64, 180.0_f64);

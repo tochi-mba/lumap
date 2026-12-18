@@ -238,7 +238,7 @@ fn fast_initial_answer_arrives_near_three_point_two_seconds_plus_delay() {
     }
     let (guide, at) = first_at.unwrap();
     assert_eq!(guide.kind, AimKind::GotIt);
-    assert!(at >= 3.2 && at <= 5.6, "answered at {at}s");
+    assert!((3.2..=5.6).contains(&at), "answered at {at}s");
 }
 
 fn run_scene(

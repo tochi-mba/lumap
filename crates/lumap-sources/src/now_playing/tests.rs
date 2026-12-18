@@ -241,11 +241,13 @@ fn outside_meter_reads_live_bands_and_flags_protected_streams() {
 
     // Feed a low kick tone and verify low bands light while high bands stay quiet.
     let kick: Vec<f32> = (0..2048)
-        .map(|i| (0.7 * (TAU * 70.0 * i as f64 / 48_000.0).sin()) as f32)
+        .map(|i| (0.7 * (TAU * 70.0 * f64::from(i) / 48_000.0).sin()) as f32)
         .collect();
     fake_sound.push(&kick, SoundState::Playing);
     let detail = meter.read_detail();
-    let bands = detail.bands.expect("live bands from system sound");
+    let bands = detail
+        .bands
+        .unwrap_or_else(|| panic!("live bands from system sound"));
     assert!(bands[0..4].iter().copied().fold(0.0, f32::max) > 0.6);
     assert!(bands[11..16].iter().copied().fold(0.0, f32::max) < 0.05);
     assert_eq!(meter.notice(), None);

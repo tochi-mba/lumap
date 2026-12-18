@@ -4,7 +4,9 @@
 use crate::scan::ScanData;
 use lumap_core::geom::{Homography, Mat3, Vec2};
 use lumap_core::project::{MadeFrom, Project, Surface};
-use lumap_core::warp::{Quad, WarpKind};
+#[cfg(test)]
+use lumap_core::warp::Quad;
+use lumap_core::warp::WarpKind;
 use lumap_vision::shift::{self, EccSettings};
 use lumap_vision::{Gray, Rgba};
 

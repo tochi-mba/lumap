@@ -391,7 +391,7 @@ pub struct Editor {
     /// Pending assistant prompts queued by the phone remote UI.
     pub pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
     /// Authoritative show A/V sync clock coordinator and mutual buffer hold.
-    pub av_sync: av_sync::AvSyncCoordinator,
+    pub av_sync: AvSyncCoordinator,
     /// Active pre-show countdown waiting to fire GO.
     pub countdown: Option<music::ActiveCountdown>,
     /// A setlist's countdown to its next show, while one runs: seconds left, seconds in all
@@ -604,7 +604,7 @@ impl Editor {
             ambient_lint: std::collections::HashMap::new(),
             remote_assistant: None,
             pending_phone_assistant: Vec::new(),
-            av_sync: av_sync::AvSyncCoordinator::new(),
+            av_sync: AvSyncCoordinator::new(),
             countdown: None,
             setlist_countdown: None,
             last_go: None,

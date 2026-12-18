@@ -485,7 +485,7 @@ impl TileContrast {
             let mut seen = 0usize;
             for tile in grid {
                 for &v in &tile[k] {
-                    if seen % step == 0 {
+                    if seen.is_multiple_of(step) {
                         sample.push(v);
                     }
                     seen += 1;

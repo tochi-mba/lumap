@@ -402,7 +402,7 @@ mod tests {
         let text = priority_text();
         assert!(text.contains("Blackout > Game > Notification > Show > Ambient > Manual"));
         let entries: Vec<TermEntry> =
-            serde_json::from_str(TERMS_JSON).expect("valid docs/terms.json");
+            serde_json::from_str(TERMS_JSON).unwrap_or_else(|e| panic!("invalid terms: {e}"));
         for tile in LampTile::ALL {
             let expected = entries
                 .iter()

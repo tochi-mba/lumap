@@ -74,7 +74,7 @@ impl ProtectedDetector {
             SoundState::Refused => {
                 self.protected = true;
             }
-            SoundState::Playing => {
+            SoundState::Playing | SoundState::NoDevice => {
                 self.quiet_meter_since = None;
                 self.protected = false;
             }
@@ -88,10 +88,6 @@ impl ProtectedDetector {
                     self.quiet_meter_since = None;
                     self.protected = false;
                 }
-            }
-            SoundState::NoDevice => {
-                self.quiet_meter_since = None;
-                self.protected = false;
             }
         }
         self.protected
@@ -210,7 +206,7 @@ enum MeterMode {
     FeedOnly,
     InlineSound {
         sound: Box<dyn SystemSound>,
-        ear: LiveEar,
+        ear: Box<LiveEar>,
         buf: Vec<f32>,
     },
 }
@@ -256,7 +252,7 @@ impl OutsideMeter {
         let ear = LiveEar::new(sound.sample_rate());
         self.mode = Some(MeterMode::InlineSound {
             sound,
-            ear,
+            ear: Box::new(ear),
             buf: Vec::with_capacity(2048),
         });
         self.feed = None;

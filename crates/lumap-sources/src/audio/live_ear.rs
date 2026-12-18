@@ -23,7 +23,7 @@ const HOP_SECS: f64 = 0.010;
 const PLP_WINDOW_SECS: f64 = 6.0;
 /// Number of consecutive agreeing beats required before `known` turns `true`.
 pub const AGREEING_BEATS_FOR_KNOWN: u32 = 8;
-/// Number of log-spaced bands used for SuperFlux onset detection.
+/// Number of log-spaced bands used for `SuperFlux` onset detection.
 const FLUX_BANDS: usize = 64;
 /// Decibel dynamic range for the 16-band spectrum (matches [`crate::bands`]).
 const FLOOR_DB: f64 = 48.0;
@@ -93,7 +93,7 @@ pub struct PredictedBeat {
     pub known: bool,
 }
 
-/// Real-time 1 024-sample SuperFlux + 6-second PLP beat and spectrum ear.
+/// Real-time 1 024-sample `SuperFlux` + 6-second PLP beat and spectrum ear.
 #[derive(Debug, Clone)]
 pub struct LiveEar {
     rate: u32,
@@ -309,6 +309,7 @@ impl LiveEar {
         self.was_stopped = false;
     }
 
+    #[allow(clippy::too_many_lines)]
     fn step_window(&mut self) {
         let mut sq = 0.0;
         let mut max_abs = 0.0_f32;
@@ -459,6 +460,7 @@ impl LiveEar {
         self.advance_oscillator();
     }
 
+    #[allow(clippy::too_many_lines)]
     fn update_plp(&mut self) {
         let len = self.onset_ring.len();
         let min_frames = (2.2 * self.fps).round() as usize;

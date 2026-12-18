@@ -10,8 +10,8 @@
 //! 5. Auto-dismiss after 20 seconds without losing the scan.
 //! 6. Validate a follow-up photo (>= 12 tags and fit error <= 2 px) and report the gain.
 
-use super::super::super::scan::ScanData;
 use lumap_core::geom::Vec2;
+use lumap_session::scan::ScanData;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::depth::JUMP as STEP_JUMP;
 use lumap_vision::doubt::{GLARE_GAIN, GLOSS_WHITE};
@@ -383,7 +383,7 @@ fn measure_flat_inliers(scan: &ScanData, base_tol: f64) -> f64 {
             let band = scan.corr.band(idx);
             let tol = base_tol.max(Correspondence::band_tolerance(band));
             total += 1;
-            let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let c = Vec2::new(x as f64 + 0.5, y as f64 + 0.5);
             if wall.to_projector(c).is_some_and(|q| q.distance(p) <= tol) {
                 inliers += 1;
             }

@@ -371,7 +371,7 @@ fn refine_fundamental_irls(
     sig: &[f64],
     init: FModel,
     rounds: usize,
-) -> Option<FModel> {
+) -> FModel {
     let ids: Vec<usize> = (0..cam.len())
         .step_by(cam.len().div_ceil(5000).max(1))
         .collect();
@@ -399,7 +399,7 @@ fn refine_fundamental_irls(
             (best_loss, best) = (loss, cur);
         }
     }
-    Some(canonicalize_rule(cam, proj, best))
+    canonicalize_rule(cam, proj, best)
 }
 
 fn evaluate_rule_gate(
@@ -483,7 +483,7 @@ fn fit_rule_model(
 ) -> Option<(Vec<Vec2>, FModel)> {
     let undist: Vec<Vec2> = s.cam.iter().map(|&p| lens.undistort(p)).collect();
     let init = search_fundamental_seed(&undist, &s.proj, &s.sigmas, &s.cells, draws)?;
-    let refined = refine_fundamental_irls(&undist, &s.proj, &s.sigmas, init, rounds)?;
+    let refined = refine_fundamental_irls(&undist, &s.proj, &s.sigmas, init, rounds);
     Some((undist, refined))
 }
 
@@ -622,8 +622,8 @@ fn fit_joint_room(s: &FineSamples, base: LensDistortion) -> Option<LensFit> {
         let (u, m) = fit_rule_model(s, base.with_k1(k1), 110, 6)?;
         if k1 == 0.0 {
             let (mut sq, mut cnt) = (0.0, 0usize);
-            for i in 0..u.len() {
-                if let Some((e, _)) = line_residual_and_grad(&m.0, u[i], s.proj[i]) {
+            for (&point, &projected) in u.iter().zip(&s.proj) {
+                if let Some((e, _)) = line_residual_and_grad(&m.0, point, projected) {
                     (sq, cnt) = (sq + e * e, cnt + 1);
                 }
             }
@@ -710,13 +710,15 @@ fn search_flat_k1_k2(
     Some((bk1, bk2, eval(bk1, bk2)?))
 }
 
+type FlatInliers = (Vec<(Vec2, Vec2)>, Vec<f64>, Vec<f64>);
+
 fn filter_flat_inliers(
     pairs: &[(Vec2, Vec2)],
     weights: &[f64],
     tols: &[f64],
     tol: f64,
     lens: Option<LensDistortion>,
-) -> Option<(Vec<(Vec2, Vec2)>, Vec<f64>, Vec<f64>)> {
+) -> Option<FlatInliers> {
     let rev: Vec<_> = pairs
         .iter()
         .map(|&(c, p)| (p, lens.map_or(c, |l| l.undistort(c))))

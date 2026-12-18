@@ -70,18 +70,12 @@ impl AxisLayout {
 /// Pair readings fetched for a single camera pixel.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DirectStats {
-    /// Direct light on the X axis (second largest `|P - Q|` over 8..=64 px stripes).
-    pub d_x: f32,
-    /// Direct light on the Y axis (second largest `|P - Q|` over 8..=64 px stripes).
-    pub d_y: f32,
     /// Combined direct light across both axes.
     pub direct: f32,
     /// Indirect (bounced) rest: `(white - black - direct).max(0.0)`.
     pub indirect: f32,
     /// Whether both axes satisfy the direct-light reachability test (or legacy fallback).
     pub reached: bool,
-    /// True when either axis fell back because fewer than [`MIN_DIRECT_PAIRS`] pairs existed.
-    pub fallback: bool,
 }
 
 /// Decision for one Gray-code stripe bit.
@@ -283,12 +277,9 @@ pub(crate) fn measure_pixel(
     };
 
     DirectStats {
-        d_x,
-        d_y,
         direct,
         indirect,
         reached,
-        fallback,
     }
 }
 
