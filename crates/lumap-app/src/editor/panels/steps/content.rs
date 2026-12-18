@@ -26,7 +26,6 @@ use lumap_core::project::{
 use lumap_sources::last_light_src::mark_last_light_source;
 use lumap_sources::solid_soft::{SolidLightSettings, DEFAULT_SOFT_EDGE_PCT, DEFAULT_WARMTH_K};
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::Duration;
 
 /// Side of a tile's preview, in points.
@@ -88,6 +87,10 @@ pub enum Tile {
     LastLight,
     /// Borrow a Colour camera/phone spilled-paint flood source.
     BorrowColour,
+    /// Hidden Strip Lights glow behind one mapped surface.
+    HiddenStrip,
+    /// Dome over Your Mug glass dome & particles around one mapped object.
+    SnowDome,
     /// A room effect, drawn from the projector's scan.
     Room(RoomEffect),
     /// Paint drawn on the wall with a light, a hand, or a controller.
@@ -140,6 +143,7 @@ pub struct LibraryState {
     pub(super) paused: bool,
     pub(super) missing: bool,
     pressed: Option<Pressed>,
+    prior_sources: HashMap<String, String>,
     pub(super) active_tool: Option<ActiveToolStage>,
 }
 
@@ -231,7 +235,9 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         Tile::Camera => SourceKind::Camera {
             device: String::new(),
         },
-        Tile::Look(_) | Tile::Source(_) | Tile::Screen => return None,
+        Tile::Look(_) | Tile::Source(_) | Tile::Screen | Tile::HiddenStrip | Tile::SnowDome => {
+            return None;
+        }
     })
 }
 
@@ -327,6 +333,20 @@ fn apply_existing_tile(editor: &mut Editor, tile: &Tile, surfaces: &[String]) ->
             }
             true
         }
+        Tile::HiddenStrip => {
+            let mut applied = false;
+            for sid in surfaces {
+                applied |= lumap_session::room::whole::apply_hidden_strip(editor, sid).is_some();
+            }
+            if applied {
+                editor.yield_stage_for_content("Hidden Strip Lights");
+            }
+            true
+        }
+        Tile::SnowDome => {
+            super::snow_dome_ui::apply_snow_dome_to_surfaces(editor, surfaces);
+            true
+        }
         _ => false,
     }
 }
@@ -361,93 +381,11 @@ fn apply_light_extra_for_tile(p: &mut lumap_core::Project, source_id: &str, tile
     }
 }
 
-fn warning_for_cached(ctx: &egui::Context, editor: &Editor, id: &str) -> Option<(String, String)> {
-    #[derive(Clone)]
-    struct CachedWarn {
-        scan_ptr: usize,
-        output: String,
-        warp: lumap_core::warp::WarpKind,
-        value: Option<(String, String)>,
-    }
-    let surface = editor.project.surface(id)?;
-    let scan = editor.scans.get(&surface.output)?;
-    let scan_ptr = Arc::as_ptr(&scan) as usize;
-    let cache_id = egui::Id::NULL.with(("lumap-content-warn-cache", id));
-    if let Some(hit) = ctx.data(|d| d.get_temp::<CachedWarn>(cache_id)) {
-        if hit.scan_ptr == scan_ptr && hit.output == surface.output && hit.warp == surface.warp {
-            return hit.value;
-        }
-    }
-    let value = crate::editor::scan::surface::seen(&scan, surface).and_then(|seen| {
-        let text = seen.warning(id)?;
-        let more = seen
-            .say(id)
-            .or_else(|| seen.troubles.first().map(|t| t.text.clone()))
-            .unwrap_or_default();
-        Some((text, more))
-    });
-    ctx.data_mut(|d| {
-        d.insert_temp(
-            cache_id,
-            CachedWarn {
-                scan_ptr,
-                output: surface.output.clone(),
-                warp: surface.warp.clone(),
-                value: value.clone(),
-            },
-        )
-    });
-    value
-}
-
 /// Warns, in the live colour, when the scan says surface `id` is out of focus or read badly.
 pub fn warn(ui: &mut egui::Ui, editor: &Editor, id: &str) {
-    if let Some((text, more)) = warning_for_cached(ui.ctx(), editor, id) {
+    if let Some((text, more)) = super::content_features::warning_for_cached(ui.ctx(), editor, id) {
         ui.label(RichText::new(text).color(crate::theme::LIVE).small())
             .on_hover_text(more);
-    }
-}
-
-fn warn_button(ui: &mut egui::Ui, id: &str, text: &str, more: &str) -> bool {
-    ui.add(egui::Button::new(RichText::new(text).color(crate::theme::LIVE).small()).frame(false))
-        .on_hover_text(format!("{more}\n\nClick to select {id}"))
-        .clicked()
-}
-
-fn warnings_summary(ui: &mut egui::Ui, editor: &mut Editor, ids: &[String]) {
-    let warnings: Vec<(String, String, String)> = ids
-        .iter()
-        .filter_map(|id| warning_for_cached(ui.ctx(), editor, id).map(|(t, m)| (id.clone(), t, m)))
-        .collect();
-    let mut select = None;
-    if warnings.len() == 1 {
-        let (id, text, more) = &warnings[0];
-        if warn_button(ui, id, text, more) {
-            select = Some(id.clone());
-        }
-    } else if warnings.len() > 1 {
-        let hdr = RichText::new(format!("{} surface scan warnings", warnings.len()))
-            .color(crate::theme::LIVE)
-            .small();
-        egui::CollapsingHeader::new(hdr)
-            .id_salt("content-scan-warnings")
-            .default_open(false)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("content-scan-warnings-scroll")
-                    .max_height(130.0)
-                    .show(ui, |ui| {
-                        for (id, text, more) in &warnings {
-                            if warn_button(ui, id, text, more) {
-                                select = Some(id.clone());
-                            }
-                        }
-                    });
-            });
-    }
-    if let Some(id) = select {
-        editor.selection = Selection::Surface { id, mask: None };
-        editor.extra_selected.clear();
     }
 }
 
@@ -535,8 +473,18 @@ pub fn library_contents(
     if render_active_bars(ui, editor, state, canvas) {
         return;
     }
-    let on = state.library.pressed.as_ref().map(|p| p.tile.clone());
-    let mut menu = LibraryMenu::new(super::map::current_projector(editor, canvas), on);
+    let target_ids = targets(editor, canvas);
+    let (active_tile, on_surface) =
+        super::library_menu::active_tile_for_targets(editor, &target_ids);
+    let hidden_strip_on = super::library_menu::hidden_strip_active(editor, &target_ids);
+    let snow_dome_on = super::library_menu::snow_dome_active(editor, &target_ids);
+    let mut menu = LibraryMenu::new(
+        super::map::current_projector(editor, canvas),
+        active_tile,
+        on_surface,
+        hidden_strip_on,
+        snow_dome_on,
+    );
     let (clicked, animated_visible, _) =
         render_library_scroll(ui, editor, state, canvas, actions, &query, now, &mut menu);
     menu.apply(editor, canvas, actions);
@@ -591,7 +539,15 @@ fn render_library_header(
     let scope = crate::theme::notice(ui, &apply_to_text, color)
         .on_hover_text("Drag onto the canvas to target one surface.");
     crate::editor::ghost_overlay::Destination::Library.point(&scope);
-    warnings_summary(ui, editor, &target_ids);
+    if editor.project.outputs.is_empty()
+        && ui
+            .small_button("Go to Rig")
+            .on_hover_text("Add a projector in Rig first")
+            .clicked()
+    {
+        actions.open_stage_view = true;
+    }
+    super::content_features::warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
     ui.add_space(4.0);
     ui.add(
@@ -834,17 +790,25 @@ fn render_creatures_section(
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
     let show_pet = matches_query(query, "Mote Pet", "creature mascot pet interactive");
+    let show_dome = matches_query(
+        query,
+        "Dome over Your Mug",
+        "snow dome glass mug gold petals ash shake controller 3d",
+    );
     let shapes: Vec<IllusionShape> = IllusionShape::ALL
         .into_iter()
         .filter(|s| matches_query(query, s.label(), "3d illusion perspective globe box sprite"))
         .collect();
-    if !show_pet && shapes.is_empty() {
+    if !show_pet && !show_dome && shapes.is_empty() {
         return (false, None);
     }
     let mut clicked = None;
     crate::theme::section_header(
         ui,
-        &format!("Creatures & 3D ({})", usize::from(show_pet) + shapes.len()),
+        &format!(
+            "Creatures & 3D ({})",
+            usize::from(show_pet) + usize::from(show_dome) + shapes.len()
+        ),
     );
     grid(ui, |ui| {
         if show_pet {
@@ -856,6 +820,19 @@ fn render_creatures_section(
                 Tile::Pet,
                 "Mote Pet",
                 "Interactive room mascot with poses and moods",
+                |_| None,
+            );
+        }
+        if show_dome {
+            add_tagged_tile(
+                ui,
+                editor,
+                menu,
+                &mut clicked,
+                Tile::SnowDome,
+                "Dome over Your Mug",
+                "Glass snow dome around a mapped object; shake controller to swirl (one surface)",
+                content_drop::TAG_ONE_SURFACE,
                 |_| None,
             );
         }
@@ -895,6 +872,53 @@ pub(super) fn press_tile(
             (editor.selection, editor.extra_selected) = last.was;
             editor.status = "Taken off: it is as it was before.".into();
             return;
+        }
+    }
+    let target_ids = targets(editor, canvas);
+    if t == Tile::SnowDome && super::snow_dome_ui::toggle_snow_dome_off(editor, canvas, &target_ids)
+    {
+        return;
+    }
+    if t == Tile::HiddenStrip {
+        let mut strips = target_ids
+            .iter()
+            .filter(|sid| {
+                lumap_session::room::whole::hidden_strip_for_surface(&editor.project, sid).is_some()
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        if !strips.is_empty() && strips.len() == target_ids.len() {
+            for sid in strips.drain(..) {
+                lumap_session::room::whole::take_off_hidden_strip(editor, &sid);
+            }
+            return;
+        }
+        if target_ids.is_empty() {
+            let preferred = super::map::current_projector(editor, canvas);
+            let Some(sid) = super::room::target_projector(editor, preferred.as_deref())
+                .and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
+            else {
+                editor.problem("Add a projector in Rig first.");
+                return;
+            };
+            if lumap_session::room::whole::hidden_strip_for_surface(&editor.project, &sid).is_some()
+            {
+                lumap_session::room::whole::take_off_hidden_strip(editor, &sid);
+                return;
+            }
+        }
+    } else if !target_ids.is_empty()
+        && super::library_menu::active_tile_for_targets(editor, &target_ids)
+            .0
+            .as_ref()
+            == Some(&t)
+        && super::library_menu::take_off_active_tile(editor, &target_ids, &library.prior_sources)
+    {
+        return;
+    }
+    for sid in &target_ids {
+        if let Some(s) = editor.project.surface(sid) {
+            library.prior_sources.insert(sid.clone(), s.source.clone());
         }
     }
     let was = (editor.selection.clone(), editor.extra_selected.clone());

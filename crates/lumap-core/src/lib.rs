@@ -72,6 +72,7 @@ pub mod screens_privacy;
 pub mod shortcuts;
 pub mod sketchpad;
 pub mod smart_home;
+pub mod snow_dome;
 pub mod soundtrack;
 pub mod spatial_grab;
 pub mod spatial_menu;

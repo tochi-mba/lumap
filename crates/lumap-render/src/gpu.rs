@@ -121,6 +121,9 @@ impl PostUniforms {
 pub(super) struct CachedTexture {
     pub(super) texture: wgpu::Texture,
     pub(super) view: wgpu::TextureView,
+    pub(super) level_views: Vec<wgpu::TextureView>,
+    pub(super) mip_bind_groups: Vec<wgpu::BindGroup>,
+    pub(super) mips_dirty: bool,
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) gen: u64,
@@ -173,6 +176,8 @@ pub struct GpuRenderer {
     pub(super) device: wgpu::Device,
     pub(super) queue: wgpu::Queue,
     pub(super) sampler: wgpu::Sampler,
+    pub(super) mip_layout: wgpu::BindGroupLayout,
+    pub(super) mip_pipeline: wgpu::RenderPipeline,
     pub(super) surface_layout: wgpu::BindGroupLayout,
     /// By blend mode, and whether the composite holds light.
     surface_pipelines: HashMap<(BlendMode, bool), wgpu::RenderPipeline>,
@@ -227,9 +232,10 @@ impl GpuRenderer {
             address_mode_w: wgpu::AddressMode::ClampToEdge,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
+        let (mip_layout, mip_pipeline) = Self::create_mip_pipeline(&device);
         let texture_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -372,6 +378,8 @@ impl GpuRenderer {
             device,
             queue,
             sampler,
+            mip_layout,
+            mip_pipeline,
             surface_layout,
             surface_pipelines,
             light,
@@ -517,14 +525,15 @@ impl GpuRenderer {
             .iter()
             .filter_map(|d| self.prepare_draw(key, d, linear))
             .collect();
-        let Some(composite) = self.composites.get(key) else {
-            return;
-        };
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("lumap composite"),
             });
+        self.encode_pending_mips(&mut encoder);
+        let Some(composite) = self.composites.get(key) else {
+            return;
+        };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lumap composite"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {

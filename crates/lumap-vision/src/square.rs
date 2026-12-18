@@ -7,6 +7,7 @@
 //! (keeping the surface's own tilt, width, height and middle) and carried back to the
 //! projector. Put the camera where the audience sits and the picture is square to them.
 
+use crate::calib::directions::{CameraIntrinsics, FacePlane};
 use crate::correspondence::{Correspondence, ProjectorMap};
 use crate::homography::{self, RansacSettings};
 use crate::lens::LensDistortion;
@@ -132,6 +133,69 @@ pub fn square(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<Squared> {
     square_with_lens(map, corners, None)
 }
 
+fn rect_from_quad(pts: [Vec2; 4], align_axes: bool) -> Option<[Vec2; 4]> {
+    let (top, bottom) = (pts[1] - pts[0], pts[2] - pts[3]);
+    let (left, right) = (pts[3] - pts[0], pts[2] - pts[1]);
+    let (u, v) = if align_axes {
+        let u = if top.x + bottom.x < 0.0 {
+            Vec2::new(-1.0, 0.0)
+        } else {
+            Vec2::new(1.0, 0.0)
+        };
+        let v = if left.y + right.y < 0.0 {
+            Vec2::new(0.0, -1.0)
+        } else {
+            Vec2::new(0.0, 1.0)
+        };
+        (u, v)
+    } else {
+        let along =
+            top.scale(1.0 / top.length().max(1e-9)) + bottom.scale(1.0 / bottom.length().max(1e-9));
+        if along.length() < 1e-9 {
+            return None;
+        }
+        let u = along.scale(1.0 / along.length());
+        let v0 = Vec2::new(-u.y, u.x);
+        let v = if left.dot(v0) < 0.0 {
+            v0.scale(-1.0)
+        } else {
+            v0
+        };
+        (u, v)
+    };
+    let width = 0.5 * (top.dot(u).abs() + bottom.dot(u).abs());
+    let height = 0.5 * (left.dot(v).abs() + right.dot(v).abs());
+    if !width.is_finite() || !height.is_finite() || width < 1e-9 || height < 1e-9 {
+        return None;
+    }
+    let middle = (pts[0] + pts[1] + pts[2] + pts[3]).scale(0.25);
+    let (hu, hv) = (u.scale(width * 0.5), v.scale(height * 0.5));
+    Some([
+        middle - hu - hv,
+        middle + hu - hv,
+        middle + hu + hv,
+        middle - hu + hv,
+    ])
+}
+
+fn finish_squared(
+    plane: &Homography,
+    in_camera_undist: [Vec2; 4],
+    lens: Option<&LensDistortion>,
+    flat: f64,
+) -> Option<Squared> {
+    let back: Vec<Vec2> = in_camera_undist
+        .iter()
+        .map(|c| plane.map(*c).filter(|p| p.is_finite()))
+        .collect::<Option<_>>()?;
+    let bend = |c: Vec2| lens.map_or(c, |l| l.distort(c));
+    Some(Squared {
+        corners: [back[0], back[1], back[2], back[3]],
+        in_camera: in_camera_undist.map(bend),
+        flat,
+    })
+}
+
 /// [`square`] through a camera whose `lens` bends its picture: the surface is made a rectangle
 /// in the straightened picture, the one a person standing at the camera sees, rather than in
 /// the bent one. `in_camera` is then the camera's own pixels, bent with the lens.
@@ -141,40 +205,54 @@ pub fn square_with_lens(
     lens: Option<&LensDistortion>,
 ) -> Option<Squared> {
     let (plane, seen, flat) = seen_with_lens(map, corners, lens)?;
-    let (top, bottom) = (seen[1] - seen[0], seen[2] - seen[3]);
-    let along =
-        top.scale(1.0 / top.length().max(1e-9)) + bottom.scale(1.0 / bottom.length().max(1e-9));
-    if along.length() < 1e-9 {
-        return None;
+    let in_camera = rect_from_quad(seen, false)?;
+    finish_squared(&plane, in_camera, lens, flat)
+}
+
+fn rectify_on_wall(
+    map: &ProjectorMap,
+    corners: [Vec2; 4],
+    lens: Option<&LensDistortion>,
+    intrinsics: &CameraIntrinsics,
+    face: &FacePlane,
+    align_to_wall_axes: bool,
+) -> Option<Squared> {
+    let (plane, seen, flat) = seen_with_lens(map, corners, lens)?;
+    let mut on_wall = [Vec2::ZERO; 4];
+    for (slot, c) in on_wall.iter_mut().zip(seen) {
+        *slot = face.project_to_plane(intrinsics, c)?;
     }
-    let u = along.scale(1.0 / along.length());
-    let v = Vec2::new(-u.y, u.x);
-    let width = 0.5 * (top.dot(u).abs() + bottom.dot(u).abs());
-    let height = 0.5 * ((seen[3] - seen[0]).dot(v).abs() + (seen[2] - seen[1]).dot(v).abs());
-    // v points down the surface when its corners go round the usual way.
-    let v = if (seen[3] - seen[0]).dot(v) < 0.0 {
-        v.scale(-1.0)
-    } else {
-        v
-    };
-    let middle = (seen[0] + seen[1] + seen[2] + seen[3]).scale(0.25);
-    let (hu, hv) = (u.scale(width / 2.0), v.scale(height / 2.0));
-    let in_camera = [
-        middle - hu - hv,
-        middle + hu - hv,
-        middle + hu + hv,
-        middle - hu + hv,
-    ];
-    let back: Vec<Vec2> = in_camera
-        .iter()
-        .map(|c| plane.map(*c).filter(|p| p.is_finite()))
-        .collect::<Option<_>>()?;
-    let bend = |c: Vec2| lens.map_or(c, |l| l.distort(c));
-    Some(Squared {
-        corners: [back[0], back[1], back[2], back[3]],
-        in_camera: in_camera.map(bend),
-        flat,
-    })
+    let wall_rect = rect_from_quad(on_wall, align_to_wall_axes)?;
+    let mut in_camera = [Vec2::ZERO; 4];
+    for (slot, w) in in_camera.iter_mut().zip(wall_rect) {
+        *slot = face.unproject_from_plane(intrinsics, w)?;
+    }
+    finish_squared(&plane, in_camera, lens, flat)
+}
+
+/// Squares the surface with `corners` **on the wall** defined by `face` (`n = K^-1 v_level x
+/// K^-1 v_up`) under `intrinsics`, keeping its own tilt, width, height, and middle on that
+/// wall plane rather than in the camera's view.
+pub fn square_on_wall(
+    map: &ProjectorMap,
+    corners: [Vec2; 4],
+    lens: Option<&LensDistortion>,
+    intrinsics: &CameraIntrinsics,
+    face: &FacePlane,
+) -> Option<Squared> {
+    rectify_on_wall(map, corners, lens, intrinsics, face, false)
+}
+
+/// Levels and squares the surface with `corners` to the wall plane's horizontal (`level`) and
+/// vertical (`up`) axes under `intrinsics`.
+pub fn level_on_wall(
+    map: &ProjectorMap,
+    corners: [Vec2; 4],
+    lens: Option<&LensDistortion>,
+    intrinsics: &CameraIntrinsics,
+    face: &FacePlane,
+) -> Option<Squared> {
+    rectify_on_wall(map, corners, lens, intrinsics, face, true)
 }
 
 /// A face's stretch beyond the main wall's this many times is too shallow to map: the
@@ -514,5 +592,78 @@ mod tests {
             panic!("unmap succeeds");
         };
         assert!(cam.distance(got) < 1.0, "cam {cam:?} vs got {got:?}");
+    }
+
+    #[test]
+    fn square_on_wall_removes_45_degree_wall_foreshortening() {
+        let (cw, ch, pw, ph) = (640_u32, 360_u32, 640_u32, 360_u32);
+        let k = CameraIntrinsics::guess(cw, ch);
+        // Wall turned 45 degrees around Y (`up = [0, -1, 0]`, `level = [cos 45, 0, sin 45]`).
+        let yaw = 45.0_f64.to_radians();
+        let (s, c) = yaw.sin_cos();
+        let u_axis = [c, 0.0, s];
+        let v_axis = [0.0, -1.0, 0.0];
+        let cam_at = |u: f64, v: f64| -> Vec2 {
+            let p = [
+                u_axis[0] * u + v_axis[0] * v,
+                u_axis[1] * u + v_axis[1] * v,
+                3.0 + u_axis[2] * u + v_axis[2] * v,
+            ];
+            k.pixel(p).unwrap()
+        };
+        let wall_in_cam = [
+            cam_at(-1.0, 0.7),
+            cam_at(1.0, 0.7),
+            cam_at(1.0, -0.7),
+            cam_at(-1.0, -0.7),
+        ];
+        let frame = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(f64::from(pw), 0.0),
+            Vec2::new(f64::from(pw), f64::from(ph)),
+            Vec2::new(0.0, f64::from(ph)),
+        ];
+        let to_proj = Homography::from_points(wall_in_cam, frame).unwrap();
+        let proj: Vec<[f32; 2]> = (0..ch)
+            .flat_map(|y| (0..cw).map(move |x| Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5)))
+            .map(|cam| match to_proj.map(cam) {
+                Some(p)
+                    if (0.0..f64::from(pw)).contains(&p.x)
+                        && (0.0..f64::from(ph)).contains(&p.y) =>
+                {
+                    [p.x as f32, p.y as f32]
+                }
+                _ => [f32::NAN, f32::NAN],
+            })
+            .collect();
+        let corr = Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: pw,
+            proj_h: ph,
+            confidence: vec![255; proj.len()],
+            band: Vec::new(),
+            proj,
+        };
+        let map = corr.invert();
+        let face =
+            FacePlane::from_directions(&k, u_axis, [0.0, -1.0, 0.0], Vec2::new(320.0, 180.0))
+                .unwrap();
+        // A 45-degree tilted diamond of side 1.0 on the wall looks squeezed in the camera picture.
+        let r = std::f64::consts::FRAC_1_SQRT_2 * 0.5;
+        let sq_proj = [
+            to_proj.map(cam_at(0.0, r)).unwrap(),
+            to_proj.map(cam_at(r, 0.0)).unwrap(),
+            to_proj.map(cam_at(0.0, -r)).unwrap(),
+            to_proj.map(cam_at(-r, 0.0)).unwrap(),
+        ];
+        let on_wall = square_on_wall(&map, sq_proj, None, &k, &face).unwrap();
+        let shape = face.measure_quad(&k, on_wall.in_camera).unwrap();
+        assert!((shape.aspect - 1.0).abs() < 0.01, "{shape:?}");
+        assert!(shape.max_angle_err_deg < 0.5, "{shape:?}");
+
+        let as_seen = square_with_lens(&map, sq_proj, None).unwrap();
+        let seen_on_wall = face.measure_quad(&k, as_seen.in_camera).unwrap();
+        assert!(seen_on_wall.max_angle_err_deg > 10.0, "{seen_on_wall:?}");
     }
 }

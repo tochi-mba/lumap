@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/sto
 depends: [tags-while-you-carry-the-camera]
 added: 2026-12-15
 ---
+
 The plan: Put the camera down anywhere.
 
 **What:** after the first scan, a moved camera needs no new scan: a second of the tag picture
@@ -32,3 +33,17 @@ Paths are under crates/ unless they start with docs/ or todo/. Read from the cod
 saved scans of one room on 2026-12-15. Proved: the code can only do that. Measured: a script over
 saved scans. Worked out: a made-up room, best case. Stages 1 to 8, their order and who owns what
 are in docs/plans/one-scan.md.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-camera-put-down-anywhere.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/room.rs, crates/lumap-vision/src/room_fx/nature
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
+
 The first creature to build: it proves the roads, the cover and the single mind, and it is right
 from every seat.
 
@@ -50,3 +51,18 @@ every frame and the head never moves further than speed times time; a render sho
 one body; on the wall its cut at a lamp sits within 3 pixels of the lamp's edge.
 
 Size: medium. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-creature-the-long-one.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

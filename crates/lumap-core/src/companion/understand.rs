@@ -51,22 +51,108 @@ pub fn room_examples(listing: &AmbientListing) -> [String; 2] {
 /// Friendly offline capability reply with two tailored examples from this room (zero raw errors).
 #[must_use]
 pub fn what_can_you_do_reply(listing: &AmbientListing) -> String {
+    what_can_you_do_reply_varied(listing, 0)
+}
+
+/// Varied short capability replies with two tailored examples from this room.
+#[must_use]
+pub fn what_can_you_do_reply_varied(listing: &AmbientListing, variant: usize) -> String {
     let [a, b] = room_examples(listing);
-    format!(
-        "I can put up, move or remove clocks, globes and looks on your room's surfaces, \
-         set timers, pin notes, brighten or dim the wall, switch evening wind-down, and quiet down. \
-         Try: \"{a}\" or \"{b}\"."
-    )
+    match variant % 3 {
+        0 => format!(
+            "I can put up, move or remove clocks, globes and looks on your room's surfaces, \
+             set timers, pin notes, brighten or dim the wall, switch evening wind-down, and quiet down. \
+             Try: \"{a}\" or \"{b}\"."
+        ),
+        1 => format!(
+            "Right here offline I handle wall pieces, timers, pinned notes, brightness, and quiet mode. \
+             Try: \"{a}\" or \"{b}\"."
+        ),
+        _ => format!(
+            "Ask me to place or move things on your surfaces, start a timer, dim the wall, or hush. \
+             Try: \"{a}\" or \"{b}\"."
+        ),
+    }
 }
 
 /// Friendly reply when a request is [`Understood::NotMine`] and no external AI helper is set up.
 #[must_use]
 pub fn not_mine_reply(listing: &AmbientListing) -> String {
+    not_mine_reply_varied(listing, 0)
+}
+
+/// Varied short offline fallback replies with two tailored examples from this room (never an error).
+#[must_use]
+pub fn not_mine_reply_varied(listing: &AmbientListing, variant: usize) -> String {
     let [a, b] = room_examples(listing);
-    format!(
-        "I can handle everyday room requests here on this computer, like putting up or moving \
-         clocks and looks, timers, notes, brightness and quiet mode. Try: \"{a}\" or \"{b}\"."
-    )
+    match variant % 3 {
+        0 => format!(
+            "I can handle everyday room requests here on this computer, like putting up or moving \
+             clocks and looks, timers, notes, brightness and quiet mode. Try: \"{a}\" or \"{b}\"."
+        ),
+        1 => format!(
+            "That one is outside my local room controls, though I can move pieces, set timers, or \
+             adjust the wall offline. Try: \"{a}\" or \"{b}\"."
+        ),
+        _ => format!(
+            "I only run everyday room commands here without an outside helper. \
+             Try: \"{a}\" or \"{b}\"."
+        ),
+    }
+}
+
+/// Varied short templates for everyday local room confirmations (`companion-knows-the-rooms-words`).
+#[must_use]
+pub fn local_reply_varied(kind: &str, arg: &str, variant: usize) -> String {
+    let v = variant % 3;
+    match kind {
+        "ambient" => match v {
+            0 => format!("Done: {arg}."),
+            1 => format!("All set: {arg}."),
+            _ => format!("{arg}."),
+        },
+        "brightness" => match v {
+            0 => format!("Brightness at {arg}%."),
+            1 => format!("Wall set to {arg}%."),
+            _ => format!("Set brightness to {arg}%."),
+        },
+        "quiet_hour" => [
+            "Quiet for an hour.",
+            "Hushed for an hour.",
+            "Staying quiet for an hour.",
+        ][v]
+            .into(),
+        "quiet_now" => ["Quiet now.", "Keeping quiet.", "Muted for now."][v].into(),
+        "wake_up" => ["Awake and listening.", "Back awake.", "Voice back on."][v].into(),
+        "move_home" => ["Back home.", "Heading home.", "At home now."][v].into(),
+        "come_here" => ["Coming over.", "Right beside you.", "On my way."][v].into(),
+        "move_surface" => match v {
+            0 => format!("Moved to {arg}."),
+            1 => format!("Over on {arg}."),
+            _ => format!("Now on {arg}."),
+        },
+        "undo_one" => [
+            "Undid the last change.",
+            "Took that back.",
+            "Reverted that change.",
+        ][v]
+            .into(),
+        "look_you" => ["Looking at you.", "Right here.", "Listening."][v].into(),
+        _ => arg.to_string(),
+    }
+}
+
+/// Formats fractional 24-hour local time as `"It is H:MM AM/PM."`.
+#[must_use]
+pub fn format_local_time(hour_f: f64) -> String {
+    let mins = ((hour_f.rem_euclid(24.0)) * 60.0).round() as u32 % (24 * 60);
+    let (h24, m) = (mins / 60, mins % 60);
+    let ap = if h24 < 12 { "AM" } else { "PM" };
+    let h12 = match h24 % 12 {
+        0 => 12,
+        x => x,
+    };
+    format!("It is {h12}:{m:02} {ap}.")
 }
 
 /// Parses `text` against `listing` and `ctx` completely offline.

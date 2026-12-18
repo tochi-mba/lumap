@@ -4,7 +4,7 @@
 
 use super::assistant::{AssistantEvent, AssistantSidecar, SidecarRequest};
 use super::assistant_anthropic::{AnthropicClient, CurlTransport};
-use super::assistant_bus::{call_is_mutating, tool_definitions};
+use super::assistant_bus::{call_is_mutating, companion_tool_definitions, tool_definitions};
 use super::assistant_loop::{
     AgentLoop, Effort, LoopConfig, ModelClient, ModelTurn, PromptMode, ToolCall, ToolExecutor,
     ToolPreview, ToolResult, TurnMessage,
@@ -12,7 +12,7 @@ use super::assistant_loop::{
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// A tool call the worker needs the UI thread to look at or run.
 #[derive(Debug)]
@@ -47,11 +47,14 @@ impl ToolJob {
 pub type ClientFactory =
     Box<dyn FnMut(Sender<AssistantEvent>) -> Result<Box<dyn ModelClient + Send>, String> + Send>;
 
-/// The default factory: the Claude Messages API through curl, key from `ANTHROPIC_API_KEY`.
-#[must_use]
-pub fn anthropic_factory() -> ClientFactory {
-    Box::new(|events: Sender<AssistantEvent>| {
-        let mut client = AnthropicClient::new(CurlTransport::from_env()?);
+/// The default factory: the Claude Messages API through curl, reading `key_slot` then `ANTHROPIC_API_KEY`.
+fn anthropic_factory_with_slot(key_slot: Arc<Mutex<Option<String>>>) -> ClientFactory {
+    Box::new(move |events: Sender<AssistantEvent>| {
+        let key = key_slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let mut client = AnthropicClient::new(CurlTransport::from_key_or_env(key.as_deref())?);
         client.on_delta(move |t| {
             let _ = events.send(AssistantEvent::Delta {
                 text: t.to_string(),
@@ -59,6 +62,12 @@ pub fn anthropic_factory() -> ClientFactory {
         });
         Ok(Box::new(client) as Box<dyn ModelClient + Send>)
     })
+}
+
+/// The default factory: the Claude Messages API through curl, key from `ANTHROPIC_API_KEY`.
+#[must_use]
+pub fn anthropic_factory() -> ClientFactory {
+    anthropic_factory_with_slot(Arc::new(Mutex::new(None)))
 }
 
 struct ChannelExecutor {
@@ -132,6 +141,7 @@ impl ModelClient for Cancellable {
 /// The in-process Co-Pilot backend (the app's default sidecar).
 pub struct NativeSidecar {
     factory: ClientFactory,
+    api_key_slot: Arc<Mutex<Option<String>>>,
     events: Option<Receiver<AssistantEvent>>,
     approvals: Option<Sender<bool>>,
     jobs: Option<Receiver<ToolJob>>,
@@ -142,7 +152,18 @@ pub struct NativeSidecar {
 
 impl Default for NativeSidecar {
     fn default() -> Self {
-        Self::new(anthropic_factory())
+        let slot = Arc::new(Mutex::new(None));
+        let factory = anthropic_factory_with_slot(Arc::clone(&slot));
+        Self {
+            factory,
+            api_key_slot: slot,
+            events: None,
+            approvals: None,
+            jobs: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+            pending: Vec::new(),
+            running: false,
+        }
     }
 }
 
@@ -152,6 +173,7 @@ impl NativeSidecar {
     pub fn new(factory: ClientFactory) -> Self {
         Self {
             factory,
+            api_key_slot: Arc::new(Mutex::new(None)),
             events: None,
             approvals: None,
             jobs: None,
@@ -186,12 +208,17 @@ impl NativeSidecar {
             cancel: Arc::clone(&cancel),
         };
         let stop = Arc::clone(&cancel);
+        let worker_tools = if mode == PromptMode::Companion {
+            companion_tool_definitions()
+        } else {
+            tool_definitions()
+        };
         std::thread::Builder::new()
             .name("lumap-copilot".into())
             .spawn(move || {
                 let mut exec = ChannelExecutor {
                     jobs: job_tx,
-                    tools: tool_definitions(),
+                    tools: worker_tools,
                 };
                 let approve = |_: &str, _: &str, _: bool| {
                     !stop.load(Ordering::Relaxed) && ap_rx.recv().unwrap_or(false)
@@ -230,7 +257,17 @@ impl AssistantSidecar for NativeSidecar {
                 effort,
                 fix_scan,
                 notes_file,
+                companion,
+                system_prompt,
+                history,
+                max_turns,
+                max_tokens,
+                api_key,
             } => {
+                *self
+                    .api_key_slot
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = api_key;
                 let config = LoopConfig {
                     model,
                     effort: effort
@@ -238,11 +275,21 @@ impl AssistantSidecar for NativeSidecar {
                         .and_then(|e| Effort::parse_effort(e).ok())
                         .unwrap_or_default(),
                     max_budget_usd,
-                    allow_photos,
+                    allow_photos: if companion { false } else { allow_photos },
                     read_only,
-                    notes_file: notes_file.map(Into::into),
+                    notes_file: if companion {
+                        None
+                    } else {
+                        notes_file.map(Into::into)
+                    },
+                    max_turns,
+                    max_tokens,
+                    system_prompt,
+                    history,
                 };
-                let mode = if fix_scan {
+                let mode = if companion {
+                    PromptMode::Companion
+                } else if fix_scan {
                     PromptMode::FixScan
                 } else {
                     PromptMode::Chat

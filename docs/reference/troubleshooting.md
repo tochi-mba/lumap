@@ -43,7 +43,7 @@ projector display is unplugged. Reconnect or pick another monitor.*). The go-liv
    plugged in shows as *(not connected)*.
 3. With several projectors, **Use every display** in Rig puts one on each display.
 
-If the projector is missing on show day, **Open Wall Sim** in the *Projector unplugged* bar
+If the projector is missing on show day, **Open Practice wall** in the *Projector unplugged* bar
 lets you rehearse on the photo of the scanned room. See [Wall Sim](../get-started/wall-sim.md).
 
 ### The wall shows the Windows desktop
@@ -223,6 +223,13 @@ surfaces: close the curtains or scan after dark.*
 
 A phone in portrait sends the room on its side. On Rig's **Camera** card, press **Rotate left**
 or **Rotate right** (and **Mirror** if needed). See [The camera](../rig/camera.md).
+
+### A Wi-Fi camera didn't expose a standard stream or fails to connect
+
+1. **Password prompt (`Needs the Wi-Fi password printed on the camera`):** Some camera hotspots (`ZC_M11_*` and similar body cameras) require WPA2 authentication. Click **Use 12345678** (the most common printed default) or type the password printed on the camera, then click **Connect**.
+2. **`Camera didn't expose a standard stream` (for example port 8899):** Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click **Copy probe report** to save the port details, try **Enter custom RTSP/HTTP URL manually** if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via **Use my phone**.
+3. **ONVIF or RTSP login (`Camera asked for a username and password`):** Open the **Network camera / URL** tab under **Wi-Fi cameras** (or **Edit / Re-test** on the camera's row) and enter the session-only **Username** and **Password**.
+4. **Offline after setup:** Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi. See [Wi-Fi cameras](../rig/action-camera.md).
 
 ## Control
 

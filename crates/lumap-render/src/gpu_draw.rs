@@ -10,7 +10,137 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
+const MIP_SHADER: &str = r"
+@group(0) @binding(0) var src_tex: texture_2d<f32>;
+@group(0) @binding(1) var src_samp: sampler;
+
+struct VsOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) i: u32) -> VsOut {
+    let x = f32(i32(i & 1u) * 4 - 1);
+    let y = f32(i32(i >> 1u) * 4 - 1);
+    var out: VsOut;
+    out.clip = vec4<f32>(x, y, 0.0, 1.0);
+    out.uv = vec2<f32>((x + 1.0) * 0.5, 1.0 - (y + 1.0) * 0.5);
+    return out;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    return textureSampleLevel(src_tex, src_samp, in.uv, 0.0);
+}
+";
+
+/// Pictures larger than 1080p (`> 1920` on the long side, such as phone photos up to 4096 px)
+/// get full mipmaps so large photos do not shimmer when minified onto a small surface, while
+/// HD frames and calibration patterns keep their crisp 1:1 texels.
+const MIPMAP_MIN_SIDE: u32 = 1920;
+
+fn mip_levels(width: u32, height: u32) -> u32 {
+    let long = width.max(height).max(1);
+    if long <= MIPMAP_MIN_SIDE {
+        1
+    } else {
+        32 - long.leading_zeros()
+    }
+}
+
 impl GpuRenderer {
+    pub(super) fn create_mip_pipeline(
+        device: &wgpu::Device,
+    ) -> (wgpu::BindGroupLayout, wgpu::RenderPipeline) {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("lumap mipmap"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("lumap mipmap"),
+            source: wgpu::ShaderSource::Wgsl(MIP_SHADER.into()),
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("lumap mipmap"),
+            bind_group_layouts: &[Some(&layout)],
+            ..Default::default()
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("lumap mipmap"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        (layout, pipeline)
+    }
+
+    pub(super) fn encode_pending_mips(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        for cached in self.textures.values_mut() {
+            if !cached.mips_dirty {
+                continue;
+            }
+            cached.mips_dirty = false;
+            for (i, bg) in cached.mip_bind_groups.iter().enumerate() {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("lumap mip level"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &cached.level_views[i + 1],
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&self.mip_pipeline);
+                pass.set_bind_group(0, bg, &[]);
+                pass.draw(0..3, 0..1);
+            }
+        }
+    }
+
     pub(super) fn create_and_write_texture(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -118,37 +248,91 @@ impl GpuRenderer {
                         4,
                         &f.rgba,
                     );
+                    c.mips_dirty = c.level_views.len() > 1;
                     c.frame = Arc::clone(f);
                 }
             }
             TextureUpdate::Recreate => {
                 let gen = self.alloc_gen();
-                let texture = Self::create_and_write_texture(
-                    &self.device,
-                    &self.queue,
-                    "lumap source",
-                    (f.width, f.height),
-                    wgpu::TextureFormat::Rgba8Unorm,
-                    4,
-                    &f.rgba,
-                );
-                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-                self.textures.insert(
-                    draw.source_id.clone(),
-                    CachedTexture {
-                        texture,
-                        view,
-                        width: f.width,
-                        height: f.height,
-                        gen,
-                        used: self.clock.now(),
-                        frame: Arc::clone(f),
-                    },
-                );
+                let cached = self.create_cached_source(f, gen);
+                self.textures.insert(draw.source_id.clone(), cached);
             }
         }
         let cached = &self.textures[&draw.source_id];
         (cached.view.clone(), cached.gen)
+    }
+
+    fn create_cached_source(&self, f: &Arc<lumap_sources::Frame>, gen: u64) -> CachedTexture {
+        let count = mip_levels(f.width, f.height);
+        let usage = if count > 1 {
+            wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+        } else {
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("lumap source"),
+            size: wgpu::Extent3d {
+                width: f.width,
+                height: f.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: count,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage,
+            view_formats: &[],
+        });
+        Self::write_texture_bytes(&self.queue, &texture, f.width, f.height, 4, &f.rgba);
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let level_views: Vec<wgpu::TextureView> = if count > 1 {
+            (0..count)
+                .map(|i| {
+                    texture.create_view(&wgpu::TextureViewDescriptor {
+                        label: Some("lumap source mip"),
+                        base_mip_level: i,
+                        mip_level_count: Some(1),
+                        ..Default::default()
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let mip_bind_groups: Vec<wgpu::BindGroup> = level_views
+            .iter()
+            .take(level_views.len().saturating_sub(1))
+            .map(|lv| {
+                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("lumap mipmap"),
+                    layout: &self.mip_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(lv),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
+                    ],
+                })
+            })
+            .collect();
+        CachedTexture {
+            texture,
+            view,
+            level_views,
+            mip_bind_groups,
+            mips_dirty: count > 1,
+            width: f.width,
+            height: f.height,
+            gen,
+            used: self.clock.now(),
+            frame: Arc::clone(f),
+        }
     }
 
     fn mask_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {

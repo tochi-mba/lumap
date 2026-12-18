@@ -129,8 +129,11 @@ fn lock_bar(
                         }
                     }
                     if ui
-                        .selectable_label(state.wall_sim_open, "Wall Sim")
-                        .on_hover_text("Toggle Simulated Wall Mini-Window (Ctrl+Shift+M)")
+                        .add(crate::theme::Switch::toggle(
+                            state.wall_sim_open,
+                            "Practice wall",
+                        ))
+                        .on_hover_text("Toggle Practice wall (Ctrl+Shift+M)")
                         .clicked()
                     {
                         actions.toggle_wall_sim = true;

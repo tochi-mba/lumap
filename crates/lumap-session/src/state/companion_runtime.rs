@@ -8,19 +8,23 @@ use lumap_core::companion::manners::TalkPolicy;
 use lumap_core::companion::perch::{find_perches, plan_hop_path, LedgeCandidate};
 use lumap_core::companion::places::Unclear;
 use lumap_core::companion::{
-    build_companion_sdk, CompanionEventKind, CompanionMood, FollowCameraMode, SafeMap,
-    PROTOCOL_VERSION,
+    build_companion_sdk, CompanionEventKind, CompanionMood, CompanionTurn, FollowCameraMode,
+    SafeMap, PROTOCOL_VERSION,
 };
 use lumap_core::geom::Vec2;
+use lumap_core::presence::PresenceState;
 use lumap_sources::companion::CompanionRenderState;
 use lumap_vision::room_features::FeatureKind;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, PoisonError};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Instant;
+
+#[path = "companion_runtime_life.rs"]
+mod life;
+use life::{life_with, life_with_mut};
 
 /// Settling window before emitting `PersonEntered` (seconds).
 pub const ENTER_SETTLE_SECS: f64 = 1.0;
@@ -44,19 +48,20 @@ impl Editor {
         self.tick_companion_open_hand_hush(now_secs, seen);
         self.tick_memory_pins_from_seen(seen);
         {
-            let mut ray_guard = self
+            let mut ray = self
                 .companion
                 .pointing_ray
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            if ray_guard.as_ref().is_some_and(|r| now_secs >= r.expires_at) {
-                *ray_guard = None;
+            if ray.as_ref().is_some_and(|r| now_secs >= r.expires_at) {
+                *ray = None;
             }
         }
-        if self.project.blackout
+        if (self.project.blackout
             || !self.project.companion.enabled
             || !self.project.companion.speak_audio
-            || self.companion_voice_silenced(now_secs)
+            || self.companion_voice_silenced(now_secs))
+            && self.companion.voice.is_speaking()
         {
             self.companion.voice.stop();
         }
@@ -83,10 +88,8 @@ impl Editor {
             self.companion.last_tick = Some(now_inst);
             return;
         }
-        if matches!(
-            self.companion.turn.turn,
-            lumap_core::companion::CompanionTurn::Idle
-        ) && self.companion.mood != CompanionMood::Sleepy
+        if matches!(self.companion.turn.turn, CompanionTurn::Idle)
+            && self.companion.mood != CompanionMood::Sleepy
         {
             self.companion.turn.set_base_mood(self.companion.mood);
         }
@@ -106,7 +109,8 @@ impl Editor {
             self.rebuild_companion_safe_map();
         }
 
-        self.tick_companion_camera(now_inst, now_secs, seen, scan.as_deref());
+        let hand_or_spot = self.tick_companion_camera(now_inst, now_secs, seen, scan.as_deref());
+        life_with_mut(self.session_id, |l| l.hand_pos = hand_or_spot);
 
         let dt = self
             .companion
@@ -134,7 +138,9 @@ impl Editor {
             }
         }
 
-        self.tick_companion_speech_and_idle(now_inst, now_secs);
+        let woken_by_speech = self.wake_companion_if_needed(now_secs);
+        self.tick_companion_speech_and_idle(now_inst, now_secs, woken_by_speech);
+        self.tick_companion_life(now_secs, out_id.as_deref());
         self.push_companion_render_state(now_secs);
     }
 
@@ -224,7 +230,7 @@ impl Editor {
         now_secs: f64,
         seen: Option<&Seen>,
         scan: Option<&crate::scan::ScanData>,
-    ) {
+    ) -> Option<[f32; 2]> {
         let out_id = self.companion_projector();
         let (hand_pos, shadow_hit, presence_pos, spot_pos) =
             self.sample_person_signals(seen, scan, out_id.as_deref());
@@ -281,6 +287,7 @@ impl Editor {
                 }
             }
         }
+        hand_pos.or(spot_pos)
     }
 
     #[allow(clippy::type_complexity)]
@@ -295,19 +302,20 @@ impl Editor {
         Option<[f32; 2]>,
         Option<[f32; 2]>,
     ) {
-        let mut hand_pos = None;
-        let mut shadow_hit = (None, false);
-        let mut presence_pos = None;
-        let mut spot_pos = None;
+        let (mut hand_pos, mut shadow_hit, mut presence_pos, mut spot_pos) =
+            (None, (None, false), None, None);
         if let (Some(seen), Some(scan)) = (seen, scan) {
             if let Some(eye) = scan.eye(&seen.camera) {
-                if let Some(at) = seen.hands.first().map(lumap_vision::gestures::pinch_point) {
-                    if let Some(n) = eye.see(at, seen.size) {
-                        if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
-                            hand_pos = Some([n.x as f32, n.y as f32]);
-                        }
-                    }
-                }
+                let to_norm = |pt: Vec2| {
+                    eye.see(pt, seen.size)
+                        .filter(|n| (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y))
+                        .map(|n| [n.x as f32, n.y as f32])
+                };
+                hand_pos = seen
+                    .hands
+                    .first()
+                    .map(lumap_vision::gestures::pinch_point)
+                    .and_then(to_norm);
                 if let Some(shadow) = out_id.and_then(|id| seen.shadows.get(id)) {
                     shadow_hit = analyze_shadow_mask(
                         shadow,
@@ -319,24 +327,13 @@ impl Editor {
                 }
                 if self.presence.seeing_someone {
                     if let Some([ax, ay]) = self.presence.motion_at {
-                        let cam_pt = Vec2::new(
+                        presence_pos = to_norm(Vec2::new(
                             ax * f64::from(seen.size.0.max(1)),
                             ay * f64::from(seen.size.1.max(1)),
-                        );
-                        if let Some(n) = eye.see(cam_pt, seen.size) {
-                            if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
-                                presence_pos = Some([n.x as f32, n.y as f32]);
-                            }
-                        }
+                        ));
                     }
                 }
-                if let Some((at, _)) = seen.spot {
-                    if let Some(n) = eye.see(at, seen.size) {
-                        if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
-                            spot_pos = Some([n.x as f32, n.y as f32]);
-                        }
-                    }
-                }
+                spot_pos = seen.spot.and_then(|(at, _)| to_norm(at));
             }
         }
         if presence_pos.is_none() && self.presence.seeing_someone {
@@ -388,26 +385,35 @@ impl Editor {
                     }
                 }
             }
-            _ => {
-                self.companion.person_pending_since = Some((person_seen, now_secs));
-            }
+            _ => self.companion.person_pending_since = Some((person_seen, now_secs)),
         }
     }
 
-    fn tick_companion_speech_and_idle(&mut self, now_inst: Instant, now_secs: f64) {
+    fn tick_companion_speech_and_idle(
+        &mut self,
+        now_inst: Instant,
+        now_secs: f64,
+        spoken_to: bool,
+    ) {
         let vt = self.companion.voice_tick;
         if let Some(mut sp) = self.companion.speech.take() {
+            if vt.speaking && !sp.speaking {
+                sp.speaking = true;
+            }
+            let is_asked = matches!(self.companion.turn.turn, CompanionTurn::AskedYou { .. });
             let voice_active = sp.speaking && vt.speaking;
             let voice_ended = sp.speaking && vt.finished;
-            if !voice_active && (voice_ended || now_secs > sp.expires_at) {
-                let text = sp.text;
-                let restored = self.companion.turn.finish();
-                if matches!(
-                    self.companion.mood,
-                    CompanionMood::Speaking | CompanionMood::Alert
-                ) {
-                    self.companion.mood = restored;
+            if is_asked {
+                if voice_ended {
+                    sp.speaking = false;
                 }
+                if now_secs <= sp.expires_at {
+                    self.companion.speech = Some(sp);
+                    self.companion.last_activity_at = Some(now_inst);
+                }
+            } else if !voice_active && (voice_ended || now_secs > sp.expires_at) {
+                let text = sp.text;
+                self.companion.mood = self.companion.turn.finish();
                 self.push_companion_event(
                     CompanionEventKind::SpeechFinished,
                     "Companion finished speaking",
@@ -415,6 +421,10 @@ impl Editor {
                     Some(json!({ "text": text })),
                 );
                 self.companion.last_activity_at = Some(now_inst);
+                life_with_mut(self.session_id, |l| {
+                    l.last_activity_seen = self.companion.last_activity_at;
+                    l.last_activity_secs = now_secs;
+                });
             } else {
                 if voice_active && now_secs > sp.expires_at {
                     sp.expires_at = now_secs + 0.25;
@@ -447,23 +457,38 @@ impl Editor {
             return;
         }
         if fx.expired
-            || (!matches!(
-                self.companion.turn.turn,
-                lumap_core::companion::CompanionTurn::Idle
-            ) && self.companion.speech.is_none())
+            || (!matches!(self.companion.turn.turn, CompanionTurn::Idle)
+                && self.companion.speech.is_none())
         {
             self.companion.mood = fx.mood;
         }
         self.companion.turn_effects = fx;
-        let idle_sleep = self.project.companion.idle_sleep_seconds;
-        if idle_sleep > 0.0
-            && self.companion.camera_person.is_none()
+        if !spoken_to
             && self.companion.speech.is_none()
+            && matches!(self.companion.turn.turn, CompanionTurn::Idle)
             && self.companion.mood != CompanionMood::Sleepy
         {
-            let last = *self.companion.last_activity_at.get_or_insert(now_inst);
-            if now_inst.saturating_duration_since(last).as_secs_f32() >= idle_sleep {
+            let person_seen =
+                self.companion.camera_person.is_some() || self.presence.seeing_someone;
+            let room_sleep = (self.project.ambient.presence.enabled
+                && matches!(
+                    self.presence_look().state,
+                    PresenceState::Resting | PresenceState::Dark
+                )
+                && !person_seen)
+                || self.night_status().asleep;
+            let idle_sleep = self.project.companion.idle_sleep_seconds;
+            let idle_due = idle_sleep > 0.0 && !person_seen && {
+                let last = *self.companion.last_activity_at.get_or_insert(now_inst);
+                let inst_el = now_inst.saturating_duration_since(last).as_secs_f32();
+                let sec_el = life_with(self.session_id, |l| {
+                    (now_secs - l.last_activity_secs).max(0.0) as f32
+                });
+                inst_el.max(sec_el) >= idle_sleep
+            };
+            if room_sleep || idle_due {
                 self.companion.mood = CompanionMood::Sleepy;
+                life_with_mut(self.session_id, |l| l.auto_asleep = true);
             }
         }
     }
@@ -527,15 +552,7 @@ impl Editor {
             .unwrap_or_else(PoisonError::into_inner);
         let cfg = &self.project.companion;
         let fx = &self.companion.turn_effects;
-        let look = fx
-            .gaze_target
-            .or(self.companion.camera_person)
-            .map_or([0.0, 0.0], |p| {
-                [
-                    ((p[0] - self.companion.position[0]) * 4.0).clamp(-1.0, 1.0),
-                    ((p[1] - self.companion.position[1]) * 4.0).clamp(-1.0, 1.0),
-                ]
-            });
+        let life_look = self.life_render_look();
         let (active_page, page_index, page_count) = self.companion_active_bubble(now_secs);
         let out_id = self.companion_projector();
         let proj_size = out_id
@@ -592,7 +609,7 @@ impl Editor {
             card: (!hidden && !keep_private)
                 .then(|| self.companion.card.clone())
                 .flatten(),
-            look_dir: look,
+            look_dir: life_look.look_dir,
             legibility: self.companion.last_placement.legibility,
             adaptive_text_scale: cfg.adaptive_text_scale,
             nod: fx.nod || nodding,
@@ -613,6 +630,13 @@ impl Editor {
             mouth_open: (!silenced)
                 .then_some(self.companion.voice_tick.mouth_open)
                 .flatten(),
+            motion_offset: life_look.motion_offset,
+            warmth: life_look.warmth,
+            blink: Some(life_look.blinking),
+            beat_nod: life_look.beat_nod,
+            posture: life_look.posture,
+            calm: life_look.calm,
+            film_playing: life_look.film_playing,
         };
         if *guard != next {
             *guard = next;
@@ -745,8 +769,10 @@ impl Editor {
         Ok(dir.to_path_buf())
     }
 
-    fn companion_voice_silenced(&self, now_secs: f64) -> bool {
+    pub(super) fn companion_voice_silenced(&self, now_secs: f64) -> bool {
         self.focus_should_mute_voice()
+            || self.companion.tell.is_quiet()
+            || self.companion.tell.focus_mode
             || with_manners(self.session_id, |m| {
                 m.is_hushed(now_secs) || m.is_hidden() || m.talk_policy == TalkPolicy::NeverSpeaks
             })
@@ -771,6 +797,7 @@ impl Editor {
         self.companion.voice.stop();
         self.companion.speech = None;
         self.companion.tell.waiting = None;
+        self.companion.tell.stop_requested = true;
         self.companion.mood = self.companion.turn.finish();
         self.companion.turn_effects = self.companion.turn.tick(now_secs);
         self.companion.turn_effects.nod = true;

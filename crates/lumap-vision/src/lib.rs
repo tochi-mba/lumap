@@ -6,6 +6,7 @@
 
 pub mod align;
 pub mod ambient_lint;
+pub mod calib;
 pub mod careful;
 pub mod closeup;
 pub mod correspondence;

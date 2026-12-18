@@ -8,14 +8,17 @@
 //! through the same functions a click or a drop uses.
 
 use super::super::super::canvas::CanvasState;
+use super::super::super::room::whole::{hidden_strip_for_surface, is_hidden_strip_source};
 use super::super::super::state::ambient::{Content, Put};
 use super::super::super::{Editor, Selection};
 use super::super::Actions;
-use super::content::{apply_tile_to_surfaces, tile_kind, Tile};
+use super::content::{apply_tile_to_surfaces, tile_kind, Tile, SOLID_PRESETS};
 use eframe::egui::{self, RichText};
 use lumap_core::looks::LOOKS;
-use lumap_core::project::Source;
+use lumap_core::project::{Project, Source, SourceKind};
 use lumap_core::words::count;
+use lumap_sources::borrow_colour_src::is_borrow_colour_source;
+use lumap_sources::last_light_src::is_last_light_source;
 use std::path::PathBuf;
 
 /// Puts the tile on the selected surfaces.
@@ -72,6 +75,12 @@ pub struct LibraryMenu {
     picked: Option<(Tile, Pick)>,
     /// The tile whose next press takes it off again.
     on: Option<Tile>,
+    /// Surface name when a single surface is targeted (`"on <surface> now"`).
+    on_surface: Option<String>,
+    /// True when Hidden Strip Lights is attached to the active target selection.
+    hidden_strip_on: bool,
+    /// True when Dome over Your Mug is attached to the active target selection.
+    snow_dome_on: bool,
 }
 
 /// The surfaces of `projector`, in project order.
@@ -102,6 +111,15 @@ pub fn settings_source(editor: &Editor, tile: &Tile, projector: Option<&str>) ->
     let id = match tile {
         Tile::Source(id) => id.clone(),
         Tile::Look(i) => LOOKS.get(*i)?.source_id(),
+        Tile::HiddenStrip => {
+            let sid = ambient_surface(editor, projector)?;
+            return hidden_strip_for_surface(&editor.project, &sid).map(|(id, _)| id);
+        }
+        Tile::SnowDome => {
+            let sid = ambient_surface(editor, projector)?;
+            return lumap_session::room::snow_dome::snow_dome_for_surface(&editor.project, &sid)
+                .map(|(id, _)| id);
+        }
         other => {
             let sid = ambient_surface(editor, projector)?;
             let kind = tile_kind(editor, other, &sid)?;
@@ -114,6 +132,172 @@ pub fn settings_source(editor: &Editor, tile: &Tile, projector: Option<&str>) ->
         }
     };
     editor.project.source(&id).map(|s| s.id.clone())
+}
+
+/// Maps `source_id` on `surface_id` back to the library tile it corresponds to.
+pub(super) fn source_to_tile(project: &Project, surface_id: &str, source_id: &str) -> Option<Tile> {
+    if is_hidden_strip_source(project, source_id) {
+        return Some(Tile::HiddenStrip);
+    }
+    if lumap_core::snow_dome::is_snow_dome_source(project, source_id) {
+        return Some(Tile::SnowDome);
+    }
+    if is_last_light_source(project, source_id) {
+        return Some(Tile::LastLight);
+    }
+    if is_borrow_colour_source(project, source_id) {
+        return Some(Tile::BorrowColour);
+    }
+    if source_id == "light-white" {
+        return Some(Tile::White);
+    }
+    if let Some(i) = SOLID_PRESETS.iter().position(|p| p.0 == source_id) {
+        return Some(Tile::SolidLight(i));
+    }
+    if let Some(i) = LOOKS.iter().position(|l| l.source_id() == source_id) {
+        return Some(Tile::Look(i));
+    }
+    let src = project.source(source_id)?;
+    match &src.kind {
+        SourceKind::Pet(_) => Some(Tile::Pet),
+        SourceKind::Illusion(c) => Some(Tile::Illusion(c.shape)),
+        SourceKind::Camera { .. } => Some(Tile::Camera),
+        SourceKind::Room { effect, .. } => Some(Tile::Room(*effect)),
+        SourceKind::Paint { input, .. } => Some(Tile::Paint(*input)),
+        SourceKind::Widget(_) => super::content::WidgetPreset::ALL
+            .into_iter()
+            .find(|preset| preset.source_kind(project, surface_id) == src.kind)
+            .map(Tile::Widget),
+        _ => Some(Tile::Source(source_id.to_string())),
+    }
+}
+
+/// Determines which library tile is currently active on `targets` from the live show state,
+/// together with the surface name when a single surface is selected.
+pub(super) fn active_tile_for_targets(
+    editor: &Editor,
+    targets: &[String],
+) -> (Option<Tile>, Option<String>) {
+    if let Selection::Surface { id, .. } = &editor.selection {
+        if editor.extra_selected.is_empty() {
+            if let Some(surf) = editor.project.surface(id) {
+                return (
+                    source_to_tile(&editor.project, id, &surf.source),
+                    Some(id.clone()),
+                );
+            }
+            return (None, Some(id.clone()));
+        }
+    }
+    let first_id = targets.first().map(String::as_str);
+    let first_tile = first_id.and_then(|sid| {
+        editor
+            .project
+            .surface(sid)
+            .and_then(|s| source_to_tile(&editor.project, sid, &s.source))
+    });
+    if let Some(ref ft) = first_tile {
+        if targets.iter().all(|sid| {
+            editor
+                .project
+                .surface(sid)
+                .and_then(|s| source_to_tile(&editor.project, sid, &s.source))
+                .as_ref()
+                == Some(ft)
+        }) {
+            return (first_tile, None);
+        }
+    }
+    (None, None)
+}
+
+/// True when the current selection or target surfaces all carry Hidden Strip Lights.
+pub(super) fn hidden_strip_active(editor: &Editor, targets: &[String]) -> bool {
+    if let Selection::Surface { id, .. } = &editor.selection {
+        if editor.extra_selected.is_empty() {
+            return hidden_strip_for_surface(&editor.project, id).is_some();
+        }
+    }
+    !targets.is_empty()
+        && targets
+            .iter()
+            .all(|sid| hidden_strip_for_surface(&editor.project, sid).is_some())
+}
+
+/// True when the current selection or target surfaces all carry Dome over Your Mug.
+pub(super) fn snow_dome_active(editor: &Editor, targets: &[String]) -> bool {
+    if let Selection::Surface { id, .. } = &editor.selection {
+        if editor.extra_selected.is_empty() {
+            return lumap_session::room::snow_dome::snow_dome_for_surface(&editor.project, id)
+                .is_some();
+        }
+    }
+    !targets.is_empty()
+        && targets.iter().all(|sid| {
+            lumap_session::room::snow_dome::snow_dome_for_surface(&editor.project, sid).is_some()
+        })
+}
+
+/// Restores `target_ids` back to `prior_sources` (or a black `"off"` solid if no prior source
+/// is known) in one undo step when pressing an already-active library tile again.
+pub(super) fn take_off_active_tile(
+    editor: &mut Editor,
+    target_ids: &[String],
+    prior_sources: &std::collections::HashMap<String, String>,
+) -> bool {
+    if target_ids.is_empty() {
+        return false;
+    }
+    let ids = target_ids.to_vec();
+    let prior = prior_sources.clone();
+    let done = editor.edit_named("Take off content", |p| {
+        let mut off_id: Option<String> = None;
+        for sid in &ids {
+            let prev = prior.get(sid).filter(|id| p.source(id).is_some()).cloned();
+            let replacement = match prev {
+                Some(id) => id,
+                None => {
+                    if let Some(id) = &off_id {
+                        id.clone()
+                    } else {
+                        let existing = p
+                            .sources
+                            .iter()
+                            .find(|s| {
+                                s.id.starts_with("off")
+                                    && matches!(
+                                        s.kind,
+                                        SourceKind::Solid { color }
+                                            if color[0].abs() + color[1].abs() + color[2].abs() < 1e-4
+                                                && (color[3] - 1.0).abs() < 1e-4
+                                    )
+                            })
+                            .map(|s| s.id.clone());
+                        let id = existing.unwrap_or_else(|| {
+                            let fresh = p.fresh_id("off");
+                            p.sources.push(Source {
+                                id: fresh.clone(),
+                                kind: SourceKind::Solid {
+                                    color: [0.0, 0.0, 0.0, 1.0],
+                                },
+                            });
+                            fresh
+                        });
+                        off_id = Some(id.clone());
+                        id
+                    }
+                }
+            };
+            if let Some(surf) = p.surface_mut(sid) {
+                surf.source = replacement;
+            }
+        }
+    });
+    if done {
+        editor.reload_sources();
+        editor.status = "Taken off: it is as it was before.".into();
+    }
+    done
 }
 
 /// The folder that holds file content `id`'s file, resolved against the show's folder.
@@ -139,11 +323,20 @@ impl LibraryMenu {
     /// The menus for this frame, pointed at the projector the library's clicks go to. `on` is
     /// the tile whose next press takes it off again.
     #[must_use]
-    pub fn new(projector: Option<String>, on: Option<Tile>) -> Self {
+    pub fn new(
+        projector: Option<String>,
+        on: Option<Tile>,
+        on_surface: Option<String>,
+        hidden_strip_on: bool,
+        snow_dome_on: bool,
+    ) -> Self {
         Self {
             projector,
             picked: None,
             on,
+            on_surface,
+            hidden_strip_on,
+            snow_dome_on,
         }
     }
 
@@ -157,17 +350,48 @@ impl LibraryMenu {
         tile: &Tile,
         name: &str,
     ) {
-        let on = self.on.as_ref() == Some(tile);
+        let on = self.on.as_ref() == Some(tile)
+            || (matches!(tile, Tile::HiddenStrip) && self.hidden_strip_on)
+            || (matches!(tile, Tile::SnowDome) && self.snow_dome_on);
         crate::theme::says_on(r, on);
         if on {
-            r.ctx.layer_painter(r.layer_id).rect_stroke(
+            let status = match &self.on_surface {
+                Some(surface) => format!("on {surface} now"),
+                None => "on now".to_string(),
+            };
+            let painter = r.ctx.layer_painter(r.layer_id);
+            painter.rect_stroke(
                 r.rect,
                 8.0,
                 egui::Stroke::new(2.0, crate::theme::SIGNAL),
                 egui::StrokeKind::Inside,
             );
-            r.clone()
-                .on_hover_text("On now. Press again for what was there before.");
+            if ui.is_rect_visible(r.rect) {
+                let font = egui::FontId::proportional(9.5);
+                let galley = painter.layout_no_wrap(status.clone(), font, crate::theme::INK);
+                let pad = egui::vec2(5.0, 2.0);
+                let img_bottom = r.rect.min.y + r.rect.width() * 9.0 / 16.0 - 4.0;
+                let pill_h = galley.size().y + pad.y * 2.0;
+                let pill = egui::Rect::from_min_size(
+                    egui::pos2(
+                        r.rect.min.x + 6.0,
+                        (img_bottom - pill_h - 2.0).max(r.rect.min.y + 4.0),
+                    ),
+                    egui::vec2(
+                        (galley.size().x + pad.x * 2.0).min(r.rect.width() - 12.0),
+                        pill_h,
+                    ),
+                );
+                painter.rect_filled(pill, egui::CornerRadius::same(4), crate::theme::SIGNAL);
+                painter
+                    .with_clip_rect(pill)
+                    .galley(pill.min + pad, galley, crate::theme::INK);
+            }
+            r.ctx
+                .accesskit_node_builder(r.id, |node| node.set_description(status.as_str()));
+            r.clone().on_hover_text(format!(
+                "On now ({status}). Press again for what was there before."
+            ));
         }
         r.context_menu(|ui| {
             if let Some(pick) = self.items(ui, editor, tile) {
@@ -264,6 +488,7 @@ impl LibraryMenu {
             pick = Some(Pick::Room);
         }
         if !room
+            && !matches!(tile, Tile::HiddenStrip | Tile::SnowDome | Tile::Screen)
             && entry(
                 ui,
                 ambient_surface(editor, projector).is_some(),

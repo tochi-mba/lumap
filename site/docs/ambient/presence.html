@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -233,21 +233,36 @@ person left (and again only after someone has come and gone).</p>
 stands in the beam</a>.</p>
 <h2 id="the-manual-override">The manual override <a class="heading-link" href="#the-manual-override" aria-label="Link to: The manual override"><span aria-hidden="true">#</span></a></h2>
 <p>These are the room changed by hand: <em><a class="term" data-term="on-now" href="room-switch.html#the-switch">On Now</a></em> or <em>Off</em> on the room switch, <em>Ambient
-brightness</em>, an Atmosphere, a piece's opacity or visibility from a controller, and the
-phone remote's <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> button. Each starts a <strong>Manual override</strong> (only when something
+brightness</em>, an <a class="term" data-term="atmosphere" href="atmospheres.html">Atmosphere</a>, a piece's opacity or visibility from a controller, and the
+phone remote's <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> button. Each starts a manual override (only when something
 automatic watches the scene: presence, pieces with hours of the day, or a rule with an ambient
-action). While it holds, the line under the switch says <em>Manual override active</em> and:</p>
+action). While it holds, the line under the switch shows <em>Manual override active</em> and
+<em>Yours until Evening</em> (naming whichever part of the day comes next), along with three choices
+for when it ends:</p>
+<ul>
+<li><em>Until Evening</em> (the default): ends by itself at the next part of the day where the scene
+changes (or the next part of the day for an all-day scene). If that next change is under
+30 minutes away, it holds until the part after instead.</li>
+<li><em>For 2 hours</em>: holds the change for two hours, then returns to <em><a class="term" data-term="auto-between-shows" href="room-switch.html#the-switch">Auto Between Shows</a></em>.</li>
+<li><em>Until I say</em>: keeps the override until you release it or the room is empty.</li>
+</ul>
+<p>While an override holds:</p>
 <ul>
 <li>presence stops dimming, resting or darkening (it keeps watching underneath);</li>
 <li>rules may not change the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> (their attempts are refused and logged);</li>
-<li>a scene with hours of the day stays at the hour it was taken over at.</li>
+<li>the room clock never freezes: a bare touch of <em>Ambient brightness</em> changes only the
+brightness and lets the day's pieces keep moving (so dimming the wall at noon never skips
+the evening), whereas <em>On Now</em>, an atmosphere, or a piece edit pins the pieces chosen at
+that moment while the clock keeps running underneath.</li>
 </ul>
-<p>It ends with <strong>Resume Auto</strong> (beside the line, on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s Room tab, which also
+<p>It ends early with <strong>Resume Auto</strong> (beside the line, on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s Room tab, which also
 shows the line and what presence sees, <code>/ambient/resume</code>, or the switch set back to
-<em><a class="term" data-term="auto-between-shows" href="room-switch.html#the-switch">Auto Between Shows</a></em>), which also puts the switch back on <em>Auto Between Shows</em>; or by itself
-once presence has seen an empty room for <em>Override ends after empty</em> (0 keeps it until
-released by hand; without a camera it is never ended by itself). It is not saved: a restart
-runs the room automatically.</p>
+<em>Auto Between Shows</em>), which also restores any brightness held by hand and puts the switch back
+on <em>Auto Between Shows</em>; or by itself once presence has seen an empty room for <em>Override ends
+after empty</em> (0 skips empty-room early end). The active override and its end choice are kept
+across restarts in <code>ambient-override.toml</code> beside <code>ambient-room.toml</code>, so relaunching lumap
+does not undo it (and if its end time passed while lumap was closed, <a class="term" data-term="automation" href="automations.html">automation</a> resumes on
+launch).</p>
 <h2 id="addresses">Addresses <a class="heading-link" href="#addresses" aria-label="Link to: Addresses"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Addresses"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">Value</th></tr></thead>
@@ -275,7 +290,7 @@ kept with the scene in the show and in <code>ambient-room.toml</code>.</p>
             <a class="prev" rel="prev" href="automations.html"><span>Previous</span>Automations</a>
             <a class="next" rel="next" href="after-a-restart.html"><span>Next</span>Keep the room running</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

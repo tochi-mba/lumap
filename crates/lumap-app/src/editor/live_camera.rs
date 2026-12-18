@@ -18,6 +18,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const SHADOW_EVERY: Duration = Duration::from_millis(150);
+/// How long projector snapshots stay queued for delayed-camera shadow lookup.
+const SHADOW_HISTORY: Duration = Duration::from_secs(6);
 /// A picture of what a game lit that is older than this says nothing about now.
 const LIT_FADES: Duration = Duration::from_secs(2);
 
@@ -117,53 +119,55 @@ impl LumapApp {
             .unwrap_or_default()
     }
 
-    /// What each projector with a shadow effect shows now, as its camera should see it.
+    /// What each projector with a shadow effect showed when the camera captured its frame.
     pub(super) fn shadow_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
         let camera = self.watching();
+        let projectors = self.room.shadow_projectors();
+        (!projectors.is_empty()).then(|| self.feed_expect(&camera, now));
+        let delay = self
+            .lag_of(Some(&camera))
+            .unwrap_or_default()
+            .min(SHADOW_HISTORY);
         let mut out = Vec::new();
-        for projector in self.room.shadow_projectors() {
+        for projector in projectors {
             let Some(scan) = self.editor.scans.get(&projector) else {
                 continue;
             };
-            // A camera the scan has no map of cannot say what is on this wall.
             let Some(eye) = scan.eye(&camera) else {
                 continue;
             };
-            // What one camera should see says nothing about another's picture.
             let kept = format!("{projector}\n{camera}");
             let fresh = self
                 .live
                 .shadows
                 .get(&kept)
-                .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
-            if !fresh {
-                // What the camera should see where nobody stands: the show behind the effects
-                // that follow the shadows, under their backlight, and never what they draw in
-                // a shadow. A fill in this picture changes what its own shadow is expected to
-                // look like, and the room strobes at the pace it is refreshed.
+                .is_some_and(|(t, _)| now >= *t && now.duration_since(*t) < SHADOW_EVERY);
+            let newest = (!fresh).then(|| {
                 let watchers = self.room.shadow_watchers(&projector);
-                let expect = super::scene_for(&mut self.editor, &projector)
-                    .map(|scene| super::room::expectation(&scene, &watchers, (160, 90)));
-                let steady = match expect {
-                    Some(expect) => {
+                let steady = super::scene_for(&mut self.editor, &projector).map_or_else(
+                    || Gray::new(160, 90),
+                    |scene| {
+                        let exp = super::room::expectation(&scene, &watchers, (160, 90));
                         self.room
-                            .set_backdrop(&projector, Arc::new(expect.backdrop), now);
-                        expect.steady
-                    }
-                    None => Gray::new(160, 90),
-                };
-                let input = ShadowInput {
+                            .set_backdrop(&projector, Arc::new(exp.backdrop), now);
+                        exp.steady
+                    },
+                );
+                ShadowInput {
                     projector: projector.clone(),
                     white: Arc::new(eye.white.clone()),
                     black: Arc::new(eye.black.clone()),
                     projected: Arc::new(in_camera(eye.corr, &steady)),
                     paint: Vec::new(),
-                };
-                self.live.shadows.insert(kept.clone(), (now, input));
-            }
-            if let Some((_, input)) = self.live.shadows.get(&kept) {
-                out.push(input.clone());
-            }
+                }
+            });
+            out.extend(pick_delayed_shadow(
+                &mut self.live.shadows,
+                &kept,
+                now,
+                delay,
+                newest,
+            ));
         }
         out
     }
@@ -719,6 +723,34 @@ fn nearest_corner(editor: &super::Editor, projector: &str, n: Vec2) -> Option<(S
     best.map(|(s, i, _)| (s, i))
 }
 
+fn pick_delayed_shadow(
+    shadows: &mut std::collections::HashMap<String, (Instant, ShadowInput)>,
+    kept: &str,
+    now: Instant,
+    delay: Duration,
+    newest: Option<ShadowInput>,
+) -> Option<ShadowInput> {
+    let prefix = format!("{kept}\n@");
+    if let Some(input) = newest {
+        let mut seq = 0u64;
+        shadows.retain(|k, (t, _)| match k.strip_prefix(&prefix) {
+            None => true,
+            Some(rest) if now >= *t && now.duration_since(*t) <= SHADOW_HISTORY => {
+                seq = seq.max(rest.parse::<u64>().map_or(0, |s| s + 1));
+                true
+            }
+            Some(_) => false,
+        });
+        shadows.insert(format!("{prefix}{seq}"), (now, input.clone()));
+        shadows.insert(kept.to_string(), (now, input));
+    }
+    shadows
+        .iter()
+        .filter(|(k, _)| *k == kept || (!delay.is_zero() && k.starts_with(&prefix)))
+        .min_by_key(|(_, (t, _))| (*t + delay).max(now).duration_since((*t + delay).min(now)))
+        .map(|(_, (_, i))| i.clone())
+}
+
 /// A low-resolution projector picture as the camera would see it (camera-space luma).
 fn in_camera(corr: &lumap_vision::correspondence::Correspondence, projected: &Gray) -> Gray {
     let (sx, sy) = (
@@ -926,5 +958,37 @@ mod tests {
         assert!(app.live.beacon.is_some());
         assert!(app.live.reveal_after_beacon);
         assert!(app.editor.reveal.is_none());
+    }
+
+    #[test]
+    fn shadow_inputs_compensates_for_late_camera_without_false_shadows() {
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        let scan = crate::editor::wall::tests::leaning_scan("left");
+        app.editor.scans.put(scan);
+        app.live.camera_lag = Some(Duration::from_millis(1500));
+        let bg = app.editor.project.surfaces[0].source.clone();
+        app.editor.add_source(SourceKind::Room {
+            projector: "left".into(),
+            effect: lumap_core::project::RoomEffect::ShadowFill,
+            color: [0.0; 4],
+            speed: 1.0,
+            text: String::new(),
+            tuning: Default::default(),
+        });
+        app.room.sync(&mut app.editor, None);
+        let t0 = Instant::now();
+        for step in 0..16u64 {
+            let v = if step < 8 { 0.0 } else { 0.95 };
+            let _ = app.editor.edit(|p| {
+                p.sources.iter_mut().find(|s| s.id == bg).unwrap().kind = SourceKind::Solid {
+                    color: [v, v, v, 1.0],
+                };
+            });
+            app.editor.poll_sources(true);
+            let got = app.shadow_inputs(t0 + Duration::from_millis(step * 150));
+            if step == 14 {
+                assert!(*got[0].projected.data.iter().max().unwrap() < 130);
+            }
+        }
     }
 }

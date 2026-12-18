@@ -8,6 +8,7 @@ files: [site/index.html, site/styles.css, site/app.js, tests/site/app.test.mjs, 
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
+
 From the docs review of 2026-12-14.
 
 What is good and stays: the look (dark REX ink with the one signal accent), real screenshots
@@ -76,3 +77,15 @@ Done looks like:
   heavier than today apart from the clip, which respects `prefers-reduced-motion`.
 
 Note (2026-12-15, doc-links): 2026-12-15, landing page read in full: it names Light Bridge twice without saying what it is (link it to docs/ambient/room-lamp.html#light-bridge once docs-links-1-explain-every-name is done), says 'Booth Deck' and 'DayCycle', which the app does not have (it says Solar Sun), and 'DS4Windows & Room Lamp' although 0.14 needs no DS4Windows. The landing page should use term links too: docs-links-3 writes only under site/docs, so link by hand here.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/get-started/window.md` -- check whether workspace overview, workflows, or shortcuts changed.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

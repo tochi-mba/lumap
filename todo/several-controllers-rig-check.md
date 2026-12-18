@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/live_input/gamepad/sony.rs, crates/lumap-source
 depends: []
 added: 2026-12-15
 ---
+
 Several controllers, lamps and the game that waits for a lost player were built and tested with
 made-up controllers only. Nothing was tried on a real one. It needs somebody with three or more
 controllers (two PlayStation ones among them, and an Xbox one if there is one), the projector and
@@ -36,3 +37,19 @@ the camera, a scanned room and about half an hour.
 
 Done when each line is marked with what happened, the faults are fixed or are tasks of their own,
 and docs/controllers.md says how many were tried.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/controllers.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/several-cameras.md` -- multi-camera calibration, walkaround, or audience-view behavior.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/interactive/game-mode.md` -- Game Mode lifecycle and wall ownership.
+  - `docs/interactive/room-games.md` -- built-in games and player joining/controls.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-several-controllers-rig-check.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

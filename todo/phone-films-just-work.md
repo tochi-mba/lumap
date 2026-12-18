@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/video/mod.rs, crates/lumap-render/src/gpu_draw.
 depends: []
 added: 2026-12-15
 ---
+
 Checked a second time in the code. It holds the old task phone-photos-upright: a photo's EXIF
 direction is read with the image crate's ImageDecoder::orientation and
 DynamicImage::apply_orientation, for pictures, photo frames and frame folders alike, the thumbnail
@@ -99,3 +100,15 @@ right speed.
 
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved. 'Tried' means
 ffmpeg and ffprobe were run on small made-up films.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-phone-films-just-work.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

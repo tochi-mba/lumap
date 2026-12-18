@@ -6,11 +6,17 @@ use lumap_control::lab::Action;
 use lumap_core::command::{
     Actor, Command, CommandEnvelope, CommandEvent, CommandMeta, CommandOutcome, LivePolicy, Risk,
 };
+use lumap_core::companion::{CompanionCommand, CompanionMood};
 use lumap_core::looks;
 use lumap_core::params::{ParamAddress, ParamPatch};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
 use std::time::Instant;
+
+#[path = "command_bus_tonight.rs"]
+mod tonight;
+pub use tonight::{friendly_kept_name, TonightEntry, TonightRevert, TonightUndoReport};
 
 const MAX_AUDIT_ENTRIES: usize = 128;
 
@@ -43,6 +49,15 @@ pub struct CommandBus {
     pub audit: VecDeque<AuditEntry>,
     /// Queued command events for Activity feeds and subscribers.
     pub events: VecDeque<CommandEvent>,
+    /// Companion edits from this evening for *Undo what it did tonight* (persists across runs).
+    pub tonight: Vec<TonightEntry>,
+    /// Per-guest-phone 20 s rate limiter.
+    pub guest_cooldown: lumap_core::companion::rights::GuestCooldown,
+    /// Optional local Unix seconds override for deterministic tests.
+    pub clock_override_local_secs: Option<i64>,
+    pub(super) approved_once: Option<String>,
+    pub(super) synced_tell_turns: HashSet<u64>,
+    next_tonight_id: u64,
     next_seq: u64,
 }
 
@@ -299,6 +314,10 @@ impl Editor {
             self.bus.record(&env, &meta, false, Some(why.clone()));
             return Err(why);
         }
+        if let Err(why) = self.check_companion_dispatch_rights(&env, meta.id, &meta.says, now) {
+            self.bus.record(&env, &meta, false, Some(why.clone()));
+            return Err(why);
+        }
         if env.dry_run {
             self.bus.record(&env, &meta, true, None);
             return Ok(CommandOutcome {
@@ -311,9 +330,20 @@ impl Editor {
             });
         }
 
+        let before_proj = Arc::new(self.project.clone());
+        let before_undo_len = self.history.undo_len();
+        let runtime_snap = self.capture_runtime_snap();
         let outcome = self.execute_command(&env, &meta, now);
         match &outcome {
             Ok(out) => {
+                self.record_companion_dispatch_tonight(
+                    &env,
+                    &meta.says,
+                    out.message.as_deref(),
+                    before_proj,
+                    before_undo_len,
+                    runtime_snap,
+                );
                 self.bus.record(&env, &meta, true, out.message.clone());
                 if env.actor != Actor::Rule {
                     self.invalidate_rule_holds_for_command(&env.command);
@@ -452,9 +482,93 @@ impl Editor {
                 changed = self.toggle_game_mode(enabled);
             }
             Command::SetCompanionEnabled { enabled } => {
-                changed = self.apply_companion_command(
-                    lumap_core::companion::CompanionCommand::SetEnabled(enabled),
-                );
+                changed = self.apply_companion_command(CompanionCommand::SetEnabled(enabled));
+            }
+            Command::CompanionMove {
+                x,
+                y,
+                surface,
+                size,
+                instant,
+            } => {
+                let (mx, my, target_surface) = if let Some(ref raw) = surface {
+                    if raw.trim().eq_ignore_ascii_case("home") {
+                        let [hx, hy] = self.project.companion.home;
+                        (Some(hx), Some(hy), None)
+                    } else if self.project.surface(raw).is_some() {
+                        (None, None, Some(raw.clone()))
+                    } else {
+                        let surfaces = lumap_core::companion::places::room_surfaces(&self.project);
+                        let resolved = lumap_core::companion::places::resolve_place(&surfaces, raw)
+                            .map_err(|u| u.message)?;
+                        (None, None, Some(resolved))
+                    }
+                } else if x.is_none() && y.is_none() && size.is_none() {
+                    let [hx, hy] = self.project.companion.home;
+                    (Some(hx), Some(hy), None)
+                } else {
+                    (x, y, None)
+                };
+                if !self.apply_companion_command(CompanionCommand::Move {
+                    x: mx,
+                    y: my,
+                    surface: target_surface,
+                    size,
+                    instant,
+                }) {
+                    return Err("Could not move the companion there.".into());
+                }
+            }
+            Command::CompanionMood { mood } => {
+                changed = self.apply_companion_command(CompanionCommand::SetMood(mood));
+            }
+            Command::CompanionLookAt { target } => {
+                if let Some(phrase) = target {
+                    let ray = self.point_companion_at(&phrase).map_err(|u| u.message)?;
+                    message = Some(format!("Looking at {}.", ray.target_label));
+                } else {
+                    if let (Some(proj), Some(pos)) =
+                        (self.companion_projector(), self.companion.camera_person)
+                    {
+                        self.point_companion_to(&proj, pos, "you");
+                    }
+                    changed = self.apply_companion_command(CompanionCommand::SetMood(
+                        CompanionMood::Listening,
+                    ));
+                }
+            }
+            Command::CompanionQuiet { minutes, quiet } => {
+                if quiet == Some(false) || minutes == Some(0) {
+                    self.companion.tell.quiet_until = None;
+                    self.companion.tell.focus_mode = false;
+                    self.call_companion_back();
+                    message = Some("Awake and listening.".into());
+                } else {
+                    let mins = minutes.unwrap_or(60);
+                    let secs = f64::from(mins) * 60.0;
+                    self.hush_companion(
+                        secs,
+                        lumap_core::companion::manners::HushSource::TypedText,
+                    );
+                    self.companion.tell.quiet_until =
+                        Some(Instant::now() + std::time::Duration::from_secs(u64::from(mins) * 60));
+                    message = Some(format!("Quiet for {mins} minutes."));
+                }
+            }
+            Command::CompanionCard {
+                title,
+                body,
+                bullets,
+                progress,
+                clear,
+            } => {
+                changed = self.apply_companion_command(CompanionCommand::Card {
+                    title,
+                    body,
+                    bullets,
+                    progress,
+                    clear,
+                });
             }
             Command::DispatchNotification { topic, title, body } => {
                 message = Some(
@@ -779,7 +893,7 @@ mod tests {
         // BusyGuard blocks HardwareOptical scans while scan_pattern is active.
         e.scan_pattern = Some((
             "left".into(),
-            std::sync::Arc::new(lumap_sources::Frame::solid(4, 4, [0, 0, 0, 255])),
+            Arc::new(lumap_sources::Frame::solid(4, 4, [0, 0, 0, 255])),
         ));
         let busy_err = e
             .dispatch(CommandEnvelope::new(Actor::Palette, Command::ScanAll), 2.0)
@@ -788,3 +902,8 @@ mod tests {
         e.scan_pattern = None;
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "command_bus_tests_tonight.rs"]
+mod tonight_tests;

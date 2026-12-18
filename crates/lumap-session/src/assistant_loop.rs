@@ -4,6 +4,7 @@
 //! [`super::assistant_anthropic::AnthropicClient`], tests use [`FakeModelClient`].
 
 use super::assistant::{AssistantEvent, DiffLine, GhostShape};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -69,19 +70,22 @@ pub enum PromptMode {
     FixScan,
     /// General interactive projection assistant session.
     Chat,
+    /// Lightweight room companion small-talk & ambient/companion run.
+    Companion,
     /// Deterministic offline test harness mode.
     Eval,
 }
 
 impl PromptMode {
-    /// Parses `"fix-scan"`, `"chat"`, or `"eval"`.
+    /// Parses `"fix-scan"`, `"chat"`, `"companion"`, or `"eval"`.
     pub fn parse_mode(s: &str) -> Result<Self, String> {
         match s.trim().to_ascii_lowercase().as_str() {
             "fix-scan" | "fix_scan" => Ok(Self::FixScan),
             "chat" => Ok(Self::Chat),
+            "companion" => Ok(Self::Companion),
             "eval" => Ok(Self::Eval),
             other => Err(format!(
-                "unknown prompt mode {other:?}; expected fix-scan, chat, or eval"
+                "unknown prompt mode {other:?}; expected fix-scan, chat, companion, or eval"
             )),
         }
     }
@@ -92,6 +96,7 @@ impl PromptMode {
         match self {
             Self::FixScan => "fix-scan",
             Self::Chat => "chat",
+            Self::Companion => "companion",
             Self::Eval => "eval",
         }
     }
@@ -112,6 +117,14 @@ pub struct LoopConfig {
     pub read_only: bool,
     /// Optional `<show>.assistant/notes.md` path (also inferred from project path when passed).
     pub notes_file: Option<PathBuf>,
+    /// Optional override for maximum turns per run (`None` uses `effort.max_turns()`).
+    pub max_turns: Option<usize>,
+    /// Optional override for per-turn output token ceiling (`None` uses `MAX_TOKENS`).
+    pub max_tokens: Option<u32>,
+    /// Optional custom system prompt replacing the `SKILL_MD` show-maker prompt.
+    pub system_prompt: Option<String>,
+    /// Prior conversation turns prepended before the new user prompt.
+    pub history: Vec<TurnMessage>,
 }
 
 impl Default for LoopConfig {
@@ -123,7 +136,19 @@ impl Default for LoopConfig {
             allow_photos: false,
             read_only: false,
             notes_file: None,
+            max_turns: None,
+            max_tokens: None,
+            system_prompt: None,
+            history: Vec::new(),
         }
+    }
+}
+
+impl LoopConfig {
+    /// Effective turn ceiling for this run (`max_turns` override or `effort.max_turns()`).
+    #[must_use]
+    pub fn effective_max_turns(&self) -> usize {
+        self.max_turns.unwrap_or_else(|| self.effort.max_turns())
     }
 }
 
@@ -162,6 +187,9 @@ pub fn build_system_prompt(skill_md: &str, mode: PromptMode, notes: &str) -> Str
         }
         PromptMode::Chat => {
             "Mode: chat - assist the user with room setup, looks, cues, and verification."
+        }
+        PromptMode::Companion => {
+            "Mode: companion - friendly room small talk, companion pose/mood, and ambient room scenes."
         }
         PromptMode::Eval => "Mode: eval - deterministic offline verification suite.",
     };
@@ -234,11 +262,31 @@ pub fn price_per_million(model: &str) -> (f64, f64) {
     }
 }
 
+/// Prompt-cache write multiplier over uncached input tokens (ephemeral cache creation).
+pub const CACHE_WRITE_MULTIPLIER: f64 = 1.25;
+/// Prompt-cache read multiplier over uncached input tokens (one twentieth of full input price).
+pub const CACHE_READ_MULTIPLIER: f64 = 0.05;
+
+/// Estimates USD API cost from detailed token counts (uncached input, cache write, cache read, output).
+#[must_use]
+pub fn estimate_cost_usd_detailed(
+    model: &str,
+    input_tokens: u64,
+    cache_creation_input_tokens: u64,
+    cache_read_input_tokens: u64,
+    output_tokens: u64,
+) -> f64 {
+    let (in_per_m, out_per_m) = price_per_million(model);
+    let weighted_in = input_tokens as f64
+        + cache_creation_input_tokens as f64 * CACHE_WRITE_MULTIPLIER
+        + cache_read_input_tokens as f64 * CACHE_READ_MULTIPLIER;
+    (weighted_in * in_per_m + output_tokens as f64 * out_per_m) / 1_000_000.0
+}
+
 /// Estimates USD API cost from token counts for Anthropic Claude models.
 #[must_use]
 pub fn estimate_cost_usd(model: &str, input_tokens: u64, output_tokens: u64) -> f64 {
-    let (in_per_m, out_per_m) = price_per_million(model);
-    (input_tokens as f64 * in_per_m + output_tokens as f64 * out_per_m) / 1_000_000.0
+    estimate_cost_usd_detailed(model, input_tokens, 0, 0, output_tokens)
 }
 
 /// Base64 encoder for PNG attachments without pulling extra crate dependencies.
@@ -268,7 +316,7 @@ pub fn encode_base64(bytes: &[u8]) -> String {
 }
 
 /// Encoded image payload forwarded to vision-capable models when `allow_photos` is enabled.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImageAttachment {
     /// MIME type (`"image/png"`).
     pub media_type: String,
@@ -294,7 +342,7 @@ impl ImageAttachment {
 }
 
 /// Model-requested invocation of one Co-Pilot tool.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolCall {
     /// Tool use id matching Anthropic `tool_use` blocks.
     pub id: String,
@@ -338,8 +386,12 @@ pub struct ModelTurn {
     pub text: String,
     /// Requested tool invocations.
     pub tool_calls: Vec<ToolCall>,
-    /// Billed input tokens for this turn.
+    /// Uncached billed input tokens for this turn.
     pub input_tokens: u64,
+    /// Prompt-cache creation input tokens for this turn.
+    pub cache_creation_input_tokens: u64,
+    /// Prompt-cache read (re-read) input tokens for this turn.
+    pub cache_read_input_tokens: u64,
     /// Billed output tokens for this turn.
     pub output_tokens: u64,
     /// Reason this turn ended.
@@ -350,7 +402,7 @@ pub struct ModelTurn {
 }
 
 /// Recorded conversation turn sent to [`ModelClient::step`].
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct TurnMessage {
     /// `"user"` or `"assistant"`.
     pub role: String,
@@ -497,6 +549,8 @@ struct Tally<'a> {
     events: Vec<AssistantEvent>,
     sink: &'a mut dyn FnMut(&AssistantEvent),
     total_in: u64,
+    total_cache_create: u64,
+    total_cache_read: u64,
     total_out: u64,
 }
 
@@ -504,6 +558,31 @@ impl Tally<'_> {
     fn emit(&mut self, ev: AssistantEvent) {
         (self.sink)(&ev);
         self.events.push(ev);
+    }
+
+    fn record_turn(&mut self, model: &str, turn: &ModelTurn) -> f64 {
+        self.total_in = self.total_in.saturating_add(turn.input_tokens);
+        self.total_cache_create = self
+            .total_cache_create
+            .saturating_add(turn.cache_creation_input_tokens);
+        self.total_cache_read = self
+            .total_cache_read
+            .saturating_add(turn.cache_read_input_tokens);
+        self.total_out = self.total_out.saturating_add(turn.output_tokens);
+        let cost = estimate_cost_usd_detailed(
+            model,
+            self.total_in,
+            self.total_cache_create,
+            self.total_cache_read,
+            self.total_out,
+        );
+        let tokens = self
+            .total_in
+            .saturating_add(self.total_cache_create)
+            .saturating_add(self.total_cache_read)
+            .saturating_add(self.total_out);
+        self.emit(AssistantEvent::Cost { usd: cost, tokens });
+        cost
     }
 }
 
@@ -531,6 +610,22 @@ impl AgentLoop {
         self.run_streaming(user_prompt, mode, client, executor, approve_fn, &mut |_| {})
     }
 
+    fn resolve_system_prompt(&self, mode: PromptMode) -> String {
+        if let Some(custom) = &self.config.system_prompt {
+            return custom.clone();
+        }
+        if mode == PromptMode::Companion {
+            return super::assistant_companion::companion_system_prompt("Companion", true);
+        }
+        let notes = self
+            .config
+            .notes_file
+            .as_deref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
+        build_system_prompt(SKILL_MD, mode, &notes)
+    }
+
     /// Runs the multi-turn loop until `EndTurn`, turn limit, error, or budget exceeded, handing
     /// every event to `on_event` as it happens.
     pub fn run_streaming<C, E, A>(
@@ -547,25 +642,25 @@ impl AgentLoop {
         E: ToolExecutor,
         A: FnMut(&str, &str, bool) -> bool,
     {
-        let notes = self
-            .config
-            .notes_file
-            .as_deref()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .unwrap_or_default();
-        let system_prompt = build_system_prompt(SKILL_MD, mode, &notes);
+        let system_prompt = self.resolve_system_prompt(mode);
         let mut tools = executor.tools();
-        tools.push(save_note_tool());
-        let mut messages = vec![TurnMessage::user(user_prompt)];
+        if mode != PromptMode::Companion {
+            tools.push(save_note_tool());
+        }
+        let mut messages = self.config.history.clone();
+        messages.push(TurnMessage::user(user_prompt));
         let mut t = Tally {
             events: Vec::new(),
             sink: on_event,
             total_in: 0,
+            total_cache_create: 0,
+            total_cache_read: 0,
             total_out: 0,
         };
         let mut final_text = String::new();
+        let max_turns = self.config.effective_max_turns();
 
-        for turn_idx in 0..self.config.effort.max_turns() {
+        for turn_idx in 0..max_turns {
             let turn = match client.step(&system_prompt, &self.config, &messages, &tools) {
                 Ok(turn) => turn,
                 Err(e) => {
@@ -573,13 +668,7 @@ impl AgentLoop {
                     return self.outcome(e, turn_idx, false, t);
                 }
             };
-            t.total_in = t.total_in.saturating_add(turn.input_tokens);
-            t.total_out = t.total_out.saturating_add(turn.output_tokens);
-            let cost = estimate_cost_usd(&self.config.model, t.total_in, t.total_out);
-            t.emit(AssistantEvent::Cost {
-                usd: cost,
-                tokens: t.total_in.saturating_add(t.total_out),
-            });
+            let cost = t.record_turn(&self.config.model, &turn);
             if !turn.text.is_empty() {
                 final_text.clone_from(&turn.text);
                 t.emit(AssistantEvent::Step {
@@ -588,10 +677,14 @@ impl AgentLoop {
                 });
             }
             if cost > self.config.max_budget_usd {
-                let msg = format!(
-                    "Budget limit reached (${cost:.4} > ${:.4}).",
-                    self.config.max_budget_usd
-                );
+                let msg = if mode == PromptMode::Companion {
+                    "I have reached today's Claude spending limit. Raise it in Settings or try again tomorrow.".to_string()
+                } else {
+                    format!(
+                        "Budget limit reached (${cost:.4} > ${:.4}).",
+                        self.config.max_budget_usd
+                    )
+                };
                 t.emit(AssistantEvent::Error(msg.clone()));
                 return self.outcome(msg, turn_idx + 1, true, t);
             }
@@ -609,25 +702,48 @@ impl AgentLoop {
             messages.push(TurnMessage::assistant(&turn));
             for call in &turn.tool_calls {
                 let reply = self.answer_call(call, executor, &mut approve_fn, &mut t);
+                let handed_over =
+                    call.name == super::assistant_bus::HAND_OVER_TOOL && !reply.is_error;
                 messages.push(reply);
+                if handed_over {
+                    let reason = call.input["reason"]
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("Show work requested")
+                        .to_string();
+                    let summary = format!("Handing over to the full Co-Pilot: {reason}");
+                    t.emit(AssistantEvent::HandOver { reason });
+                    t.emit(AssistantEvent::Done {
+                        summary: summary.clone(),
+                    });
+                    return self.outcome(summary, turn_idx + 1, false, t);
+                }
             }
         }
 
-        let limit_msg = format!(
-            "Reached turn limit ({}) without finishing.",
-            self.config.effort.max_turns()
-        );
+        let limit_msg = format!("Reached turn limit ({max_turns}) without finishing.");
         t.emit(AssistantEvent::Error(limit_msg.clone()));
-        self.outcome(limit_msg, self.config.effort.max_turns(), false, t)
+        self.outcome(limit_msg, max_turns, false, t)
     }
 
     fn outcome(&self, text: String, turns: usize, over: bool, t: Tally<'_>) -> LoopOutcome {
+        let total_input = t
+            .total_in
+            .saturating_add(t.total_cache_create)
+            .saturating_add(t.total_cache_read);
         LoopOutcome {
             final_text: text,
             turns,
-            total_input_tokens: t.total_in,
+            total_input_tokens: total_input,
             total_output_tokens: t.total_out,
-            total_cost_usd: estimate_cost_usd(&self.config.model, t.total_in, t.total_out),
+            total_cost_usd: estimate_cost_usd_detailed(
+                &self.config.model,
+                t.total_in,
+                t.total_cache_create,
+                t.total_cache_read,
+                t.total_out,
+            ),
             budget_exceeded: over,
             events: t.events,
         }

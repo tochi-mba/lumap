@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/vision.rs, crates/lumap-sources/src/widget/mod.
 depends: [object-tree]
 added: 2026-12-17
 ---
+
 Because `what-the-camera-should-see` cleanly subtracts what the projector itself drew (and `object-tree` knows flat horizontal shelves, tables, and counters), lumap can notice when a physical object is placed onto, lifted from, or slid across a small camera-watched spot - using lightweight foreground diffing rather than cloud ML.
 
 Parked (`status: later`) until a high-value interaction pattern is picked (physical mode tokens, pickup/drop triggers, or tabletop board-game tracking).
@@ -31,3 +32,16 @@ The plan: Pure tangible-spot occupancy detector driving room mode triggers and r
 **Needs:** `what-the-camera-should-see`, `object-tree`.
 
 **Done when:** Synthetic camera tests prove reliable occupied vs empty transitions even while projected light animates across the table, ignore a 200 ms passing hand swipe, and fire rule triggers cleanly.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-tangible-object-spots.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

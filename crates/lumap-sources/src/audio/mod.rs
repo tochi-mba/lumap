@@ -6,6 +6,7 @@
 pub mod bake;
 pub mod feed;
 pub mod listen;
+pub mod live_ear;
 pub mod mixer;
 pub mod player;
 pub mod sink;

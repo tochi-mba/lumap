@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/live_input/notices.rs, crates/lumap-sources/src
 depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---
+
 Pitch: Light shows under a real door; when a notification comes, the shadow of two feet stops
 behind it, an envelope slides through, and it stands on the shelf, sealed, until you ask.
 
@@ -53,3 +54,16 @@ Done when: Tests show a sealed envelope's frame is the same whatever the words a
 a code never reaches the open letter; nine notifications make a bundle marked 9.
 
 Size: medium. Wow: 5
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-widget-post-under-the-door.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

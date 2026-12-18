@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/ui_tests/mod.rs, site/index.html, README.md,
 depends: []
 added: 2026-12-14
 ---
+
 From the docs review of 2026-12-14.
 
 What is wrong:
@@ -70,3 +71,19 @@ Note (2026-12-15, docs-site): The What's new pages (docs/reference/whats-new/*.m
 Note (2026-12-15, app-ui): From app-ui, 2026-12-15: the start page, the recovery dialog, the Recording card (a Record shows choice instead of a tick) and the scan results (See them in Design) look different now, and scrolling panels are up to 10 px narrower since their scroll bars take room of their own (theme::scroll_style); floating-scroll-bars-eat-clicks was closed leaving its picture rerun to this task.
 
 Note (2026-12-15, doc-links): 2026-12-15: read in full, none of the 91 docs pages has a picture. Where one is missed most: rig/scan.md (the result), design/corner-pin.md, design/bezier-mesh.md and design/masks-and-pins.md (what it does to a picture), ambient/room-lamp.md (the four Controller Lamp tiles and the Light Bridge), rig/edge-blending.md (a seam before and after), get-started/top-bar.md (the output pill open), perform/console.md.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/images/steps/setup.png` -- already named in task; update behavior and examples to match final code.
+  - `docs/images/steps/map.png` -- already named in task; update behavior and examples to match final code.
+  - `docs/images/steps/content.png` -- already named in task; update behavior and examples to match final code.
+  - `docs/images/steps/show.png` -- already named in task; update behavior and examples to match final code.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

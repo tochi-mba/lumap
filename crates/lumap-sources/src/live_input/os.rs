@@ -62,10 +62,6 @@ pub fn open_local_docs_at(path: &std::path::Path, fragment: Option<&str>) {
     let _ = std::process::Command::new("xdg-open").arg(&target).spawn();
 }
 
-/// The environment variable the Windows speech script reads its words from.
-#[cfg(target_os = "windows")]
-const SPEECH_WORDS: &str = "LUMAP_SPEECH_WORDS";
-
 /// Fixed `PowerShell` loop used by the persistent Windows speech worker: reads `<id>|<wav_b64>|<text_b64>`
 /// lines from standard input, writes the WAV file into the cache folder, and prints `<id>` (or
 /// `ERR:<id>` on failure). Spoken text is never part of the script.
@@ -81,13 +77,15 @@ while ($null -ne ($l = [Console]::In.ReadLine())) { \
     $t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p[2])); \
     $s.SetOutputToWaveFile($w); \
     $s.Speak($t); \
-    $s.SetOutputToNull(); \
     [Console]::Out.WriteLine($id); \
   } catch { \
     [Console]::Out.WriteLine('ERR:' + $id); \
+  } finally { \
+    try { $s.SetOutputToNull(); } catch {}; \
   }; \
   [Console]::Out.Flush(); \
-}";
+}; \
+$s.Dispose()";
 
 /// Command launching the persistent Windows speech worker without opening a console window.
 /// Spoken text travels only as base64 data on standard input; the script is always identical.
@@ -146,58 +144,6 @@ pub fn posix_speech_commands(wav_path: &std::path::Path) -> Vec<std::process::Co
     {
         let _ = wav_path;
         Vec::new()
-    }
-}
-
-/// The commands that can speak `words`, best first (`System.Speech` on Windows, `say` on macOS,
-/// `spd-say` then `espeak` on Linux).
-///
-/// The words can come from a phone, another program or an AI's answer, so they are only ever
-/// data: on Windows an environment variable, never part of the script (`PowerShell` takes curly
-/// quotes for real ones, so no amount of stripping makes pasted text safe), and elsewhere an
-/// argument after `--`, so words that start with a dash are not taken for an option.
-fn speech_commands(words: &str) -> Vec<std::process::Command> {
-    #[cfg(target_os = "windows")]
-    {
-        let script = format!(
-            "Add-Type -AssemblyName System.Speech; \
-             $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
-             $s.Speak($env:{SPEECH_WORDS})"
-        );
-        let mut command = super::background("powershell");
-        command
-            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-            .env(SPEECH_WORDS, words);
-        vec![command]
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let mut command = std::process::Command::new("say");
-        command.args(["--", words]);
-        vec![command]
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        ["spd-say", "espeak"]
-            .into_iter()
-            .map(|program| {
-                let mut command = std::process::Command::new(program);
-                command.args(["--", words]);
-                command
-            })
-            .collect()
-    }
-}
-
-/// Speaks plain text aloud with the operating system's own voice, and returns once it has been
-/// said: call it from a thread. The text may hold anything: it is only ever data.
-pub fn speak_text(words: &str) {
-    for mut command in speech_commands(words) {
-        match command.output() {
-            Ok(out) if out.status.success() => return,
-            Ok(out) => log::warn!("the speech voice ended with {}", out.status),
-            Err(e) => log::debug!("no speech voice here: {e}"),
-        }
     }
 }
 
@@ -638,34 +584,6 @@ pub fn parse_audio_outputs(text: &str) -> Vec<String> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-
-    /// Curly quotes are quotes to `PowerShell`, so words pasted into a script could run as one.
-    #[test]
-    fn spoken_words_are_never_part_of_a_script_or_an_option() {
-        for words in [
-            "\u{2019}); calc #",
-            "'); calc #",
-            "I\u{2019}ve put the globe on the shelf.",
-            "--help",
-            "$(calc)",
-        ] {
-            for command in speech_commands(words) {
-                let args: Vec<&std::ffi::OsStr> = command.get_args().collect();
-                let spoken = std::ffi::OsStr::new(words);
-                if let Some(at) = args.iter().position(|a| *a == spoken) {
-                    assert_eq!(args[at - 1], "--", "{words} could be taken for an option");
-                } else {
-                    assert!(command.get_envs().any(|(_, v)| v == Some(spoken)));
-                    for arg in args {
-                        assert!(
-                            !arg.to_string_lossy().contains(words),
-                            "{words} is in {arg:?}"
-                        );
-                    }
-                }
-            }
-        }
-    }
 
     #[test]
     fn an_output_listing_is_read_one_name_a_line() {

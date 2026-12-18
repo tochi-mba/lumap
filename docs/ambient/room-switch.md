@@ -16,7 +16,8 @@ section above the controllers.
 **One switch.** The top of the Ambient workspace has the room's one switch: *On Now* (on the
 wall now, until switched or a GO), *Auto Between Shows* (it comes by itself whenever the
 room is quiet while live) and *Off* (it stays away until asked for, and the wall shows the
-show's picture).
+show's picture). Plain-sentence [Automations](automations.md) sit beside the scene so you can
+try and keep rules such as turning on the evening scene at sunset.
 
 ## When it plays
 

@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/project/migr
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **There is no yesterday.** `Project::save`
 (`lumap-core/src/project/mod.rs:400-422`) renames over the only copy. `save_as` deletes the
 autosave. Undo lives in memory and is cleared by Recover (`session.rs:199`). A show in an older
@@ -43,3 +44,16 @@ first, and undo returns the third. Visible: a list with pictures. Size: medium. 
 Paths are under crates/ unless they start with docs/ or todo/; `state/` is
 crates/lumap-session/src/state/, `panels/` is crates/lumap-app/src/editor/panels/. Read from the
 code on 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/reference/troubleshooting.md` -- add symptoms, diagnostic hints, and recovery steps for new failure/fallback states.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-yesterdays-show.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

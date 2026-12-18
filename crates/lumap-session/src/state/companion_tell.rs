@@ -6,15 +6,17 @@
 //! (when configured with an API key); otherwise a friendly capability reply with two tailored
 //! room examples is shown locally.
 
+#[path = "companion_tell_actions.rs"]
+mod actions;
+
+use super::notify::with_manners_mut;
 use super::Editor;
 use lumap_core::companion::ambient::{AmbientListing, AmbientOp};
 use lumap_core::companion::understand::{
-    not_mine_reply, understand, what_can_you_do_reply, BrightnessChange, CompanionMoveTarget,
-    FailedPhraseLog, LocalIntent, TalkContext, Understood,
+    format_local_time, local_reply_varied, not_mine_reply_varied, understand,
+    what_can_you_do_reply_varied, FailedPhraseLog, LocalIntent, TalkContext, Understood,
 };
-use lumap_core::companion::{
-    CompanionCommand, CompanionEventKind, CompanionMood, FollowCameraMode,
-};
+use lumap_core::companion::{CompanionCommand, CompanionEventKind, CompanionMood};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::VecDeque;
@@ -22,6 +24,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// How recently the event feed must have been read for an outside AI to count as listening.
 pub const LISTENING_SECS: u64 = 30;
+/// How long an outside AI has to answer before lumap falls back to Co-Pilot or local examples.
+pub const OUTSIDE_AI_TIMEOUT_SECS: u64 = 15;
 /// The longest message kept, in characters.
 pub const MAX_MESSAGE_CHARS: usize = 2000;
 /// Maximum conversation turns kept in memory (never written to disk).
@@ -132,19 +136,40 @@ pub fn anthropic_key_set() -> bool {
     std::env::var("ANTHROPIC_API_KEY").is_ok_and(|k| !k.trim().is_empty())
 }
 
+/// A message sent to an outside AI that has not yet been answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingOutsideAi {
+    /// Original user message.
+    pub text: String,
+    /// Where the message came from.
+    pub from: TellFrom,
+    /// When it was sent to the outside AI.
+    pub sent_at: Instant,
+}
+
 /// The unified box's state on the companion runtime.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct CompanionTell {
     /// What is typed in the box and not yet sent.
     pub draft: String,
     /// When `/lab/companion/events.json` was last read.
     pub feed_read_at: Option<Instant>,
-    /// The Co-Pilot is enabled in Settings (the app sets this each frame).
+    /// The Co-Pilot is ready (`enabled && key present && last try succeeded`).
     pub copilot_ready: bool,
-    /// Optional test override for whether a Claude API key is present (`None` checks env var).
+    /// Optional test override for whether a Claude API key is present (`None` checks OS store / env).
     pub claude_key_override: Option<bool>,
+    /// True when a Claude API key is available from the OS store or env var (synced by app).
+    pub claude_key_present: bool,
+    /// True until a Claude network/API failure occurs (synced by app).
+    pub claude_last_try_ok: bool,
+    /// Cumulative USD spent today by Claude (synced by app for display on the Companion card).
+    pub claude_today_usd: f64,
+    /// Configured daily USD spending limit for companion Claude runs.
+    pub claude_day_limit_usd: f64,
     /// Messages waiting for the Co-Pilot to answer, oldest first.
     pub for_copilot: Vec<String>,
+    /// Non-local message sent to an outside AI, cleared on reply or after 15 s fallback.
+    pub pending_outside_ai: Option<PendingOutsideAi>,
     /// Who answered the last message sent, for the card.
     pub last_sent_to: Option<Listener>,
     pub(super) waiting: Option<Instant>,
@@ -162,13 +187,63 @@ pub struct CompanionTell {
     pub quiet_until: Option<Instant>,
     /// Last spoken/changed status summary.
     pub last_error: Option<String>,
+    /// Set by `LocalIntent::Stop` so an in-flight Co-Pilot companion run cancels on the next tick.
+    pub stop_requested: bool,
+    reply_cursor: usize,
+}
+
+impl Default for CompanionTell {
+    fn default() -> Self {
+        Self {
+            draft: String::new(),
+            feed_read_at: None,
+            copilot_ready: false,
+            claude_key_override: None,
+            claude_key_present: false,
+            claude_last_try_ok: true,
+            claude_today_usd: 0.0,
+            claude_day_limit_usd: crate::settings::DEFAULT_COMPANION_DAY_LIMIT_USD,
+            for_copilot: Vec::new(),
+            pending_outside_ai: None,
+            last_sent_to: None,
+            waiting: None,
+            context: TalkContext::default(),
+            turns: VecDeque::new(),
+            next_turn_id: 0,
+            failed_phrases: FailedPhraseLog::default(),
+            focus_mode: false,
+            quiet_until: None,
+            last_error: None,
+            stop_requested: false,
+            reply_cursor: 0,
+        }
+    }
 }
 
 impl CompanionTell {
-    /// True when the Co-Pilot is enabled AND an Anthropic API key is configured.
+    pub(super) fn clear_waiting(&mut self) {
+        self.waiting = None;
+        self.pending_outside_ai = None;
+    }
+
+    /// Returns a rotating template index so repeated replies never sound identical twice in a row.
+    pub(super) fn next_variant(&mut self) -> usize {
+        let idx = self.reply_cursor;
+        self.reply_cursor = self.reply_cursor.wrapping_add(1);
+        idx
+    }
+
+    pub(super) fn varied(&mut self, kind: &str, arg: &str) -> String {
+        let v = self.next_variant();
+        local_reply_varied(kind, arg, v)
+    }
+    /// True when the Co-Pilot is enabled, a Claude key is present, and the last try succeeded.
     #[must_use]
     pub fn claude_ready(&self) -> bool {
-        self.copilot_ready && self.claude_key_override.unwrap_or_else(anthropic_key_set)
+        let key = self
+            .claude_key_override
+            .unwrap_or_else(|| self.claude_key_present || anthropic_key_set());
+        self.copilot_ready && key && self.claude_last_try_ok
     }
 
     /// True while temporary quiet mode (`quiet for an hour`) is active.
@@ -240,6 +315,14 @@ pub const fn choose(outside_ai: bool, copilot_ready: bool) -> Listener {
     }
 }
 
+pub(super) fn ok_reply(msg: impl Into<String>) -> (String, bool, Option<CompanionMood>) {
+    (msg.into(), true, None)
+}
+
+pub(super) fn alert_reply(msg: impl Into<String>) -> (String, bool, Option<CompanionMood>) {
+    (msg.into(), true, Some(CompanionMood::Alert))
+}
+
 impl Editor {
     /// Notes that the lab read the companion's event feed (`/lab/companion/events.json`).
     pub fn mark_companion_feed_read(&mut self) {
@@ -285,6 +368,17 @@ impl Editor {
         }
     }
 
+    fn push_companion_note(&mut self, from: TellFrom, text: &str) {
+        self.companion.tell.push_turn(
+            TellSpeaker::Companion,
+            from,
+            text.to_string(),
+            false,
+            None,
+            None,
+        );
+    }
+
     /// Unified entry point for desktop box, speech STT, and Phone Remote.
     /// Consults offline `understand` FIRST (zero network calls for local commands) before falling
     /// back to an external AI or Claude if configured.
@@ -301,22 +395,15 @@ impl Editor {
             .tell
             .push_turn(TellSpeaker::You, from, text.clone(), false, None, None);
         let listing = self.ambient_listing(true);
-        let understood = understand(&text, &listing, &self.companion.tell.context);
-        match understood {
+        match understand(&text, &listing, &self.companion.tell.context) {
             Understood::Do(intent) => {
                 self.handle_local_intent(&intent, &text, from, &listing);
                 Some(Listener::Local)
             }
             Understood::Ask(q) => {
                 self.companion.tell.context.set_question(&q);
-                self.companion.tell.push_turn(
-                    TellSpeaker::Companion,
-                    from,
-                    q.message.clone(),
-                    false,
-                    None,
-                    None,
-                );
+                self.push_companion_note(from, &q.message);
+                self.nod_companion_briefly();
                 self.speak_companion_reply(&q.message, Some(CompanionMood::Alert), Some(15.0));
                 self.emit_tell_event(&text, from, Listener::Local);
                 self.companion.tell.last_sent_to = Some(Listener::Local);
@@ -329,6 +416,11 @@ impl Editor {
                 Some(self.handle_not_mine(&text, from, &listing))
             }
         }
+    }
+
+    fn nod_companion_briefly(&mut self) {
+        let clock = self.companion.turn_clock;
+        with_manners_mut(self.session_id, |m| m.nod_until_secs = Some(clock + 0.4));
     }
 
     fn handle_local_intent(
@@ -348,10 +440,12 @@ impl Editor {
             .as_ref()
             .map(|q| q.candidates.clone())
             .unwrap_or_default();
+        if !matches!(intent, LocalIntent::Stop) {
+            self.nod_companion_briefly();
+        }
         let (reply, speak_reply, mood) = self.execute_local_intent(intent, listing);
         self.history.commit();
-        let undo_len_after = self.history.undo_len();
-        let can_undo = undo_len_after > before_undo;
+        let can_undo = self.history.undo_len() > before_undo;
         let undo_label = can_undo
             .then(|| self.history.undo_label().map(str::to_string))
             .flatten();
@@ -359,6 +453,22 @@ impl Editor {
             .tell
             .context
             .record_intent(intent, prev_surface.as_deref(), candidates);
+        if let LocalIntent::Ambient {
+            op: AmbientOp::Put { surface, .. },
+            ..
+        } = intent
+        {
+            if let Some(placed) = self
+                .project
+                .ambient
+                .pieces
+                .iter()
+                .rev()
+                .find(|p| p.surface == *surface)
+            {
+                self.companion.tell.context.last_thing = Some(placed.id.clone());
+            }
+        }
         self.companion.tell.push_turn(
             TellSpeaker::Companion,
             from,
@@ -369,6 +479,14 @@ impl Editor {
         );
         if speak_reply {
             self.speak_companion_reply(&reply, mood, None);
+        } else {
+            if let Some(m) = mood {
+                self.companion.mood = m;
+                if matches!(m, CompanionMood::Neutral | CompanionMood::Sleepy) {
+                    self.companion.turn.set_base_mood(m);
+                }
+            }
+            self.push_companion_render_state(self.companion.turn_clock);
         }
         self.emit_tell_event(raw_text, from, Listener::Local);
         self.companion.tell.last_sent_to = Some(Listener::Local);
@@ -384,23 +502,27 @@ impl Editor {
     ) -> Listener {
         let who = self.companion_listener();
         self.emit_tell_event(text, from, who);
+        let now = Instant::now();
         if who == Listener::CoPilot {
             self.companion.tell.for_copilot.push(text.to_string());
+            self.companion.tell.pending_outside_ai = None;
+        } else if who == Listener::OutsideAi {
+            self.companion.tell.pending_outside_ai = Some(PendingOutsideAi {
+                text: text.to_string(),
+                from,
+                sent_at: now,
+            });
+        } else {
+            self.companion.tell.pending_outside_ai = None;
         }
         self.companion.tell.last_sent_to = Some(who);
-        let now = Instant::now();
         self.companion.last_activity_at = Some(now);
         let clock = self.companion.turn_clock;
         if who == Listener::Nobody {
-            let reply = not_mine_reply(listing);
-            self.companion.tell.push_turn(
-                TellSpeaker::Companion,
-                from,
-                reply.clone(),
-                false,
-                None,
-                None,
-            );
+            let v = self.companion.tell.next_variant();
+            let reply = not_mine_reply_varied(listing, v);
+            self.push_companion_note(from, &reply);
+            self.nod_companion_briefly();
             self.speak_companion_reply(&reply, None, None);
             self.status = reply;
         } else {
@@ -463,20 +585,18 @@ impl Editor {
     }
 
     fn intent_prev_surface(&self, intent: &LocalIntent) -> Option<String> {
-        match intent {
+        let id = match intent {
             LocalIntent::Ambient {
                 op: AmbientOp::Move { piece, .. } | AmbientOp::Replace { piece, .. },
                 ..
-            } => self.project.ambient.piece(piece).map(|p| p.surface.clone()),
+            } => Some(piece.as_str()),
             LocalIntent::Ambient {
                 op: AmbientOp::Remove { pieces },
                 ..
-            } => pieces
-                .first()
-                .and_then(|id| self.project.ambient.piece(id))
-                .map(|p| p.surface.clone()),
+            } => pieces.first().map(String::as_str),
             _ => None,
-        }
+        }?;
+        self.project.ambient.piece(id).map(|p| p.surface.clone())
     }
 
     fn execute_local_intent(
@@ -514,25 +634,12 @@ impl Editor {
                 self.companion.tell.focus_mode = false;
                 self.ambient_settings(|a| a.sound = true);
                 (
-                    "Awake and listening.".into(),
+                    self.companion.tell.varied("wake_up", ""),
                     true,
                     Some(CompanionMood::Happy),
                 )
             }
-            LocalIntent::Focus { enabled } => {
-                self.companion.tell.focus_mode = *enabled;
-                if *enabled {
-                    self.companion.voice.stop();
-                    self.ambient_settings(|a| a.sound = false);
-                    (
-                        "Focus mode on. Keeping quiet.".into(),
-                        false,
-                        Some(CompanionMood::Neutral),
-                    )
-                } else {
-                    ("Focus mode off.".into(), true, Some(CompanionMood::Neutral))
-                }
-            }
+            LocalIntent::Focus { enabled } => self.run_focus(*enabled),
             LocalIntent::Evening { enabled } => {
                 self.set_night_mode(*enabled);
                 let msg = if *enabled {
@@ -556,26 +663,18 @@ impl Editor {
                 });
                 (text.clone(), false, None)
             }
-            LocalIntent::Undo { all } => {
-                let msg = if *all {
-                    let n = self.undo_all_companion_turns();
-                    if n > 0 {
-                        format!("Undid {n} changes.")
-                    } else {
-                        "Nothing to undo.".into()
-                    }
-                } else if self.undo_latest_companion_turn() {
-                    "Undid the last change.".into()
-                } else {
-                    "Nothing to undo.".into()
-                };
-                (msg, true, None)
-            }
+            LocalIntent::Undo { all } => self.run_undo(*all),
             LocalIntent::WhatTimeIsIt => (format_local_time(self.local_hour()), true, None),
-            LocalIntent::WhatCanYouDo => (what_can_you_do_reply(listing), true, None),
+            LocalIntent::WhatCanYouDo => {
+                let v = self.companion.tell.next_variant();
+                (what_can_you_do_reply_varied(listing, v), true, None)
+            }
             LocalIntent::Stop => {
                 self.companion.voice.stop();
                 self.companion.speech = None;
+                self.companion.tell.waiting = None;
+                self.companion.tell.pending_outside_ai = None;
+                self.companion.tell.stop_requested = true;
                 self.companion.tell.for_copilot.clear();
                 self.companion.mood = self.companion.turn.finish();
                 ("Stopped.".into(), false, None)
@@ -583,361 +682,13 @@ impl Editor {
         }
     }
 
-    fn run_local_ambient(
-        &mut self,
-        op: &AmbientOp,
-        near_pin: Option<&str>,
-    ) -> (String, bool, Option<CompanionMood>) {
-        if let (
-            AmbientOp::Put {
-                choice,
-                surface,
-                zone: None,
-            },
-            Some(pin),
-        ) = (op, near_pin)
-        {
-            if let Some(why) = self.ambient_change_blocked() {
-                return (why, true, Some(CompanionMood::Alert));
-            }
-            return match self.ambient_put_near_pin(choice, surface, pin) {
-                Ok(()) => {
-                    self.history
-                        .name_top(format!("Companion: put {} by {pin}", choice.name));
-                    (
-                        format!("Done, {} is on {surface} by the {pin}.", choice.name),
-                        true,
-                        None,
-                    )
-                }
-                Err(why) => (why, true, Some(CompanionMood::Alert)),
-            };
-        }
-        match self.ambient_apply(op, "Companion") {
-            Ok(says) => (format!("Done: {says}."), true, None),
-            Err(why) => (why, true, Some(CompanionMood::Alert)),
-        }
-    }
-
-    fn run_swap_pieces(&mut self, a_id: &str, b_id: &str) -> (String, bool, Option<CompanionMood>) {
-        if let Some(why) = self.ambient_change_blocked() {
-            return (why, true, Some(CompanionMood::Alert));
-        }
-        let (a_id, b_id) = (a_id.to_string(), b_id.to_string());
-        let ok = self.edit_ambient_named(&format!("Companion: swap {a_id} and {b_id}"), |p| {
-            let Some(ia) = p.ambient.pieces.iter().position(|x| x.id == a_id) else {
-                return;
-            };
-            let Some(ib) = p.ambient.pieces.iter().position(|x| x.id == b_id) else {
-                return;
-            };
-            let (sa, za) = (
-                p.ambient.pieces[ia].surface.clone(),
-                p.ambient.pieces[ia].zone,
-            );
-            let (sb, zb) = (
-                p.ambient.pieces[ib].surface.clone(),
-                p.ambient.pieces[ib].zone,
-            );
-            p.ambient.pieces[ia].surface = sb;
-            p.ambient.pieces[ia].zone = zb;
-            p.ambient.pieces[ib].surface = sa;
-            p.ambient.pieces[ib].zone = za;
-        });
-        if ok {
-            (format!("Swapped {a_id} and {b_id}."), true, None)
-        } else {
-            (
-                "Could not swap those pieces.".into(),
-                true,
-                Some(CompanionMood::Alert),
-            )
-        }
-    }
-
-    fn run_add_pin(
-        &mut self,
-        surface: &str,
-        text: &str,
-        near_pin: Option<&str>,
-        timer_minutes: Option<u32>,
-    ) -> (String, bool, Option<CompanionMood>) {
-        let mut anchor = [0.5_f32, 0.5_f32];
-        if let (Some(pin), Some(s)) = (near_pin, self.project.surface(surface)) {
-            if let Some(p) = s.pins.iter().find(|p| p.name.eq_ignore_ascii_case(pin)) {
-                anchor = [
-                    if p.at.x < 0.5 {
-                        (p.at.x as f32 + 0.16).min(0.9)
-                    } else {
-                        (p.at.x as f32 - 0.16).max(0.1)
-                    },
-                    (p.at.y as f32).clamp(0.12, 0.88),
-                ];
-            }
-        }
-        let due = timer_minutes.map(|m| unix_now().saturating_add(u64::from(m) * 60));
-        match self.add_memory_pin(surface, anchor, text, None, due, None) {
-            Ok(placed) => (
-                format!(
-                    "Pinned \"{}\" on {}.",
-                    placed.pin.text, placed.pin.surface_id
-                ),
-                true,
-                None,
-            ),
-            Err(why) => (why, true, Some(CompanionMood::Alert)),
-        }
-    }
-
-    fn run_remove_pin(&mut self, query: &str) -> (String, bool, Option<CompanionMood>) {
-        let q = query.trim().to_ascii_lowercase();
-        let found = self
-            .project
-            .memory_pins
-            .pins
-            .iter()
-            .find(|p| {
-                !p.dismissed
-                    && (p.id.eq_ignore_ascii_case(&q) || p.text.to_ascii_lowercase().contains(&q))
-            })
-            .map(|p| (p.id.clone(), p.text.clone()));
-        match found {
-            Some((id, text)) if self.dismiss_memory_pin(&id) => {
-                (format!("Unpinned \"{text}\"."), true, None)
-            }
-            _ => (
-                format!("No pinned note matching \"{query}\"."),
-                true,
-                Some(CompanionMood::Alert),
-            ),
-        }
-    }
-
-    fn run_start_timer(
-        &mut self,
-        duration_secs: u64,
-        label: &str,
-        surface: Option<&str>,
-    ) -> (String, bool, Option<CompanionMood>) {
-        let due = unix_now().saturating_add(duration_secs);
-        let sid = surface
-            .map(str::to_string)
-            .or_else(|| self.project.surfaces.first().map(|s| s.id.clone()));
-        if let Some(target) = sid {
-            match self.add_memory_pin(&target, [0.5, 0.5], label, None, Some(due), None) {
-                Ok(_) => (format!("Started {label} on {target}."), true, None),
-                Err(why) => (why, true, Some(CompanionMood::Alert)),
-            }
-        } else {
-            self.apply_companion_command(CompanionCommand::Card {
-                title: "Timer".into(),
-                body: label.to_string(),
-                bullets: Vec::new(),
-                progress: Some(0.0),
-                clear: false,
-            });
-            (format!("Started {label}."), true, None)
-        }
-    }
-
-    fn run_brightness(
-        &mut self,
-        change: BrightnessChange,
-    ) -> (String, bool, Option<CompanionMood>) {
-        let cur = self.project.ambient.level;
-        let next = match change {
-            BrightnessChange::Brighter => (cur + 0.15).min(1.0),
-            BrightnessChange::Dimmer => (cur - 0.15).max(0.1),
-            BrightnessChange::Set(v) => v.clamp(0.05, 1.0),
-        };
-        self.ambient_settings(|a| a.level = next);
-        (format!("Brightness at {:.0}%.", next * 100.0), true, None)
-    }
-
-    fn run_quiet(&mut self, minutes: Option<u32>) -> (String, bool, Option<CompanionMood>) {
-        self.companion.voice.stop();
-        self.companion.speech = None;
-        self.ambient_settings(|a| a.sound = false);
-        self.companion.tell.quiet_until =
-            minutes.map(|m| Instant::now() + Duration::from_secs(u64::from(m) * 60));
-        let msg = match minutes {
-            Some(60) => "Quiet for an hour.".to_string(),
-            Some(m) => format!("Quiet for {m} minutes."),
-            None => "Quiet now.".to_string(),
-        };
-        (msg, false, Some(CompanionMood::Sleepy))
-    }
-
-    fn run_companion_move(
-        &mut self,
-        target: &CompanionMoveTarget,
-    ) -> (String, bool, Option<CompanionMood>) {
-        match target {
-            CompanionMoveTarget::Home => {
-                let home = self.project.companion.home;
-                self.apply_companion_command(CompanionCommand::Move {
-                    x: Some(home[0]),
-                    y: Some(home[1]),
-                    surface: None,
-                    size: None,
-                    instant: false,
-                });
-                ("Back home.".into(), true, None)
-            }
-            CompanionMoveTarget::BesideUser => {
-                let pos = self.companion.camera_person.unwrap_or([0.5, 0.45]);
-                self.apply_companion_command(CompanionCommand::Move {
-                    x: Some(pos[0]),
-                    y: Some(pos[1]),
-                    surface: None,
-                    size: None,
-                    instant: false,
-                });
-                ("Coming over.".into(), true, None)
-            }
-            CompanionMoveTarget::Surface(sid) => {
-                self.apply_companion_command(CompanionCommand::Move {
-                    x: None,
-                    y: None,
-                    surface: Some(sid.clone()),
-                    size: None,
-                    instant: false,
-                });
-                (format!("Moved to {sid}."), true, None)
-            }
-        }
-    }
-
-    fn run_pin_here(
-        &mut self,
-        pinned: bool,
-        surface: Option<&str>,
-    ) -> (String, bool, Option<CompanionMood>) {
-        if self.project.followers.slots.is_empty() {
-            self.companion_settings(|c| {
-                c.follow_camera = if pinned {
-                    FollowCameraMode::Off
-                } else {
-                    FollowCameraMode::BesideUser
-                };
-            });
-            (
-                if pinned {
-                    "Staying put here."
-                } else {
-                    "Following again."
-                }
-                .into(),
-                true,
-                None,
-            )
-        } else if pinned {
-            if let Some(sid) = surface {
-                let ids: Vec<String> = self
-                    .project
-                    .followers
-                    .slots
-                    .iter()
-                    .map(|s| s.id.clone())
-                    .collect();
-                for id in ids {
-                    self.pin_follower_slot(&id, Some(sid));
-                }
-            } else {
-                self.pin_all_followers_here();
-            }
-            ("Pinned screens here.".into(), true, None)
-        } else {
-            self.unpin_all_followers();
-            ("Following again.".into(), true, None)
-        }
-    }
-
-    fn run_look_at(&mut self, target: Option<&str>) -> (String, bool, Option<CompanionMood>) {
-        if let Some(phrase) = target {
-            return match self.point_companion_at(phrase) {
-                Ok(ray) => (format!("Looking at {}.", ray.target_label), true, None),
-                Err(u) => (u.message, true, Some(CompanionMood::Alert)),
-            };
-        }
-        if let (Some(proj), Some(pos)) = (self.companion_projector(), self.companion.camera_person)
-        {
-            self.point_companion_to(&proj, pos, "you");
-        }
-        self.apply_companion_command(CompanionCommand::SetMood(CompanionMood::Listening));
-        ("Looking at you.".into(), true, None)
-    }
-
-    /// Undoes the latest non-undone companion turn if it is at the top of the undo stack.
-    pub fn undo_latest_companion_turn(&mut self) -> bool {
-        let Some(turn_id) = self
-            .companion
-            .tell
-            .turns
-            .iter()
-            .rev()
-            .find(|t| t.speaker == TellSpeaker::Companion && t.can_undo && !t.undone)
-            .map(|t| t.id)
-        else {
-            return false;
-        };
-        self.undo_companion_turn(turn_id)
-    }
-
-    /// Undoes a specific companion turn (and any subsequent turns above its undo mark).
-    pub fn undo_companion_turn(&mut self, turn_id: u64) -> bool {
-        let Some(before_len) = self
-            .companion
-            .tell
-            .turns
-            .iter()
-            .find(|t| t.id == turn_id && t.can_undo && !t.undone)
-            .and_then(|t| t.undo_before_len)
-        else {
-            return false;
-        };
-        if self.show_mode {
-            self.status = "Leave show mode to undo.".into();
-            return false;
-        }
-        let mut did = false;
-        while self.history.undo_len() > before_len {
-            if !self.undo() {
-                break;
-            }
-            did = true;
-        }
-        if did {
-            for t in &mut self.companion.tell.turns {
-                if t.undo_before_len.is_some_and(|b| b >= before_len) {
-                    t.undone = true;
-                }
-            }
-            self.remote_dirty = true;
-            self.status = "Undid companion edit.".into();
-        }
-        did
-    }
-
-    /// Undoes all companion edits made this session (`Undo what it did tonight`).
-    pub fn undo_all_companion_turns(&mut self) -> usize {
-        let Some(earliest) = self
-            .companion
-            .tell
-            .turns
-            .iter()
-            .filter(|t| t.speaker == TellSpeaker::Companion && t.can_undo && !t.undone)
-            .filter_map(|t| t.undo_before_len)
-            .min()
-        else {
-            return 0;
-        };
+    fn undo_since(&mut self, target_len: usize) -> usize {
         if self.show_mode {
             self.status = "Leave show mode to undo.".into();
             return 0;
         }
         let mut steps = 0usize;
-        while self.history.undo_len() > earliest {
+        while self.history.undo_len() > target_len {
             if !self.undo() {
                 break;
             }
@@ -945,11 +696,62 @@ impl Editor {
         }
         if steps > 0 {
             for t in &mut self.companion.tell.turns {
-                if t.can_undo {
+                if t.undo_before_len.is_some_and(|b| b >= target_len) {
                     t.undone = true;
                 }
             }
             self.remote_dirty = true;
+        }
+        steps
+    }
+
+    /// Undoes the latest non-undone companion turn if it is at the top of the undo stack.
+    pub fn undo_latest_companion_turn(&mut self) -> bool {
+        let turn_id = self
+            .companion
+            .tell
+            .turns
+            .iter()
+            .rev()
+            .find(|t| t.speaker == TellSpeaker::Companion && t.can_undo && !t.undone)
+            .map(|t| t.id);
+        turn_id.is_some_and(|id| self.undo_companion_turn(id))
+    }
+
+    /// Undoes a specific companion turn (and any subsequent turns above its undo mark).
+    pub fn undo_companion_turn(&mut self, turn_id: u64) -> bool {
+        let before_len = self
+            .companion
+            .tell
+            .turns
+            .iter()
+            .find(|t| t.id == turn_id && t.can_undo && !t.undone)
+            .and_then(|t| t.undo_before_len);
+        let Some(before_len) = before_len else {
+            return false;
+        };
+        let steps = self.undo_since(before_len);
+        if steps > 0 {
+            self.status = "Undid companion edit.".into();
+        }
+        steps > 0
+    }
+
+    /// Undoes all companion edits made this session (`Undo what it did tonight`).
+    pub fn undo_all_companion_turns(&mut self) -> usize {
+        let earliest = self
+            .companion
+            .tell
+            .turns
+            .iter()
+            .filter(|t| t.speaker == TellSpeaker::Companion && t.can_undo && !t.undone)
+            .filter_map(|t| t.undo_before_len)
+            .min();
+        let Some(earliest) = earliest else {
+            return 0;
+        };
+        let steps = self.undo_since(earliest);
+        if steps > 0 {
             self.status = format!("Undid {steps} companion changes.");
         }
         steps
@@ -970,27 +772,60 @@ impl Editor {
         (!self.companion.tell.for_copilot.is_empty())
             .then(|| self.companion.tell.for_copilot.remove(0))
     }
+
+    /// Records a reply spoken/shown by the Co-Pilot in the companion conversation stream.
+    pub fn record_companion_reply(&mut self, from: TellFrom, text: &str) {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        self.push_companion_note(from, trimmed);
+        self.remote_dirty = true;
+    }
+
+    /// Checks whether an unanswered outside-AI message has waited past 15 s and falls back
+    /// to Co-Pilot (when ready) or local room examples. Returns `true` when fallback fired.
+    pub fn fallback_outside_ai_at(&mut self, now: Instant) -> bool {
+        let Some(pending) = &self.companion.tell.pending_outside_ai else {
+            return false;
+        };
+        if now.saturating_duration_since(pending.sent_at)
+            < Duration::from_secs(OUTSIDE_AI_TIMEOUT_SECS)
+        {
+            return false;
+        }
+        let Some(pending) = self.companion.tell.pending_outside_ai.take() else {
+            return false;
+        };
+        self.companion.tell.waiting = None;
+        if self.companion.tell.claude_ready() {
+            self.companion.tell.for_copilot.push(pending.text);
+            self.companion.tell.last_sent_to = Some(Listener::CoPilot);
+            self.status = format!(
+                "No reply from outside AI after 15 s; handed to {}.",
+                self.project.companion.name
+            );
+        } else {
+            let listing = self.ambient_listing(true);
+            let v = self.companion.tell.next_variant();
+            let reply = format!(
+                "The connected AI did not answer. {}",
+                not_mine_reply_varied(&listing, v)
+            );
+            self.push_companion_note(pending.from, &reply);
+            self.speak_companion_reply(&reply, None, None);
+            self.companion.tell.last_sent_to = Some(Listener::Nobody);
+            self.status = reply;
+        }
+        self.remote_dirty = true;
+        true
+    }
 }
 
-fn unix_now() -> u64 {
+pub(super) fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
-}
-
-fn format_local_time(hour_f: f64) -> String {
-    let mins = ((hour_f.rem_euclid(24.0)) * 60.0).round() as u32 % (24 * 60);
-    let (h24, m) = (mins / 60, mins % 60);
-    let (h12, ap) = if h24 == 0 {
-        (12, "AM")
-    } else if h24 < 12 {
-        (h24, "AM")
-    } else if h24 == 12 {
-        (12, "PM")
-    } else {
-        (h24 - 12, "PM")
-    };
-    format!("It is {h12}:{m:02} {ap}.")
 }
 
 #[cfg(test)]

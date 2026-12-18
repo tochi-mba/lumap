@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/follow.rs, cr
 depends: []
 added: 2026-12-15
 ---
+
 The plan: A position check nobody sees.
 
 **What:** Notice that the projector moved by looking at the scene already on the wall, not by a
@@ -71,3 +72,17 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 on it. Found on 2026-12-15.
 
 Note (2026-12-15, room-safe): The small half is done (2026-12-15): the white check is a switch that is off until asked for, has a gate (Editor::check_waits) and pauses presence (PresenceFlow::pause). The rule that tells a person from a move is pure and ready to use: lumap_vision::sides (Side, Sides, answer), each side on its own, believed only when opposite sides agree. What is left is the watch from the scene's own edges.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-projector-moved-seen-without-white.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

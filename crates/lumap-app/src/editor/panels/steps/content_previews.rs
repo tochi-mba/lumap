@@ -143,6 +143,7 @@ pub fn draw_fallback_preview(painter: &egui::Painter, img: Rect, tile: &Tile) {
         Tile::Camera => draw_camera_preview(painter, img),
         Tile::Screen => super::screens_picker::draw_screen_preview(painter, img),
         Tile::Pet => draw_pet_preview(painter, img),
+        Tile::SnowDome => draw_snow_dome_preview(painter, img),
         Tile::Illusion(shape) => draw_illusion_preview(painter, img, *shape),
         Tile::Source(_) => draw_media_placeholder(painter, img),
         _ => {
@@ -208,6 +209,56 @@ fn draw_camera_preview(painter: &egui::Painter, img: Rect) {
         3.0,
         crate::theme::LIVE,
     );
+}
+
+fn draw_snow_dome_preview(painter: &egui::Painter, img: Rect) {
+    painter.rect_filled(img, 4.0, crate::theme::INK);
+    painter.rect_stroke(
+        img,
+        4.0,
+        Stroke::new(1.0, crate::theme::LINE),
+        egui::StrokeKind::Inside,
+    );
+    let c = img.center();
+    let r = img.height() * 0.34;
+    let base_y = c.y + r * 0.72;
+    let pts: Vec<Pos2> = (0..=18)
+        .map(|i| {
+            let a = std::f32::consts::PI * (i as f32 / 18.0);
+            Pos2::new(c.x - a.cos() * r * 1.1, base_y - a.sin() * r * 1.45)
+        })
+        .collect();
+    painter.add(egui::Shape::line(pts, Stroke::new(1.4, crate::theme::INFO)));
+    painter.line_segment(
+        [
+            Pos2::new(c.x - r * 1.15, base_y),
+            Pos2::new(c.x + r * 1.15, base_y),
+        ],
+        Stroke::new(2.2, Color32::from_rgb(200, 128, 64)),
+    );
+    let mug = Rect::from_center_size(
+        Pos2::new(c.x, base_y - r * 0.38),
+        Vec2::new(r * 0.75, r * 0.68),
+    );
+    painter.rect_stroke(
+        mug,
+        2.0,
+        Stroke::new(1.2, crate::theme::MUTED),
+        egui::StrokeKind::Inside,
+    );
+    for (dx, dy) in [
+        (-0.55, -0.8),
+        (0.0, -1.05),
+        (0.55, -0.7),
+        (-0.2, -0.35),
+        (0.35, -0.25),
+    ] {
+        painter.circle_filled(
+            Pos2::new(c.x + r * dx, base_y + r * dy),
+            1.4,
+            crate::theme::TEXT,
+        );
+    }
 }
 
 fn draw_pet_preview(painter: &egui::Painter, img: Rect) {

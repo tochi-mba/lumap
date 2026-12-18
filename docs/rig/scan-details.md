@@ -48,3 +48,13 @@ between the two) it is flagged and the scan is left as it was. `scan.toml` lists
 checked, why, with what settings and what it changed (`[[closeups]]`). Untick *Check unsure
 places close up after a scan* in Settings to turn it off. *Scan closer* in a surface's
 inspector checks that one surface close up whenever the room is not showing.
+
+## Room up and per-face level rays
+
+Straight edges longer than 40 pixels in the full-size white scan photo are straightened using the
+fitted `LensDistortion`, assigned endpoint uncertainty `0.3 / sqrt(points)`, and solved as 3D unit
+rays rather than 2D pixel vanishing points so walls facing nearly straight on never blow up at
+infinity. Near-upright lines across the room share one *up* ray; non-upright lines on each face
+(at least 3 lines or 25 % of the face's width, within 3 degrees of square to *up*) give that face's
+*level* ray and plane normal `n = K^-1 v_level x K^-1 v_up`, used by *Square to the object* and
+*Make level* (`square_on_wall` / `level_on_wall`).

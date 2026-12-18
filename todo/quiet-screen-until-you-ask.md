@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor
 depends: [one-word-for-one-thing]
 added: 2026-12-15
 ---
+
 The plan: A quiet screen until you ask.
 
 What: the beginner's screen shows five things in the top bar and nothing technical at the bottom.
@@ -32,3 +33,17 @@ crates/lumap-session/src/state/, `panels/` is crates/lumap-app/src/editor/panels
 code on 2026-12-15, not run: line numbers may have moved.
 
 Note (2026-12-15, every-control): The audit of every control (docs/plans/every-control.md) agrees, with two additions. The room effects as tiles on the scan result must be try-outs that go off with the same press: today one press adds a full-frame surface to the show (scan/done.rs:109-130), see controls-library-and-effects. And Undo, Redo and Black need to be in the Menu and the palette as well, for windows under 1120 points. controls-top-bar has the exact words; one worker should take both.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/every-control.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-quiet-screen-until-you-ask.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

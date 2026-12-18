@@ -566,8 +566,46 @@ impl LumapApp {
                 .start_fix_scan(&self.editor, &self.settings.assistant, &proj);
         }
         if let Some(asst) = actions.assistant_settings {
+            let reenabled = asst.enabled && !self.settings.assistant.enabled;
             self.settings.assistant = asst;
             self.settings.save();
+            if reenabled {
+                self.live.assistant.last_try_ok = true;
+            }
+        }
+        if let Some(key) = actions.claude_key_save {
+            self.panels.claude_key_draft.clear();
+            self.panels.claude_key_status = Some((true, "Saving Claude key...".into()));
+            panels::settings::settings_claude::spawn_save_claude_key(&mut self.panels, key);
+        }
+        if let Some(draft_key) = actions.claude_key_test {
+            let save = !draft_key.trim().is_empty();
+            let resolved = if save {
+                self.panels.claude_key_draft.clear();
+                Some(draft_key)
+            } else {
+                self.live.assistant.api_key.clone().or_else(|| {
+                    std::env::var("ANTHROPIC_API_KEY")
+                        .ok()
+                        .filter(|k| !k.trim().is_empty())
+                })
+            };
+            if let Some(key) = resolved {
+                panels::settings::settings_claude::spawn_test_claude_key(
+                    &mut self.panels,
+                    key,
+                    save,
+                );
+            } else {
+                self.panels.claude_key_status = Some((false, "Enter a Claude key first.".into()));
+            }
+        }
+        if actions.claude_key_forget {
+            self.panels.claude_key_draft.clear();
+            self.live.assistant.api_key = None;
+            self.panels.claude_key_stored = Some(false);
+            self.panels.claude_key_status = Some((true, "Claude key removed.".into()));
+            panels::settings::settings_claude::spawn_forget_claude_key(&mut self.panels);
         }
         if let Some(playlist_action) = actions.playlist {
             self.run_playlist_action(playlist_action, Instant::now());

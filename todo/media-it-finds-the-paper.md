@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/find/mod.rs, crates/lumap-session/src/vision.rs,
 depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
+
 Pitch: Put up any blank sheet of paper and one of your photos or films jumps onto it, square to
 its edges.
 
@@ -38,3 +39,16 @@ Done when: a made-up room with three added sheets and one white cupboard finds t
 the cupboard, within 2 projector px; on the rig a new sheet has its picture within 8 seconds.
 
 Size: large. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-media-it-finds-the-paper.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

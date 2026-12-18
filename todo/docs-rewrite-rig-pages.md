@@ -8,6 +8,7 @@ files: [docs/rig/projectors.md, docs/rig/controllers.md, docs/platforms.json]
 depends: [docs-screenshots-five-workspaces]
 added: 2026-12-14
 ---
+
 From the docs review of 2026-12-14. One of four rewrite tasks (Rig, Design, Ambient and
 Interactive, Perform), split so each is one change. `docs-manual-split-by-workspace` has moved
 the text onto pages; this makes those pages easy to follow, to `docs/STYLE.md`.
@@ -57,3 +58,19 @@ Done looks like:
 - The banned-word check from `docs-style-guide-glossary` passes.
 
 Note (2026-12-15, doc-links): 2026-12-15, every Rig page read in full. More faults: rig/several-cameras.md contradicts itself (each camera photographs 'only once its own lag has passed', then 'no wait of its own'; 'A saved show keeps its spots', then walkaround photos 'are kept only while lumap is open'), says nothing uses Film only although What's new 0.14, perform/beat-cut.md and the app film with it, and links to a plan that is not on the site. projectors.md, corner-pin.md, bezier-mesh.md and surfaces.md are a few lines with no steps. projectors.md, stage-view.md and surfaces.md say output and source in prose against STYLE. Old place names: 'the Camera step' (camera.md), 'Moving between steps' (controllers.md). phone-camera.md is one paragraph of about 600 words. controllers.md ends in a test list for the makers ('What only a real controller shows'): move it to the developers. calibration-studio.md sends users to read glare_hotspot. 'The reveal' is used in calibration-studio.md and design/canvas.md and never named where it is explained (scan.md, What it found). Nothing tells what to do when the app offers Re-fit, Redesign or Hand to lab after a projector moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/projectors.md` -- projector setup and display assignment.
+  - `docs/rig/controllers.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/platforms.json` -- already named in task; update behavior and examples to match final code.
+  - `docs/STYLE.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/manual.md` -- already named in task; update behavior and examples to match final code.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-18
 related: [companion.md, ../developers/mcp.md]
 ---
 # Co-Pilot
@@ -11,8 +11,9 @@ changes it through the same commands as the editor (the `model` in the assistant
 
 You need an **API key** from Anthropic, the company that makes Claude. An **API** is the door through
 which one program asks another to do something; the key is your password for that door, and what the
-Co-Pilot uses is charged to the account the key belongs to. Put it in the `ANTHROPIC_API_KEY`
-environment variable before you start lumap, and never in a show file.
+Co-Pilot uses is charged to the account the key belongs to. Enter it under *Menu ▸ Settings… >
+Companion / AI* in *Claude key* (saved in your computer's password store, with *Test* and *Forget*),
+or put it in the `ANTHROPIC_API_KEY` environment variable before you start lumap, and never in a show file.
 
 The answer streams in as it is written.
 Every change is tried first without touching the show: its card lists what would change
@@ -31,8 +32,11 @@ description fits best) and adds an *Intro*, *Peak* and *Calm* cue after the cues
 
 ## What it may cost and what it may do
 
-Under *Menu ▸ Settings…*, *Enable assistant* turns the Co-Pilot on or off, and *Assistant budget* is in
-dollars: a run stops as soon as it has spent more than that.
+Under *Menu ▸ Settings… > Companion / AI*, *Enable assistant* turns the Co-Pilot on or off,
+*Assistant budget* is the per-run dollar cap, *Companion day limit* caps daily companion small-talk
+spend, and *Companion model* switches between *Haiku 5.5 (fast, low cost)* and *Full Co-Pilot
+model*. Re-read cached input is billed at its cached tier price, and new questions sent from the
+phone's Ask tab while a run is active wait in a visible queue instead of dropping the run in flight.
 
 *Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next
 time.

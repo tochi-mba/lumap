@@ -8,6 +8,7 @@ files: [.claude/skills/lumap-show/SKILL.md]
 depends: []
 added: 2026-12-15
 ---
+
 The owner's wish (2026-12-15): a creative show that looks superb on his wall, so that shots from it make more promo videos.
 
 What it is: a show of three to five minutes built for the camera. Each scene is one clear idea that reads in a second without sound and has a start, a turn and an end inside about 10 seconds, so that it can be cut out whole. The real things in the room play the parts (the door, the switch, the egg box, the cupboard), because that is what no render can copy.
@@ -22,3 +23,15 @@ How:
 Film it with the owner there and only when he asks for it: shows are not recorded otherwise. Use the phone's normal camera at its best setting, propped still, beside lumap's own recording. No people, reflections, readable labels or screens in the picture.
 
 Done when: the show runs on his wall, the ten shots are filmed sharp, and he has picked the ones for the next videos.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/get-started/window.md` -- check whether workspace overview, workflows, or shortcuts changed.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/outp
 depends: [screens-measure-the-delay]
 added: 2026-12-15
 ---
+
 The owner's real wish is to work on the surfaces as on monitors. Windows needs a display for that,
 and the projector already is one: its desktop lies under lumap's picture. This trial finds out
 whether that desktop can be the screens. It needs the rig and a person. Build it behind a setting
@@ -44,3 +45,17 @@ each is its own desk; the projector unplugged: Windows moves the windows and lum
 Done when: the plan says "take it" or "leave it", with the figures. Take it: split the finishing (a
 button **Use as a desk**, moving a window from surface to surface, the guide) into tasks. Leave it:
 remove the code and go on to screens-extra-displays.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/screens-on-surfaces.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-screens-behind-the-picture.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -353,6 +353,8 @@ pub struct LumapApp {
     rule_feeds: rule_feeds::RuleFeeds,
     /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
     last_resume: Option<crate::recover::Resume>,
+    /// Periodic (60 s) and on-close persistence for Welcome -> Continue last night.
+    last_night: crate::recover::LastNightRecorder,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
     /// used to prune GPU caches.
     last_prune_key: (u64, usize, usize, usize, bool),
@@ -439,6 +441,7 @@ impl LumapApp {
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
             rule_feeds: rule_feeds::RuleFeeds::default(),
             last_resume: None,
+            last_night: crate::recover::LastNightRecorder::default(),
             last_prune_key: (0, 0, 0, 0, false),
             settings_applied: false,
             wall_sim: wall_sim::WallSimState::default(),
@@ -568,6 +571,12 @@ impl LumapApp {
             .clone_from(&settings.stick_rests);
         self.editor.restore_game_settings(&settings.games);
         self.editor.game.pads.book.clone_from(&settings.pads);
+        let today = lumap_session::assistant::current_epoch_day();
+        self.live
+            .assistant
+            .init_daily_spend_from(&settings.assistant, today);
+        self.panels.companion_today_usd = self.live.assistant.today_cost_usd;
+        panels::settings::settings_claude::spawn_load_claude_key(&mut self.panels);
         self.settings = settings;
         if let Some(news) = self.updater.startup(&mut self.settings.update) {
             self.editor.status = news;

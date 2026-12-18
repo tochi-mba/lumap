@@ -93,11 +93,13 @@ fn the_library_lays_the_edges_of_the_room_over_every_scanned_projector() {
     h.get_by_label("Room view of");
     // On, off again from the same place, and on.
     let bare = h.state().editor.project.surfaces.clone();
-    click(&mut h, "Lay over the room");
+    let put_over = crate::editor::panels::steps::roomview::PUT_OVER;
+    let take_off = crate::editor::panels::steps::roomview::TAKE_OFF;
+    click(&mut h, put_over);
     assert_ne!(h.state().editor.project.surfaces, bare);
-    click(&mut h, crate::editor::panels::steps::roomview::TAKE_OFF);
+    click(&mut h, take_off);
     assert_eq!(h.state().editor.project.surfaces, bare);
-    click(&mut h, "Lay over the room");
+    click(&mut h, put_over);
     let p = &h.state().editor.project;
     assert!(matches!(
         &p.source("room-edges").unwrap().kind,

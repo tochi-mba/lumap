@@ -153,9 +153,11 @@ pub(super) fn default_trigger_for_index(idx: usize, ctx: &RulePickContext) -> Ru
             hook_id: ctx
                 .inbound_hooks
                 .first()
-                .map_or_else(|| "*".into(), |(id, _)| id.clone()),
+                .map_or_else(String::new, |(id, _)| id.clone()),
         },
-        _ => RuleTrigger::Notification { topic: "*".into() },
+        _ => RuleTrigger::Notification {
+            topic: String::new(),
+        },
     }
 }
 
@@ -220,10 +222,24 @@ fn edit_trigger_params(
 ) {
     match trigger {
         RuleTrigger::Notification { topic } => {
-            let lbl = ui.label("Topic");
-            ui.add(egui::TextEdit::singleline(topic).desired_width(95.0))
+            let lbl = ui.label("Alert name");
+            let mut shown = if topic.trim() == "*" {
+                String::new()
+            } else {
+                topic.clone()
+            };
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut shown)
+                        .desired_width(95.0)
+                        .hint_text("Any alert"),
+                )
                 .labelled_by(lbl.id)
-                .on_hover_text("* matches every notification");
+                .on_hover_text("Leave blank to match every incoming alert")
+                .changed()
+            {
+                *topic = shown;
+            }
         }
         RuleTrigger::CueGo { cue } => {
             cue_picker(ui, ("rule-trig-cue", rule_id), cue, ctx, "Any cue GO");
@@ -316,13 +332,23 @@ fn edit_inbound_hook_trigger(
 ) {
     inbound_hook_picker(ui, rule_id, hook_id, ctx);
     let lbl = ui.label("Hook ID");
-    ui.add(
-        egui::TextEdit::singleline(hook_id)
-            .desired_width(95.0)
-            .hint_text("doorbell"),
-    )
-    .labelled_by(lbl.id)
-    .on_hover_text("Matches /api/hook/<id> (* matches any configured hook)");
+    let mut shown = if hook_id.trim() == "*" {
+        String::new()
+    } else {
+        hook_id.clone()
+    };
+    if ui
+        .add(
+            egui::TextEdit::singleline(&mut shown)
+                .desired_width(95.0)
+                .hint_text("doorbell"),
+        )
+        .labelled_by(lbl.id)
+        .on_hover_text("Matches /api/hook/<id> (leave blank for any configured hook)")
+        .changed()
+    {
+        *hook_id = shown;
+    }
 }
 
 /// `(label, value)` pairs as `(value, label)`.

@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/vision.rs, crates/lumap-vision/src/shadow.rs, c
 depends: [catch-a-still-shadow]
 added: 2026-12-15
 ---
+
 One recorder, two uses: eight seconds of shadow played back once the person has gone, and the same
 recording read one, two and three bars late while they dance.
 
@@ -56,3 +57,17 @@ the tile says it needs one.
 
 Hard part: A phone's delay drifts. Measure it again when the effect starts by dimming the pool
 gently once and timing when the camera sees it, and allow a nudge by hand.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-your-shadow-dances-on.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

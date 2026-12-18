@@ -168,7 +168,6 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
         if interactive_pill(ui, "snap on", PillTone::Signal).clicked() {
             clicks.push("snap on");
         }
-        let _ = interactive_pill_mono(ui, "60 fps", PillTone::Neutral);
         let _ = interactive_pill_solid(ui, "Eco", WARNING, INK);
         keycap(ui, "Ctrl+K");
         if ListItem::new("wall-left")
@@ -201,7 +200,6 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
     h.get_by_label("Daylight");
     h.get_by_label("Offline");
     h.get_by_label("Hint");
-    h.get_by_label("60 fps");
     h.get_by_label("Eco");
     h.get_by_label("Ctrl+K");
     h.get_by_label("Blend");

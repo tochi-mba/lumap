@@ -8,8 +8,10 @@ use lumap_core::project::RoomEffect;
 
 /// Goes to Design with the wall photo and the found surfaces, as "See them in Design" does.
 pub const REVIEW: &str = "Review them in Design";
-/// Plays the reveal on the real wall, as "Show it on the wall" does.
-pub const REVEAL: &str = "Play the reveal on the wall";
+/// Plays the reveal on the real wall.
+pub const REVEAL: &str = "Play the room on the wall";
+/// Stops the reveal while it plays on the wall.
+pub const REVEAL_STOP: &str = "Stop playing the room";
 /// The submenu of room effects to try on the wall.
 pub const TRY: &str = "Try an effect on the wall";
 /// Puts the effect that is being tried in the show.
@@ -87,8 +89,18 @@ impl Layers {
     }
 }
 
-/// The menu for the results of `projector`'s scan.
-pub fn show(ui: &mut egui::Ui, projector: &str, layers: &mut Layers, actions: &mut Actions) {
+/// The menu for the results of `projector`'s scan. Returns `true` when the user clicked
+/// [`REVEAL_STOP`] to end a running wall reveal.
+pub fn show(
+    ui: &mut egui::Ui,
+    projector: &str,
+    playing: bool,
+    show_mode: bool,
+    active_try: Option<RoomEffect>,
+    layers: &mut Layers,
+    actions: &mut Actions,
+) -> bool {
+    let mut stop_reveal = false;
     if ui
         .button(REVIEW)
         .on_hover_text("Go to Design with the wall photo and the found surfaces showing")
@@ -97,20 +109,34 @@ pub fn show(ui: &mut egui::Ui, projector: &str, layers: &mut Layers, actions: &m
         actions.review_found = true;
         ui.close();
     }
-    if ui
-        .button(REVEAL)
-        .on_hover_text("Draw the room's edges and the found surfaces on the real wall")
-        .clicked()
-    {
-        actions.scan_reveal = true;
+    let reveal_label = if playing { REVEAL_STOP } else { REVEAL };
+    let reveal_hint = if playing {
+        "Stop playing the room's edges on the wall"
+    } else {
+        "Draw the room's edges and the found surfaces on the real wall"
+    };
+    if ui.button(reveal_label).on_hover_text(reveal_hint).clicked() {
+        if playing {
+            stop_reveal = true;
+        } else {
+            actions.scan_reveal = true;
+        }
         ui.close();
     }
     ui.menu_button(TRY, |ui| {
         for (label, effect) in EFFECTS {
-            if ui.button(label).clicked() {
+            let item = crate::theme::Switch::choice(active_try == Some(effect), label);
+            if ui
+                .add_enabled(!show_mode, item)
+                .on_disabled_hover_text("Stop the show before trying an effect from the scan.")
+                .clicked()
+            {
                 actions.try_effect = Some(effect);
                 ui.close();
             }
+        }
+        if show_mode {
+            ui.label(egui::RichText::new("Stop the show first").weak().small());
         }
     });
     if ui
@@ -140,6 +166,7 @@ pub fn show(ui: &mut egui::Ui, projector: &str, layers: &mut Layers, actions: &m
             *layer = Some(on);
         }
     }
+    stop_reveal
 }
 
 #[cfg(test)]

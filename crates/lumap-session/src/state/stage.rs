@@ -264,7 +264,7 @@ impl Editor {
                 }
             }
             self.stage.wall_held = true;
-            self.status = "Wall held - canvas edits stay private until Push to wall".into();
+            self.status = "Wall held - canvas edits stay private until Send to the wall".into();
         } else {
             self.stage.wall_held = false;
             self.stage.held_scenes.clear();
@@ -318,6 +318,30 @@ impl Editor {
             .held_scenes
             .insert(output.to_string(), Arc::clone(&built));
         Some(built)
+    }
+
+    /// Exports the Film & Story Kit (`film-kit.json`, `masks/*.png`, `uv-guide.png`,
+    /// `room-backdrop.png`, `open_in_blender.py`, and `README.txt`) into `dir`.
+    pub fn export_film_kit(
+        &mut self,
+        dir: &std::path::Path,
+    ) -> anyhow::Result<crate::stage_kit::film_kit::FilmKitReport> {
+        let report = crate::stage_kit::film_kit::write_film_kit(self, dir)?;
+        self.status = format!(
+            "Exported Film & Story Kit ({}) to {}",
+            lumap_core::words::count(report.manifest.surfaces.len(), "surface"),
+            dir.display()
+        );
+        Ok(report)
+    }
+
+    /// Imports a folder of per-surface creator renders (`<surface_id>.mp4`/`.png` + optional
+    /// `markers.json`) or a single `1920x1080` master video/PNG onto surfaces in one undo step.
+    pub fn import_creator_film(
+        &mut self,
+        path: &std::path::Path,
+    ) -> anyhow::Result<crate::stage_kit::film_kit::CreatorFilmImportReport> {
+        crate::stage_kit::film_kit::apply_creator_film_import(self, path)
     }
 }
 
@@ -480,5 +504,37 @@ mod tests {
 
         e.set_wall_held(false);
         assert!(!e.stage_state().wall_held);
+    }
+
+    #[test]
+    fn bus_blackout_and_hold_reflect_immediately_in_stage_state() {
+        use lumap_core::command::{Actor, Command, CommandEnvelope};
+
+        let mut e = Editor::new(demo_project(), None);
+        assert!(!e.stage_state().blackout);
+        assert!(!e.stage_state().wall_held);
+
+        e.dispatch(
+            CommandEnvelope::new(Actor::Osc, Command::ToggleBlackout),
+            1.0,
+        )
+        .unwrap();
+        assert!(e.stage_state().blackout);
+        assert!(e.project.blackout);
+
+        e.dispatch(
+            CommandEnvelope::new(Actor::PhoneRemote, Command::ToggleBlackout),
+            2.0,
+        )
+        .unwrap();
+        assert!(!e.stage_state().blackout);
+        assert!(!e.project.blackout);
+
+        e.dispatch(
+            CommandEnvelope::new(Actor::Palette, Command::SetWallHeld { held: true }),
+            3.0,
+        )
+        .unwrap();
+        assert!(e.stage_state().wall_held);
     }
 }

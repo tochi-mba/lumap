@@ -90,28 +90,29 @@ pub(super) fn ambient_tuning_section(
             }
             super::super::finish_drag(editor, &snd_r);
             ui.end_row();
-            ui.label("Style pack");
+            super::super::term_label(ui, "Style pack");
             let current_pack = a.style_pack;
             let mut next_pack = current_pack;
-            egui::ComboBox::from_id_salt("lumap-ambient-style-pack")
+            let combo = egui::ComboBox::from_id_salt("lumap-ambient-style-pack")
                 .selected_text(current_pack.map_or("Default", |sp| sp.label()))
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut next_pack, None, "Default");
                     for sp in lumap_core::style_pack::StylePack::ALL {
                         ui.selectable_value(&mut next_pack, Some(sp), sp.label());
                     }
-                })
-                .response
-                .widget_info(|| {
-                    let mut info = egui::WidgetInfo::labeled(
-                        egui::accesskit::Role::ComboBox,
-                        true,
-                        "Style pack",
-                    );
-                    info.current_text_value =
-                        Some(current_pack.map_or("Default", |sp| sp.label()).to_string());
-                    info
                 });
+            let combo_resp = combo.response;
+            combo_resp.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(
+                    egui::accesskit::Role::ComboBox,
+                    true,
+                    "Style pack",
+                );
+                info.current_text_value =
+                    Some(current_pack.map_or("Default", |sp| sp.label()).to_string());
+                info
+            });
+            super::super::with_term_description(combo_resp, "Style pack");
             if next_pack != current_pack {
                 editor.ambient_settings(|am| am.style_pack = next_pack);
             }

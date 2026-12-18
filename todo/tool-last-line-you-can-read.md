@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/scan/text_bands.rs, crates/lumap-vision/src/foc
 depends: []
 added: 2026-12-15
 ---
+
 Kind: tool. Goes on: each surface in turn.
 
 Pitch: An eye chart for your projector: sit where you always sit and press down until you cannot
@@ -37,3 +38,18 @@ Done when: the number is saved per surface, undone in one step, and a test shows
 smaller than it is no longer suggested.
 
 Size: small. Wow: 3.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-tool-last-line-you-can-read.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

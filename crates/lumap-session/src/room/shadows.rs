@@ -108,6 +108,29 @@ pub fn expectation(scene: &Scene, watchers: &[(String, bool)], size: (u32, u32))
     }
 }
 
+/// Offline Simulated Wall shadow blob in source pixels.
+pub(super) fn sim_shadow_blob(w: u32, h: u32, u: f32, v: f32) -> Gray {
+    let mut out = Gray::new(w, h);
+    let cx = f64::from(u.clamp(0.0, 1.0)) * f64::from(w.max(1));
+    let cy = f64::from(v.clamp(0.0, 1.0)) * f64::from(h.max(1));
+    let r = f64::from(w.max(h).max(1)) * 0.048;
+    let r2 = r * r;
+    let x0 = (cx - r).floor().max(0.0) as u32;
+    let y0 = (cy - r).floor().max(0.0) as u32;
+    let x1 = ((cx + r).ceil() as u32).min(w);
+    let y1 = ((cy + r).ceil() as u32).min(h);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let dx = f64::from(x) + 0.5 - cx;
+            let dy = f64::from(y) + 0.5 - cy;
+            if dx * dx + dy * dy <= r2 {
+                out.set(x, y, 255);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

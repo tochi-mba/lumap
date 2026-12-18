@@ -72,7 +72,7 @@
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html">Several cameras</a></li>
             <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="scan.html">Scan the room</a></li>
             <li><a href="scan-daylight.html">Scan in daylight</a></li>
             <li><a href="scan-details.html" aria-current="page">How a scan works</a></li>
@@ -178,6 +178,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#watching-a-scan">Watching a scan</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
+          <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -223,6 +224,14 @@ between the two) it is flagged and the scan is left as it was. <code>scan.toml</
 checked, why, with what settings and what it changed (<code>[[closeups]]</code>). Untick <em>Check unsure
 places close up after a scan</em> in Settings to turn it off. <em>Scan closer</em> in a surface's
 <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
+<h2 id="room-up-and-per-face-level-rays">Room up and per-face level rays <a class="heading-link" href="#room-up-and-per-face-level-rays" aria-label="Link to: Room up and per-face level rays"><span aria-hidden="true">#</span></a></h2>
+<p>Straight edges longer than 40 pixels in the full-size white scan photo are straightened using the
+fitted <code>LensDistortion</code>, assigned endpoint uncertainty <code>0.3 / sqrt(points)</code>, and solved as 3D unit
+rays rather than 2D pixel vanishing points so walls facing nearly straight on never blow up at
+infinity. Near-upright lines across the room share one <em>up</em> ray; non-upright lines on each face
+(at least 3 lines or 25 % of the face's width, within 3 degrees of square to <em>up</em>) give that face's
+<em>level</em> ray and plane normal <code>n = K^-1 v_level x K^-1 v_up</code>, used by <em><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Square to the object</a></em> and
+<em>Make level</em> (<code>square_on_wall</code> / <code>level_on_wall</code>).</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

@@ -509,9 +509,39 @@ impl Editor {
             p.beatmap.retain_songs_of(&p.soundtrack);
         });
         if changed && self.jukebox.replan(&before, &self.project.soundtrack) {
-            self.status = "Music changed. Continuing from the same point in the show.".into();
+            self.status = self.soundtrack_edit_status();
         }
         changed
+    }
+
+    /// Plain-English status line when editing the song list shifted, replaced, or ended what
+    /// was playing or paused.
+    fn soundtrack_edit_status(&self) -> String {
+        if !self.jukebox.playing() {
+            return if self.project.soundtrack.is_empty() {
+                "Music stopped: no songs left in the list.".into()
+            } else {
+                "Music stopped: the list now ends before this point in the show.".into()
+            };
+        }
+        let Some(at) = self.jukebox.last_position() else {
+            return "Music changed. Continuing from the same point in the show.".into();
+        };
+        let when = clock(at);
+        let song = self
+            .project
+            .soundtrack
+            .track_at(at)
+            .and_then(|i| self.project.soundtrack.tracks.get(i))
+            .map(lumap_core::soundtrack::Track::label);
+        match (self.jukebox.paused(), song) {
+            (true, Some(name)) => format!("Music changed. Paused at {when} with {name}."),
+            (true, None) => format!("Music changed. Paused at {when} in the show."),
+            (false, Some(name)) => {
+                format!("Music changed. Continuing with {name} from {when} in the show.")
+            }
+            (false, None) => format!("Music changed. Continuing from {when} in the show."),
+        }
     }
 
     /// Takes a song off the soundtrack.

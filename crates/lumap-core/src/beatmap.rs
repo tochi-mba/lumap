@@ -14,8 +14,6 @@ use serde::{Deserialize, Serialize};
 pub const MIN_BPM: f64 = 30.0;
 /// The fastest tempo kept, in beats per minute.
 pub const MAX_BPM: f64 = 300.0;
-/// Beats in a bar.
-const BEATS_PER_BAR: f64 = 4.0;
 /// Taps further apart than this, in seconds, start a new count.
 const TAP_GAP: f64 = 2.0;
 /// The most recent taps a tapped tempo is taken from.
@@ -26,9 +24,9 @@ const TAPS: usize = 8;
 pub struct SongBeat {
     /// The song's file, as the soundtrack stores it: the key a beat is found by.
     pub path: String,
-    /// Its tempo in beats per minute.
+    /// Its tempo in beats per minute (`0` when no clear beat was heard).
     pub bpm: f64,
-    /// When each bar begins, in seconds, in order.
+    /// When each bar begins, in seconds, in order (or loudness windows when `bpm == 0`).
     #[serde(default)]
     pub bars: Vec<f64>,
     /// How loud and busy each bar is, `0..=1`; one per bar.
@@ -37,6 +35,45 @@ pub struct SongBeat {
 }
 
 impl SongBeat {
+    /// True when the song has a usable, positive finite tempo.
+    #[must_use]
+    pub fn has_clear_beat(&self) -> bool {
+        self.bpm.is_finite() && self.bpm > 0.0
+    }
+
+    /// Median bar duration in seconds from consecutive bar positions, if at least two bars exist.
+    #[must_use]
+    pub fn median_bar_seconds(&self) -> Option<f64> {
+        let mut gaps: Vec<f64> = self
+            .bars
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .filter(|g| g.is_finite() && *g > 0.05)
+            .collect();
+        if gaps.is_empty() {
+            return None;
+        }
+        gaps.sort_by(f64::total_cmp);
+        Some(gaps[gaps.len() / 2])
+    }
+
+    /// Beats per bar inferred from bar spacing and tempo (`3` for 3/4, `4` for 4/4).
+    #[must_use]
+    pub fn beats_per_bar(&self) -> u8 {
+        if !self.has_clear_beat() {
+            return 4;
+        }
+        let Some(bar_secs) = self.median_bar_seconds() else {
+            return 4;
+        };
+        let beats = bar_secs * self.bpm / 60.0;
+        if (beats - 3.0).abs() < 0.38 {
+            3
+        } else {
+            4
+        }
+    }
+
     /// How loud the song is at `seconds` into its file: the energy of the bar it falls in
     /// (`0` before the first bar and for a song with none).
     #[must_use]
@@ -50,24 +87,37 @@ impl SongBeat {
 
     /// The same song at `factor` times its tempo (`2` or `0.5`, the "x2" and "x0.5" buttons):
     /// twice as fast puts a bar half way between every two, as loud as the one it splits;
-    /// half as fast keeps every other bar, as loud as the louder of the two it joins. A tempo
-    /// outside [`MIN_BPM`]..=[`MAX_BPM`], or a factor that is neither, changes nothing.
+    /// half as fast pairs consecutive bars (starting on the stronger parity of energy), as loud
+    /// as the louder of the two it joins. A tempo outside [`MIN_BPM`]..=[`MAX_BPM`], a song
+    /// with no clear beat, or a factor that is neither, changes nothing.
     #[must_use]
     pub fn scaled(&self, factor: f64) -> Self {
+        if !self.has_clear_beat() {
+            return self.clone();
+        }
         let bpm = self.bpm * factor;
         if !(MIN_BPM..=MAX_BPM).contains(&bpm) {
             return self.clone();
         }
         let (mut bars, mut energy) = (Vec::new(), Vec::new());
         if (factor - 2.0).abs() < 1e-9 {
-            let bar = BEATS_PER_BAR * 60.0 / self.bpm;
+            let fallback = self
+                .median_bar_seconds()
+                .unwrap_or_else(|| f64::from(self.beats_per_bar()) * 60.0 / self.bpm);
             for (i, (at, e)) in self.bars.iter().zip(&self.energy).enumerate() {
-                let next = self.bars.get(i + 1).copied().unwrap_or(at + bar);
+                let next = self.bars.get(i + 1).copied().unwrap_or(at + fallback);
                 bars.extend([*at, (at + next) / 2.0]);
                 energy.extend([*e, *e]);
             }
         } else if (factor - 0.5).abs() < 1e-9 {
-            for (pair_bars, pair_energy) in self.bars.chunks(2).zip(self.energy.chunks(2)) {
+            let start = stronger_parity(&self.energy);
+            for (pair_bars, pair_energy) in self
+                .bars
+                .get(start..)
+                .unwrap_or(&[])
+                .chunks(2)
+                .zip(self.energy.get(start..).unwrap_or(&[]).chunks(2))
+            {
                 bars.push(pair_bars[0]);
                 energy.push(pair_energy.iter().copied().fold(0.0, f64::max));
             }
@@ -87,14 +137,27 @@ impl SongBeat {
     /// that is not a number, or outside [`MIN_BPM`]..=[`MAX_BPM`], changes nothing.
     #[must_use]
     pub fn at_bpm(&self, bpm: f64) -> Self {
+        self.at_bpm_anchored(bpm, None)
+    }
+
+    /// Like [`SongBeat::at_bpm`], aligning a bar start to `anchor` seconds when provided.
+    #[must_use]
+    pub fn at_bpm_anchored(&self, bpm: f64, anchor: Option<f64>) -> Self {
         if !bpm.is_finite() || !(MIN_BPM..=MAX_BPM).contains(&bpm) {
             return self.clone();
         }
         let first = self.bars.first().copied().unwrap_or(0.0);
         let last = self.bars.last().copied().unwrap_or(first);
-        let bar = BEATS_PER_BAR * 60.0 / bpm;
-        let count = ((last - first) / bar).floor().max(0.0) as usize + 1;
-        let bars: Vec<f64> = (0..count).map(|i| first + i as f64 * bar).collect();
+        let bar = f64::from(self.beats_per_bar()) * 60.0 / bpm;
+        let phase_start = match anchor.filter(|a| a.is_finite() && *a >= first && *a <= last) {
+            Some(a) => {
+                let steps_back = ((a - first) / bar).floor().max(0.0);
+                (a - steps_back * bar).max(0.0)
+            }
+            None => first,
+        };
+        let count = ((last - phase_start) / bar).floor().max(0.0) as usize + 1;
+        let bars: Vec<f64> = (0..count).map(|i| phase_start + i as f64 * bar).collect();
         let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
         Self {
             path: self.path.clone(),
@@ -103,6 +166,120 @@ impl SongBeat {
             energy,
         }
     }
+
+    /// Shifts every bar boundary by `delta_beats` beats (e.g. `-1` or `+1` to move "one"),
+    /// keeping the tempo and resampling each bar's loudness from the song.
+    #[must_use]
+    pub fn shift_bars(&self, delta_beats: i32) -> Self {
+        if !self.has_clear_beat() || self.bars.is_empty() || delta_beats == 0 {
+            return self.clone();
+        }
+        let shift = f64::from(delta_beats) * 60.0 / self.bpm;
+        self.shifted_by(shift)
+    }
+
+    /// Aligns the nearest bar boundary to `at_seconds` (e.g. where the playhead sits when the
+    /// operator clicks "Bar starts here").
+    #[must_use]
+    pub fn bar_starts_at(&self, at_seconds: f64) -> Self {
+        if !self.has_clear_beat() || self.bars.is_empty() || !at_seconds.is_finite() {
+            return self.clone();
+        }
+        let bar = self
+            .median_bar_seconds()
+            .unwrap_or_else(|| f64::from(self.beats_per_bar()) * 60.0 / self.bpm);
+        if bar <= 0.0 {
+            return self.clone();
+        }
+        let idx = self.bars.partition_point(|&b| b <= at_seconds);
+        let nearest = [
+            idx.checked_sub(1).and_then(|i| self.bars.get(i)),
+            self.bars.get(idx),
+        ]
+        .into_iter()
+        .flatten()
+        .copied()
+        .min_by(|a, b| (a - at_seconds).abs().total_cmp(&(b - at_seconds).abs()))
+        .unwrap_or(self.bars[0]);
+        let mut delta = at_seconds - nearest;
+        while delta > bar * 0.5 {
+            delta -= bar;
+        }
+        while delta < -bar * 0.5 {
+            delta += bar;
+        }
+        self.shifted_by(delta)
+    }
+
+    /// Re-groups bars between `3` (3/4) and `4` (4/4) beats per bar at the current tempo.
+    #[must_use]
+    pub fn with_metre(&self, beats_per_bar: u8) -> Self {
+        if !self.has_clear_beat()
+            || !matches!(beats_per_bar, 3 | 4)
+            || self.beats_per_bar() == beats_per_bar
+        {
+            return self.clone();
+        }
+        let first = self.bars.first().copied().unwrap_or(0.0);
+        let last = self.bars.last().copied().unwrap_or(first);
+        let bar = f64::from(beats_per_bar) * 60.0 / self.bpm;
+        let count = ((last - first) / bar).floor().max(0.0) as usize + 1;
+        let bars: Vec<f64> = (0..count).map(|i| first + i as f64 * bar).collect();
+        let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
+        Self {
+            path: self.path.clone(),
+            bpm: self.bpm,
+            bars,
+            energy,
+        }
+    }
+
+    fn shifted_by(&self, delta: f64) -> Self {
+        if !delta.is_finite() || delta.abs() < 1e-6 {
+            return self.clone();
+        }
+        let bars: Vec<f64> = self
+            .bars
+            .iter()
+            .filter_map(|&b| {
+                let shifted = b + delta;
+                (shifted >= -0.05).then(|| shifted.max(0.0))
+            })
+            .collect();
+        if bars.is_empty() {
+            return self.clone();
+        }
+        let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
+        Self {
+            path: self.path.clone(),
+            bpm: self.bpm,
+            bars,
+            energy,
+        }
+    }
+}
+
+/// Chooses `0` (even bars) or `1` (odd bars) when halving tempo, preferring the parity with
+/// stronger energy and energy transitions. Ties favour `0`.
+fn stronger_parity(energy: &[f64]) -> usize {
+    if energy.len() < 4 {
+        return 0;
+    }
+    let mut score = [0.0f64; 2];
+    let mut count = [0usize; 2];
+    for (i, &e) in energy.iter().enumerate() {
+        let jump = if i > 0 {
+            (e - energy[i - 1]).max(0.0)
+        } else {
+            0.0
+        };
+        let p = i % 2;
+        score[p] += e + 0.5 * jump;
+        count[p] += 1;
+    }
+    let mean0 = score[0] / count[0].max(1) as f64;
+    let mean1 = score[1] / count[1].max(1) as f64;
+    usize::from(mean1 > mean0 + 0.1)
 }
 
 /// The tempo the taps in `taps` (clock times in seconds, oldest first) give, in beats per

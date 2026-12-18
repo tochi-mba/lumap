@@ -65,16 +65,16 @@ top of its page. If you are editing and the wall does not change, look here firs
 
 Change the show without anybody seeing you work. *Hold the wall*, in the output pill, freezes what every
 projector shows. Your changes then stay on the canvas. When you like them, *Send to the wall*
-puts them on the wall, and the wall stays held for the next change. *Resume Live* ends the hold:
+puts them on the wall, and the wall stays held for the next change. *Let it follow again* ends the hold:
 from then on every change shows on the wall at once. While the wall is held, the output pill says
 `HOLDING WALL` and the bar above the canvas says *Wall held*. A blackout still works.
 
 Right-click menus call it *Hold the wall*, and *Let it follow again* to end it. After a push
 the status bar confirms that the new picture is held.
 
-## Test Card
+## Test picture
 
-*Test Card*, in the output pill, puts an alignment grid on every projector at once, so you can
+*Test picture*, in the output pill, puts an alignment grid on every projector at once, so you can
 focus them and see where they reach. Choose it again to take the grid away. It never changes your
 show.
 

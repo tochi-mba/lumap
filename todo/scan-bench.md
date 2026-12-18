@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/scan/closer/mod.rs, .claude/skills/lumap-sho
 depends: []
 added: 2026-12-15
 ---
+
 Nothing in this pipeline can be judged without it, and its first third is enough to start: the 3D
 room, new noise in every photo, the score. It shares its room with drawn-room-with-people: whoever
 comes second adds to the first one's.
@@ -148,3 +149,18 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 on it. Found on 2026-12-15.
 
 Note (2026-12-15, room-parts): A drawn room with real depth exists since room-parts: lumap-vision testroom.rs (shelves, a doorway, a bare painted wall; the projector may hang askew; judge() counts found, missed and invented edges). Start from it.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/rig/alignment.md` -- alignment check and post-bump realignment behavior.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-scan-bench.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

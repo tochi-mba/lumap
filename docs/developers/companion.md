@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-18
 related: [companion-clients.md, mcp.md, ../interactive/companion.md]
 ---
 # The companion API
@@ -12,14 +12,15 @@ Plug any external AI agent (a local **LLM**, which is an AI that reads and write
 
 ## Architecture overview
 
-1. **`lumap-core::companion`** (`mod.rs`, `safe_map.rs`, `sdk.rs`):
+1. **`lumap-core::companion`** (`mod.rs`, `attention.rs`, `mood.rs`, `safe_map.rs`, `sdk.rs`):
    - Standardized config (`[companion]` in `.lumap.toml`): `enabled`, `name`, `projector`, `avatar_path`, `avatar_style`, `accent`, `screen_size`, `home`, `move_speed`, `auto_avoid_blur`, `max_blur_px`, `auto_avoid_shadows`, `min_light`, `auto_avoid_clutter`, `stay_on_mapped_surfaces`, `pause_during_show`, `idle_sleep_seconds`, `adaptive_text_scale`, `follow_camera`, `speak_audio`, `dead_zones`, `allowed_surfaces`, `blocked_surfaces`, `allow_camera_view`, `allow_ai_vision_override`, `allow_ambient_edits`, and granular `vision` (`CompanionVisionConfig`: `mode`, `simulate_blur`, `simulate_shadows`, `simulate_washout`, `mask_blurry_zones`, `mask_shadow_zones`, `mask_user_dead_zones`, `mask_unmapped_areas`, `mask_fill`, `include_self`, `annotate_*`, resolution).
+   - **Shared room attention & mood (`attention.rs`, `mood.rs`):** Pure, hardware-free `AttentionState`, `BlinkClock`, `PieceWatcher`, `MoodState`, and `CreatureLife` shared by Companion, Mote (`PetMood` / `PetPose` suggestions), and future room creatures. Scores speakers, hands, changed pieces/pins (`< 0.5 s` interrupt), game balls, room viewers, own words, and an **out-into-room** gaze when nobody is visible; holds locks `1..=6 s` with saccade jumps and `< 4 s` max stare; varies blink gaps unevenly; feeds slow `energy` and `cheer` from `PresenceState`, room hour, audio loudness/beat certainty, conversation, and hushes; wakes with a stretch on `Greeting` or speech and restores mood cleanly after `Say`; caps non-talking vertical motion `< 2%` of picture height, halves movement in *Calm* (Focus / Night / quiet), and freezes idle flicker during film playback (`project_film_playing`).
    - **`SafeMap`** (`48 × 27` spatial legibility solver): combines scan focus blur (`room_optics`), scan cast-shadow/light transmission, scanned high-clutter keep-dark regions (`AutoClutter`), mapped surface outlines (a quad's corners or a Bezier mesh's edge, not its bounding box, so the bare wall round a tilted or curved surface stays unmapped), per-surface allow/block policies, and user `DeadZone`s so every `move` command automatically clamps out of blurry, dark, cluttered, or keep-out regions to the nearest sharp, bright spot (`PlacementResult { position, clamped, blocked_by, legibility, surface }`), and exposes per-surface `surface_stats` plus merged `excluded_rects`.
    - **`SafeSpot` hints**: computes up to 6 legible anchor positions across mapped surfaces so agents know immediately where text is crispest.
 
 2. **`lumap-sources::companion`**:
    - Renders `640 × 640` RGBA tiles over transparent margins (`alpha = 0` outside the avatar/bubble/card) so no opaque rectangle ever blocks the projected room.
-   - Supports uploaded portrait faces (`PNG`/`JPEG`) masked inside a glowing circle, four procedural styles (`face`, `orb`, `minimal`, `retro`), seven moods (`neutral`, `happy`, `thinking`, `listening`, `speaking`, `alert`, `sleepy`), adaptive speech-bubble text scaling on softer walls (`adaptive_text_scale`), wrapped speech bubbles with pointer tail, and structured progress/bullet cards.
+   - Supports uploaded portrait faces (`PNG`/`JPEG`) masked inside a glowing circle, four procedural styles (`face`, `orb`, `minimal`, `retro`), seven moods (`neutral`, `happy`, `thinking`, `listening`, `speaking`, `alert`, `sleepy`), uneven blink overrides (`blink`), slow mood `warmth` tinting, subtle `motion_offset` / `beat_nod` / stretch `posture`, `calm` halving, `film_playing` flicker suppression, adaptive speech-bubble text scaling on softer walls (`adaptive_text_scale`), wrapped speech bubbles with pointer tail, and structured progress/bullet cards.
 
 3. **`lumap-app`: Interactive -> Wall Residents**:
    - The Interactive workspace's right rail is **Wall Residents**: the room's characters in one place, unaffected by what is selected on the canvas. The **Creatures** card adds a Mote pet (*Add Mote Pet*) or a 3D illusion (*Add 3D illusion*), puts it on a surface (*Show creature on*), and holds its full settings (pose, mood, path, scale, colour, waypoints, patrol speed, *Snap path to scanned ledge*, and *Roam every ledge*: one patrol over every ledge the scan found, left to right and back, leaping in an arc across the gaps between them). Picking a Mote selects it and draws its path on the canvas, each waypoint a handle to drag (*Mote waypoint N*); when the companion is on, the card warns if Mote's path crosses the companion's keep-out zones.

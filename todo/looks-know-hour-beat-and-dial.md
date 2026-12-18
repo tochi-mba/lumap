@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/project/source_def.rs, crates/lumap-core/src/proje
 depends: []
 added: 2026-12-15
 ---
+
 Groundwork that many of the new looks need.
 
 Dial: a look has only speed, tint and Move with the music. Add one optional number, dial (0 to 1),
@@ -39,3 +40,15 @@ Done when: the four values have addresses and tests, one existing look uses each
 generator_costs test lists the new numbers.
 
 Note (2026-12-15, games): The beat count is in: FrameSource::set_song_place(SongPlace { beats, bpm }) gives every source the beats since the song began, next to set_audio_pulse. Dial, hour and Start again are left.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-looks-know-hour-beat-and-dial.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

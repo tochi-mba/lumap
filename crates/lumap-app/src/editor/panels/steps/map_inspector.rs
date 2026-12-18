@@ -212,6 +212,8 @@ fn surface_content_tab(
             actions,
             &src_kind,
         );
+        ui.add_space(6.0);
+        super::snow_dome_ui::snow_dome_controls(ui, editor);
     }
 }
 

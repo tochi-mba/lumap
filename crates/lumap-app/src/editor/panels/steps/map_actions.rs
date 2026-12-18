@@ -130,18 +130,30 @@ pub(crate) fn surface_context_menu(
         .surface(sid)
         .is_some_and(|s| editor.scans.get(&s.output).is_some());
     if quad && scanned {
-        for (label, checker) in [
-            ("Square to the object", false),
-            ("Square, with a checkerboard", true),
+        for (label, checker, mode, hint) in [
+            (
+                "Square to the object",
+                false,
+                crate::editor::square::SquareMode::OnWall,
+                "Move the corners so the picture is a rectangle on the wall itself from its edges",
+            ),
+            (
+                "Square, with a checkerboard",
+                true,
+                crate::editor::square::SquareMode::OnWall,
+                "Move the corners so the picture is a rectangle on the wall and show a checkerboard",
+            ),
+            (
+                "Square as I see it",
+                false,
+                crate::editor::square::SquareMode::AsSeen,
+                "Move the corners so the picture is a rectangle in the camera's view, which can look right from the sofa",
+            ),
         ] {
-            if ui
-                .button(label)
-                .on_hover_text(
-                    "Move the corners so the picture is a rectangle on the face it lies on, as the camera sees it",
-                )
-                .clicked()
-            {
-                if let Err(e) = crate::editor::square::square_surface(editor, sid, checker) {
+            if ui.button(label).on_hover_text(hint).clicked() {
+                if let Err(e) =
+                    crate::editor::square::square_surface_with_mode(editor, sid, checker, mode)
+                {
                     editor.problem(e);
                 }
                 ui.close();

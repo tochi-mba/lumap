@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/panels/steps/ambient/room_canvas.rs, crates/
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: a sound must hang on a lit surface. *Piece sound* offers a list, *Near to far* is a slider
 in another drawer, its place (`at`) can only be set through the lab, and nothing can be behind you.
 
@@ -29,3 +30,18 @@ empty and a list of its own, and write down why.
 Done when: UI tests drag a dot behind the seat and read it back from the saved file; an old show loads
 unchanged; two sounds can be told apart by name in the accessibility tree.
 Size: medium. Value: 4. Sure: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/ambient/presence.md` -- presence detection and timed manual override rules.
+  - `docs/ambient/sound.md` -- spatial ambient sound routing and volume rules.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-sound-placed-by-hand.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

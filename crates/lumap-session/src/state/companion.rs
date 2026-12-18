@@ -321,6 +321,7 @@ impl Editor {
         if self.project.companion.enabled
             && self.project.companion.speak_audio
             && !self.project.blackout
+            && !self.companion_voice_silenced(self.companion.turn_clock)
         {
             self.companion.voice.say_stream(text);
         }
@@ -331,6 +332,7 @@ impl Editor {
         if self.project.companion.enabled
             && self.project.companion.speak_audio
             && !self.project.blackout
+            && !self.companion_voice_silenced(self.companion.turn_clock)
         {
             self.companion.voice.say(text);
         }
@@ -698,7 +700,7 @@ impl Editor {
                 } else {
                     self.companion.voice.stop();
                     self.companion.speech = None;
-                    self.companion.tell.waiting = None;
+                    self.companion.tell.clear_waiting();
                     self.companion.mood = self.companion.turn.finish();
                 }
             }
@@ -710,7 +712,7 @@ impl Editor {
                 self.companion_settings(|c| c.avatar_rig = rig);
             }
             CompanionCommand::SetMood(mood) => {
-                self.companion.tell.waiting = None;
+                self.companion.tell.clear_waiting();
                 self.companion.turn.set_base_mood(mood);
                 self.companion.mood = mood;
                 if self.companion.turn.turn == CompanionTurn::Idle {
@@ -760,7 +762,7 @@ impl Editor {
                 duration,
                 speak,
             } => {
-                self.companion.tell.waiting = None;
+                self.companion.tell.clear_waiting();
                 let trimmed = text.trim().to_string();
                 let (proj_w, proj_h) = self
                     .companion_projector()
@@ -791,7 +793,8 @@ impl Editor {
                     self.companion.mood = restored;
                 } else {
                     let voice = speak.unwrap_or(self.project.companion.speak_audio)
-                        && !self.project.blackout;
+                        && !self.project.blackout
+                        && !self.companion_voice_silenced(now_secs);
                     self.companion.speech = Some(SpeechBubble {
                         text: trimmed.clone(),
                         speaking: voice,

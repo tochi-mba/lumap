@@ -24,6 +24,9 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
 - **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* open on the non-destructive **Tool
   stage** overlay above your running show, leaving what they aligned or measured intact when you
   click away or press `Esc`.
+- **Creatures & 3D:** *Mote Pet*, *Dome over Your Mug* (a glass snow dome around one mapped
+  surface that swirls when you shake the controller), and perspective-warped 3D illusions (*3D
+  Globe*, *Recessed Box Hole*, *Floating 3D Sprite*).
 
 **A tile's menu** (the *...* on the tile under the pointer or the keyboard, or a right-click): every tile (a look, a widget, a room effect, a creature or 3D
 illusion, a pattern, the camera, content in the show) offers *Apply to selected surfaces*,

@@ -1,0 +1,137 @@
+//! Headless UI tests and visual sheet capture for "It looks wrong".
+
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+
+use super::*;
+use crate::editor::panels::looks_wrong::Symptom;
+use crate::editor::state::PlacedReport;
+use lumap_core::project::{Placement, SourceKind};
+
+fn open_demo() -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    e.project.output_mut("left").unwrap().placement = Some(Placement {
+        monitor: "DISPLAY2".into(),
+        x: 1920,
+        y: 0,
+    });
+    e.open_outputs = vec!["left".into()];
+    e
+}
+
+#[test]
+fn it_looks_wrong_catches_master_zero_and_turns_it_up() {
+    let _settings = settings_guard();
+    let mut e = open_demo();
+    e.project.master = 0.0;
+    let mut h = harness(e);
+    workspace(&mut h, "Design");
+    assert!(h.query_by_label("It looks wrong").is_some());
+
+    click(&mut h, "It looks wrong");
+    assert!(h.state().panels.looks_wrong.open);
+    assert!(h
+        .query_by_label("Master is at 0, so nothing reaches the wall.")
+        .is_some());
+
+    click(&mut h, "Turn up Master");
+    assert_eq!(h.state().editor.project.master, 1.0);
+}
+
+#[test]
+fn it_looks_wrong_catches_missing_film_and_unloaded_scan() {
+    let _settings = settings_guard();
+    let mut e = open_demo();
+    let sid = e.project.surfaces[0].id.clone();
+    let vid = e.add_source(SourceKind::Video {
+        path: "missing-film.mp4".into(),
+        playback: Default::default(),
+    });
+    e.project.surface_mut(&sid).unwrap().source = vid;
+    let mut h = harness(e);
+    workspace(&mut h, "Design");
+    click(&mut h, "It looks wrong");
+    assert!(h.query_by_label("Find missing file...").is_some());
+
+    // Clear missing file and inject an unloaded scan instead.
+    let mut e2 = open_demo();
+    e2.project.output_mut("left").unwrap().scan = Some("missing.scan/left".into());
+    let mut h2 = harness(e2);
+    workspace(&mut h2, "Design");
+    click(&mut h2, "It looks wrong");
+    assert!(h2
+        .query_by_label("The room scan of left has not loaded yet.")
+        .is_some());
+    assert!(h2.query_by_label("Scan again").is_some());
+}
+
+#[test]
+fn it_looks_wrong_moved_projector_shows_six_drawings_and_steps_with_did_not_help() {
+    let _settings = settings_guard();
+    let mut e = open_demo();
+    e.scans
+        .put(crate::editor::wall::tests::leaning_scan("left"));
+    let mut h = harness(e);
+    h.state_mut().live.placed_reports = vec![PlacedReport {
+        projector: "left".into(),
+        moved: Some(true),
+        say: "left has moved since its scan.".into(),
+    }];
+    workspace(&mut h, "Design");
+    click(&mut h, "It looks wrong");
+
+    // No camera-free issue -> all six small drawings are shown.
+    for sym in Symptom::ALL {
+        assert!(
+            h.query_by_label(sym.label()).is_some(),
+            "missing drawing card {}",
+            sym.label()
+        );
+    }
+
+    click(&mut h, "Slid off");
+    assert!(h.query_by_label("left has moved since its scan.").is_some());
+    assert!(h.query_by_label("Re-align").is_some());
+
+    click(&mut h, "That did not help");
+    assert!(h.query_by_label("Check position").is_some());
+
+    click(&mut h, "That did not help");
+    assert!(h
+        .query_by_label("Check alignment of all surfaces")
+        .is_some());
+}
+
+#[test]
+#[ignore = "renders visual sheet into Downloads/lumap visuals/app-ui/it_looks_wrong.png on purpose"]
+fn render_it_looks_wrong_sheet() {
+    let _settings = settings_guard();
+    let _dir = config_dir();
+    let mut e = open_demo();
+    e.scans
+        .put(crate::editor::wall::tests::leaning_scan("left"));
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(620.0, 440.0))
+        .with_pixels_per_point(1.5)
+        .renderer(egui_kittest::wgpu::WgpuTestRenderer::default())
+        .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(e));
+    h.state_mut().panels.home = false;
+    h.state_mut().panels.workspace = crate::editor::panels::shell::Workspace::Design;
+    h.state_mut().live.placed_reports = vec![PlacedReport {
+        projector: "left".into(),
+        moved: Some(true),
+        say: "left has moved since its scan.".into(),
+    }];
+    h.state_mut().panels.looks_wrong.open_fresh();
+    h.state_mut().panels.looks_wrong.selected = Some(Symptom::SlidOff);
+    h.run_steps(4);
+
+    let out_dir = std::env::var_os("LUMAP_VISUAL_OUT").map_or_else(
+        || PathBuf::from(r"C:\Users\tochi\Downloads\lumap visuals\app-ui"),
+        PathBuf::from,
+    );
+    std::fs::create_dir_all(&out_dir).unwrap();
+    h.render()
+        .unwrap()
+        .save(out_dir.join("it_looks_wrong.png"))
+        .unwrap();
+}

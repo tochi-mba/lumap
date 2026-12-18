@@ -9,6 +9,7 @@
 )]
 
 use super::*;
+use std::ffi::OsString;
 use std::process::Command;
 
 #[test]
@@ -23,7 +24,19 @@ fn info_parsing_and_sizes() {
     assert_eq!(big.decoded_size(), (1920, 1080));
     let odd = VideoInfo::parse("1921,1081,25").unwrap();
     assert_eq!(odd.decoded_size(), (1920, 1080));
-    assert_eq!(VideoInfo::parse("1,1,25").unwrap().decoded_size(), (0, 2));
+    assert_eq!(VideoInfo::parse("1,1,25").unwrap().decoded_size(), (2, 2));
+    assert_eq!(
+        VideoInfo::new(2160, 3840, 30.0, None).decoded_size(),
+        (1080, 1920)
+    );
+    assert_eq!(
+        VideoInfo::new(1080, 1920, 30.0, None).decoded_size(),
+        (1080, 1920)
+    );
+    assert_eq!(
+        VideoInfo::new(360, 640, 30.0, None).decoded_size(),
+        (360, 640)
+    );
     for bad in [
         "",
         "a,b,c",
@@ -35,8 +48,8 @@ fn info_parsing_and_sizes() {
     ] {
         assert!(VideoInfo::parse(bad).is_err(), "{bad:?}");
     }
-    assert_eq!(parse_rate("50"), Some(50.0));
-    assert_eq!(parse_rate("5000"), None);
+    assert_eq!(probe::parse_rate("50"), Some(50.0));
+    assert_eq!(probe::parse_rate("5000"), None);
     assert_eq!(
         sibling(Path::new("/opt/ff/ffmpeg.exe"), "ffprobe"),
         PathBuf::from("/opt/ff/ffprobe.exe")
@@ -281,8 +294,9 @@ fn a_decoder_started_part_way_begins_at_the_very_frame() {
         .unwrap();
     assert!(status.success());
     let free = Arc::new(Mutex::new(Vec::new()));
+    let info = VideoInfo::new(64, 36, 10.0, Some(3.0));
     let first_of = |first: i64| {
-        let mut d = Decoder::spawn(&tools, &clip, (64, 36), first, 10.0, &free).unwrap();
+        let mut d = Decoder::spawn(&tools, &clip, &info, first, false, &free).unwrap();
         assert!(!d.delivering());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         loop {
@@ -298,7 +312,7 @@ fn a_decoder_started_part_way_begins_at_the_very_frame() {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
     };
-    let mut d = Decoder::spawn(&tools, &clip, (64, 36), 0, 10.0, &free).unwrap();
+    let mut d = Decoder::spawn(&tools, &clip, &info, 0, false, &free).unwrap();
     let mut all = Vec::new();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while all.len() < 30 && std::time::Instant::now() < deadline {
@@ -527,12 +541,7 @@ fn a_resting_film_costs_nothing_and_comes_back_where_its_clock_is() {
 
 #[test]
 fn slowed_fake_decoder_rises_behind_against_cue_clock_and_catches_up_on_delivery() {
-    let info = VideoInfo {
-        width: 4,
-        height: 2,
-        fps: 10.0,
-        duration: Some(30.0),
-    };
+    let info = VideoInfo::new(4, 2, 10.0, Some(30.0));
     let (tx, rx) = sync_channel(24);
     let mut src = VideoSource::from_channel(info, Playback::default(), rx, 0);
     let make = |idx: u8| Frame {
@@ -560,4 +569,365 @@ fn slowed_fake_decoder_rises_behind_against_cue_clock_and_catches_up_on_delivery
     let f = src.frame(1.85).unwrap();
     assert_eq!(f.pixel(0, 0)[0], 18);
     assert!(src.behind() <= 0.1, "caught up: {}", src.behind());
+}
+
+#[test]
+fn json_probe_extracts_rotation_exact_fps_and_hdr() {
+    let rot90 = r#"{
+        "streams": [{
+            "width": 640,
+            "height": 360,
+            "avg_frame_rate": "450/19",
+            "r_frame_rate": "30/1",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "color_space": "bt2020nc",
+            "side_data_list": [{ "rotation": -90 }]
+        }],
+        "format": { "duration": "1.900000" }
+    }"#;
+    let info = VideoInfo::parse_probe(rot90).unwrap();
+    assert_eq!((info.width, info.height), (360, 640));
+    assert_eq!(info.rotation, 270);
+    assert_eq!((info.fps_num, info.fps_den), (450, 19));
+    assert!((info.fps - 450.0 / 19.0).abs() < 1e-6);
+    assert_eq!(info.duration, Some(1.9));
+    assert_eq!(info.fps_filter(), "fps=450/19");
+    assert_eq!(
+        info.hdr,
+        Some(ColorInfo {
+            transfer: HdrTransfer::Pq,
+            primaries: "bt2020",
+            matrix: "bt2020nc",
+        })
+    );
+
+    let tag_rot = r#"{
+        "streams": [{
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "30000/1001",
+            "color_transfer": "arib-std-b67",
+            "tags": { "rotate": "90" }
+        }],
+        "format": { "duration": "5.0" }
+    }"#;
+    let info2 = VideoInfo::parse_probe(tag_rot).unwrap();
+    assert_eq!((info2.width, info2.height), (1080, 1920));
+    assert_eq!(info2.decoded_size(), (1080, 1920));
+    assert_eq!(info2.rotation, 90);
+    assert_eq!(info2.hdr.map(|h| h.transfer), Some(HdrTransfer::Hlg));
+
+    let rot180 = r#"{
+        "streams": [{
+            "width": 640,
+            "height": 360,
+            "avg_frame_rate": "30/1",
+            "side_data_list": [{ "rotation": -180 }]
+        }],
+        "format": { "duration": "1.0" }
+    }"#;
+    let info3 = VideoInfo::parse_probe(rot180).unwrap();
+    assert_eq!((info3.width, info3.height), (640, 360));
+    assert_eq!(info3.rotation, 180);
+
+    assert!(probe::filters_include_tonemap(
+        " .S tonemap   V->V   Tonemap\n .S zscale   V->V   Zscale\n"
+    ));
+    assert!(!probe::filters_include_tonemap(
+        " .. tonemap_opencl V->V Tonemap\n"
+    ));
+}
+
+#[test]
+fn real_ffmpeg_portrait_phone_film_stays_upright() {
+    let tools = Tools::from_env();
+    if !tools.available() {
+        assert!(
+            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
+        );
+        eprintln!("skipping: ffmpeg not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("raw.mp4");
+    let rotated = dir.path().join("phone_portrait.mp4");
+    // Coded 640x360 rotated 90 degrees -> upright 360x640 phone film.
+    let status = Command::new(&tools.ffmpeg)
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=640x360:rate=10:duration=0.5",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&raw)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let status = Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-y", "-display_rotation", "90", "-i"])
+        .arg(&raw)
+        .args(["-c", "copy"])
+        .arg(&rotated)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let info = probe(&tools, &rotated).unwrap();
+    assert_eq!((info.width, info.height), (360, 640));
+    assert_eq!(info.decoded_size(), (360, 640));
+    let mut v = VideoSource::open(tools, &rotated, Playback::default()).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut got = None;
+    while std::time::Instant::now() < deadline {
+        if let Some(f) = v.frame(0.0) {
+            got = Some(f);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let f = got.expect("portrait frame decoded");
+    assert_eq!((f.width, f.height), (360, 640));
+}
+
+#[test]
+fn real_ffmpeg_vfr_film_plays_at_true_average_rate() {
+    let tools = Tools::from_env();
+    if !tools.available() {
+        assert!(
+            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
+        );
+        eprintln!("skipping: ffmpeg not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let part_a = dir.path().join("a.mp4");
+    let part_b = dir.path().join("b.mp4");
+    let list = dir.path().join("list.txt");
+    let vfr = dir.path().join("vfr.mp4");
+    // 2 s at 30 fps (60 frames) + 2 s at 15 fps (30 frames) = 90 frames total.
+    for (rate, out) in [(30, &part_a), (15, &part_b)] {
+        let status = Command::new(&tools.ffmpeg)
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("testsrc=size=64x36:rate={rate}:duration=2"),
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(out)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    std::fs::write(&list, "file 'a.mp4'\nfile 'b.mp4'\n").unwrap();
+    let status = Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i"])
+        .arg(&list)
+        .args(["-c", "copy"])
+        .arg(&vfr)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let info = probe(&tools, &vfr).unwrap();
+    let expected = (info.fps * info.duration.unwrap()).round() as usize;
+    let free = Arc::new(Mutex::new(Vec::new()));
+    let mut d = Decoder::spawn(&tools, &vfr, &info, 0, false, &free).unwrap();
+    let mut count = 0usize;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !d.ended && std::time::Instant::now() < deadline {
+        if d.next().is_some() {
+            count += 1;
+        } else {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    assert!(d.ended, "single pass completed");
+    assert!(
+        count.abs_diff(expected) <= 2 && count < 105,
+        "VFR frame count {count} must match true average rate * length ({expected}), not nominal 120"
+    );
+}
+
+#[test]
+fn real_ffmpeg_looping_film_runs_three_passes_gaplessly() {
+    let tools = Tools::from_env();
+    if !tools.available() {
+        assert!(
+            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
+        );
+        eprintln!("skipping: ffmpeg not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let clip = dir.path().join("loop1s.mp4");
+    let status = Command::new(&tools.ffmpeg)
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x36:rate=10:duration=1",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&clip)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let mut v = VideoSource::open(tools.clone(), &clip, Playback::default()).unwrap();
+    let mut t = 0.0;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while t <= 2.95 && std::time::Instant::now() < deadline {
+        v.frame(t);
+        // Wait for decoder to deliver up to the target frame so we verify monotonic count.
+        let target = (t * 10.0).floor() as i64;
+        while v
+            .decoder
+            .as_ref()
+            .is_some_and(|d| d.index < target && !d.ended)
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            v.frame(t);
+        }
+        t += 0.1;
+    }
+    let index = v.decoder.as_ref().map_or(0, |d| d.index);
+    assert!(
+        index >= 28,
+        "three 1s loops at 10 fps must produce ~30 frames monotonically, got index {index}"
+    );
+    assert_eq!(v.jumps(), 0, "no decoder restarts/jumps needed");
+    assert!(
+        v.position() < 1.0,
+        "playhead wraps modulo length: {}",
+        v.position()
+    );
+
+    // Seeking half way on a looping stream starts there, then loops from 0.
+    let info = probe(&tools, &clip).unwrap();
+    let free = Arc::new(Mutex::new(Vec::new()));
+    let mut d = Decoder::spawn(&tools, &clip, &info, 5, true, &free).unwrap();
+    let mut got = 0usize;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while got < 15 && std::time::Instant::now() < deadline {
+        if d.next().is_some() {
+            got += 1;
+        } else {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    assert_eq!(
+        got, 15,
+        "-ss + -stream_loop -1 continues seamlessly past first half-pass"
+    );
+}
+
+#[test]
+fn background_open_returns_immediately_and_reports_standby() {
+    let tools = Tools {
+        ffmpeg: PathBuf::from("/definitely/missing/ffmpeg"),
+        ffprobe: PathBuf::from("/definitely/missing/ffprobe"),
+    };
+    let started = std::time::Instant::now();
+    let mut v =
+        VideoSource::open_background(tools, Path::new("slow_network.mp4"), Playback::default());
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(50),
+        "open_background must not block caller, took {:?}",
+        started.elapsed()
+    );
+    assert!(v.frame(0.0).is_none());
+
+    // With real ffmpeg (if available), open_background returns immediately in Standby::Starting,
+    // finishes probing off-thread, and delivers frames.
+    let real = Tools::from_env();
+    if real.available() {
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("bg.mp4");
+        let status = Command::new(&real.ffmpeg)
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=64x36:rate=10:duration=0.4",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&clip)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let bg_start = std::time::Instant::now();
+        let mut bg = VideoSource::open_background(real, &clip, Playback::default());
+        assert!(bg_start.elapsed() < std::time::Duration::from_millis(50));
+        assert!(bg.is_probing());
+        assert_eq!(bg.standby(), Some(Standby::Starting));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut frame = None;
+        while std::time::Instant::now() < deadline {
+            if let Some(f) = bg.frame(0.0) {
+                frame = Some(f);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let f = frame.expect("background-opened film delivers frame");
+        assert_eq!((f.width, f.height), (64, 36));
+        assert!(!bg.is_probing());
+        assert_eq!(bg.standby(), None);
+
+        // SourceSet::reload_diff swaps to a video non-blockingly and keeps what showed until ready.
+        let mut proj = lumap_core::project::Project::default();
+        proj.sources.push(lumap_core::project::Source {
+            id: "main".into(),
+            kind: lumap_core::project::SourceKind::Solid {
+                color: [0.0, 1.0, 0.0, 1.0],
+            },
+        });
+        let (mut set, errs) = crate::SourceSet::open(&proj, dir.path());
+        assert!(errs.is_empty());
+        set.poll();
+        let old_frame = Arc::clone(set.frame("main").unwrap());
+        proj.sources[0].kind = lumap_core::project::SourceKind::Video {
+            path: "bg.mp4".into(),
+            playback: Playback::default(),
+        };
+        let reload_start = std::time::Instant::now();
+        let errs = set.reload_diff(&proj, dir.path(), &crate::live_input::camera::backend());
+        assert!(errs.is_empty());
+        assert!(reload_start.elapsed() < std::time::Duration::from_millis(100));
+        assert!(Arc::ptr_eq(set.frame("main").unwrap(), &old_frame));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while Arc::ptr_eq(set.frame("main").unwrap(), &old_frame)
+            && std::time::Instant::now() < deadline
+        {
+            set.poll();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let swapped = set.frame("main").unwrap();
+        assert!(!Arc::ptr_eq(swapped, &old_frame));
+        assert_eq!((swapped.width, swapped.height), (64, 36));
+        let _ = v.standby();
+    }
 }

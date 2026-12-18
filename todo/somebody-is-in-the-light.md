@@ -8,6 +8,7 @@ files: [docs/ambient/presence.md]
 depends: []
 added: 2026-12-15
 ---
+
 Grows the beam dimming that came with the side camera (crates/lumap-session/src/beam.rs);
 beam-dimming-on-the-real-rig is its check with real people.
 
@@ -72,3 +73,18 @@ Paths: `app/`, `session/`, `vision/`, `core/`, `sources/` stand for crates/lumap
 on. Read from the code on 2026-12-15. The numbers come from a drawn room in a script (a flat wall,
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/ambient/presence.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/presence.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/plans/people-and-cameras.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

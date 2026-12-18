@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/merge.rs, crates/lumap-session/src/scan/placemen
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **The check that the cameras agree does not work.** *Proved in the code, then
 measured.* `build_local_translation` (`merge.rs:177`) lays one view over the other by one sideways
 shift. Views from different places never fit like that. I ran the same steps on two scans of one
@@ -46,3 +47,16 @@ Paths are under crates/ unless they start with docs/ or todo/. Read from the cod
 saved scans of one room on 2026-12-15. Proved: the code can only do that. Measured: a script over
 saved scans. Worked out: a made-up room, best case. Stages 1 to 8, their order and who owns what
 are in docs/plans/one-scan.md.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-agreement-that-means-something.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

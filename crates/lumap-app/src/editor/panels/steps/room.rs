@@ -582,10 +582,29 @@ fn drawing_camera(
         return;
     };
     let t = ui.input(|input| input.time);
-    if state
-        .camera_tex
-        .as_ref()
-        .is_none_or(|(at, _)| t - *at >= 0.08)
+    let age_id = egui::Id::NULL.with(("drawing-camera-age", &device));
+    let seen = stream.frames_seen();
+    let seeing = camera.seeing(&device);
+    let health = camera.health(&device);
+    let prev_age = ui.data(|d| d.get_temp::<(u64, f64)>(age_id));
+    let fresh_t = if (seeing && seen > 0 && prev_age.is_none_or(|(had, _)| had != seen))
+        || (seen > 0 && prev_age.is_none())
+    {
+        ui.data_mut(|d| d.insert_temp(age_id, (seen, t)));
+        t
+    } else {
+        prev_age.map_or(t, |(_, at)| at)
+    };
+    let stale_secs = if !seeing || health.reason.is_trouble() || (seen > 0 && t - fresh_t >= 2.0) {
+        Some((t - fresh_t).max(0.0).floor() as u64)
+    } else {
+        None
+    };
+    if (seeing || state.camera_tex.is_none())
+        && state
+            .camera_tex
+            .as_ref()
+            .is_none_or(|(at, _)| t - *at >= 0.08)
     {
         if let Some(frame) = stream.latest() {
             let image =
@@ -609,29 +628,10 @@ fn drawing_camera(
         ui.label(RichText::new("Starting the drawing webcam…").weak());
         return;
     };
-    let size = texture.size_vec2();
-    let width = ui.available_width().min(300.0);
-    let height = width * size.y / size.x.max(1.0);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-    ui.painter().image(
-        texture.id(),
-        rect,
-        egui::Rect::from_min_max(egui::pos2(1.0, 0.0), egui::pos2(0.0, 1.0)),
-        egui::Color32::WHITE,
+    let desk_seen = state.desk_seen.as_ref().or(state.seen.as_ref());
+    super::content_features::paint_camera_preview_with_stale_age(
+        ui, texture, stale_secs, desk_seen,
     );
-    if let Some(seen) = state.desk_seen.as_ref().or(state.seen.as_ref()) {
-        let (cw, ch) = (f64::from(seen.size.0.max(1)), f64::from(seen.size.1.max(1)));
-        for hand in &seen.hands {
-            let p = lumap_vision::gestures::pinch_point(hand);
-            let at = egui::pos2(
-                rect.right() - (p.x / cw) as f32 * rect.width(),
-                rect.top() + (p.y / ch) as f32 * rect.height(),
-            );
-            ui.painter().circle_filled(at, 7.0, crate::theme::SIGNAL);
-            ui.painter()
-                .circle_stroke(at, 10.0, egui::Stroke::new(2.0, egui::Color32::WHITE));
-        }
-    }
 }
 
 /// Room and paint content need the projector's scan: say so when there is none, and offer a
@@ -907,5 +907,48 @@ mod tests {
         let surface = apply_paint_effect(&mut editor, "left", PaintInput::Controller).unwrap();
         assert_eq!(editor.project.surface(&surface).unwrap().output, "left");
         assert!(editor.status.contains("PlayStation or gyro-capable"));
+    }
+
+    #[test]
+    fn frozen_drawing_webcam_dims_and_reports_picture_age() {
+        use egui_kittest::kittest::Queryable as _;
+        use lumap_sources::live_input::camera::{CameraBackend, CameraInfo, FakeCamera};
+        use lumap_sources::Frame;
+        use std::sync::Arc;
+
+        let cam = Arc::new(FakeCamera::stepped(
+            vec![CameraInfo::new("Desk Cam", "Desk Cam")],
+            Arc::new(|n| Frame::solid(32, 18, [100 + (n % 50) as u8, 120, 140, 255])),
+        ));
+        let mut hub = crate::editor::camera::fakes::listed(CameraHub::new(
+            Arc::clone(&cam) as Arc<dyn CameraBackend>
+        ));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while hub.stream("Desk Cam").is_none() {
+            assert!(std::time::Instant::now() < deadline, "camera did not open");
+            hub.ensure("Desk Cam", std::time::Instant::now());
+            hub.tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        cam.advance();
+        hub.ensure("Desk Cam", std::time::Instant::now());
+        let ed = Editor::new(demo_project(), None);
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(360.0, 420.0))
+            .build_ui_state(
+                |ui, (ed, cam_hub, st): &mut (Editor, CameraHub, PanelState)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        return ui.ctx().request_repaint();
+                    }
+                    drawing_camera(ui, ed, cam_hub, st);
+                },
+                (ed, hub, PanelState::default()),
+            );
+        h.input_mut().time = Some(1.0);
+        h.step();
+        h.input_mut().time = Some(13.0);
+        h.step();
+        assert!(h.query_by_label("This picture is 12 s old").is_some());
     }
 }

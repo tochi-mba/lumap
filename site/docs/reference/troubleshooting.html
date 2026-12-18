@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -197,6 +197,7 @@
           <li class="level-3"><a href="#the-scan-fails-in-daylight">The scan fails in daylight</a></li>
           <li class="level-3"><a href="#outlines-land-beside-the-real-edges">Outlines land beside the real edges</a></li>
           <li class="level-3"><a href="#the-cameras-picture-is-on-its-side">The camera's picture is on its side</a></li>
+          <li class="level-3"><a href="#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect">A Wi-Fi camera didn't expose a standard stream or fails to connect</a></li>
           <li class="level-2"><a href="#control">Control</a></li>
           <li class="level-3"><a href="#a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering</a></li>
           <li class="level-3"><a href="#osc-messages-do-not-arrive">OSC messages do not arrive</a></li>
@@ -248,8 +249,8 @@ displays</strong>.</li>
 plugged in shows as <em>(not connected)</em>.</li>
 <li>With several projectors, <strong>Use every display</strong> in Rig puts one on each display.</li>
 </ol>
-<p>If the projector is missing on show day, <strong>Open Wall Sim</strong> in the <em>Projector unplugged</em> bar
-lets you rehearse on the photo of the scanned room. See <a class="term" data-term="wall-sim" href="../get-started/wall-sim.html">Wall Sim</a>.</p>
+<p>If the projector is missing on show day, <strong>Open Practice wall</strong> in the <em>Projector unplugged</em> bar
+lets you rehearse on the photo of the scanned room. See <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a>.</p>
 <h3 id="the-wall-shows-the-windows-desktop">The wall shows the Windows desktop <a class="heading-link" href="#the-wall-shows-the-windows-desktop" aria-label="Link to: The wall shows the Windows desktop"><span aria-hidden="true">#</span></a></h3>
 <p>The projector window is not open, or Windows put its desktop on the projector.</p>
 <ol>
@@ -404,6 +405,13 @@ place the surface.</li>
 <h3 id="the-cameras-picture-is-on-its-side">The camera's picture is on its side <a class="heading-link" href="#the-cameras-picture-is-on-its-side" aria-label="Link to: The camera's picture is on its side"><span aria-hidden="true">#</span></a></h3>
 <p>A phone in portrait sends the room on its side. On Rig's <strong>Camera</strong> card, press <strong>Rotate left</strong>
 or <strong>Rotate right</strong> (and <strong>Mirror</strong> if needed). See <a href="../rig/camera.html">The camera</a>.</p>
+<h3 id="a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect">A Wi-Fi camera didn't expose a standard stream or fails to connect <a class="heading-link" href="#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect" aria-label="Link to: A Wi-Fi camera didn't expose a standard stream or fails to connect"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li><strong>Password prompt (<code>Needs the Wi-Fi password printed on the camera</code>):</strong> Some camera hotspots (<code>ZC_M11_*</code> and similar body cameras) require WPA2 authentication. Click <strong>Use 12345678</strong> (the most common printed default) or type the password printed on the camera, then click <strong>Connect</strong>.</li>
+<li><strong><code>Camera didn't expose a standard stream</code> (for example port 8899):</strong> Many budget Wi-Fi cameras use a proprietary encrypted mobile-app protocol instead of standard RTSP or MJPEG. Click <strong>Copy probe report</strong> to save the port details, try <strong>Enter custom RTSP/HTTP URL manually</strong> if you know the camera's URL, plug the camera in over USB PC-Cam/Webcam mode if supported, or use your phone via <strong>Use my phone</strong>.</li>
+<li><strong>ONVIF or RTSP login (<code>Camera asked for a username and password</code>):</strong> Open the <strong>Network camera / URL</strong> tab under <strong>Wi-Fi cameras</strong> (or <strong>Edit / Re-test</strong> on the camera's row) and enter the session-only <strong>Username</strong> and <strong>Password</strong>.</li>
+<li><strong>Offline after setup:</strong> Check the camera is powered on and on the same network, and make sure Windows did not auto-switch back to your home router Wi-Fi. See <a href="../rig/action-camera.html">Wi-Fi cameras</a>.</li>
+</ol>
 <h2 id="control">Control <a class="heading-link" href="#control" aria-label="Link to: Control"><span aria-hidden="true">#</span></a></h2>
 <h3 id="a-midi-controller-is-not-listed-or-stops-answering">A MIDI controller is not listed or stops answering <a class="heading-link" href="#a-midi-controller-is-not-listed-or-stops-answering" aria-label="Link to: A MIDI controller is not listed or stops answering"><span aria-hidden="true">#</span></a></h3>
 <p>The <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> card says <em>No MIDI controller found. Plug one in: it shows here by itself.</em> or <em>X is no

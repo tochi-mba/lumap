@@ -8,6 +8,7 @@ files: [docs/plans/screens-on-surfaces.md, crates/lumap-sources/src/live_input/m
 depends: []
 added: 2026-12-15
 ---
+
 Why: every delay and load figure in docs/plans/screens-on-surfaces.md is a guess or a sum. On
 2026-12-15 lumap was open and the processor stood at 100 % all afternoon, so nothing could be
 measured.
@@ -35,3 +36,16 @@ Done when: the plan's guesses are replaced by figures marked measured, with the 
 machine, and the plan says whether the ffmpeg way stays or the crate windows-capture (MIT) is
 needed. The line (a proposal): over 60 ms of added delay, or over 15 % of the processor for one 1280
 x 720 screen at 30 a second, means look again.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/screens-on-surfaces.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

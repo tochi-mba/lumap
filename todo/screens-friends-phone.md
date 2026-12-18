@@ -8,6 +8,7 @@ files: [crates/lumap-app/src/editor/panels/steps/content.rs, docs/design/media.m
 depends: []
 added: 2026-12-15
 ---
+
 An idea, not asked for. Somebody wants to show holiday photos. Windows can receive another screen
 over Wi-Fi (Miracast) in its own optional app, *Wireless Display*
 (https://support.microsoft.com/topic/5af9f371-c704-1c7f-8f0d-fa607551d09c). lumap then only has to
@@ -29,3 +30,16 @@ Edges:
 
 Done when: tried once with a real phone and a real laptop, with the camera running, and the guide
 says what worked.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/media.md` -- already named in task; update behavior and examples to match final code.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-screens-friends-phone.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

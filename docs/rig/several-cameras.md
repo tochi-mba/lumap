@@ -14,8 +14,8 @@ in front of the wall (the side of a box, under a shelf) or a glossy door glares.
 ## Adding a camera
 
 Rig's Camera card lists the main camera at the top and every extra camera under it.
-*+ Add camera* opens a short sheet: the device (any system camera, or *Action camera (Wi-Fi)*),
-its purpose (*Second view*, *Audience view*, *Drawing*, *Film only*) and a name.
+*+ Add camera* opens a short sheet: the device (any system camera, or *Wi-Fi camera* with an inline *Stream URL*, *Protocol*, and *Open Wi-Fi / probe setup* shortcut),
+its purpose (*Main*, *Second view*, *Audience view*, *Drawing*, *Film only*) and a name. On a *Wi-Fi camera* row, lumap shows its live protocol and resolution badge, redacted URL, and *Edit / Re-test* controls.
 
 Every camera is equal to the main one:
 

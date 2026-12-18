@@ -452,13 +452,25 @@ pub fn snap_surface_to_edges(
     corners_to_norm(&plane, cam_corners, pw, ph)
 }
 
-/// Squares a corner-pinned quad surface to real horizontal and vertical axes in the room, using
-/// vanishing points of the long straight edges the scan vouches for when available and falling
-/// back to camera level/plumb on the surface's fitted wall plane.
-pub fn level_surface_on_wall(scan: &ScanData, surface: &Surface) -> Option<[[f64; 2]; 4]> {
-    let (corners_px, pw, ph) = quad_corners_px(scan, surface)?;
-    let (plane, seen_cam, _) = lumap_vision::square::seen(&scan.map, corners_px)?;
-    let middle = (seen_cam[0] + seen_cam[1] + seen_cam[2] + seen_cam[3]).scale(0.25);
+/// Finds the room-wide `up` and per-face `level` plane under `scan`'s full-size white photo
+/// and lens calibration, returning `None` when `require_measured_level` is true and the face
+/// lacks enough non-upright straight lines (at least 3 lines or 25% of face width).
+fn surface_wall_basis(
+    scan: &ScanData,
+    corners_px: [Vec2; 4],
+    require_measured_level: bool,
+) -> Option<(
+    Option<lumap_vision::lens::LensDistortion>,
+    lumap_vision::calib::directions::CameraIntrinsics,
+    lumap_vision::calib::directions::FacePlane,
+)> {
+    use lumap_vision::calib::directions::{
+        extract_straight_lines, find_face_level, find_room_up, CameraIntrinsics, FacePlane,
+    };
+
+    let lens = scan.lens();
+    let (_, seen_cam, _) =
+        lumap_vision::square::seen_with_lens(&scan.map, corners_px, lens.as_ref())?;
     let width = 0.5 * ((seen_cam[1] - seen_cam[0]).length() + (seen_cam[2] - seen_cam[3]).length());
     let height =
         0.5 * ((seen_cam[3] - seen_cam[0]).length() + (seen_cam[2] - seen_cam[1]).length());
@@ -466,58 +478,58 @@ pub fn level_surface_on_wall(scan: &ScanData, surface: &Surface) -> Option<[[f64
         return None;
     }
 
-    let mut horiz_segs: Vec<(Vec2, Vec2)> = Vec::new();
-    let mut vert_segs: Vec<(Vec2, Vec2)> = Vec::new();
-    for feat in scan.features.iter().filter(|f| f.sure && f.kind.is_edge()) {
-        let ends = feat
-            .middle_line()
-            .map(|p| plane.unmap(Vec2::new(p.x * pw, p.y * ph)));
-        let [Some(c0), Some(c1)] = ends else {
-            continue;
-        };
-        let d = c1 - c0;
-        if d.length() < 8.0 {
-            continue;
-        }
-        if d.x.abs() >= d.y.abs() * 2.0 {
-            horiz_segs.push((c0, d));
-        } else if d.y.abs() >= d.x.abs() * 2.0 {
-            vert_segs.push((c0, d));
-        }
+    let cw = scan.white.width.max(scan.corr.cam_w);
+    let ch = scan.white.height.max(scan.corr.cam_h);
+    let k = CameraIntrinsics::with_lens(cw, ch, None, lens.as_ref());
+    let lines = extract_straight_lines(&scan.white, lens.as_ref());
+    let up_dir = find_room_up(&lines, &k);
+    let level_dir = up_dir
+        .as_ref()
+        .and_then(|u| find_face_level(&lines, &seen_cam, width, u, &k));
+    if require_measured_level && (up_dir.is_none() || level_dir.is_none()) {
+        return None;
     }
 
-    let axis_from_vps = |segs: &[(Vec2, Vec2)], fallback: Vec2, ref_dir: Vec2| -> Vec2 {
-        if segs.len() >= 2 {
-            for i in 0..segs.len() {
-                for j in (i + 1)..segs.len() {
-                    if let Some(vp) = line_intersection(segs[i].0, segs[i].1, segs[j].0, segs[j].1)
-                    {
-                        let diff = vp - middle;
-                        if diff.length() > width.max(height) * 1.5 {
-                            let unit = diff.scale(1.0 / diff.length());
-                            return if unit.dot(ref_dir) < 0.0 {
-                                unit.scale(-1.0)
-                            } else {
-                                unit
-                            };
-                        }
-                    }
-                }
-            }
-        }
-        fallback
+    let up_ray = up_dir.map_or([0.0, -1.0, 0.0], |d| d.ray);
+    let level_ray = if let Some(d) = level_dir {
+        d.ray
+    } else {
+        // Project camera +X orthogonal to `up_ray` as a clean straight-on fallback.
+        let raw = [
+            1.0 - up_ray[0] * up_ray[0],
+            -up_ray[0] * up_ray[1],
+            -up_ray[0] * up_ray[2],
+        ];
+        let norm = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2])
+            .sqrt()
+            .max(1e-9);
+        [raw[0] / norm, raw[1] / norm, raw[2] / norm]
     };
+    let middle = (seen_cam[0] + seen_cam[1] + seen_cam[2] + seen_cam[3]).scale(0.25);
+    let face = FacePlane::from_directions(&k, level_ray, up_ray, middle)?;
+    Some((lens, k, face))
+}
 
-    let u = axis_from_vps(&horiz_segs, Vec2::new(1.0, 0.0), seen_cam[1] - seen_cam[0]);
-    let v = axis_from_vps(&vert_segs, Vec2::new(0.0, 1.0), seen_cam[3] - seen_cam[0]);
-    let (hu, hv) = (u.scale(width * 0.5), v.scale(height * 0.5));
-    let cam_corners = [
-        middle - hu - hv,
-        middle + hu - hv,
-        middle + hu + hv,
-        middle - hu + hv,
-    ];
-    corners_to_norm(&plane, cam_corners, pw, ph)
+/// Squares a corner-pinned quad surface to real horizontal and vertical axes on its wall plane,
+/// using the room's `up` direction and this face's `level` direction from the full-size photo
+/// (falling back to camera level/plumb when the face has too few edges).
+pub fn level_surface_on_wall(scan: &ScanData, surface: &Surface) -> Option<[[f64; 2]; 4]> {
+    let (corners_px, pw, ph) = quad_corners_px(scan, surface)?;
+    let (lens, k, face) = surface_wall_basis(scan, corners_px, false)?;
+    let leveled =
+        lumap_vision::square::level_on_wall(&scan.map, corners_px, lens.as_ref(), &k, &face)?;
+    Some(leveled.corners.map(|p| [p.x / pw, p.y / ph]))
+}
+
+/// Squares a corner-pinned quad surface **on the wall** using the room's `up` direction and this
+/// face's `level` direction from the full-size photo (`None` when the face lacks enough lines).
+pub fn square_surface_on_wall(
+    scan: &ScanData,
+    surface: &Surface,
+) -> Option<lumap_vision::square::Squared> {
+    let (corners_px, _, _) = quad_corners_px(scan, surface)?;
+    let (lens, k, face) = surface_wall_basis(scan, corners_px, true)?;
+    lumap_vision::square::square_on_wall(&scan.map, corners_px, lens.as_ref(), &k, &face)
 }
 
 /// Ranked scan suitability of one surface for high-contrast text, clocks, or crisp line art.

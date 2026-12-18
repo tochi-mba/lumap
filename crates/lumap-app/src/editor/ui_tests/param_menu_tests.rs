@@ -8,8 +8,8 @@ use super::context_menu_tests::{item, right_click_at};
 use super::*;
 use crate::editor::panels::param_menu::{
     clear_camera_label, clear_midi_label, copied_status, hold_label, reset_label, CAMERA_LEARN,
-    COPY_OSC, FADE_BACK, FADE_TO_BLACK, IDENTIFY_ALL, MASTER_TO_BLACK, MIDI_LEARN, STAGE_LAYOUT,
-    STOP_MIDI_LEARN, TOGGLE_BLACKOUT,
+    COPY_OSC, FADE_BACK, FADE_TO_BLACK, HELP_FOR_THIS, IDENTIFY_ALL, MASTER_TO_BLACK, MIDI_LEARN,
+    STAGE_LAYOUT, STOP_MIDI_LEARN, TOGGLE_BLACKOUT,
 };
 use egui_kittest::kittest::NodeT;
 use lumap_core::cammap::{CamKey, CamMapping};
@@ -500,4 +500,28 @@ fn a_clocks_glow_slider_has_the_parameter_menu() {
     );
     item(&mut h, &reset_label("0.00"));
     assert!(glow(&h).abs() < 1e-6, "got {}", glow(&h));
+}
+
+#[test]
+fn help_for_this_uses_terms_json_and_obeys_projector_safety_rules() {
+    use crate::editor::panels::dialogs::help_topics::{close_sheet, is_sheet_open};
+    let _settings = settings_guard();
+    let mut h = on_perform();
+    // With a projector window open, clicking "Help for this" opens the QR sheet instead of a browser.
+    h.state_mut().editor.open_outputs.push("left".into());
+    settle(&mut h);
+
+    menu_on(&mut h, Role::Slider, "Master");
+    item(&mut h, HELP_FOR_THIS);
+    assert!(is_sheet_open(&h.ctx));
+    assert!(h.query_by_label("master").is_some());
+    close_sheet(&h.ctx);
+    settle(&mut h);
+
+    // In show mode, "Help for this" is disabled and never opens a browser or sheet.
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    menu_on(&mut h, Role::Slider, "Master");
+    let help_btn = h.get_all_by_label(HELP_FOR_THIS).last().unwrap();
+    assert!(help_btn.accesskit_node().is_disabled());
 }

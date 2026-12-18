@@ -3,7 +3,10 @@
 # demo project with no ffmpeg on the PATH, registers the lumap command, and uninstalls cleanly.
 # CI runs it on every push (build-windows) and before every release.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Installer)
+param(
+    [Parameter(Mandatory)][string]$Installer,
+    [string]$Zip = ""
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -18,8 +21,50 @@ if ($setup.ExitCode -ne 0) {
     throw "The installer exited with $($setup.ExitCode)."
 }
 
-foreach ($needed in @("lumap.exe", "LICENSE.md", "NOTICE.md", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "unins000.exe")) {
+foreach ($needed in @("lumap.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "unins000.exe")) {
     if (-not (Test-Path (Join-Path $app $needed))) { throw "$needed was not installed." }
+}
+
+$installedLicences = Get-Content -LiteralPath (Join-Path $app "THIRD-PARTY-LICENCES.txt") -Raw
+foreach ($crate in @("egui", "wgpu", "tract", "spout2")) {
+    if ($installedLicences -notmatch [regex]::Escape($crate)) {
+        throw "Installed THIRD-PARTY-LICENCES.txt does not name $crate."
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($Zip)) {
+    $installerDir = Split-Path -Parent (Resolve-Path $Installer)
+    $zipItem = Get-ChildItem -Path $installerDir -Filter "lumap-*-windows-x64.zip" | Select-Object -First 1
+    if (-not $zipItem) {
+        throw "Portable zip (lumap-*-windows-x64.zip) was not found beside $Installer."
+    }
+    $Zip = $zipItem.FullName
+}
+if (-not (Test-Path $Zip)) { throw "Portable zip not found: $Zip" }
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $Zip).Path)
+try {
+    foreach ($zipNeeded in @("lumap.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt")) {
+        $entry = $archive.Entries | Where-Object { $_.FullName -eq $zipNeeded } | Select-Object -First 1
+        if (-not $entry -or $entry.Length -le 0) {
+            throw "$zipNeeded is missing or empty in portable zip $Zip."
+        }
+    }
+    $licEntry = $archive.Entries | Where-Object { $_.FullName -eq "THIRD-PARTY-LICENCES.txt" } | Select-Object -First 1
+    $reader = [System.IO.StreamReader]::new($licEntry.Open())
+    try {
+        $zipLicences = $reader.ReadToEnd()
+    } finally {
+        $reader.Dispose()
+    }
+    foreach ($crate in @("egui", "wgpu", "tract", "spout2")) {
+        if ($zipLicences -notmatch [regex]::Escape($crate)) {
+            throw "Portable zip THIRD-PARTY-LICENCES.txt does not name $crate."
+        }
+    }
+} finally {
+    $archive.Dispose()
 }
 
 # Verify Windows recognises the EXE's embedded icon (not the generic application icon).

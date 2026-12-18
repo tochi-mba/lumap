@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -194,13 +194,16 @@
 allows it, <strong>THEN DO</strong> something. They live at the top of the <a class="term" data-term="ambient" href="room-switch.html">Ambient</a> workspace's panel, above
 the Room Lamp, and are saved in the show file.</p>
 <h2 id="starting-from-a-blueprint">Starting from a blueprint <a class="heading-link" href="#starting-from-a-blueprint" aria-label="Link to: Starting from a blueprint"><span aria-hidden="true">#</span></a></h2>
-<p>The blueprint buttons are grouped by what starts them: <em>Time and sun</em>, <em>Room and presence</em>,
-<em>Notifications</em>, <em>Devices and controller</em>. A blueprint names things by what they are for (a
-hallway, a status panel, a mix <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, a camera zone). When you add one, lumap points each of those
-at the closest thing your show has (a surface whose name holds &quot;hallway&quot;, the ambient piece
-showing your devices, the cue called &quot;Big Mix&quot;) and says in the status line what it moved, or
-what it could not find. <em>+ Blank rule</em> starts from nothing, as a rule called
-<em>Custom rule</em>. When you have rules, the blueprints are folded under <em>Starter recipes</em>.</p>
+<p>At first, Automations shows up to four plain-sentence cards matched to what this room can do
+right now (for example, <em>&quot;When the sun sets, put up the evening scene&quot;</em>). Each card is a
+sentence with one or two blanks to pick from. If the chosen action stays on (such as <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>,
+hiding a surface, or changing the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a>), lumap asks <em>And when does it end?</em> with a sensible
+answer already chosen. Cards that need hardware or content this room does not have yet (such as
+a camera or battery) sit under <em>More ideas</em>, each saying what it lacks.</p>
+<p>Press <em>Try it</em> to run the actions for real for ten seconds and put everything back cleanly (or press
+<em>Put it back</em> sooner). Press <em>Keep it</em> to save and turn the rule on; lumap confirms what will
+happen and when it will run next. <em>+ Blank rule</em> under <em>More ideas</em> starts from nothing as
+<em>Custom rule</em>. When you already have rules, the starter cards fold under <em>Add an automation</em>.</p>
 <h2 id="the-card">The card <a class="heading-link" href="#the-card" aria-label="Link to: The card"><span aria-hidden="true">#</span></a></h2>
 <p>Each rule is one card that reads as a sentence in three lanes:</p>
 <ul>
@@ -215,15 +218,15 @@ conditions, joined with &quot;and&quot;; &quot;always&quot; when there are none.
 when an action could not do what it asked. <em>Waiting: not triggered yet</em> means the trigger has
 not come. The <strong>Cooldown</strong> chips set how often the rule may fire at most. <em>Try it</em> does
 what the rule does now, for real, without waiting for its moment. For ten seconds the button is <em>Put it
-back</em>: the room is as it was before. While a show runs nothing can be tried. <em>Edit</em> opens the three lane editors; in <strong>AND IF</strong> each check
+back</em>: the room is as it was before. While a show runs nothing can be tried. <em>Change</em> opens the three lane editors; in <strong>AND IF</strong> each check
 shows <code>[ok]</code> or <code>[no]</code> for the room as it is right now. Right-click a rule's name or its live
-trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplicate rule</em>, <em>Copy trace line</em> and
+trace for <em>Try it for real</em>, <em>Turn rule off</em> (or on), <em>Duplicate rule</em>, <em>Copy trace line</em> and
 <em>Delete this rule</em>; undo brings a deleted rule back.</p>
 <h2 id="triggers">Triggers <a class="heading-link" href="#triggers" aria-label="Link to: Triggers"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Triggers"><table class="api-table">
 <thead><tr><th scope="col">WHEN</th><th scope="col">Comes from</th></tr></thead>
 <tbody>
-<tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test notification</em></td></tr>
+<tr><td>Notification</td><td>The phone remote's <code>/api/notify</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/notify/&lt;topic&gt;</code>, the lab, or <em>Send test alert (for real)</em></td></tr>
 <tr><td>Cue <a class="term" data-term="go" href="../perform/cues.html">GO</a></td><td>A cue starting</td></tr>
 <tr><td><a class="term" data-term="ambient" href="room-switch.html">Ambient</a> changes</td><td>The ambient scene coming onto or leaving the wall</td></tr>
 <tr><td>Camera zone, Hand <a class="term" data-term="gesture" href="../interactive/zones-and-gestures.html">gesture</a></td><td>Somebody coming into one of the camera's zones, or a hand gesture; nothing needs to be tied to it with Camera learn</td></tr>
@@ -247,8 +250,9 @@ out again is one visit, however long they stay (up to five minutes without movin
 <p>A trigger can be wide or narrow. Left empty, it means any: <em>Any camera zone</em>, <em>Any hand gesture</em>,
 <em>Presence changes</em>. On the card the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> reads <em>Ambient turns on</em> or <em>Ambient turns off</em>, and
 shaking a phone that is the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> reads <em>Controller shaken</em>.</p>
-<p>To see whether your rules answer, fill in <em>Test topic</em> and <em>Test message</em> and press <em>Send test
-notification</em>. It is a real notification: every rule that waits for it runs.</p>
+<p>To see whether your rules answer, open <em>Connect other things</em>, fill in <em>Alert name</em> and
+<em>Message</em>, and press <em>Send test alert (for real)</em>. It is a real alert: every rule that waits for
+it runs.</p>
 <h3 id="let-another-service-start-a-rule">Let another service start a rule <a class="heading-link" href="#let-another-service-start-a-rule" aria-label="Link to: Let another service start a rule"><span aria-hidden="true">#</span></a></h3>
 <p>Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
 <em>Notification</em> or <em>Inbound webhook</em> rule answers it:</p>
@@ -259,8 +263,7 @@ and inbound webhook endpoints (<strong>+ Add inbound webhook</strong> -&gt; <cod
 <li>Outbound targets stay limited to local network addresses and block cloud metadata endpoints by
 default unless explicitly overridden under <em>Advanced network settings</em>.</li>
 <li>Inbound webhooks accept optional <code>X-Webhook-Secret</code>, <code>Authorization: Bearer</code>, or <code>?secret=</code>
-credentials per endpoint alongside optional <em>Notification</em> webhooks under <em>Webhook &amp; OSC
-notifications</em>.</li>
+credentials per endpoint alongside optional <em>Notification</em> webhooks under <em>Connect other things</em>.</li>
 </ul>
 <h2 id="conditions">Conditions <a class="heading-link" href="#conditions" aria-label="Link to: Conditions"><span aria-hidden="true">#</span></a></h2>
 <p><em>Between hours</em>, <em>Ambient is on</em>, <em>Show is running</em>, and <em>Sun is up</em> (untick it for <em>After
@@ -268,7 +271,7 @@ sunset</em>).</p>
 <h2 id="actions">Actions <a class="heading-link" href="#actions" aria-label="Link to: Actions"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">Rumble</a>, flash the controller's LED, the <a class="term" data-term="room-lamp" href="room-lamp.html">Room Lamp</a>'s mode, a <em>Wall toast</em> (a short message that
 shows on the wall for a few seconds and goes), a cue <a class="term" data-term="go" href="../perform/cues.html">GO</a>, any
-parameter (a number, on or off, or text), the ambient scene on or off (<em>Send ambient away</em>), blackout, show or hide a
+parameter with <em>+ Change setting</em> (a number, on or off, or text), the ambient scene on or off (<em>Send ambient away</em>), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (<em>Flash surface</em>), an Atmosphere, a style
 pack, one ambient piece, the room pet's pose, and <strong>Call webhook / Home Assistant</strong> (sending a

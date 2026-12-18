@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -181,6 +181,8 @@
           <li class="level-2"><a href="#light-on-the-rooms-edges">Light on the room's edges</a></li>
           <li class="level-2"><a href="#light-and-relief">Light and relief</a></li>
           <li class="level-2"><a href="#settings-and-the-physics-effects">Settings and the physics effects</a></li>
+          <li class="level-2"><a href="#hidden-strip-lights">Hidden Strip Lights</a></li>
+          <li class="level-2"><a href="#dome-over-your-mug">Dome over Your Mug</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -274,12 +276,27 @@ the tops of the ledges and in the corners, the darker the wall the better, and c
 together. For all four, <em>intensity</em> sets how much there is and how bright, the beat (by
 <code>audio_react</code>) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
 controller located on the projector is a fountain, a sun the vines lean toward, a humming
-subwoofer or a lantern half the fireflies circle (the <a class="term" data-term="wall-sim" href="../get-started/wall-sim.html">Simulated Wall</a>'s light pointer stands
+subwoofer or a lantern half the fireflies circle (the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a>'s light pointer stands
 in for it), and with <code>camera_react</code> on people's shadows and hands deflect the water, shed
 pollen from the vines, push waves and scatter the fireflies. With <code>respect_clutter</code> on
 (the default) nothing of them lights the scan's keep-dark clutter. A controller's value
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.</p>
+<h2 id="hidden-strip-lights">Hidden Strip Lights <a class="heading-link" href="#hidden-strip-lights" aria-label="Link to: Hidden Strip Lights"><span aria-hidden="true">#</span></a></h2>
+<p><em>Hidden Strip Lights</em> (Design &gt; <em><a class="term" data-term="library" href="library.html">Library</a></em>) lights the wall around a mapped shelf, picture, or
+surface while leaving the object itself dark with a configurable gap (<code>Gap</code>, default <code>6 px</code>), as if
+LED strip lights were mounted behind it. Configure <em>Where</em> (<em>All round</em>, <em>Under</em>, <em>Above</em>, or
+<em>Sides</em>), <em>Reach</em> (<code>20</code> to <code>300 px</code>, default <code>110 px</code>), <em>Colour</em> (<em>Warm white</em>, <em>Two colours</em>, or
+<em>From what it shows</em>, which samples the average colour of the surface's own content), and <em>Swell
+with music</em>. When a scan's unreached-shadow <a class="term" data-term="mask" href="masks-and-pins.html">mask</a> shows the projector's shadow beside a raised
+object, the glow starts past the shadow edge and balances the opposite side so the strip reads
+evenly all around.</p>
+<h2 id="dome-over-your-mug">Dome over Your Mug <a class="heading-link" href="#dome-over-your-mug" aria-label="Link to: Dome over Your Mug"><span aria-hidden="true">#</span></a></h2>
+<p><em>Dome over Your Mug</em> (Design &gt; <em><a class="term" data-term="library" href="library.html">Library</a></em> under <em>Creatures &amp; 3D</em>) places a thin glass dome with a
+wall-side wooden foot around one mapped object surface (such as a mug on a shelf). Particles stay
+inside the dome, occlude behind the object, light up in front, drift along the object's top edge,
+and swirl when shaken by a controller, <em>Shake dome</em>, musical bars, <code>/source/&lt;id&gt;/shake</code>, or a hand
+passing through. See <a href="creatures-and-illusions.html#dome-over-your-mug">Mote and 3D illusions</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

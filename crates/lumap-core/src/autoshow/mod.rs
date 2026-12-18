@@ -40,12 +40,74 @@ pub struct Song {
     pub start: f64,
     /// When it ends, in seconds.
     pub end: f64,
-    /// Its tempo in beats per minute.
+    /// Its tempo in beats per minute (`0` when no clear beat was heard).
     pub bpm: f64,
-    /// When each bar begins, in seconds, in order.
+    /// When each bar begins, in seconds, in order (or loudness windows when `bpm == 0`).
     pub bars: Vec<f64>,
     /// How loud and busy each bar is, `0..=1`; one per bar.
     pub energy: Vec<f64>,
+}
+
+impl Song {
+    /// True when the song has a clear, usable tempo.
+    #[must_use]
+    pub fn has_clear_beat(&self) -> bool {
+        self.bpm.is_finite() && self.bpm > 0.0
+    }
+
+    /// Beats per bar inferred from bar spacing and tempo (`3.0` for 3/4, `4.0` for 4/4).
+    #[must_use]
+    pub fn beats_per_bar(&self) -> f64 {
+        if !self.has_clear_beat() || self.bars.len() < 2 {
+            return 4.0;
+        }
+        let mut gaps: Vec<f64> = self
+            .bars
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .filter(|g| g.is_finite() && *g > 0.05)
+            .collect();
+        if gaps.is_empty() {
+            return 4.0;
+        }
+        gaps.sort_by(f64::total_cmp);
+        let beats = gaps[gaps.len() / 2] * self.bpm / 60.0;
+        if (beats - 3.0).abs() < 0.38 {
+            3.0
+        } else {
+            4.0
+        }
+    }
+
+    /// Local tempo around `bar_index` in beats per minute, following tempo drifts in `bars`.
+    #[must_use]
+    pub fn local_bpm(&self, bar_index: usize) -> f64 {
+        let base = if self.has_clear_beat() {
+            self.bpm
+        } else {
+            100.0
+        };
+        if !self.has_clear_beat() || self.bars.len() < 2 {
+            return base;
+        }
+        let per_bar = self.beats_per_bar();
+        let lo = bar_index.saturating_sub(1);
+        let hi = (bar_index + 3).min(self.bars.len() - 1);
+        let mut gaps: Vec<f64> = (lo..hi)
+            .map(|k| self.bars[k + 1] - self.bars[k])
+            .filter(|g| g.is_finite() && *g > 0.05)
+            .collect();
+        if gaps.is_empty() {
+            return base;
+        }
+        gaps.sort_by(f64::total_cmp);
+        let local = per_bar * 60.0 / gaps[gaps.len() / 2];
+        if local.is_finite() {
+            local.clamp(30.0, 300.0)
+        } else {
+            base
+        }
+    }
 }
 
 /// The music a show is made to.
@@ -207,74 +269,133 @@ fn tiers(song: &Song) -> Vec<Tier> {
     out
 }
 
-/// Every moment of the show, in order: scenes on the first bar of a phrase, hits on the bars
-/// of the loud stretches, and the fade to dark at the end.
+/// Moments emitted for one song on the show's timeline.
+fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
+    let has_beat = song.has_clear_beat();
+    let tiers = tiers(song);
+    let fallback_bpm = if has_beat { song.bpm } else { 100.0 };
+    let opening_fade = if song_index == 0 {
+        4.0
+    } else {
+        (60.0 / fallback_bpm) * 4.0
+    };
+    if tiers.is_empty() {
+        out.push(Moment {
+            at: song.start.max(0.0),
+            what: What::Scene(Tier::Mid),
+            fade: opening_fade,
+            bpm: fallback_bpm,
+        });
+        return;
+    }
+    let hit = |at: f64, local_beat: f64| Moment {
+        at,
+        what: What::Hit,
+        fade: local_beat,
+        bpm: 60.0 / local_beat,
+    };
+    let mut in_section = 0;
+    for (g, &tier) in tiers.iter().enumerate() {
+        if g > 0 && tiers[g - 1] != tier {
+            in_section = 0;
+        }
+        let bar_idx = g * 4;
+        let bpm = song.local_bpm(bar_idx);
+        let beat = 60.0 / bpm;
+        let start = if g == 0 {
+            song.start.max(0.0)
+        } else {
+            song.bars[bar_idx]
+        };
+        let fade = phrase_fade(has_beat, g == 0, opening_fade, tier, beat);
+        let scene = Moment {
+            at: start,
+            what: What::Scene(tier),
+            fade,
+            bpm,
+        };
+        if has_beat {
+            match tier {
+                Tier::Calm | Tier::Mid if in_section % 2 == 0 => out.push(scene),
+                Tier::Calm => {}
+                Tier::Mid => out.push(hit(start, beat)),
+                Tier::High => {
+                    out.push(scene);
+                    out.extend(
+                        song.bars
+                            .iter()
+                            .skip(bar_idx + 1)
+                            .take(3)
+                            .map(|&b| hit(b, beat)),
+                    );
+                }
+            }
+            if g > 0 && tier != Tier::High {
+                push_mid_phrase_drop(song, bar_idx, out);
+            }
+        } else if g == 0 || in_section % 2 == 0 {
+            out.push(scene);
+        }
+        in_section += 1;
+    }
+}
+
+fn phrase_fade(has_beat: bool, is_first: bool, opening_fade: f64, tier: Tier, beat: f64) -> f64 {
+    if is_first {
+        return opening_fade;
+    }
+    if !has_beat {
+        return match tier {
+            Tier::Calm => 4.0,
+            Tier::Mid => 2.5,
+            Tier::High => 1.5,
+        };
+    }
+    match tier {
+        Tier::Calm => beat * 8.0,
+        Tier::Mid => beat * 2.0,
+        Tier::High => beat * 0.5,
+    }
+}
+
+fn push_mid_phrase_drop(song: &Song, bar_idx: usize, out: &mut Vec<Moment>) {
+    let group_end = (bar_idx + 4).min(song.bars.len());
+    for k in (bar_idx + 1)..group_end {
+        let prev_e = song.energy.get(k - 1).copied().unwrap_or(0.5);
+        let curr_e = song.energy.get(k).copied().unwrap_or(0.5);
+        if prev_e.is_finite() && curr_e.is_finite() && curr_e - prev_e >= 0.35 && curr_e >= 0.72 {
+            let drop_bpm = song.local_bpm(k);
+            let drop_beat = 60.0 / drop_bpm;
+            out.push(Moment {
+                at: song.bars[k],
+                what: What::Scene(Tier::High),
+                fade: drop_beat * 0.5,
+                bpm: drop_bpm,
+            });
+            for &b in &song.bars[(k + 1)..group_end] {
+                out.push(Moment {
+                    at: b,
+                    what: What::Hit,
+                    fade: drop_beat,
+                    bpm: drop_bpm,
+                });
+            }
+            break;
+        }
+    }
+}
+
+/// Every moment of the show, in order: scenes on the first bar of a phrase (or on loudness
+/// changes when a song has no clear beat), hits on the bars of loud stretches and drops, and
+/// the fade to dark at the end.
 fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
     let dark = (seconds - END_FADE).max(seconds / 2.0);
     let mut out: Vec<Moment> = Vec::new();
     for (n, song) in score.songs.iter().enumerate() {
-        let bpm = if song.bpm.is_finite() && song.bpm > 0.0 {
-            song.bpm
-        } else {
-            100.0
-        };
-        let beat = 60.0 / bpm;
-        let opening_fade = if n == 0 { 4.0 } else { beat * 4.0 };
-        let tiers = tiers(song);
-        if tiers.is_empty() {
-            out.push(Moment {
-                at: song.start.max(0.0),
-                what: What::Scene(Tier::Mid),
-                fade: opening_fade,
-                bpm,
-            });
-            continue;
-        }
-        // The first scene of a song starts with the song, not on its first bar.
-        let mut in_section = 0;
-        for (g, &tier) in tiers.iter().enumerate() {
-            if g > 0 && tiers[g - 1] != tier {
-                in_section = 0;
-            }
-            let start = if g == 0 {
-                song.start.max(0.0)
-            } else {
-                song.bars[g * 4]
-            };
-            let fade = match tier {
-                _ if g == 0 => opening_fade,
-                Tier::Calm => beat * 8.0,
-                Tier::Mid => beat * 2.0,
-                Tier::High => beat * 0.5,
-            };
-            let scene = Moment {
-                at: start,
-                what: What::Scene(tier),
-                fade,
-                bpm,
-            };
-            let hit = |at: f64| Moment {
-                at,
-                what: What::Hit,
-                fade: beat,
-                bpm,
-            };
-            match tier {
-                Tier::Calm | Tier::Mid if in_section % 2 == 0 => out.push(scene),
-                Tier::Calm => {}
-                Tier::Mid => out.push(hit(start)),
-                Tier::High => {
-                    out.push(scene);
-                    let bars = song.bars.iter().skip(g * 4 + 1).take(3);
-                    out.extend(bars.map(|&b| hit(b)));
-                }
-            }
-            in_section += 1;
-        }
+        song_moments(song, n, &mut out);
     }
     out.retain(|m| m.at.is_finite() && m.at >= 0.0 && m.at < dark - 1.0);
     out.sort_by(|a, b| a.at.total_cmp(&b.at));
-    // Two moments on top of each other: the first wins.
     let mut last = f64::NEG_INFINITY;
     out.retain(|m| {
         let keep = m.at - last >= 0.3;
@@ -290,7 +411,11 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
                 at: 0.0,
                 what: What::Scene(Tier::Calm),
                 fade: 4.0,
-                bpm: score.songs.first().map_or(100.0, |s| s.bpm),
+                bpm: score
+                    .songs
+                    .first()
+                    .filter(|s| s.has_clear_beat())
+                    .map_or(100.0, |s| s.bpm),
             },
         );
     }

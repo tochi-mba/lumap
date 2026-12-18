@@ -8,6 +8,7 @@ files: []
 depends: []
 added: 2026-12-15
 ---
+
 Needs the real room and somebody in it. Do it in one evening, after somebody-is-in-the-light and
 one-room-many-eyes.
 
@@ -41,3 +42,15 @@ a projector 3 m away, people made of ellipsoids), not from the rig. The table of
 and the sums behind this are in docs/plans/people-and-cameras.md.
 
 Note (2026-12-15, room-safe): From the room-safe work (2026-12-15), tested on drawn rooms and fakes only. On the rig: 1) tick 'Check that the projector has not moved' with a scan, sit in the light during a check (nothing may move; after three checks lumap asks: Scan again, It stays there), then slide the projector 10 px (put right) and 40 px (asked about). 2) Read 'answer' of /lab/projector_check with a person low in the picture, at one side, and with the curtains open. 3) Between shows at an hour with no piece: the wall fades to black and stays there, with the card saying why. 4) Start with Windows at night: no flash of the show, and the Evening piece comes at 20:00.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/people-and-cameras.md` -- already named in task; update behavior and examples to match final code.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

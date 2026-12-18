@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/room/light_fx.rs, crates/lumap-vision/src/paint
 depends: [media-photos-on-a-line]
 added: 2026-12-15
 ---
+
 Shares the rope that Photos on a line builds.
 
 Pitch: A heavy iron ball on a chain hangs from your real shelf, swings out of the wall towards
@@ -43,3 +44,17 @@ Done when: with the shadow pinned to the ball the same render looks flat and wit
 out, side by side; the blow falls within 40 ms of the beat on a song lumap has listened to.
 
 Size: small to medium. Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-depth-the-weight.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/ambient_post.rs, crates/lumap-sources/src/sourc
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
+
 Pitch: A small quick creature reaches into the clock on your wall, pulls out the 4, and runs off
 along the shelf with it.
 
@@ -44,3 +45,18 @@ the set time the frame equals the untouched one; the clock is whole at least 95 
 hour.
 
 Size: large. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-creature-light-thief.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

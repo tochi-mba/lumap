@@ -2,15 +2,19 @@
 
 use crate::clock::Transport;
 use crate::{Frame, FrameSource, SourceError};
-use image::AnimationDecoder;
+use image::{AnimationDecoder, ImageDecoder};
 use lumap_core::project::Playback;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 
-/// Most frames loaded from a folder; the rest are ignored with a warning.
+/// Most frames loaded eagerly for a GIF or [`Clip::load_folder`].
 pub const MAX_FRAMES: usize = 2000;
 /// Frames wider than this are scaled down on load.
 pub const MAX_WIDTH: u32 = 1920;
+/// Pixel memory kept ahead of the playhead for folder sequences (64 MB).
+pub const CACHE_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 
 /// Frames plus the time each one starts at.
 #[derive(Debug, Clone)]
@@ -26,11 +30,7 @@ pub struct Clip {
 impl Clip {
     /// Frames at a constant rate.
     pub fn constant_rate(frames: Vec<Arc<Frame>>, fps: f64) -> Self {
-        let fps = if fps.is_finite() && fps > 0.0 {
-            fps
-        } else {
-            25.0
-        };
+        let fps = sanitize_fps(fps);
         let starts = (0..frames.len()).map(|i| i as f64 / fps).collect();
         let duration = frames.len() as f64 / fps;
         Self {
@@ -42,11 +42,7 @@ impl Clip {
 
     /// Recomputes constant-rate timestamps after a live `fps` change without reloading frames.
     pub fn set_constant_fps(&mut self, fps: f64) {
-        let fps = if fps.is_finite() && fps > 0.0 {
-            fps
-        } else {
-            25.0
-        };
+        let fps = sanitize_fps(fps);
         self.starts = (0..self.frames.len()).map(|i| i as f64 / fps).collect();
         self.duration = self.frames.len() as f64 / fps;
     }
@@ -113,22 +109,9 @@ impl Clip {
         Ok(Self::with_delays(frames, &delays))
     }
 
-    /// Loads every PNG/JPEG in a folder, sorted by name, at a constant rate.
+    /// Loads every PNG/JPEG in a folder, sorted by name, at a constant rate (up to [`MAX_FRAMES`]).
     pub fn load_folder(dir: &Path, fps: f64) -> Result<Self, SourceError> {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-            .map_err(|e| SourceError::Image(dir.to_path_buf(), e.to_string()))?
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| {
-                p.extension().is_some_and(|e| {
-                    matches!(
-                        e.to_string_lossy().to_ascii_lowercase().as_str(),
-                        "png" | "jpg" | "jpeg"
-                    )
-                })
-            })
-            .collect();
-        files.sort();
+        let mut files = scan_folder(dir)?;
         if files.len() > MAX_FRAMES {
             log::warn!(
                 "{}: only the first {MAX_FRAMES} of {} frames are used",
@@ -138,21 +121,70 @@ impl Clip {
             files.truncate(MAX_FRAMES);
         }
         let frames = decode_folder_frames(&files)?;
-        if frames.is_empty() {
-            return Err(SourceError::Image(
-                dir.to_path_buf(),
-                "folder has no PNG or JPEG frames".into(),
-            ));
-        }
         Ok(Self::constant_rate(frames, fps))
     }
+}
+
+fn sanitize_fps(fps: f64) -> f64 {
+    if fps.is_finite() && fps > 0.0 {
+        fps
+    } else {
+        25.0
+    }
+}
+
+fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| SourceError::Image(dir.to_path_buf(), e.to_string()))?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension().is_some_and(|e| {
+                matches!(
+                    e.to_string_lossy().to_ascii_lowercase().as_str(),
+                    "png" | "jpg" | "jpeg"
+                )
+            })
+        })
+        .collect();
+    files.sort();
+    if files.is_empty() {
+        return Err(SourceError::Image(
+            dir.to_path_buf(),
+            "folder has no PNG or JPEG frames".into(),
+        ));
+    }
+    Ok(files)
+}
+
+/// Loads one PNG or JPEG, applying its EXIF orientation and scaling down to [`MAX_WIDTH`].
+pub fn load_oriented_frame(path: &Path) -> Result<Frame, SourceError> {
+    let reader = image::ImageReader::open(path)
+        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?
+        .with_guessed_format()
+        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+    let mut decoder = reader
+        .into_decoder()
+        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = image::DynamicImage::from_decoder(decoder)
+        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+    img.apply_orientation(orientation);
+    let rgba = img.into_rgba8();
+    Ok(fit_width(Frame {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    }))
 }
 
 fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceError> {
     if files.len() <= 4 {
         let mut frames = Vec::with_capacity(files.len());
         for f in files {
-            frames.push(Arc::new(fit_width(Frame::load(f)?)));
+            frames.push(Arc::new(load_oriented_frame(f)?));
         }
         return Ok(frames);
     }
@@ -163,7 +195,7 @@ fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceErro
     if workers < 2 {
         let mut frames = Vec::with_capacity(files.len());
         for f in files {
-            frames.push(Arc::new(fit_width(Frame::load(f)?)));
+            frames.push(Arc::new(load_oriented_frame(f)?));
         }
         return Ok(frames);
     }
@@ -178,7 +210,7 @@ fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceErro
                 if idx >= files.len() {
                     break;
                 }
-                let res = Frame::load(&files[idx]).map(|f| Arc::new(fit_width(f)));
+                let res = load_oriented_frame(&files[idx]).map(Arc::new);
                 if let Ok(mut guard) = slots_ref.lock() {
                     guard[idx] = Some(res);
                 }
@@ -207,9 +239,174 @@ pub fn fit_width(frame: Frame) -> Frame {
     })
 }
 
-/// A clip played through a transport.
+struct FolderStream {
+    files: Vec<PathBuf>,
+    fps: f64,
+    duration: f64,
+    cache: BTreeMap<usize, Arc<Frame>>,
+    cache_bytes: usize,
+    budget_bytes: usize,
+    last_frame: Option<Arc<Frame>>,
+    req_tx: Sender<(usize, PathBuf)>,
+    res_rx: Receiver<(usize, Result<Arc<Frame>, SourceError>)>,
+    in_flight: VecDeque<usize>,
+}
+
+impl FolderStream {
+    fn open(dir: &Path, fps: f64, budget_bytes: usize) -> Result<Self, SourceError> {
+        let files = scan_folder(dir)?;
+        let fps = sanitize_fps(fps);
+        let duration = files.len() as f64 / fps;
+        let budget_bytes = budget_bytes.max(1);
+        let first = Arc::new(load_oriented_frame(&files[0])?);
+        let frame_bytes = first.rgba.len().max(1);
+        let initial_count = (budget_bytes / frame_bytes).clamp(1, files.len());
+        let mut cache = BTreeMap::new();
+        let mut cache_bytes = first.rgba.len();
+        cache.insert(0, Arc::clone(&first));
+        if initial_count > 1 {
+            let rest = decode_folder_frames(&files[1..initial_count])?;
+            for (offset, frame) in rest.into_iter().enumerate() {
+                cache_bytes += frame.rgba.len();
+                cache.insert(offset + 1, frame);
+            }
+        }
+        let (req_tx, req_rx) = mpsc::channel::<(usize, PathBuf)>();
+        let (res_tx, res_rx) = mpsc::channel();
+        let _ = std::thread::Builder::new()
+            .name("lumap-seq-prefetch".into())
+            .spawn(move || {
+                while let Ok((idx, path)) = req_rx.recv() {
+                    let res = load_oriented_frame(&path).map(Arc::new);
+                    if res_tx.send((idx, res)).is_err() {
+                        break;
+                    }
+                }
+            });
+        Ok(Self {
+            files,
+            fps,
+            duration,
+            cache,
+            cache_bytes,
+            budget_bytes,
+            last_frame: Some(first),
+            req_tx,
+            res_rx,
+            in_flight: VecDeque::new(),
+        })
+    }
+
+    fn drain_prefetched(&mut self) {
+        while let Ok((idx, res)) = self.res_rx.try_recv() {
+            self.in_flight.retain(|&i| i != idx);
+            if let Ok(frame) = res {
+                let bytes = frame.rgba.len();
+                if let Some(old) = self.cache.insert(idx, frame) {
+                    self.cache_bytes = self.cache_bytes.saturating_sub(old.rgba.len());
+                }
+                self.cache_bytes += bytes;
+            }
+        }
+    }
+
+    fn evict_behind(&mut self, idx: usize, looping: bool) {
+        if self.cache.len() <= 1 {
+            return;
+        }
+        let keep_window = self.files.len().min(
+            (self.budget_bytes
+                / self
+                    .cache
+                    .values()
+                    .next()
+                    .map_or(1, |f| f.rgba.len().max(1)))
+            .max(1),
+        );
+        let in_window = |k: usize| {
+            let dist = if k >= idx {
+                k - idx
+            } else if looping {
+                self.files.len() - idx + k
+            } else {
+                usize::MAX
+            };
+            dist < keep_window
+        };
+        let drop_keys: Vec<usize> = self
+            .cache
+            .keys()
+            .copied()
+            .filter(|&k| !in_window(k))
+            .collect();
+        for k in drop_keys {
+            if let Some(old) = self.cache.remove(&k) {
+                self.cache_bytes = self.cache_bytes.saturating_sub(old.rgba.len());
+            }
+        }
+    }
+
+    fn queue_ahead(&mut self, idx: usize, looping: bool) {
+        let avg_bytes = self
+            .cache
+            .values()
+            .next()
+            .map_or(1, |f| f.rgba.len().max(1));
+        let mut projected = self.cache_bytes + self.in_flight.len() * avg_bytes;
+        let max_ahead = self.files.len();
+        for step in 1..max_ahead {
+            if projected + avg_bytes > self.budget_bytes {
+                break;
+            }
+            let next = if looping {
+                (idx + step) % self.files.len()
+            } else if idx + step < self.files.len() {
+                idx + step
+            } else {
+                break;
+            };
+            if self.cache.contains_key(&next) || self.in_flight.contains(&next) {
+                continue;
+            }
+            if self.req_tx.send((next, self.files[next].clone())).is_ok() {
+                self.in_flight.push_back(next);
+                projected += avg_bytes;
+            }
+        }
+    }
+
+    fn frame_at(&mut self, position: f64, looping: bool) -> Option<Arc<Frame>> {
+        self.drain_prefetched();
+        let idx = ((position * self.fps).floor() as usize).min(self.files.len() - 1);
+        self.evict_behind(idx, looping);
+        if !self.cache.contains_key(&idx) {
+            if let Ok(frame) = load_oriented_frame(&self.files[idx]) {
+                let arc = Arc::new(frame);
+                self.cache_bytes += arc.rgba.len();
+                self.cache.insert(idx, arc);
+            }
+        }
+        self.queue_ahead(idx, looping);
+        if let Some(f) = self.cache.get(&idx) {
+            self.last_frame = Some(Arc::clone(f));
+        }
+        self.last_frame.clone()
+    }
+
+    fn set_fps(&mut self, fps: f64) {
+        self.fps = sanitize_fps(fps);
+        self.duration = self.files.len() as f64 / self.fps;
+    }
+}
+
+enum Backing {
+    Clip(Clip),
+    Folder(FolderStream),
+}
+
+/// A clip or folder sequence played through a transport.
 pub struct SequenceSource {
-    clip: Clip,
+    backing: Backing,
     transport: Transport,
     is_gif: bool,
     fps: f64,
@@ -224,43 +421,76 @@ impl SequenceSource {
             25.0
         };
         Self {
-            clip,
+            backing: Backing::Clip(clip),
             transport: Transport::new(playback),
             is_gif: false,
             fps,
         }
     }
 
-    /// Opens a folder or a `.gif`.
+    /// Opens a folder (keeping up to [`CACHE_BUDGET_BYTES`] ahead of the playhead) or a `.gif`.
     pub fn open(path: &Path, fps: f64, playback: Playback) -> Result<Self, SourceError> {
+        Self::open_with_budget(path, fps, playback, CACHE_BUDGET_BYTES)
+    }
+
+    /// Opens a folder with a caller-chosen lookahead memory budget (used by tests), or a `.gif`.
+    pub fn open_with_budget(
+        path: &Path,
+        fps: f64,
+        playback: Playback,
+        budget_bytes: usize,
+    ) -> Result<Self, SourceError> {
         let is_gif = !path.is_dir();
-        let clip = if is_gif {
-            Clip::load_gif(path)?
-        } else {
-            Clip::load_folder(path, fps)?
-        };
-        let mut src = Self::new(clip, playback);
-        src.is_gif = is_gif;
-        src.fps = fps;
-        Ok(src)
+        if is_gif {
+            let clip = Clip::load_gif(path)?;
+            let mut src = Self::new(clip, playback);
+            src.is_gif = true;
+            src.fps = fps;
+            return Ok(src);
+        }
+        let folder = FolderStream::open(path, fps, budget_bytes)?;
+        Ok(Self {
+            backing: Backing::Folder(folder),
+            transport: Transport::new(playback),
+            is_gif: false,
+            fps: sanitize_fps(fps),
+        })
     }
 
     /// Current playhead in seconds.
     pub fn position(&self) -> f64 {
         self.transport.position
     }
+
+    fn duration(&self) -> f64 {
+        match &self.backing {
+            Backing::Clip(c) => c.duration,
+            Backing::Folder(f) => f.duration,
+        }
+    }
+
+    fn frame_count(&self) -> usize {
+        match &self.backing {
+            Backing::Clip(c) => c.frames.len(),
+            Backing::Folder(f) => f.files.len(),
+        }
+    }
 }
 
 impl FrameSource for SequenceSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         self.transport.advance(t);
-        self.transport.wrap(self.clip.duration);
-        self.clip
-            .index_at(self.transport.position)
-            .map(|i| Arc::clone(&self.clip.frames[i]))
+        let dur = self.duration();
+        self.transport.wrap(dur);
+        let pos = self.transport.position;
+        let looping = self.transport.playback.looping;
+        match &mut self.backing {
+            Backing::Clip(c) => c.index_at(pos).map(|i| Arc::clone(&c.frames[i])),
+            Backing::Folder(f) => f.frame_at(pos, looping),
+        }
     }
     fn is_live(&self) -> bool {
-        self.clip.frames.len() > 1
+        self.frame_count() > 1
     }
     fn rests(&self) -> bool {
         true
@@ -271,27 +501,30 @@ impl FrameSource for SequenceSource {
     fn configure(&mut self, kind: &lumap_core::project::SourceKind) {
         if let lumap_core::project::SourceKind::Sequence { fps, .. } = kind {
             if !self.is_gif && fps.is_finite() && *fps > 0.0 && (*fps - self.fps).abs() > 1e-6 {
-                let old_dur = self.clip.duration;
+                let old_dur = self.duration();
                 let frac = if old_dur > 0.0 {
                     (self.transport.position / old_dur).clamp(0.0, 1.0)
                 } else {
                     0.0
                 };
-                self.clip.set_constant_fps(*fps);
+                match &mut self.backing {
+                    Backing::Clip(c) => c.set_constant_fps(*fps),
+                    Backing::Folder(f) => f.set_fps(*fps),
+                }
                 self.fps = *fps;
-                self.transport.position =
-                    (frac * self.clip.duration).clamp(0.0, (self.clip.duration - 1e-6).max(0.0));
+                let new_dur = self.duration();
+                self.transport.position = (frac * new_dur).clamp(0.0, (new_dur - 1e-6).max(0.0));
             }
         }
     }
     fn seek(&mut self, seconds: f64) -> Option<f64> {
-        let max_pos = (self.clip.duration - 1e-6).max(0.0);
+        let max_pos = (self.duration() - 1e-6).max(0.0);
         let pos = seconds.clamp(0.0, max_pos);
         self.transport.position = pos;
         Some(pos)
     }
     fn playhead(&self) -> Option<(f64, Option<f64>)> {
-        Some((self.transport.position, Some(self.clip.duration)))
+        Some((self.transport.position, Some(self.duration())))
     }
 }
 
@@ -306,6 +539,39 @@ mod tests {
 
     fn frame(v: u8) -> Arc<Frame> {
         Arc::new(Frame::solid(2, 2, [v, v, v, 255]))
+    }
+
+    /// Minimal JPEG with an EXIF APP1 orientation tag (`1..=8`) around a `4 x 2` asymmetric
+    /// pixel pattern (top-left `[255, 0, 0]`, bottom-right `[0, 0, 255]`).
+    fn jpeg_with_orientation(orientation: u16) -> Vec<u8> {
+        let mut img = image::RgbImage::from_pixel(4, 2, image::Rgb([10, 200, 10]));
+        img.put_pixel(0, 0, image::Rgb([255, 0, 0]));
+        img.put_pixel(3, 1, image::Rgb([0, 0, 255]));
+        let mut buf = Vec::new();
+        let mut enc = image::codecs::jpeg::JpegEncoder::new(&mut buf);
+        enc.encode_image(&image::DynamicImage::ImageRgb8(img))
+            .unwrap();
+        // Build EXIF APP1 segment (little-endian TIFF header + 1 IFD0 entry: tag 0x0112 Orientation).
+        let mut exif = Vec::new();
+        exif.extend_from_slice(b"Exif\0\0");
+        exif.extend_from_slice(b"II"); // little-endian
+        exif.extend_from_slice(&42u16.to_le_bytes());
+        exif.extend_from_slice(&8u32.to_le_bytes()); // IFD0 offset
+        exif.extend_from_slice(&1u16.to_le_bytes()); // 1 entry
+        exif.extend_from_slice(&0x0112u16.to_le_bytes()); // Orientation tag
+        exif.extend_from_slice(&3u16.to_le_bytes()); // SHORT
+        exif.extend_from_slice(&1u32.to_le_bytes()); // count
+        exif.extend_from_slice(&orientation.to_le_bytes());
+        exif.extend_from_slice(&0u16.to_le_bytes()); // padding
+        exif.extend_from_slice(&0u32.to_le_bytes()); // next IFD
+        let seg_len = (exif.len() + 2) as u16;
+        let mut out = Vec::with_capacity(buf.len() + exif.len() + 4);
+        out.extend_from_slice(&buf[..2]); // SOI 0xFF 0xD8
+        out.extend_from_slice(&[0xFF, 0xE1]);
+        out.extend_from_slice(&seg_len.to_be_bytes());
+        out.extend_from_slice(&exif);
+        out.extend_from_slice(&buf[2..]);
+        out
     }
 
     #[test]
@@ -421,5 +687,57 @@ mod tests {
         // Corrupt file in the middle reports error cleanly.
         std::fs::write(seq.join("frame_005.png"), b"not a png").unwrap();
         assert!(SequenceSource::open(&seq, 10.0, Playback::default()).is_err());
+    }
+
+    #[test]
+    fn folder_sequence_applies_all_eight_exif_orientations() {
+        let dir = tempfile::tempdir().unwrap();
+        for orientation in 1u16..=8 {
+            let p = dir.path().join(format!("o{orientation}.jpg"));
+            std::fs::write(&p, jpeg_with_orientation(orientation)).unwrap();
+            let f = load_oriented_frame(&p).unwrap();
+            let expected_size = if orientation >= 5 { (2, 4) } else { (4, 2) };
+            assert_eq!(
+                (f.width, f.height),
+                expected_size,
+                "EXIF orientation {orientation} dimensions"
+            );
+        }
+        // Orientation 6 (Rotate 90 CW) turns 4x2 (red at (0,0)) into 2x4 (red at top-right (1,0)).
+        let p6 = dir.path().join("o6.jpg");
+        let f6 = load_oriented_frame(&p6).unwrap();
+        assert!(f6.pixel(1, 0)[0] > 180 && f6.pixel(0, 0)[1] > 120);
+    }
+
+    #[test]
+    fn folder_sequence_keeps_budget_ahead_of_playhead_without_2000_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let seq = dir.path().join("streamed");
+        std::fs::create_dir(&seq).unwrap();
+        // Each 8x8 frame is 256 bytes; a 768-byte budget holds 3 frames ahead of the playhead.
+        for i in 0..10u8 {
+            image::RgbaImage::from_pixel(8, 8, image::Rgba([i * 25, 0, 0, 255]))
+                .save(seq.join(format!("f_{i:03}.png")))
+                .unwrap();
+        }
+        let mut s = SequenceSource::open_with_budget(&seq, 10.0, Playback::default(), 768).unwrap();
+        if let Backing::Folder(ref f) = s.backing {
+            assert!(
+                f.cache_bytes <= 768,
+                "initial cache {} <= 768",
+                f.cache_bytes
+            );
+        }
+        for i in 0..10u8 {
+            let f = s.frame(f64::from(i) * 0.1 + 0.01).unwrap();
+            assert_eq!(f.pixel(0, 0)[0], i * 25);
+        }
+        if let Backing::Folder(ref f) = s.backing {
+            assert!(
+                f.cache_bytes <= 768 + 256,
+                "streaming cache {} stays bounded near budget",
+                f.cache_bytes
+            );
+        }
     }
 }

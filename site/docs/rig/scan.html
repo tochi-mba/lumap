@@ -72,7 +72,7 @@
             <li><a href="phone-camera.html">A phone as the camera</a></li>
             <li><a href="several-cameras.html">Several cameras</a></li>
             <li><a href="beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="scan.html" aria-current="page">Scan the room</a></li>
             <li><a href="scan-daylight.html">Scan in daylight</a></li>
             <li><a href="scan-details.html">How a scan works</a></li>
@@ -180,6 +180,7 @@
           <li class="level-2"><a href="#what-it-found">What it found</a></li>
           <li class="level-2"><a href="#put-the-scan-right">Put the scan right</a></li>
           <li class="level-2"><a href="#one-model-of-the-room">One model of the room</a></li>
+          <li class="level-2"><a href="#wall-directions-for-squaring">Wall directions for squaring</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -203,8 +204,9 @@ the button looks for one after another: see <a href="controllers.html#locate-con
 own <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> or Godot game for the room: see <a href="../developers/game-kit.html">The game kit</a>.
 <em><a class="term" data-term="alignment-check" href="alignment.html">Check alignment</a></em> runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
-has said why it will not open, 45 for one that is still starting (a phone on a busy computer
-can take half a minute).</p>
+has said why it will not open, 45 for one that is still starting (a phone or Wi-Fi camera on a busy network
+can take a moment). If a Wi-Fi camera does not answer in <a class="term" data-term="pre-flight-check" href="calibration-studio.html">Pre-Flight</a>, check that the camera is
+powered on and on the same network, or open <strong>Wi-Fi cameras</strong> in the Studio to probe it.</p>
 <h2 id="aiming-the-camera">Aiming the camera <a class="heading-link" href="#aiming-the-camera" aria-label="Link to: Aiming the camera"><span aria-hidden="true">#</span></a></h2>
 <p>If the first two photos show a view that would spoil the scan (the
 projection runs off the picture, is tiny, or cannot be seen) the scan stops before the stripes
@@ -224,11 +226,12 @@ At the same moment the scanned projectors play it <strong>on the real wall</stro
 the <strong>reveal</strong>: a line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the
 room, and an honest check: outlines that sit beside the real edges mean the camera or the
-projector moved, so scan again. <em>Show it on the wall</em> plays it again. It never plays in <a class="term" data-term="show-mode" href="../perform/go-live.html">show
+projector moved, so scan again. <em>Play the room on the wall</em> plays it again, becoming <em>Stop playing the room</em> while it plays. It never plays in <a class="term" data-term="show-mode" href="../perform/go-live.html">show
 mode</a>.</p>
-<p><em>Try on your wall now</em> puts an effect over the whole wall to look at: <em><a class="term" data-term="snow-that-settles" href="../design/room-effects.html">Snow that settles</a></em>, <em>Trace the
-room</em> or <em>Bouncing light</em>. It is not in your show. Press it again to take it off; another one, a new
-scan or closing the sheet takes it off too. <em>Keep it in my show</em> adds it.</p>
+<p>Try-out tiles (<em><a class="term" data-term="snow-that-settles" href="../design/room-effects.html">Snow that settles</a></em>, <em>Trace the room</em>, <em>Bouncing light</em>) preview on the wall without
+changing your show (no undo step). Press the same tile again, pick another, press <kbd>Esc</kbd>, or leave
+the sheet to take it off; <em>Keep it in my show</em> adds it in one undo step. While a show is live,
+they stay disabled with <em>Stop the show first</em>.</p>
 <h2 id="put-the-scan-right">Put the scan right <a class="heading-link" href="#put-the-scan-right" aria-label="Link to: Put the scan right"><span aria-hidden="true">#</span></a></h2>
 <p>The result says where it could not read the wall, as numbered spots. Point at one to see what to do.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Put the scan right"><table class="api-table">
@@ -259,6 +262,15 @@ links such as panels on a door, solver checks (<code>[[rule]]</code>), and your 
 surfaces and names, and lets screens explain inferred boundaries (such as <code>&quot;I worked this side out from the other three&quot;</code> when three sides were seen and the fourth was derived). If <code>room.toml</code> is
 missing, damaged, or written by a newer version, lumap rebuilds the model cleanly from the scan's
 photos, replays saved edits when compatible, and notes <code>&quot;remade from the photos&quot;</code>.</p>
+<h2 id="wall-directions-for-squaring">Wall directions for squaring <a class="heading-link" href="#wall-directions-for-squaring" aria-label="Link to: Wall directions for squaring"><span aria-hidden="true">#</span></a></h2>
+<p>When you choose <em>Fit to scan ▸ Square to the object</em> or <em><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Make level</a></em> on a four-corner surface,
+lumap reads the room's upright edges from the full-size photo (straightened for lens bend) to find
+one vertical <em>up</em> direction for the room, then finds each face's horizontal <em>level</em> direction from at
+least three non-upright edges on that face (or edges totaling at least a quarter of its width)
+within three degrees of square to <em>up</em>. Squaring then happens on the wall's own plane rather than
+in the camera's perspective; <em>Square as I see it</em> stays available in the same menu when you want a
+surface rectangular from the camera's <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoint</a> instead. If a face has too few straight edges,
+lumap falls back cleanly to camera-view squaring.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -268,7 +280,7 @@ photos, replays saved edits when compatible, and notes <code>&quot;remade from t
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a><span>Make a surface by clicking a real thing in the photo of the room.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="action-camera.html"><span>Previous</span>An action camera over Wi-Fi</a>
+            <a class="prev" rel="prev" href="action-camera.html"><span>Previous</span>Wi-Fi cameras</a>
             <a class="next" rel="next" href="scan-daylight.html"><span>Next</span>Scan in daylight</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20the%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>

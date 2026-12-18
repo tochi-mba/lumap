@@ -253,7 +253,7 @@ impl LumapApp {
         super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
-        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, now);
+        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, &mut actions, now);
         self.run_actions(actions, ctx);
     }
 
@@ -352,6 +352,22 @@ impl LumapApp {
             &self.camera,
             &mut actions,
         );
+        panels::looks_wrong::window(
+            ctx,
+            &mut self.editor,
+            &mut self.panels,
+            &mut panels::looks_wrong::LooksWrongCtx {
+                monitors: &self.monitors,
+                editor_monitor: self.editor_monitor.as_deref(),
+                pace: &self.pace,
+                hub: &mut self.camera,
+                placed: &self.live.placed_reports,
+                placed_checking: self.live.auto_placed.is_some(),
+                drift: self.live.drift.as_deref(),
+                moved: &self.live.moved,
+            },
+            &mut actions,
+        );
         panels::steps::screens_picker::show_picker_window(
             ctx,
             &mut self.editor,
@@ -374,7 +390,7 @@ impl LumapApp {
         super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
-        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, now);
+        panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, &mut actions, now);
         self.show_wall_sim(ctx, now, &mut actions);
         self.run_actions(actions, ctx);
         self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
@@ -686,6 +702,7 @@ impl LumapApp {
         self.panels.camera_busy = self.live.camera_busy;
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
+        self.panels.proof_summary = self.live.last_proof.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
         self.panels.light_notice.clone_from(&self.live.light_notice);
         // The last setlist is looked for on the disk only when its path changes.
@@ -761,6 +778,7 @@ impl LumapApp {
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {
+            self.record_last_night(true);
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
 

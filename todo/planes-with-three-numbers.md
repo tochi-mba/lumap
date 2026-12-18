@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/doubt.rs, crates/lumap-session/src/scan/surface/
 depends: [planes-that-count-themselves]
 added: 2026-12-15
 ---
+
 The second part is the same idea from the walkaround's side: several looks at one face are added
 to one plane.
 
@@ -81,3 +82,18 @@ on it. Found on 2026-12-15. Paths are under crates/ unless they start with docs/
 from the code of 0.14.0 and 11 saved scans of one room on 2026-12-15. Proved: the code can only do
 that. Measured: a script over saved scans. Worked out: a made-up room, best case. Stages 1 to 8,
 their order and who owns what are in docs/plans/one-scan.md.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/several-cameras.md` -- multi-camera calibration, walkaround, or audience-view behavior.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/reference/troubleshooting.md` -- add symptoms, diagnostic hints, and recovery steps for new failure/fallback states.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-planes-with-three-numbers.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

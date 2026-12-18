@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/beatmap.rs, crates/lumap-sources/src/showmaker.rs]
 depends: [better-ears-for-songs]
 added: 2026-12-15
 ---
+
 The plan: The song's parts.
 
 **What.** lumap knows the quiet start, the rise, the big part, the break, and that the big part
@@ -36,3 +37,16 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `showmaker.rs`, `phase.rs`, `bands.rs` in crates/lumap-sources/src/; `bus.rs`, `soundtrack.rs`,
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/perform/show-maker.md` -- automatic show planning, song structure, and transitions.
+  - `docs/perform/music.md` -- soundtrack, tempo/metre strip, markers, and live music edits.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-the-parts-of-a-song.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

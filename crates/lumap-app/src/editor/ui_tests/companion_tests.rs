@@ -264,3 +264,42 @@ fn companion_settings_come_in_three_groups_and_power_modes_say_what_they_do() {
         )
         .is_some());
 }
+
+#[test]
+fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.assistant.enabled = true;
+    h.state_mut().settings.assistant.companion_day_limit_usd = 0.25;
+    h.state_mut().live.assistant.today_cost_usd = 0.0012;
+    h.state_mut().panels.companion_today_usd = 0.0012;
+    h.state_mut().editor.companion.tell.claude_key_override = Some(true);
+    h.state_mut()
+        .editor
+        .companion
+        .tell
+        .for_copilot
+        .push("second question".into());
+
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    settle(&mut h);
+    assert!(h
+        .query_by_label("Waiting in queue (1): \"second question\"")
+        .is_some());
+    assert!(h
+        .query_by_label("Today's Claude cost: $0.0012 / $0.25")
+        .is_some());
+
+    menu(&mut h, "Menu", "Settings…");
+    assert!(h.query_by_label("Companion / AI").is_some());
+    assert!(h.query_by_label("Claude key").is_some());
+    assert!(h.query_by_label("Test").is_some());
+    assert!(h.query_by_label("Forget").is_some());
+    assert!(h.query_by_label("Companion model").is_some());
+    assert!(h.query_by_label("Companion day limit").is_some());
+    assert!(h
+        .query_by_label("Today's Claude cost: $0.0012 / $0.25")
+        .is_some());
+    click(&mut h, "Close settings");
+}

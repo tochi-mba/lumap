@@ -85,6 +85,11 @@ impl Project {
                 if let SourceKind::Screen(sc) = &s.kind {
                     return sc.param(rest);
                 }
+                if let Some(dome) = crate::snow_dome::read_snow_dome(self, id) {
+                    if let Some(val) = dome.param(rest) {
+                        return Some(val);
+                    }
+                }
                 if matches!(s.kind, SourceKind::Clock { .. }) {
                     return super::clockface::clock_param(&s.kind, rest);
                 }
@@ -267,6 +272,18 @@ impl Project {
                 }
             }
             ["source", id, rest @ ..] => {
+                if self.source(id).is_none() {
+                    return Err(unknown());
+                }
+                if let Some(mut dome) = crate::snow_dome::read_snow_dome(self, id) {
+                    if let Some(ok) = dome.apply(rest, &patch.value) {
+                        if ok {
+                            crate::snow_dome::write_snow_dome(self, id, dome);
+                            return Ok(());
+                        }
+                        return Err(bad());
+                    }
+                }
                 let s = self
                     .sources
                     .iter_mut()

@@ -213,6 +213,22 @@ pub fn show(
                             .color(MUTED),
                     );
                 }
+                if !assistant.queued_prompts.is_empty() {
+                    ui.add_space(4.0);
+                    let next = assistant
+                        .queued_prompts
+                        .front()
+                        .map(String::as_str)
+                        .unwrap_or_default();
+                    ui.label(
+                        RichText::new(format!(
+                            "Queued ({}): \"{next}\"",
+                            assistant.queued_prompts.len()
+                        ))
+                        .small()
+                        .color(WARNING),
+                    );
+                }
                 if let Some(err) = &assistant.last_error {
                     ui.add_space(4.0);
                     ui.label(RichText::new(err).small().color(LIVE));

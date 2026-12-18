@@ -41,7 +41,28 @@ pub fn trouble(ui: &mut egui::Ui, hub: &mut CameraHub, key: &str, id: &str) {
     if !health.reason.is_trouble() {
         return;
     }
-    ui.add(egui::Label::new(RichText::new(health.say()).small()).wrap());
+    let msg = if lumap_sources::live_input::camera::is_netcam_key(key) {
+        if health.reason == Reason::Other && !health.detail.is_empty() {
+            format!(
+                "{}. Check the camera is powered on and on the same network.",
+                health.detail.trim_end_matches('.')
+            )
+        } else if matches!(
+            health.reason,
+            Reason::NoAnswer
+                | Reason::Stopped
+                | Reason::Quiet
+                | Reason::WillNotStart
+                | Reason::Other
+        ) {
+            "Check the camera is powered on and on the same network.".to_string()
+        } else {
+            health.say()
+        }
+    } else {
+        health.say()
+    };
+    ui.add(egui::Label::new(RichText::new(msg).small()).wrap());
     if health.reason.retry_helps()
         && ui
             .small_button(format!("Retry {id}"))

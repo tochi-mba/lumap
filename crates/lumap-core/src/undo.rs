@@ -3,6 +3,65 @@
 use std::collections::VecDeque;
 use std::fmt::Debug;
 
+/// Seconds in one calendar day.
+const DAY_SECS: i64 = 86_400;
+/// Evening rollover hour (06:00 local time): edits at 23:30 and 01:15 share one evening.
+const EVENING_ROLLOVER_SECS: i64 = 6 * 3600;
+
+/// Computes the evening bucket key for a local Unix timestamp (seconds).
+/// Rolls over at 06:00 local time so late-night companion actions belong to the same evening.
+#[must_use]
+pub fn evening_key(local_unix_secs: i64) -> i64 {
+    (local_unix_secs - EVENING_ROLLOVER_SECS).div_euclid(DAY_SECS)
+}
+
+/// Formats a local Unix timestamp (seconds) as `"HH:MM"` (24-hour clock).
+#[must_use]
+pub fn format_local_hm(local_unix_secs: i64) -> String {
+    let mins = local_unix_secs.rem_euclid(DAY_SECS) / 60;
+    format!("{:02}:{:02}", mins / 60, mins % 60)
+}
+
+/// Attribution and evening marker attached to an undo step created by the companion or an assistant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepMark {
+    /// Monotonic mark identifier within [`History`].
+    pub id: u64,
+    /// Evening bucket key from [`evening_key`].
+    pub evening: i64,
+    /// Local time `"HH:MM"` when the step ran (e.g. `"21:14"`).
+    pub time_hm: String,
+    /// Plain-English attribution (e.g. `"asked from a phone"`).
+    pub asked_by: String,
+    /// True once already reverted by *Undo what it did tonight*.
+    pub undone: bool,
+}
+
+/// Plain-English view of one marked step for an evening undo list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkedStep {
+    /// Mark identifier.
+    pub id: u64,
+    /// Description of the edit.
+    pub label: String,
+    /// Evening bucket key.
+    pub evening: i64,
+    /// Local time `"HH:MM"`.
+    pub time_hm: String,
+    /// Who asked phrase.
+    pub asked_by: String,
+    /// Whether this step has already been undone.
+    pub undone: bool,
+}
+
+impl MarkedStep {
+    /// Renders this step in words: `"<label>, <HH:MM>, <asked_by>"`.
+    #[must_use]
+    pub fn in_words(&self) -> String {
+        format!("{}, {}, {}", self.label, self.time_hm, self.asked_by)
+    }
+}
+
 /// A reversible edit applied to a model `M`.
 pub trait Command<M>: Debug {
     /// Applies the edit.
@@ -26,6 +85,7 @@ pub trait Command<M>: Debug {
 struct Entry<M> {
     cmd: Box<dyn Command<M>>,
     label: Option<String>,
+    mark: Option<StepMark>,
 }
 
 /// Undo/redo stack.
@@ -36,6 +96,7 @@ pub struct History<M> {
     limit: usize,
     /// When false, the next push never merges even if keys match (e.g. after a mouse-up).
     coalescing_open: bool,
+    next_mark_id: u64,
 }
 
 impl<M> Default for History<M> {
@@ -52,6 +113,7 @@ impl<M> History<M> {
             redo: Vec::new(),
             limit: limit.max(1),
             coalescing_open: false,
+            next_mark_id: 1,
         }
     }
 
@@ -97,7 +159,11 @@ impl<M> History<M> {
                 }
             }
         }
-        self.undo.push_back(Entry { cmd, label });
+        self.undo.push_back(Entry {
+            cmd,
+            label,
+            mark: None,
+        });
         self.coalescing_open = true;
         if self.undo.len() > self.limit {
             self.undo.pop_front();
@@ -109,6 +175,83 @@ impl<M> History<M> {
         if let Some(last) = self.undo.back_mut() {
             last.label = Some(label.into());
         }
+    }
+
+    /// Marks the most recent undo step with the evening it belongs to, local time, and who asked.
+    /// Returns the assigned mark id, or `None` if the undo stack is empty.
+    pub fn mark_top(
+        &mut self,
+        evening: i64,
+        time_hm: impl Into<String>,
+        asked_by: impl Into<String>,
+    ) -> Option<u64> {
+        let last = self.undo.back_mut()?;
+        let id = if let Some(existing) = &last.mark {
+            existing.id
+        } else {
+            let id = self.next_mark_id;
+            self.next_mark_id = self.next_mark_id.saturating_add(1);
+            id
+        };
+        last.mark = Some(StepMark {
+            id,
+            evening,
+            time_hm: time_hm.into(),
+            asked_by: asked_by.into(),
+            undone: false,
+        });
+        Some(id)
+    }
+
+    /// Evening marker of the most recent undo step, if any.
+    #[must_use]
+    pub fn top_mark(&self) -> Option<&StepMark> {
+        self.undo.back().and_then(|e| e.mark.as_ref())
+    }
+
+    /// Marked undo steps belonging to `evening`, newest first.
+    #[must_use]
+    pub fn marked_steps_for_evening(&self, evening: i64) -> Vec<MarkedStep> {
+        self.undo
+            .iter()
+            .rev()
+            .filter_map(|e| {
+                let m = e.mark.as_ref()?;
+                if m.evening != evening {
+                    return None;
+                }
+                Some(MarkedStep {
+                    id: m.id,
+                    label: e
+                        .label
+                        .clone()
+                        .unwrap_or_else(|| "Companion change".to_string()),
+                    evening: m.evening,
+                    time_hm: m.time_hm.clone(),
+                    asked_by: m.asked_by.clone(),
+                    undone: m.undone,
+                })
+            })
+            .collect()
+    }
+
+    /// Updates the `undone` flag on the marked step with `id`. Returns `true` if found.
+    pub fn set_mark_undone(&mut self, id: u64, undone: bool) -> bool {
+        for entry in &mut self.undo {
+            if let Some(m) = &mut entry.mark {
+                if m.id == id {
+                    m.undone = undone;
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Exposes the command at `index` (`0` is oldest) for non-destructive opposite-change inspection.
+    #[must_use]
+    pub fn command_at(&self, index: usize) -> Option<&dyn Command<M>> {
+        self.undo.get(index).map(|e| e.cmd.as_ref())
     }
 
     /// Name of the next step that [`Self::undo`] would revert, if it has one.
@@ -438,5 +581,57 @@ mod tests {
         assert_eq!(m.0["t"], 0.0);
         assert!(h.redo(&mut m));
         assert_eq!(m.0["t"], 1.0);
+    }
+
+    #[test]
+    fn evening_marks_group_late_night_steps_and_format_in_words() {
+        // 2026-12-18 21:14:00 (evening E) vs 2026-12-19 01:30:00 (same evening E) vs 06:05:00 (next day).
+        let t_2114 = 1_797_628_440_i64; // 21:14:00 UTC-equivalent local
+        let t_0130 = t_2114 + 4 * 3600 + 16 * 60;
+        let t_0605 = t_2114 + 8 * 3600 + 51 * 60;
+        assert_eq!(format_local_hm(t_2114), "21:14");
+        assert_eq!(format_local_hm(t_0130), "01:30");
+        assert_eq!(evening_key(t_2114), evening_key(t_0130));
+        assert_ne!(evening_key(t_2114), evening_key(t_0605));
+
+        let mut m = Model::default();
+        let mut h = History::default();
+        h.push_named(&mut m, "Put the globe on the shelf", set("globe", 0.0, 1.0));
+        let id1 = h
+            .mark_top(
+                evening_key(t_2114),
+                format_local_hm(t_2114),
+                "asked from a phone",
+            )
+            .unwrap();
+        h.commit();
+        h.push_named(&mut m, "Owner edit", set("owner", 0.0, 2.0));
+        h.commit();
+        h.push_named(&mut m, "Dim the wall", set("dim", 1.0, 0.4));
+        let id2 = h
+            .mark_top(
+                evening_key(t_0130),
+                format_local_hm(t_0130),
+                "asked by voice",
+            )
+            .unwrap();
+        h.commit();
+        h.push_named(&mut m, "Morning lamp", set("lamp", 0.0, 1.0));
+        h.mark_top(
+            evening_key(t_0605),
+            format_local_hm(t_0605),
+            "asked in lumap",
+        );
+
+        let tonight = h.marked_steps_for_evening(evening_key(t_2114));
+        assert_eq!(tonight.len(), 2);
+        assert_eq!(tonight[0].id, id2);
+        assert_eq!(tonight[1].id, id1);
+        assert_eq!(
+            tonight[1].in_words(),
+            "Put the globe on the shelf, 21:14, asked from a phone"
+        );
+        assert!(h.set_mark_undone(id1, true));
+        assert!(h.marked_steps_for_evening(evening_key(t_2114))[1].undone);
     }
 }

@@ -164,6 +164,7 @@ impl LumapApp {
                 || optical_or_reveal
                 || self.lab.has_server()
                 || self.editor.rules_need_gamepad()
+                || lumap_core::snow_dome::has_controller_shake_dome(&self.editor.project)
                 || lamp_active);
         if !want {
             self.idle_gamepad(Instant::now());
@@ -353,6 +354,18 @@ impl LumapApp {
         }
         if let Some((proj, sid, norm_rect)) = &actions.glare_mask {
             super::lab::glare::mask_glare_spot(&mut self.editor, proj, sid.as_deref(), *norm_rect);
+        }
+        if actions.proof_sheet {
+            let _ = self.lab.submit(LabRequest::Proof {
+                cues: lumap_control::lab::ProofCues::All,
+                surfaces: Vec::new(),
+            });
+        }
+        if let Some(fix) = &actions.proof_apply_fix {
+            let _ = self.lab.submit(LabRequest::Act(vec![fix.clone()]));
+        }
+        if actions.proof_dismiss {
+            self.live.last_proof = None;
         }
         if actions.ambient_lint_all {
             super::lab::lint::refresh_all_ambient(&mut self.editor);

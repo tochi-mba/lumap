@@ -57,3 +57,36 @@ fn hidden_or_disabled_spatial_voice_centers_cleanly_and_floors_lowpass() {
     let (_far_place, far_lp) = companion_voice_place(0.5, 1.0, false, true);
     assert!(far_lp >= SPEECH_MIN_LOWPASS_HZ);
 }
+
+#[test]
+fn empty_say_stops_playback_and_windows_cancel_cleans_up_wav() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(Mutex::new(FakeSpeakerLog::default()));
+    let out = Arc::new(FakeOut::new(0.0));
+    let mut player = VoicePlayer::new(
+        Box::new(FakeSpeaker::new(dir.path().to_path_buf(), Arc::clone(&log))),
+        out.clone(),
+        dir.path().to_path_buf(),
+    );
+    player.say("Hello there.");
+    assert!(player.tick().speaking);
+    player.say("   ");
+    assert!(!player.is_speaking());
+    assert_eq!(out.stopped(), 1);
+    assert_eq!(log.lock().unwrap().stops, 1);
+
+    let wav = dir.path().join("voice-99.wav");
+    write_test_wav(&wav, 16_000, &vec![1000; 800]).unwrap();
+    let pending = Arc::new(Mutex::new(HashMap::new()));
+    pending.lock().unwrap().insert(
+        99,
+        PendingWav {
+            path: wav.clone(),
+            cancelled: true,
+        },
+    );
+    let (tx, rx) = channel();
+    read_windows_stdout(std::io::Cursor::new(b"99\n"), &pending, &tx);
+    assert!(!wav.exists(), "cancelled wav must be removed");
+    assert!(rx.try_recv().is_err(), "cancelled id must not emit error");
+}

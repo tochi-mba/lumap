@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/midimap.rs, crates/lumap-session/src/state/control
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **MIDI knobs jump, and common hardware does not work.** Seen in code. Touch a fader
 that stands elsewhere than the value and the wall jumps (`midimap.rs:translate` sets the value as
 it comes). Endless knobs that send "one up / one down" are read as positions, so a click to the
@@ -44,3 +45,16 @@ Paths: `web/` is crates/lumap-control/src/web/, `assets/` is crates/lumap-contro
 the code on 2026-12-15, not run: line numbers may have moved.
 
 Note (2026-12-15, every-control): From the audit of every control: the two messages a person sees hold raw addresses, 'move a control to map it to /surface/logo/opacity' and 'forgot the control for /show/master' (state/control.rs:409,435), and while opacity waits for a fader there is no way out beside the button (surface_precise.rs:88). The function from address to words is in controls-hands-and-lamps; use it here too.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/phone-remote.md` -- phone remote controls, guest permissions, and offline/HTTPS behavior.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-midi-map-by-touching.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

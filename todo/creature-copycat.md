@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/vision.rs, crates/lumap-sources/src/pet.rs, cra
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
+
 Pitch: A soft, many-armed thing wears whatever part of your room it last sat on, so a walking
 piece of your own poster crosses the bare wall.
 
@@ -41,3 +42,17 @@ of its area; in a photo of it crossing plain wall a stranger can say where in th
 from.
 
 Size: medium. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-creature-copycat.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

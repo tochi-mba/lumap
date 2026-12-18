@@ -7,6 +7,7 @@ area: record
 files: [crates/lumap-sources/src/recorder/writer.rs, crates/lumap-app/src/editor/record/app.rs, crates/lumap-session/src/state/readiness.rs, crates/lumap-sources/src/recorder/mod.rs]
 added: 2026-12-15
 ---
+
 What is wrong: **A film of a frozen picture is reported as a good one.** Seen in the code.
 - *You meet:* an hour of one still picture, and "Recorded".
 - *Evidence:* `recorder/writer.rs:322-328` returns early when nothing new came and counts nothing;
@@ -40,3 +41,16 @@ appears 20 s into a show is filmed from then on.
 Read from the code on 2026-12-15, before the camera worker's changes were merged, and not run on
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/perform/recording.md` -- show recording, camera lag sync, and takes.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-recording-tells-the-truth.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -304,6 +304,7 @@ mod layout_tests;
 mod library_menu_tests;
 mod live_safety_tests;
 mod looks_tests;
+mod looks_wrong_tests;
 mod map_tests;
 mod map_toolbar_tests;
 mod mask_pin_menu_tests;
@@ -338,10 +339,12 @@ mod startup_tests;
 mod status_tests;
 mod surface_inspector_tests;
 mod switch_tests;
+mod terms_tests;
 mod text_size_tests;
 mod turn_tests;
 mod update_tests;
 mod wall_sim_tests;
+mod wifi_camera_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through
 /// the same harness the UI tests use, so the README and the website show the real app. Ignored

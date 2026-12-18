@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/room_fields/anchors.rs, crates/lumap-vision/src/
 depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
+
 Three ideas, one line, built in this order: your own photos on threads from a real shelf (and the
 small rope solver that other pieces reuse); photos from a folder as they arrive; guests' photos
 from the phone remote, held by the host and developed together at midnight.
@@ -90,3 +91,18 @@ When nothing new comes, older ones take turns.
 Hard part: The remote takes no files today. The route needs a size limit (8 MB), PNG and JPEG
 only, checked by decoding the picture and saving it afresh, and a guest link that can do this and
 nothing else. Ship it first with the folder alone.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/phone-remote.md` -- phone remote controls, guest permissions, and offline/HTTPS behavior.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-media-photos-on-a-line.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -19,12 +19,18 @@ pub const MESSAGES_URL: &str = "https://api.anthropic.com/v1/messages";
 pub const API_VERSION: &str = "2026-10-21";
 /// Model used when nothing else is chosen.
 pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
+/// Fast, low-cost model used by the companion's small-talk mind.
+pub const COMPANION_MODEL: &str = "claude-haiku-5-5";
+/// Default output token ceiling for companion small-talk replies.
+pub const COMPANION_MAX_TOKENS: u32 = 400;
 /// Beta header enabling server-side refusal fallbacks (`fallbacks: "default"`).
 pub const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 /// Output ceiling per streamed turn.
 pub const MAX_TOKENS: u32 = 64_000;
 /// Key placed in a tool call's input when the streamed JSON did not parse.
 pub const INVALID_INPUT_KEY: &str = "__invalid_json__";
+/// Error prefix emitted when `curl` cannot reach the Anthropic API.
+pub const OFFLINE_ERROR_PREFIX: &str = "could not reach the Claude API:";
 
 /// Posts one streaming request and hands every response line to `on_line`.
 pub trait SseTransport: Send {
@@ -55,6 +61,64 @@ impl std::fmt::Debug for CurlTransport {
     }
 }
 
+/// Resolves the Claude API key from an explicit stored key first, falling back to `ANTHROPIC_API_KEY`.
+pub fn resolve_api_key(stored_key: Option<&str>) -> Result<String, String> {
+    if let Some(k) = stored_key.map(str::trim).filter(|k| !k.is_empty()) {
+        return Ok(k.to_string());
+    }
+    match std::env::var("ANTHROPIC_API_KEY") {
+        Ok(key) if !key.trim().is_empty() => Ok(key.trim().to_string()),
+        _ => Err(
+            "No Claude API key configured: add your Claude key in Settings or set ANTHROPIC_API_KEY."
+                .into(),
+        ),
+    }
+}
+
+/// True when `err` indicates a network / connectivity failure rather than a model/logic refusal.
+#[must_use]
+pub fn is_offline_error(err: &str) -> bool {
+    err.contains(OFFLINE_ERROR_PREFIX)
+        || err.starts_with("cannot run curl:")
+        || err.starts_with("cannot talk to curl:")
+}
+
+/// Tests `transport` with a minimal 1-token Haiku request (used for Settings *Test* and tests).
+pub fn test_api_key_with_transport<T: SseTransport>(transport: &mut T) -> Result<(), String> {
+    let mut client = AnthropicClient::new(transport);
+    let config = LoopConfig {
+        model: COMPANION_MODEL.to_string(),
+        effort: super::assistant_loop::Effort::Low,
+        max_turns: Some(1),
+        max_tokens: Some(16),
+        ..LoopConfig::default()
+    };
+    client
+        .step("Reply with OK.", &config, &[TurnMessage::user("ping")], &[])
+        .map(|_| ())
+}
+
+/// Verifies `api_key` against the Anthropic Messages API using a minimal Haiku call.
+pub fn test_api_key(api_key: &str) -> Result<(), String> {
+    let key = api_key.trim();
+    if key.is_empty() {
+        return Err("Enter a Claude key first.".into());
+    }
+    let mut transport = CurlTransport::new(key);
+    test_api_key_with_transport(&mut transport)
+}
+
+impl<T: SseTransport> SseTransport for &mut T {
+    fn post_stream(
+        &mut self,
+        body: &str,
+        beta: Option<&str>,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<(), String> {
+        (*self).post_stream(body, beta, on_line)
+    }
+}
+
 impl CurlTransport {
     /// A transport for `api_key` against [`MESSAGES_URL`].
     #[must_use]
@@ -64,6 +128,11 @@ impl CurlTransport {
             url: MESSAGES_URL.to_string(),
             max_seconds: 600,
         }
+    }
+
+    /// Reads the key from `stored_key` first, then `ANTHROPIC_API_KEY`.
+    pub fn from_key_or_env(stored_key: Option<&str>) -> Result<Self, String> {
+        Ok(Self::new(resolve_api_key(stored_key)?))
     }
 
     /// Reads the key from `ANTHROPIC_API_KEY`.
@@ -295,6 +364,8 @@ pub struct SseAssembler {
     blocks: BTreeMap<usize, Value>,
     partial: BTreeMap<usize, String>,
     input_tokens: u64,
+    cache_creation_input_tokens: u64,
+    cache_read_input_tokens: u64,
     output_tokens: u64,
     stop_reason: Option<String>,
     error: Option<String>,
@@ -332,9 +403,10 @@ impl SseAssembler {
         match v["type"].as_str().unwrap_or("") {
             "message_start" => {
                 let u = &v["message"]["usage"];
-                self.input_tokens = u["input_tokens"].as_u64().unwrap_or(0)
-                    + u["cache_creation_input_tokens"].as_u64().unwrap_or(0)
-                    + u["cache_read_input_tokens"].as_u64().unwrap_or(0);
+                self.input_tokens = u["input_tokens"].as_u64().unwrap_or(0);
+                self.cache_creation_input_tokens =
+                    u["cache_creation_input_tokens"].as_u64().unwrap_or(0);
+                self.cache_read_input_tokens = u["cache_read_input_tokens"].as_u64().unwrap_or(0);
                 self.output_tokens = u["output_tokens"].as_u64().unwrap_or(0);
             }
             "content_block_start" => {
@@ -350,6 +422,15 @@ impl SseAssembler {
             "message_delta" => {
                 if let Some(r) = v["delta"]["stop_reason"].as_str() {
                     self.stop_reason = Some(r.to_string());
+                }
+                if let Some(i) = v["usage"]["input_tokens"].as_u64() {
+                    self.input_tokens = i;
+                }
+                if let Some(c) = v["usage"]["cache_creation_input_tokens"].as_u64() {
+                    self.cache_creation_input_tokens = c;
+                }
+                if let Some(r) = v["usage"]["cache_read_input_tokens"].as_u64() {
+                    self.cache_read_input_tokens = r;
                 }
                 if let Some(o) = v["usage"]["output_tokens"].as_u64() {
                     self.output_tokens = o;
@@ -449,6 +530,8 @@ impl SseAssembler {
             text,
             tool_calls,
             input_tokens: self.input_tokens,
+            cache_creation_input_tokens: self.cache_creation_input_tokens,
+            cache_read_input_tokens: self.cache_read_input_tokens,
             output_tokens: self.output_tokens,
             stop_reason,
             raw_content,
@@ -582,7 +665,7 @@ pub fn build_request(
         .collect();
     let mut body = json!({
         "model": config.model,
-        "max_tokens": MAX_TOKENS,
+        "max_tokens": config.max_tokens.unwrap_or(MAX_TOKENS),
         "stream": true,
         "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         "messages": api_messages,

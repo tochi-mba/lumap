@@ -19,22 +19,23 @@ pub(super) fn edge_blending_section(
     let several = editor.project.outputs.len() > 1;
     let in_use = shown_edge(&output.blend).is_some();
     ui.add_space(4.0);
-    crate::theme::SectionCollapsingHeader::new(("setup-edge-blend", id), "Edge blending")
-        .default_open(several)
-        .status_pill(
-            if in_use { "In use" } else { "Not used" },
-            if in_use {
-                crate::theme::PillTone::Signal
-            } else {
-                crate::theme::PillTone::Neutral
-            },
-        )
-        .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if several {
-                    blend_suggestions(ui, editor, actions);
+    let header =
+        crate::theme::SectionCollapsingHeader::new(("setup-edge-blend", id), "Edge blending")
+            .default_open(several)
+            .status_pill(
+                if in_use { "In use" } else { "Not used" },
+                if in_use {
+                    crate::theme::PillTone::Signal
                 } else {
-                    ui.label(
+                    crate::theme::PillTone::Neutral
+                },
+            )
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if several {
+                        blend_suggestions(ui, editor, actions);
+                    } else {
+                        ui.label(
                         RichText::new(
                             "Blending fades two overlapping projectors into each other. With one \
                              projector, a width here only softens that edge of the picture.",
@@ -42,25 +43,26 @@ pub(super) fn edge_blending_section(
                         .weak()
                         .small(),
                     );
-                }
-                super::super::dialogs::help_topics::card_help_button(
+                    }
+                    super::super::dialogs::help_topics::card_help_button(
+                        ui,
+                        "Edge blending help",
+                        super::super::dialogs::help_topics::CardHelp::EdgeBlending,
+                        editor.show_mode,
+                        !editor.open_outputs.is_empty(),
+                    );
+                });
+                blend_edge_rows(ui, editor, id, output);
+                param_slider(
                     ui,
-                    "Edge blending help",
-                    super::super::dialogs::help_topics::CardHelp::EdgeBlending,
-                    editor.show_mode,
-                    !editor.open_outputs.is_empty(),
+                    editor,
+                    "Blend gamma",
+                    &format!("/output/{id}/blend/gamma"),
+                    1.0..=3.0,
                 );
+                blend_curve_preview(ui, &output.blend);
             });
-            blend_edge_rows(ui, editor, id, output);
-            param_slider(
-                ui,
-                editor,
-                "Blend gamma",
-                &format!("/output/{id}/blend/gamma"),
-                1.0..=3.0,
-            );
-            blend_curve_preview(ui, &output.blend);
-        });
+    super::super::with_term_description(header, "edge blending");
 }
 
 /// The two buttons that set blend widths for every projector at once.

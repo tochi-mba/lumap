@@ -168,14 +168,27 @@ pub fn top_bar(
                 ui.add_space(4.0);
                 for ws in Workspace::ALL {
                     let current = state.workspace == ws;
-                    let r =
-                        crate::theme::workspace_tab(ui, ws.label(), current, ws.done(readiness))
-                            .on_hover_text(format!(
-                                "Press {} or Ctrl+{} to open {}",
-                                ws.number(),
-                                ws.number(),
-                                ws.label()
-                            ));
+                    let done = ws.done(readiness);
+                    let extra = if done {
+                        format!(
+                            "Press {} or Ctrl+{} to open {}. Set up.",
+                            ws.number(),
+                            ws.number(),
+                            ws.label()
+                        )
+                    } else {
+                        format!(
+                            "Press {} or Ctrl+{} to open {}.",
+                            ws.number(),
+                            ws.number(),
+                            ws.label()
+                        )
+                    };
+                    let r = super::with_term_extra(
+                        crate::theme::workspace_tab(ui, ws.label(), current, done),
+                        ws.label(),
+                        &extra,
+                    );
                     hint_on_hover(&mut state.info_hint, &r, ws.hint());
                     if r.clicked() {
                         state.workspace = ws;
@@ -238,8 +251,12 @@ fn slider_fits(ui: &egui::Ui, label: &str) -> bool {
 
 /// What the Blackout button says while the wall is black.
 pub const END_BLACKOUT: &str = "End blackout";
-/// What the line above the canvas calls its End blackout, beside the one in the top bar.
-pub const LIGHT_AGAIN: &str = "End blackout and light the wall";
+
+/// True when the Co-Pilot drawer was open on the previous pass.
+pub(crate) fn copilot_open(ctx: &egui::Context) -> bool {
+    let drawer = egui::Id::NULL.with("lumap-copilot-drawer");
+    ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| l.id == drawer))
+}
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn top_controls_items(
@@ -300,26 +317,24 @@ fn top_controls_items(
             editor.push_to_wall();
         }
         let blackout = editor.project.blackout;
-        let bo_r = ui
-            .add(
-                egui::Button::new(if blackout {
-                    RichText::new(END_BLACKOUT)
-                        .strong()
-                        .color(crate::theme::DANGER_FG)
-                } else {
-                    RichText::new("Blackout").color(crate::theme::DANGER_FG)
-                })
-                .fill(if blackout {
-                    crate::theme::DANGER.linear_multiply(0.28)
-                } else {
-                    Color32::TRANSPARENT
-                }),
+        let bo_btn = if blackout {
+            egui::Button::new(
+                RichText::new(END_BLACKOUT)
+                    .strong()
+                    .color(crate::theme::INK),
             )
-            .on_hover_text(if blackout {
-                "The picture comes back on every projector (B)"
-            } else {
-                "Every projector black (B)"
-            });
+            .fill(crate::theme::DANGER)
+            .stroke(egui::Stroke::NONE)
+        } else {
+            egui::Button::new(RichText::new("Blackout").color(crate::theme::DANGER_FG))
+                .fill(crate::theme::RAISED)
+                .stroke(egui::Stroke::new(1.0, crate::theme::DANGER))
+        };
+        let bo_r = ui.add(bo_btn).on_hover_text(if blackout {
+            "The picture comes back on every projector (B)"
+        } else {
+            "Every projector black (B)"
+        });
         hint_on_hover(
             &mut state.info_hint,
             &bo_r,
@@ -338,13 +353,10 @@ fn top_controls_items(
     }
     ui_mode_switch(ui, vp_w, state, actions);
 
-    if vp_w >= 1040.0 && fits(ui, &["Co-Pilot"]) {
+    if vp_w >= 1040.0 && ui.available_width() >= button_room(ui, "Co-Pilot") + 18.0 {
+        let open = copilot_open(ui.ctx());
         let copilot_r = ui
-            .add(
-                egui::Button::new(RichText::new("Co-Pilot").small().color(crate::theme::TEXT))
-                    .fill(crate::theme::RAISED)
-                    .stroke(egui::Stroke::new(1.0, crate::theme::LINE)),
-            )
+            .add(crate::theme::Switch::toggle(open, "Co-Pilot"))
             .on_hover_text("Open slide-over Lumap Co-Pilot drawer (AI room & show helper)");
         hint_on_hover(
             &mut state.info_hint,
@@ -482,34 +494,10 @@ fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions:
     let mut picked = None;
     for mode in [UiMode::Studio, UiMode::Starter] {
         let active = state.ui_mode == mode;
-        let fill = if active {
-            crate::theme::RAISED
-        } else {
-            Color32::TRANSPARENT
-        };
-        let fg = if active {
-            crate::theme::SIGNAL
-        } else {
-            crate::theme::MUTED
-        };
-        let stroke = if active {
-            egui::Stroke::new(1.0, crate::theme::SIGNAL)
-        } else {
-            egui::Stroke::new(1.0, crate::theme::LINE)
-        };
-        let r = ui
-            .add(
-                egui::Button::new(RichText::new(mode.label()).small().color(fg))
-                    .fill(fill)
-                    .stroke(stroke),
-            )
-            .on_hover_text(match mode {
-                UiMode::Starter => "Starter mode: streamlined essentials for quick room setup",
-                UiMode::Studio => {
-                    "Studio mode: expose advanced calibration, OSC, and tuning inline"
-                }
-            });
-        crate::theme::says_on(&r, active);
+        let r = crate::theme::choice(ui, active, mode.label()).on_hover_text(match mode {
+            UiMode::Starter => "Starter mode: streamlined essentials for quick room setup",
+            UiMode::Studio => "Studio mode: expose advanced calibration, OSC, and tuning inline",
+        });
         hint_on_hover(
             &mut state.info_hint,
             &r,
@@ -559,66 +547,107 @@ fn menu(
             ui.close();
         }
         ui.separator();
-        if ui.button("New show").on_hover_text("Ctrl+N").clicked() {
-            actions.new = true;
-            ui.close();
-        }
-        if ui
-            .button("New show, keep the projectors")
-            .on_hover_text("Start an empty show while keeping your projectors, scans, and camera")
-            .clicked()
-        {
-            actions.new_keep_outputs = true;
-            ui.close();
-        }
-        if ui.button("Open…").on_hover_text("Ctrl+O").clicked() {
-            actions.open = true;
-            ui.close();
-        }
-        let recent = cached_existing_recent(ui.ctx(), settings);
-        ui.add_enabled_ui(!recent.is_empty(), |ui| {
-            ui.menu_button("Recent shows", |ui| {
-                for p in recent.iter().take(8) {
-                    let name = p.file_name().map_or_else(
-                        || p.display().to_string(),
-                        |n| n.to_string_lossy().into_owned(),
-                    );
-                    if ui
-                        .button(name)
-                        .on_hover_text(p.display().to_string())
-                        .clicked()
-                    {
-                        actions.open_path = Some(p.clone());
-                        ui.close();
-                    }
-                }
-            })
-            .response
-            .on_disabled_hover_text(NO_RECENT_SHOWS);
-        });
-        if ui.button("Save").on_hover_text("Ctrl+S").clicked() {
-            actions.save = true;
-            ui.close();
-        }
-        if ui
-            .button("Save as…")
-            .on_hover_text("Ctrl+Shift+S")
-            .clicked()
-        {
-            actions.save_as = true;
-            ui.close();
-        }
+        menu_undo_redo(ui, editor);
         ui.separator();
-        mappings_menu(ui, &project_name, state, actions);
-        ui.separator();
-        if ui.button("Add media…").clicked() {
-            actions.add_media = true;
-            ui.close();
-        }
+        menu_files(ui, &project_name, state, settings, actions);
         ui.separator();
         menu_help(ui, editor, state);
         menu_tool_items(ui, state, actions);
     });
+}
+
+fn menu_undo_redo(ui: &mut egui::Ui, editor: &mut Editor) {
+    let undo_hover = editor.history.undo_label().map_or_else(
+        || "Ctrl+Z".to_string(),
+        |label| format!("Undo: {label} (Ctrl+Z)"),
+    );
+    if ui
+        .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+        .on_hover_text(undo_hover)
+        .on_disabled_hover_text(NOTHING_TO_UNDO)
+        .clicked()
+    {
+        editor.undo();
+        ui.close();
+    }
+    let redo_hover = editor.history.redo_label().map_or_else(
+        || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
+        |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
+    );
+    if ui
+        .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
+        .on_hover_text(redo_hover)
+        .on_disabled_hover_text(NOTHING_TO_REDO)
+        .clicked()
+    {
+        editor.redo();
+        ui.close();
+    }
+}
+
+fn menu_files(
+    ui: &mut egui::Ui,
+    project_name: &str,
+    state: &mut PanelState,
+    settings: &Settings,
+    actions: &mut Actions,
+) {
+    if ui.button("New show").on_hover_text("Ctrl+N").clicked() {
+        actions.new = true;
+        ui.close();
+    }
+    if ui
+        .button("New show, keep the projectors")
+        .on_hover_text("Start an empty show while keeping your projectors, scans, and camera")
+        .clicked()
+    {
+        actions.new_keep_outputs = true;
+        ui.close();
+    }
+    if ui.button("Open…").on_hover_text("Ctrl+O").clicked() {
+        actions.open = true;
+        ui.close();
+    }
+    let recent = cached_existing_recent(ui.ctx(), settings);
+    ui.add_enabled_ui(!recent.is_empty(), |ui| {
+        ui.menu_button("Recent shows", |ui| {
+            for p in recent.iter().take(8) {
+                let name = p.file_name().map_or_else(
+                    || p.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                if ui
+                    .button(name)
+                    .on_hover_text(p.display().to_string())
+                    .clicked()
+                {
+                    actions.open_path = Some(p.clone());
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .on_disabled_hover_text(NO_RECENT_SHOWS);
+    });
+    if ui.button("Save").on_hover_text("Ctrl+S").clicked() {
+        actions.save = true;
+        ui.close();
+    }
+    if ui
+        .button("Save as…")
+        .on_hover_text("Ctrl+Shift+S")
+        .clicked()
+    {
+        actions.save_as = true;
+        ui.close();
+    }
+    ui.separator();
+    mappings_menu(ui, project_name, state, actions);
+    ui.separator();
+    if ui.button("Add media…").clicked() {
+        actions.add_media = true;
+        ui.close();
+    }
 }
 
 fn menu_help(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
@@ -854,3 +883,8 @@ pub(in crate::editor::panels) fn cached_existing_recent(
     });
     existing
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "shell_tests.rs"]
+mod tests;

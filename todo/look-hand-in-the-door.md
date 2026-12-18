@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/vision.rs, crates/lumap-vision/src/room_fx/topo
 depends: [looks-know-hour-beat-and-dial]
 added: 2026-12-15
 ---
+
 One cloth, two sizes: a door first, then the whole wall, where it can answer a hand held still.
 
 Pitch: The door goes soft like stretched cloth, and a hand presses out from the other side.
@@ -58,3 +59,15 @@ Hard part: a camera on Wi-Fi lags, so an answering hand always comes late. Make 
 idea: it presses out a second after you hold still, and only where you have held still.
 
 Walking away: 5 cm deep at most, so it holds to about 45 degrees.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-look-hand-in-the-door.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

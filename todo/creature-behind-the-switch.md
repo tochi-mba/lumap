@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/pet.rs, crates/lumap-core/src/pet.rs, crates/lu
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
+
 The cuckoo uses the same opening plate, so it is what this creature does on the hour and not a
 widget of its own.
 
@@ -79,3 +80,18 @@ nothing on the wall.
 
 Hard part: It must sit exactly on the plate. Start the shutters ten pixels outside it and put only
 a soft glow on the plate itself, so a small error is hidden by the light.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-creature-behind-the-switch.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

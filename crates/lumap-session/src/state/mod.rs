@@ -753,7 +753,7 @@ mod wall_check;
 pub mod wall_says;
 pub mod widget_publish;
 pub use music::{Transport, CROSSFADE};
-pub use readiness::{Check, Fix, PlacedReport, Readiness};
+pub use readiness::{CameraFreeFix, CameraFreeIssue, Check, Fix, PlacedReport, Readiness};
 pub use selection::SelectionSet;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

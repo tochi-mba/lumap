@@ -21,6 +21,7 @@ pub mod screens;
 #[cfg(feature = "spout")]
 pub mod spout;
 pub mod startup;
+pub mod system_sound;
 pub mod telemetry;
 
 /// A command for a console program (ffmpeg, ffprobe) that never opens a console window. lumap is

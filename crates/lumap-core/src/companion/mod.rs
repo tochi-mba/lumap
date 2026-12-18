@@ -7,19 +7,34 @@
 //! shadowed, cluttered, unmapped, or user-blocked dead zones.
 
 pub mod ambient;
+pub mod attention;
 pub mod manners;
+pub mod mood;
 pub mod perch;
 pub mod places;
 pub mod privacy;
 pub mod rig;
+pub mod rights;
 pub mod safe_map;
 pub mod sdk;
 pub mod turn;
 pub mod understand;
 pub mod vision;
 
+pub use attention::{
+    AttentionInput, AttentionKind, AttentionMode, AttentionOutput, AttentionState, AttentionTarget,
+    BlinkClock, PieceWatcher,
+};
+pub use mood::{
+    project_film_playing, CreatureLife, CreatureLifeInput, IdleAct, MoodInput, MoodOutput,
+    MoodState,
+};
 pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
 pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
+pub use rights::{
+    command_right, command_right_with, companion_command_right, local_intent_right, CompanionAsker,
+    CompanionRight, GuestCooldown, RightContext, GUEST_CHANGE_COOLDOWN_SECS,
+};
 pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceShape, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
 pub use turn::{CompanionTurn, TurnEffects, TurnState};
@@ -127,7 +142,9 @@ impl FollowCameraMode {
 }
 
 /// Emotional expression displayed by the avatar and bubble accent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum CompanionMood {
     /// Calm attentive default.

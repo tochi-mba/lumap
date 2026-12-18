@@ -109,6 +109,7 @@ enum Endpoint {
     GlareCheck,
     PreviewSchedule,
     PreviewClip,
+    Proof,
 }
 
 impl Endpoint {
@@ -160,6 +161,7 @@ impl Endpoint {
             ["", "lab", "glare_check"] => Self::GlareCheck,
             ["", "lab", "preview", "schedule"] => Self::PreviewSchedule,
             ["", "lab", "preview_clip"] => Self::PreviewClip,
+            ["", "lab", "proof"] => Self::Proof,
             _ => return Err(not_found(path)),
         })
     }
@@ -182,7 +184,8 @@ impl Endpoint {
             | Self::Lint
             | Self::GlareCheck
             | Self::PreviewSchedule
-            | Self::PreviewClip => "POST",
+            | Self::PreviewClip
+            | Self::Proof => "POST",
             _ => "GET",
         }
     }
@@ -227,6 +230,7 @@ impl Endpoint {
             Self::GlareCheck => scan::parse_glare_check(body)?,
             Self::PreviewSchedule => query::parse_schedule_preview(body)?,
             Self::PreviewClip => query::parse_preview_clip(body)?,
+            Self::Proof => scan::parse_proof(body)?,
         })
     }
 }

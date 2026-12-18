@@ -8,6 +8,7 @@ files: [docs/rig/projectors.md]
 depends: [depth-from-one-scan]
 added: 2026-12-15
 ---
+
 The plan: "Your projector is reshaping the picture".
 
 What: When the solved projector is squashed or leans, say so once, with what it costs and what to
@@ -39,3 +40,19 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/projectors.md` -- projector setup and display assignment.
+  - `docs/manual.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/rig/scan-details.md` -- scan internals, depth/lens estimation, and diagnostics.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

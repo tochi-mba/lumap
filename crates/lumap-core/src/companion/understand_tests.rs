@@ -425,6 +425,25 @@ fn clarification_and_two_minute_context_follow_ups() {
         LocalIntent::Ambient { op: AmbientOp::Move { ref surface, .. }, .. } if surface == "shelf-left"
     ));
 
+    // 4b. "move it up" and "take that down" disambiguate via ctx.last_surface even with 2 globes.
+    ctx.record_intent(&back, Some("shelf-right"), Vec::new());
+    let Understood::Do(up) = understand("move it up", &listing, &ctx) else {
+        panic!("expected Do after 'move it up' with 2 globes");
+    };
+    assert!(matches!(
+        up,
+        LocalIntent::Ambient { op: AmbientOp::Move { ref piece, ref surface, .. }, .. }
+            if piece == "globe-2" && surface == "shelf-left"
+    ));
+    let Understood::Do(rem) = understand("take that down", &listing, &ctx) else {
+        panic!("expected Do after 'take that down'");
+    };
+    assert!(matches!(
+        rem,
+        LocalIntent::Ambient { op: AmbientOp::Remove { ref pieces }, .. }
+            if pieces == &vec!["globe-2".to_string()]
+    ));
+
     // 5. After 2 minutes, context expires so "move it up" is no longer bound to "it".
     ctx.age_override = Some(Duration::from_secs(121));
     assert!(!ctx.is_fresh());
@@ -474,11 +493,13 @@ fn typo_tolerance_strictness_and_friendly_fallback_with_ring_buffer() {
     );
 
     // Friendly capability / NotMine replies include 2 tailored room examples and zero raw error jargon.
-    let reply = not_mine_reply(&listing);
-    assert!(reply.contains("left wall") || reply.contains("globe"));
-    assert!(reply.contains("Try:"));
-    assert!(!reply.contains("ANTHROPIC") && !reply.contains("Error"));
-    assert!(what_can_you_do_reply(&listing).contains("Try:"));
+    for v in 0..3 {
+        let reply = not_mine_reply_varied(&listing, v);
+        assert!(reply.contains("left wall") || reply.contains("globe"));
+        assert!(reply.contains("Try:"));
+        assert!(!reply.contains("ANTHROPIC") && !reply.contains("Error"));
+        assert!(what_can_you_do_reply_varied(&listing, v).contains("Try:"));
+    }
 
     // Local failed-phrase ring buffer keeps most recent MAX_FAILED_PHRASES in memory only.
     let mut log = FailedPhraseLog::new();

@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/state/ambient_recipes.rs, crates/lumap-sources/
 depends: [sound-weather-all-round, creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
+
 Why: light only reaches one wall. Sound reaches the whole room. When the steps go on behind you after the
 cat has left the picture, the room itself has a cat in it.
 
@@ -34,3 +35,16 @@ Done when: a test follows a creature once round and its sound and picture agree 
 0.1 s; every one of the five can be tried from its row with *Play it once*; heard once in the real room,
 with notes.
 Size: medium. Value: 5. Sure: 3.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/ambient/sound.md` -- spatial ambient sound routing and volume rules.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-sound-things-leave-the-wall.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

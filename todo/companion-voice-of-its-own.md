@@ -8,6 +8,7 @@ files: []
 depends: []
 added: 2026-12-15
 ---
+
 Check the licences of the program and of every voice before anything ships.
 
 The plan: A voice of its own.
@@ -44,3 +45,15 @@ and shows a guest where the light switch is by lighting the wall around it.
 Paths: `core`, `session`, `app`, `sources`, `control`, `vision` stand for crates/lumap-core/src
 and so on; `mod.rs` alone is crates/lumap-core/src/companion/mod.rs. Read from the code on
 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/companion.md` -- AI Companion behavior, privacy tiers, voice, and wall presence.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-companion-voice-of-its-own.md -- document sidecar/process IPC protocol, hardware/helper fallback behavior, and model licensing boundaries.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

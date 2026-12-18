@@ -1,26 +1,25 @@
 //! Room presence on the Ambient card: wake on camera motion, rest, go dark, greet whoever
 //! walks in; and the manual override's line under the room switch, with Resume Auto.
 
-use crate::editor::state::ambient_presence::PresenceSensitivity;
+use crate::editor::state::ambient_presence::{PresenceSensitivity, TakeoverEnd};
 use crate::editor::Editor;
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText};
 use lumap_core::presence::{PresenceConfig, PresenceState};
 use std::ops::RangeInclusive;
 
-/// The override's line under the room switch while the room is taken over by hand, and the
-/// button that hands it back.
+/// The override's line under the room switch while the room is taken over by hand, with its
+/// duration choices and Resume Auto.
 pub(super) fn override_line(ui: &mut egui::Ui, editor: &mut Editor) {
-    let Some(line) = editor.takeover_line() else {
+    editor.hydrate_takeover();
+    let Some(view) = editor.takeover_view() else {
         return;
     };
-    let detail = line
-        .strip_prefix("Manual override active -- ")
-        .unwrap_or(&line)
-        .to_string();
     let mut resume = false;
+    let mut chosen_end = None;
     ui.horizontal_wrapped(|ui| {
         crate::theme::pill_tone(ui, "Manual override active", PillTone::Warning);
+        ui.label(RichText::new(&view.yours).strong());
         resume = ui
             .button("Resume Auto")
             .on_hover_text(
@@ -29,7 +28,38 @@ pub(super) fn override_line(ui: &mut egui::Ui, editor: &mut Editor) {
             )
             .clicked();
     });
-    ui.add(egui::Label::new(RichText::new(detail).weak().small()).wrap());
+    ui.horizontal_wrapped(|ui| {
+        let until_label = format!("Until {}", view.until_part);
+        let until_hint = format!(
+            "End this manual override when {} begins (skipping changes under 30 min away).",
+            view.until_part
+        );
+        if crate::theme::choice(ui, view.end == TakeoverEnd::UntilNextPart, &until_label)
+            .on_hover_text(until_hint)
+            .clicked()
+        {
+            chosen_end = Some(TakeoverEnd::UntilNextPart);
+        }
+        if crate::theme::choice(ui, view.end == TakeoverEnd::ForTwoHours, "For 2 hours")
+            .on_hover_text("Hold this manual change for 2 hours, then return to Auto.")
+            .clicked()
+        {
+            chosen_end = Some(TakeoverEnd::ForTwoHours);
+        }
+        if crate::theme::choice(ui, view.end == TakeoverEnd::UntilISay, "Until I say")
+            .on_hover_text(
+                "Keep this manual override until you press Resume Auto (or the room stays empty \
+                 while camera presence is watching).",
+            )
+            .clicked()
+        {
+            chosen_end = Some(TakeoverEnd::UntilISay);
+        }
+    });
+    ui.add(egui::Label::new(RichText::new(&view.detail).weak().small()).wrap());
+    if let Some(end) = chosen_end {
+        editor.set_takeover_end(end);
+    }
     if resume {
         editor.resume_auto();
     }
@@ -77,7 +107,7 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                 .on_hover_text(
                     "Watch the camera for people: full while someone is there, a greeting when \
                      someone walks in, a dim clock-only rest when it is quiet, dark when it stays \
-                     empty. A change by hand pauses it until Resume Auto.",
+                     empty. A change by hand pauses it until the next part of the day (or Resume Auto).",
                 )
                 .changed()
             {
@@ -240,7 +270,7 @@ fn rows(ui: &mut egui::Ui, editor: &mut Editor, cfg: &PresenceConfig) {
         },
         Setting {
             label: "Override ends after empty",
-            hint: "Minutes empty before a manual room change returns to Auto (0 keeps forever).",
+            hint: "Minutes empty before a manual room change returns to Auto early (0 skips empty-room early end).",
             value: cfg.override_expiry_secs / 60.0,
             range: 0.0..=1440.0,
             scale: 1.0,
@@ -275,5 +305,62 @@ fn row(ui: &mut egui::Ui, editor: &mut Editor, s: &Setting) {
     if r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged()) {
         editor.commit();
         editor.keep_room_ambient();
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests {
+    use super::*;
+    use crate::editor::state::ambient::{Content, Put};
+    use egui_kittest::kittest::Queryable;
+    use lumap_core::project::{day_part, demo_project};
+
+    #[test]
+    fn override_line_shows_yours_until_evening_and_three_choices() {
+        let mut e = Editor::new(demo_project(), None);
+        let surf = e.project.surfaces[0].id.clone();
+        let src = e.project.sources[0].id.clone();
+        e.ambient_put(Put {
+            id: "evening".into(),
+            hours: Some(Some(day_part("evening").unwrap().hours)),
+            ..Put {
+                id: String::new(),
+                surface: surf,
+                content: Content::Source(src),
+                opacity: None,
+                blend: None,
+                hours: None,
+                sound: None,
+            }
+        })
+        .unwrap();
+        e.ambient_settings(|a| a.enabled = true);
+        e.fixed_clock_secs = Some(12.0 * 3600.0);
+        e.tick_show(0.0);
+        assert!(e.ambient_settings(|a| a.level = 0.5));
+
+        let mut h = egui_kittest::Harness::new_ui(|ui| {
+            override_line(ui, &mut e);
+        });
+        h.run();
+        assert!(h.query_by_label("Manual override active").is_some());
+        assert!(h.query_by_label("Yours until Evening").is_some());
+        assert!(h.query_by_label("Until Evening").is_some());
+        assert!(h.query_by_label("For 2 hours").is_some());
+        assert!(h.query_by_label("Until I say").is_some());
+        assert!(h.query_by_label("Resume Auto").is_some());
+
+        h.get_by_label("For 2 hours").click();
+        h.run();
+        assert!(h.query_by_label("Yours for 2 hours").is_some());
+
+        h.get_by_label("Until I say").click();
+        h.run();
+        assert!(h.query_by_label("Yours until I say").is_some());
+
+        h.get_by_label("Until Evening").click();
+        h.run();
+        assert!(h.query_by_label("Yours until Evening").is_some());
     }
 }

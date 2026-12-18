@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/assistant_loop.rs, crates/lumap-session/src/ass
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **It cannot hold a conversation.** Seen in code. Each message starts with a clean
 page: `assistant_loop.rs:559` is `vec![TurnMessage::user(user_prompt)]` and `assistant.rs:start`
 clears the rest. Yet its instructions tell it to "ask which one rather than guess"
@@ -58,3 +59,17 @@ Visible: the price of today on the card. **Size** medium. **Value** 4. **Sure** 
 Paths: `core`, `session`, `app`, `sources`, `control`, `vision` stand for crates/lumap-core/src
 and so on; `mod.rs` alone is crates/lumap-core/src/companion/mod.rs. Read from the code on
 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/companion.md` -- AI Companion behavior, privacy tiers, voice, and wall presence.
+  - `docs/interactive/co-pilot.md` -- Co-Pilot permissions, actions, and approvals.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-companion-light-mind-for-small-talk.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

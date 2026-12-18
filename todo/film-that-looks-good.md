@@ -8,6 +8,7 @@ files: [docs/perform/recording.md, crates/lumap-sources/src/live_input/camera/re
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **The picture is always asked for at 1280x720**, though `docs/recording.md` speaks
 of 1920x1080. Seen in the code: `reopen.rs:83` passes the defaults; nothing sets `CaptureSettings`
 anywhere. The film is then cut to the projection, so it gets smaller still.
@@ -35,3 +36,18 @@ called that and a good one is not.
 Read from the code on 2026-12-15, before the camera worker's changes were merged, and not run on
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/perform/recording.md` -- show recording, camera lag sync, and takes.
+  - `docs/recording.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/camera.md` -- camera selection, orientation, and health readouts.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-film-that-looks-good.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

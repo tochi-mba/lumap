@@ -56,7 +56,10 @@ fn overlap_label(overlap: Rect) -> String {
 
 /// The projector a click on a display places there, and whether it is on a display already (the
 /// click then moves it).
-fn assignment_target(editor: &Editor, monitors: &[MonitorInfo]) -> Option<(String, bool)> {
+pub(crate) fn assignment_target(
+    editor: &Editor,
+    monitors: &[MonitorInfo],
+) -> Option<(String, bool)> {
     let id = target_output_for_assignment(editor, monitors)?;
     let placed = editor
         .project
@@ -67,12 +70,36 @@ fn assignment_target(editor: &Editor, monitors: &[MonitorInfo]) -> Option<(Strin
 
 /// What a click on a free display does, naming the projector that will land there. `target` is
 /// that projector and whether it is on a display already.
-fn assign_hint(target: Option<(&str, bool)>) -> String {
+pub(crate) fn click_to_move_projector_here(target: Option<(&str, bool)>) -> String {
     match target {
         Some((id, false)) => format!("Click to put projector \"{id}\" here"),
         Some((id, true)) => format!("Click to move projector \"{id}\" here"),
         None => "Add a projector to use this display".into(),
     }
+}
+
+fn assign_hint(target: Option<(&str, bool)>) -> String {
+    click_to_move_projector_here(target)
+}
+
+const HOVER_DISPLAY_ID: &str = "lumap-stage-hover-display";
+
+/// Marks `monitor_name` as hovered/focused for the current frame so Stage highlights it and
+/// flashes its name.
+pub(crate) fn flash_display_on_hover(ctx: &egui::Context, monitor_name: &str) {
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            egui::Id::unique(HOVER_DISPLAY_ID),
+            (frame, monitor_name.to_string()),
+        )
+    });
+}
+
+fn take_hovered_display(ctx: &egui::Context) -> Option<String> {
+    let (frame, name) =
+        ctx.data_mut(|d| d.remove_temp::<(u64, String)>(egui::Id::unique(HOVER_DISPLAY_ID)))?;
+    (frame == ctx.cumulative_frame_nr()).then_some(name)
 }
 
 /// What letting go of a dragged dock card does: over a display it lands there, anywhere else it
@@ -193,12 +220,26 @@ pub fn show(
         .collect();
 
     let intent = pointer_intent(ui, &response, editor, state, monitors, &unplaced);
-    let hot = intent.as_ref().and_then(|i| i.display);
+    let hovered_display = take_hovered_display(ui.ctx());
+    let hot = intent.as_ref().and_then(|i| i.display).or_else(|| {
+        hovered_display
+            .as_deref()
+            .and_then(|name| monitors.iter().position(|m| m.name == name))
+    });
     draw_monitors(ui, &painter, editor, state, monitors, editor_monitor, hot);
     draw_placed_outputs(ui, &painter, editor, state, avail, format);
     draw_overlaps(ui, &painter, &placed, (origin, scale));
     draw_output_chrome(&painter, editor, monitors, &state.stage_rects);
     state.ghost.paint_stage(&painter, &state.stage_rects);
+    paint_stage_preview_and_flash(
+        ui,
+        &painter,
+        editor,
+        state,
+        monitors,
+        hovered_display.as_deref(),
+        hot,
+    );
 
     if dock_h > 0.0 {
         let dock_area = Rect::from_min_max(Pos2::new(avail.min.x, avail.max.y - dock_h), avail.max);
@@ -210,6 +251,49 @@ pub fn show(
 
     handle_stage_interaction(&response, editor, state, monitors, scale);
     menu::show(&response, editor, state, monitors, actions);
+}
+
+fn paint_stage_preview_and_flash(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    editor: &mut Editor,
+    state: &mut CanvasState,
+    monitors: &[MonitorInfo],
+    hovered_display: Option<&str>,
+    hot: Option<usize>,
+) {
+    if let Some(req) = super::ghost_overlay::PreviewRequest::take(ui.ctx()) {
+        if !editor.show_mode {
+            if req.on_wall && req.preview.outline.len() == 4 {
+                editor.glow_at(
+                    &req.preview.output,
+                    [
+                        req.preview.outline[0],
+                        req.preview.outline[1],
+                        req.preview.outline[2],
+                        req.preview.outline[3],
+                    ],
+                );
+            }
+            state.ghost.paint_stage_preview(
+                painter,
+                &state.stage_rects,
+                editor.show_mode,
+                &req.preview,
+            );
+        }
+    }
+    if let Some(mon_idx) = hot.filter(|_| hovered_display.is_some()) {
+        if let (Some(m), Some((_, sr))) = (
+            monitors.get(mon_idx),
+            state
+                .stage_monitor_rects
+                .iter()
+                .find(|(i, _)| *i == mon_idx),
+        ) {
+            paint_display_flash(painter, *sr, &setup::display_label(m));
+        }
+    }
 }
 
 /// Works out what the pointer would do to the display under it: a dock card being dragged
@@ -279,6 +363,25 @@ fn paint_pointer_words(ctx: &egui::Context, bounds: Rect, at: Pos2, words: &str)
         egui::StrokeKind::Inside,
     );
     painter.galley(pill.min + Vec2::new(6.0, 4.0), galley, crate::theme::TEXT);
+}
+
+/// Flashes the display's own name over its Stage rectangle while hovered in the Output menu.
+fn paint_display_flash(painter: &egui::Painter, sr: Rect, label: &str) {
+    painter.rect_filled(sr, 4.0, crate::theme::SIGNAL.linear_multiply(0.18));
+    painter.rect_stroke(
+        sr,
+        4.0,
+        Stroke::new(2.0, crate::theme::SIGNAL),
+        egui::StrokeKind::Inside,
+    );
+    let galley = painter.layout_no_wrap(
+        label.to_owned(),
+        egui::FontId::proportional(14.0),
+        crate::theme::INK,
+    );
+    let pill = Rect::from_center_size(sr.center(), galley.size() + Vec2::new(14.0, 8.0));
+    painter.rect_filled(pill, 4.0, crate::theme::SIGNAL);
+    painter.galley(pill.min + Vec2::new(7.0, 4.0), galley, crate::theme::INK);
 }
 
 fn draw_monitors(

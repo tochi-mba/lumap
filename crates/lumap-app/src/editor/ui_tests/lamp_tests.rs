@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::editor::panels::steps::lamp_ui::{CHIP_SWITCHES, HOLD_SHADE, THROUGH_SHOWS, TILE_ALERT};
+use egui_kittest::kittest::NodeT as _;
 use lumap_core::game::{AmbientLampMode, ControllerLocation, LampEffect, LampMode};
 use lumap_core::haptics::{LampChoice, LampTile};
 
@@ -152,4 +153,18 @@ fn the_tile_alert_flash_can_be_switched_off() {
     assert_eq!(h.state().editor.history.undo_len(), steps + 1);
     click(&mut h, TILE_ALERT);
     assert!(h.state().editor.project.game.lightbar.tile_alert);
+}
+
+#[test]
+fn light_bridge_tile_description_matches_canonical_terms_list() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Ambient");
+    let expected = crate::editor::panels::term_description("Light Bridge").unwrap();
+    assert_eq!(LampTile::LightBridge.help(), expected);
+    let tile = h.get_by_label("Light Bridge");
+    assert_eq!(
+        tile.accesskit_node().description().as_deref(),
+        Some(expected)
+    );
 }

@@ -6,58 +6,23 @@ use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 use super::content::{
-    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, FEWER_LOOKS,
-    MORE_LOOKS, PATTERNS, SOLID_PRESETS, SPOUT_FOLD,
+    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS,
+    SOLID_PRESETS, SPOUT_FOLD,
 };
+pub(super) use super::content_features::{draw_scope_tag, filters, more_looks_toggle};
 use super::content_previews::pattern_preview;
 use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{SourceKind, TestPattern, OWN_SOURCE};
-use lumap_sources::last_light_src::{is_last_light_source, LastLightParams};
-use lumap_sources::solid_soft::{
-    SolidLightSettings, MAX_SOFT_EDGE_PCT, MAX_WARMTH_K, MIN_SOFT_EDGE_PCT, MIN_WARMTH_K,
-};
+use lumap_sources::last_light_src::LastLightParams;
+#[cfg(test)]
+use lumap_sources::solid_soft::SolidLightSettings;
 use std::sync::Arc;
 
 /// Tag shown on tiles targeting one surface.
 pub const TAG_ONE_SURFACE: &str = "one surface";
 /// Tag shown on tiles targeting the whole projector.
 pub const TAG_WHOLE_PROJECTOR: &str = "whole projector";
-
-pub(super) fn filters(ui: &mut egui::Ui, filter: &mut Filter) {
-    ui.horizontal_wrapped(|ui| {
-        for (which, text) in [
-            (Filter::All, "All"),
-            (Filter::Looks, "Looks"),
-            (Filter::Widgets, "Widgets"),
-            (Filter::RoomEffects, "Room FX"),
-            (Filter::Creatures3d, "Creatures & 3D"),
-            (Filter::Media, "Project Media"),
-            (Filter::Light, "Light"),
-            (Filter::SetUp, "Set up"),
-        ] {
-            if crate::theme::choice(ui, *filter == which, text).clicked() {
-                *filter = which;
-            }
-        }
-    });
-}
-
-/// The All view's fold: `n` more looks in the categories `names`, shown or hidden.
-pub(super) fn more_looks_toggle(ui: &mut egui::Ui, more: &mut bool, n: usize, names: &str) {
-    let (label, hint) = if *more {
-        (
-            FEWER_LOOKS,
-            "Only the first category, as the library opens".to_string(),
-        )
-    } else {
-        (MORE_LOOKS, format!("{n} more looks: {names}"))
-    };
-    if ui.button(label).on_hover_text(hint).clicked() {
-        *more = !*more;
-    }
-    ui.add_space(6.0);
-}
 
 /// Where content made by `+ Add` goes.
 pub(super) fn place_added(editor: &mut Editor, id: &str) {
@@ -200,25 +165,6 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(6.0);
 }
 
-/// Renders the small `"one surface"` or `"whole projector"` scope tag on a library tile.
-pub(super) fn draw_scope_tag(ui: &egui::Ui, r: &egui::Response, tag: &str) {
-    if !ui.is_rect_visible(r.rect) {
-        return;
-    }
-    let painter = ui.painter_at(r.rect);
-    let font = egui::FontId::proportional(9.5);
-    let galley = painter.layout_no_wrap(tag.to_string(), font, crate::theme::MUTED);
-    let pad = egui::vec2(5.0, 2.0);
-    let pill =
-        egui::Rect::from_min_size(r.rect.min + egui::vec2(6.0, 6.0), galley.size() + pad * 2.0);
-    painter.rect_filled(
-        pill,
-        egui::CornerRadius::same(4),
-        egui::Color32::from_black_alpha(195),
-    );
-    painter.galley(pill.min + pad, galley, crate::theme::MUTED);
-}
-
 /// Renders the **Light** group (White, soft-edged warm solids, Last Light) and **Set up** group
 /// (Grid, Colour bars, Checker, Grey ramp on the Tool stage).
 pub(super) fn render_light_and_setup(
@@ -275,63 +221,111 @@ fn render_light_group(
         "Borrow a Colour",
         "light camera lemon colour spill flood ring boost keeps seam",
     );
+    let show_strip = matches_query(
+        query,
+        "Hidden Strip Lights",
+        "light strip shelf picture glow behind outline gap reach scenery",
+    );
     let count = usize::from(show_white)
         + presets.len()
         + usize::from(show_last_light)
-        + usize::from(show_borrow);
+        + usize::from(show_borrow)
+        + usize::from(show_strip);
     if count == 0 {
         return (false, None);
     }
+    let show = [show_white, show_last_light, show_borrow, show_strip];
     let mut clicked = None;
     crate::theme::section_header(ui, &format!("Light ({count})"));
     grid(ui, |ui| {
-        if show_white {
-            super::content::add_tagged_tile(
-                ui,
-                editor,
-                menu,
-                &mut clicked,
-                Tile::White,
-                "White",
-                "Soft-edged warm white light (one surface)",
-                TAG_ONE_SURFACE,
-                |_| None,
-            );
-        }
-        for (i, (name, blurb, ..)) in presets {
-            super::content::add_tagged_tile(
-                ui,
-                editor,
-                menu,
-                &mut clicked,
-                Tile::SolidLight(i),
-                name,
-                &format!("{blurb} ({TAG_ONE_SURFACE})"),
-                TAG_ONE_SURFACE,
-                |_| None,
-            );
-        }
-        if show_last_light {
-            super::content::add_tagged_tile(
-                ui, editor, menu, &mut clicked, Tile::LastLight, "Last Light",
-                "Sunset climbs your scanned ledges and runs backwards to wake you (whole projector)",
-                TAG_WHOLE_PROJECTOR, |_| None,
-            );
-        }
-        if show_borrow {
-            super::content::add_tagged_tile(
-                ui, editor, menu, &mut clicked, Tile::BorrowColour, "Borrow a Colour",
-                "Hold a colourful object in the waiting ring or Phone Remote to flood the room (one surface)",
-                TAG_ONE_SURFACE, |_| None,
-            );
-        }
+        render_light_tiles(ui, editor, menu, &mut clicked, &presets, show);
     });
+    if matches!(state.library.filter, Filter::All | Filter::Light) {
+        super::roomview::hidden_strip_controls(ui, editor);
+    }
     if state.library.filter == Filter::Light {
-        solid_light_controls(ui, editor);
+        super::roomview::solid_light_controls(ui, editor);
         last_light_controls(ui, editor);
         super::borrow_colour_ui::borrow_colour_controls(ui, editor);
     }
     (true, clicked)
+}
+
+type SolidPresetEntry<'a> = (usize, &'a (&'static str, &'static str, [f32; 4], f32, f32));
+
+fn render_light_tiles(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    menu: &mut LibraryMenu,
+    clicked: &mut Option<Tile>,
+    presets: &[SolidPresetEntry<'_>],
+    [show_white, show_last_light, show_borrow, show_strip]: [bool; 4],
+) {
+    if show_white {
+        super::content::add_tagged_tile(
+            ui,
+            editor,
+            menu,
+            clicked,
+            Tile::White,
+            "White",
+            "Soft-edged warm white light (one surface)",
+            TAG_ONE_SURFACE,
+            |_| None,
+        );
+    }
+    for (i, (name, blurb, ..)) in presets {
+        super::content::add_tagged_tile(
+            ui,
+            editor,
+            menu,
+            clicked,
+            Tile::SolidLight(*i),
+            name,
+            &format!("{blurb} ({TAG_ONE_SURFACE})"),
+            TAG_ONE_SURFACE,
+            |_| None,
+        );
+    }
+    if show_last_light {
+        super::content::add_tagged_tile(
+            ui,
+            editor,
+            menu,
+            clicked,
+            Tile::LastLight,
+            "Last Light",
+            "Sunset climbs your scanned ledges and runs backwards to wake you (whole projector)",
+            TAG_WHOLE_PROJECTOR,
+            |_| None,
+        );
+    }
+    if show_borrow {
+        super::content::add_tagged_tile(
+            ui,
+            editor,
+            menu,
+            clicked,
+            Tile::BorrowColour,
+            "Borrow a Colour",
+            "Hold a colourful object in the waiting ring or Phone Remote to flood the room (one surface)",
+            TAG_ONE_SURFACE,
+            |_| None,
+        );
+    }
+    if show_strip {
+        super::content::add_tagged_tile(
+            ui,
+            editor,
+            menu,
+            clicked,
+            Tile::HiddenStrip,
+            "Hidden Strip Lights",
+            "Soft glow spills out from behind a mapped shelf or picture (one surface)",
+            TAG_ONE_SURFACE,
+            |_| None,
+        );
+    }
 }
 
 fn render_setup_group(
@@ -378,59 +372,6 @@ fn render_setup_group(
         }
     });
     (true, clicked)
-}
-
-fn solid_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
-    let sid = match &editor.selection {
-        Selection::Surface { id, .. } => editor
-            .project
-            .surface(id)
-            .map(|s| s.source.clone())
-            .filter(|src_id| {
-                !is_last_light_source(&editor.project, src_id)
-                    && editor
-                        .project
-                        .source(src_id)
-                        .is_some_and(|s| matches!(s.kind, SourceKind::Solid { .. }))
-            }),
-        _ => None,
-    };
-    let Some(source_id) = sid else {
-        return;
-    };
-    let current =
-        SolidLightSettings::read_from_project(&editor.project, &source_id).unwrap_or_default();
-    let mut warmth = current.warmth_k;
-    let mut soft = current.soft_edge_pct;
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.label(
-            RichText::new(format!("Light settings ({source_id})"))
-                .small()
-                .strong(),
-        );
-        let wr = ui
-            .add(egui::Slider::new(&mut warmth, MIN_WARMTH_K..=MAX_WARMTH_K).text("Warmth (K)"))
-            .on_hover_text("1800 K candle amber to 6500 K neutral daylight");
-        let sr = ui
-            .add(
-                egui::Slider::new(&mut soft, MIN_SOFT_EDGE_PCT..=MAX_SOFT_EDGE_PCT)
-                    .text("Soft edge (%)"),
-            )
-            .on_hover_text("Feathers smoothly to #000000 before reaching the edge");
-        if wr.changed() || sr.changed() {
-            let next = SolidLightSettings {
-                warmth_k: warmth,
-                soft_edge_pct: soft,
-            };
-            editor.edit_named("Adjust Light solid", |p| {
-                SolidLightSettings::write_to_project(p, &source_id, next);
-            });
-            editor.sources.sync(&editor.project);
-        }
-        crate::editor::panels::finish_drag(editor, &wr);
-        crate::editor::panels::finish_drag(editor, &sr);
-    });
-    ui.add_space(4.0);
 }
 
 fn last_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -626,6 +567,9 @@ pub(super) fn render_media_section(
         }
         spout_fold(ui, editor, &mut state.spout_sender);
     }
+    if super::bundled_library::section(ui, editor, query) {
+        shown_any = true;
+    }
     (shown_any, clicked)
 }
 
@@ -730,7 +674,7 @@ fn show_targets(ctx: &egui::Context, editor: &Editor, canvas: &CanvasState) {
         let what = if matches!(preview, Destination::Whole) {
             "whole projector"
         } else {
-            "new surface"
+            "makes a new surface over the whole picture"
         };
         Destination::caption(&painter, rect.center(), &format!("{output} · {what}"));
         return;
@@ -817,7 +761,15 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
             .surfaces_for_output(&out)
             .iter()
             .rev()
-            .find(|s| s.visible && contains(&s.warp, p))
+            .find(|s| {
+                s.visible
+                    && !lumap_session::room::whole::is_hidden_strip_source(
+                        &editor.project,
+                        &s.source,
+                    )
+                    && !lumap_core::snow_dome::is_snow_dome_source(&editor.project, &s.source)
+                    && contains(&s.warp, p)
+            })
             .map(|s| (s.id.clone(), s.warp.clone()))
         else {
             return;
@@ -986,5 +938,44 @@ mod tests {
         };
         assert!((settings.warmth_k - 3000.0).abs() < 1e-4);
         assert!((settings.soft_edge_pct - 15.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn active_tile_is_marked_on_surface_now_and_hidden_strip_preserves_target_content() {
+        let mut e = Editor::new(demo_project(), None);
+        let canvas = CanvasState::default();
+        let mut lib = LibraryState::default();
+        e.selection = Selection::Surface {
+            id: "logo".into(),
+            mask: None,
+        };
+        let Some(orig_logo) = e.project.surface("logo").map(|s| s.source.clone()) else {
+            panic!("missing logo surface");
+        };
+        // Press White -> active on logo, second press restores orig_logo even after another edit.
+        press_tile(&mut e, &canvas, &mut lib, Tile::White);
+        let (active, surf) = crate::editor::panels::steps::library_menu::active_tile_for_targets(
+            &e,
+            &["logo".into()],
+        );
+        assert_eq!(active, Some(Tile::White));
+        assert_eq!(surf.as_deref(), Some("logo"));
+        e.edit(|p| p.master = 0.5);
+        press_tile(&mut e, &canvas, &mut lib, Tile::White);
+        assert_eq!(
+            e.project.surface("logo").map(|s| s.source.as_str()),
+            Some(orig_logo.as_str())
+        );
+        assert!((e.project.master - 0.5).abs() < 1e-6);
+
+        // Press HiddenStrip -> attaches strip without overwriting logo's source; press again removes.
+        press_tile(&mut e, &canvas, &mut lib, Tile::HiddenStrip);
+        assert_eq!(
+            e.project.surface("logo").map(|s| s.source.as_str()),
+            Some(orig_logo.as_str())
+        );
+        assert!(lumap_session::room::whole::hidden_strip_for_surface(&e.project, "logo").is_some());
+        press_tile(&mut e, &canvas, &mut lib, Tile::HiddenStrip);
+        assert!(lumap_session::room::whole::hidden_strip_for_surface(&e.project, "logo").is_none());
     }
 }

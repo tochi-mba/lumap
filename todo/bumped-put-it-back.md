@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/shift.rs, crates/lumap-vision/src/realign.rs, cr
 depends: []
 added: 2026-12-15
 ---
+
 Also the engine under tool-slide-the-room-home, and the answer look-before-you-move-the-scene
 gives when a projector really moved. Its button belongs on the show screen and on the remote.
 
@@ -50,3 +51,18 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 on it. Found on 2026-12-15.
 
 Note (2026-12-15, every-control): From the audit of every control: today's banner (follow_wizard.rs:95-135) makes 'Redesign', the rarer answer, the bright button and 'Re-fit', the right one, small. Use one set of words for both: 'The projector was bumped. Put the picture back?' with 'Put it back' bright. See controls-scan-and-moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/rig/alignment.md` -- alignment check and post-bump realignment behavior.
+  - `docs/reference/troubleshooting.md` -- add symptoms, diagnostic hints, and recovery steps for new failure/fallback states.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-bumped-put-it-back.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

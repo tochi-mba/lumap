@@ -8,6 +8,7 @@ files: [crates/lumap-render/src/shaders/post.wgsl, crates/lumap-core/src/project
 depends: [what-the-wall-gives-back]
 added: 2026-12-15
 ---
+
 The plan: The wall's own colour taken out.
 
 **What.** A slider, **Hide the wall's pattern**, that evens out paint, wood grain, posters and
@@ -45,3 +46,16 @@ side in the panel.
 
 Read from the code on 2026-12-15, not run on the rig: line numbers may have moved. 'Tried' means
 ffmpeg and ffprobe were run on small made-up films.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/projectors.md` -- projector setup and display assignment.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-hide-the-walls-own-pattern.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

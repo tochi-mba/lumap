@@ -2,6 +2,7 @@
 //! `baked_warp.json`, per-output UV warp/blend PNGs, and `LumapBakedWarp.shader`), and the
 //! Complete Game Kit that adds the engine starter packs.
 
+pub mod film_kit;
 mod packs;
 
 pub use packs::{pack_files, KitPacks};

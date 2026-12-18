@@ -9,6 +9,8 @@ use eframe::egui::{self, RichText};
 
 /// Sends the cue with GO.
 pub const GO: &str = "GO this cue";
+/// Tries another look on just this cue/moment.
+pub const REMIX: &str = "Remix look";
 /// The submenu of quick fades.
 pub const QUICK_FADE: &str = "Quick fade";
 /// Makes the show wait for GO after the cue or not, as "Then go on by itself" does unticked.
@@ -83,6 +85,14 @@ pub fn cue(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
         .clicked()
     {
         editor.duplicate_cue(i);
+        ui.close();
+    }
+    if ui
+        .button(REMIX)
+        .on_hover_text("Try another look on just this moment without rebuilding the show")
+        .clicked()
+    {
+        editor.remix_cue(i);
         ui.close();
     }
     let changes = lumap_session::plain_words::cue_changes(editor, i);

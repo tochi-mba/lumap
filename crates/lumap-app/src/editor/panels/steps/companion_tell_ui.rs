@@ -78,8 +78,45 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
             .weak()
             .small(),
     );
+    if !editor.companion.tell.for_copilot.is_empty() {
+        let first = editor
+            .companion
+            .tell
+            .for_copilot
+            .first()
+            .map(String::as_str)
+            .unwrap_or_default();
+        ui.label(
+            RichText::new(format!(
+                "Waiting in queue ({}): \"{first}\"",
+                editor.companion.tell.for_copilot.len()
+            ))
+            .color(crate::theme::WARNING)
+            .small(),
+        );
+    } else if editor.companion.tell.pending_outside_ai.is_some() {
+        ui.label(
+            RichText::new("Waiting for connected AI (falls back after 15 s)...")
+                .weak()
+                .small(),
+        );
+    }
+    if editor.companion.tell.claude_ready() || editor.companion.tell.claude_today_usd > 0.0 {
+        let today = crate::editor::panels::settings::settings_claude::format_usd(
+            editor.companion.tell.claude_today_usd,
+        );
+        ui.label(
+            RichText::new(format!(
+                "Today's Claude cost: {today} / ${:.2}",
+                editor.companion.tell.claude_day_limit_usd
+            ))
+            .weak()
+            .small(),
+        );
+    }
     ui.add_space(3.0);
     render_quick_actions(ui, editor);
+    render_tonight_list(ui, editor);
 }
 
 fn render_recent_turns(
@@ -179,16 +216,48 @@ fn render_quick_actions(ui: &mut egui::Ui, editor: &mut Editor) {
             );
         }
 
-        let undo_count = editor.companion.tell.active_undo_count();
+        let undo_count = editor.tonight_active_count();
         if undo_count > 0
             && ui
                 .small_button(format!("Undo what it did tonight ({undo_count})"))
-                .on_hover_text("Undo every companion room edit from this session")
+                .on_hover_text(
+                    "Reverse all ticked companion changes from tonight, keeping your own edits",
+                )
                 .clicked()
         {
-            editor.undo_all_companion_turns();
+            editor.undo_what_companion_did_tonight();
         }
     });
+}
+
+fn render_tonight_list(ui: &mut egui::Ui, editor: &mut Editor) {
+    let entries = editor.tonight_entries_newest_first();
+    if entries.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.label(RichText::new("What it did tonight").weak().small());
+    for entry in entries {
+        ui.push_id(("tonight", entry.id), |ui| {
+            if entry.undone {
+                let note = if entry.kept_names.is_empty() {
+                    format!("{} (undone)", entry.in_words())
+                } else {
+                    format!(
+                        "{} (kept your edit to {})",
+                        entry.in_words(),
+                        entry.kept_names.join(", ")
+                    )
+                };
+                ui.label(RichText::new(note).weak().small());
+            } else {
+                let mut ticked = entry.ticked;
+                if ui.checkbox(&mut ticked, entry.in_words()).changed() {
+                    editor.set_tonight_entry_ticked(entry.id, ticked);
+                }
+            }
+        });
+    }
 }
 
 #[cfg(test)]
@@ -274,5 +343,64 @@ mod tests {
         assert!(h.query_by_label("Talk to Nova").is_some());
         assert!(h.query_by_label("Microphone").is_none());
         assert!(h.query_by_label("Talk now").is_none());
+    }
+
+    #[test]
+    fn kittest_tonight_list_shows_ticks_and_undoes_checked_entries() {
+        use lumap_core::command::{Actor, Command, CommandEnvelope};
+        use lumap_core::companion::ambient::PieceWhat;
+        use lumap_core::companion::rights::CompanionAsker;
+
+        let mut editor = Editor::new(demo_project(), None);
+        editor.apply_companion_command(CompanionCommand::SetEnabled(true));
+        editor
+            .set_surface_nicknames("logo", &["the shelf".into()])
+            .unwrap();
+        editor.bus.clock_override_local_secs = Some(1_797_628_440);
+        editor
+            .dispatch(
+                CommandEnvelope::new(
+                    Actor::Companion(CompanionAsker::Phone),
+                    Command::AmbientAddPiece {
+                        what: PieceWhat {
+                            illusion: Some("globe".into()),
+                            ..PieceWhat::default()
+                        },
+                        place: "the shelf".into(),
+                        zone: None,
+                    },
+                ),
+                1.0,
+            )
+            .unwrap();
+        editor.edit_named("Owner surface edit", |p| p.surfaces[0].opacity = 0.4);
+
+        let expected_line = editor.tonight_entries_newest_first()[0].in_words();
+        assert!(
+            expected_line.contains("21:14, asked from a phone"),
+            "{expected_line}"
+        );
+
+        {
+            let ed = &mut editor;
+            let mut themed = false;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 520.0))
+                .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| talk_section(ui, ed));
+                });
+            h.run();
+
+            assert!(h.query_by_label("What it did tonight").is_some());
+            assert!(h.query_by_label(expected_line.as_str()).is_some());
+            h.get_by_label("Undo what it did tonight (1)").click();
+            h.run();
+        }
+        assert!(editor.project.ambient.piece("globe").is_none());
+        assert!((editor.project.surfaces[0].opacity - 0.4).abs() < 1e-6);
     }
 }

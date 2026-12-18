@@ -103,9 +103,28 @@ the tops of the ledges and in the corners, the darker the wall the better, and c
 together. For all four, *intensity* sets how much there is and how bright, the beat (by
 `audio_react`) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
 controller located on the projector is a fountain, a sun the vines lean toward, a humming
-subwoofer or a lantern half the fireflies circle (the Simulated Wall's light pointer stands
+subwoofer or a lantern half the fireflies circle (the Practice wall's light pointer stands
 in for it), and with `camera_react` on people's shadows and hands deflect the water, shed
 pollen from the vines, push waves and scatter the fireflies. With `respect_clutter` on
 (the default) nothing of them lights the scan's keep-dark clutter. A controller's value
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
+
+## Hidden Strip Lights
+
+*Hidden Strip Lights* (Design > *Library*) lights the wall around a mapped shelf, picture, or
+surface while leaving the object itself dark with a configurable gap (`Gap`, default `6 px`), as if
+LED strip lights were mounted behind it. Configure *Where* (*All round*, *Under*, *Above*, or
+*Sides*), *Reach* (`20` to `300 px`, default `110 px`), *Colour* (*Warm white*, *Two colours*, or
+*From what it shows*, which samples the average colour of the surface's own content), and *Swell
+with music*. When a scan's unreached-shadow mask shows the projector's shadow beside a raised
+object, the glow starts past the shadow edge and balances the opposite side so the strip reads
+evenly all around.
+
+## Dome over Your Mug
+
+*Dome over Your Mug* (Design > *Library* under *Creatures & 3D*) places a thin glass dome with a
+wall-side wooden foot around one mapped object surface (such as a mug on a shelf). Particles stay
+inside the dome, occlude behind the object, light up in front, drift along the object's top edge,
+and swirl when shaken by a controller, *Shake dome*, musical bars, `/source/<id>/shake`, or a hand
+passing through. See [Mote and 3D illusions](creatures-and-illusions.md#dome-over-your-mug).

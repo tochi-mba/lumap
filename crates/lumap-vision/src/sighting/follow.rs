@@ -24,10 +24,16 @@ pub(super) struct Series {
     values: Vec<f32>,
     /// Each spot's sum of squares.
     power: Vec<f64>,
+    /// Spots left out of the sum (steady dots, rings, arrow and words).
+    skip: Vec<bool>,
 }
 
 impl Series {
     pub(super) fn new(looks: &VecDeque<Look>) -> Self {
+        Self::new_masked(looks, &[])
+    }
+
+    pub(super) fn new_masked(looks: &VecDeque<Look>, skip_spot: &[bool]) -> Self {
         let at: Vec<f64> = looks.iter().map(|l| l.at).collect();
         let around: Vec<(usize, usize)> = at
             .iter()
@@ -56,11 +62,15 @@ impl Series {
                 values.push(d as f32);
             }
         }
+        let skip = (0..SPOTS)
+            .map(|s| skip_spot.get(s).copied().unwrap_or(false))
+            .collect();
         Self {
             at,
             around,
             values,
             power,
+            skip,
         }
     }
 
@@ -91,8 +101,12 @@ impl Series {
             how: vec![0.0; SPOTS],
             light: vec![0.0; SPOTS],
             rest: vec![0.0; SPOTS],
+            skip: self.skip.clone(),
         };
         for (s, (sum, power)) in sums.iter().zip(&self.power).enumerate() {
+            if self.skip[s] {
+                continue;
+            }
             let light = sum / beat;
             follow.light[s] = light;
             follow.rest[s] = ((power - light * light * beat).max(0.0) / pictures).sqrt();
@@ -106,6 +120,11 @@ impl Series {
 
     /// The delay at which the most of the picture follows the rhythm.
     pub(super) fn best(&self) -> Follow {
+        self.best_up_to(MAX_DELAY)
+    }
+
+    /// The best delay up to `max_delay`.
+    pub(super) fn best_up_to(&self, max_delay: f64) -> Follow {
         let better = |best: Follow, other: Follow| {
             if other.weight() > best.weight() {
                 other
@@ -113,15 +132,33 @@ impl Series {
                 best
             }
         };
-        let tries = (MAX_DELAY / COARSE).round() as i32;
+        let cap = max_delay.clamp(0.0, MAX_DELAY);
+        let tries = (cap / COARSE).round() as i32;
         let best = (1..=tries)
-            .map(|i| self.follow(f64::from(i) * COARSE))
+            .map(|i| self.follow((f64::from(i) * COARSE).min(cap)))
             .fold(self.follow(0.0), better);
         let around = best.delay;
         (-4..=4)
             .filter(|i| *i != 0)
-            .map(|i| self.follow((around + f64::from(i) * FINE).max(0.0)))
+            .map(|i| self.follow((around + f64::from(i) * FINE).clamp(0.0, cap)))
             .fold(best, better)
+    }
+
+    /// Searches a narrow window around an already-measured delay.
+    pub(super) fn best_around(&self, delay: f64, radius: f64) -> Follow {
+        let steps = (radius / FINE).round().max(1.0) as i32;
+        let base = delay.clamp(0.0, MAX_DELAY);
+        let mut best = self.follow(base);
+        for i in -steps..=steps {
+            if i == 0 {
+                continue;
+            }
+            let cand = self.follow((base + f64::from(i) * FINE).clamp(0.0, MAX_DELAY));
+            if cand.weight() > best.weight() {
+                best = cand;
+            }
+        }
+        best
     }
 }
 
@@ -135,6 +172,8 @@ pub(super) struct Follow {
     pub(super) light: Vec<f64>,
     /// What changes in each spot beside it, in levels.
     rest: Vec<f64>,
+    /// Masked overlay spots excluded from sums and medians.
+    pub(super) skip: Vec<bool>,
 }
 
 impl Follow {
@@ -151,7 +190,14 @@ impl Follow {
 
     /// The weakest light that would have been found, over the typical spot.
     pub(super) fn floor(&self) -> f64 {
-        median(self.rest.clone())
+        let unmasked: Vec<f64> = self
+            .rest
+            .iter()
+            .zip(&self.skip)
+            .filter(|(_, skip)| !**skip)
+            .map(|(v, _)| *v)
+            .collect();
+        median(unmasked)
     }
 
     /// How much the spots that follow change, typically, in levels.

@@ -301,6 +301,60 @@ pub enum LabRequest {
         /// Number of fresh snapshots to capture across the clip (`3..=5`).
         frames: u8,
     },
+    /// `POST /lab/proof`: step through cues or surfaces, wait out fades, photograph through the
+    /// camera, project the meant look via the scan map, and score every surface worst-first
+    /// with actionable `fix` payloads.
+    Proof {
+        /// Which cues to capture (`"all"`, `"current"`, or a list of cue ids/names).
+        cues: ProofCues,
+        /// Optional surface ids to restrict scoring to (empty checks every surface).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        surfaces: Vec<String>,
+    },
+}
+
+/// Which cues `POST /lab/proof` steps through.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum ProofCues {
+    /// Step through every non-hit cue (or the current wall look if no cues exist).
+    #[default]
+    All,
+    /// Check only the current live wall look without firing cues.
+    Current,
+    /// Step through these explicit cue ids or names.
+    List(Vec<String>),
+}
+
+impl Serialize for ProofCues {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::All => serializer.serialize_str("all"),
+            Self::Current => serializer.serialize_str("current"),
+            Self::List(list) => list.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ProofCues {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Mode(String),
+            List(Vec<String>),
+        }
+        match Wire::deserialize(deserializer)? {
+            Wire::Mode(s) if s.eq_ignore_ascii_case("all") => Ok(Self::All),
+            Wire::Mode(s) if s.eq_ignore_ascii_case("current") => Ok(Self::Current),
+            Wire::Mode(s) => Err(serde::de::Error::custom(format!(
+                "\"cues\" must be \"all\", \"current\", or a list of cue ids, not {s:?}"
+            ))),
+            Wire::List(list) if list.is_empty() => {
+                Err(serde::de::Error::custom("\"cues\" list must not be empty"))
+            }
+            Wire::List(list) => Ok(Self::List(list)),
+        }
+    }
 }
 
 impl LabRequest {

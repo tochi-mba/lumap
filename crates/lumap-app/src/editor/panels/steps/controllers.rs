@@ -215,7 +215,7 @@ pub(in crate::editor) fn card(
     on: bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    crate::theme::SectionCollapsingHeader::new(("lumap-step4-card-open", name), name)
+    let resp = crate::theme::SectionCollapsingHeader::new(("lumap-step4-card-open", name), name)
         .default_open(true)
         .status_pill(
             status,
@@ -226,6 +226,7 @@ pub(in crate::editor) fn card(
             },
         )
         .show(ui, body);
+    super::super::with_term_description(resp, name);
 }
 
 /// The phone remote: a port, start and stop, then who the link is for, the network it points
@@ -456,7 +457,7 @@ fn invite_and_pin_controls(
         if let Some(link) = &snap.invite_link {
             if ui
                 .small_button("Copy invite link")
-                .on_hover_text(link)
+                .on_hover_text("Copies the Guest invite link.")
                 .clicked()
             {
                 ui.ctx().copy_text(link.clone());

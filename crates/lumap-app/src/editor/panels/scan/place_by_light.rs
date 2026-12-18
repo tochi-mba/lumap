@@ -152,10 +152,8 @@ fn watch(
 ) {
     ui.strong(format!("Point {} at the lit patches", slot.name));
     let key = slot.hub_key();
-    let seen = hub
-        .ensure(&key, Instant::now())
-        .and_then(|s| s.latest())
-        .map(|f| placement::signal_share(&f));
+    let latest = hub.ensure(&key, Instant::now()).and_then(|s| s.latest());
+    let seen = latest.as_ref().map(|f| placement::signal_share(f));
     let st = &mut state.place_by_light;
     st.lit_confirmation = seen.unwrap_or(0.0);
     let text = match seen {
@@ -167,7 +165,48 @@ fn watch(
         Some(_) => format!("{} does not see the lit patches yet.", slot.name),
         None => format!("Waiting for {}'s picture...", slot.name),
     };
-    ui.label(RichText::new(text).small());
+    let label_resp = ui.label(RichText::new(&text).small());
+    let ann = text.clone();
+    label_resp
+        .ctx
+        .accesskit_node_builder(label_resp.id, |node| {
+            node.set_role(egui::accesskit::Role::Status);
+            node.set_live(egui::accesskit::Live::Polite);
+            node.set_label(ann);
+        });
+    if let Some(frame) = latest.filter(|f| f.width > 0 && f.height > 0) {
+        let tex_id = egui::Id::unique(("lumap-place-by-light-tex", &slot.id));
+        let image =
+            crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 320);
+        let tex = ui.ctx().data_mut(|d| {
+            let entry = d.get_temp_mut_or_insert_with(tex_id, || {
+                ui.ctx().load_texture(
+                    "place-by-light-preview",
+                    image.clone(),
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+            entry.set(image, egui::TextureOptions::LINEAR);
+            entry.clone()
+        });
+        let sz = tex.size_vec2();
+        let w = ui.available_width().min(240.0);
+        let h = w * sz.y / sz.x.max(1.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+        let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        ui.painter().image(tex.id(), rect, uv, egui::Color32::WHITE);
+        let border = if st.lit_confirmation > 0.002 {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::LINE
+        };
+        ui.painter().rect_stroke(
+            rect,
+            0.0,
+            egui::Stroke::new(2.0, border),
+            egui::StrokeKind::Inside,
+        );
+    }
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(200));
     ui.horizontal(|ui| {

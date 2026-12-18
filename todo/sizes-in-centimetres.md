@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/game/mod.rs,
 depends: [straight-on-by-the-rooms-own-edges, know-what-kind-of-room-it-is]
 added: 2026-12-15
 ---
+
 Where the two plans differ: two things of known size that agree may set an 'about' size with its
 error shown; one typed length always wins; nothing prints a centimetre unless the scan says its
 scale is known.
@@ -104,3 +105,18 @@ the source, [real] or [scan] measured on saved scans of one room with one phone 
 [sim] a small simulation, [calc] worked out, [read] read in the paper, [docs] from the skill,
 [found], [summary], [memory] and [guess] not checked. Check a [sim] or a [guess] before building
 on it. Found on 2026-12-15.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/reference/troubleshooting.md` -- add symptoms, diagnostic hints, and recovery steps for new failure/fallback states.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-sizes-in-centimetres.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

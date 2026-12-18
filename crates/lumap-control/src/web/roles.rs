@@ -4,6 +4,10 @@
 
 use super::types::PhonePointerAction;
 use super::RemoteCommand;
+use lumap_core::command::Command;
+use lumap_core::companion::rights::{
+    command_right, guest_phrase_permitted, CompanionAsker, CompanionRight, GuestCooldown,
+};
 use serde::{Deserialize, Serialize};
 
 /// Room Breaker's difficulty: the one game setting a player's link may change, because the
@@ -118,7 +122,6 @@ impl RemoteRole {
             RemoteCommand::Notify { .. }
             | RemoteCommand::Companion(_)
             | RemoteCommand::CompanionAmbient(_)
-            | RemoteCommand::CompanionTell(_)
             | RemoteCommand::CompanionHush
             | RemoteCommand::SetFocus(_)
             | RemoteCommand::RecallAtmosphere(_)
@@ -136,6 +139,9 @@ impl RemoteRole {
             | RemoteCommand::SetKeepPersonalOnPhone(_)
             | RemoteCommand::ClearPrivateInbox
             | RemoteCommand::RoomWalk(_) => self.runs_the_room(),
+            RemoteCommand::CompanionTell(text) => {
+                self.runs_the_room() || (self == Self::Guest && guest_phrase_permitted(text))
+            }
             RemoteCommand::Sketch(act) => match act {
                 super::sketchpad::SketchRouteAction::SetGuestAccess { .. }
                 | super::sketchpad::SketchRouteAction::ClearWall { .. } => self.runs_the_room(),
@@ -232,6 +238,62 @@ impl RemoteRole {
     #[must_use]
     pub const fn plays(self) -> bool {
         matches!(self, Self::Full | Self::Guest | Self::Game)
+    }
+
+    /// Attribution used when this phone role sends a request to the companion.
+    #[must_use]
+    pub const fn companion_asker(self) -> Option<CompanionAsker> {
+        match self {
+            Self::Full | Self::Room => Some(CompanionAsker::Phone),
+            Self::Guest => Some(CompanionAsker::GuestPhone),
+            Self::Show | Self::Game => None,
+        }
+    }
+
+    /// Whether `self` may ask the companion to execute `cmd` under the shared rights table.
+    ///
+    /// Guests may ask for the first group (`DoesIt`) only; `Show` and `Game` may not ask the
+    /// companion at all.
+    #[must_use]
+    pub fn permits_companion_command(self, cmd: &Command) -> bool {
+        let right = command_right(cmd);
+        match self {
+            Self::Full | Self::Room => right != CompanionRight::Never,
+            Self::Guest => right.guest_allowed(),
+            Self::Show | Self::Game => false,
+        }
+    }
+}
+
+/// Enforces guest phone companion rights (first group only, at most one change per 20 s each).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GuestChangeGate {
+    cooldown: GuestCooldown,
+}
+
+impl GuestChangeGate {
+    /// Checks whether `role` (identified by `guest_id`) may perform `cmd` at `now_secs`.
+    pub fn allow_command(
+        &mut self,
+        role: RemoteRole,
+        guest_id: &str,
+        cmd: &Command,
+        now_secs: f64,
+    ) -> Result<(), String> {
+        if !role.permits_companion_command(cmd) {
+            return Err("This phone link is not allowed to do that.".into());
+        }
+        if role == RemoteRole::Guest {
+            self.cooldown
+                .check_and_record(guest_id, now_secs)
+                .map_err(|wait| {
+                    format!(
+                        "Guests may ask for one change every 20 seconds (wait {:.0} s).",
+                        wait.ceil()
+                    )
+                })?;
+        }
+        Ok(())
     }
 }
 
@@ -463,5 +525,42 @@ mod tests {
             assert_eq!(role.may_read("/remote/assistant"), role == RemoteRole::Full);
             assert_eq!(role.may_read("/api/anything-new"), role == RemoteRole::Full);
         }
+    }
+
+    #[test]
+    fn guest_phones_get_first_group_only_and_wait_twenty_seconds_each() {
+        use lumap_core::companion::CompanionMood;
+        let mood_cmd = Command::CompanionMood {
+            mood: CompanionMood::Happy,
+        };
+        let save_cmd = Command::Save;
+        let scan_cmd = Command::ScanAll;
+
+        assert!(RemoteRole::Guest.permits_companion_command(&mood_cmd));
+        assert!(!RemoteRole::Guest.permits_companion_command(&save_cmd));
+        assert!(!RemoteRole::Guest.permits_companion_command(&scan_cmd));
+        assert!(RemoteRole::Room.permits_companion_command(&save_cmd));
+        assert!(!RemoteRole::Room.permits_companion_command(&scan_cmd));
+        assert!(!RemoteRole::Game.permits_companion_command(&mood_cmd));
+
+        assert!(RemoteRole::Guest.permits(&RemoteCommand::CompanionTell(
+            "put a globe on the shelf".into()
+        )));
+        assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("save the show".into())));
+        assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("scan the room".into())));
+
+        let mut gate = GuestChangeGate::default();
+        assert!(gate
+            .allow_command(RemoteRole::Guest, "guest-a", &mood_cmd, 100.0)
+            .is_ok());
+        assert!(gate
+            .allow_command(RemoteRole::Guest, "guest-b", &mood_cmd, 105.0)
+            .is_ok());
+        assert!(gate
+            .allow_command(RemoteRole::Guest, "guest-a", &mood_cmd, 115.0)
+            .is_err());
+        assert!(gate
+            .allow_command(RemoteRole::Guest, "guest-a", &mood_cmd, 120.0)
+            .is_ok());
     }
 }

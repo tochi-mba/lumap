@@ -74,13 +74,20 @@ struct PollResult {
 
 impl SourceCore {
     pub(crate) fn empty(backend: Arc<dyn CameraBackend>) -> Self {
+        Self::new_core(backend, live_input::screens::runtime())
+    }
+
+    fn new_core(
+        backend: Arc<dyn CameraBackend>,
+        screens: Arc<live_input::screens::ScreenRuntime>,
+    ) -> Self {
         Self {
             sources: HashMap::new(),
             time: 0.0,
             cameras: HashMap::new(),
             opened_kinds: HashMap::new(),
             backend,
-            screens: live_input::screens::runtime(),
+            screens,
             source_ms: HashMap::new(),
             room_light: None,
             style_pack: None,
@@ -92,6 +99,28 @@ impl SourceCore {
         }
     }
 
+    pub(crate) fn mirror_shell(&self) -> Self {
+        let mut s = Self::new_core(Arc::clone(&self.backend), Arc::clone(&self.screens));
+        (s.time, s.room_light, s.style_pack) = (self.time, self.room_light, self.style_pack);
+        (s.pulse, s.song_place, s.bands) = (self.pulse, self.song_place, self.bands);
+        s.cameras.clone_from(&self.cameras);
+        s.opened_kinds.clone_from(&self.opened_kinds);
+        s.source_ms.clone_from(&self.source_ms);
+        s.source_style_overrides
+            .clone_from(&self.source_style_overrides);
+        s
+    }
+
+    fn drop_local(&mut self, id: &str, cache: &mut HashMap<String, Arc<Frame>>) {
+        self.sources.remove(id);
+        cache.remove(id);
+        self.cameras.remove(id);
+        self.screens.detach(id);
+        self.opened_kinds.remove(id);
+        self.source_ms.remove(id);
+        self.post_memo.remove(id);
+    }
+
     pub(crate) fn reload_diff(
         &mut self,
         project: &Project,
@@ -99,85 +128,99 @@ impl SourceCore {
         cameras: &Arc<dyn CameraBackend>,
         cache: &mut HashMap<String, Arc<Frame>>,
     ) -> Vec<SourceError> {
+        self.reload_diff_with(project, base_dir, cameras, cache, true)
+    }
+
+    pub(crate) fn reload_diff_with(
+        &mut self,
+        project: &Project,
+        base_dir: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+        cache: &mut HashMap<String, Arc<Frame>>,
+        background_video: bool,
+    ) -> Vec<SourceError> {
         self.backend = Arc::clone(cameras);
-        let stale_ids: Vec<String> = self
+        let stale: Vec<String> = self
             .opened_kinds
             .keys()
             .filter(|id| project.sources.iter().all(|s| &s.id != *id))
             .cloned()
             .collect();
-        for id in stale_ids {
-            self.sources.remove(&id);
-            cache.remove(&id);
-            self.cameras.remove(&id);
-            self.screens.detach(&id);
-            self.opened_kinds.remove(&id);
-            self.source_ms.remove(&id);
+        for id in &stale {
+            self.drop_local(id, cache);
         }
-
         let mut errors = Vec::new();
         for s in &project.sources {
-            if let SourceKind::Screen(share) = &s.kind {
-                if self.opened_kinds.get(&s.id) == Some(&s.kind) && self.sources.contains_key(&s.id)
-                {
-                    continue;
+            let same_kind =
+                self.opened_kinds.get(&s.id) == Some(&s.kind) && self.sources.contains_key(&s.id);
+            let same_cam = match &s.kind {
+                SourceKind::Camera { device } => {
+                    self.cameras.get(&s.id).map(String::as_str)
+                        == Some(camera_shown(project, device))
                 }
-                self.cameras.remove(&s.id);
-                self.opened_kinds.insert(s.id.clone(), s.kind.clone());
-                cache.remove(&s.id);
-                self.source_ms.remove(&s.id);
-                self.sources.insert(
-                    s.id.clone(),
-                    live_input::screens::open_source_with(
-                        Arc::clone(&self.screens),
-                        &s.id,
-                        share.clone(),
-                    ),
-                );
+                _ => true,
+            };
+            if same_kind && same_cam {
                 continue;
+            }
+            self.opened_kinds.insert(s.id.clone(), s.kind.clone());
+            self.source_ms.remove(&s.id);
+            if !(background_video && matches!(s.kind, SourceKind::Video { .. })) {
+                cache.remove(&s.id);
             }
             if let SourceKind::Camera { device } = &s.kind {
-                let device = camera_shown(project, device);
-                if self.opened_kinds.get(&s.id) == Some(&s.kind)
-                    && self.cameras.get(&s.id).map(String::as_str) == Some(device)
-                    && self.sources.contains_key(&s.id)
-                {
-                    continue;
-                }
-                self.cameras.insert(s.id.clone(), device.to_string());
-                self.opened_kinds.insert(s.id.clone(), s.kind.clone());
-                cache.remove(&s.id);
-                self.source_ms.remove(&s.id);
-                self.sources.insert(
-                    s.id.clone(),
-                    live_input::camera::open_source_with(Arc::clone(cameras), device),
-                );
-                continue;
-            }
-            if self.opened_kinds.get(&s.id) == Some(&s.kind) && self.sources.contains_key(&s.id) {
+                let dev = camera_shown(project, device);
+                self.cameras.insert(s.id.clone(), dev.to_string());
+                let src = live_input::camera::open_source_with(Arc::clone(cameras), dev);
+                self.sources.insert(s.id.clone(), src);
                 continue;
             }
             self.cameras.remove(&s.id);
-            cache.remove(&s.id);
-            self.source_ms.remove(&s.id);
-            self.opened_kinds.insert(s.id.clone(), s.kind.clone());
-            match open_source_with(s, base_dir, cameras) {
-                Ok(mut src) => {
-                    src.set_room_light(self.room_light);
-                    src.set_shown_aspect(crate::shown_aspect(project, &s.id));
+            match &s.kind {
+                SourceKind::Screen(share) => {
+                    let s_id = &s.id;
+                    let src = live_input::screens::open_source_with(
+                        Arc::clone(&self.screens),
+                        s_id,
+                        share.clone(),
+                    );
                     self.sources.insert(s.id.clone(), src);
                 }
-                Err(e) => {
-                    log::warn!("source {:?}: {e}", s.id);
-                    errors.push(e);
-                    self.sources.insert(
-                        s.id.clone(),
-                        Box::new(StaticSource(Arc::new(missing_frame()))),
-                    );
+                SourceKind::Video { path, playback } if background_video => {
+                    // Keep any previous frame in `cache` until background probe/decode delivers.
+                    let resolved = crate::resolve(path, base_dir);
+                    let src = Box::new(crate::video::VideoSource::open_background(
+                        crate::video::Tools::from_env(),
+                        &resolved,
+                        *playback,
+                    ));
+                    self.insert_configured(&s.id, src, project);
                 }
+                _ => match open_source_with(s, base_dir, cameras) {
+                    Ok(src) => self.insert_configured(&s.id, src, project),
+                    Err(e) => {
+                        log::warn!("source {:?}: {e}", s.id);
+                        errors.push(e);
+                        let fallback = Box::new(StaticSource(Arc::new(missing_frame())));
+                        self.sources.insert(s.id.clone(), fallback);
+                    }
+                },
             }
         }
         errors
+    }
+
+    fn insert_configured(&mut self, id: &str, mut src: Box<dyn FrameSource>, project: &Project) {
+        src.set_room_light(self.room_light);
+        src.set_shown_aspect(crate::shown_aspect(project, id));
+        self.sources.insert(id.to_string(), src);
+    }
+
+    fn record_ms(&mut self, id: &str, elapsed_ms: f32) {
+        self.source_ms
+            .entry(id.to_string())
+            .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
+            .or_insert(elapsed_ms);
     }
 
     pub(crate) fn sync_one(
@@ -260,17 +303,20 @@ impl SourceCore {
         let started = std::time::Instant::now();
         if let Some(mut f) = src.frame(self.time) {
             let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
-            self.source_ms
-                .entry(id.to_string())
-                .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
-                .or_insert(elapsed_ms);
             let pack = self
                 .source_style_overrides
                 .get(id)
                 .or(self.style_pack.as_ref());
             let memo = self.post_memo.entry(id.to_string()).or_default();
-            let kind = self.opened_kinds.get(id);
-            f = ambient_post::post_process(kind, f, pack, self.room_light, self.time, memo);
+            f = ambient_post::post_process(
+                self.opened_kinds.get(id),
+                f,
+                pack,
+                self.room_light,
+                self.time,
+                memo,
+            );
+            self.record_ms(id, elapsed_ms);
             cache.insert(id.to_string(), f);
         }
     }
@@ -342,10 +388,7 @@ impl SourceCore {
             self.sources.insert(res.id.clone(), res.src);
             self.post_memo.insert(res.id.clone(), res.memo);
             if let Some(f) = res.frame {
-                self.source_ms
-                    .entry(res.id.clone())
-                    .and_modify(|prev| *prev = *prev * 0.8 + res.elapsed_ms * 0.2)
-                    .or_insert(res.elapsed_ms);
+                self.record_ms(&res.id, res.elapsed_ms);
                 cache.insert(res.id, f);
             }
         }
@@ -378,7 +421,7 @@ impl SourceSet {
         let mut core = SourceCore::empty(Arc::clone(cameras));
         core.screens = Arc::clone(screens);
         let mut cache = HashMap::new();
-        let errors = core.reload_diff(project, base_dir, cameras, &mut cache);
+        let errors = core.reload_diff_with(project, base_dir, cameras, &mut cache, false);
         (
             Self {
                 core,
@@ -397,22 +440,8 @@ impl SourceSet {
         if self.content.is_some() {
             return;
         }
-        let backend = Arc::clone(&self.core.backend);
-        let screens = Arc::clone(&self.core.screens);
-        let moved = std::mem::replace(&mut self.core, SourceCore::empty(backend));
-        self.core.screens = screens;
-        self.core.time = moved.time;
-        self.core.room_light = moved.room_light;
-        self.core.style_pack = moved.style_pack;
-        self.core
-            .source_style_overrides
-            .clone_from(&moved.source_style_overrides);
-        self.core.pulse = moved.pulse;
-        self.core.song_place = moved.song_place;
-        self.core.bands = moved.bands;
-        self.core.cameras.clone_from(&moved.cameras);
-        self.core.opened_kinds.clone_from(&moved.opened_kinds);
-        self.core.source_ms.clone_from(&moved.source_ms);
+        let shell = self.core.mirror_shell();
+        let moved = std::mem::replace(&mut self.core, shell);
         self.content = Some(ContentMirror::start(moved, self.cache.clone()));
     }
 
@@ -476,22 +505,13 @@ impl SourceSet {
 
     /// Removes a source and its cached frame, timing stats, and camera binding.
     pub fn remove(&mut self, id: &str) {
-        self.cache.remove(id);
-        self.core.cameras.remove(id);
-        self.core.screens.detach(id);
-        self.core.opened_kinds.remove(id);
-        self.core.source_ms.remove(id);
+        self.core.drop_local(id, &mut self.cache);
         if let Some(c) = &mut self.content {
             c.forget_source(id);
             let epoch = c.bump_epoch();
             c.min_source_epoch.insert(id.to_string(), epoch);
-            c.send_cmd(ContentCmd::Remove {
-                id: id.to_string(),
-                epoch,
-            });
-        } else {
-            self.core.sources.remove(id);
-            self.core.post_memo.remove(id);
+            let id = id.to_string();
+            c.send_cmd(ContentCmd::Remove { id, epoch });
         }
     }
 
@@ -631,22 +651,24 @@ impl SourceSet {
         self.poll_shown(|_| true);
     }
 
+    fn shown_set(&self, shown: impl Fn(&str) -> bool) -> HashSet<String> {
+        self.content
+            .as_ref()
+            .map(|c| {
+                c.state
+                    .known_ids
+                    .iter()
+                    .filter(|id| shown(id))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Polls the sources `shown` says are on show, and every source that has to be kept going.
     pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
         if self.content.is_some() {
-            let shown_set: HashSet<String> = self
-                .content
-                .as_ref()
-                .map(|c| {
-                    c.state
-                        .known_ids
-                        .iter()
-                        .filter(|id| shown(id))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            let req = self.tick_request(Some(shown_set));
+            let req = self.tick_request(Some(self.shown_set(shown)));
             if let Some(c) = &mut self.content {
                 c.drain(&mut self.core, &mut self.cache);
                 c.post_tick(req);
@@ -666,19 +688,7 @@ impl SourceSet {
     /// exact time.
     pub fn poll_shown_now(&mut self, shown: impl Fn(&str) -> bool) {
         if self.content.is_some() {
-            let shown_set: HashSet<String> = self
-                .content
-                .as_ref()
-                .map(|c| {
-                    c.state
-                        .known_ids
-                        .iter()
-                        .filter(|id| shown(id))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            let req = self.tick_request(Some(shown_set));
+            let req = self.tick_request(Some(self.shown_set(shown)));
             let snap = self.content.as_ref().and_then(|c| c.poll_now(req, None));
             if let (Some(snap), Some(c)) = (snap, &mut self.content) {
                 c.apply_snapshot(snap, &mut self.core, &mut self.cache);
@@ -802,13 +812,10 @@ impl SourceSet {
 
     /// Sets the mesh a room view draws through on output `output`.
     pub fn set_room_mesh(&mut self, output: &str, mesh: Option<Arc<lumap_core::warp::WarpMesh>>) {
-        match mesh {
-            Some(m) => {
-                self.room_meshes.insert(output.to_string(), m);
-            }
-            None => {
-                self.room_meshes.remove(output);
-            }
+        if let Some(m) = mesh {
+            self.room_meshes.insert(output.to_string(), m);
+        } else {
+            self.room_meshes.remove(output);
         }
     }
 

@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/room_fx/topography.rs, crates/lumap-vision/src/d
 depends: [creatures-one-mind-roads-and-cover]
 added: 2026-12-15
 ---
+
 Two brainstormers, one idea. Build the swinging lamp and honest shadows first; the one that
 misbehaves comes after.
 
@@ -62,3 +63,17 @@ shadows join into one, and the true one is never seen behaving while the false o
 
 Walking away: shadows lie on the wall, so it is right from everywhere, the best of all the 3D
 pieces for a full room.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/room-effects.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/camera.md` -- camera selection, orientation, and health readouts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-room-shadows-on-strike.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -168,6 +168,12 @@ pub(super) fn verify_tab(
         if ui.button("Show it on the wall").clicked() {
             actions.scan_reveal = true;
         }
+        if super::super::with_term_description(ui.button("It looks wrong"), "It looks wrong")
+            .clicked()
+        {
+            state.looks_wrong.open_fresh();
+            actions.scan_close = true;
+        }
         if ui.button("Close").clicked() {
             actions.scan_close = true;
         }

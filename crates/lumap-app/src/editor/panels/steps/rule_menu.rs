@@ -6,7 +6,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::rules::{trace, Rule};
 
 /// Runs the rule's actions now, skipping its cooldown, as "Try it" does.
-pub const TRY: &str = "Try this rule now";
+pub const TRY: &str = "Try it for real";
 /// A copy of the rule after the others.
 pub const DUPLICATE: &str = "Duplicate rule";
 /// Puts the live trace's line on the clipboard.

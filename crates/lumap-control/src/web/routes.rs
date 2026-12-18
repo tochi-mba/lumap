@@ -611,6 +611,36 @@ pub fn post_same_origin(method: &str, origin: Option<&str>, host: Option<&str>) 
     }
 }
 
+pub(super) fn post_body_limit(path: &str) -> usize {
+    match path {
+        "/api/pair" | "/api/phones/invite/redeem" | "/api/phones/pending" => 1024,
+        "/api/cue/go"
+        | "/api/cue/stop"
+        | "/api/param"
+        | "/api/light"
+        | "/api/room/edge"
+        | "/api/ambient/focus"
+        | "/api/ambient/style_pack"
+        | "/api/ambient/atmospheres/recall"
+        | "/api/ambient/atmospheres/save"
+        | "/api/game/input"
+        | "/api/game/join"
+        | "/api/pointer/phone"
+        | "/api/pins/dismiss"
+        | "/api/second-screen/clear"
+        | "/api/second-screen/privacy"
+        | "/api/pocket/pull"
+        | "/remote/assistant/stop"
+        | "/remote/assistant/undo"
+        | "/remote/assistant/approve"
+        | "/api/phones/rename"
+        | "/api/phones/remove"
+        | "/api/phones/party-over"
+        | "/api/room/palette" => 4096,
+        _ => 64 * 1024,
+    }
+}
+
 /// Whether a POST may change the show. It must be JSON and, when the browser names where it
 /// came from, come from this page. A web page on another site can send a "simple"
 /// cross-origin POST (`text/plain`, no preflight); requiring `application/json` makes the

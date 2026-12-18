@@ -1,6 +1,11 @@
-//! Putting back what was open after lumap started itself again (see `crate::recover`).
+//! Putting back what was open after lumap started itself again (see `crate::recover`), or
+//! when the user clicks "Put last night's show back on the wall" on the welcome screen.
 
 use super::Editor;
+use crate::displays::{placed_on, MonitorInfo};
+use crate::recover::{LastNight, LastWindow, LastWorkspace};
+use lumap_core::project::{Placement, Project};
+use lumap_core::words::count;
 
 /// What was open when lumap stopped answering (see `crate::recover`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -54,6 +59,274 @@ pub fn resume(editor: &mut Editor, resumed: &Resumed) {
         editor
             .status
             .push_str(" The edits that were not saved could not be read back.");
+    }
+}
+
+/// Result of matching last night's remembered projector windows against currently connected
+/// displays.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WindowMatchReport {
+    /// Output ids whose display is connected (exact or size-matched) and ready to open.
+    pub open_outputs: Vec<String>,
+    /// `(output_id, monitor_name)` pairs matched by pixel size after a display changed name.
+    pub size_remapped: Vec<(String, String)>,
+    /// Output ids whose display is currently off or could not be uniquely matched.
+    pub missing_outputs: Vec<String>,
+    /// True when unconnected windows exist alongside ambiguous spare displays that should be
+    /// identified with a flash.
+    pub needs_identify: bool,
+}
+
+/// Plain-English message when last night's projector display is turned off or unplugged.
+pub const PROJECTOR_OFF_LINE: &str = "Turn on the projector. It starts by itself when it appears.";
+
+impl WindowMatchReport {
+    /// Returns `(info_lines, warning_notice)` describing which remembered windows are ready or off.
+    pub fn readout_lines(
+        &self,
+        total_windows: usize,
+        monitors: &[MonitorInfo],
+        display_label: impl Fn(&MonitorInfo) -> String,
+    ) -> (Vec<String>, Option<&'static str>) {
+        if total_windows == 0 {
+            return (vec!["No projector windows were open.".into()], None);
+        }
+        if self.open_outputs.is_empty() {
+            let msg = if self.needs_identify {
+                "Displays changed. Open the show and press Identify in Rig to flash each display."
+            } else {
+                PROJECTOR_OFF_LINE
+            };
+            return (Vec::new(), Some(msg));
+        }
+        let mut lines = vec![format!(
+            "Ready to reopen {} on connected displays.",
+            count(self.open_outputs.len(), "projector")
+        )];
+        let remapped: Vec<String> = self
+            .size_remapped
+            .iter()
+            .filter_map(|(_, mon)| monitors.iter().find(|m| m.name == *mon))
+            .map(display_label)
+            .collect();
+        if !remapped.is_empty() {
+            lines.push(format!(
+                "Display name changed — matched by size to {}.",
+                remapped.join(", ")
+            ));
+        }
+        let warn = (!self.missing_outputs.is_empty()).then_some(PROJECTOR_OFF_LINE);
+        (lines, warn)
+    }
+}
+
+fn same_monitor_name(a: &str, b: &str) -> bool {
+    a.trim_start_matches('\\') == b.trim_start_matches('\\')
+}
+
+fn is_editor_monitor(m: &MonitorInfo, editor_monitor: Option<&str>) -> bool {
+    editor_monitor.is_some_and(|ed| same_monitor_name(&m.name, ed))
+}
+
+fn find_by_name<'m>(name: &str, monitors: &'m [MonitorInfo]) -> Option<&'m MonitorInfo> {
+    monitors.iter().find(|m| same_monitor_name(&m.name, name))
+}
+
+fn match_windows_core(
+    windows: &[LastWindow],
+    project: Option<&Project>,
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
+) -> WindowMatchReport {
+    let mut report = WindowMatchReport::default();
+    let mut used_monitors: Vec<String> = Vec::new();
+    let mut unmatched: Vec<&LastWindow> = Vec::new();
+
+    for win in windows {
+        let output = project.and_then(|p| p.output(&win.output_id));
+        if let Some(proj) = project {
+            if !proj
+                .outputs
+                .iter()
+                .any(|o| o.id == win.output_id && o.enabled)
+            {
+                continue;
+            }
+        }
+        let exact = output.and_then(|o| placed_on(o, monitors)).or_else(|| {
+            win.display_name
+                .as_deref()
+                .and_then(|n| find_by_name(n, monitors))
+        });
+        if let Some(mon) =
+            exact.filter(|m| !used_monitors.iter().any(|u| same_monitor_name(u, &m.name)))
+        {
+            used_monitors.push(mon.name.clone());
+            report.open_outputs.push(win.output_id.clone());
+        } else {
+            unmatched.push(win);
+        }
+    }
+
+    for win in unmatched {
+        let candidates: Vec<&MonitorInfo> = monitors
+            .iter()
+            .filter(|m| !is_editor_monitor(m, editor_monitor))
+            .filter(|m| !used_monitors.iter().any(|u| same_monitor_name(u, &m.name)))
+            .filter(|m| {
+                win.width > 0 && win.height > 0 && (m.width, m.height) == (win.width, win.height)
+            })
+            .collect();
+        if candidates.len() == 1 {
+            let mon = candidates[0];
+            used_monitors.push(mon.name.clone());
+            report.open_outputs.push(win.output_id.clone());
+            report
+                .size_remapped
+                .push((win.output_id.clone(), mon.name.clone()));
+        } else {
+            let spare_exist = monitors.iter().any(|m| {
+                !is_editor_monitor(m, editor_monitor)
+                    && !used_monitors.iter().any(|u| same_monitor_name(u, &m.name))
+            });
+            if spare_exist {
+                report.needs_identify = true;
+            }
+            report.missing_outputs.push(win.output_id.clone());
+        }
+    }
+    report
+}
+
+/// Fast, zero-I/O display check for the welcome page, matching remembered [`LastWindow`] entries
+/// against live [`MonitorInfo`]s (by name, then unique size fallback).
+pub fn preview_windows_on_monitors(
+    windows: &[LastWindow],
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
+) -> WindowMatchReport {
+    match_windows_core(windows, None, monitors, editor_monitor)
+}
+
+/// Matches remembered [`LastWindow`] entries against `project` and connected `monitors` (by
+/// project placement, monitor name, or unique size fallback when a display was renamed).
+pub fn match_windows_to_monitors(
+    windows: &[LastWindow],
+    project: &Project,
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
+) -> WindowMatchReport {
+    match_windows_core(windows, Some(project), monitors, editor_monitor)
+}
+
+/// Result of restoring last night's session onto an [`Editor`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastNightOutcome {
+    /// Projector windows opened on connected displays.
+    pub open_outputs: Vec<String>,
+    /// `(output_id, monitor_name)` pairs updated via size fallback.
+    pub size_remapped: Vec<(String, String)>,
+    /// Remembered projector outputs whose displays are off or ambiguous.
+    pub missing_outputs: Vec<String>,
+    /// True when spare displays exist that could not be uniquely matched by name or size.
+    pub needs_identify: bool,
+    /// Workspace tab to reopen.
+    pub workspace: LastWorkspace,
+    /// True when scanned open projector windows can start the quiet position check.
+    pub should_check_placed: bool,
+    /// Plain-English message describing what came back or what to turn on.
+    pub status_line: String,
+}
+
+/// Restores last night's windows (when their displays are connected), master level, cue
+/// selection, and ambient state onto `editor`, without ever entering live `show_mode`.
+pub fn resume_last_night(
+    editor: &mut Editor,
+    last: &LastNight,
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
+) -> LastNightOutcome {
+    // Never go live by itself: always stay out of live show_mode until the user presses Go live.
+    editor.show_mode = false;
+
+    let report =
+        match_windows_to_monitors(&last.windows, &editor.project, monitors, editor_monitor);
+    for (output_id, mon_name) in &report.size_remapped {
+        if let (Some(out), Some(mon)) = (
+            editor.project.output_mut(output_id),
+            find_by_name(mon_name, monitors),
+        ) {
+            out.placement = Some(Placement {
+                monitor: mon.name.clone(),
+                x: mon.x,
+                y: mon.y,
+            });
+        }
+    }
+
+    editor.open_outputs.clone_from(&report.open_outputs);
+    if last.master.is_finite() {
+        editor.project.master = last.master.clamp(0.0, 1.0);
+    }
+
+    let cue_idx = last
+        .cue
+        .as_deref()
+        .and_then(|id| editor.project.cues.iter().position(|c| c.id == id));
+    if let Some(idx) = cue_idx {
+        editor.selected_cue = Some(idx);
+        if !last.ambient_enabled {
+            let clock = editor.sources.time();
+            editor.cue_go(idx, clock);
+        } else {
+            editor.cues.current = Some(idx);
+        }
+    }
+    editor.project.ambient.enabled = last.ambient_enabled;
+    editor.ambient_show(last.ambient_enabled);
+
+    let status_line = if !last.windows.is_empty() && report.open_outputs.is_empty() {
+        if report.needs_identify {
+            "Displays changed. Press Identify in Rig to flash each display and pick where each \
+             projector goes."
+                .into()
+        } else {
+            "Turn on the projector. It starts by itself when it appears.".into()
+        }
+    } else if !report.missing_outputs.is_empty() {
+        if report.needs_identify {
+            "Some displays changed. Press Identify in Rig to flash each display and pick where \
+             each projector goes."
+                .into()
+        } else {
+            "Turn on the missing projector. It starts by itself when it appears.".into()
+        }
+    } else if report.open_outputs.is_empty() {
+        format!("Put {} back.", last.display_show_name())
+    } else {
+        format!(
+            "Put {} back on {}.",
+            last.display_show_name(),
+            count(report.open_outputs.len(), "projector")
+        )
+    };
+    editor.status.clone_from(&status_line);
+
+    let should_check_placed = !report.open_outputs.is_empty()
+        && editor
+            .project
+            .outputs
+            .iter()
+            .any(|o| report.open_outputs.contains(&o.id) && o.scan.is_some());
+
+    LastNightOutcome {
+        open_outputs: report.open_outputs,
+        size_remapped: report.size_remapped,
+        missing_outputs: report.missing_outputs,
+        needs_identify: report.needs_identify,
+        workspace: last.workspace,
+        should_check_placed,
+        status_line,
     }
 }
 
@@ -115,5 +388,154 @@ mod tests {
         };
         resume(&mut editor, &gone);
         assert!(editor.status.ends_with("Press GO to run it again."));
+    }
+
+    fn fake_monitor(name: &str, x: i32, width: u32, height: u32) -> MonitorInfo {
+        MonitorInfo {
+            name: name.into(),
+            x,
+            y: 0,
+            width,
+            height,
+            scale: 1.0,
+        }
+    }
+
+    #[test]
+    fn closing_and_reopening_with_fake_displays_restores_windows_and_scene_without_going_live() {
+        let dir = tempfile::tempdir().unwrap();
+        let show_path = dir.path().join("evening.lumap.toml");
+        let last_night_file = dir.path().join(crate::recover::LAST_NIGHT_FILE);
+        let mut proj = demo_project();
+        proj.name = "Evening Show".into();
+        proj.outputs[0].placement = Some(Placement {
+            monitor: r"\\.\DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+        });
+        proj.outputs[0].width = 1920;
+        proj.outputs[0].height = 1080;
+        proj.outputs[0].scan = Some("scans/left".into());
+        proj.save(&show_path).unwrap();
+
+        let mut closing = Editor::open(&show_path).unwrap();
+        closing.store_cue("Night Look", 1.5);
+        closing.save().unwrap();
+        let cue_id = closing.project.cues[0].id.clone();
+        closing.enter_show_mode();
+        closing.cue_go(0, 1.0);
+        closing.project.master = 0.78;
+        closing.ambient_show(true);
+        closing.open_outputs = vec![closing.project.outputs[0].id.clone()];
+
+        let mut rec = crate::recover::LastNightRecorder::default();
+        let snap = crate::recover::LastNightRecorder::capture(
+            &closing,
+            LastWorkspace::Perform,
+            1_700_000_123,
+        )
+        .unwrap();
+        rec.record_on_close(&snap, &last_night_file).unwrap();
+
+        // Reopen with fake displays and verify windows + scene come back, never live by itself.
+        let (loaded, trouble) = crate::recover::load_last_night_or_set_aside(&last_night_file);
+        assert_eq!(trouble, None);
+        let loaded = loaded.unwrap();
+
+        let mut reopened = Editor::open(&show_path).unwrap();
+        let fake_displays = vec![
+            fake_monitor(r"\\.\DISPLAY1", 0, 1920, 1080),
+            fake_monitor(r"\\.\DISPLAY2", 1920, 1920, 1080),
+        ];
+        let outcome = resume_last_night(
+            &mut reopened,
+            &loaded,
+            &fake_displays,
+            Some(r"\\.\DISPLAY1"),
+        );
+        assert!(!reopened.show_mode, "must never go live by itself");
+        assert_eq!(outcome.open_outputs, vec![proj.outputs[0].id.clone()]);
+        assert_eq!(reopened.open_outputs, vec![proj.outputs[0].id.clone()]);
+        assert!((reopened.project.master - 0.78).abs() < 1e-6);
+        assert!(reopened.project.ambient.enabled);
+        assert!(reopened.ambient.asked_for());
+        assert_eq!(reopened.selected_cue, Some(0));
+        assert_eq!(reopened.project.cues[0].id, cue_id);
+        assert_eq!(outcome.workspace, LastWorkspace::Perform);
+        assert!(outcome.should_check_placed);
+    }
+
+    #[test]
+    fn renamed_display_matches_by_size_and_unplugged_projector_waits_safely() {
+        let mut proj = demo_project();
+        proj.outputs[0].placement = Some(Placement {
+            monitor: r"\\.\DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+        });
+        proj.outputs[0].width = 1280;
+        proj.outputs[0].height = 720;
+
+        let last = LastNight {
+            path: None,
+            show_name: "Living Room".into(),
+            windows: vec![LastWindow {
+                output_id: proj.outputs[0].id.clone(),
+                display_name: Some(r"\\.\DISPLAY2".into()),
+                width: 1280,
+                height: 720,
+            }],
+            show_mode: false,
+            ambient_enabled: false,
+            master: 0.85,
+            cue: None,
+            cue_name: None,
+            workspace: LastWorkspace::Design,
+            saved_at_unix: 1_700_000_000,
+        };
+
+        // Display moved port: new name AND new x origin, unique 1280x720 size -> size fallback.
+        let renamed_displays = vec![
+            fake_monitor(r"\\.\DISPLAY1", 0, 1920, 1080),
+            fake_monitor(r"\\.\DISPLAY4", 3840, 1280, 720),
+        ];
+        let mut editor = Editor::new(proj.clone(), None);
+        let outcome =
+            resume_last_night(&mut editor, &last, &renamed_displays, Some(r"\\.\DISPLAY1"));
+        assert_eq!(outcome.open_outputs, vec![proj.outputs[0].id.clone()]);
+        assert_eq!(
+            outcome.size_remapped,
+            vec![(proj.outputs[0].id.clone(), r"\\.\DISPLAY4".into())]
+        );
+        assert_eq!(
+            editor.project.outputs[0]
+                .placement
+                .as_ref()
+                .unwrap()
+                .monitor,
+            r"\\.\DISPLAY4"
+        );
+
+        // Two ambiguous 1280x720 displays -> asks to identify rather than guessing wrong wall.
+        let ambiguous = vec![
+            fake_monitor(r"\\.\DISPLAY1", 0, 1920, 1080),
+            fake_monitor(r"\\.\DISPLAY4", 2000, 1280, 720),
+            fake_monitor(r"\\.\DISPLAY5", 3280, 1280, 720),
+        ];
+        let mut editor2 = Editor::new(proj.clone(), None);
+        let outcome2 = resume_last_night(&mut editor2, &last, &ambiguous, Some(r"\\.\DISPLAY1"));
+        assert!(outcome2.open_outputs.is_empty());
+        assert!(outcome2.needs_identify);
+
+        // Projector completely off -> says to turn it on and never opens on laptop screen.
+        let laptop_only = vec![fake_monitor(r"\\.\DISPLAY1", 0, 1920, 1080)];
+        let mut editor3 = Editor::new(proj, None);
+        let outcome3 = resume_last_night(&mut editor3, &last, &laptop_only, Some(r"\\.\DISPLAY1"));
+        assert!(outcome3.open_outputs.is_empty());
+        assert!(!outcome3.needs_identify);
+        assert_eq!(
+            outcome3.status_line,
+            "Turn on the projector. It starts by itself when it appears."
+        );
     }
 }

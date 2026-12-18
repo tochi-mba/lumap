@@ -71,6 +71,14 @@ impl NoticeOrigin {
             Actor::Lab | Actor::Mcp | Actor::Assistant => Self::Agent,
             Actor::PhoneRemote => Self::Phone,
             Actor::Osc | Actor::Midi => Self::Osc,
+            Actor::Companion(asker) => match asker {
+                lumap_core::companion::CompanionAsker::Phone
+                | lumap_core::companion::CompanionAsker::GuestPhone => Self::Phone,
+                lumap_core::companion::CompanionAsker::Owner
+                | lumap_core::companion::CompanionAsker::Voice => Self::Hand,
+                lumap_core::companion::CompanionAsker::OutsideAi
+                | lumap_core::companion::CompanionAsker::CoPilot => Self::Agent,
+            },
             Actor::Rule => Self::Rule,
         }
     }

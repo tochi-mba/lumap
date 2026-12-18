@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/find/mod.
 depends: []
 added: 2026-12-15
 ---
+
 Only a scan of your own room can do this, so it is the one to show people. Build first a thing
 that slides off its own place and climbs back; walking off along the wall is the second step.
 
@@ -58,3 +59,18 @@ on the bar first. No people needed. No scan: it cannot run and says so. Kept: no
 
 Hard part: A far camera gives a soft copy, and light cannot show a dark object on a pale wall.
 Never draw it larger than life, brighten it, and give it a thin outline.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-your-things-go-for-a-walk.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

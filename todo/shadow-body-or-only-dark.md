@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/shadow.rs, crates/lumap-session/src/vision.rs, c
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **Shadows are judged against the wall of now, with the light of the day of the
 scan.** Seen in the code.
 - *Evidence:* the delay is measured for every camera and used live by nothing (`lag_ms` is read by
@@ -78,3 +79,15 @@ Paths: `app/`, `session/`, `vision/`, `core/`, `sources/` stand for crates/lumap
 on. Read from the code on 2026-12-15. The numbers come from a drawn room in a script (a flat wall,
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/people-and-cameras.md` -- already named in task; update behavior and examples to match final code.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-shadow-body-or-only-dark.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

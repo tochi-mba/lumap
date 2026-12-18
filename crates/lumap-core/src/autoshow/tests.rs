@@ -499,3 +499,60 @@ fn the_standout_new_looks_are_the_librarys_own_and_each_has_a_scene() {
     names.dedup();
     assert_eq!(names.len(), scenes.len(), "scene names are unique");
 }
+
+#[test]
+fn beatless_songs_change_scenes_by_loudness_and_drops_and_waltz_stay_aligned() {
+    let mut p = scanned_demo();
+    let beatless = Song {
+        start: 0.0,
+        end: 60.0,
+        bpm: 0.0,
+        bars: (0..24).map(|i| f64::from(i) * 2.5).collect(),
+        energy: (0..24)
+            .map(|i| match i / 4 {
+                0 | 1 => 0.2,
+                2 | 3 => 0.9,
+                _ => 0.5,
+            })
+            .collect(),
+    };
+    let made = build(
+        &mut p,
+        60.0,
+        Some(&Score {
+            songs: vec![beatless],
+        }),
+    )
+    .unwrap();
+    assert!(made.scenes >= 3, "changes scenes on loudness: {made:?}");
+    assert!(
+        p.cues.iter().all(|c| !c.is_hit()),
+        "no beat means no strobe hits"
+    );
+
+    // 3/4 waltz + mid-phrase drop + tempo drift.
+    let waltz = Song {
+        start: 0.0,
+        end: 60.0,
+        bpm: 120.0,
+        bars: (0..32).map(|i| f64::from(i) * 1.5).collect(),
+        energy: (0..32)
+            .map(|i| {
+                if i == 10 || (16..24).contains(&i) {
+                    0.9
+                } else {
+                    0.2
+                }
+            })
+            .collect(),
+    };
+    assert_eq!(waltz.beats_per_bar(), 3.0);
+    assert!((waltz.local_bpm(4) - 120.0).abs() < 1e-6);
+    let mut q = scanned_demo();
+    build(&mut q, 60.0, Some(&Score { songs: vec![waltz] })).unwrap();
+    let starts = start_times(&q.cues);
+    assert!(
+        starts.iter().any(|t| (*t - 15.0).abs() < 1e-6),
+        "mid-phrase drop at bar 10 (15.0s) triggers a scene"
+    );
+}

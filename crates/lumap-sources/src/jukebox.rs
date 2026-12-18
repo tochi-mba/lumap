@@ -344,6 +344,12 @@ impl Jukebox {
         Some(self.paused.unwrap_or((now - origin).max(0.0)))
     }
 
+    /// Where the music was on its timeline at the last tick, hold, scrub, or start.
+    pub fn last_position(&self) -> Option<f64> {
+        let origin = self.origin?;
+        Some(self.paused.unwrap_or((self.last - origin).max(0.0)))
+    }
+
     /// Which song is heard and how far into its file, in seconds, as of the last
     /// [`Jukebox::tick`]: the newest song whose player has said where it is (in a crossfade,
     /// the one coming in), by then put in step with the cues, so this is where the sound is,
@@ -440,41 +446,118 @@ impl Jukebox {
         true
     }
 
-    /// Keep matching voices alive when editing the queue. Changed segments are
-    /// opened by the next tick at the original transport position.
+    /// Keeps matching voices alive when editing the soundtrack while it plays or is held.
+    /// Voices whose song still sounds at the current timeline position are kept untouched when
+    /// their timing and fade-in did not change, or sought to their new offset when the player can
+    /// seek; changed or removed segments stop, and the next tick starts any missing song at the
+    /// current timeline position. Returns `true` when what is heard changes (a voice stopped,
+    /// sought, or replaced, or playback ended because no song covers this point).
     pub fn replan(&mut self, before: &Soundtrack, after: &Soundtrack) -> bool {
-        if self.origin.is_none() {
+        let Some(at) = self.last_position() else {
             return false;
-        }
+        };
         let plan = after.segments();
-        let count = self.sounding.len();
-        self.sounding.retain_mut(|s| {
+        let before_segments = before.segments();
+        let mut changed = false;
+        let mut claimed = Vec::new();
+        let mut kept = Vec::with_capacity(self.sounding.len());
+        let mut moved = Vec::new();
+
+        for mut s in std::mem::take(&mut self.sounding) {
             let Some(old_path) = before.tracks.get(s.segment.track).map(|t| &t.path) else {
-                return false;
+                changed = true;
+                continue;
             };
-            let matched = plan.iter().find(|seg| {
-                after.tracks.get(seg.track).map(|t| &t.path) == Some(old_path)
+            if let Some(seg) = plan.iter().find(|seg| {
+                !claimed.contains(&seg.track)
+                    && after.tracks.get(seg.track).map(|t| &t.path) == Some(old_path)
                     && (seg.start - s.segment.start).abs() < 1e-9
                     && (seg.end - s.segment.end).abs() < 1e-9
                     && (seg.fade_in - s.segment.fade_in).abs() < 1e-9
-            });
-            if let Some(seg) = matched {
+            }) {
+                claimed.push(seg.track);
                 s.segment = *seg;
-                true
+                kept.push(s);
             } else {
-                false
+                moved.push(s);
             }
-        });
-        self.done.clear();
+        }
+
+        for mut s in moved {
+            changed = true;
+            let Some(old_path) = before.tracks.get(s.segment.track).map(|t| &t.path) else {
+                continue;
+            };
+            let shifted = plan.iter().find(|seg| {
+                !claimed.contains(&seg.track)
+                    && seg.sounds_at(at)
+                    && after.tracks.get(seg.track).map(|t| &t.path) == Some(old_path)
+                    && (seg.end - s.segment.end).abs() < 1e-9
+                    && (seg.fade_in - s.segment.fade_in).abs() < 1e-9
+            });
+            if let Some(seg) = shifted {
+                let place = (at - seg.start).max(0.0);
+                if s.voice.seek(place) {
+                    claimed.push(seg.track);
+                    s.segment = *seg;
+                    (s.checked, s.early, s.seen) = (false, false, None);
+                    kept.push(s);
+                }
+            }
+        }
+
+        self.sounding = kept;
+        self.retain_done(before, &before_segments, after, &plan);
         self.trouble = None;
+
+        if !changed {
+            fn track_path(s: &Soundtrack, at: f64) -> Option<&str> {
+                s.tracks.get(s.track_at(at)?).map(|t| t.path.as_str())
+            }
+            if track_path(before, at) != track_path(after, at) {
+                changed = true;
+            }
+        }
+
+        let over = plan.last().is_none_or(|s| at >= s.start + s.end);
+        if over && self.sounding.is_empty() {
+            self.stop();
+            return true;
+        }
+
         self.close_span();
         if self.paused.is_none() {
             self.span = Some(Span {
-                from: self.position(self.last).unwrap_or_default(),
+                from: at,
                 songs: None,
             });
         }
-        count != self.sounding.len()
+        changed
+    }
+
+    fn retain_done(
+        &mut self,
+        before: &Soundtrack,
+        before_segments: &[Segment],
+        after: &Soundtrack,
+        after_segments: &[Segment],
+    ) {
+        let old_done = std::mem::take(&mut self.done);
+        for old_track in old_done {
+            let Some(old_seg) = before_segments.iter().find(|s| s.track == old_track) else {
+                continue;
+            };
+            let Some(old_path) = before.tracks.get(old_track).map(|t| &t.path) else {
+                continue;
+            };
+            if let Some(new_seg) = after_segments.iter().find(|seg| {
+                after.tracks.get(seg.track).map(|t| &t.path) == Some(old_path)
+                    && (seg.start - old_seg.start).abs() < 1e-9
+                    && (seg.end - old_seg.end).abs() < 1e-9
+            }) {
+                self.done.push(new_seg.track);
+            }
+        }
     }
 
     /// Moves the music to `at` seconds on its timeline at clock time `now`, playing or held:

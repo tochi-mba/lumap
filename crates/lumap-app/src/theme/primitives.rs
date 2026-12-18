@@ -211,12 +211,6 @@ pub fn interactive_pill(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
     )
 }
 
-/// Clickable status pill using the bundled tabular monospace face (ideal for FPS, ports, timecode).
-pub fn interactive_pill_mono(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
-    let (fg, bg, line) = pill_colors(tone);
-    interactive_pill_inner(ui, mono_small(text).color(fg), bg, Stroke::new(1.0, line))
-}
-
 /// Solid-fill clickable pill for high-contrast alert states (e.g. Eco / Pad low amber pill).
 pub fn interactive_pill_solid(ui: &mut Ui, text: &str, fill: Color32, fg: Color32) -> Response {
     interactive_pill_inner(

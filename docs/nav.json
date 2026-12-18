@@ -85,8 +85,8 @@
         },
         {
           "file": "rig/action-camera.md",
-          "title": "An action camera over Wi-Fi",
-          "description": "Use an action camera that makes its own Wi-Fi network."
+          "title": "Wi-Fi cameras",
+          "description": "Connect Wi-Fi body cameras, action cameras, RTSP/ONVIF IP cameras, and phone IP camera apps."
         },
         {
           "file": "rig/scan.md",
@@ -575,6 +575,10 @@
     {
       "file": "plans/",
       "why": "Plans for building lumap. They say what was intended, not what it does."
+    },
+    {
+      "file": "adr/",
+      "why": "Architecture Decision Records for implementers, not end-user documentation."
     }
   ],
   "moved": [

@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/room/shadows.rs, crates/lumap-session/src/follo
 depends: []
 added: 2026-12-15
 ---
+
 The last part of the camera check. The store of what was shown when belongs to
 what-the-camera-should-see; projector-moved-seen-without-white uses the same store for another
 question, so do the two one after the other.
@@ -37,3 +38,15 @@ says nothing at all; no message ever appears on the wall.
 Read from the code on 2026-12-15, before the camera worker's changes were merged, and not run on
 the rig: line numbers may have moved. The sums for the patchwork come from a made-up model, not
 from real pictures.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/get-started/window.md` -- check whether workspace overview, workflows, or shortcuts changed.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

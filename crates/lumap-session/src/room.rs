@@ -26,6 +26,7 @@ mod listening;
 mod nature;
 pub(crate) mod shadows;
 pub mod signals;
+pub mod snow_dome;
 mod solids;
 #[cfg(test)]
 mod tests;
@@ -626,7 +627,7 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
             })
         });
         if !has_live {
-            return sim_shadow_blob(w, h, u, v);
+            return shadows::sim_shadow_blob(w, h, u, v);
         }
     }
     let (Some(scan), Some(vision)) = (&inputs.scan, &inputs.vision) else {
@@ -647,28 +648,6 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
     shadow::to_projector(&mask, w, h, &|p: Vec2| {
         eye.map.sample(Vec2::new(p.x * sx, p.y * sy))
     })
-}
-
-fn sim_shadow_blob(w: u32, h: u32, u: f32, v: f32) -> Gray {
-    let mut out = Gray::new(w, h);
-    let cx = f64::from(u.clamp(0.0, 1.0)) * f64::from(w.max(1));
-    let cy = f64::from(v.clamp(0.0, 1.0)) * f64::from(h.max(1));
-    let r = f64::from(w.max(h).max(1)) * 0.048;
-    let r2 = r * r;
-    let x0 = (cx - r).floor().max(0.0) as u32;
-    let y0 = (cy - r).floor().max(0.0) as u32;
-    let x1 = ((cx + r).ceil() as u32).min(w);
-    let y1 = ((cy + r).ceil() as u32).min(h);
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let dx = f64::from(x) + 0.5 - cx;
-            let dy = f64::from(y) + 0.5 - cy;
-            if dx * dx + dy * dy <= r2 {
-                out.set(x, y, 255);
-            }
-        }
-    }
-    out
 }
 
 /// How long a backdrop stands after the app last gave one. While a camera watches for
@@ -704,6 +683,8 @@ pub struct Runtime {
     /// Which canvas pixel each camera pixel sees, by projector: for the scan (by address) and
     /// canvas size it was worked out for.
     canvas_maps: HashMap<String, CanvasMap>,
+    /// Live Dome over Your Mug instances.
+    domes: snow_dome::SnowDomes,
 }
 
 /// A camera-to-canvas map (see [`canvas_map`]) with the scan's address and the canvas size it
@@ -798,6 +779,7 @@ impl Runtime {
         let mut views = std::mem::take(&mut editor.room_views);
         views.sync(editor);
         editor.room_views = views;
+        self.domes.sync(editor, vision, &heard, now);
         let wanted: Vec<(String, SourceKind)> = editor
             .project
             .sources

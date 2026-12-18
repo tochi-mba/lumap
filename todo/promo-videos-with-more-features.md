@@ -8,6 +8,7 @@ files: [docs/reference/whats-new/0-15.md]
 depends: []
 added: 2026-12-15
 ---
+
 The owner's wish (2026-12-15): the promo videos show as many features and as much striking graphics as they can, with assets made in Blender. He says when: after the other work on the laptop is done. Six videos (two of 20 s, two of a minute, two upright) come first, without this.
 
 What to make:
@@ -19,3 +20,15 @@ Rules: only features that exist and are proved on a real wall, or shown as the a
 Measured on the owner's laptop (4 cores, Intel UHD graphics, 2026-12-15): Blender 5.3 with Eevee, 32 samples, a room of 60 boxes at 1920x1080 took 13.5 s a frame with the processor at 99 % from other work, after 87 s for the first. At that rate 60 s at 24 frames a second is about 5.5 hours. Measure again with nothing else running and with the real scene, then render overnight, one file a frame, so that a stop costs nothing.
 
 Done when: the owner has seen and heard both new videos and the six, and said they are right.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/reference/whats-new/0-15.md` -- already named in task; update behavior and examples to match final code.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

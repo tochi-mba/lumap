@@ -45,26 +45,133 @@ impl LumapApp {
             }
         }
         self.live.assistant.tick();
+        self.poll_claude_key_job();
         self.canvas
             .ghost
             .sync(self.live.assistant.pending_approval.as_ref());
-        self.answer_companion(clock, &steps);
+        self.answer_companion(now, clock, &steps);
+        self.sync_assistant_daily_spend();
+    }
+
+    fn poll_claude_key_job(&mut self) {
+        use super::panels::settings::settings_claude::ClaudeKeyJob;
+        let done = self
+            .panels
+            .claude_key_job
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok());
+        let Some(job) = done else {
+            return;
+        };
+        self.panels.claude_key_job = None;
+        self.panels.claude_key_testing = false;
+        match job {
+            ClaudeKeyJob::Loaded(maybe) => {
+                self.panels.claude_key_stored = Some(maybe.is_some());
+                self.live.assistant.api_key = maybe;
+            }
+            ClaudeKeyJob::Saved(Ok(key)) => {
+                self.panels.claude_key_stored = Some(true);
+                self.live.assistant.api_key = Some(key);
+                self.live.assistant.last_try_ok = true;
+                self.panels.claude_key_status = Some((true, "Saved in password store.".into()));
+            }
+            ClaudeKeyJob::Saved(Err(e)) => {
+                self.panels.claude_key_status = Some((false, e));
+            }
+            ClaudeKeyJob::Forgotten(Ok(())) => {
+                self.panels.claude_key_stored = Some(false);
+                self.live.assistant.api_key = None;
+                self.panels.claude_key_status = Some((true, "Removed from password store.".into()));
+            }
+            ClaudeKeyJob::Forgotten(Err(e)) => {
+                self.panels.claude_key_status = Some((false, e));
+            }
+            ClaudeKeyJob::Tested { key, saved, result } => {
+                if saved && !key.trim().is_empty() {
+                    self.live.assistant.api_key = Some(key);
+                    self.panels.claude_key_stored = Some(true);
+                }
+                match result {
+                    Ok(()) => {
+                        self.live.assistant.last_try_ok = true;
+                        self.panels.claude_key_status =
+                            Some((true, "Claude key works and reached Anthropic.".into()));
+                    }
+                    Err(e) => {
+                        self.live.assistant.last_try_ok = false;
+                        self.panels.claude_key_status = Some((false, e));
+                    }
+                }
+            }
+        }
+    }
+
+    fn sync_assistant_daily_spend(&mut self) {
+        self.panels.companion_today_usd = self.live.assistant.today_cost_usd;
+        if !self.settings_applied {
+            return;
+        }
+        let day = self.live.assistant.today_day;
+        let cost = self.live.assistant.today_cost_usd;
+        if self.settings.assistant.today_day != day
+            || (self.settings.assistant.today_cost_usd - cost).abs() > 1e-6
+        {
+            self.settings.assistant.today_day = day;
+            self.settings.assistant.today_cost_usd = cost;
+            self.settings.save();
+        }
     }
 
     /// Hands what was typed to the companion to the Co-Pilot when it is the one to answer (see
     /// `state::companion_tell`), streams sentences as they arrive, looks at modified wall places
     /// while acting (`Doing`), and restores mood cleanly.
-    fn answer_companion(&mut self, clock: f64, serviced: &[ServicedStep]) {
-        self.editor.companion.tell.copilot_ready = self.settings.assistant.enabled
-            && lumap_session::state::companion_tell::anthropic_key_set();
+    fn answer_companion(&mut self, now: Instant, clock: f64, serviced: &[ServicedStep]) {
+        let key_present = self
+            .editor
+            .companion
+            .tell
+            .claude_key_override
+            .unwrap_or_else(|| self.live.assistant.has_api_key());
+        self.editor.companion.tell.claude_key_present = key_present;
+        self.editor.companion.tell.claude_last_try_ok = self.live.assistant.last_try_ok;
+        self.editor.companion.tell.claude_today_usd = self.live.assistant.today_cost_usd;
+        self.editor.companion.tell.claude_day_limit_usd =
+            self.settings.assistant.companion_day_limit_usd;
+        self.editor.companion.tell.copilot_ready =
+            self.settings.assistant.enabled && key_present && self.live.assistant.last_try_ok;
+        let _ = self.editor.fallback_outside_ai_at(now);
+        if std::mem::take(&mut self.editor.companion.tell.stop_requested) {
+            self.live.assistant.cancel_companion_run();
+            self.editor.companion.mood = self.editor.companion.turn.finish();
+            return;
+        }
         if !self.live.assistant.running && self.live.assistant.pending_approval.is_none() {
-            if let Some(text) = self.editor.take_companion_message() {
-                self.live.assistant.start_companion_run(
-                    &self.editor,
-                    &self.settings.assistant,
-                    &text,
-                );
+            if !self
+                .live
+                .assistant
+                .drain_queued_run(&self.editor, &self.settings.assistant)
+            {
+                if let Some(text) = self.editor.take_companion_message() {
+                    self.live.assistant.start_companion_run(
+                        &self.editor,
+                        &self.settings.assistant,
+                        &text,
+                    );
+                }
             }
+        }
+        if self.live.assistant.clear_companion_waiting_if_resolved() {
+            self.editor.companion.speech = None;
+            self.editor.companion.turn.set_step(clock, "Continuing");
+        }
+        for (title, detail) in self.live.assistant.take_companion_steps() {
+            let label = if detail.trim().is_empty() {
+                title
+            } else {
+                detail
+            };
+            self.editor.companion.turn.set_step(clock, label);
         }
         if self.live.assistant.companion.active {
             for step in serviced.iter().filter(|s| s.ok) {
@@ -74,14 +181,6 @@ impl LumapApp {
                     .and_then(|cmd| command_wall_target(&self.editor, cmd));
                 self.editor.companion.turn.doing(&step.summary, target);
             }
-        }
-        for (title, detail) in self.live.assistant.take_companion_steps() {
-            let label = if detail.trim().is_empty() {
-                title
-            } else {
-                detail
-            };
-            self.editor.companion.turn.set_step(clock, label);
         }
         if let Some((live_text, sentences)) = self.live.assistant.take_companion_stream() {
             for s in &sentences {
@@ -94,6 +193,11 @@ impl LumapApp {
                     duration: Some(30.0),
                     speak: Some(false),
                 });
+            if self.editor.companion.voice.is_speaking() {
+                if let Some(sp) = &mut self.editor.companion.speech {
+                    sp.speaking = true;
+                }
+            }
         }
         if let Some(reply) = self.live.assistant.take_companion_reply_full() {
             let speak_now = if let Some(tail) = &reply.tts_tail {
@@ -111,6 +215,12 @@ impl LumapApp {
             } else {
                 None
             };
+            if !reply.is_approval {
+                self.editor.record_companion_reply(
+                    lumap_session::state::companion_tell::TellFrom::Lumap,
+                    &reply.text,
+                );
+            }
             self.editor
                 .apply_companion_command(lumap_core::companion::CompanionCommand::Say {
                     text: reply.text,
@@ -118,6 +228,16 @@ impl LumapApp {
                     duration: reply.is_approval.then_some(30.0),
                     speak: speak_now,
                 });
+            if !reply.is_approval && self.editor.companion.voice.is_speaking() {
+                if let Some(sp) = &mut self.editor.companion.speech {
+                    sp.speaking = true;
+                }
+            }
+            if let Some(handover) = reply.hand_over_prompt {
+                self.live
+                    .assistant
+                    .start_run(&self.editor, &self.settings.assistant, handover);
+            }
         }
     }
 }
@@ -149,7 +269,10 @@ pub fn command_wall_target(editor: &Editor, cmd: &Command) -> Option<[f32; 2]> {
             .map(|(_, r)| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5])
     };
     match cmd {
-        Command::SelectSurface { id } => find_surface(id),
+        Command::SelectSurface { id } | Command::SetSurfaceNicknames { surface: id, .. } => {
+            find_surface(id)
+        }
+        Command::RenameSurface { old, new } => find_surface(new).or_else(|| find_surface(old)),
         Command::ApplyLook { surface, .. } => surface.as_deref().and_then(find_surface),
         Command::SetParam { address, .. } => address
             .strip_prefix("/surface/")

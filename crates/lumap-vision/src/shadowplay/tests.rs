@@ -388,3 +388,57 @@ fn with_a_camera_watching_the_backlight_is_under_everything() {
     assert!(backlight(out.get(10, 45)) && backlight(out.get(45, 45)));
     assert_eq!(out.get(150, 45)[3], 0);
 }
+
+#[test]
+fn the_steady_pool_fades_to_pure_black_on_all_four_edges_and_spares_the_shadow() {
+    let (w, h) = (160u32, 90u32);
+    let dark = Gray::new(w, h);
+    let mut out = Rgba::default();
+    pool(&mut out, &dark);
+
+    // Every pixel on all four edges (and within a 5% margin) is pure black [0, 0, 0, 0].
+    for x in 0..w {
+        for y in [0, 1, 2, h - 3, h - 2, h - 1] {
+            assert_eq!(out.get(x, y), [0; 4], "edge ({x}, {y}) not black");
+        }
+    }
+    for y in 0..h {
+        for x in [0, 1, 2, 3, w - 4, w - 3, w - 2, w - 1] {
+            assert_eq!(out.get(x, y), [0; 4], "edge ({x}, {y}) not black");
+        }
+    }
+    // Corners are well inside the black region.
+    assert_eq!(out.get(12, 8), [0; 4]);
+    assert_eq!(out.get(w - 13, h - 9), [0; 4]);
+
+    // Middle of the pool reaches steady WASH brightness, fading monotonically to the edge.
+    let center = out.get(w / 2, h / 2);
+    assert_eq!(center[..3], [255, 255, 255]);
+    assert!((76..=77).contains(&center[3]), "{center:?}");
+    let row_alphas: Vec<u8> = (0..=w / 2).map(|x| out.get(x, h / 2)[3]).collect();
+    assert!(
+        row_alphas.windows(2).all(|p| p[1] >= p[0]),
+        "pool should rise smoothly from black edge to center: {row_alphas:?}"
+    );
+
+    // ShadowPlay::pool cuts out the caught shadow so no light lands inside it, while keeping all
+    // four edges pure black.
+    let shadow = block((w, h), 68..92, 28..62);
+    let mut play = ShadowPlay::new(w, h);
+    let look = Look {
+        color: [1.0; 4],
+        backdrop: Some(&dark),
+    };
+    for _ in 0..30 {
+        play.pool(&mut out, &shadow, &look, DT);
+    }
+    assert_eq!(out.get(80, 45), [0; 4], "inside shadow stays dark");
+    assert!(
+        (76..=77).contains(&out.get(55, 45)[3]),
+        "pool lit beside shadow"
+    );
+    assert_eq!(out.get(0, 45), [0; 4]);
+    assert_eq!(out.get(w - 1, 45), [0; 4]);
+    assert_eq!(out.get(80, 0), [0; 4]);
+    assert_eq!(out.get(80, h - 1), [0; 4]);
+}

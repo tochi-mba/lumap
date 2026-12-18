@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/source_set.rs, crates/lumap-sources/src/live_in
 depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
+
 Pitch: A film plays on the wall and its light spills over the real furniture around it.
 
 The moment: The train goes past on screen and its light runs along the shelf, the lamp and the
@@ -35,3 +36,17 @@ Done when: a film with a red left rim lights only the left in red; a black and w
 never gives more than three changes a second outside the film.
 
 Size: medium. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-media-the-film-leaks-out.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

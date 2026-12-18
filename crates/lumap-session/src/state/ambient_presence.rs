@@ -11,9 +11,10 @@
 //! The manual override is the guardrail a smart home has: when a person changes the room by
 //! hand (On Now or Off on the room switch, the brightness, an Atmosphere, `/ambient/...` from
 //! a controller) the automation stops fighting them. Presence no longer dims or darkens, rules
-//! may not change the ambient scene, and a scene that follows the clock stays at the hour it
-//! was taken over at. It lasts until Resume Auto (the room switch back on Auto Between Shows,
-//! `/ambient/resume`) or until the room has been empty for the configured time.
+//! may not change the ambient scene, and the room clock never freezes: a bare brightness change
+//! keeps the day moving, while a scene change pins the pieces chosen at that moment. It lasts
+//! until the next part of the day (or for 2 hours, or until Resume Auto) or until the room has
+//! been empty for the configured time, and persists across restarts.
 
 use super::ambient_studio::RoomMode;
 use super::Editor;
@@ -241,6 +242,8 @@ impl PresenceSensitivity {
 /// Faint floor glow offered in `Dark` so the camera can still see whoever walks in.
 pub const DARK_FLOOR_GLOW: f64 = 0.06;
 
+pub use super::ambient_atmosphere::{TakeoverEnd, TakeoverKind, TakeoverView};
+
 /// The room taken over by hand.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Takeover {
@@ -248,12 +251,21 @@ pub struct Takeover {
     pub since: f64,
     /// What was done, in words.
     pub why: String,
-    /// The hour of the day a scene that follows the clock is held at.
-    pub hour: Option<f64>,
+    /// What was changed (brightness, scene, or off).
+    pub kind: TakeoverKind,
+    /// Brightness before a hand touch when brightness was also adjusted on top of a Scene/Off override.
+    pub previous_level: Option<f64>,
+    /// How this override ends.
+    pub end: TakeoverEnd,
+    /// Name of the upcoming day part when `end == TakeoverEnd::UntilNextPart`.
+    pub until_part: String,
+    /// UTC Unix seconds when `UntilNextPart` or `ForTwoHours` expires.
+    pub until_unix_secs: Option<f64>,
+    /// UTC Unix seconds when the override started.
+    pub started_unix_secs: f64,
 }
 
-/// Presence's and the override's standing in the editor (not saved: a restart runs the room
-/// automatically again).
+/// Presence's standing and the manual override in the editor.
 #[derive(Debug, Clone, Default)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct PresenceRoom {
@@ -278,6 +290,10 @@ pub struct PresenceRoom {
     moved: bool,
     /// Last accepted phone-remote bus sequence counted as a person sign.
     last_remote_seq: u64,
+    /// Whether `ambient-override.toml` has been checked for this session.
+    pub(super) hydrated: bool,
+    /// Last seen `project.ambient.level` when no override held (helps detect controller brightness changes).
+    pub(super) last_level: Option<f64>,
 }
 
 /// The most empty minutes caught up in one frame (a long stall does not flood the rules).
@@ -342,6 +358,10 @@ impl Editor {
     /// fresh picture, which leaves the room to be run by hand. Sends the empty-room minutes
     /// to the rules and ends an override once the room has been empty long enough.
     pub fn feed_presence(&mut self, now: f64, reading: Option<PresenceReading>) {
+        self.hydrate_takeover();
+        if self.presence.takeover.is_none() {
+            self.presence.last_level = Some(self.project.ambient.level);
+        }
         let cfg = self.project.ambient.presence.clone();
         let other_signs = self.other_presence_signs();
         let reading = reading.filter(|_| cfg.enabled);
@@ -541,32 +561,28 @@ impl Editor {
     /// wait starts again. A rule's own changes are not a hand, and with no automation to hold
     /// off there is nothing to override. Returns whether it holds.
     pub fn take_over(&mut self, why: &str) -> bool {
-        if self.rule_is_acting() || !self.automation_watches_ambient() {
-            return false;
-        }
-        let now = self.sources.time();
-        let fresh = self.presence.takeover.is_none();
-        let hour = self.ambient_time;
-        let t = self.presence.takeover.get_or_insert_with(|| Takeover {
-            since: now,
-            why: String::new(),
-            hour,
-        });
-        t.since = now;
-        t.why = why.to_string();
-        if fresh {
-            self.send_feedback("/ambient/override", ParamValue::Bool(true));
-            self.invalidate_frame_scenes();
-        }
-        true
+        self.take_over_from_why(why)
     }
 
-    /// Ends the override without touching the switch. Returns whether there was one.
+    /// Ends the override without touching the switch, restoring any brightness held by hand.
     pub(super) fn release_takeover(&mut self) -> bool {
-        if self.presence.takeover.take().is_none() {
+        let Some(taken) = self.presence.takeover.take() else {
             return false;
+        };
+        let prev_level = match &taken.kind {
+            TakeoverKind::Brightness { previous_level } => Some(*previous_level),
+            _ => taken.previous_level,
+        };
+        if let Some(lvl) = prev_level {
+            self.project.ambient.level = lvl.clamp(0.0, 1.0);
+            self.presence.last_level = Some(self.project.ambient.level);
+            self.keep_room_ambient();
+            if self.show_mode {
+                self.keep_ambient_live();
+            }
         }
-        self.send_feedback("/ambient/override", ParamValue::Bool(false));
+        self.save_takeover();
+        self.send_override_feedback(false);
         self.invalidate_frame_scenes();
         true
     }
@@ -574,8 +590,8 @@ impl Editor {
     /// Resume Auto: the override ends and the room switch goes back to Auto Between Shows, so
     /// presence, the clock and the rules run the room again. Returns whether anything changed.
     pub fn resume_auto(&mut self) -> bool {
+        self.hydrate_takeover();
         let had = self.presence.takeover.is_some();
-        // The switch on Auto releases the override itself.
         let switched = self.set_room_mode(RoomMode::Auto);
         let released = self.release_takeover() || had;
         if switched || released {
@@ -584,23 +600,18 @@ impl Editor {
         switched || released
     }
 
-    /// The override's line for the room switch, while it holds.
+    /// The override's line for the room switch and phone remote, while it holds.
     #[must_use]
     pub fn takeover_line(&self) -> Option<String> {
-        let t = self.presence.takeover.as_ref()?;
-        let expiry = self.project.ambient.presence.override_expiry_secs;
-        let ends = if self.presence.seeing && expiry > 0.0 {
-            format!(
-                " It ends by itself after {:.0} min with nobody in the room.",
-                (expiry / 60.0).ceil()
-            )
-        } else {
-            String::new()
-        };
+        let v = self.takeover_view()?;
         Some(format!(
-            "Manual override active -- automation paused ({}).{ends}",
-            t.why
+            "Manual override active -- {} ({})",
+            v.yours, v.detail
         ))
+    }
+
+    pub(super) fn send_override_feedback(&self, on: bool) {
+        self.send_feedback("/ambient/override", ParamValue::Bool(on));
     }
 
     fn send_feedback(&self, address: &str, value: ParamValue) {

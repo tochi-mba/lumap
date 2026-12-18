@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -178,6 +178,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#set-it-up">Set it up</a></li>
           <li class="level-2"><a href="#keep-it-out-of-the-way">Keep it out of the way</a></li>
+          <li class="level-3"><a href="#room-attention-mood--quiet-restraint">Room attention, mood &amp; quiet restraint</a></li>
           <li class="level-2"><a href="#what-your-ai-may-see">What your AI may see</a></li>
           <li class="level-2"><a href="#room-knowledge--wall-notes-memory-pins">Room knowledge &amp; Wall notes (Memory Pins)</a></li>
         </ul>
@@ -217,8 +218,14 @@ rows and columns, or separate pictures: the <em>Head layer</em> and the eyes and
 <tr><td><em>Pause during running shows</em></td><td>Steps aside while a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list runs</td></tr>
 <tr><td><em>Adaptive text size on soft walls</em></td><td>Makes the words bigger where the picture is soft</td></tr>
 </tbody></table></div>
-<p><em>Idle sleep (s)</em> is how many seconds without anything happening make it look sleepy; 0 turns that off.
+<p><em>Idle sleep (s)</em> is how many seconds without anything happening make it look sleepy; 0 turns that off. Coming into view, a room greeting, or talking to it wakes it again (with a small stretch) instead of leaving it asleep, and finishing a reply restores your chosen mood instead of sticking on an old expression.
 On the canvas, <em>Best AI spot</em> marks the place lumap would choose for it.</p>
+<h3 id="room-attention-mood--quiet-restraint">Room attention, mood &amp; quiet restraint <a class="heading-link" href="#room-attention-mood--quiet-restraint" aria-label="Link to: Room attention, mood &amp; quiet restraint"><span aria-hidden="true">#</span></a></h3>
+<ul>
+<li><strong>Looks at what happens:</strong> Focuses for 1 to 6 seconds on who is speaking, a visible hand, a wall piece or note that just changed (turning within half a second), a ball in an arcade game, or its own words, and looks <strong>out into the room</strong> beside the wall when nobody is visible on camera. Eyes dart then rest, stay near you while listening, lift up and away while thinking, never stare past 4 seconds, and blink at natural uneven intervals.</li>
+<li><strong>Slow room mood without touching your show:</strong> Quiet internal energy and cheer follow room presence, time of day, music loudness and confident beats, conversation, and hushes. They guide gentle sway, colour <a class="term" data-term="warmth" href="../design/library.html#light-and-set-up">warmth</a>, posture, occasional small habits (every 40 to 90 seconds, never the same twice in a row), startle jolts on sudden loud sounds, and beat nods when the rhythm is sure - never altering saved show settings.</li>
+<li><strong>Easy on the eyes:</strong> When nobody is talking, idle motion stays under 2 % of picture height; Focus, Night Mode, or hushes halve all movement; and while a film plays, idle sway and pulse flicker pause completely.</li>
+</ul>
 <p>When you send a message, the companion nods at once while thinking and shows a speech bubble scaled
 to the projector and wall blur (or hides crowded bubbles on tiny surfaces while speaking aloud).
 The persistent speech helper starts when AI Companion turns on, says curly apostrophes and quotes
@@ -252,6 +259,15 @@ palm in front of a camera (or tap <em>Quiet for an hour</em> / <em>Never speaks<
 tap <em>Hide the ambient room pieces</em> / <em>Wake up</em> / <em>Only when I talk to it</em> anytime (always-on
 wake word capture waits on future built-in speech recognition). Speaker output pans
 horizontally to match the companion's position on the wall across stereo or surround outputs.</li>
+<li><strong>Fast small-talk mind, memory, queue &amp; daily budget.</strong> When no outside AI is listening and
+Claude is set up under <em>Settings... &gt; Companion / AI</em> (<em><a class="term" data-term="api-key" href="co-pilot.html">Claude key</a></em>), small talk runs a light,
+fast companion turn (using <em>Haiku 5.5 (fast, low cost)</em> at low effort, up to 4 turns and 400
+<a class="term" data-term="token" href="../developers/lab.html">tokens</a>, with ambient and companion tools only -- never the show-maker checklist or local file
+paths). It carries up to the last 6 exchanges while the newest is under 10 minutes old so
+follow-ups like &quot;the left one&quot; work naturally, asks to hand over to the full <a class="term" data-term="co-pilot" href="co-pilot.html">Co-Pilot</a> for real
+show edits, queues messages visibly while another answer is running, falls back after 15 seconds
+if a connected outside AI stops replying, stops with a plain sentence if <em>Companion day limit</em> is
+reached, and shows today's Claude cost on the Companion card.</li>
 </ul>
 <p><em>Developer plug-in (lumap.companion.v1)</em>, at the end of the card, saves the files a programmer needs
 to connect an assistant.</p>
@@ -265,7 +281,7 @@ to connect an assistant.</p>
             <a class="prev" rel="prev" href="own-game.html"><span>Previous</span>Make your own game</a>
             <a class="next" rel="next" href="co-pilot.html"><span>Next</span>Co-Pilot</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

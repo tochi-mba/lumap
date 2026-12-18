@@ -28,6 +28,10 @@ mod fake;
 mod ffmpeg;
 mod jpeg_facts;
 mod names;
+pub mod netcam;
+pub mod netcam_discover;
+pub mod netcam_probe;
+pub mod netcam_wakeup;
 mod parse;
 mod reopen;
 mod source;
@@ -42,6 +46,18 @@ pub use actioncam::{
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use names::without_names;
+pub use netcam::{
+    clear_stream_credentials, get_stream_credentials, redact_url, set_stream_credentials,
+    stream_metadata, CameraCredentials, NetCamBackend, NetCamConfig, NetCamStream, NetCamTarget,
+    StreamMetadata, StreamTransport, AUTH_REQUIRED_MSG,
+};
+pub use netcam_discover::{
+    discover_lan_cameras, discover_lan_cameras_with_window, DiscoveredLanCamera,
+};
+pub use netcam_probe::{
+    probe_camera, probe_camera_with_config, PortCheck, PortState, ProbeCandidate, ProbeConfig,
+    ProbePreview, ProbeReport,
+};
 #[cfg(test)]
 pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
@@ -126,12 +142,14 @@ pub trait CameraBackend: Send + Sync {
 }
 
 /// The platform's cameras as one backend: a Wi-Fi action camera (`actioncam://host:port`, or
-/// a bare IPv4 address such as `192.168.100.1`) goes to [`ActionCamBackend`], every other
-/// device to the system cameras ([`FfmpegCamera`] on the platform). Nothing ffmpeg lists is
-/// named like an IPv4 address (`DirectShow` names, `AVFoundation` indices, `/dev/videoN`).
+/// a bare IPv4 address such as `192.168.100.1`) goes to [`ActionCamBackend`], a universal
+/// network camera (`rtsp://`, `http://`, `https://`, `wificam://`) goes to [`NetCamBackend`],
+/// and every other device goes to the system cameras ([`FfmpegCamera`] on the platform). Nothing
+/// ffmpeg lists is named like an IPv4 address or URL.
 pub struct CompositeCameraBackend {
     devices: Box<dyn CameraBackend>,
     actioncam: ActionCamBackend,
+    netcam: NetCamBackend,
 }
 
 impl Default for CompositeCameraBackend {
@@ -147,7 +165,24 @@ impl CompositeCameraBackend {
     /// `devices` for the system's cameras and `actioncam` for Wi-Fi action cameras (tests
     /// pass a [`FakeCamera`] and an action camera on a loopback port).
     pub fn new(devices: Box<dyn CameraBackend>, actioncam: ActionCamBackend) -> Self {
-        Self { devices, actioncam }
+        Self {
+            devices,
+            actioncam,
+            netcam: NetCamBackend::default(),
+        }
+    }
+
+    /// `devices`, `actioncam`, and an explicit [`NetCamBackend`] configuration (for tests).
+    pub fn with_netcam(
+        devices: Box<dyn CameraBackend>,
+        actioncam: ActionCamBackend,
+        netcam: NetCamBackend,
+    ) -> Self {
+        Self {
+            devices,
+            actioncam,
+            netcam,
+        }
     }
 }
 
@@ -159,6 +194,17 @@ pub fn is_actioncam_key(device: &str) -> bool {
     }
     let host = device.split_once(':').map_or(device, |(h, _)| h);
     host.parse::<std::net::Ipv4Addr>().is_ok()
+}
+
+/// True when `device` names a universal network camera (`rtsp://`, `http://`, `https://`, or
+/// `wificam://`).
+#[must_use]
+pub fn is_netcam_key(device: &str) -> bool {
+    let lower = device.trim().to_ascii_lowercase();
+    lower.starts_with("rtsp://")
+        || lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("wificam://")
 }
 
 impl CameraBackend for CompositeCameraBackend {
@@ -179,6 +225,9 @@ impl CameraBackend for CompositeCameraBackend {
         device: &str,
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
+        if is_netcam_key(device) {
+            return self.netcam.open(device, settings);
+        }
         if !is_actioncam_key(device) {
             return self.devices.open(device, settings);
         }
@@ -191,8 +240,9 @@ impl CameraBackend for CompositeCameraBackend {
     }
 }
 
-/// The default backend for this platform: routes `actioncam://...` targets to
-/// [`ActionCamBackend`] and standard USB/virtual cameras to [`FfmpegCamera`].
+/// The default backend for this platform: routes `wificam://` / `rtsp://` / `http(s)://` to
+/// [`NetCamBackend`], `actioncam://...` targets to [`ActionCamBackend`], and standard
+/// USB/virtual cameras to [`FfmpegCamera`].
 pub fn backend() -> Arc<dyn CameraBackend> {
     Arc::new(CompositeCameraBackend::default())
 }

@@ -100,6 +100,7 @@ pub struct TurnState {
     /// Normalized `[x, y]` position of the person speaking, when known.
     pub speaker_pos: Option<[f32; 2]>,
     filler_cursor: usize,
+    filler_spoken_in_turn: bool,
 }
 
 impl Default for TurnState {
@@ -111,6 +112,7 @@ impl Default for TurnState {
             muted: false,
             speaker_pos: None,
             filler_cursor: 0,
+            filler_spoken_in_turn: false,
         }
     }
 }
@@ -133,17 +135,19 @@ impl TurnState {
         self.local = local;
         self.muted = muted;
         self.speaker_pos = speaker_pos;
+        self.filler_spoken_in_turn = false;
         self.turn = CompanionTurn::Heard { since: now };
     }
 
     /// Records the latest real step label while waiting in `Heard` or `Thinking`.
     pub fn set_step(&mut self, now: f64, step: impl Into<String>) {
         let step = step.into();
+        let already_spoke_filler = self.filler_spoken_in_turn;
         match &mut self.turn {
             CompanionTurn::Heard { since } => {
                 self.turn = CompanionTurn::Thinking {
                     since: *since,
-                    spoke_filler: false,
+                    spoke_filler: already_spoke_filler,
                     step: Some(step),
                     slow_warned: false,
                 };
@@ -156,7 +160,7 @@ impl TurnState {
             _ => {
                 self.turn = CompanionTurn::Thinking {
                     since: now,
-                    spoke_filler: false,
+                    spoke_filler: already_spoke_filler,
                     step: Some(step),
                     slow_warned: false,
                 };
@@ -190,6 +194,7 @@ impl TurnState {
     pub fn finish(&mut self) -> CompanionMood {
         self.turn = CompanionTurn::Idle;
         self.local = false;
+        self.filler_spoken_in_turn = false;
         self.base_mood
     }
 
@@ -204,7 +209,7 @@ impl TurnState {
             }
             self.turn = CompanionTurn::Thinking {
                 since,
-                spoke_filler: false,
+                spoke_filler: self.filler_spoken_in_turn,
                 step: None,
                 slow_warned: false,
             };
@@ -264,6 +269,7 @@ impl TurnState {
         let mut speak_filler = None;
         if elapsed >= FILLER_AFTER_SECS && !*spoke_filler {
             *spoke_filler = true;
+            self.filler_spoken_in_turn = true;
             if !local && !muted {
                 let line = FILLERS[self.filler_cursor % FILLERS.len()];
                 self.filler_cursor = self.filler_cursor.wrapping_add(1);
@@ -368,6 +374,18 @@ mod tests {
 
         ts.start_speaking();
         assert_eq!(ts.tick(12.5).mood, CompanionMood::Speaking);
+        assert_eq!(ts.finish(), CompanionMood::Neutral);
+    }
+
+    #[test]
+    fn at_most_one_filler_is_spoken_per_turn_across_doing_and_set_step() {
+        let mut ts = TurnState::default();
+        ts.hear(0.0, false, false, None);
+        assert!(ts.tick(3.0).speak_filler.is_some());
+        ts.doing("Trying the shelf", Some([0.5, 0.5]));
+        ts.set_step(4.0, "Second step");
+        assert_eq!(ts.tick(8.0).speak_filler, None);
+        assert_eq!(ts.finish(), CompanionMood::Neutral);
     }
 
     #[test]

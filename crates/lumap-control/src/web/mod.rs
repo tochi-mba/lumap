@@ -239,6 +239,9 @@ impl RequestMeta {
     }
 }
 
+/// At most this many companion view image responses may stream concurrently on their own threads.
+const MAX_VIEW_RESPONSES: usize = 16;
+
 /// The parts of a running server a request is answered from.
 struct Served<'a> {
     wake: &'a crate::InputWake,
@@ -250,6 +253,7 @@ struct Served<'a> {
     hub: &'a Arc<Hub>,
     view: &'a Mutex<Option<Vec<u8>>>,
     view_req: &'a AtomicU64,
+    view_responses: &'a Arc<AtomicUsize>,
     events_read: &'a AtomicU64,
     tx: &'a Sender<RemoteCommand>,
     /// MCP previews waiting for the editor on their own threads.
@@ -341,6 +345,19 @@ fn authorize_and_read(
         return None;
     }
     if method == "POST" {
+        let limit = routes::post_body_limit(meta.path());
+        if request.body_length().is_none_or(|n| n > limit) {
+            served.gate.close_upload(peer_addr);
+            send_http_text_opt(
+                request,
+                413,
+                "application/json",
+                r#"{"error":"missing or excessive body length"}"#.into(),
+                None,
+                true,
+            );
+            return None;
+        }
         return intake::read(request, pairing, served.gate);
     }
     if !fixed_empty_body && !served.gate.complete(&request) {
@@ -543,7 +560,30 @@ fn serve_special_get(
         stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
         served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
-        let _ = request.respond(companion_view_response(served.view));
+        let response = companion_view_response(served.view);
+        if served.view_responses.fetch_add(1, Ordering::SeqCst) >= MAX_VIEW_RESPONSES {
+            served.view_responses.fetch_sub(1, Ordering::SeqCst);
+            send_http_text_opt(
+                request,
+                503,
+                "application/json",
+                r#"{"error":"too many companion view requests"}"#.into(),
+                None,
+                true,
+            );
+            return;
+        }
+        let count = Arc::clone(served.view_responses);
+        if std::thread::Builder::new()
+            .name("lumap-remote-view".into())
+            .spawn(move || {
+                let _ = request.respond(response);
+                count.fetch_sub(1, Ordering::SeqCst);
+            })
+            .is_err()
+        {
+            served.view_responses.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -672,6 +712,7 @@ impl RemoteServer {
         );
         let events_read_t = Arc::clone(&last_events_read);
         let previews_t = Arc::new(AtomicUsize::new(0));
+        let view_responses_t = Arc::new(AtomicUsize::new(0));
         std::thread::Builder::new()
             .name("lumap-remote".into())
             .spawn(move || {
@@ -685,6 +726,7 @@ impl RemoteServer {
                     hub: &hub_t,
                     view: &view_t,
                     view_req: &view_req_t,
+                    view_responses: &view_responses_t,
                     events_read: &events_read_t,
                     tx: &tx,
                     previews: &previews_t,
@@ -893,7 +935,7 @@ impl Drop for RemoteServer {
         // Every open page is told the remote stopped, then its stream ends cleanly before sockets close.
         let had_streams = self.hub.streams() > 0;
         self.hub.close();
-        let deadline = Instant::now() + Duration::from_millis(150);
+        let deadline = Instant::now() + Duration::from_millis(100);
         while self.hub.streams() > 0 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(2));
         }

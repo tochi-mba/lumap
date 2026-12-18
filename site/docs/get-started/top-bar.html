@@ -72,7 +72,7 @@
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
             <li><a href="../rig/several-cameras.html">Several cameras</a></li>
             <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
-            <li><a href="../rig/action-camera.html">An action camera over Wi-Fi</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
             <li><a href="../rig/scan.html">Scan the room</a></li>
             <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
             <li><a href="../rig/scan-details.html">How a scan works</a></li>
@@ -178,7 +178,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#the-top-bar">The top bar</a></li>
           <li class="level-2"><a href="#hold-wall">Hold Wall</a></li>
-          <li class="level-2"><a href="#test-card">Test Card</a></li>
+          <li class="level-2"><a href="#test-picture">Test picture</a></li>
           <li class="level-2"><a href="#command-palette">Command palette</a></li>
         </ul>
       </nav>
@@ -204,14 +204,14 @@ same.</li>
 <li>The <strong>output pill</strong>: <code>Output: Off</code>, <code>PREVIEW WINDOW</code> (projector windows open but not
 full screen on a display), <code>LIVE: Disp 2</code>, <code>HOLDING WALL</code>, <code>DISCONNECTED</code> (a projector's display
 is unplugged) or <code>BLACKOUT</code>. Click it for <em>Output &amp; Wall Routing</em>: <em>Show on wall</em> / <em>Close
-projectors</em>, <em>Rescan displays</em>, <em>Flash the names</em>, <em>Test picture</em>, <em>Hold the wall</em> (press it
-again to let the wall follow you), <em><a class="term" data-term="send-to-the-wall" href="#hold-wall">Send to the wall</a></em> (greyed out until you hold the wall), <em><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></em>, <em>Simulated wall</em>,
+projectors</em>, <em>Rescan displays</em>, <em><a class="term" data-term="flash-the-names" href="../rig/projectors.html">Flash the names</a></em>, <em><a class="term" data-term="test-picture" href="#test-picture">Test picture</a></em>, <em><a class="term" data-term="hold-the-wall" href="#hold-wall">Hold the wall</a></em> (press it
+again to let the wall follow you), <em>Send to the wall</em> (greyed out until you hold the wall), <em>Blackout</em>, <em>Simulated wall</em>,
 the list of displays to put a projector on, and <em>Open Stage view</em>.</li>
-<li><strong>Blackout</strong> (<em>End blackout</em> while the wall is black, <kbd>B</kbd>).</li>
+<li><strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> (<em>End blackout</em> while the wall is black, <kbd>B</kbd>).</li>
 <li><strong>Studio</strong> and <strong>Starter</strong>: how much of each panel opens by itself, see
 <a href="window.html#starter-and-studio">Starter and Studio</a>.</li>
-<li>Then, only when the window is wide enough: <strong><a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a></strong>, <strong>Send to the wall</strong>
-(while the wall is held), <strong><a class="term" data-term="identify" href="../rig/projectors.html">Identify</a></strong> (<kbd>I</kbd>), <strong>Undo</strong> and <strong>Redo</strong>, <strong>Ctrl+K</strong>, and the
+<li>Then, only when the window is wide enough: <strong><a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a></strong>, <strong><a class="term" data-term="send-to-the-wall" href="#hold-wall">Send to the wall</a></strong>
+(while the wall is held), <strong>Identify</strong> (<kbd>I</kbd>), <strong>Undo</strong> and <strong>Redo</strong>, <strong>Ctrl+K</strong>, and the
 <strong>Master</strong> fader and <strong>Ambient sound</strong> switch (when an ambient piece has a sound). Perform has
 no Master here: it is on the console under the bar. <em>Undo</em> says <em>Nothing to undo yet.</em> on
 hover when it is greyed out.</li>
@@ -219,7 +219,7 @@ hover when it is greyed out.</li>
 <p>As the window narrows these last items go, the last-listed first. The <a class="term" data-term="command-palette" href="#command-palette">command palette</a>, Settings
 and the Co-Pilot stay in <strong>Menu</strong>; Undo (<kbd>Ctrl+Z</kbd>), Redo (<kbd>Ctrl+Y</kbd>) and Blackout (<kbd>B</kbd>) keep
 their keys.</p>
-<p>Above the canvas, <strong><a class="term" data-term="wall-sim" href="wall-sim.html">Wall Sim</a></strong> opens the <a href="wall-sim.html">simulated wall</a> (<kbd>Ctrl+Shift+M</kbd>).
+<p>Above the canvas, <strong><a class="term" data-term="practice-wall" href="wall-sim.html">Wall Sim</a></strong> opens the <a href="wall-sim.html">simulated wall</a> (<kbd>Ctrl+Shift+M</kbd>).
 In Design, open Layout to hide either side panel. Focus canvas hides both panels and keeps
 the output controls in reach. Choose Show panels to restore the side panels. In a narrow window,
 choose Show browser or Show <a class="term" data-term="inspector" href="window.html#design">inspector</a> in Layout. Drag the edge of either panel to resize it.
@@ -232,19 +232,19 @@ The <em>×</em> hides it; <em>Menu &gt; Show coach bar</em> brings it back.</p>
 cue Opening, on 3 surfaces.</em>, <em>The wall is black. Blackout is on.</em>,
 <em>The wall is dark: no piece is set for this hour.</em>, <em>Nothing is on the wall. No
 projector window is open.</em> Beside it are the buttons that change it: <em>End blackout</em>, <em>Turn up
-Master</em>, <em>Take the pattern off</em>, <em>Hide ambient</em>, <em>Stop game mode</em>, or <em>Send to the wall</em> and <em>Let it follow again</em> while the wall is held. <strong>Send to the wall</strong> replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
+Master</em>, <em>Take the pattern off</em>, <em>Hide ambient</em>, <em>Stop game mode</em>, or <em>Send to the wall</em> and <em><a class="term" data-term="let-it-follow-again" href="#hold-wall">Let it follow again</a></em> while the wall is held. <strong>Send to the wall</strong> replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
 many more there are. A live show has the same line under <strong><a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a></strong>, and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> at the
 top of its page. If you are editing and the wall does not change, look here first.</p>
 <h2 id="hold-wall">Hold Wall <a class="heading-link" href="#hold-wall" aria-label="Link to: Hold Wall"><span aria-hidden="true">#</span></a></h2>
 <p>Change the show without anybody seeing you work. <em>Hold the wall</em>, in the output pill, freezes what every
 projector shows. Your changes then stay on the canvas. When you like them, <em>Send to the wall</em>
-puts them on the wall, and the wall stays held for the next change. <em>Resume Live</em> ends the hold:
+puts them on the wall, and the wall stays held for the next change. <em>Let it follow again</em> ends the hold:
 from then on every change shows on the wall at once. While the wall is held, the output pill says
 <code>HOLDING WALL</code> and the bar above the canvas says <em>Wall held</em>. A <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> still works.</p>
 <p>Right-click menus call it <em>Hold the wall</em>, and <em>Let it follow again</em> to end it. After a push
 the status bar confirms that the new picture is held.</p>
-<h2 id="test-card">Test Card <a class="heading-link" href="#test-card" aria-label="Link to: Test Card"><span aria-hidden="true">#</span></a></h2>
-<p><em>Test Card</em>, in the output pill, puts an alignment grid on every projector at once, so you can
+<h2 id="test-picture">Test picture <a class="heading-link" href="#test-picture" aria-label="Link to: Test picture"><span aria-hidden="true">#</span></a></h2>
+<p><em>Test picture</em>, in the output pill, puts an alignment grid on every projector at once, so you can
 focus them and see where they reach. Choose it again to take the grid away. It never changes your
 show.</p>
 <h2 id="command-palette">Command palette <a class="heading-link" href="#command-palette" aria-label="Link to: Command palette"><span aria-hidden="true">#</span></a></h2>
@@ -252,7 +252,7 @@ show.</p>
 <a class="term" data-term="workspace" href="window.html#the-workspaces">workspaces</a>, the Design tabs (<em>Surfaces &amp; layers</em>, <em>Content library</em>), panels (<em>Music &amp;
 Soundtrack</em>, <em><a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">Room Lamp</a></em>, <em>Keyboard &amp; Phone Remote &amp; OSC &amp; MIDI &amp; Camera</em>, <em>Switch Starter /
 Studio mode</em> ...), canvas <a class="term" data-term="overlay" href="../design/canvas.html">overlays</a>, actions (<em>Go live (Show Mode)</em>, <em>Blackout</em>, <em>Save
-show</em>, the <a class="term" data-term="wall-sim" href="wall-sim.html">Wall Sim</a> views, ambient presets, room effects), every surface (<em>Select surface S1</em>),
+show</em>, the <a class="term" data-term="practice-wall" href="wall-sim.html">Wall Sim</a> views, ambient presets, room effects), every surface (<em>Select surface S1</em>),
 every cue (<em>GO cue ...</em>) and every saved room spot. Arrow keys move, <kbd>Enter</kbd> runs, <kbd>Esc</kbd> closes.</p>
 <p>A greyed-out line says why on the right: <em>Add a projector first</em>, <em>Add a surface first</em>, <em>Select a
 surface first</em>, <em>Engage Hold Wall first</em>, <em>Scan a projector first</em>. Picking a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> opens Perform

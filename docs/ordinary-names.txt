@@ -9,28 +9,21 @@
 + Add show...
 + Add surface here
 + Add wall button
-+ Battery -> Status
 + Blank rule
++ Change setting
 + Current show
 + Doorbell
-+ Evening Lamp
 + Flash LED
 + Flash surface
-+ Fri 9pm -> Mix
 + If after sunset
 + If ambient
 + If between hours
 + If show running
 + Lamp mode
-+ Messages -> Hallway
 + Pet acts
-+ Set param
 + Show piece
 + Show surface
 + Someone comes in
-+ Sunset -> Evening
-+ Urgent Alert
-+ Wi-Fi lost -> Notice
 A colour for each app
 A desk
 A film from its start
@@ -42,6 +35,7 @@ A line under the timer
 A look moves with the music
 A look over it
 A new one lights
+A phone as the camera
 A picture of its own
 A place
 A plain four-corner surface again
@@ -51,6 +45,7 @@ A second camera
 A short tap on both motors
 A surface shown or hidden
 A tile's menu
+Above
 Accent colour
 Across the room
 Action
@@ -58,8 +53,8 @@ Active
 Active from hour
 Active owner
 Active sender (leave empty)
+Active window
 Adaptive text size on soft walls
-Add (network) as a camera
 Add a local Home Assistant server
 Add a projector
 Add a projector first
@@ -86,10 +81,14 @@ Add to group
 Add your first surface
 Add your media...
 Additional & role cameras
-Adds this recipe, fitted to this show
 Adjust Light solid
 Advanced
 Advanced network settings
+After 1 hour
+After 15 minutes
+After 2 hours
+After 30 minutes
+After 8 hours
 After a new scan
 After sunset
 Afternoon
@@ -98,6 +97,8 @@ AI zones
 AIM THE CAMERA
 Aiming
 Alert
+Alert kind
+Alert name
 Align
 Align all
 Alignment grid on the canvas (G)
@@ -108,19 +109,22 @@ All off: no light on the edges
 All on
 All on: light every edge
 All Projectors (Main Camera)
+All round
 All surfaces (stage)
+Allow
 Allow AI to access live camera
 Allow internet addresses outside my home network
 Allow internet fetch (opt-in)
 Allow photos & approve
+Allow remote keyboard
 Allow sending room photos to Claude
-Already looking
 Also called
 Also locate controller light
 Alt+[ / Alt+]
 Alt+click
 Always on
 Always on Top (Detached)
+AM
 Amber shade
 Analogous
 Anchor X
@@ -129,6 +133,7 @@ AND IF
 Android
 Animated face
 Animation speed
+Any alert
 Any camera zone
 Any change
 Any notification
@@ -139,6 +144,7 @@ App update
 Appearance
 Apply and check until aligned
 Apply corrections
+Apply fix
 Apply patches
 Apply redesign
 Apply to all on this projector
@@ -153,8 +159,8 @@ Arrange the projectors across the displays (T)
 Arrows / Tab
 As long as the music
 As sent
-As sent to the projector
 As the camera has it
+Ash
 Ask
 Ask about this room, scan, or layout...
 Ask Claude
@@ -188,8 +194,9 @@ Band aspect
 Banner entrance
 Banner style
 BARE WALL
-Bare wall and picture side by side
 Battery flat
+Battery is getting low
+Battery level
 Battery low
 Battery low -> Status panel
 Battery recovers
@@ -242,6 +249,7 @@ Breathe with the light
 Brick
 Bricks
 Bright
+Bright Daylight
 Bright white line
 Brightness
 Brightness (%)
@@ -253,6 +261,7 @@ Bring in front of every other surface
 Bring it back
 Bring layer to front
 Bring piece forward
+Bring pointer to the wall
 Bring surface forward
 Bring surface to front
 Bring to front
@@ -266,6 +275,8 @@ Button scale
 Buzz when an arc strikes it
 By hand
 By shape
+By the hour
+Called
 Calm
 Calm corner alert
 Camera awareness
@@ -297,10 +308,13 @@ CandleGlow
 Cannot tell
 Card
 Cast / Flick-to-wall
+Cast this URL
+Cast URL
 Catch-up on start/wake: off
 Catch-up on start/wake: on
 Centre
 Centre its sticks
+Change
 Change controller glyph style
 Change default drop policy
 Change follower source
@@ -335,17 +349,20 @@ Cherry blossom drift
 Chime interval
 Choose a file in the box
 Choose a folder and export the kit
+Choose again
 Choose content
 Choose how the procedural avatar face looks
 Choose new places
-Choose param
 Choose piece
 Choose pose
+Choose setting
 Choose surface
 Choose target
 Cinema
+Circle
 Circle / B
 Classic
+Claude key
 Clean projector
 Clear
 Clear ambient
@@ -384,11 +401,13 @@ Close every projector window
 Close its window
 Close Mini-Window
 Close output menu
-Close projectors
 Close settings
 Close the kit dialog
 Closes this camera and opens it again
+Coach tips bar
 Colour
+Colour A
+Colour B
 Colour bars
 Colour cycle
 Colour seam
@@ -398,13 +417,18 @@ Comes back after
 Comes on between shows by itself
 Comfortable
 Compact
+Companion / AI
+Companion day limit
+Companion model
 Complementary
 Complete Game Kit
 Confirm on stick release
 Connect
 Connect automatically
+Connect other things
 Connect your own game
 Content library
+Continuing
 Contour map
 Control
 Control**, on the
@@ -417,6 +441,7 @@ Controller glow
 Controller gyro pointer
 Controller haptic ticks
 Controller heard
+Controller light brightness
 Controller off
 Controller OK
 Controller shaken
@@ -429,6 +454,8 @@ Cool mist
 Copied the rule's trace line
 Copy Claude Desktop set-up
 Copy Cursor set-up
+Copy invite link
+Copy link
 Copy NFC NDEF URL
 Copy plain link
 Copy recordings folder
@@ -439,6 +466,8 @@ Copy trace line
 Couldn't check
 Count down before each
 Countdown (s)
+Cover
+Cozy Lamp
 Create 1 projector
 Create a local /api/hook/<id> trigger endpoint
 Create shortcut
@@ -447,6 +476,7 @@ Crisp pen
 Cross / A
 Crossfading 400 ms
 Crosshair
+Crowd
 Ctrl+[ / Ctrl+]
 Ctrl+K · Esc
 Ctrl+N / Ctrl+O
@@ -511,7 +541,6 @@ Detect newly plugged-in or switched-on projectors now
 Developer plug-in (lumap.companion.v1)
 Developers
 Device
-Devices and controller
 Devices bar
 Digits
 Digits clock
@@ -532,6 +561,8 @@ Dock
 Dock as floating editor PiP
 Documentation
 Does not see it
+Dome over Your Mug
+Dome size
 Done
 Done in the open show
 Done placing
@@ -552,6 +583,8 @@ Draw it under the piece below it
 Draw with
 Drawing
 Drawing webcam
+Drawing webcam preview
+Drawing webcam preview, not live
 Drifting colours
 Drop group to send to back
 Drop here to send to back
@@ -584,6 +617,7 @@ Editorial
 Effect
 Empty
 Empty = notification title/body
+Empty duration
 Empty minutes
 Enable AI vision feed
 Enable assistant
@@ -618,6 +652,7 @@ Every day
 Every hour
 Every live show
 Every minutes
+Every night at
 Every pet
 Every projector black
 Every projector black (B)
@@ -689,7 +724,6 @@ Flash slow
 Flash steady
 Flash surface colour
 Flash surface duration
-Flash the names
 Flat sharp bands for text
 Flatten the curve
 Flip
@@ -703,11 +737,9 @@ Floating window
 Focus
 FOCUS 25:00
 Focus active
-Focus blur
 Focus canvas
 Focus: projector pixels of blur
 Follow after
-Follow Canvas
 Follow evening schedule
 Follow freely
 Follow time of day
@@ -732,7 +764,10 @@ Friday 9 pm -> Start mix
 Friday night
 From every projector it was put on
 From the command line
+From what it shows
 Front
+Full
+Full Co-Pilot model
 FULL WALL
 Fullscreen
 G / S
@@ -742,6 +777,8 @@ Game paused
 Game sound volume
 Game sounds
 Game surface
+Gap
+Gap (px)
 Gap (s)
 Getting the camera ready
 Give its seat away
@@ -778,6 +815,7 @@ Gyro menu anchor
 Gyro Pointer
 Gyro pointer audio style
 Gyro sensitivity
+Haiku 5.5 (fast, low cost)
 Hand
 Hand pinch
 Hand selection
@@ -807,11 +845,9 @@ Hide pins while a show runs
 Hide the ambient room pieces
 Hide this bar
 Hold
-Hold / release projector wall snapshot
 Hold it off
 Hold it open
 Hold the ball and the paddle still
-Hold the wall
 Hold to show PIN
 Hold to stop show
 HOLDING WALL
@@ -883,14 +919,19 @@ Its sharpening
 Its sounds heard
 Its window fills its display
 Join (network)
-Joining...
 Jump to pin
+Just now
 Kaleidoscope
 Keep all ... separate
 Keep away from pin
 Keep game window focused
 Keep it
+Keep it hidden
 Keep it in my show
+Keep it on
+Keep it shown
+Keep it until I change it
+Keep it until I turn it off
 Keep look
 Keep my connection
 Keep my surface content
@@ -909,6 +950,7 @@ Keyframe light motor
 Keyframe time
 Kitchen
 Knock again
+Knock next speaker
 L-corner desk
 L1 / LB
 Lab
@@ -926,7 +968,6 @@ Launch
 Launch ball / fire
 Launching to room
 Lay over every scanned projector
-Lay over the room
 Layer order
 Layered parts
 Layout
@@ -942,6 +983,7 @@ Learn fader
 Learn switch
 Learn target
 Leave a note on a wall
+Leave blank to match every incoming alert
 Leave it out
 Leave it where it is
 Leave out blurry zones
@@ -959,8 +1001,8 @@ Let a paused show run on
 Let assistants see photos and media
 Let external AI override view filters
 Let it fill its whole surface again
-Let it follow again
 Let it go
+Let phones move the pointer
 Letters rise
 Letters text
 Level
@@ -974,6 +1016,7 @@ Light stays off this object
 Light sweep
 Lighting the wall to find the projection
 Line colour
+Link stays open
 Lissajous laser
 List hits too
 LISTEN
@@ -1014,6 +1057,7 @@ Look closer
 Look closer with the camera
 Look for cameras again
 Look for displays again
+Look for newly connected phone webcams now
 Look for takes again
 Look through it
 Look through the camera
@@ -1030,6 +1074,7 @@ LYRICS
 Made
 Main
 Main camera
+Main display
 Make a projector for it
 Make a show by itself
 Make a surface
@@ -1046,19 +1091,21 @@ Mappings
 Marble run
 Mark it busy for another app
 Mark safe spots
+Master brightness
 Master to 0%
 Master to 0% (black)
 Master to full
 Match source aspect
 Match the content's shape
 Match the greys
-Matches /api/hook/<id> (* matches any configured hook)
+Matte surface
 Max 100%
 Max brightness ceiling
 Maximum blur threshold
 Measure from white photo
 Measured Scan Light
 Measuring frame timing...
+Memory pin
 Memory pin options
 Memory Pins
 Memory-pin countdown chime
@@ -1066,6 +1113,7 @@ Menu
 Menu animation
 Menu haptics
 Menu skin
+Message
 Messages -> Flash hallway
 Microphone
 Midday
@@ -1087,6 +1135,7 @@ Monday
 MONO
 Mood
 More
+More ideas
 More sensitive
 More surface actions
 Morning
@@ -1145,12 +1194,14 @@ New / open show
 New Empty Room
 New group from selection
 New group name
+New here? Follow the first show
 New pin name
 New projector name
 New show
 New show, keep the projectors
 New Year's Eve show
 New zone name
+Newer docs online
 News
 Next
 Next show
@@ -1215,6 +1266,7 @@ Nowhere yet
 Nudge
 Nudged
 Number
+Object
 Off
 Off (full performance)
 Off (manual only)
@@ -1242,6 +1294,8 @@ Open all placed windows
 Open containing folder
 Open Control
 Open Design
+Open every projector window on its display
+Open it again
 Open its window
 Open Lab activity popover
 Open Mobile Hotspot settings
@@ -1250,6 +1304,8 @@ Open recordings folder
 Open room
 Open Settings
 Open the cut's folder
+Open the documentation
+Open the first-show tutorial
 Open the music
 Open the show from its new location
 Open this controller now
@@ -1280,15 +1336,12 @@ Paint with a controller
 Palette
 Panel
 PanelState
-Param kind
-Param on
-Param text
-Param value
 Parked
 Part of the day
 Participating cameras
 Party
 Passes
+Paste & Send Clipboard
 Paste surface here
 Path
 Path to folder or file
@@ -1306,6 +1359,7 @@ PAUSED
 Peak
 People in the room
 Permission
+Petals
 Pet
 Pet colour
 Pet pose
@@ -1335,12 +1389,14 @@ Pin tool
 Pin virtual controller here
 Pinch hold delay
 Pinned here
+Pitch Dark
 Place it by hand
 Place on free displays
 Placement
 Placement reminder (optional)
 Places better left dark
 Plain (one line)
+Plain name (e.g. VLC)
 Plasma storm
 Play
 Play clip
@@ -1350,6 +1406,7 @@ Play from this song
 Play music
 Play test sweep (L -> R)
 Play the reveal on the wall
+Play the room on the wall
 Play the three gentle knocks again
 Play this game
 Play this piece's sound once
@@ -1359,6 +1416,7 @@ Play without saving
 Playful
 Playlist
 PlayStation controllers
+PM
 Point
 Pop out
 Portal
@@ -1399,20 +1457,24 @@ Projector light
 Projector moved
 Projector position not checked since opening
 Projector unplugged
+Projector wall
 Projector: in a window
 Projector: not full screen
 Projector: off
 Projector: on
 Projector: unplugged
+Proof sheet
 Pull 1080p SD card clip from (camera)
 Pulse
 Pulse speed
 Pure black
 Purpose
-Push canvas edits to held wall
 Put content
+Put everything back right now
 Put it back
+Put it over the whole room
 Put on a display
+Put on...
 Put the picture back
 Puts the pattern on the wall
 Puts this camera's picture away
@@ -1433,6 +1495,8 @@ RB
 Re-aligning
 Re-aligning the scans to the camera...
 Re-enable key
+Reach
+Reach (px)
 React to game events
 Read-only (show live)
 Reading
@@ -1523,6 +1587,7 @@ Reset to default
 Reset zone sensitivity
 Reset zoom
 Resolution
+Response
 Rest
 Rest after quiet
 Restart
@@ -1554,7 +1619,6 @@ Role
 Romance
 Room
 Room and light
-Room and presence
 Room asleep
 Room behaviors
 Room content
@@ -1600,6 +1664,7 @@ Save show
 Save spot
 Save the show
 Saved
+Saved in password store
 Saved spot
 Scale
 Scan a projector first
@@ -1622,9 +1687,11 @@ Scanning
 Scanning the room
 Scene
 Scene brightness
+Scene to put up
 Scenes
 Schedule
 Scheduled times
+Screen
 Screen size
 Scroll / Space+drag / middle-drag
 Scroll speed
@@ -1665,6 +1732,7 @@ Send piece back
 Send speech bubble
 Send surface backward
 Send surface to back
+Send test alert (for real)
 Send test notification
 Send to back
 Sensitivity
@@ -1677,8 +1745,12 @@ Set it down to steady it
 Set up
 Set up my room
 Set zone follower pin
+Setting
+Setting type
 Settings...
 Shade
+Shake dome
+Shake with controller
 Shade everything standing off the main wall
 Shadow
 Shadow fill
@@ -1699,13 +1771,12 @@ Shortcut label
 Shortcut: 0 (zero)
 Shortcuts
 Show
-Show / hide coach tips bar
-Show / hide projector preview windows
 Show 2 starts in 5 s
 Show a message on the wall
 Show album art
 Show all
 Show all of it
+Show all windows
 Show ambient
 Show and edit this projector's picture
 Show browser
@@ -1720,11 +1791,14 @@ Show grid
 Show group
 Show inspector
 Show is running
+Show it
 Show it on the wall
 Show keyboard shortcuts
 Show length
 Show made show layers
+Show me how it looks
 Show more tools
+Show mouse pointer
 Show notes
 Show notification pictures
 Show on
@@ -1762,6 +1836,7 @@ Shown whatever the hour
 Shows
 Side A
 Side by side
+Sides
 Signal
 Silent
 Simple
@@ -1789,6 +1864,7 @@ Snap corners
 Snap edges
 Snap to the room edge
 Snooze
+Snow
 Snow on wall
 Snowfall
 Soft edge (%)
@@ -1823,6 +1899,7 @@ Spot
 Spot name
 Sprite sheet
 Sprite sheet image
+Square
 Square / X
 Square, with a checkerboard
 Stage Layout
@@ -1840,10 +1917,10 @@ Start hour
 Start listening
 Start or stop recording
 Start remote
+Start remote address
 Start timer
 Start with Windows
 Start without saving
-Starter recipes
 Starting installer...
 Starting the camera...
 Starting the drawing webcam...
@@ -1873,6 +1950,7 @@ Stop looking
 Stop looking through it
 Stop music
 Stop placing
+Stop playing the room
 Stop playlist
 Stop recording
 Stop remote
@@ -1881,12 +1959,14 @@ Stop speaker setup and keep current assignments
 Stop the check
 Stop the playlist first
 Stop the room game
+Stop the show first
 Stop waiting for a control
 Stops
 Strength
 Strictness
 String
 Studio thresholds
+Studio tools
 Style
 Subwoofer (<80 Hz)
 Sun event
@@ -1897,20 +1977,24 @@ Sunrise
 Sunset
 Sunset -> Evening scene
 Surface to block
+Surface to hide
 Surfaces & layers
 Surfaces and library
 Surround
 Swap left and right
 Sweep left to right
+Swell with music
 Switch camera
 Switch it on
 Switch margin
-Switch Starter / Studio mode
 Switch to Projector view
 Sync with scene
 SYSTEM
 Take it away
 Take it off the room
+Take dome off
+Take off
+Take off content
 Take off the last library choice
 Take photo from here
 Take the pattern down
@@ -1930,14 +2014,11 @@ Test chime
 Test connection
 Test fire this zone
 Test grab sound
-Test message
 Test minute
 Test notification
-Test picture
 Test spatial grab sound
 Test this spot
 Test tick
-Test topic
 Testing...
 Text
 Text colour
@@ -1945,6 +2026,7 @@ Text size
 That lamp glows with the room's colour
 That lamp's brightness, of the room's
 That player's colour
+The camera
 The camera did not see
 The camera missed this side
 The camera moved since the scan
@@ -1981,7 +2063,7 @@ Thunder
 Thursday
 Tick style
 Tilt the controller to steer
-Time and sun
+Time
 Time of day
 Timer
 Timing, style & daylight
@@ -1989,9 +2071,8 @@ Tint
 Title
 TO DO
 TODAY
-Toggle ambient on wall
+Today's Claude cost: $0.00 / $0.25
 Toggle confirm on stick release
-Toggle focus blur map
 Toggle freeze followers in Focus
 Toggle grab carry shimmer
 Toggle grab haptic ticks
@@ -2024,8 +2105,8 @@ Track
 Tracking
 Transform
 Transparent cutout (PNG alpha)
+Triangle
 Triangle / Y
-Troubles
 Troubleshooting
 Try a look
 Try again
@@ -2033,14 +2114,14 @@ Try again carefully (slower, for daylight)
 Try an effect on the wall
 Try bounce
 Try it
+Try it for real
 Try it: send
-Try on your wall now
 Try snow
-Try this rule now
 Try trace
 Tuesday
 Tuned
 Turn into a window
+Turn on
 Turn piece off
 Turn piece on
 Turn rule off
@@ -2052,6 +2133,8 @@ Turn the lamp off
 Turn the picture left
 Turn the picture right
 Turn the scene off
+Turn the wall off
+Turn the wall on
 Turn this projector off
 Turn this projector on
 Turns the camera's picture a quarter
@@ -2060,9 +2143,12 @@ Turns the camera's picture a quarter clockwise
 Turns this camera's picture a quarter anticlockwise
 Turns this camera's picture a quarter clockwise
 Twenty minutes of movement
+Two colours
 Two projector demo
 Type a short note or reminder first
 Unclear is never guessed
+Uncover
+Under
 Undid
 Undo
 Undo all that
@@ -2078,6 +2164,7 @@ Unlock group
 Unpin
 Unplugged
 Unsaved changes
+Until I close it
 Untitled show
 Updates
 Upload face image...
@@ -2092,13 +2179,13 @@ Use only my surfaces
 Use only this
 Use what is on the wall
 Use whole scanned wall
+Value
 Verify & refine
 Vibrate the player's controller
 Vibration
 Video
 View
 View from seat
-View: Auto
 Violet
 Visible
 Visual chime pulse on surface
@@ -2109,8 +2196,11 @@ Volume
 VU: no meter
 Waiting
 Waiting for a control
+Waiting for connected AI (falls back after 15 s)...
 Waiting for the camera...
 Waiting for wall
+Waiting in queue...
+Waiting to join
 Waiting: not triggered yet
 Wake
 Wake after motion for
@@ -2134,9 +2224,11 @@ Wall, door and shelf
 Warm
 Warm 2700K
 Warm amber
+Warm white
 Warm wind-down on
 Washed
 Washed-out
+Watch
 Watches the desk
 Watches the room
 Watching
@@ -2146,16 +2238,19 @@ Weather place
 Webcam hand (pinch to draw)
 Wednesday
 Weekday
+Welcome home
 Welcome Home, Bedtime...
 Welcome to lumap
 Whack
 What it avoids
 What it does
+What falls
 What the AI may do
 What the camera sees
 What the countdown is for
 What the habit is
 What the projector sees
+What to put up
 What went wrong
 What your AI sees
 What's new
@@ -2163,7 +2258,22 @@ What's new in lumap
 What's new in this version
 Whatever needs the camera starts it again
 When
+When a show starts
+When ambient turns off
+When morning starts
+When music
+When music stops
+When someone comes in
+When someone comes in, put up
+When someone walks into
+When the battery drops below
+When the battery recovers
+When the room is empty for
 When turning on
+When Wi-Fi drops
+When Wi-Fi drops, show a wall notice
+When you press
+Where
 Where every projector sits on the displays
 Where it goes
 Where it should stand, across the wall
@@ -2171,12 +2281,15 @@ Where it should stand, down the wall
 Where no light reaches
 Where the ring waits
 White
+Whole display
+Whole displays
 Whole picture
 WHOLE ROOM · drop to apply
 Whole surface
 Wi-Fi is down
 Wi-Fi lost
 Wi-Fi lost -> Wall notice
+Wi-Fi status
 Wide
 Wide digits
 Wide dual-projector
@@ -2190,7 +2303,7 @@ Wind-down end edge
 Wind-down schedule
 Wind-down scheduled
 Wind-down start edge
-Wipe
+Window or display
 Wipe a wall people paint on
 Wireframe
 Words
@@ -2201,9 +2314,9 @@ Work mode, Movie night...
 Working out where every pixel lands...
 Xbox controllers
 Yes
-Yes, join (network)
 Yes, sounds right
 You
+Your first show
 Your own content
 Your photo spots appear here
 Your room
@@ -2211,49 +2324,89 @@ Your seat
 Yours
 YYYY-MM-DD or YYYY-MM-DD HH:MM
 Zoom to this surface
-A phone as the camera
-Active window
-Allow
-Allow remote keyboard
-Bright Daylight
-Bring pointer to the wall
-Called
-Cast this URL
-Cast URL
-Choose again
-Copy invite link
-Copy link
-Cover
-Cozy Lamp
-Crowd
-Full
-Just now
-Knock next speaker
-Let phones move the pointer
-Link stays open
-Look for newly connected phone webcams now
-Main display
-Memory pin
-New here? Follow the first show
-Newer docs online
-Open it again
-Open the documentation
-Open the first-show tutorial
-Paste & Send Clipboard
-Pitch Dark
-Plain name (e.g. VLC)
-Put on...
-Screen
-Show all windows
-Show it
-Show mouse pointer
-Take off
-The camera
-Uncover
-Until I close it
-Waiting to join
-Watch
-Whole display
-Whole displays
-Window or display
-Your first show
+
+# Wi-Fi camera guided setup & aiming
+Adapter / IP
+Add Wi-Fi camera
+Aim it
+Aiming tick sound
+Auto
+Auto-probe IP
+Automatic (default route)
+Bring the window to the front
+Busy with network operation
+Busy with Wi-Fi operation
+Camera didn't expose a standard stream
+Camera gateway IP
+Close edit
+Copy probe report
+Detect & connect stream
+Detected camera preview
+Detecting camera stream...
+Edit / Re-test
+Enter a stream URL first
+Fill common camera default password 12345678
+Filter by network name...
+Filter Wi-Fi
+Find cameras on this network
+Generalplus
+Generalplus ActionCam
+Hide camera password
+Hide Wi-Fi password
+JPEG Snapshot
+Likely cameras
+Looking for nearby Wi-Fi networks...
+Looking for ONVIF cameras on this network...
+Looking for the squares...
+Needs login
+No
+No USB/system cameras found
+Novatek RTSP
+Open it and check
+Open Wi-Fi / probe setup
+Optional
+Other nearby Wi-Fi
+Password
+Password (or blank if saved)
+Probe camera
+Probing camera...
+Protocol
+Re-test stream
+RTSP
+Save changes
+Scan nearby Wi-Fi
+Scanning Wi-Fi...
+Searching network...
+Session only
+Show camera password
+Show Wi-Fi password
+Stop aiming
+Stream check did not succeed
+Stream URL
+Test stream
+Tested stream preview
+Testing stream...
+Use 12345678
+Use this
+Username
+Viidure RTSP
+Wi-Fi adapter
+Wi-Fi camera looks offline
+Wi-Fi password
+WifiSlotEdit
+WifiUi
+
+# It looks wrong diagnostic helper
+A bright spot
+Find missing file...
+Frozen
+Identify projectors
+Nothing there
+Open Perform
+Open projectors
+Pick what you see
+Scan carefully
+Show quick check
+Slid off
+That did not help
+Too dark

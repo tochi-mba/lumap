@@ -31,22 +31,21 @@ pub const DUCK_RETURN_SECS: f64 = 0.6;
 /// Encodes `bytes` to standard base64 without external crate dependencies.
 #[must_use]
 pub fn encode_base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b0 = u32::from(chunk[0]);
-        let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
-        let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
-        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            TABLE[((triple >> 6) & 0x3F) as usize] as char
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        out.push(T[((n >> 18) & 0x3F) as usize] as char);
+        out.push(T[((n >> 12) & 0x3F) as usize] as char);
+        out.push(if c.len() > 1 {
+            T[((n >> 6) & 0x3F) as usize] as char
         } else {
             '='
         });
-        out.push(if chunk.len() > 2 {
-            TABLE[(triple & 0x3F) as usize] as char
+        out.push(if c.len() > 2 {
+            T[(n & 0x3F) as usize] as char
         } else {
             '='
         });
@@ -187,13 +186,15 @@ pub fn write_test_wav(path: &Path, sample_rate: u32, samples: &[i16]) -> std::io
     buf.extend_from_slice(b"RIFF");
     buf.extend_from_slice(&36u32.saturating_add(data_len).to_le_bytes());
     buf.extend_from_slice(b"WAVEfmt ");
-    buf.extend_from_slice(&16u32.to_le_bytes());
-    buf.extend_from_slice(&1u16.to_le_bytes());
-    buf.extend_from_slice(&1u16.to_le_bytes());
-    buf.extend_from_slice(&sample_rate.to_le_bytes());
-    buf.extend_from_slice(&(sample_rate * 2).to_le_bytes());
-    buf.extend_from_slice(&2u16.to_le_bytes());
-    buf.extend_from_slice(&16u16.to_le_bytes());
+    for v in [
+        16u32,
+        0x0001_0001,
+        sample_rate,
+        sample_rate * 2,
+        0x0010_0002,
+    ] {
+        buf.extend_from_slice(&v.to_le_bytes());
+    }
     buf.extend_from_slice(b"data");
     buf.extend_from_slice(&data_len.to_le_bytes());
     for &s in samples {
@@ -239,12 +240,21 @@ fn drain_rx(rx: &Receiver<SpeechOutput>) -> Vec<SpeechOutput> {
     out
 }
 
+struct PendingWav {
+    path: PathBuf,
+    cancelled: bool,
+}
+
+fn lock_unpoisoned<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Persistent Windows `System.Speech` worker kept open across utterances.
 pub struct WindowsSpeaker {
     cache_dir: PathBuf,
     child: Option<Child>,
     rx: Option<Receiver<SpeechOutput>>,
-    pending: Arc<Mutex<HashMap<u64, PathBuf>>>,
+    pending: Arc<Mutex<HashMap<u64, PendingWav>>>,
 }
 
 impl std::fmt::Debug for WindowsSpeaker {
@@ -274,10 +284,13 @@ impl WindowsSpeaker {
             let _ = c.wait();
         }
         self.rx = None;
-        self.pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        let leftover: Vec<PendingWav> = lock_unpoisoned(&self.pending)
+            .drain()
+            .map(|(_, v)| v)
+            .collect();
+        for entry in leftover {
+            let _ = std::fs::remove_file(entry.path);
+        }
     }
 
     fn ensure_started(&mut self) -> Result<(), String> {
@@ -309,29 +322,34 @@ impl WindowsSpeaker {
 
 fn read_windows_stdout(
     stdout: impl std::io::Read,
-    pending: &Mutex<HashMap<u64, PathBuf>>,
+    pending: &Mutex<HashMap<u64, PendingWav>>,
     tx: &Sender<SpeechOutput>,
 ) {
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
         let trimmed = line.trim();
-        if let Some(err_id) = trimmed.strip_prefix("ERR:") {
-            if let Ok(id) = err_id.trim().parse::<u64>() {
-                pending
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&id);
+        let (is_err, id_str) = match trimmed.strip_prefix("ERR:") {
+            Some(rest) => (true, rest.trim()),
+            None => (false, trimmed),
+        };
+        let Ok(id) = id_str.parse::<u64>() else {
+            continue;
+        };
+        let Some(entry) = lock_unpoisoned(pending).remove(&id) else {
+            continue;
+        };
+        if entry.cancelled || is_err {
+            let _ = std::fs::remove_file(&entry.path);
+            if !entry.cancelled {
                 let _ = tx.send(SpeechOutput {
                     id,
                     result: Err("speech synthesis failed".into()),
                 });
             }
-        } else if let Ok(id) = trimmed.parse::<u64>() {
-            let path = pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
-            let result = path.ok_or_else(|| "unknown speech utterance id".to_string());
-            let _ = tx.send(SpeechOutput { id, result });
+        } else {
+            let _ = tx.send(SpeechOutput {
+                id,
+                result: Ok(entry.path),
+            });
         }
     }
 }
@@ -350,10 +368,13 @@ impl Speaker for WindowsSpeaker {
     fn say(&mut self, id: u64, text: &str) -> Result<(), String> {
         self.ensure_started()?;
         let wav_path = self.cache_dir.join(format!("voice-{id}.wav"));
-        self.pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, wav_path.clone());
+        lock_unpoisoned(&self.pending).insert(
+            id,
+            PendingWav {
+                path: wav_path.clone(),
+                cancelled: false,
+            },
+        );
         let line = format_worker_line(id, &wav_path, text);
         let write_res = self
             .child
@@ -365,10 +386,7 @@ impl Speaker for WindowsSpeaker {
                 stdin.flush().map_err(|e| e.to_string())
             });
         if let Err(e) = write_res {
-            self.pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
+            lock_unpoisoned(&self.pending).remove(&id);
             self.shutdown();
             return Err(e);
         }
@@ -376,10 +394,9 @@ impl Speaker for WindowsSpeaker {
     }
 
     fn stop(&mut self) {
-        self.pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        for entry in lock_unpoisoned(&self.pending).values_mut() {
+            entry.cancelled = true;
+        }
     }
 
     fn poll_ready(&mut self) -> Vec<SpeechOutput> {
@@ -427,10 +444,7 @@ impl Speaker for PosixSpeaker {
     fn say(&mut self, id: u64, text: &str) -> Result<(), String> {
         std::fs::create_dir_all(&self.cache_dir).map_err(|e| e.to_string())?;
         let wav_path = self.cache_dir.join(format!("voice-{id}.wav"));
-        *self
-            .active_id
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = id;
+        *lock_unpoisoned(&self.active_id) = id;
         let (tx, active, owned) = (
             self.tx.clone(),
             Arc::clone(&self.active_id),
@@ -450,13 +464,15 @@ impl Speaker for PosixSpeaker {
                         break;
                     }
                 }
-                if *active.lock().unwrap_or_else(PoisonError::into_inner) == id {
+                if *lock_unpoisoned(&active) == id {
                     let result = if ok {
                         Ok(wav_path)
                     } else {
                         Err("system speech synthesis unavailable".into())
                     };
                     let _ = tx.send(SpeechOutput { id, result });
+                } else {
+                    let _ = std::fs::remove_file(&wav_path);
                 }
             })
             .map_err(|e| e.to_string())?;
@@ -464,10 +480,7 @@ impl Speaker for PosixSpeaker {
     }
 
     fn stop(&mut self) {
-        *self
-            .active_id
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = 0;
+        *lock_unpoisoned(&self.active_id) = 0;
     }
 
     fn poll_ready(&mut self) -> Vec<SpeechOutput> {
@@ -538,7 +551,7 @@ impl FakeSpeaker {
 
 impl Speaker for FakeSpeaker {
     fn start(&mut self) -> Result<(), String> {
-        let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut log = lock_unpoisoned(&self.log);
         log.starts += 1;
         if log.fail_starts > 0 {
             log.fail_starts -= 1;
@@ -550,7 +563,7 @@ impl Speaker for FakeSpeaker {
     }
 
     fn say(&mut self, id: u64, text: &str) -> Result<(), String> {
-        let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut log = lock_unpoisoned(&self.log);
         log.spoken.push((id, text.to_string()));
         let result = if log.fail_say {
             Err("fake wav write failed".into())
@@ -573,10 +586,7 @@ impl Speaker for FakeSpeaker {
     }
 
     fn stop(&mut self) {
-        self.log
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .stops += 1;
+        lock_unpoisoned(&self.log).stops += 1;
         self.ready.clear();
     }
 
@@ -585,7 +595,7 @@ impl Speaker for FakeSpeaker {
     }
 
     fn is_alive(&mut self) -> bool {
-        !self.log.lock().unwrap_or_else(PoisonError::into_inner).dead
+        !lock_unpoisoned(&self.log).dead
     }
 }
 
@@ -688,22 +698,13 @@ impl VoicePlayer {
     /// Inert player for headless unit tests that do not test voice synthesis.
     #[must_use]
     pub fn disabled() -> Self {
-        Self {
-            enabled: false,
-            speaker: Box::new(NoopSpeaker),
-            out: Arc::new(Ffplay),
-            devices: Arc::new(Ffplay),
-            routed_out: None,
-            cache_dir: std::env::temp_dir(),
-            next_id: 0,
-            current: None,
-            synthesizing: None,
-            waiting: None,
-            place: companion_voice_place(0.5, 0.0, false, false).0,
-            lowpass_hz: NEAREST_HZ,
-            restarted_once: false,
-            broken: None,
-        }
+        let mut p = Self::new(
+            Box::new(NoopSpeaker),
+            Arc::new(Ffplay),
+            std::env::temp_dir(),
+        );
+        p.enabled = false;
+        p
     }
 
     /// Sets live spatial direction/distance and low-pass brightness for companion speech,
@@ -755,7 +756,13 @@ impl VoicePlayer {
 
     /// Pre-warms the speech helper when the companion is enabled.
     pub fn warm_up(&mut self) {
-        if self.enabled && self.speaker.start().is_err() {
+        if !self.enabled {
+            return;
+        }
+        if self.speaker.start().is_ok() {
+            self.broken = None;
+            self.restarted_once = false;
+        } else {
             let _ = self.try_restart_speaker();
         }
     }
@@ -943,6 +950,13 @@ impl VoicePlayer {
 impl Drop for VoicePlayer {
     fn drop(&mut self) {
         self.stop();
+        if let Ok(entries) = std::fs::read_dir(&self.cache_dir) {
+            for entry in entries.flatten() {
+                if entry.path().extension().is_some_and(|e| e == "wav") {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
         let _ = std::fs::remove_dir(&self.cache_dir);
     }
 }

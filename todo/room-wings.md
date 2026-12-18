@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/shadowplay.rs, crates/lumap-core/src/project/cam
 depends: []
 added: 2026-12-15
 ---
+
 Pitch: A huge pair of wings waits half folded on the wall with a gap in the middle; stand in the
 gap and they are yours.
 
@@ -34,3 +35,17 @@ Done when: Nothing is ever lit inside the gap, and the wings' roots sit within 6
 shoulders of a test silhouette (tests).
 
 Size: small. Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/room-effects.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/camera.md` -- camera selection, orientation, and health readouts.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-wings.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

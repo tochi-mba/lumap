@@ -810,3 +810,41 @@ fn look_through_it_shows_the_picture_under_its_button_and_on_screen() {
         "off the screen: {picture:?}"
     );
 }
+
+#[test]
+fn wifi_cam_shows_protocol_and_redacted_url_without_battery_pull_copy() {
+    use lumap_core::project::{CameraKind, CameraRole, CameraSlot, WifiCamProtocol};
+    let _settings = settings_guard();
+    let mut ed = Editor::new(demo_project(), None);
+    ed.project.camera.views.push(CameraSlot {
+        id: "bodycam".into(),
+        name: "ZC Bodycam".into(),
+        kind: CameraKind::WifiCam {
+            url: "rtsp://admin:hunter2@192.168.169.1:5000/live".into(),
+            protocol: WifiCamProtocol::ViidureRtsp,
+            adapter: Some("Wi-Fi 2".into()),
+            wakeup_url: Some("http://192.168.169.1/app/getmediainfo".into()),
+            username: Some("admin".into()),
+        },
+        role: CameraRole::SecondView,
+        view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+    });
+    let mut h = harness(ed);
+    workspace(&mut h, "Rig");
+    h.run_steps(3);
+
+    assert!(h.query_by_label("ZC Bodycam").is_some());
+    assert!(h.query_by_label("Wi-Fi camera - Viidure RTSP").is_some());
+    assert!(h
+        .query_by_label("rtsp://admin:***@192.168.169.1:5000/live")
+        .is_some());
+    assert!(h.query_by_label("(via Wi-Fi 2)").is_some());
+    assert!(h.query_by_label("Edit or re-test ZC Bodycam").is_some());
+
+    // Must never show Generalplus-only copy on a WifiCam.
+    assert!(h.query_by_label_contains("battery").is_none());
+    assert!(h.query_by_label_contains("one picture").is_none());
+    assert!(h.query_by_label("Exposure of bodycam").is_none());
+}

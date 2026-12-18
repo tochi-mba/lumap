@@ -94,7 +94,9 @@ Source: "{#Source}\lumap\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\THIRD-PARTY-LICENCES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\assets\fonts\LICENSE-Inter.txt"; DestDir: "{app}\assets\fonts"; Flags: ignoreversion
+Source: "{#Source}\lumap\assets\library\*"; DestDir: "{app}\assets\library"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#AppExe}"

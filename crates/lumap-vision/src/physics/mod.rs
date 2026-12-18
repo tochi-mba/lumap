@@ -10,6 +10,7 @@
 mod balls;
 pub(crate) mod rng;
 mod snow;
+pub mod snow_dome;
 #[cfg(test)]
 mod tests;
 

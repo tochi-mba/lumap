@@ -68,6 +68,7 @@ impl Config {
             // looking for a lamp blinks it in front of every projector's scan.
             | LabRequest::PreviewClip { .. }
             | LabRequest::LocateController { .. }
+            | LabRequest::Proof { .. }
             | LabRequest::Realign => self.long_reply,
             // The alignment check photographs every projector, maybe for several rounds.
             LabRequest::Act(actions)

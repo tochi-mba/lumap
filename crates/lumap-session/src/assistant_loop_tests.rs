@@ -16,6 +16,7 @@ fn tool_turn(text: &str, calls: Vec<ToolCall>, input: u64, output: u64) -> Model
         output_tokens: output,
         stop_reason: StopReason::ToolUse,
         raw_content: Vec::new(),
+        ..ModelTurn::default()
     }
 }
 

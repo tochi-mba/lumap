@@ -149,10 +149,18 @@ impl Editor {
         .clamped()
     }
 
-    /// The hour the scene's pieces are drawn for: the hour it is, or, while a part of the day
-    /// with nothing to draw fades to dark, the last one that had something.
+    /// The hour the scene's pieces are drawn for: the hour it is, a pinned scene override's
+    /// snapshot hour, or, while a part of the day with nothing to draw fades to dark, the last
+    /// one that had something.
     #[must_use]
     pub fn ambient_drawn_hour(&self) -> Option<f64> {
+        if self.held_hour.is_none() {
+            if let Some(t) = &self.presence.takeover {
+                if let super::ambient_presence::TakeoverKind::Scene { pinned_hour, .. } = &t.kind {
+                    return pinned_hour.or(self.ambient_time);
+                }
+            }
+        }
         self.ambient_last_drawn
             .filter(|_| self.ambient.showing() && self.ambient.look().light > 0.0)
             .or(self.ambient_time)
@@ -275,9 +283,35 @@ impl Editor {
         sun
     }
 
-    /// Ambient pieces currently visible at `self.ambient_time` (accounting for solar times).
+    fn pinned_ambient_pieces(
+        &self,
+        ids: &[String],
+    ) -> Vec<(&Piece, &lumap_core::project::Surface)> {
+        self.project
+            .ambient
+            .pieces
+            .iter()
+            .filter(|p| p.visible && p.opacity > 0.0 && ids.iter().any(|id| id == &p.id))
+            .filter_map(|p| Some((p, self.project.surface(&p.surface)?)))
+            .filter(|(p, s)| {
+                self.project.source(&p.source).is_some()
+                    && self.project.output(&s.output).is_some_and(|o| o.enabled)
+            })
+            .collect()
+    }
+
+    /// Ambient pieces currently visible at `self.ambient_time` (accounting for solar times),
+    /// or pinned by a scene-level manual override.
     #[must_use]
     pub fn current_ambient_pieces(&self) -> Vec<(&Piece, &lumap_core::project::Surface)> {
+        if self.held_hour.is_none() {
+            if let Some(t) = &self.presence.takeover {
+                if let super::ambient_presence::TakeoverKind::Scene { pinned_pieces, .. } = &t.kind
+                {
+                    return self.pinned_ambient_pieces(pinned_pieces);
+                }
+            }
+        }
         self.project
             .ambient_pieces_at_with_sun(self.ambient_time, self.today_sun())
     }
@@ -285,32 +319,48 @@ impl Editor {
     /// Whether the ambient scene can draw anything right now (accounting for solar times).
     #[must_use]
     pub fn current_ambient_drawable(&self) -> bool {
-        self.project
-            .ambient_drawable_at_with_sun(self.ambient_time, self.today_sun())
+        self.project.ambient.level > 0.0 && !self.current_ambient_pieces().is_empty()
     }
 
     /// Moves the ambient scene to `now` and returns how much of it is on the wall.
     pub fn tick_ambient(&mut self, now: f64) -> f64 {
+        self.tick_takeover(now);
         let sun = self.today_sun();
-        let hour = self
-            .hour_held_at(now)
-            .or_else(|| self.presence.takeover.as_ref().and_then(|t| t.hour))
-            .or_else(|| self.scene_hour());
+        let held = self.hour_held_at(now);
+        let hour = held.or_else(|| self.scene_hour());
         let a = &self.project.ambient;
         // The hour only matters to a scene whose pieces have hours; the swap is at once. An hour
-        // held for a photograph comes first, and a room taken over by hand stays at the hour it
-        // was taken over at. Until the hour is known there is nothing to draw: the wall is dark.
+        // held for a photograph comes first, and the room clock never freezes during a manual
+        // override. Until the hour is known there is nothing to draw: the wall is dark.
         let follows = a.follows_the_clock();
         self.ambient_time = follows.then_some(hour).flatten();
         let waiting = follows && hour.is_none();
+        let pinned = if held.is_none() {
+            self.presence.takeover.as_ref().and_then(|t| match &t.kind {
+                super::ambient_presence::TakeoverKind::Scene {
+                    pinned_pieces,
+                    pinned_hour,
+                    ..
+                } => Some((pinned_pieces, *pinned_hour)),
+                _ => None,
+            })
+        } else {
+            None
+        };
         // Ambient brightness is not asked: at 0 the pieces are there, and dark.
         let drawable = !waiting
-            && !self
-                .project
-                .ambient_pieces_at_with_sun(self.ambient_time, sun)
-                .is_empty();
+            && match pinned {
+                Some((ids, _)) => !self.pinned_ambient_pieces(ids).is_empty(),
+                None => !self
+                    .project
+                    .ambient_pieces_at_with_sun(self.ambient_time, sun)
+                    .is_empty(),
+            };
         if drawable {
-            self.ambient_last_drawn = self.ambient_time;
+            self.ambient_last_drawn = match pinned {
+                Some((_, ph)) => ph.or(self.ambient_time),
+                None => self.ambient_time,
+            };
         }
         let moment = Moment {
             now,
@@ -475,7 +525,13 @@ impl Editor {
             }
             return false;
         }
-        let dimmed = (after_ambient.level - self.project.ambient.level).abs() > 1e-9;
+        let before_level = self.project.ambient.level;
+        let dimmed = (after_ambient.level - before_level).abs() > 1e-9;
+        let only_level_changed = after_own == before_own && after_lamp == before_lamp && {
+            let mut cmp = after_ambient.clone();
+            cmp.level = before_level;
+            cmp == self.project.ambient
+        };
         let before_sources = self.project.sources.clone();
         let before_ambient = std::mem::replace(&mut self.project.ambient, after_ambient.clone());
         replace_own_sources(&mut self.project.sources, &after_own);
@@ -508,8 +564,10 @@ impl Editor {
         if commit {
             self.keep_room_ambient();
         }
-        if dimmed {
-            self.take_over("the brightness was set by hand");
+        if dimmed && only_level_changed {
+            self.take_over_brightness("the brightness was set by hand", before_level);
+        } else if self.presence.takeover.is_none() {
+            self.presence.last_level = Some(self.project.ambient.level);
         }
         true
     }
@@ -794,3 +852,106 @@ impl Editor {
 
 pub use super::ambient_atmosphere::{AmbientPreset, Season, When};
 pub use super::ambient_presets::shape_of;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod takeover_persistence_tests {
+    use super::*;
+    use crate::state::ambient_presence::TakeoverEnd;
+    use crate::state::ambient_studio::RoomMode;
+    use lumap_core::project::{day_part, demo_project};
+
+    #[test]
+    fn manual_override_survives_restart_and_expires_at_evening_or_on_relaunch() {
+        let dir = tempfile::tempdir().unwrap();
+        let room_file = dir.path().join("ambient-room.toml");
+
+        let mut p1 = demo_project();
+        let surf = p1.surfaces[0].id.clone();
+        let src = p1.sources[0].id.clone();
+        p1.ambient.pieces.clear();
+        let mut e1 = Editor::new(p1, None);
+        e1.use_room_file(room_file.clone());
+        e1.ambient_put(Put {
+            id: "evening".into(),
+            hours: Some(Some(day_part("evening").unwrap().hours)),
+            ..Put {
+                id: String::new(),
+                surface: surf,
+                content: Content::Source(src),
+                opacity: None,
+                blend: None,
+                hours: None,
+                sound: None,
+            }
+        })
+        .unwrap();
+        e1.ambient_settings(|a| a.enabled = true);
+        e1.fixed_clock_secs = Some(12.0 * 3600.0);
+        e1.tick_show(0.0);
+        assert!(e1.ambient_settings(|a| a.level = 0.35));
+        assert_eq!(e1.takeover_view().unwrap().yours, "Yours until Evening");
+
+        // Relaunch at 15:00: override is kept, level is still 0.35.
+        let mut p2 = demo_project();
+        p2.ambient.pieces.clear();
+        let mut e2 = Editor::new(p2, None);
+        e2.fixed_clock_secs = Some(15.0 * 3600.0);
+        e2.use_room_file(room_file.clone());
+        e2.tick_show(0.0);
+        assert!(e2.presence.takeover.is_some());
+        assert_eq!(e2.project.ambient.level, 0.35);
+        assert_eq!(e2.takeover_view().unwrap().yours, "Yours until Evening");
+
+        // Relaunch at 20:30 (past Evening): override expired while closed, restores level and Evening.
+        let mut p3 = demo_project();
+        p3.ambient.pieces.clear();
+        let mut e3 = Editor::new(p3, None);
+        e3.fixed_clock_secs = Some(20.5 * 3600.0);
+        e3.use_room_file(room_file);
+        e3.tick_show(0.0);
+        assert!(e3.presence.takeover.is_none());
+        assert_eq!(e3.project.ambient.level, 1.0);
+        assert_eq!(e3.current_ambient_pieces()[0].0.id, "evening");
+    }
+
+    #[test]
+    fn off_override_returns_to_auto_at_next_part_and_atmosphere_respects_end_choice() {
+        let mut e = Editor::new(demo_project(), None);
+        let surf = e.project.surfaces[0].id.clone();
+        let src = e.project.sources[0].id.clone();
+        e.ambient_put(Put {
+            id: "evening".into(),
+            hours: Some(Some(day_part("evening").unwrap().hours)),
+            ..Put {
+                id: String::new(),
+                surface: surf,
+                content: Content::Source(src),
+                opacity: None,
+                blend: None,
+                hours: None,
+                sound: None,
+            }
+        })
+        .unwrap();
+        e.ambient_settings(|a| a.enabled = true);
+        e.fixed_clock_secs = Some(12.0 * 3600.0);
+        e.tick_show(0.0);
+        assert!(e.set_room_mode(RoomMode::Off));
+        assert!(!e.project.ambient.enabled);
+        assert_eq!(e.takeover_view().unwrap().yours, "Yours until Evening");
+
+        e.fixed_clock_secs = Some(20.0 * 3600.0);
+        e.tick_show(1.0);
+        assert!(e.presence.takeover.is_none());
+        assert!(e.project.ambient.enabled);
+        assert_eq!(e.room_mode(), RoomMode::Auto);
+
+        // Picking Sunlit loft (Day + Night) pins day pieces until Dusk without freezing clock.
+        e.fixed_clock_secs = Some(12.0 * 3600.0);
+        assert!(e.apply_ambient_preset(AmbientPreset::LivingLoft));
+        assert_eq!(e.takeover_view().unwrap().end, TakeoverEnd::UntilNextPart);
+        e.tick_show(2.0);
+        assert_eq!(e.ambient_time, Some(12.0));
+    }
+}

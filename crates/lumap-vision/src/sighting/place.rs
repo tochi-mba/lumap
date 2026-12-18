@@ -44,6 +44,8 @@ pub(super) struct Laid {
     pub(super) squares: [Square; SQUARES],
     pub(super) off: Vec<Side>,
     pub(super) turn: Option<Turn>,
+    /// Best-fitting orientation, even when fewer than `ENOUGH` squares are in view.
+    pub(super) raw_turn: Turn,
     /// `0..=1` both ways.
     pub(super) corners: [Vec2; 4],
 }
@@ -79,7 +81,7 @@ pub(super) enum Found {
 
 /// Lays `patchwork` over `follow`. `aspect` is the picture's width over its height.
 pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found {
-    let spots = Spots::new(&follow.how);
+    let spots = Spots::new(&follow.how, &follow.skip);
     // One spot is this much wider than it is high.
     let wide = aspect * DOWN as f64 / ACROSS as f64;
     let mut fits: Vec<Fit> = turns()
@@ -108,6 +110,7 @@ pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found 
         squares,
         off: off(&best.quad),
         turn: sure.then_some(best.turn),
+        raw_turn: best.turn,
         corners: best
             .quad
             .map(|p| Vec2::new(p.x / ACROSS as f64, p.y / DOWN as f64)),
@@ -124,38 +127,57 @@ fn turns() -> impl Iterator<Item = Turn> {
 /// The spots that follow the rhythm, with sums that give any rectangle's at once.
 struct Spots<'a> {
     how: &'a [f64],
+    skip: &'a [bool],
     sums: Vec<f64>,
+    counts: Vec<f64>,
     /// The root of the sum of their squares.
     size: f64,
 }
 
 impl<'a> Spots<'a> {
-    fn new(how: &'a [f64]) -> Self {
+    fn new(how: &'a [f64], skip: &'a [bool]) -> Self {
         let across = ACROSS + 1;
         let mut sums = vec![0.0; across * (DOWN + 1)];
+        let mut counts = vec![0.0; across * (DOWN + 1)];
+        let mut sum_sq = 0.0;
         for y in 0..DOWN {
             for x in 0..ACROSS {
+                let idx = y * ACROSS + x;
+                let masked = skip.get(idx).copied().unwrap_or(false);
+                let val = if masked { 0.0 } else { how[idx] };
+                let cnt = if masked { 0.0 } else { 1.0 };
+                sum_sq += val * val;
                 sums[(y + 1) * across + x + 1] =
-                    how[y * ACROSS + x] + sums[y * across + x + 1] + sums[(y + 1) * across + x]
+                    val + sums[y * across + x + 1] + sums[(y + 1) * across + x]
                         - sums[y * across + x];
+                counts[(y + 1) * across + x + 1] =
+                    cnt + counts[y * across + x + 1] + counts[(y + 1) * across + x]
+                        - counts[y * across + x];
             }
         }
         Self {
             how,
+            skip,
             sums,
-            size: how.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-9),
+            counts,
+            size: sum_sq.sqrt().max(1e-9),
         }
     }
 
-    /// The sum of the spots between two corners, and how many there are.
+    fn is_skipped(&self, spot: usize) -> bool {
+        self.skip.get(spot).copied().unwrap_or(false)
+    }
+
+    /// The sum of the unmasked spots between two corners, and how many there are.
     fn within(&self, a: Vec2, b: Vec2) -> (f64, f64) {
         let on = |v: f64, most: usize| v.round().clamp(0.0, most as f64) as usize;
         let (x0, x1) = (on(a.x.min(b.x), ACROSS), on(a.x.max(b.x), ACROSS));
         let (y0, y1) = (on(a.y.min(b.y), DOWN), on(a.y.max(b.y), DOWN));
         let sum = |x: usize, y: usize| self.sums[y * (ACROSS + 1) + x];
+        let cnt = |x: usize, y: usize| self.counts[y * (ACROSS + 1) + x];
         (
             sum(x1, y1) - sum(x0, y1) - sum(x1, y0) + sum(x0, y0),
-            ((x1 - x0) * (y1 - y0)) as f64,
+            cnt(x1, y1) - cnt(x0, y1) - cnt(x1, y0) + cnt(x0, y0),
         )
     }
 }
@@ -254,6 +276,9 @@ fn leaning(spots: &Spots<'_>, patchwork: &Patchwork, quad: &[Vec2; 4]) -> f64 {
     };
     let (mut agree, mut covered) = (0.0, 0.0);
     for spot in 0..SPOTS {
+        if spots.is_skipped(spot) {
+            continue;
+        }
         if let Some(square) = square_at(&map, spot) {
             agree += spots.how[spot] * patchwork.sign(square);
             covered += 1.0;
@@ -301,9 +326,11 @@ fn squares(fit: &Fit, spots: &Spots<'_>, patchwork: &Patchwork) -> [Square; SQUA
     };
     for (square, state) in out.iter_mut().enumerate() {
         let (col, row) = ((square % COLS) as f64, (square / COLS) as f64);
-        let (mut inside, mut follows) = (0.0, 0.0);
+        let (mut inside, mut unmasked, mut follows) = (0.0, 0.0, 0.0);
         for i in 0..25 {
-            // The middle of the square: its edges share their spots with the next one.
+            // The middle of the square: its edges share their spots with the next one. Masked
+            // spots (steady dots/rings/text) are left out of the sum so they never make a lit
+            // square look dark.
             let at = |n: i32| 0.2 + 0.6 * f64::from(n) / 4.0;
             let p = Vec2::new(
                 (col + at(i % 5)) / COLS as f64,
@@ -312,11 +339,15 @@ fn squares(fit: &Fit, spots: &Spots<'_>, patchwork: &Patchwork) -> [Square; SQUA
             let Some(p) = map.map(p) else { continue };
             if (0.0..ACROSS as f64).contains(&p.x) && (0.0..DOWN as f64).contains(&p.y) {
                 inside += 1.0;
-                follows += spots.how[p.y as usize * ACROSS + p.x as usize];
+                let idx = p.y as usize * ACROSS + p.x as usize;
+                if !spots.is_skipped(idx) {
+                    unmasked += 1.0;
+                    follows += spots.how[idx];
+                }
             }
         }
-        if inside >= 13.0 {
-            *state = if follows * patchwork.sign(square) / inside >= 0.35 {
+        if inside >= 13.0 && unmasked >= 4.0 {
+            *state = if follows * patchwork.sign(square) / unmasked >= 0.35 {
                 Square::Seen
             } else {
                 Square::Dark
@@ -354,7 +385,9 @@ fn sharp(
     let at = &at;
     let (mut near, mut middle) = (Vec::new(), Vec::new());
     for spot in (0..SPOTS).filter(|s| {
-        (2..ACROSS - 2).contains(&(s % ACROSS)) && (2..DOWN - 2).contains(&(s / ACROSS))
+        !follow.skip.get(*s).copied().unwrap_or(false)
+            && (2..ACROSS - 2).contains(&(s % ACROSS))
+            && (2..DOWN - 2).contains(&(s / ACROSS))
     }) {
         let Some(own) = at[spot].filter(|s| squares[*s] == Square::Seen) else {
             continue;

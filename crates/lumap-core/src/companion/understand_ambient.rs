@@ -288,12 +288,12 @@ fn parse_move(
 ) -> Option<Understood> {
     let rest = &tokens[1..];
     if let Some((thing, dir_zone)) = parse_same_surface_move(rest, listing, ctx) {
-        let current = piece_surface(listing, &thing)
+        let current = piece_surface(listing, &thing, ctx)
             .or_else(|| ctx.is_fresh().then(|| ctx.last_surface.clone()).flatten())?;
         let req = AmbientRequest::Move {
             piece: None,
             shows: Some(thing),
-            place: None,
+            place: Some(current.clone()),
             to: current,
             zone: Some(dir_zone),
         };
@@ -423,17 +423,30 @@ fn resolve_what_phrase(tokens: &[String], ctx: &TalkContext) -> Option<String> {
     })
 }
 
-fn piece_surface(listing: &AmbientListing, shows_or_id: &str) -> Option<String> {
+fn piece_surface(listing: &AmbientListing, shows_or_id: &str, ctx: &TalkContext) -> Option<String> {
     let keys = key_words(shows_or_id);
+    let matches_piece = |p: &crate::companion::ambient::ListedPiece| {
+        p.id.eq_ignore_ascii_case(shows_or_id) || {
+            let mut pw = words(&p.shows);
+            pw.extend(words(&p.id));
+            !keys.is_empty() && keys.iter().all(|k| pw.contains(k))
+        }
+    };
+    if ctx.is_fresh() {
+        if let Some(last_surf) = &ctx.last_surface {
+            if let Some(p) = listing
+                .pieces
+                .iter()
+                .rev()
+                .find(|p| &p.surface == last_surf && matches_piece(p))
+            {
+                return Some(p.surface.clone());
+            }
+        }
+    }
     listing
         .pieces
         .iter()
-        .find(|p| {
-            p.id.eq_ignore_ascii_case(shows_or_id) || {
-                let mut pw = words(&p.shows);
-                pw.extend(words(&p.id));
-                !keys.is_empty() && keys.iter().all(|k| pw.contains(k))
-            }
-        })
+        .find(|p| matches_piece(p))
         .map(|p| p.surface.clone())
 }

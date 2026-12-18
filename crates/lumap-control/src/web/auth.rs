@@ -175,7 +175,14 @@ impl RemoteAuth {
             return Ok(true);
         }
         if state.phones.len() >= 1024 && !state.phones.contains_key(&phone) {
-            return Err(());
+            if let Some(evict) = state
+                .phones
+                .iter()
+                .min_by_key(|(_, a)| (a.blocked(now), a.last))
+                .map(|(ip, _)| *ip)
+            {
+                state.phones.remove(&evict);
+            }
         }
         let attempts = state.phones.entry(phone).or_insert(Attempts {
             failures: 0,

@@ -193,6 +193,35 @@ impl Editor {
         Some((id, notes))
     }
 
+    /// What this room and computer can currently do, for filtering starter automation cards.
+    #[must_use]
+    pub fn room_capabilities(&self) -> lumap_core::rules::suggest::RoomCapabilities {
+        let mut caps = lumap_core::rules::suggest::RoomCapabilities::from_project(&self.project);
+        caps.has_camera |= self.rules.watch.camera_at.is_some() || self.presence.seeing;
+        caps.has_battery |=
+            self.power.laptop_percent.is_some() || self.rules.watch.last_battery.is_some();
+        caps.has_controller |= !self.game.pads.pads.is_empty() || self.game.gamepad_state.connected;
+        caps.has_remote |= self.remote.is_some();
+        caps.has_music |= self.jukebox.playing() || self.rules.watch.last_music.0;
+        caps
+    }
+
+    /// Keeps a suggested `rule` (after clearing any active preview trial), enables it, and
+    /// returns `(rule_id, confirmation)` saying what will happen and when next.
+    pub fn keep_suggested_rule(&mut self, mut rule: Rule) -> (String, String) {
+        self.restore_any_rule_try();
+        rule.enabled = true;
+        let _ = rule.fit_to(&RuleTargets::of(&self.project));
+        let summary = lumap_core::rules::suggest::describe_kept_rule(
+            &rule,
+            self.local_hour(),
+            self.today_sun(),
+        );
+        let id = self.add_rule(rule);
+        self.status.clone_from(&summary);
+        (id, summary)
+    }
+
     /// Puts `rule` in place of the rule with its id (one undo step; kept in the show file when
     /// changed live). Returns false when there is no such rule or nothing changed.
     pub fn replace_rule(&mut self, rule: Rule) -> bool {
@@ -379,6 +408,22 @@ impl Editor {
         }
         self.status = format!("Tested rule: {}", fired.rule_name);
         true
+    }
+
+    /// Runs `rule`'s actions for real as a temporary preview without adding `rule` to the project.
+    pub(super) fn execute_preview_rule(&mut self, rule: &Rule, now_s: f64) {
+        let sample = lumap_core::rules::suggest::sample_notification_for(rule);
+        let fired = FiredRule {
+            rule_id: rule.id.clone(),
+            rule_name: rule.name.clone(),
+            actions: rule.actions.clone(),
+            notification: sample,
+        };
+        let now = Instant::now();
+        let was = std::mem::replace(&mut self.rules.dispatching, true);
+        self.execute_rule_actions(&fired, now_s, now);
+        self.rules.dispatching = was;
+        self.status = format!("Trying for 10 seconds: {}", rule.name);
     }
 
     /// Tells the rules which camera zones and gestures were just pressed, whether or not they

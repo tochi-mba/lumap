@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-sources/src/generator/looks
 depends: [docs-refresh-look-previews]
 added: 2026-12-14
 ---
+
 From the docs review of 2026-12-14.
 
 What is wrong: lumap ships 57 looks (`LOOKS` in `crates/lumap-core/src/looks.rs`) and nowhere
@@ -44,3 +45,15 @@ Done looks like:
 - No hand-typed look count is left in `site/` or `README.md`.
 
 Note (2026-12-15, doc-links): 2026-12-15: ten looks are named on no docs page: Neon outline, Scanner, Breathing bricks, Night windows, Tetris, Wire cube, Rain on glass, Northern lights, Laser lissajous, Anniversary. The gallery gives each look a heading, and the looks' entries in docs/terms.json (docs-links-2-one-term-list) then go to that heading instead of design/looks.md.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/get-started/window.md` -- check whether workspace overview, workflows, or shortcuts changed.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-docs-looks-gallery.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

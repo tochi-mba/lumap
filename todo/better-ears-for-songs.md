@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/audio/listen.rs, crates/lumap-app/src/editor/pa
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **A song without a clear beat is a dead end that says nothing.** Seen. `listen`
 returns tempo 0 (`listen.rs:281`); that is kept as heard, the card prints "0 BPM"
 (`beat_strip.rs:233`), and `moments` gives the whole song one unchanging scene
@@ -62,3 +63,18 @@ crates/lumap-session/src/state/; `autoshow/`, `cues.rs`, `beatmap.rs` in crates/
 `showmaker.rs`, `phase.rs`, `bands.rs` in crates/lumap-sources/src/; `bus.rs`, `soundtrack.rs`,
 `beat_strip.rs`, `show.rs`, `music_menus.rs` in crates/lumap-app/src/editor/panels/steps/. Read
 from the code on 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/perform/show-maker.md` -- automatic show planning, song structure, and transitions.
+  - `docs/perform/music.md` -- soundtrack, tempo/metre strip, markers, and live music edits.
+  - `docs/perform/cues.md` -- Perform Storyboard / Cue list workflow and transitions.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-better-ears-for-songs.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

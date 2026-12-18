@@ -23,7 +23,7 @@ pub enum CanvasView {
 }
 
 /// The place a press would change, drawn on the canvas before anything is pressed.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PressPreview {
     /// The projector whose picture it is in.
     pub output: String,
@@ -435,9 +435,6 @@ pub fn show(
         draw_unreached(ui, rect, avail, scan, state);
         draw_features(&painter, rect, scan, state);
     }
-    if let Some(preview) = &state.preview {
-        draw_preview(&painter, rect, &output_id, preview);
-    }
     let companion_consumed =
         super::panels::steps::companion_ui::canvas_overlay(
             ui,
@@ -558,6 +555,29 @@ pub fn show(
     }
     draw_status_legend(&painter, avail, editor, state, &output_id, scan.as_ref());
     super::canvas_dock::show(ui, editor, state, avail, &output_id, scan.as_ref());
+    if let Some(req) = super::ghost_overlay::PreviewRequest::take(ui.ctx()) {
+        if !editor.show_mode {
+            if req.on_wall && req.preview.outline.len() == 4 {
+                editor.glow_at(
+                    &req.preview.output,
+                    [
+                        req.preview.outline[0],
+                        req.preview.outline[1],
+                        req.preview.outline[2],
+                        req.preview.outline[3],
+                    ],
+                );
+            }
+            if state.preview.is_none() {
+                state.preview = Some(req.preview);
+            }
+        }
+    }
+    if let Some(preview) = &state.preview {
+        state
+            .ghost
+            .paint_press_preview(&painter, rect, &output_id, editor.show_mode, preview);
+    }
 }
 
 fn draw_unreached(
@@ -625,34 +645,6 @@ fn draw_features(
         painter.add(egui::Shape::closed_line(pts, Stroke::new(1.5, col)));
         let font = egui::FontId::proportional(10.0);
         painter.text(at, egui::Align2::LEFT_TOP, &feat.name, font, col);
-    }
-}
-
-/// Draws what a press would change, when it is in the picture of `output`.
-fn draw_preview(painter: &egui::Painter, rect: Rect, output: &str, preview: &PressPreview) {
-    if preview.output != output || preview.outline.len() < 3 {
-        return;
-    }
-    let pts: Vec<egui::Pos2> = preview
-        .outline
-        .iter()
-        .map(|p| rect.min + EVec2::new(p.x as f32, p.y as f32) * rect.size())
-        .collect();
-    let dark = Stroke::new(4.5, crate::theme::INK.gamma_multiply(0.7));
-    painter.add(egui::Shape::closed_line(pts.clone(), dark));
-    let at = pts[0] - EVec2::new(0.0, 6.0);
-    let fill = crate::theme::SIGNAL.gamma_multiply(0.35);
-    let line = Stroke::new(2.5, crate::theme::SIGNAL);
-    painter.add(egui::Shape::convex_polygon(pts, fill, line));
-    if !preview.words.is_empty() {
-        let text = painter.layout_no_wrap(
-            preview.words.clone(),
-            egui::FontId::proportional(12.0),
-            crate::theme::TEXT,
-        );
-        let tag = Rect::from_min_size(at - EVec2::new(0.0, text.size().y), text.size());
-        painter.rect_filled(tag.expand(3.0), 4.0, crate::theme::INK.gamma_multiply(0.88));
-        painter.galley(tag.min, text, crate::theme::TEXT);
     }
 }
 

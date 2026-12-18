@@ -1,0 +1,264 @@
+//! Unit tests for `netcam`, `netcam_http`, and `netcam_ffmpeg`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::super::{is_actioncam_key, is_netcam_key, shared, CompositeCameraBackend, FakeCamera};
+use super::ffmpeg_transport::{build_ffmpeg_args, FFMPEG_TIMEOUT_US};
+use super::http_transport::extract_next_jpeg;
+use super::*;
+use image::{ImageFormat, Rgba, RgbaImage};
+use std::io::{Cursor, Read, Write};
+use std::net::TcpListener;
+
+fn sample_jpeg(color: [u8; 4]) -> Vec<u8> {
+    let img = RgbaImage::from_pixel(16, 12, Rgba(color));
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut Cursor::new(&mut out), ImageFormat::Jpeg)
+        .unwrap();
+    out
+}
+
+#[test]
+fn credential_store_and_redaction_never_expose_secrets() {
+    let key = "wificam://open?url=rtsp%3A%2F%2F192.168.1.90%3A554%2Flive&user=admin";
+    set_stream_credentials(
+        key,
+        CameraCredentials {
+            username: "admin".into(),
+            password: "super_secret_pw".into(),
+        },
+    );
+    let got = get_stream_credentials(key).unwrap();
+    assert_eq!(got.username, "admin");
+    let dbg = format!("{got:?}");
+    assert!(!dbg.contains("super_secret_pw"), "{dbg}");
+    assert!(dbg.contains("***"), "{dbg}");
+
+    let target = parse_target(key).unwrap();
+    let injected = inject_url_credentials(&target.url, Some(&got));
+    assert_eq!(
+        injected,
+        "rtsp://admin:super_secret_pw@192.168.1.90:554/live"
+    );
+
+    let scrubbed = scrub_secrets(&format!("error opening {injected}"), Some(&got));
+    assert!(!scrubbed.contains("super_secret_pw"), "{scrubbed}");
+    assert!(
+        scrubbed.contains("rtsp://admin:***@192.168.1.90:554/live"),
+        "{scrubbed}"
+    );
+
+    clear_stream_credentials(key);
+    assert!(get_stream_credentials(key).is_none());
+}
+
+#[test]
+fn parse_target_decodes_wificam_and_strips_inline_url_credentials() {
+    let key = "wificam://open?url=rtsp%3A%2F%2F192.168.169.1%3A5000%2F&protocol=viidure_rtsp&adapter=Wi-Fi%202&wakeup=http%3A%2F%2F192.168.169.1%2Fapp%2Fgetmediainfo&user=camuser";
+    let target = parse_target(key).unwrap();
+    assert_eq!(target.url, "rtsp://192.168.169.1:5000/");
+    assert_eq!(target.protocol, WifiCamProtocol::ViidureRtsp);
+    assert_eq!(target.adapter.as_deref(), Some("Wi-Fi 2"));
+    assert_eq!(
+        target.wakeup_url.as_deref(),
+        Some("http://192.168.169.1/app/getmediainfo")
+    );
+    assert_eq!(target.username.as_deref(), Some("camuser"));
+
+    let direct = parse_target("rtsp://admin:pw@10.0.0.8:554/stream1").unwrap();
+    assert_eq!(direct.url, "rtsp://10.0.0.8:554/stream1");
+}
+
+#[test]
+fn build_ffmpeg_args_includes_low_latency_flags_and_transport() {
+    let tcp = build_ffmpeg_args("rtsp://127.0.0.1:554/live", Some("tcp"), None);
+    assert!(tcp.windows(2).any(|w| w == ["-rtsp_transport", "tcp"]));
+    assert!(tcp.windows(2).any(|w| w == ["-timeout", FFMPEG_TIMEOUT_US]));
+    assert!(tcp.windows(2).any(|w| w == ["-fflags", "nobuffer"]));
+    assert!(tcp.windows(2).any(|w| w == ["-pix_fmt", "rgba"]));
+
+    let udp = build_ffmpeg_args("rtsp://127.0.0.1:554/live", Some("udp"), Some(30));
+    assert!(udp.windows(2).any(|w| w == ["-rtsp_transport", "udp"]));
+    assert!(udp.windows(2).any(|w| w == ["-r", "30"]));
+}
+
+#[test]
+fn mjpeg_scanner_handles_exif_thumbnails_boundaries_and_16mb_limit() {
+    let mut jpeg = sample_jpeg([20, 40, 60, 255]);
+    let mut exif_thumb = vec![0xFF, 0xE1, 0x00, 0x08, 0xFF, 0xD8, 0x00, 0x00, 0xFF, 0xD9];
+    let mut combined = Vec::new();
+    combined.extend_from_slice(b"--myboundary\r\nContent-Type: image/jpeg\r\n\r\n");
+    combined.extend_from_slice(&jpeg[..2]);
+    combined.append(&mut exif_thumb);
+    combined.extend_from_slice(&jpeg[2..]);
+    combined.extend_from_slice(b"\r\n--myboundary\r\n");
+
+    let extracted = extract_next_jpeg(&mut combined).unwrap().unwrap();
+    assert_eq!(extracted[..2], [0xFF, 0xD8]);
+    assert_eq!(extracted[extracted.len() - 2..], [0xFF, 0xD9]);
+    assert!(extracted.len() > jpeg.len());
+
+    let mut oversized = vec![0u8; MAX_FRAME_BYTES + 1];
+    assert!(extract_next_jpeg(&mut oversized).is_err());
+    jpeg.clear();
+}
+
+#[test]
+fn loopback_http_mjpeg_server_streams_frames_and_routes_via_composite_backend() {
+    let jpeg = sample_jpeg([10, 200, 30, 255]);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop_srv = Arc::new(AtomicBool::new(false));
+    let stop_srv_t = Arc::clone(&stop_srv);
+    let server = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let mut req = [0u8; 512];
+        let _ = sock.read(&mut req);
+        sock.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nConnection: close\r\n\r\n",
+        )
+        .unwrap();
+        while !stop_srv_t.load(Ordering::Acquire) {
+            let part_head = format!(
+                "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
+                jpeg.len()
+            );
+            if sock.write_all(part_head.as_bytes()).is_err()
+                || sock.write_all(&jpeg).is_err()
+                || sock.write_all(b"\r\n").is_err()
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+
+    let composite = CompositeCameraBackend::new(
+        Box::new(FakeCamera::solid("USB Cam", 8, 8, [1, 2, 3, 255])),
+        ActionCamBackend::default(),
+    );
+    let url = format!("http://127.0.0.1:{port}/video");
+    assert!(is_netcam_key(&url));
+    assert!(!is_actioncam_key(&url));
+    assert!(is_actioncam_key("actioncam://192.168.100.1:8080"));
+    assert!(!is_netcam_key("actioncam://192.168.100.1:8080"));
+
+    let stream = shared(&composite, &url, &CaptureSettings::default()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while stream.latest().is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let frame = stream.latest().expect("MJPEG frame should arrive");
+    assert_eq!((frame.width, frame.height), (16, 12));
+    let meta = stream_metadata(&url).unwrap();
+    assert_eq!(meta.transport, StreamTransport::HttpMjpeg);
+    assert_eq!(meta.badge(), "HTTP MJPEG 16x12");
+
+    stop_srv.store(true, Ordering::Release);
+    stream.stop("done");
+    assert!(!stream.error().unwrap().contains("battery"));
+    drop(stream);
+    let _ = server.join();
+}
+
+#[test]
+fn loopback_http_snapshot_server_polls_and_reports_401_auth_error() {
+    let jpeg = sample_jpeg([40, 80, 220, 255]);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop_srv = Arc::new(AtomicBool::new(false));
+    let stop_srv_t = Arc::clone(&stop_srv);
+    let server = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+        let mut buf = [0u8; 1024];
+        while !stop_srv_t.load(Ordering::Acquire) {
+            match sock.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    if !req.contains("Authorization: Basic YWRtaW46c2VjcmV0") {
+                        let _ = sock.write_all(
+                            b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        break;
+                    }
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
+                        jpeg.len()
+                    );
+                    if sock.write_all(resp.as_bytes()).is_err() || sock.write_all(&jpeg).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+
+    let backend = NetCamBackend::default();
+    let url = format!("http://127.0.0.1:{port}/shot.jpg");
+    let unauth = backend
+        .open(&url, &CaptureSettings::default())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(unauth.contains(AUTH_REQUIRED_MSG), "{unauth}");
+    let _ = server.join();
+
+    let jpeg2 = sample_jpeg([90, 180, 30, 255]);
+    let listener2 = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    let stop2 = Arc::new(AtomicBool::new(false));
+    let stop2_t = Arc::clone(&stop2);
+    let server2 = std::thread::spawn(move || {
+        let (mut sock, _) = listener2.accept().unwrap();
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+        let mut buf = [0u8; 1024];
+        while !stop2_t.load(Ordering::Acquire) {
+            match sock.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    if !req.contains("Authorization: Basic YWRtaW46c2VjcmV0") {
+                        let _ = sock
+                            .write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+                        break;
+                    }
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
+                        jpeg2.len()
+                    );
+                    if sock.write_all(resp.as_bytes()).is_err() || sock.write_all(&jpeg2).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+
+    let url2 = format!("http://127.0.0.1:{port2}/shot.jpg");
+    set_stream_credentials(
+        &url2,
+        CameraCredentials {
+            username: "admin".into(),
+            password: "secret".into(),
+        },
+    );
+    let stream = backend.open(&url2, &CaptureSettings::default()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while stream.frames_seen() < 3 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(stream.frames_seen() >= 3, "frames={}", stream.frames_seen());
+    assert!(!stream.name().contains("secret"));
+    let meta = stream_metadata(&url2).unwrap();
+    assert_eq!(meta.transport, StreamTransport::HttpSnapshot);
+    assert_eq!(meta.badge(), "JPEG Snapshot 16x12");
+
+    clear_stream_credentials(&url2);
+    stop2.store(true, Ordering::Release);
+    stream.stop("done");
+    drop(stream);
+    let _ = server2.join();
+}

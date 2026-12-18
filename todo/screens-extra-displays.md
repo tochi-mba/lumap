@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/displays.rs, crates/lumap-app/src/editor/displa
 depends: [screens-behind-the-picture, projector-opens-on-the-right-display]
 added: 2026-12-15
 ---
+
 For a person who has an extra-screen driver, or an HDMI dummy plug. lumap does not ship or download
 a driver: the reasons (no way yet to take the last screen away, open reports of black displays) are
 in docs/plans/screens-on-surfaces.md.
@@ -38,3 +39,18 @@ surfaces: one capture, two crops.
 
 Done when: with one extra screen the person drags a window onto
 the door and works there.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/projectors.md` -- projector setup and display assignment.
+  - `docs/plans/screens-on-surfaces.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-screens-extra-displays.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

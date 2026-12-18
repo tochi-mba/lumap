@@ -706,3 +706,111 @@ fn the_looks_are_told_the_place_of_the_song_in_beats_through_songs_scrubs_and_pa
     e.cue_stop();
     assert_eq!(beats(&mut e), None);
 }
+
+#[test]
+fn editing_songs_while_a_show_plays_keeps_the_music_on() {
+    let (mut e, out) = editor(0.25);
+    e.project.soundtrack = Soundtrack {
+        crossfade: 2.0,
+        length: None,
+        tracks: vec![
+            track("a.flac", 10.0),
+            track("b.flac", 8.0),
+            track("c.flac", 12.0),
+        ],
+    };
+    e.project.cues = vec![
+        cue("open", 1.0, Some(6.0), 0.0),
+        cue("mid", 1.0, Some(6.0), 1.0),
+        cue("end", 1.0, None, 0.0),
+    ];
+
+    // Editing while no show or music is playing never starts playback.
+    assert!(e.move_song(1, 1));
+    assert!(!e.jukebox.playing());
+    assert!(out.started().is_empty());
+    assert!(e.move_song(1, 1));
+
+    // Start the show: a.flac plays at 3.0 s into the timeline.
+    assert!(e.cue_go(0, 100.0));
+    tick(&mut e, &out, 100.0);
+    tick(&mut e, &out, 100.5);
+    tick(&mut e, &out, 103.25);
+    assert_eq!(out.started().len(), 1);
+    assert_eq!(out.stopped(), 0);
+    assert!((e.jukebox.position(103.25).unwrap() - 3.0).abs() < 1e-9);
+
+    // Moving or removing a later song, changing crossfade, or changing gain keeps a.flac playing.
+    e.status.clear();
+    assert!(e.move_song(1, 1));
+    assert!(e.remove_song(2));
+    assert!(e.set_crossfade(3.0));
+    e.jukebox.set_volume(0.6);
+    tick(&mut e, &out, 103.25);
+    assert!(e.jukebox.playing());
+    assert_eq!(out.started().len(), 1, "first song was never restarted");
+    assert_eq!(out.stopped(), 0);
+    assert_eq!(out.volume_changes(), [0.6]);
+    assert_eq!(e.status, "", "unchanged active song leaves status alone");
+
+    // Removing the first song starts the new first song at the same show second and says so.
+    assert!(e.remove_song(0));
+    assert_eq!(out.stopped(), 1);
+    assert_eq!(
+        e.status,
+        "Music changed. Continuing with c from 0:03 in the show."
+    );
+    tick(&mut e, &out, 103.25);
+    assert_eq!(out.started().len(), 2);
+    assert!(out.started()[1].path.ends_with("c.flac"));
+    assert!((out.started()[1].play.from - 3.0).abs() < 1e-9);
+    assert!(e.show_running());
+
+    // Removing while paused keeps the show paused and resumes at the replacement song.
+    assert!(e.pause_show(103.25));
+    assert!(!e.move_song_to(0, 0));
+    e.project.soundtrack.tracks.push(track("d.flac", 9.0));
+    assert!(e.remove_song(0));
+    assert!(e.show_paused());
+    assert_eq!(e.status, "Music changed. Paused at 0:03 with d.");
+    out.set_now(150.0);
+    assert!(e.resume_show(150.0));
+    tick(&mut e, &out, 150.0);
+    assert_eq!(out.started().len(), 3);
+    assert!(out.started()[2].path.ends_with("d.flac"));
+    assert!((out.started()[2].play.from - 3.0).abs() < 1e-9);
+
+    // Removing a song that makes the list shorter than the current position stops playback.
+    e.project.soundtrack = Soundtrack {
+        crossfade: 0.0,
+        length: None,
+        tracks: vec![track("short.flac", 2.0), track("later.flac", 10.0)],
+    };
+    assert!(e.cue_go(0, 200.0));
+    tick(&mut e, &out, 200.0);
+    tick(&mut e, &out, 200.5);
+    tick(&mut e, &out, 203.0);
+    assert_eq!(out.started().len(), 5);
+    assert!(e.remove_song(1));
+    assert!(!e.jukebox.playing());
+    assert_eq!(
+        e.status,
+        "Music stopped: the list now ends before this point in the show."
+    );
+
+    // Removing the only remaining song stops the music cleanly and says why.
+    assert!(e.cue_go(0, 300.0));
+    tick(&mut e, &out, 300.0);
+    assert_eq!(out.started().len(), 6);
+    assert!(e.remove_song(0));
+    assert!(!e.jukebox.playing());
+    assert_eq!(e.status, "Music stopped: no songs left in the list.");
+
+    // Stopping and editing while silent still starts nothing.
+    e.cue_stop();
+    e.project.soundtrack.tracks = vec![track("a.flac", 10.0), track("b.flac", 8.0)];
+    assert!(e.move_song(0, 1));
+    assert!(e.remove_song(0));
+    assert!(!e.jukebox.playing());
+    assert_eq!(out.started().len(), 6);
+}

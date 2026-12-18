@@ -321,6 +321,14 @@ fn source_inspector(
         );
     }
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
+    if lumap_session::room::whole::is_hidden_strip_source(&editor.project, id) {
+        ui.add_space(6.0);
+        super::steps::roomview::hidden_strip_controls(ui, editor);
+    }
+    if lumap_core::snow_dome::is_snow_dome_source(&editor.project, id) {
+        ui.add_space(6.0);
+        super::steps::snow_dome_ui::snow_dome_controls(ui, editor);
+    }
     ui.separator();
     let used_surfaces = editor
         .project

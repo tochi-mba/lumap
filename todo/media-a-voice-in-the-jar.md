@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/audio/mixer.rs, crates/lumap-app/src/editor/pan
 depends: [media-bring-it-to-life, media-flick-it-at-the-wall]
 added: 2026-12-15
 ---
+
 Pitch: Say something into the phone, pick a real thing in the room, and it glows until someone
 covers it with a hand and hears you.
 
@@ -36,3 +37,17 @@ Done when: a test plays a hand over the object (opens) and a body crossing (does
 jar's file is gone from the disk.
 
 Size: medium. Wow: 5.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-media-a-voice-in-the-jar.md -- document permission/privacy tier boundaries, external helper / secret handling, and local-only/SSRF invariants.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

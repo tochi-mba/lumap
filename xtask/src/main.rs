@@ -13,6 +13,7 @@ use std::process::Command;
 
 mod coverage;
 mod docs;
+mod licences;
 mod scripts;
 mod site_docs;
 
@@ -635,7 +636,20 @@ fn main() -> anyhow::Result<()> {
             let json = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
             coverage::check(&json)
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|icon|coverage|check-coverage FILE>"),
+        "licences" | "licenses" => {
+            let arg2 = std::env::args().nth(2);
+            let out = match arg2.as_deref() {
+                Some("--out") => Some(PathBuf::from(
+                    std::env::args()
+                        .nth(3)
+                        .context("usage: cargo xtask licences [--out PATH]")?,
+                )),
+                Some(path) => Some(PathBuf::from(path)),
+                None => None,
+            };
+            licences::run(&root(), out.as_deref())
+        }
+        _ => bail!("usage: cargo xtask <ci|file-lengths|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|icon|licences|coverage|check-coverage FILE>"),
     }
 }
 

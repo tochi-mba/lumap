@@ -13,7 +13,7 @@ picture is sharp, tinted in signal where it is soft (no fine text or thin lines)
 colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
 scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
 pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
-reads the blur under it ("12 px blur: soft: no fine text"). *Simulate room optics* (in
+reads the blur under it ("12 px blur: soft: no fine text"). *How sharp it will look* (in
 *Overlays*, off until you turn it on) draws the canvas, stage view, and *Whole room* view the
 way the room really shows them: blurred by the scan's focus, dimmed where objects cast shadows
 or block the beam, and lifted slightly by room light washout so you see shadows and readability
@@ -44,8 +44,8 @@ faces off them, or light that place with a second projector.
 
 ## Focus, optics and room edges
 
-*Focus map*, *Simulate room optics*, *Unreached shadows* and *Room edges* are in Design's
+*Focus map*, *How sharp it will look*, *Where no light reaches* and *Edges and corners* are in Design's
 *Overlays* menu and are described above. The scan
-results sheet has the same layers as toggles (*Relief*, *Focus blur*, *Unreached shadows*,
-*Troubles*, *Room edges*). Design's **Library** lists the edges too, with a switch that lights
+results sheet has the same layers as toggles (*How deep*, *How sharp*, *Where no light reaches*,
+*What went wrong*, *Edges and corners*). Design's **Library** lists the edges too, with a switch that lights
 each one; see [Light on the room's edges](room-effects.md#light-on-the-rooms-edges).

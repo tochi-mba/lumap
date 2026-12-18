@@ -35,6 +35,7 @@ Several studies found the same thing from different sides. Each is built once:
 | Direct and bounced light | `direct-light-decides` | `light-layers`, `outline-from-the-shadow` |
 | Error of a reading | `honest-error-on-every-reading` | planes, edges, sizes, proof |
 | The room's two-view rule and the lens bend | `depth-for-every-reading` | stages three to eight |
+| Room `up` and per-face `level` rays | `straight-on-by-the-rooms-own-edges` (`calib/directions.rs`) | planes, squaring on the wall, focal estimation |
 | Camera and projector in 3D | `depth-from-one-scan`; from two scans `stereo_pose.rs` | planes, sizes, touch |
 | Flat against curved | `flat-or-curved-the-readings-decide` | planes, proof |
 | The line of a side, its error and its rivals | `one-line-for-each-side` | corners, solve, proof |

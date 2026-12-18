@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/walkaround.rs, crates/lumap-app/src/editor/panel
 depends: [one-more-look-only-when-it-helps, depth-for-every-reading]
 added: 2026-12-15
 ---
+
 Two studies. It needs a real step sideways: a camera moved by under a thirtieth of the wall's
 distance gives lens numbers and no depth.
 
@@ -76,3 +77,19 @@ docs/plans/one-scan.md. Marks: [code] read in the source, [real] or [scan] measu
 of one room with one phone and one projector, [sim] a small simulation, [calc] worked out, [read]
 read in the paper, [docs] from the skill, [found], [summary], [memory] and [guess] not checked.
 Check a [sim] or a [guess] before building on it. Found on 2026-12-15.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/one-scan.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/several-cameras.md` -- multi-camera calibration, walkaround, or audience-view behavior.
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/rig/scan-details.md` -- scan internals, depth/lens estimation, and diagnostics.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-a-second-full-look.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

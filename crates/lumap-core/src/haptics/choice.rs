@@ -8,6 +8,44 @@
 //! [`LampChoice::from_config`] reads it, [`LampChoice::apply`] writes it.
 
 use super::{AmbientLampMode, LampMode, LightbarConfig};
+use serde::Deserialize;
+use std::sync::OnceLock;
+
+const TERMS_JSON: &str = include_str!("../../../../docs/terms.json");
+
+#[derive(Deserialize)]
+struct TermEntry {
+    name: String,
+    #[serde(default)]
+    also: Vec<String>,
+    says: String,
+}
+
+static TILE_HELP: OnceLock<[String; 4]> = OnceLock::new();
+
+fn tile_help_table() -> &'static [String; 4] {
+    TILE_HELP.get_or_init(|| {
+        let entries: Vec<TermEntry> = serde_json::from_str(TERMS_JSON).unwrap_or_default();
+        let find = |label: &str| -> String {
+            entries
+                .iter()
+                .find(|t| t.name.eq_ignore_ascii_case(label))
+                .or_else(|| {
+                    entries
+                        .iter()
+                        .find(|t| t.also.iter().any(|a| a.eq_ignore_ascii_case(label)))
+                })
+                .map(|t| t.says.clone())
+                .unwrap_or_default()
+        };
+        [
+            find(LampTile::FollowShow.label()),
+            find(LampTile::AmbientGlow.label()),
+            find(LampTile::LightBridge.label()),
+            find(LampTile::Off.label()),
+        ]
+    })
+}
 
 /// The four tiles of the Controller Lamp card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,21 +80,17 @@ impl LampTile {
         }
     }
 
-    /// One sentence under the tile: what the lamp does when it is chosen.
+    /// One sentence under the tile from `docs/terms.json`: what the lamp does when it is chosen.
     #[must_use]
-    pub const fn help(self) -> &'static str {
-        match self {
-            Self::FollowShow => "The lamp takes the show's colour: cues, OSC and the shade chips.",
-            Self::AmbientGlow => {
-                "The lamp glows a calm shade while the room rests in ambient; show cues still \
-                 take it during a show."
-            }
-            Self::LightBridge => {
-                "Light glides from the wall into the controller and back out while the room \
-                 rests in ambient. Needs the controller located inside a projector's light."
-            }
-            Self::Off => "The lamp stays dark (game events and notices still flash it).",
-        }
+    pub fn help(self) -> &'static str {
+        let table = tile_help_table();
+        let idx = match self {
+            Self::FollowShow => 0,
+            Self::AmbientGlow => 1,
+            Self::LightBridge => 2,
+            Self::Off => 3,
+        };
+        &table[idx]
     }
 }
 
@@ -367,7 +401,14 @@ mod tests {
     fn the_priority_badge_names_every_owner_in_order() {
         let text = priority_text();
         assert!(text.contains("Blackout > Game > Notification > Show > Ambient > Manual"));
+        let entries: Vec<TermEntry> =
+            serde_json::from_str(TERMS_JSON).expect("valid docs/terms.json");
         for tile in LampTile::ALL {
+            let expected = entries
+                .iter()
+                .find(|t| t.name.eq_ignore_ascii_case(tile.label()))
+                .unwrap_or_else(|| panic!("missing {} in docs/terms.json", tile.label()));
+            assert_eq!(tile.help(), expected.says);
             assert!(!tile.help().is_empty());
             assert!(tile.label().is_ascii());
         }

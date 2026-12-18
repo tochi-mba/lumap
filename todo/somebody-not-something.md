@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/vision.rs, crates/lumap-core/src/presence.rs, c
 depends: []
 added: 2026-12-15
 ---
+
 The plan: Somebody, not something.
 
 **What:** Zones and presence react to people, not to curtains, cats' tails or the picture on the
@@ -37,3 +38,15 @@ Visible: "1 person" on the card.
 
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on.
 Read from the code on 2026-12-15, not run: line numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/interactive/companion.md` -- AI Companion behavior, privacy tiers, voice, and wall presence.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-somebody-not-something.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

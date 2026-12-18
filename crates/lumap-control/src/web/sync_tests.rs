@@ -896,3 +896,47 @@ fn tracked_taps_return_202_and_deliver_targeted_sse_done_events() {
     assert_eq!(patch2, json!({ "params": { "/show/master": 0.5 } }));
     assert!(!phone2.seen.contains("event: done"), "{}", phone2.seen);
 }
+
+#[test]
+fn stalled_companion_view_and_oversized_small_post_never_delay_go_or_shutdown() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = local(&server);
+    let auth = bearer(server.token());
+    server.publish_companion_view(Some(vec![0x89; 256 * 1024]));
+
+    // Four clients open GET /api/companion/view.png and never read the response body.
+    let mut stalled_views = Vec::new();
+    for _ in 0..4 {
+        let mut s = TcpStream::connect(addr).unwrap();
+        write!(
+            s,
+            "GET /api/companion/view.png HTTP/1.1\r\nHost: {addr}\r\n{auth}Connection: close\r\n\r\n"
+        )
+        .unwrap();
+        stalled_views.push(s);
+    }
+
+    // An oversized POST to a small control endpoint is rejected with 413 immediately without reading.
+    let mut big_go = TcpStream::connect(addr).unwrap();
+    big_go
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    write!(
+        big_go,
+        "POST /api/cue/go HTTP/1.1\r\nHost: {addr}\r\n{auth}Content-Type: application/json\r\nContent-Length: 10000\r\n\r\n{{"
+    )
+    .unwrap();
+    let mut big_resp = String::new();
+    big_go.read_to_string(&mut big_resp).unwrap();
+    assert!(big_resp.starts_with("HTTP/1.1 413"), "{big_resp}");
+
+    // Another phone's GO still lands promptly despite the 4 stalled companion view sockets.
+    let start = Instant::now();
+    assert_eq!(http(addr, "POST", "/api/cue/go", &auth, "{}").0, 200);
+    assert!(start.elapsed() < Duration::from_secs(1));
+
+    let stopping = Instant::now();
+    drop(server);
+    assert!(stopping.elapsed() < Duration::from_millis(200));
+    drop(stalled_views);
+}

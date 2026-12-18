@@ -266,9 +266,325 @@ fn encode_base64(bytes: &[u8]) -> String {
     out
 }
 
+/// Credential name used in the OS password store for the Anthropic Claude API key.
+pub const CLAUDE_KEY_TARGET: &str = "lumap/anthropic_api_key";
+
+#[cfg(windows)]
+const WIN_CRED_CSHARP: &str = r#"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class LumapCred {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CREDENTIAL {
+        public uint Flags;
+        public uint Type;
+        public string TargetName;
+        public string Comment;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+        public uint CredentialBlobSize;
+        public IntPtr CredentialBlob;
+        public uint Persist;
+        public uint AttributeCount;
+        public IntPtr Attributes;
+        public string TargetAlias;
+        public string UserName;
+    }
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredWriteW(ref CREDENTIAL userCredential, uint flags);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredReadW(string target, uint type, uint reservedFlag, out IntPtr credentialPtr);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredDeleteW(string target, uint type, uint flags);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern void CredFree(IntPtr cred);
+    public static void Save(string target, string secret) {
+        byte[] bytes = Encoding.Unicode.GetBytes(secret);
+        IntPtr blob = Marshal.AllocHGlobal(bytes.Length);
+        try {
+            Marshal.Copy(bytes, 0, blob, bytes.Length);
+            CREDENTIAL c = new CREDENTIAL {
+                Type = 1,
+                TargetName = target,
+                CredentialBlobSize = (uint)bytes.Length,
+                CredentialBlob = blob,
+                Persist = 2,
+                UserName = "lumap"
+            };
+            if (!CredWriteW(ref c, 0)) {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            }
+        } finally {
+            Marshal.FreeHGlobal(blob);
+        }
+    }
+    public static string Load(string target) {
+        IntPtr ptr;
+        if (!CredReadW(target, 1, 0, out ptr)) {
+            int err = Marshal.GetLastWin32Error();
+            if (err == 1168) return null;
+            throw new System.ComponentModel.Win32Exception(err);
+        }
+        try {
+            CREDENTIAL c = (CREDENTIAL)Marshal.PtrToStructure(ptr, typeof(CREDENTIAL));
+            if (c.CredentialBlob == IntPtr.Zero || c.CredentialBlobSize == 0) return "";
+            byte[] bytes = new byte[c.CredentialBlobSize];
+            Marshal.Copy(c.CredentialBlob, bytes, 0, (int)c.CredentialBlobSize);
+            return Encoding.Unicode.GetString(bytes);
+        } finally {
+            CredFree(ptr);
+        }
+    }
+    public static void Delete(string target) {
+        if (!CredDeleteW(target, 1, 0)) {
+            int err = Marshal.GetLastWin32Error();
+            if (err == 1168) return;
+            throw new System.ComponentModel.Win32Exception(err);
+        }
+    }
+}
+"#;
+
+#[cfg(windows)]
+fn run_win_cred(action_script: &str, target: &str, secret: Option<&str>) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let script = format!(
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
+         Add-Type -TypeDefinition $env:LUMAP_CRED_CS; \
+         {action_script}"
+    );
+    let mut cmd = std::process::Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .env("LUMAP_CRED_CS", WIN_CRED_CSHARP)
+        .env("LUMAP_CRED_TARGET", target)
+        .stdin(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW);
+    if let Some(val) = secret {
+        cmd.env("LUMAP_CRED_VALUE", val);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("Could not access Windows Credential Manager: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(if err.is_empty() {
+            "Windows Credential Manager returned an error.".into()
+        } else {
+            err
+        })
+    }
+}
+
+/// Saves `secret` under `target` in the OS password store (Windows Credential Manager,
+/// macOS Keychain, or Secret Service on Linux).
+pub fn save_secret(target: &str, secret: &str) -> Result<(), String> {
+    if target.trim().is_empty() {
+        return Err("Secret target name must not be empty.".into());
+    }
+    #[cfg(windows)]
+    {
+        run_win_cred(
+            "[LumapCred]::Save($env:LUMAP_CRED_TARGET, $env:LUMAP_CRED_VALUE)",
+            target,
+            Some(secret),
+        )?;
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::io::Write;
+        let escaped = secret.replace('\\', "\\\\").replace('"', "\\\"");
+        let line = format!("add-generic-password -U -s \"{target}\" -a lumap -w \"{escaped}\"\n");
+        let mut child = std::process::Command::new("security")
+            .arg("-i")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Could not run macOS Keychain tool: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(line.as_bytes());
+        }
+        let out = child
+            .wait_with_output()
+            .map_err(|e| format!("macOS Keychain error: {e}"))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err("Could not save key in macOS Keychain.".into())
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use std::io::Write;
+        let mut child = std::process::Command::new("secret-tool")
+            .args([
+                "store",
+                "--label=lumap Claude key",
+                "service",
+                "lumap",
+                "key",
+                target,
+            ])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Could not run secret-tool: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(secret.as_bytes());
+        }
+        let out = child
+            .wait_with_output()
+            .map_err(|e| format!("secret-tool error: {e}"))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err("Could not save key in the system keyring.".into())
+        }
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = secret;
+        Err("OS password store is not available on this platform.".into())
+    }
+}
+
+/// Reads `target` from the OS password store (`Ok(None)` when absent).
+pub fn load_secret(target: &str) -> Result<Option<String>, String> {
+    if target.trim().is_empty() {
+        return Ok(None);
+    }
+    #[cfg(windows)]
+    {
+        let raw = run_win_cred(
+            "$v = [LumapCred]::Load($env:LUMAP_CRED_TARGET); if ($null -ne $v) { Write-Output ('FOUND:' + $v) }",
+            target,
+            None,
+        )?;
+        let trimmed = raw.trim_end_matches(['\r', '\n']);
+        Ok(trimmed
+            .strip_prefix("FOUND:")
+            .map(str::to_string)
+            .filter(|s| !s.is_empty()))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("security")
+            .args(["find-generic-password", "-s", target, "-a", "lumap", "-w"])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| format!("Could not run macOS Keychain tool: {e}"))?;
+        if out.status.success() {
+            let s = String::from_utf8_lossy(&out.stdout)
+                .trim_end_matches(['\r', '\n'])
+                .to_string();
+            Ok((!s.is_empty()).then_some(s))
+        } else {
+            Ok(None)
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let out = std::process::Command::new("secret-tool")
+            .args(["lookup", "service", "lumap", "key", target])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| format!("Could not run secret-tool: {e}"))?;
+        if out.status.success() {
+            let s = String::from_utf8_lossy(&out.stdout)
+                .trim_end_matches(['\r', '\n'])
+                .to_string();
+            Ok((!s.is_empty()).then_some(s))
+        } else {
+            Ok(None)
+        }
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        Ok(None)
+    }
+}
+
+/// Removes `target` from the OS password store (succeeds even when already absent).
+pub fn delete_secret(target: &str) -> Result<(), String> {
+    if target.trim().is_empty() {
+        return Ok(());
+    }
+    #[cfg(windows)]
+    {
+        run_win_cred("[LumapCred]::Delete($env:LUMAP_CRED_TARGET)", target, None)?;
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("security")
+            .args(["delete-generic-password", "-s", target, "-a", "lumap"])
+            .stdin(std::process::Stdio::null())
+            .output();
+        Ok(())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("secret-tool")
+            .args(["clear", "service", "lumap", "key", target])
+            .stdin(std::process::Stdio::null())
+            .output();
+        Ok(())
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        Ok(())
+    }
+}
+
+/// Stores the Claude API key in the OS password store (or deletes it when blank).
+pub fn save_claude_key(key: &str) -> Result<(), String> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        delete_claude_key()
+    } else {
+        save_secret(CLAUDE_KEY_TARGET, trimmed)
+    }
+}
+
+/// Loads the Claude API key from the OS password store, if present and non-empty.
+#[must_use]
+pub fn load_claude_key() -> Option<String> {
+    load_secret(CLAUDE_KEY_TARGET)
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// Removes the stored Claude API key from the OS password store.
+pub fn delete_claude_key() -> Result<(), String> {
+    delete_secret(CLAUDE_KEY_TARGET)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn os_secret_store_roundtrip_under_test_target() {
+        let target = format!("lumap/test-secret-{}", std::process::id());
+        // Clean slate even if a prior run aborted.
+        let _ = delete_secret(&target);
+        assert_eq!(load_secret(&target).ok().flatten(), None);
+        if save_secret(&target, "sk-test-roundtrip").is_ok() {
+            assert_eq!(
+                load_secret(&target).ok().flatten().as_deref(),
+                Some("sk-test-roundtrip")
+            );
+            delete_secret(&target).unwrap();
+            assert_eq!(load_secret(&target).ok().flatten(), None);
+        }
+    }
 
     #[test]
     fn firewall_output_parser_handles_allowed_blocked_public_and_errors() {

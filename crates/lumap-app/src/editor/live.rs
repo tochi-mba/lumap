@@ -146,6 +146,8 @@ pub struct LiveState {
     pub(crate) playlist: super::playlist::PlaylistState,
     /// Latest camera glare / stray-light reports keyed by projector id.
     pub(crate) glare_reports: HashMap<String, lumap_vision::glare::GlareReport>,
+    /// Latest proof sheet summary and rendered image.
+    pub(crate) last_proof: Option<super::lab::proof::ProofSummary>,
     /// Moved-projector alert and redesign proposals when an anchored piece fell off.
     pub(crate) moved_alert: Option<super::follow::MovedAlert>,
     /// Something stays in a projector's light, or it was zoomed: scan again, or leave it?

@@ -6,16 +6,21 @@
 //! for every `room_edges` source once its projector's scan is in. [`lay_over_room`] puts a
 //! piece of content over the whole room in one step.
 
+use super::room::fields::fields_for;
+use super::room::whole::{
+    read_hidden_strip, surface_outline, HiddenStripSettings, StripColour, StripWhere,
+};
 use super::scan::ScanData;
 use super::Editor;
-use lumap_core::project::{BlendMode, CameraRole, Crop, Source, SourceKind, Surface};
+use lumap_core::project::{BlendMode, CameraRole, Crop, Project, Source, SourceKind, Surface};
 use lumap_core::warp::WarpKind;
 use lumap_sources::room_edges::RoomEdgesSource;
-use lumap_sources::StaticSource;
+use lumap_sources::{AudioPulse, Frame, FrameSource, StaticSource};
 use lumap_vision::correspondence::ProjectorMap;
-use lumap_vision::Gray;
+use lumap_vision::room_fields::{distance, Distance, Field};
+use lumap_vision::{Gray, Rgba};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Picks the `AudienceView` auxiliary scan when present ("Looks right from here"), falling back
 /// to the Main camera's map so whole-room content lines up perfectly from the audience camera spot.
@@ -101,12 +106,12 @@ pub fn audience_preview_photo(scan: &ScanData) -> Option<(&str, &Gray)> {
 /// A source handed to the editor's sources with a token: while the show's sources keep it,
 /// the token's count says so.
 struct Held {
-    inner: Box<dyn lumap_sources::FrameSource>,
+    inner: Box<dyn FrameSource>,
     _alive: Arc<()>,
 }
 
-impl lumap_sources::FrameSource for Held {
-    fn frame(&mut self, t: f64) -> Option<Arc<lumap_sources::Frame>> {
+impl FrameSource for Held {
+    fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         self.inner.frame(t)
     }
     fn is_live(&self) -> bool {
@@ -121,8 +126,306 @@ impl lumap_sources::FrameSource for Held {
     fn set_playback(&mut self, playback: &lumap_core::project::Playback) {
         self.inner.set_playback(playback);
     }
+    fn set_audio_pulse(&mut self, pulse: AudioPulse) {
+        self.inner.set_audio_pulse(pulse);
+    }
     fn configure(&mut self, kind: &SourceKind) {
         self.inner.configure(kind);
+    }
+    fn configure_project(&mut self, project: &Project) {
+        self.inner.configure_project(project);
+    }
+}
+
+/// Shared inputs handed to a live Hidden Strip Lights source each frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StripInputs {
+    /// Current user settings (`Where`, `Reach`, `Colour`, `Gap`, colours, audio).
+    pub settings: HiddenStripSettings,
+    /// Closed normalized `[0, 1]^2` outline of the target surface.
+    pub outline: Vec<[f32; 2]>,
+    /// Target projector resolution in pixels (`[w, h]`).
+    pub output_size: (u32, u32),
+    /// Frame buffer size `(w, h)` this source renders at.
+    pub frame_size: (u32, u32),
+    /// Optional `RoomFields::unreached_mask` at `frame_size`.
+    pub unreached: Option<Arc<Field>>,
+    /// Average RGB sampled from what the target surface is showing.
+    pub sampled_rgb: [f32; 3],
+}
+
+/// Warm white LED strip RGB (`~2900 K`).
+const WARM_WHITE_RGB: [f32; 3] = [1.0, 0.82, 0.58];
+
+/// Average RGB colour of a frame (ignoring transparent pixels), falling back to warm white
+/// when empty or completely black.
+#[must_use]
+pub fn average_frame_colour(frame: &Frame) -> [f32; 3] {
+    let total_px = (frame.width as usize) * (frame.height as usize);
+    if total_px == 0 || frame.rgba.len() < total_px * 4 {
+        return WARM_WHITE_RGB;
+    }
+    let step = (total_px / 256).max(1);
+    let (mut r, mut g, mut b, mut w) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+    for idx in (0..total_px).step_by(step) {
+        let off = idx * 4;
+        let a = f64::from(frame.rgba[off + 3]) / 255.0;
+        if a > 0.01 {
+            r += f64::from(frame.rgba[off]) / 255.0 * a;
+            g += f64::from(frame.rgba[off + 1]) / 255.0 * a;
+            b += f64::from(frame.rgba[off + 2]) / 255.0 * a;
+            w += a;
+        }
+    }
+    if w <= 0.0 {
+        return WARM_WHITE_RGB;
+    }
+    let avg = [(r / w) as f32, (g / w) as f32, (b / w) as f32];
+    if avg[0] + avg[1] + avg[2] < 0.01 {
+        WARM_WHITE_RGB
+    } else {
+        avg
+    }
+}
+
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn where_weight(mode: StripWhere, [gx, gy]: [f32; 2]) -> f32 {
+    match mode {
+        StripWhere::AllRound => 1.0,
+        StripWhere::Under => smoothstep(-0.1, 0.35, gy),
+        StripWhere::Above => smoothstep(-0.1, 0.35, -gy),
+        StripWhere::Sides => smoothstep(0.15, 0.65, gx.abs()),
+    }
+}
+
+/// Precomputed distance fields for a surface outline and its optional projector shadow.
+#[derive(Clone)]
+pub struct StripFields {
+    frame_size: (u32, u32),
+    surface_dt: Distance,
+    effective_dt: Distance,
+    extra_margin: Vec<f32>,
+}
+
+impl StripFields {
+    /// Builds distance and shadow-compensation fields for `outline` at `frame_size`.
+    #[must_use]
+    pub fn build(
+        frame_size: (u32, u32),
+        outline: &[[f32; 2]],
+        unreached: Option<&Field>,
+        max_shadow_px: f32,
+    ) -> Self {
+        let (w, h) = (frame_size.0.max(2), frame_size.1.max(2));
+        let surface_mask = Distance::polygon_mask(w, h, outline);
+        let surface_dt = distance(&surface_mask);
+        let (effective_dt, extra_margin) = if let Some(mask) = unreached {
+            let combined = Distance::attach_shadow(&surface_mask, &surface_dt, mask, max_shadow_px);
+            let combined_dt = distance(&combined);
+            let extra = Distance::opposite_shadow_margin(
+                &surface_dt,
+                &combined_dt,
+                &surface_mask,
+                &combined,
+            );
+            (combined_dt, extra)
+        } else {
+            let len = (w as usize) * (h as usize);
+            (surface_dt.clone(), vec![0.0; len])
+        };
+        Self {
+            frame_size: (w, h),
+            surface_dt,
+            effective_dt,
+            extra_margin,
+        }
+    }
+}
+
+/// Renders one frame of Hidden Strip Lights given precomputed `fields`, `inputs`, `pulse`, and `t`.
+#[must_use]
+pub fn render_hidden_strip_frame(
+    fields: &StripFields,
+    inputs: &StripInputs,
+    pulse: AudioPulse,
+    t: f64,
+) -> Frame {
+    let (w, h) = fields.frame_size;
+    let sx = w as f32 / inputs.output_size.0.max(1) as f32;
+    let sy = h as f32 / inputs.output_size.1.max(1) as f32;
+    let px_scale = 0.5 * (sx + sy);
+    let clean = inputs.settings.clone().sanitised();
+    let gap = clean.gap_px * px_scale;
+    let reach = clean.reach_px * px_scale;
+    let (amp_swell, reach_swell) = if clean.audio_reactive {
+        pulse.swell()
+    } else {
+        (1.0, 1.0)
+    };
+    let max_reach = reach * reach_swell;
+    let n = (w as usize) * (h as usize);
+    let mut rgba = vec![0u8; n * 4];
+    for i in 0..n {
+        let off = i * 4;
+        rgba[off + 3] = 255;
+        let d_surf = fields.surface_dt.dt.data[i];
+        let d_eff = fields.effective_dt.dt.data[i];
+        if d_surf <= 0.0 || d_eff <= 0.0 || d_surf >= max_reach {
+            continue;
+        }
+        let margin = gap + fields.extra_margin[i];
+        if d_eff <= margin {
+            continue;
+        }
+        let start_from_surf = d_surf - (d_eff - margin);
+        let span = max_reach - start_from_surf;
+        if span <= 1e-4 {
+            continue;
+        }
+        let u = ((d_eff - margin) / span).clamp(0.0, 1.0);
+        if u >= 1.0 {
+            continue;
+        }
+        let g = fields.effective_dt.grad.data[i];
+        let dir_w = where_weight(clean.where_mode, g);
+        if dir_w <= 0.0 {
+            continue;
+        }
+        let falloff = (1.0 - u).powf(2.2);
+        let intensity = (falloff * dir_w * amp_swell).clamp(0.0, 1.0);
+        let rgb = match clean.colour_mode {
+            StripColour::WarmWhite => WARM_WHITE_RGB,
+            StripColour::TwoColours => {
+                let angle = g[1].atan2(g[0]);
+                let mix = 0.5 + 0.5 * (angle + t as f32 * 0.6).sin();
+                [
+                    clean.color_a[0] * (1.0 - mix) + clean.color_b[0] * mix,
+                    clean.color_a[1] * (1.0 - mix) + clean.color_b[1] * mix,
+                    clean.color_a[2] * (1.0 - mix) + clean.color_b[2] * mix,
+                ]
+            }
+            StripColour::FromWhatItShows => inputs.sampled_rgb,
+        };
+        rgba[off] = (rgb[0].clamp(0.0, 1.0) * intensity * 255.0).round() as u8;
+        rgba[off + 1] = (rgb[1].clamp(0.0, 1.0) * intensity * 255.0).round() as u8;
+        rgba[off + 2] = (rgb[2].clamp(0.0, 1.0) * intensity * 255.0).round() as u8;
+    }
+    let img = Rgba {
+        width: w,
+        height: h,
+        data: rgba,
+    };
+    Frame {
+        width: img.width,
+        height: img.height,
+        rgba: img.data,
+    }
+}
+
+type StripFieldsKey = (Vec<[f32; 2]>, (u32, u32), u32, usize);
+
+/// Live [`FrameSource`] rendering Hidden Strip Lights behind a single mapped surface.
+pub struct HiddenStripSource {
+    shared: Arc<Mutex<StripInputs>>,
+    last_inputs: Option<StripInputs>,
+    last_fields_key: Option<StripFieldsKey>,
+    fields: Option<StripFields>,
+    pulse: AudioPulse,
+    last_pulse: AudioPulse,
+    last_t: Option<f64>,
+    frame: Arc<Frame>,
+}
+
+impl HiddenStripSource {
+    /// Creates a new Hidden Strip Lights source driven by `shared` inputs.
+    #[must_use]
+    pub fn new(shared: Arc<Mutex<StripInputs>>) -> Self {
+        let initial = shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let (w, h) = (initial.frame_size.0.max(2), initial.frame_size.1.max(2));
+        Self {
+            shared,
+            last_inputs: None,
+            last_fields_key: None,
+            fields: None,
+            pulse: AudioPulse::QUIET,
+            last_pulse: AudioPulse::QUIET,
+            last_t: None,
+            frame: Arc::new(Frame::solid(w, h, [0, 0, 0, 255])),
+        }
+    }
+
+    fn ensure_rendered(&mut self, t: f64) {
+        let inputs = self
+            .shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let animating = inputs.settings.colour_mode == StripColour::TwoColours;
+        let t_moved = animating
+            && self
+                .last_t
+                .is_none_or(|prev| (t - prev).abs() >= 1.0 / 30.0);
+        let inputs_changed = self.last_inputs.as_ref() != Some(&inputs);
+        let pulse_changed = inputs.settings.audio_reactive && self.pulse != self.last_pulse;
+        if !inputs_changed && !t_moved && !pulse_changed && self.fields.is_some() {
+            return;
+        }
+        let sx = inputs.frame_size.0.max(2) as f32 / inputs.output_size.0.max(1) as f32;
+        let sy = inputs.frame_size.1.max(2) as f32 / inputs.output_size.1.max(1) as f32;
+        let max_shadow_px = inputs.settings.reach_px * 0.5 * (sx + sy);
+        let unreached_ptr = inputs
+            .unreached
+            .as_ref()
+            .map_or(0usize, |u| Arc::as_ptr(u) as usize);
+        let fields_key = (
+            inputs.outline.clone(),
+            inputs.frame_size,
+            max_shadow_px.round() as u32,
+            unreached_ptr,
+        );
+        if self.last_fields_key.as_ref() != Some(&fields_key) || self.fields.is_none() {
+            self.fields = Some(StripFields::build(
+                inputs.frame_size,
+                &inputs.outline,
+                inputs.unreached.as_deref(),
+                max_shadow_px,
+            ));
+            self.last_fields_key = Some(fields_key);
+        }
+        if let Some(fields) = &self.fields {
+            self.frame = Arc::new(render_hidden_strip_frame(fields, &inputs, self.pulse, t));
+        }
+        self.last_inputs = Some(inputs);
+        self.last_pulse = self.pulse;
+        self.last_t = Some(t);
+    }
+}
+
+impl FrameSource for HiddenStripSource {
+    fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
+        self.ensure_rendered(t);
+        Some(Arc::clone(&self.frame))
+    }
+
+    fn is_live(&self) -> bool {
+        let inputs = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        inputs.settings.colour_mode != StripColour::WarmWhite
+            || (inputs.settings.audio_reactive && !self.pulse.is_quiet())
+    }
+
+    fn rests(&self) -> bool {
+        true
+    }
+
+    fn set_audio_pulse(&mut self, pulse: AudioPulse) {
+        self.pulse = pulse.clamped();
     }
 }
 
@@ -141,6 +444,8 @@ pub struct RoomViews {
     edges: HashMap<String, (String, Arc<ScanData>, Arc<()>)>,
     /// The edges found in each projector's scan.
     found: HashMap<String, (Arc<ScanData>, Arc<Gray>)>,
+    /// Live Hidden Strip Lights sources, keyed by source id.
+    strips: HashMap<String, (Arc<Mutex<StripInputs>>, Arc<()>)>,
 }
 
 impl RoomViews {
@@ -152,6 +457,8 @@ impl RoomViews {
             // token) and keeps going; one that was opened again is attached anew below.
             self.edges
                 .retain(|_, (_, _, alive)| Arc::strong_count(alive) > 1);
+            self.strips
+                .retain(|_, (_, alive)| Arc::strong_count(alive) > 1);
             self.epoch = Some(editor.sources_epoch);
         }
         let any_view = editor
@@ -216,11 +523,7 @@ impl RoomViews {
                 if self.edges.remove(&id).is_some() {
                     editor.sources.insert(
                         id,
-                        Box::new(StaticSource(Arc::new(lumap_sources::Frame::solid(
-                            16,
-                            16,
-                            [0, 0, 0, 0],
-                        )))),
+                        Box::new(StaticSource(Arc::new(Frame::solid(16, 16, [0, 0, 0, 0])))),
                     );
                 }
                 continue;
@@ -244,6 +547,71 @@ impl RoomViews {
         }
         self.found
             .retain(|p, _| self.edges.values().any(|(q, _, _)| q == p));
+        self.sync_hidden_strips(editor);
+    }
+
+    fn sync_hidden_strips(&mut self, editor: &mut Editor) {
+        let strip_ids: Vec<(String, HiddenStripSettings)> = editor
+            .project
+            .sources
+            .iter()
+            .filter_map(|s| {
+                read_hidden_strip(&editor.project, &s.id).map(|cfg| (s.id.clone(), cfg))
+            })
+            .collect();
+        self.strips
+            .retain(|id, _| strip_ids.iter().any(|(sid, _)| sid == id));
+        for (id, settings) in strip_ids {
+            let Some(target) = editor.project.surface(&settings.target_surface) else {
+                continue;
+            };
+            let output_id = target.output.clone();
+            let outline = surface_outline(&target.warp);
+            let output_size = editor
+                .project
+                .output(&output_id)
+                .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
+            let scan = editor.scans.get(&output_id);
+            let frame_size = scan.as_ref().map_or((640, 360), |s| {
+                ((s.corr.proj_w / 3).max(64), (s.corr.proj_h / 3).max(36))
+            });
+            let unreached = scan
+                .as_ref()
+                .map(|s| Arc::new(fields_for(s, frame_size).unreached_mask.clone()));
+            let sampled_rgb = if settings.colour_mode == StripColour::FromWhatItShows {
+                editor
+                    .sources
+                    .frame(&target.source)
+                    .map_or(WARM_WHITE_RGB, |f| average_frame_colour(f))
+            } else {
+                WARM_WHITE_RGB
+            };
+            let next_inputs = StripInputs {
+                settings,
+                outline,
+                output_size,
+                frame_size,
+                unreached,
+                sampled_rgb,
+            };
+            if let Some((shared, _)) = self.strips.get(&id) {
+                let mut guard = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                if *guard != next_inputs {
+                    *guard = next_inputs;
+                }
+            } else {
+                let shared = Arc::new(Mutex::new(next_inputs));
+                let alive = Arc::new(());
+                editor.sources.insert(
+                    id.clone(),
+                    Box::new(Held {
+                        inner: Box::new(HiddenStripSource::new(Arc::clone(&shared))),
+                        _alive: Arc::clone(&alive),
+                    }),
+                );
+                self.strips.insert(id, (shared, alive));
+            }
+        }
     }
 
     /// The edges in a projector's scan, found once per scan.

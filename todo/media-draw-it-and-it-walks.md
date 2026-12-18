@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/pet.rs, crates/lumap-app/src/editor/panels/steps/p
 depends: [media-bring-it-to-life, media-flick-it-at-the-wall]
 added: 2026-12-15
 ---
+
 Build it from a photo of a drawing on paper. Drawing in the dark with a torch is a second way in
 to the same walker, for later.
 
@@ -59,3 +60,18 @@ No scan: a drawing webcam can still feed it, and the creatures walk along the bo
 
 Hard part: A shaky torch makes tangled loops. Smooth and simplify the path first, count a loop as
 closed when its ends are within 15 % of its size, and let anything under 30 px puff into dust.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-media-draw-it-and-it-walks.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

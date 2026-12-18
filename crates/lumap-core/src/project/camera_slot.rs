@@ -58,6 +58,83 @@ impl CameraRole {
     }
 }
 
+/// Transport/protocol used to open a [`CameraKind::WifiCam`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WifiCamProtocol {
+    /// Detect the stream transport automatically from the URL and server response.
+    #[default]
+    Auto,
+    /// Standard RTSP stream (H.264, H.265, or MJPEG).
+    Rtsp,
+    /// HTTP `multipart/x-mixed-replace` MJPEG stream.
+    HttpMjpeg,
+    /// HTTP single-frame JPEG snapshot polling (`/shot.jpg`, `/capture`).
+    HttpSnapshot,
+    /// Novatek CGI wakeup followed by RTSP.
+    NovatekRtsp,
+    /// Viidure / Roadcam / ZC-series CGI wakeup (`/app/getmediainfo`) followed by RTSP.
+    ViidureRtsp,
+    /// Generalplus `GPSOCKET` + RTSP action camera protocol.
+    Generalplus,
+}
+
+impl WifiCamProtocol {
+    /// Every protocol variant in display order.
+    pub const ALL: [Self; 7] = [
+        Self::Auto,
+        Self::Rtsp,
+        Self::HttpMjpeg,
+        Self::HttpSnapshot,
+        Self::NovatekRtsp,
+        Self::ViidureRtsp,
+        Self::Generalplus,
+    ];
+
+    /// Canonical snake-case tag matching serde and `wificam://` stream keys.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Rtsp => "rtsp",
+            Self::HttpMjpeg => "http_mjpeg",
+            Self::HttpSnapshot => "http_snapshot",
+            Self::NovatekRtsp => "novatek_rtsp",
+            Self::ViidureRtsp => "viidure_rtsp",
+            Self::Generalplus => "generalplus",
+        }
+    }
+
+    /// Plain-language protocol label for UI pickers and badges.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::Rtsp => "RTSP",
+            Self::HttpMjpeg => "HTTP MJPEG",
+            Self::HttpSnapshot => "JPEG Snapshot",
+            Self::NovatekRtsp => "Novatek RTSP",
+            Self::ViidureRtsp => "Viidure RTSP",
+            Self::Generalplus => "Generalplus",
+        }
+    }
+
+    /// Parses a canonical tag from [`Self::as_str`].
+    #[must_use]
+    pub fn from_tag(tag: &str) -> Option<Self> {
+        match tag.trim() {
+            "auto" => Some(Self::Auto),
+            "rtsp" => Some(Self::Rtsp),
+            "http_mjpeg" => Some(Self::HttpMjpeg),
+            "http_snapshot" => Some(Self::HttpSnapshot),
+            "novatek_rtsp" => Some(Self::NovatekRtsp),
+            "viidure_rtsp" => Some(Self::ViidureRtsp),
+            "generalplus" => Some(Self::Generalplus),
+            _ => None,
+        }
+    }
+}
+
 /// How a camera is connected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -79,10 +156,140 @@ pub enum CameraKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         exposure: Option<i8>,
     },
+    /// Universal Wi-Fi / IP network camera (RTSP, HTTP MJPEG, JPEG snapshots, bodycam CGI).
+    #[serde(rename = "wifi_cam")]
+    WifiCam {
+        /// Stream URL (`rtsp://...`, `http://...`, `https://...`), stored without a password.
+        url: String,
+        /// Transport protocol hint ([`WifiCamProtocol::Auto`] by default).
+        #[serde(default)]
+        protocol: WifiCamProtocol,
+        /// Wi-Fi adapter name or local IPv4 address for multi-adapter hotspot routing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        adapter: Option<String>,
+        /// Optional HTTP GET CGI wakeup URL called before opening the stream.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wakeup_url: Option<String>,
+        /// Optional username for HTTP/RTSP authentication (passwords stay session-only in memory).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        username: Option<String>,
+    },
 }
 
 /// The most an action camera's exposure can be moved either way, in thirds of a stop.
 pub const EXPOSURE_LIMIT: i8 = 6;
+
+/// Masks any embedded password in `url` (`scheme://user:secret@host` -> `scheme://user:***@host`)
+/// and sensitive password query parameters so secrets never appear in logs, UI, or error strings.
+#[must_use]
+pub fn redact_url(url: &str) -> String {
+    let trimmed = url.trim();
+    let redacted_auth = if let Some(scheme_end) = trimmed.find("://") {
+        let after_scheme = &trimmed[scheme_end + 3..];
+        let auth_end = after_scheme
+            .find(['/', '?', '#'])
+            .unwrap_or(after_scheme.len());
+        let authority = &after_scheme[..auth_end];
+        if let Some(at_pos) = authority.rfind('@') {
+            let userinfo = &authority[..at_pos];
+            if let Some((user, _pass)) = userinfo.split_once(':') {
+                format!(
+                    "{}://{user}:***{}",
+                    &trimmed[..scheme_end],
+                    &after_scheme[at_pos..]
+                )
+            } else {
+                trimmed.to_string()
+            }
+        } else {
+            trimmed.to_string()
+        }
+    } else {
+        trimmed.to_string()
+    };
+
+    redact_query_secrets(&redacted_auth)
+}
+
+/// Strips any `userinfo@` segment from `url` (`scheme://user:pass@host/path` -> `scheme://host/path`)
+/// and masks secret query parameters so stream keys never carry credentials.
+#[must_use]
+pub fn strip_url_credentials(url: &str) -> String {
+    let trimmed = url.trim();
+    let stripped = if let Some(scheme_end) = trimmed.find("://") {
+        let after_scheme = &trimmed[scheme_end + 3..];
+        let auth_end = after_scheme
+            .find(['/', '?', '#'])
+            .unwrap_or(after_scheme.len());
+        let authority = &after_scheme[..auth_end];
+        if let Some(at_pos) = authority.rfind('@') {
+            format!(
+                "{}://{}",
+                &trimmed[..scheme_end],
+                &after_scheme[at_pos + 1..]
+            )
+        } else {
+            trimmed.to_string()
+        }
+    } else {
+        trimmed.to_string()
+    };
+
+    redact_query_secrets(&stripped)
+}
+
+fn redact_query_secrets(url: &str) -> String {
+    let Some((base, query_and_frag)) = url.split_once('?') else {
+        return url.to_string();
+    };
+    let (query, frag) = match query_and_frag.split_once('#') {
+        Some((q, f)) => (q, Some(f)),
+        None => (query_and_frag, None),
+    };
+    let mut changed = false;
+    let parts: Vec<String> = query
+        .split('&')
+        .map(|pair| {
+            if let Some((k, _v)) = pair.split_once('=') {
+                let lower = k.to_ascii_lowercase();
+                if matches!(lower.as_str(), "password" | "passwd" | "pwd" | "pass") {
+                    changed = true;
+                    return format!("{k}=***");
+                }
+            }
+            pair.to_string()
+        })
+        .collect();
+    if !changed {
+        return url.to_string();
+    }
+    match frag {
+        Some(f) => format!("{base}?{}#{f}", parts.join("&")),
+        None => format!("{base}?{}", parts.join("&")),
+    }
+}
+
+fn encode_wificam_param(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'%' => out.push_str("%25"),
+            b'&' => out.push_str("%26"),
+            b'=' => out.push_str("%3D"),
+            b'?' => out.push_str("%3F"),
+            b'#' => out.push_str("%23"),
+            b'+' => out.push_str("%2B"),
+            b' ' => out.push_str("%20"),
+            _ => out.push(char::from(byte)),
+        }
+    }
+    out
+}
+
+fn has_netcam_scheme(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.starts_with("rtsp://") || lower.starts_with("http://") || lower.starts_with("https://")
+}
 
 impl CameraKind {
     /// Displayable device identifier or network address.
@@ -91,6 +298,7 @@ impl CameraKind {
         match self {
             Self::Device { device } => device,
             Self::ActionCam { address, .. } => address,
+            Self::WifiCam { url, .. } => url,
         }
     }
 
@@ -99,7 +307,9 @@ impl CameraKind {
     /// USB/virtual devices pass their device string unchanged; [`Self::ActionCam`] normalises
     /// to `actioncam://host:port`, with `?bind=<ipv4>` when `adapter` holds an address and
     /// `?adapter=<name>` when it holds a name, so every connection leaves by that adapter and
-    /// two cameras at the one address all of them have are two streams.
+    /// two cameras at the one address all of them have are two streams. [`Self::WifiCam`]
+    /// strips embedded credentials and emits either a clean canonical URL or a `wificam://` key
+    /// encoding `(url, protocol, adapter, wakeup_url, username)` with zero secret leakage.
     #[must_use]
     pub fn stream_key(&self) -> String {
         match self {
@@ -125,6 +335,54 @@ impl CameraKind {
                     }
                     None => format!("actioncam://{base}"),
                 }
+            }
+            Self::WifiCam {
+                url,
+                protocol,
+                adapter,
+                wakeup_url,
+                username,
+            } => {
+                let clean_url = strip_url_credentials(url);
+                if clean_url.is_empty() {
+                    return String::new();
+                }
+                let adapter_clean = adapter.as_deref().map(str::trim).filter(|s| !s.is_empty());
+                let wakeup_clean = wakeup_url
+                    .as_deref()
+                    .map(strip_url_credentials)
+                    .filter(|s| !s.is_empty());
+                let user_clean = username.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+                if *protocol == WifiCamProtocol::Auto
+                    && adapter_clean.is_none()
+                    && wakeup_clean.is_none()
+                    && user_clean.is_none()
+                    && has_netcam_scheme(&clean_url)
+                {
+                    return clean_url;
+                }
+
+                let mut params = vec![format!("url={}", encode_wificam_param(&clean_url))];
+                if *protocol != WifiCamProtocol::Auto {
+                    params.push(format!("protocol={}", protocol.as_str()));
+                }
+                match adapter_clean {
+                    Some(ip) if ip.parse::<std::net::Ipv4Addr>().is_ok() => {
+                        params.push(format!("bind={ip}"));
+                    }
+                    Some(name) => {
+                        params.push(format!("adapter={}", encode_wificam_param(name)));
+                    }
+                    None => {}
+                }
+                if let Some(wakeup) = wakeup_clean {
+                    params.push(format!("wakeup={}", encode_wificam_param(&wakeup)));
+                }
+                if let Some(user) = user_clean {
+                    params.push(format!("user={}", encode_wificam_param(user)));
+                }
+                format!("wificam://open?{}", params.join("&"))
             }
         }
     }
@@ -165,10 +423,19 @@ impl CameraSlot {
         self.kind.stream_key()
     }
 
-    /// True for a Wi-Fi action camera.
+    /// True for a legacy Generalplus Wi-Fi action camera (`ActionCam_*`).
     #[must_use]
     pub fn is_actioncam(&self) -> bool {
         matches!(self.kind, CameraKind::ActionCam { .. })
+    }
+
+    /// True for any wireless / network camera (`ActionCam` or universal `WifiCam`).
+    #[must_use]
+    pub fn is_wifi_cam(&self) -> bool {
+        matches!(
+            self.kind,
+            CameraKind::ActionCam { .. } | CameraKind::WifiCam { .. }
+        )
     }
 }
 
@@ -276,5 +543,123 @@ mod tests {
         }
         assert_eq!(toml::from_str::<CameraSlot>(&before).unwrap(), side);
         assert!(!toml::to_string(&side).unwrap().contains("exposure"));
+    }
+
+    #[test]
+    fn wifi_cam_roundtrips_toml_and_never_leaks_credentials_in_stream_keys() {
+        let wifi = slot(
+            CameraKind::WifiCam {
+                url: "rtsp://admin:hunter2@192.168.169.1:5000/live".into(),
+                protocol: WifiCamProtocol::ViidureRtsp,
+                adapter: Some("Wi-Fi 2".into()),
+                wakeup_url: Some("http://user:pw@192.168.169.1/app/getmediainfo".into()),
+                username: Some("admin".into()),
+            },
+            CameraRole::SecondView,
+        );
+        assert!(!wifi.is_actioncam());
+        assert!(wifi.is_wifi_cam());
+        assert_eq!(
+            wifi.kind.device_name(),
+            "rtsp://admin:hunter2@192.168.169.1:5000/live"
+        );
+
+        let key = wifi.hub_key();
+        assert!(key.starts_with("wificam://open?"), "{key}");
+        assert!(!key.contains("hunter2"), "password leaked: {key}");
+        assert!(!key.contains("pw@"), "wakeup password leaked: {key}");
+        assert!(key.contains("protocol=viidure_rtsp"), "{key}");
+        assert!(key.contains("adapter=Wi-Fi%202"), "{key}");
+        assert!(key.contains("user=admin"), "{key}");
+
+        // Distinct keys per (url, adapter).
+        let other_adapter = slot(
+            CameraKind::WifiCam {
+                url: "rtsp://192.168.169.1:5000/live".into(),
+                protocol: WifiCamProtocol::ViidureRtsp,
+                adapter: Some("Wi-Fi 3".into()),
+                wakeup_url: Some("http://192.168.169.1/app/getmediainfo".into()),
+                username: Some("admin".into()),
+            },
+            CameraRole::SecondView,
+        );
+        assert_ne!(key, other_adapter.hub_key());
+
+        // Plain RTSP/HTTP with Auto and no metadata uses the canonical URL directly.
+        let simple = slot(
+            CameraKind::WifiCam {
+                url: "http://192.168.1.50:8080/video".into(),
+                protocol: WifiCamProtocol::Auto,
+                adapter: None,
+                wakeup_url: None,
+                username: None,
+            },
+            CameraRole::Main,
+        );
+        assert_eq!(simple.hub_key(), "http://192.168.1.50:8080/video");
+
+        // TOML roundtrip preserves all WifiCam fields cleanly.
+        let clean_wifi = slot(
+            CameraKind::WifiCam {
+                url: "rtsp://192.168.169.1:5000/".into(),
+                protocol: WifiCamProtocol::ViidureRtsp,
+                adapter: Some("192.168.169.2".into()),
+                wakeup_url: Some("http://192.168.169.1/app/getmediainfo".into()),
+                username: Some("admin".into()),
+            },
+            CameraRole::SecondView,
+        );
+        let serialized = toml::to_string(&clean_wifi).unwrap();
+        assert!(serialized.contains("kind = \"wifi_cam\""), "{serialized}");
+        assert!(
+            serialized.contains("protocol = \"viidure_rtsp\""),
+            "{serialized}"
+        );
+        let roundtripped: CameraSlot = toml::from_str(&serialized).unwrap();
+        assert_eq!(roundtripped, clean_wifi);
+
+        // Minimal wifi_cam TOML without optional fields defaults protocol to Auto.
+        let minimal = "id = \"cam\"\nname = \"Bodycam\"\nkind = \"wifi_cam\"\nurl = \"rtsp://192.168.1.50/live\"\n";
+        let parsed: CameraSlot = toml::from_str(minimal).unwrap();
+        assert_eq!(
+            parsed.kind,
+            CameraKind::WifiCam {
+                url: "rtsp://192.168.1.50/live".into(),
+                protocol: WifiCamProtocol::Auto,
+                adapter: None,
+                wakeup_url: None,
+                username: None,
+            }
+        );
+
+        // Existing ActionCam slots still report both is_actioncam() and is_wifi_cam().
+        let legacy_action = "id = \"side\"\nname = \"Side\"\nkind = \"action_cam\"\naddress = \"192.168.100.1\"\nrole = \"second_view\"\n";
+        let legacy_slot: CameraSlot = toml::from_str(legacy_action).unwrap();
+        assert!(legacy_slot.is_actioncam());
+        assert!(legacy_slot.is_wifi_cam());
+    }
+
+    #[test]
+    fn redact_url_masks_passwords_without_breaking_paths_or_cgi_queries() {
+        assert_eq!(
+            redact_url("rtsp://admin:hunter2@192.168.1.50:554/stream1"),
+            "rtsp://admin:***@192.168.1.50:554/stream1"
+        );
+        assert_eq!(
+            redact_url("rtsp://:secret@192.168.1.50:554/"),
+            "rtsp://:***@192.168.1.50:554/"
+        );
+        assert_eq!(
+            redact_url("http://192.168.1.50/user@room/shot.jpg"),
+            "http://192.168.1.50/user@room/shot.jpg"
+        );
+        assert_eq!(
+            redact_url("http://192.168.1.254/?custom=1&cmd=3001&par=1"),
+            "http://192.168.1.254/?custom=1&cmd=3001&par=1"
+        );
+        assert_eq!(
+            redact_url("http://192.168.1.50/live?user=admin&password=secret"),
+            "http://192.168.1.50/live?user=admin&password=***"
+        );
     }
 }

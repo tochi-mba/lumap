@@ -222,16 +222,9 @@ impl Frame {
         self.rgba.len() == (self.width as usize) * (self.height as usize) * 4
     }
 
-    /// Loads a PNG or JPEG from disk.
+    /// Loads a PNG or JPEG from disk, applying EXIF orientation.
     pub fn load(path: &Path) -> Result<Self, SourceError> {
-        let img =
-            image::open(path).map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-        let rgba = img.to_rgba8();
-        Ok(Self {
-            width: rgba.width(),
-            height: rgba.height(),
-            rgba: rgba.into_raw(),
-        })
+        sequence::load_oriented_frame(path)
     }
 }
 

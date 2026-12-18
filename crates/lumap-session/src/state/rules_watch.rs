@@ -40,11 +40,11 @@ pub struct Watches {
     room: RoomWatch,
     music: MusicWatch,
     presence: Option<PresenceState>,
-    camera_at: Option<f64>,
+    pub(super) camera_at: Option<f64>,
     someone_in_a_zone: bool,
     active_zones: HashSet<String>,
-    last_battery: Option<(u8, bool)>,
-    last_music: (bool, String),
+    pub(super) last_battery: Option<(u8, bool)>,
+    pub(super) last_music: (bool, String),
     prev_clock_mod: Option<i64>,
     last_hour: Option<f64>,
 }
@@ -83,9 +83,10 @@ impl Editor {
     }
 
     /// Runs every frame's monitors: the clock and sun, presence, the quiet room, held rule
-    /// deadlines/catch-up, and the flashes that have ended.
+    /// deadlines/catch-up, 10-second trial restores, and the flashes that have ended.
     pub fn tick_rule_watches(&mut self, now_s: f64) {
         self.sync_held_from_project_once();
+        self.tick_rule_tries(Instant::now());
         self.rules.flashes.retain(|f| f.until > now_s);
         self.tick_held_rules(now_s);
         self.tick_rule_clock(now_s);

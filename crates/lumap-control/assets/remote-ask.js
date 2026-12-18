@@ -104,7 +104,9 @@ function renderAsk() {
     btn.disabled = off || busy;
   });
   $('ask-busy').hidden = !busy;
-  $('ask-busy-text').textContent = waiting ? 'Claude is waiting for your answer' : 'Claude is working...';
+  const queued = (a && Number(a.queued_count)) || 0;
+  const qSuffix = queued > 0 ? ` (${queued} queued)` : '';
+  $('ask-busy-text').textContent = (waiting ? 'Claude is waiting for your answer' : 'Claude is working...') + qSuffix;
   $('ask-stop').disabled = !(a && a.running);
   $('ask-undo').disabled = busy || !(a && a.can_undo);
   renderAskBudget(a);

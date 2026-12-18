@@ -8,6 +8,7 @@ files: [crates/lumap-core/src/presence.rs, crates/lumap-vision/src/shadowplay.rs
 depends: []
 added: 2026-12-15
 ---
+
 Pitch: Pairs of eyes open in the dark places of your room, under the shelf, behind the lamp,
 beside the wardrobe, and watch.
 
@@ -39,3 +40,17 @@ Done when: a test keeps each resident to its own hole for a whole night and no p
 depth step; a camera hiccup never makes them all shut at once.
 
 Size: small, one or two days. Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-creature-eyes-in-the-gaps.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

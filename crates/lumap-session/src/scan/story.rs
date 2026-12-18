@@ -8,8 +8,9 @@
 use super::{Phase, ScanSession};
 use crate::camera::{self, CameraHub};
 use crate::scan::ScanData;
-use lumap_vision::framing::{self, Framing};
+use lumap_vision::framing::{self, Framing, Problem, Side};
 use lumap_vision::graycode::{Axis, PatternFrame};
+use lumap_vision::sighting::{AimArrow, AimGuide, AimKind};
 use lumap_vision::Gray;
 use std::time::{Duration, Instant};
 
@@ -181,6 +182,12 @@ impl ScanSession {
             .flatten()
     }
 
+    /// Unified camera-perspective aiming guide for the scan sheet's adjust view (`Aim it` style).
+    pub fn aim_guide(&self) -> Option<AimGuide> {
+        let view = self.aim_view().or(self.framing())?;
+        Some(guide_from_framing(view))
+    }
+
     /// Counts the checks of the view while aiming, so the sheet knows when it changed.
     pub fn aim_count(&self) -> u64 {
         self.story.aims
@@ -232,6 +239,74 @@ impl ScanSession {
             log::info!(target: "lumap::scan", "the camera's view looks right now; checking again");
             self.retry();
         }
+    }
+}
+
+/// Converts live [`Framing`] into an [`AimGuide`] with camera-perspective arrow and short words.
+fn guide_from_framing(view: &Framing) -> AimGuide {
+    if view.problems.is_empty() {
+        return AimGuide {
+            kind: AimKind::GotIt,
+            words: "Got it".into(),
+            detail: "Every projector edge is inside the camera's view.".into(),
+            arrow: AimArrow::None,
+            border_signal: true,
+            squares: None,
+            corners: None,
+            turn: None,
+            delay: None,
+            floor: 0.0,
+            doubt: None,
+        };
+    }
+    let Some(first) = view.problems.first() else {
+        return AimGuide::searching();
+    };
+    let (kind, arrow, words) = match first {
+        Problem::Blind => (
+            AimKind::NoSignal,
+            AimArrow::None,
+            "Can you read this? Then turn the camera towards it.".to_string(),
+        ),
+        Problem::CutOff(sides) => {
+            let has = |s: Side| sides.contains(&s);
+            if (has(Side::Left) && has(Side::Right)) || (has(Side::Top) && has(Side::Bottom)) {
+                (AimKind::Guided, AimArrow::Back, "Move it back".to_string())
+            } else {
+                match sides[0] {
+                    Side::Left => (AimKind::Guided, AimArrow::Left, "Turn it left".to_string()),
+                    Side::Right => (
+                        AimKind::Guided,
+                        AimArrow::Right,
+                        "Turn it right".to_string(),
+                    ),
+                    Side::Top => (AimKind::Guided, AimArrow::Up, "Turn it up".to_string()),
+                    Side::Bottom => (AimKind::Guided, AimArrow::Down, "Turn it down".to_string()),
+                }
+            }
+        }
+        Problem::Small(_) => (AimKind::Guided, AimArrow::None, "Move closer".to_string()),
+        Problem::Blocked(_) => (
+            AimKind::Guided,
+            AimArrow::None,
+            "Something in the light".to_string(),
+        ),
+        Problem::Dim | Problem::Washed(_) => {
+            (AimKind::Unsure, AimArrow::None, "Cannot tell".to_string())
+        }
+    };
+    AimGuide {
+        kind,
+        words,
+        detail: first.advice(),
+        arrow,
+        border_signal: false,
+        squares: None,
+        corners: None,
+        turn: None,
+        delay: None,
+        floor: 0.0,
+        doubt: None,
     }
 }
 

@@ -563,7 +563,7 @@ impl RuleAction {
                     rgb[0], rgb[1], rgb[2]
                 )
             }
-            Self::LampMode { mode } => format!("Lamp -> {}", mode.label()),
+            Self::LampMode { mode } => format!("Set lamp to {}", mode.label()),
             Self::CueGo { cue } if cue.trim().is_empty() => "Next cue GO".to_string(),
             Self::CueGo { cue } => format!("Cue {cue} GO"),
             Self::Ambient { on: true } => "Show ambient".to_string(),
@@ -771,10 +771,12 @@ pub mod held;
 mod presets;
 pub mod remap;
 pub mod shake;
+pub mod suggest;
 pub mod trace;
 pub mod watch;
 
 pub use held::{CatchUpPolicy, RuleCondition, RuleContext, RuleEnd, RuleEndEvent};
+pub use presets::{preset_meta, PresetMeta, PresetNeed, PRESET_META};
 pub use trace::{Outcome, RuleTrace};
 
 impl RuleEngine {

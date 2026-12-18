@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-vision/src/room
 depends: [room-effects-read-live-information]
 added: 2026-12-15
 ---
+
 Pitch: A real shelf becomes the next twelve hours, left end now and right end later, and where
 rain is coming, drops fall on that stretch of the shelf and gather in a pool.
 
@@ -53,3 +54,18 @@ along the rail; three simulated hours later `spilled()` starts to count; known d
 unknown hours differ in the render.
 
 Size: medium. Wow: 5
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+  - `docs/design/room-effects.md` -- room effects responding to real room geometry.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-widget-rain-on-the-shelf.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

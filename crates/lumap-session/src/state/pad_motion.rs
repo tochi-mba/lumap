@@ -27,6 +27,8 @@ pub struct PadMotion {
     epoch: Option<Instant>,
     /// How many shakes were told (the controller card may show it).
     pub shakes: u32,
+    /// When the most recent shake was detected.
+    pub last_shake: Option<Instant>,
     /// Gyroscope pointers for all connected motion-capable controllers.
     pub pointers: PadPointerHub,
 }
@@ -51,6 +53,7 @@ impl Editor {
         let t = now.saturating_duration_since(epoch).as_secs_f64();
         if m.shake.feed(t, pad.accel) {
             m.shakes = m.shakes.saturating_add(1);
+            m.last_shake = Some(now);
             let at = self.sources.time();
             self.dispatch_rule_event(RuleEvent::GamepadShake, at);
         }

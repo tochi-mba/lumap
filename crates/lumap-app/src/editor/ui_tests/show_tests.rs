@@ -277,7 +277,7 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
         "Ambient & sound",
         "Phone remote - Off",
         "Record show",
-        "Wall Sim",
+        "Practice wall",
         "Unlock editor",
         "OSC: off",
         "MIDI: off",
@@ -630,7 +630,7 @@ fn view_menu_toggles_and_output_windows_carry_handles() {
     assert!(!h.state().editor.edit_on_wall);
     click(&mut h, "Edit on the wall");
     click(&mut h, "Show all of it");
-    menu(&mut h, "Menu", "Keyboard shortcuts");
+    menu(&mut h, "Menu", "Show keyboard shortcuts");
     assert!(h.state().panels.help);
     click(&mut h, "Close");
     // Settings persisted the toggles.

@@ -41,6 +41,10 @@ const BLINK: f64 = 0.16;
 const EDGE: (f64, f64) = (0.2, 0.8);
 /// How far the mask is blurred into a silhouette, in pixels.
 const SOFT: f64 = 1.6;
+/// Inner normalised radius where the steady backlight pool holds full strength.
+const POOL_INNER: f64 = 0.48;
+/// Outer normalised radius by which the pool has faded to pure black on all sides.
+const POOL_OUTER: f64 = 0.88;
 
 /// How opaque white has to be over a backdrop of brightness `b` (0 to 1) to bring it up to
 /// the backlight.
@@ -56,6 +60,45 @@ fn wash_over(b: f32) -> f32 {
 /// enough to bring a darker one up to [`WASH`], and nothing over a brighter one.
 pub fn wash_alpha(backdrop: u8) -> f32 {
     wash_over(f32::from(backdrop) / 255.0)
+}
+
+/// Smooth oval falloff (`0.0..=1.0`) for the steady backlight pool at pixel `(x, y)` of a
+/// `w` by `h` frame: `1.0` in the middle, fading to `0.0` well before all four edges so no
+/// rectangle ever shows on the wall.
+#[must_use]
+pub fn pool_falloff(x: u32, y: u32, w: u32, h: u32) -> f32 {
+    if w == 0 || h == 0 || x >= w || y >= h {
+        return 0.0;
+    }
+    if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+        return 0.0;
+    }
+    let dx = ((f64::from(x) + 0.5) / f64::from(w) - 0.5) * 2.0;
+    let dy = ((f64::from(y) + 0.5) / f64::from(h) - 0.5) * 2.0;
+    let r = dx.hypot(dy);
+    (1.0 - light::smoothstep(POOL_INNER, POOL_OUTER, r)) as f32
+}
+
+/// Backlight pool opacity (`0.0..=1.0`) over a backdrop luma `backdrop` at `(x, y)` in `size`.
+#[must_use]
+pub fn pool_alpha(backdrop: u8, (x, y): (u32, u32), (w, h): (u32, u32)) -> f32 {
+    wash_alpha(backdrop) * pool_falloff(x, y, w, h)
+}
+
+/// Steady pool of backlight over `backdrop`, fading cleanly to pure black (`[0, 0, 0, 0]`) on
+/// all four sides well before the frame ends.
+pub fn pool(out: &mut Rgba, backdrop: &Gray) {
+    out.clear_resize(backdrop.width, backdrop.height);
+    let (w, h) = (backdrop.width, backdrop.height);
+    for y in 0..h {
+        for x in 0..w {
+            let i = y as usize * w as usize + x as usize;
+            let a = (pool_alpha(backdrop.data[i], (x, y), (w, h)) * 255.0).round() as u8;
+            if a > 0 {
+                out.data[i * 4..i * 4 + 4].copy_from_slice(&[255, 255, 255, a]);
+            }
+        }
+    }
 }
 
 /// The backlight alone, pixel for pixel over `backdrop` (the luma of what the projector shows
@@ -314,6 +357,30 @@ impl ShadowPlay {
             face(out, &self.cover, m, rgb, alpha, t);
         }
         light::finish(out);
+    }
+
+    /// Steady pool of backlight around any settled shadow in `mask`: fades to pure black
+    /// (`[0, 0, 0, 0]`) on all four edges well before the frame ends and leaves the shadow
+    /// itself unlit so no light falls on the person inside it.
+    pub fn pool(&mut self, out: &mut Rgba, mask: &Gray, look: &Look<'_>, dt: f64) {
+        self.settle(mask, dt);
+        out.clear_resize(self.w, self.h);
+        let Some(backdrop) = look.backdrop else {
+            return;
+        };
+        let size = (self.w, self.h);
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let i = y as usize * self.w as usize + x as usize;
+                let wall = behind(backdrop, (x, y), size);
+                let steady = wash_over(wall) * pool_falloff(x, y, self.w, self.h);
+                let a = steady * (1.0 - edge(self.cover[i]));
+                let alpha = (a.clamp(0.0, 1.0) * 255.0).round() as u8;
+                if alpha > 0 {
+                    out.data[i * 4..i * 4 + 4].copy_from_slice(&[255, 255, 255, alpha]);
+                }
+            }
+        }
     }
 
     /// How many shadows have a face.

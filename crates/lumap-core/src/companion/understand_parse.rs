@@ -556,7 +556,21 @@ pub(super) fn split_shows_and_place(
     if allow_place_only && resolve_place_strict(listing, &joined).is_ok() {
         return Some((None, Some(joined)));
     }
-    Some((Some(resolve_piece_or_pronoun(tokens, listing, ctx)?), None))
+    let thing = resolve_piece_or_pronoun(tokens, listing, ctx)?;
+    let is_pronoun = tokens.len() == 1 && matches!(tokens[0].as_str(), "it" | "that" | "this");
+    let place = (is_pronoun && ctx.is_fresh())
+        .then(|| {
+            ctx.last_surface.as_ref().filter(|sid| {
+                listing.pieces.iter().any(|p| {
+                    p.surface == **sid
+                        && (p.id.eq_ignore_ascii_case(&thing)
+                            || p.shows.to_ascii_lowercase().contains(&thing))
+                })
+            })
+        })
+        .flatten()
+        .cloned();
+    Some((Some(thing), place))
 }
 
 pub(super) fn split_zone_and_place(

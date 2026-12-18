@@ -243,3 +243,152 @@ impl Rule {
             .find(|r| r.id.eq_ignore_ascii_case(key))
     }
 }
+
+/// Hardware or show feature a starter recipe needs before it can run in this room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PresetNeed {
+    /// A camera set up or reporting movement.
+    Camera,
+    /// At least one drawn camera motion zone.
+    CameraZone,
+    /// A laptop or linked phone battery reading.
+    Battery,
+    /// Wi-Fi status reporting.
+    Wifi,
+    /// A connected or assigned game controller.
+    Controller,
+    /// At least one mapped wall surface.
+    Surface,
+    /// At least one show cue.
+    Cue,
+    /// Music playback or a show soundtrack.
+    Music,
+    /// At least one smart home target or webhook.
+    SmartHome,
+}
+
+impl PresetNeed {
+    /// Plain-English description of what is lacking when this need is unmet.
+    #[must_use]
+    pub const fn lacking_label(self) -> &'static str {
+        match self {
+            Self::Camera => "a camera",
+            Self::CameraZone => "a camera motion zone",
+            Self::Battery => "a laptop or phone battery",
+            Self::Wifi => "Wi-Fi status",
+            Self::Controller => "a game controller",
+            Self::Surface => "a mapped surface",
+            Self::Cue => "at least one cue",
+            Self::Music => "music or a soundtrack",
+            Self::SmartHome => "a smart home target",
+        }
+    }
+}
+
+/// Plain-English metadata and room requirements for a starter recipe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PresetMeta {
+    /// Preset id matching [`Rule::preset`].
+    pub id: &'static str,
+    /// Plain-English sentence without arrows or technical jargon.
+    pub sentence: &'static str,
+    /// Room features needed for this recipe to work here.
+    pub needs: &'static [PresetNeed],
+    /// True when the recipe's effect stays on and should ask when it ends.
+    pub lasts: bool,
+}
+
+/// Plain-English sentences and capability needs for built-in starter recipes.
+pub const PRESET_META: &[PresetMeta] = &[
+    PresetMeta {
+        id: "sunset_evening",
+        sentence: "When the sun sets, put up the evening scene",
+        needs: &[],
+        lasts: true,
+    },
+    PresetMeta {
+        id: "evening_lamp",
+        sentence: "When evening starts, set the controller lamp to ambient",
+        needs: &[PresetNeed::Controller],
+        lasts: true,
+    },
+    PresetMeta {
+        id: "friday_night_mix",
+        sentence: "Every Friday at 21:00, start the mix cue",
+        needs: &[PresetNeed::Cue],
+        lasts: false,
+    },
+    PresetMeta {
+        id: "nobody_home_blackout",
+        sentence: "When the room is empty for 1 hour, black out the room",
+        needs: &[PresetNeed::Camera],
+        lasts: true,
+    },
+    PresetMeta {
+        id: "welcome_back",
+        sentence: "When someone comes in, put up the ambient scene",
+        needs: &[PresetNeed::Camera],
+        lasts: true,
+    },
+    PresetMeta {
+        id: "zone_cue",
+        sentence: "When someone walks into a camera zone, start a cue",
+        needs: &[PresetNeed::CameraZone, PresetNeed::Cue],
+        lasts: false,
+    },
+    PresetMeta {
+        id: "notification_rumble",
+        sentence: "When any alert arrives, buzz and flash the controller",
+        needs: &[PresetNeed::Controller],
+        lasts: false,
+    },
+    PresetMeta {
+        id: "urgent_alert",
+        sentence: "When an urgent alert arrives, buzz the controller strongly",
+        needs: &[PresetNeed::Controller],
+        lasts: false,
+    },
+    PresetMeta {
+        id: "doorbell",
+        sentence: "When a doorbell alert arrives, double-tap the controller in gold",
+        needs: &[PresetNeed::Controller],
+        lasts: false,
+    },
+    PresetMeta {
+        id: "messages_hallway",
+        sentence: "When a message arrives, flash the hallway surface",
+        needs: &[PresetNeed::Surface],
+        lasts: false,
+    },
+    PresetMeta {
+        id: "battery_low_status",
+        sentence: "When the battery drops below 20 %, show a warning on the wall",
+        needs: &[PresetNeed::Battery],
+        lasts: false,
+    },
+    PresetMeta {
+        id: "wifi_lost_toast",
+        sentence: "When Wi-Fi drops, show a wall notice",
+        needs: &[PresetNeed::Wifi],
+        lasts: false,
+    },
+    PresetMeta {
+        id: "pad_ambient",
+        sentence: "When you press Triangle on the controller, put up the ambient scene",
+        needs: &[PresetNeed::Controller],
+        lasts: true,
+    },
+    PresetMeta {
+        id: "night_standup_path_light",
+        sentence: "When someone stands up at night, gently light the floor path",
+        needs: &[PresetNeed::Camera],
+        lasts: false,
+    },
+];
+
+/// Looks up the plain-English metadata for preset `id`.
+#[must_use]
+pub fn preset_meta(id: &str) -> Option<&'static PresetMeta> {
+    let key = id.trim();
+    PRESET_META.iter().find(|m| m.id.eq_ignore_ascii_case(key))
+}

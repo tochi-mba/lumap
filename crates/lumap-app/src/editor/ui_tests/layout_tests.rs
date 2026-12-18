@@ -234,11 +234,11 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
 
     assert!(h.state().editor.open_outputs.is_empty());
     click(&mut h, "Output: Off");
-    click(&mut h, "Show on wall");
+    click(&mut h, "Turn the wall on");
     assert!(!h.state().editor.open_outputs.is_empty());
     assert!(h.query_by_label("PREVIEW WINDOW").is_some());
 
-    click(&mut h, "Close projectors");
+    click(&mut h, "Turn the wall off");
     click(&mut h, "Close output menu");
     assert!(h.state().editor.open_outputs.is_empty());
     assert!(h.query_by_label("Output: Off").is_some());
@@ -249,7 +249,7 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
     project.outputs[1].placement = None;
     let mut placed_h = harness(Editor::new(project, None));
     click(&mut placed_h, "Output: Off");
-    click(&mut placed_h, "Show on wall");
+    click(&mut placed_h, "Turn the wall on");
     assert!(!placed_h.state().editor.open_outputs.is_empty());
     assert!(placed_h
         .state()
@@ -297,7 +297,7 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
     });
     let mut h = harness(Editor::new(project, None));
     click(&mut h, "Output: Off");
-    click(&mut h, "Show on wall");
+    click(&mut h, "Turn the wall on");
     assert_eq!(
         h.state().editor.project.outputs[0]
             .placement
@@ -314,7 +314,7 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
     single_h.state_mut().monitors.truncate(1);
     settle(&mut single_h);
     click(&mut single_h, "Output: Off");
-    click(&mut single_h, "Show on wall");
+    click(&mut single_h, "Turn the wall on");
     assert!(
         single_h.state().editor.status.contains("Win+P"),
         "expected Win+P guidance, got {:?}",
@@ -508,7 +508,7 @@ fn output_pill_reports_honest_states_and_popover_controls() {
     h.state_mut().monitors.truncate(1);
     settle(&mut h);
     click(&mut h, "Output: Off");
-    click(&mut h, "Show on wall");
+    click(&mut h, "Turn the wall on");
     assert!(h.query_by_label("PREVIEW WINDOW").is_some());
 
     // Reconnect DISPLAY2 and place left onto it -> LIVE: Disp 2.
@@ -542,7 +542,7 @@ fn output_pill_reports_honest_states_and_popover_controls() {
     settle(&mut h);
     click(&mut h, crate::editor::panels::param_menu::hold_label(false));
     assert!(h.query_by_label("HOLDING WALL").is_some());
-    click(&mut h, "Blackout wall");
+    click(&mut h, "Blackout");
     assert!(h
         .query_by_role_and_label(Role::Button, "BLACKOUT")
         .is_some());
@@ -553,7 +553,7 @@ fn hold_wall_freezes_output_scene_until_the_push() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     click(&mut h, "Output: Off");
-    click(&mut h, "Show on wall");
+    click(&mut h, "Turn the wall on");
     let baseline = h.state_mut().editor.output_scene("left").unwrap();
     let surf_id = h.state().editor.project.surfaces_for_output("left")[0]
         .id

@@ -8,6 +8,7 @@ files: [README.md, site/index.html]
 depends: [site-landing-plain-language]
 added: 2026-12-17
 ---
+
 First-time visitors quickly understand "projection mapping", but miss why lumap feels completely different from touring VJ tools like MadMapper or Resolume: it turns a regular bedroom or living room into a calm ambient spatial computer using an ordinary projector and webcam - no VR headset, no cloud account, no VJ tax.
 
 The plan: Lead with the 60-second room-scale story and back it up with a crisp 15-second filming blueprint.
@@ -25,3 +26,15 @@ The plan: Lead with the 60-second room-scale story and back it up with a crisp 1
 **Needs:** `site-landing-plain-language`.
 
 **Done when:** `docs/plans/demo-reel.md` exists, `README.md` and `site/index.html` reflect the clear room-scale hook without broken media/links, and `cargo run -p xtask -- check-docs` + `cargo run -p xtask -- check-site-docs` pass.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/get-started/window.md` -- check whether workspace overview, workflows, or shortcuts changed.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): None expected unless a non-obvious architectural, schema, or protocol trade-off arises during implementation (see docs/adr/README.md).
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

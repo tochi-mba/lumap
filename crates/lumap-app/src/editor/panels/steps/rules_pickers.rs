@@ -215,7 +215,7 @@ pub fn gesture_picker(ui: &mut egui::Ui, rule_id: &str, gesture: &mut String) {
         .selected_text(current_label)
         .width(115.0)
         .show_ui(ui, |ui| {
-            ui.selectable_value(gesture, "*".to_string(), "Any gesture");
+            ui.selectable_value(gesture, String::new(), "Any gesture");
             for g in Gesture::ALL {
                 let key = format!("{g:?}").to_ascii_lowercase();
                 ui.selectable_value(gesture, key, g.label());
@@ -272,6 +272,31 @@ pub fn song_picker(ui: &mut egui::Ui, rule_id: &str, song: &mut String, ctx: &Ru
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Song"));
 }
 
+fn friendly_param_label(address: &str) -> String {
+    match address.trim() {
+        "" => "Choose setting".to_string(),
+        "/show/master" => "Master brightness".to_string(),
+        "/ambient/level" => "Ambient brightness".to_string(),
+        "/ambient/sound_level" => "Ambient sound level".to_string(),
+        "/lightbar/brightness" => "Controller light brightness".to_string(),
+        "/show/blackout" => "Blackout".to_string(),
+        "/ambient/enabled" => "Ambient scene enabled".to_string(),
+        other => {
+            if let Some(rest) = other.strip_prefix("/surface/") {
+                if let Some(id) = rest.strip_suffix("/opacity") {
+                    return format!("Surface {id} opacity");
+                }
+            }
+            if let Some(rest) = other.strip_prefix("/output/") {
+                if let Some(id) = rest.strip_suffix("/brightness") {
+                    return format!("Projector {id} brightness");
+                }
+            }
+            other.to_string()
+        }
+    }
+}
+
 pub fn param_picker(
     ui: &mut egui::Ui,
     rule_id: &str,
@@ -279,21 +304,22 @@ pub fn param_picker(
     address: &mut String,
     ctx: &RulePickContext,
 ) {
-    let selected = if address.trim().is_empty() {
-        "Choose param"
-    } else {
-        address.as_str()
-    };
+    let selected = friendly_param_label(address);
+    let shown = selected.clone();
     egui::ComboBox::from_id_salt(("rule-param-addr", rule_id, i))
         .selected_text(selected)
-        .width(135.0)
+        .width(150.0)
         .show_ui(ui, |ui| {
             for p in &ctx.params {
-                ui.selectable_value(address, p.clone(), p.as_str());
+                ui.selectable_value(address, p.clone(), friendly_param_label(p));
             }
         })
         .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "OSC param"));
+        .widget_info(move || {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Setting");
+            info.current_text_value = Some(shown.clone());
+            info
+        });
 }
 
 /// Picks an Atmosphere by its name.
@@ -462,7 +488,7 @@ pub fn smart_home_target_picker(
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Smart home target"));
 }
 
-/// Picks an inbound webhook endpoint (`InboundHookConfig`) or `*` for any hook.
+/// Picks an inbound webhook endpoint (`InboundHookConfig`) or blank for any hook.
 pub fn inbound_hook_picker(
     ui: &mut egui::Ui,
     rule_id: &str,
@@ -481,7 +507,7 @@ pub fn inbound_hook_picker(
         .selected_text(selected)
         .width(135.0)
         .show_ui(ui, |ui| {
-            ui.selectable_value(hook_id, "*".to_string(), "Any inbound webhook");
+            ui.selectable_value(hook_id, String::new(), "Any inbound webhook");
             for (hid, label) in &ctx.inbound_hooks {
                 ui.selectable_value(hook_id, hid.clone(), label.as_str());
             }

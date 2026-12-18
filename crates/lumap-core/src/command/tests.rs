@@ -71,6 +71,44 @@ fn an_atmosphere_is_a_bus_command_any_controller_may_send() {
     assert!(Actor::Rule.allows_scope(meta.auth_scope));
 }
 
+#[test]
+fn companion_actor_and_own_commands_round_trip() {
+    use crate::companion::rights::CompanionAsker;
+    let cmds = [
+        Command::CompanionMove {
+            x: None,
+            y: None,
+            surface: Some("door".into()),
+            size: None,
+            instant: false,
+        },
+        Command::CompanionMood {
+            mood: CompanionMood::Happy,
+        },
+        Command::CompanionLookAt { target: None },
+        Command::CompanionQuiet {
+            minutes: Some(30),
+            quiet: None,
+        },
+        Command::CompanionCard {
+            title: "Note".into(),
+            body: "Hello".into(),
+            bullets: vec!["one".into()],
+            progress: Some(0.5),
+            clear: false,
+        },
+    ];
+    for cmd in cmds {
+        let env = CommandEnvelope::new(Actor::Companion(CompanionAsker::Phone), cmd.clone());
+        let raw = serde_json::to_string(&env).unwrap();
+        let back: CommandEnvelope = serde_json::from_str(&raw).unwrap();
+        assert_eq!(back, env);
+        assert_eq!(cmd.meta().auth_scope, AuthScope::ExternalControl);
+    }
+    assert!(!Actor::Companion(CompanionAsker::GuestPhone).allows_scope(AuthScope::LabLocal));
+    assert!(Actor::Companion(CompanionAsker::Phone).allows_scope(AuthScope::PhoneRemote));
+}
+
 proptest! {
     #[test]
     fn proptest_command_envelope_round_trip(

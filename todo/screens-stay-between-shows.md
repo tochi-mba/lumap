@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/state/ambient.rs, crates/lumap-session/src/sett
 depends: []
 added: 2026-12-15
 ---
+
 An idea, not asked for. Train times by the door, the family calendar, the recipe over the worktop: a
 web page that is simply there, as a clock is.
 
@@ -32,3 +33,16 @@ Edges:
 
 Done when: after a restart the page is back on its surface with no click, without the tick it is
 not, and a show file sent to another computer opens nothing.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-screens-stay-between-shows.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

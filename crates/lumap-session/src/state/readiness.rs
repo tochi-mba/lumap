@@ -6,6 +6,10 @@ use super::Editor;
 use lumap_core::project::SourceKind;
 use lumap_core::words::count;
 
+#[path = "readiness_free.rs"]
+mod free;
+pub use free::{CameraFreeFix, CameraFreeIssue};
+
 /// What a show has, counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Readiness {

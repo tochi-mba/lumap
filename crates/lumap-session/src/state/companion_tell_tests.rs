@@ -286,3 +286,111 @@ fn turn_returns_to_idle_after_success_failure_and_stop_with_no_early_filler() {
     assert!(!e.companion.voice.is_speaking());
     assert_eq!(e.companion.turn.turn, CompanionTurn::Idle);
 }
+
+#[test]
+fn local_commands_nod_immediately_vary_templates_and_stop_clears_waiting() {
+    let mut e = on();
+    let base_t = Instant::now();
+    e.tick_companion(base_t, 0.0, None);
+    assert_eq!(
+        e.tell_companion("brighter", TellFrom::Lumap),
+        Some(Listener::Local)
+    );
+    let r1 = e.status.clone();
+    e.tick_companion(base_t + Duration::from_millis(50), 0.05, None);
+    assert!(e.companion.shared.lock().unwrap().nod);
+
+    assert_eq!(
+        e.tell_companion("brighter", TellFrom::Lumap),
+        Some(Listener::Local)
+    );
+    assert_ne!(r1, e.status, "repeated local commands vary reply phrasing");
+
+    assert_eq!(
+        e.tell_companion("quiet for 15 minutes", TellFrom::Lumap),
+        Some(Listener::Local)
+    );
+    assert_eq!(e.companion.mood, CompanionMood::Sleepy);
+
+    e.companion.tell.copilot_ready = true;
+    e.companion.tell.claude_key_override = Some(true);
+    assert_eq!(
+        e.tell_companion("design a starry ceiling", TellFrom::Lumap),
+        Some(Listener::CoPilot)
+    );
+    assert!(e.companion.tell.waiting.is_some());
+    assert_eq!(
+        e.tell_companion("stop", TellFrom::Lumap),
+        Some(Listener::Local)
+    );
+    assert!(e.companion.tell.waiting.is_none());
+    assert!(e.companion.tell.stop_requested);
+    assert!(e.companion.tell.for_copilot.is_empty());
+    assert_eq!(
+        e.companion.turn.turn,
+        lumap_core::companion::CompanionTurn::Idle
+    );
+}
+
+#[test]
+fn outside_ai_falls_back_after_15_seconds_and_clears_when_answered() {
+    let mut e = on();
+    let t0 = Instant::now();
+    e.mark_companion_feed_read();
+    e.companion.tell.copilot_ready = true;
+    e.companion.tell.claude_key_override = Some(true);
+
+    assert_eq!(
+        e.tell_companion("tell me a story", TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
+    assert!(e.companion.tell.pending_outside_ai.is_some());
+    assert!(e.companion.tell.for_copilot.is_empty());
+
+    // Under 15 s: still waiting for the outside AI.
+    assert!(!e.fallback_outside_ai_at(t0 + Duration::from_secs(10)));
+    assert!(e.companion.tell.for_copilot.is_empty());
+
+    // At 15 s: falls back to Co-Pilot when ready.
+    assert!(e.fallback_outside_ai_at(t0 + Duration::from_secs(16)));
+    assert!(e.companion.tell.pending_outside_ai.is_none());
+    assert_eq!(e.companion.tell.for_copilot, vec!["tell me a story"]);
+    let _ = e.take_companion_message();
+
+    // Without Claude ready: falls back to friendly local reply.
+    e.mark_companion_feed_read();
+    e.companion.tell.claude_key_override = Some(false);
+    assert_eq!(
+        e.tell_companion("say something nice", TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
+    let sent_at = e
+        .companion
+        .tell
+        .pending_outside_ai
+        .as_ref()
+        .unwrap()
+        .sent_at;
+    assert!(e.fallback_outside_ai_at(sent_at + Duration::from_secs(15)));
+    assert_eq!(e.companion.tell.last_sent_to, Some(Listener::Nobody));
+    assert!(e
+        .companion
+        .speech
+        .as_ref()
+        .is_some_and(|s| s.text.contains("did not answer")));
+
+    // If the outside AI answers in time, pending_outside_ai clears and never falls back.
+    e.mark_companion_feed_read();
+    assert_eq!(
+        e.tell_companion("hello friend", TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
+    e.apply_companion_command(CompanionCommand::Say {
+        text: "Hi!".into(),
+        mood: None,
+        duration: None,
+        speak: Some(false),
+    });
+    assert!(e.companion.tell.pending_outside_ai.is_none());
+    assert!(!e.fallback_outside_ai_at(Instant::now() + Duration::from_secs(30)));
+}

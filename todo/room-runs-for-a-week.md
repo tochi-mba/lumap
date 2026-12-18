@@ -8,6 +8,7 @@ files: [crates/lumap-sources/src/widget/weather.rs, crates/lumap-sources/src/liv
 depends: []
 added: 2026-12-15
 ---
+
 What is wrong: **The weather opens a console window, and throws away a good forecast. Seen in
 code.**
 - `widget/weather.rs:39` starts `curl` with `Command::new`, not with lumap's own `background`
@@ -75,3 +76,19 @@ back and the panel says so meanwhile. Visible: *Room health: all well*.
 Paths: `core`, `session`, `app`, `sources`, `vision` stand for crates/lumap-core/src and so on;
 `state/` is crates/lumap-session/src/state/. Read from the code on 2026-12-15, not run: line
 numbers may have moved.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/ambient/after-a-restart.md` -- reopening last state safely after restart.
+  - `docs/ambient/room-switch.md` -- Room Mode / Ambient state lifecycle.
+  - `docs/design/screens.md` -- window/display capture, privacy cover, and phone trackpad.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+  - `docs/design/creatures-and-illusions.md` -- depth-aware creatures and 3D illusions.
+- Docs sync & validation:
+  - If user-facing behavior or config changes, update `docs/terms.json`, rebuild `site/` (`cargo xtask docs`), and run `cargo xtask check-docs`.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-room-runs-for-a-week.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -6,7 +6,8 @@ use crate::geom::Vec2;
 use serde::{Deserialize, Serialize};
 
 pub use super::camera_slot::{
-    CameraKind, CameraRole, CameraSlot, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
+    redact_url, strip_url_credentials, CameraKind, CameraRole, CameraSlot, WifiCamProtocol,
+    ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
 
 /// The camera a show uses and what it watches for.

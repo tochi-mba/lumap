@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/state/companion_runtime.rs, crates/lumap-vision
 depends: [one-clock-for-all-cameras]
 added: 2026-12-15
 ---
+
 The owner's words: if one camera can see my hand and one cannot, the one that sees it must still
 track it; the same with a person. Three steps, each a change of its own: the world with one
 camera; the second camera; the readers, one at a time. Split it when you start.
@@ -133,3 +134,20 @@ Paths: `app/`, `session/`, `vision/`, `core/`, `sources/` stand for crates/lumap
 on. Read from the code on 2026-12-15. The numbers come from a drawn room in a script (a flat wall,
 a projector 3 m away, people made of ellipsoids), not from the rig. The table of every situation
 and the sums behind this are in docs/plans/people-and-cameras.md.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/plans/people-and-cameras.md` -- already named in task; update behavior and examples to match final code.
+  - `docs/rig/several-cameras.md` -- multi-camera calibration, walkaround, or audience-view behavior.
+  - `docs/rig/camera.md` -- camera selection, orientation, and health readouts.
+  - `docs/interactive/companion.md` -- AI Companion behavior, privacy tiers, voice, and wall presence.
+  - `docs/interactive/game-mode.md` -- Game Mode lifecycle and wall ownership.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-one-room-many-eyes.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

@@ -2,6 +2,8 @@
 //! shortcuts, Lab HTTP, Phone Remote, OSC/MIDI, MCP tools, Assistant, and automation rules.
 
 use crate::companion::ambient::{AmbientRequest, PieceWhat};
+use crate::companion::rights::CompanionAsker;
+use crate::companion::CompanionMood;
 use crate::params::ParamValue;
 use crate::project::{Overlay, RoomEffect};
 use schemars::JsonSchema;
@@ -29,6 +31,8 @@ pub enum Actor {
     Mcp,
     /// AI Room Assistant approved action.
     Assistant,
+    /// AI Companion acting on behalf of whoever asked.
+    Companion(CompanionAsker),
     /// IFTTT rule automation engine.
     Rule,
 }
@@ -47,6 +51,12 @@ impl Actor {
             Self::Midi => "MIDI",
             Self::Mcp => "MCP",
             Self::Assistant => "Assistant",
+            Self::Companion(CompanionAsker::Owner) => "Companion",
+            Self::Companion(CompanionAsker::Phone) => "Companion (phone)",
+            Self::Companion(CompanionAsker::GuestPhone) => "Companion (guest)",
+            Self::Companion(CompanionAsker::Voice) => "Companion (voice)",
+            Self::Companion(CompanionAsker::OutsideAi) => "Companion (outside AI)",
+            Self::Companion(CompanionAsker::CoPilot) => "Companion (Co-Pilot)",
             Self::Rule => "Rule",
         }
     }
@@ -63,7 +73,18 @@ impl Actor {
             }
             AuthScope::LabLocal => matches!(
                 self,
-                Self::Person | Self::Palette | Self::Shortcut | Self::Lab | Self::Assistant
+                Self::Person
+                    | Self::Palette
+                    | Self::Shortcut
+                    | Self::Lab
+                    | Self::Assistant
+                    | Self::Companion(
+                        CompanionAsker::Owner
+                            | CompanionAsker::Phone
+                            | CompanionAsker::Voice
+                            | CompanionAsker::OutsideAi
+                            | CompanionAsker::CoPilot
+                    )
             ),
             AuthScope::PhoneRemote => matches!(
                 self,
@@ -73,6 +94,7 @@ impl Actor {
                     | Self::Lab
                     | Self::PhoneRemote
                     | Self::Assistant
+                    | Self::Companion(_)
             ),
             AuthScope::ExternalControl | AuthScope::Assistant => true,
         }
@@ -245,6 +267,63 @@ pub enum Command {
     SetCompanionEnabled {
         /// Enable or disable AI Companion.
         enabled: bool,
+    },
+    /// Move the AI Companion on the wall (to normalized `[x, y]`, a named surface/place, or home).
+    CompanionMove {
+        /// Desired center X (`0..1`) when `surface` is not specified.
+        #[serde(default)]
+        x: Option<f32>,
+        /// Desired center Y (`0..1`) when `surface` is not specified.
+        #[serde(default)]
+        y: Option<f32>,
+        /// Target surface id, name, or nickname (`"home"` moves home).
+        #[serde(default)]
+        surface: Option<String>,
+        /// Optional new `[width, height]` in normalized projector space.
+        #[serde(default)]
+        size: Option<[f32; 2]>,
+        /// Snap immediately without easing.
+        #[serde(default)]
+        instant: bool,
+    },
+    /// Set the AI Companion's emotional expression (`neutral`, `happy`, `thinking`, `listening`,
+    /// `speaking`, `alert`, `sleepy`).
+    CompanionMood {
+        /// Target mood expression.
+        mood: CompanionMood,
+    },
+    /// Point the AI Companion's gaze and pointing ray at a surface, piece, pin, or the person (`None`).
+    CompanionLookAt {
+        /// Optional surface, piece, or pin phrase; `None` looks at the person in the room.
+        #[serde(default)]
+        target: Option<String>,
+    },
+    /// Quiet the AI Companion's speech (or wake it back up when `quiet` is `false` or `minutes` is `0`).
+    CompanionQuiet {
+        /// Minutes to stay quiet (`None` defaults to 60 minutes; `0` wakes up).
+        #[serde(default)]
+        minutes: Option<u32>,
+        /// Set `false` to wake up immediately; `None` or `true` quiets the companion.
+        #[serde(default)]
+        quiet: Option<bool>,
+    },
+    /// Show or clear a structured info card beside the AI Companion.
+    CompanionCard {
+        /// Card headline.
+        #[serde(default)]
+        title: String,
+        /// Card body text.
+        #[serde(default)]
+        body: String,
+        /// Optional bullet points.
+        #[serde(default)]
+        bullets: Vec<String>,
+        /// Optional `0..=1` progress meter.
+        #[serde(default)]
+        progress: Option<f32>,
+        /// Clear the current card instead of showing one.
+        #[serde(default)]
+        clear: bool,
     },
     /// Trigger an incoming notification event into IFTTT rules.
     DispatchNotification {

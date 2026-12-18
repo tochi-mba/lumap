@@ -88,6 +88,20 @@ pub struct CompanionRenderState {
     /// Live mouth openness (`0.0..=1.0`) measured in 20 ms steps from the spoken WAV, or `None`
     /// when speaking silently without an audio waveform.
     pub mouth_open: Option<f32>,
+    /// Subtle horizontal/vertical sway and posture offset in frame fraction (`-0.022..=0.022`).
+    pub motion_offset: [f32; 2],
+    /// Colour warmth shift (`-0.25..=1.0`, `0.0` neutral) from slow room mood.
+    pub warmth: f32,
+    /// Optional uneven-blink override (`Some(true)` shut, `Some(false)` open, `None` fallback).
+    pub blink: Option<bool>,
+    /// Gentle beat-synchronised nod intensity (`0.0..=1.0`) when the beat is sure.
+    pub beat_nod: f32,
+    /// Posture indicator (`-1.0` sleepy droop .. `+1.0` wake stretch).
+    pub posture: f32,
+    /// True when Calm mode halves idle motion and expression amplitude.
+    pub calm: bool,
+    /// True while a film/video plays so idle motion and ring pulse flicker pause.
+    pub film_playing: bool,
 }
 
 impl Default for CompanionRenderState {
@@ -117,6 +131,13 @@ impl Default for CompanionRenderState {
             separate_bubble: false,
             suppress_bubble: false,
             mouth_open: None,
+            motion_offset: [0.0, 0.0],
+            warmth: 0.0,
+            blink: None,
+            beat_nod: 0.0,
+            posture: 0.0,
+            calm: false,
+            film_playing: false,
         }
     }
 }
@@ -127,13 +148,25 @@ pub(super) fn mood_rgb(state: &CompanionRenderState) -> Rgb {
         state.accent[1].clamp(0.05, 1.0),
         state.accent[2].clamp(0.05, 1.0),
     ];
-    match state.mood {
+    let base = match state.mood {
         CompanionMood::Alert => [1.0, 0.45, 0.30],
         CompanionMood::Happy => mix(accent, [0.85, 1.0, 0.45], 0.35),
         CompanionMood::Thinking => mix(accent, [0.70, 0.60, 1.0], 0.35),
         CompanionMood::Listening => [0.40, 0.95, 0.72],
         CompanionMood::Sleepy => mix(accent, [0.40, 0.45, 0.60], 0.55),
         CompanionMood::Neutral | CompanionMood::Speaking => accent,
+    };
+    let w = if state.warmth.is_finite() {
+        state.warmth.clamp(-0.25, 1.0)
+    } else {
+        0.0
+    };
+    if w > 0.001 {
+        mix(base, [1.0, 0.78, 0.44], (w * 0.28).clamp(0.0, 0.30))
+    } else if w < -0.001 {
+        mix(base, [0.74, 0.90, 1.0], (-w * 0.22).clamp(0.0, 0.15))
+    } else {
+        base
     }
 }
 
@@ -307,15 +340,22 @@ fn render_into(
     });
 
     let tf = t as f32;
-    let sway_x = if matches!(state.mood, CompanionMood::Thinking) {
-        (tf * 1.4).sin() * 6.0
-    } else {
-        0.0
+    let calm_k = if state.calm { 0.5 } else { 1.0 };
+    let film_idle = state.film_playing && !state.speaking && !state.nod;
+    let sway_x = match (film_idle, state.motion_offset[0].abs() > 1e-5, state.mood) {
+        (false, true, _) => state.motion_offset[0].clamp(-0.022, 0.022) * sz as f32,
+        (false, false, CompanionMood::Thinking) => (tf * 1.4).sin() * 6.0 * calm_k,
+        _ => 0.0,
     };
-    let nod_y = if state.nod {
-        (tf * 14.0).sin().abs() * 10.0
-    } else {
+    let sway_y = if film_idle {
         0.0
+    } else {
+        state.motion_offset[1].clamp(-0.018, 0.018) * sz as f32
+    };
+    let nod_y = match (film_idle, state.nod) {
+        (true, _) => 0.0,
+        (false, true) => (tf * 14.0).sin().abs() * 10.0 * calm_k,
+        (false, false) => state.beat_nod.clamp(0.0, 1.0) * 6.0 * calm_k,
     };
 
     // Keep the head full-sized whenever words render on the separate wide bubble surface.
@@ -326,8 +366,12 @@ fn render_into(
         (false, true) => (sz as f32 * 0.28, 96.0),
         (false, false) => (sz as f32 * 0.50, 148.0),
     };
-    let cy = base_cy + nod_y;
-    let pulse = 0.5 + 0.5 * (tf * 2.4).sin();
+    let cy = base_cy + sway_y + nod_y;
+    let pulse = if film_idle {
+        0.0
+    } else {
+        (0.5 + 0.5 * (tf * 2.4).sin()) * calm_k
+    };
 
     // Soft halo & orbital ring around the avatar.
     canvas.ring(
@@ -440,15 +484,8 @@ fn render_into(
             let box_cy = (sz as f32 - box_hh - 16.0).max(cy + head_r + 52.0 + box_hh);
             let box_cy = box_cy.min(sz as f32 - box_hh - 12.0);
             plates.push([cx, box_cy, box_hw, box_hh, 18.0]);
-            canvas.rounded_outline(
-                cx,
-                box_cy,
-                box_hw,
-                box_hh,
-                18.0,
-                2.5,
-                Ink::new(mood_color, 0.85).glow(0.35, 10.0),
-            );
+            let ink = Ink::new(mood_color, 0.85).glow(0.35, 10.0);
+            canvas.rounded_outline(cx, box_cy, box_hw, box_hh, 18.0, 2.5, ink);
             let start_y = box_cy - box_hh + 24.0;
             for (i, (is_title, line)) in rows.iter().enumerate() {
                 let y = start_y + i as f32 * row_h;
@@ -474,20 +511,12 @@ fn render_into(
             }
             if let Some(p) = card.progress {
                 let p = p.clamp(0.0, 1.0);
-                let bar_y = box_cy + box_hh - 18.0;
-                let bar_hw = box_hw - 26.0;
+                let (bar_y, bar_hw) = (box_cy + box_hh - 18.0, box_hw - 26.0);
                 canvas.rounded_outline(cx, bar_y, bar_hw, 5.0, 5.0, 1.5, Ink::new(mood_color, 0.5));
                 if p > 0.02 {
                     let fill_hw = (bar_hw * p).max(4.0);
-                    let fill_cx = (cx - bar_hw) + fill_hw;
-                    canvas.rounded(
-                        fill_cx,
-                        bar_y,
-                        fill_hw,
-                        4.0,
-                        4.0,
-                        Ink::new(mood_color, 0.95).glow(0.4, 8.0),
-                    );
+                    let fill_ink = Ink::new(mood_color, 0.95).glow(0.4, 8.0);
+                    canvas.rounded((cx - bar_hw) + fill_hw, bar_y, fill_hw, 4.0, 4.0, fill_ink);
                 }
             }
         }
@@ -552,19 +581,23 @@ fn draw_procedural_avatar(
             state.look_dir[1].clamp(-1.0, 1.0),
         )
     };
-    let gx = look_x * r * 0.10;
-    let gy = look_y * r * 0.08;
-    let blink = (t % 4.3) > 4.14 || state.mood == CompanionMood::Sleepy;
-    let eye_y = cy - r * 0.16 + gy;
-    let eye_dx = r * 0.34;
+    let (gx, gy) = (look_x * r * 0.10, look_y * r * 0.08);
+    let film_idle = state.film_playing && !state.speaking && !state.nod;
+    let blink = state.mood == CompanionMood::Sleepy
+        || (!film_idle && state.blink.unwrap_or_else(|| (t % 4.3) > 4.14));
+    let (eye_y, eye_dx) = (cy - r * 0.16 + gy, r * 0.34);
     let eye_ink = Ink::new([0.96, 0.99, 1.0], 0.95).glow(0.35, 8.0);
     for sign in [-1.0f32, 1.0] {
         let ex = cx + sign * eye_dx + gx;
         if blink {
             canvas.line((ex - r * 0.12, eye_y), (ex + r * 0.12, eye_y), 4.0, eye_ink);
         } else {
-            let er = r * 0.11;
-            canvas.disc(ex, eye_y, er, eye_ink);
+            canvas.disc(
+                ex,
+                eye_y,
+                r * (0.11 + 0.014 * state.posture.clamp(0.0, 1.0)),
+                eye_ink,
+            );
         }
         if state.mood == CompanionMood::Alert {
             canvas.line(
@@ -608,12 +641,7 @@ fn draw_procedural_avatar(
             CompanionMood::Alert => {
                 canvas.arc(cx, my + r * 0.16, r * 0.22, 4.5, 3.6, 2.2, mouth_ink);
             }
-            CompanionMood::Sleepy
-            | CompanionMood::Neutral
-            | CompanionMood::Listening
-            | CompanionMood::Speaking => {
-                canvas.line((cx - r * 0.20, my), (cx + r * 0.20, my), 4.0, mouth_ink);
-            }
+            _ => canvas.line((cx - r * 0.20, my), (cx + r * 0.20, my), 4.0, mouth_ink),
         }
     }
 }
@@ -937,5 +965,29 @@ mod tests {
         );
         assert_eq!(line.split('|').count(), 3);
         assert!(!line.contains("don") && !line.contains("calc"));
+    }
+
+    #[test]
+    fn film_mode_has_zero_flicker_and_blink_warmth_overrides_render() {
+        let film = CompanionRenderState {
+            film_playing: true,
+            blink: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(render(&film, None, 0.2).rgba, render(&film, None, 2.7).rgba);
+        let open = CompanionRenderState {
+            blink: Some(false),
+            ..Default::default()
+        };
+        let shut = CompanionRenderState {
+            blink: Some(true),
+            ..Default::default()
+        };
+        assert_ne!(render(&open, None, 1.0).rgba, render(&shut, None, 1.0).rgba);
+        let warm = CompanionRenderState {
+            warmth: 0.9,
+            ..open.clone()
+        };
+        assert_ne!(render(&open, None, 1.0).rgba, render(&warm, None, 1.0).rgba);
     }
 }

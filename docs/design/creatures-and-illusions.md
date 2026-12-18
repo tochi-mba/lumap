@@ -31,3 +31,24 @@ Addresses: `/source/<id>/radius`, `spin_speed`, `position/x`, `position/y`, `pos
 A viewpoint is a seat: in the scan's *Walk around the room (one camera)*, tick *I watch from
 here* on a photo spot. With no viewpoint (*(none)*), or one without four usable points, the
 object is drawn with no warp for any seat, so the 3D effect does not hold.
+
+## Dome over Your Mug
+
+A glass dome drawn on the wall around a mapped object on a table or shelf, filled with snow, gold
+dust, petals or ash. Add it from the *Creatures & 3D* tiles in *Design > Library* (it targets the
+selected surface without replacing what that surface shows).
+
+- **How it looks:** a thin bright glass rim, two long soft reflections that drift, and a warm
+  wooden foot where it meets the ledge. To avoid shiny-table glare, the wooden foot is drawn only
+  on the wall side of the ledge unless *Matte surface* is on. Flakes behind the object are hidden
+  by it, flakes in front light up as they cross it, and the rest settle and drift along the
+  object's real top edge and on the ledge inside the ring.
+- **Settings:** *Object* (the mapped surface; works with a mapped outline alone when no 3D scan
+  exists), *Dome size* (`1.2` to `2.5` times the object, default `1.6`), *What falls* (*By the hour*
+  for petals in the morning, gold dust at sunset and snow at night, or *Snow*, *Gold*, *Petals*
+  or *Ash*), *Shake with controller* (default on) and *Matte surface* (default off).
+- **Shaking and stirring:** shaking a motion-capable controller throws all settled particles back
+  into swirl within a tenth of a second. It also stirs gently on musical bars and every few
+  minutes on its own. Without a controller, use *Shake dome*, an automation rule setting
+  `/source/<id>/shake`, or a hand passing through the dome. Addresses:
+  `/source/<id>/dome_scale`, `falls`, `shake_with_controller`, `matte_surface`, `shake`.

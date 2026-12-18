@@ -231,6 +231,12 @@ pub struct Actions {
     pub fix_scan_with_claude: Option<String>,
     /// Updated AI Assistant settings from Settings or the panel's photo-consent toggle.
     pub assistant_settings: Option<crate::settings::AssistantSettings>,
+    /// Save a Claude API key into the OS password store.
+    pub claude_key_save: Option<String>,
+    /// Test a Claude API key (empty string tests the stored or environment key).
+    pub claude_key_test: Option<String>,
+    /// Delete the stored Claude API key from the OS password store.
+    pub claude_key_forget: bool,
     /// Auto-open placed projector windows if none are open yet (e.g. when launching a game).
     pub open_placed_outputs: bool,
     /// Quick-launch Room Breaker from Welcome / Command Palette.
@@ -275,6 +281,12 @@ pub struct Actions {
     pub wall_sim_all_projectors: bool,
     /// Dismiss the unplugged-projector Wall Sim prompt pill for the active project.
     pub dismiss_wall_sim_prompt: bool,
+    /// Capture a camera proof sheet across cues ("Show me how it looks").
+    pub proof_sheet: bool,
+    /// Apply a fix action from the proof sheet.
+    pub proof_apply_fix: Option<lumap_control::lab::Action>,
+    /// Dismiss the latest proof sheet card.
+    pub proof_dismiss: bool,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).
@@ -537,6 +549,26 @@ pub struct PanelState {
     pub quiet_hours_active: bool,
     /// Active ambient sound ceiling (`0..=1`) used to keep speaker knocks gentle.
     pub ambient_sound_level: f32,
+    /// Latest proof sheet summary and image for Perform.
+    pub proof_summary: Option<crate::editor::lab::proof::ProofSummary>,
+    /// Cached texture for the latest proof sheet image `(sheet_path, texture)`.
+    pub proof_tex: Option<(String, egui::TextureHandle)>,
+    /// Masked draft typed into Settings -> Companion / AI -> Claude key.
+    pub claude_key_draft: String,
+    /// Whether a Claude key is stored in the OS password store (`None` while loading).
+    pub claude_key_stored: Option<bool>,
+    /// True when `ANTHROPIC_API_KEY` is present in the environment.
+    pub claude_key_env: bool,
+    /// True while a Claude key test request is in flight.
+    pub claude_key_testing: bool,
+    /// Result banner `(ok, message)` for the Claude key field.
+    pub claude_key_status: Option<(bool, String)>,
+    /// Background OS password store / key test receiver.
+    pub claude_key_job: Option<std::sync::mpsc::Receiver<settings::settings_claude::ClaudeKeyJob>>,
+    /// Today's Claude spend mirrored from `LiveState.assistant` for Settings display.
+    pub companion_today_usd: f64,
+    /// State of the "It looks wrong" diagnostic helper window.
+    pub looks_wrong: looks_wrong::LooksWrongState,
 }
 
 impl Default for PanelState {
@@ -659,6 +691,16 @@ impl Default for PanelState {
             live_show_active: false,
             quiet_hours_active: false,
             ambient_sound_level: 0.55,
+            proof_summary: None,
+            proof_tex: None,
+            claude_key_draft: String::new(),
+            claude_key_stored: None,
+            claude_key_env: lumap_session::state::companion_tell::anthropic_key_set(),
+            claude_key_testing: false,
+            claude_key_status: None,
+            claude_key_job: None,
+            companion_today_usd: 0.0,
+            looks_wrong: looks_wrong::LooksWrongState::default(),
         }
     }
 }
@@ -734,7 +776,7 @@ fn param_slider(
 ) {
     let mut v = num(editor, address);
     let span = Some((*range.start(), *range.end()));
-    let r = ui.add(egui::Slider::new(&mut v, range).text(label));
+    let r = with_term_description(ui.add(egui::Slider::new(&mut v, range).text(label)), label);
     param_menu::param_menu(&r, editor, address, span, param_menu::plain);
     if param_menu::moved(&r) {
         let live_allowed = editor.show_mode
@@ -762,7 +804,7 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
         .get_param(address)
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let r = ui.checkbox(&mut v, label);
+    let r = with_term_description(ui.checkbox(&mut v, label), label);
     if r.changed() {
         editor.set_param(address, ParamValue::Bool(v));
         editor.commit();
@@ -777,6 +819,11 @@ pub use status_bar::{status_bar, StatusBarCtx};
 mod widgets;
 pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
 pub use widgets::{drop_overlay, KEYS_WHILE_TYPING, SHORTCUTS};
+#[allow(unused_imports)]
+pub(in crate::editor) use widgets::{
+    term_description, term_goes_to, term_label, term_rich_label, with_term_description,
+    with_term_extra,
+};
 
 /// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
 /// `Studio` opens it inline by default). Users can still toggle the section manually in either mode.
@@ -849,10 +896,11 @@ mod inspectors;
 mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
+pub mod looks_wrong;
 pub mod output_pill;
 pub mod param_menu;
 pub mod scan;
-mod settings;
+pub(crate) mod settings;
 pub mod shell;
 mod shell_chrome;
 mod source_settings;

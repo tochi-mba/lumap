@@ -97,7 +97,7 @@ fn add_action_buttons(ui: &mut egui::Ui, actions: &mut Vec<RuleAction>, ctx: &Ru
         if ui.small_button("+ Cue GO").clicked() {
             actions.push(RuleAction::CueGo { cue: String::new() });
         }
-        if ui.small_button("+ Set param").clicked() {
+        if ui.small_button("+ Change setting").clicked() {
             actions.push(RuleAction::Param {
                 address: "/show/master".into(),
                 value: ParamValue::Number(0.5),
@@ -391,7 +391,7 @@ fn edit_ambient_action(
     }
 }
 
-/// The value a `Set param` action sends: a number, on or off, or text, with its kind.
+/// The value a `Change setting` action sends: a number, on or off, or text, with its kind.
 fn param_value(ui: &mut egui::Ui, rule_id: &str, i: usize, value: &mut ParamValue) {
     let kind = |v: &ParamValue| match v {
         ParamValue::Number(_) => "Number",
@@ -408,7 +408,7 @@ fn param_value(ui: &mut egui::Ui, rule_id: &str, i: usize, value: &mut ParamValu
             }
         })
         .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Param kind"));
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Setting type"));
     if chosen != kind(value) {
         *value = match chosen {
             "On or off" => ParamValue::Bool(value.as_bool().unwrap_or(true)),
@@ -418,22 +418,21 @@ fn param_value(ui: &mut egui::Ui, rule_id: &str, i: usize, value: &mut ParamValu
     }
     match value {
         ParamValue::Number(v) => {
-            ui.add(egui::DragValue::new(v).speed(0.05)).widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Param value")
-            });
+            ui.add(egui::DragValue::new(v).speed(0.05))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Value"));
         }
         ParamValue::Bool(b) => {
-            ui.checkbox(b, "Param on");
+            ui.checkbox(b, "Turn on");
         }
         ParamValue::Text(t) => {
-            let lbl = ui.label("Param text");
+            let lbl = ui.label("Text");
             ui.add(egui::TextEdit::singleline(t).desired_width(90.0))
                 .labelled_by(lbl.id);
         }
     }
 }
 
-pub(super) fn webhook_guide(
+pub(super) fn webhook_guide_body(
     ui: &mut egui::Ui,
     editor: &Editor,
     state: &mut PanelState,
@@ -444,46 +443,40 @@ pub(super) fn webhook_guide(
         .remote
         .as_ref()
         .map(lumap_control::web::RemoteServer::token);
-    egui::CollapsingHeader::new("Webhook & OSC notifications")
-        .default_open(false)
-        .show(ui, |ui| {
-            if let Some(url) = &remote {
-                let target = match token {
-                    Some(t) => format!("POST {url}/api/notify?token={t}"),
-                    None => format!("POST {url}/api/notify"),
-                };
-                ui.label(RichText::new(target).monospace().small());
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Start phone remote to accept HTTP webhooks:")
-                            .weak()
-                            .small(),
-                    );
-                    if ui.small_button("Start remote webhook").clicked() {
-                        let port = if state.remote_port == 0 {
-                            8080
-                        } else {
-                            state.remote_port
-                        };
-                        actions.remote_port = Some(port);
-                    }
-                });
-            }
+    if let Some(url) = &remote {
+        let target = match token {
+            Some(t) => format!("POST {url}/api/notify?token={t}"),
+            None => format!("POST {url}/api/notify"),
+        };
+        ui.label(RichText::new(target).monospace().small());
+    } else {
+        ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new(
-                    r#"{"topic":"alert","title":"Build ready","body":"Controller will vibrate"}"#,
-                )
-                .monospace()
-                .small()
-                .color(crate::theme::MUTED),
-            );
-            ui.label(
-                RichText::new("OSC: send any text to /notify/alert or /notify/doorbell")
+                RichText::new("Start phone remote to accept HTTP messages:")
                     .weak()
                     .small(),
             );
+            if ui.small_button("Start remote address").clicked() {
+                let port = if state.remote_port == 0 {
+                    8080
+                } else {
+                    state.remote_port
+                };
+                actions.remote_port = Some(port);
+            }
         });
+    }
+    ui.label(
+        RichText::new(r#"{"kind":"alert","title":"Build ready","body":"Controller will vibrate"}"#)
+            .monospace()
+            .small()
+            .color(crate::theme::MUTED),
+    );
+    ui.label(
+        RichText::new("OSC: send any text to /notify/alert or /notify/doorbell")
+            .weak()
+            .small(),
+    );
 }
 
 pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
@@ -546,10 +539,10 @@ mod tests {
                         crate::theme::apply(ui.ctx());
                         themed = true;
                     }
-                    card(ui, ed, st, ac);
+                    egui::ScrollArea::vertical().show(ui, |ui| card(ui, ed, st, ac));
                 });
             h.run();
-            h.get_by_label("+ Sunset -> Evening").click();
+            h.get_by_label("Keep it: sun_evening").click();
             h.run();
             h.get_by_label_contains("Try it: ").click();
             h.run();
@@ -562,6 +555,118 @@ mod tests {
             .engine
             .last_fired(&editor.project.rules[0].id)
             .is_some());
+    }
+
+    #[test]
+    fn three_clicks_creates_sunset_automation_from_empty_card_and_try_it_restores_byte_for_byte() {
+        use egui_kittest::kittest::NodeT;
+        use lumap_core::rules::RuleTrigger;
+        use lumap_session::state::rule_tries::{NOT_IN_A_SHOW, PUT_BACK_FOR};
+
+        let mut editor = Editor::new(demo_project(), None);
+        let before_toml = toml::to_string(&editor.project).unwrap();
+        let mut state = PanelState::default();
+        let mut actions = Actions::default();
+
+        // Click 1 & 2: open empty card, check no jargon/arrows, and press Try it on the sunset card.
+        {
+            let ed = &mut editor;
+            let st = &mut state;
+            let ac = &mut actions;
+            let mut themed = false;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 820.0))
+                .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| card(ui, ed, st, ac));
+                });
+            h.run();
+
+            // At most 4 starter cards; no camera/battery cards; no arrows, "topic", or "*".
+            let try_count = h.query_all_by_label_contains("Try it: ").count();
+            assert!(
+                (1..=4).contains(&try_count),
+                "expected at most 4 starter cards, got {try_count}"
+            );
+            assert!(h.query_by_label("Try it: welcome_back").is_none());
+            assert!(h.query_by_label("Try it: battery_low").is_none());
+            for node in h.root().children_recursive() {
+                if let Some(lbl) = node.accesskit_node().label() {
+                    assert!(!lbl.contains("->"), "arrow in label {lbl:?}");
+                    assert!(!lbl.contains('*'), "asterisk in label {lbl:?}");
+                    assert!(
+                        !lbl.to_ascii_lowercase().contains("topic"),
+                        "jargon 'topic' in label {lbl:?}"
+                    );
+                }
+            }
+            assert!(h
+                .query_by_label("And when does it end?: night_schedule")
+                .is_some());
+            assert!(h.query_by_label("More ideas").is_some());
+            assert!(h.query_by_label("Connect other things").is_some());
+
+            // Click 1: Try it on the sunset card.
+            h.get_by_label("Try it: sun_evening").click();
+            h.run();
+            assert!(h.query_by_label("Put it back: sun_evening").is_some());
+        }
+
+        assert!(
+            editor.ambient.asked_for(),
+            "sunset scene turned on for real"
+        );
+        assert!(editor.project.rules.is_empty(), "not kept yet");
+
+        // Ten seconds later, everything is put back byte-for-byte identical.
+        let future = std::time::Instant::now() + PUT_BACK_FOR + std::time::Duration::from_secs(1);
+        assert!(editor.tick_rule_tries(future));
+        assert!(!editor.ambient.asked_for());
+        assert_eq!(toml::to_string(&editor.project).unwrap(), before_toml);
+
+        // Click 2: Keep it creates the enabled sunset automation and explains what & when next.
+        {
+            let ed = &mut editor;
+            let st = &mut state;
+            let ac = &mut actions;
+            let mut themed = false;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 820.0))
+                .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| card(ui, ed, st, ac));
+                });
+            h.run();
+            h.get_by_label("Keep it: sun_evening").click();
+            h.run();
+            assert!(h
+                .query_all_by_label_contains("Kept: When the sun sets, put up the evening scene")
+                .next()
+                .is_some());
+        }
+
+        assert_eq!(editor.project.rules.len(), 1);
+        let rule_id = editor.project.rules[0].id.clone();
+        assert!(editor.project.rules[0].enabled);
+        assert_eq!(
+            editor.project.rules[0].trigger,
+            RuleTrigger::SunEvent {
+                event: "sunset".into()
+            }
+        );
+
+        // In show mode, Try it is refused with a plain sentence.
+        editor.enter_show_mode();
+        assert_eq!(
+            editor.try_rule(&rule_id, 1.0, std::time::Instant::now()),
+            Err(NOT_IN_A_SHOW.into())
+        );
     }
 
     #[test]
@@ -595,7 +700,7 @@ mod tests {
             h.run();
             h.get_by_label("Cooldown 5 s for sunset_evening").click();
             h.run();
-            h.get_by_label("Edit Sunset -> Evening scene").click();
+            h.get_by_label("Change: Sunset -> Evening scene").click();
             h.run();
             h.get_by_label("+ If after sunset").click();
             h.run();

@@ -8,6 +8,7 @@ files: [crates/lumap-session/src/room_view.rs, crates/lumap-sources/src/live_inp
 depends: []
 added: 2026-12-15
 ---
+
 Pitch: lumap opens a photo of your room in your own paint program, and whatever you draw on it
 appears on the real room when you save.
 
@@ -36,3 +37,17 @@ Done when: a test scribbles on a photo, saves it as a JPEG, and gets back the in
 stray pixels; on the rig a circle drawn round the light switch sits round the light switch.
 
 Size: small. Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+  - `docs/design/widgets.md` -- widget setup, styles, and safe placement.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-media-scribble-on-a-photo-of-the-room.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

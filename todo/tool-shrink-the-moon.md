@@ -8,6 +8,7 @@ files: [crates/lumap-vision/src/focus.rs, crates/lumap-sources/src/overlay.rs, c
 depends: []
 added: 2026-12-15
 ---
+
 Kind: tool. Goes on: the whole projector.
 
 Pitch: Five grey moons sit in wheels of fine spokes; turn the focus ring and they shrink, and the
@@ -39,3 +40,18 @@ Done when: a test blurs the wheel by 1, 2, 5 and 10 px and the measured disc gro
 15 %; on the rig, someone who has never focused a projector gets it right in ten seconds.
 
 Size: small. Wow: 4.
+
+## Docs & ADRs to update
+
+- User documentation pages:
+  - `docs/rig/scan.md` -- room scan workflow, aiming, and user recovery prompts.
+  - `docs/rig/scan-details.md` -- scan internals, depth/lens estimation, and diagnostics.
+  - `docs/design/library.md` -- Library browsing, starter clips, and presets.
+- UI copy, glossary & docs validation:
+  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
+  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
+- Architecture Decision Record (ADR / Plans): Consider docs/adr/NNNN-tool-shrink-the-moon.md if cross-crate boundaries or persisted data formats change; check relevant docs/plans/*.md too.
+- Release notes & verification:
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
+  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
+- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.

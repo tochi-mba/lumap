@@ -49,7 +49,7 @@ fn top_bar_and_ctrl_shift_m_toggle_wall_sim_everywhere() {
     h.state_mut().settings.wall_sim = WallSimSettings::default();
     assert!(!h.state().wall_sim.open);
 
-    click(&mut h, "Wall Sim");
+    click(&mut h, "Practice wall");
     assert!(h.state().wall_sim.open);
     assert!(h.query_by_label("Pop out").is_some());
 
@@ -70,7 +70,7 @@ fn top_bar_and_ctrl_shift_m_toggle_wall_sim_everywhere() {
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);
     assert!(h.state().wall_sim.open);
-    click(&mut h, "Wall Sim");
+    click(&mut h, "Practice wall");
     assert!(!h.state().wall_sim.open);
     h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::M);
     settle(&mut h);
@@ -143,14 +143,14 @@ fn unplugged_prompt_opens_and_dismisses_and_offline_game_auto_opens() {
     h.state_mut().monitors.truncate(1);
     settle(&mut h);
 
-    assert!(h.query_by_label("Open Wall Sim").is_some());
+    assert!(h.query_by_label("Open Practice wall").is_some());
     click(&mut h, "Dismiss");
-    assert!(h.query_by_label("Open Wall Sim").is_none());
+    assert!(h.query_by_label("Open Practice wall").is_none());
 
-    // Reset prompt dismissal and accept Open Wall Sim.
+    // Reset prompt dismissal and accept Open Practice wall.
     h.state_mut().wall_sim.prompt_dismissed_for = None;
     settle(&mut h);
-    click(&mut h, "Open Wall Sim");
+    click(&mut h, "Open Practice wall");
     assert!(h.state().wall_sim.open);
 
     // Offline quick_play_game auto-opens Wall Sim when no placed projector window opens.

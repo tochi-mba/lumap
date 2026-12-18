@@ -69,6 +69,17 @@ impl AudioPulse {
         let presence = (2.0 * p.env.max(p.bass)).min(1.0);
         1.0 - PUMP_DEPTH * presence * (1.0 - p.beat_hit)
     }
+
+    /// Brightness and reach multipliers `(brightness, reach)` in `(0..=1]` for subtle LED
+    /// strip swelling with the music: `(1.0, 1.0)` while nothing plays (`AudioPulse::QUIET`),
+    /// breathing smoothly between beats and peaking at `(1.0, 1.0)` on each beat.
+    #[must_use]
+    pub fn swell(&self) -> (f32, f32) {
+        let p = self.clamped();
+        let presence = (2.0 * p.env.max(p.bass)).min(1.0);
+        let gap = presence * (1.0 - p.beat_hit);
+        (1.0 - PUMP_DEPTH * gap, 1.0 - 0.15 * gap)
+    }
 }
 
 #[cfg(test)]
@@ -130,5 +141,23 @@ mod tests {
             };
             assert!((0.7..=1.0).contains(&p.pump()));
         }
+    }
+
+    #[test]
+    fn swell_holds_still_when_quiet_and_breathes_with_music() {
+        assert_eq!(AudioPulse::QUIET.swell(), (1.0, 1.0));
+        let between = AudioPulse {
+            env: 0.6,
+            bass: 0.4,
+            beat_phase: 0.5,
+            beat_hit: 0.0,
+        };
+        let (b, r) = between.swell();
+        assert!((0.7..1.0).contains(&b) && (0.85..1.0).contains(&r));
+        let on_beat = AudioPulse {
+            beat_hit: 1.0,
+            ..between
+        };
+        assert_eq!(on_beat.swell(), (1.0, 1.0));
     }
 }

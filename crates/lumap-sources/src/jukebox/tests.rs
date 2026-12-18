@@ -686,3 +686,54 @@ fn replanning_preserves_the_voice_and_clock_until_its_file_changes() {
     tick(&mut j, &out, &before, 103.0);
     assert_eq!(out.started().len(), 2);
 }
+
+#[test]
+fn replan_seeks_shifted_voice_and_stops_when_list_ends_before_position() {
+    let out = FakeOut::new(0.0);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let before = Soundtrack {
+        crossfade: 0.0,
+        length: None,
+        tracks: vec![
+            Track {
+                path: "a.flac".into(),
+                title: String::new(),
+                seconds: 5.0,
+            },
+            Track {
+                path: "b.flac".into(),
+                title: String::new(),
+                seconds: 10.0,
+            },
+        ],
+    };
+    j.play(0.0, 100.0);
+    tick(&mut j, &out, &before, 107.0);
+    assert_eq!(out.started().len(), 1);
+    assert!(out.started()[0].path.ends_with("b.flac"));
+
+    // Removing the earlier song shifts b.flac earlier on the timeline: a live player seeks it.
+    let mut after = before.clone();
+    after.tracks.remove(0);
+    assert!(j.replan(&before, &after));
+    assert_eq!(out.seeks(), [7.0]);
+    assert_eq!(out.stopped(), 0);
+    assert!(j.playing());
+
+    // Removing the last song while past the end stops the jukebox immediately.
+    let empty = Soundtrack::default();
+    assert!(j.replan(&after, &empty));
+    assert!(!j.playing());
+    assert_eq!(out.stopped(), 1);
+
+    // On a fixed player that cannot seek, shifting starts the replacement at the same second.
+    let fixed = FakeOut::fixed(0.0);
+    let mut j = Jukebox::new(Arc::new(fixed.clone()));
+    j.play(0.0, 100.0);
+    tick(&mut j, &fixed, &before, 107.0);
+    assert!(j.replan(&before, &after));
+    assert_eq!(fixed.stopped(), 1);
+    tick(&mut j, &fixed, &after, 107.0);
+    assert_eq!(fixed.started().len(), 2);
+    assert!(near(fixed.started()[1].play.from, 7.0));
+}
