@@ -7,6 +7,17 @@ use crate::geom::Vec2;
 use crate::project::Project;
 use serde::{Deserialize, Serialize};
 
+/// A named point on a mapped surface (`Surface::pins`), in surface and projector space.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoomPin {
+    /// What the pin is called ("light switch", "doorknob").
+    pub name: String,
+    /// Position in the surface's own `0..1` space.
+    pub at: [f64; 2],
+    /// Position in its projector's picture, `0..1` across and down.
+    pub output_at: [f64; 2],
+}
+
 /// One mapped surface as the companion's AI sees it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RoomSurface {
@@ -21,6 +32,9 @@ pub struct RoomSurface {
     /// Empty with no scan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+    /// Named points on the surface (`Surface::pins`, e.g. "light switch", "doorknob").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<RoomPin>,
     /// Its number, from 1, in the order the show lists its surfaces ("surface 2").
     pub number: usize,
     /// The projector it is on.
@@ -134,11 +148,24 @@ pub fn room_surfaces(project: &Project) -> Vec<RoomSurface> {
                 .iter()
                 .position(|o| o.id == s.output)
                 .unwrap_or(0) as f64;
+            let pins = s
+                .pins
+                .iter()
+                .map(|p| {
+                    let out_p = s.warp.uv_to_output(p.at);
+                    RoomPin {
+                        name: p.name.clone(),
+                        at: [round(p.at.x), round(p.at.y)],
+                        output_at: [round(out_p.x), round(out_p.y)],
+                    }
+                })
+                .collect();
             RoomSurface {
                 id: s.id.clone(),
                 name: surface_name(&s.id),
                 nicknames: s.nicknames.clone(),
                 features: Vec::new(),
+                pins,
                 number: i + 1,
                 projector: s.output.clone(),
                 center: [round(center.x), round(center.y)],
@@ -210,6 +237,11 @@ pub fn describe(s: &RoomSurface) -> String {
     if !s.features.is_empty() {
         out.push_str(", with ");
         out.push_str(&s.features.join(", "));
+    }
+    if !s.pins.is_empty() {
+        let names: Vec<&str> = s.pins.iter().map(|p| p.name.as_str()).collect();
+        out.push_str(", pins: ");
+        out.push_str(&names.join(", "));
     }
     out.push(')');
     out
@@ -334,7 +366,12 @@ fn by_direction(
 
 fn all_words(s: &RoomSurface) -> Vec<String> {
     let mut w = key_words(&s.name);
-    for n in s.nicknames.iter().chain(&s.features) {
+    for n in s
+        .nicknames
+        .iter()
+        .chain(&s.features)
+        .chain(s.pins.iter().map(|p| &p.name))
+    {
         w.extend(key_words(n));
     }
     w
@@ -397,6 +434,17 @@ pub fn resolve_place(surfaces: &[RoomSurface], phrase: &str) -> Result<String, U
     if !featured.is_empty() {
         return one_of(&featured, raw);
     }
+    let pinned: Vec<&RoomSurface> = surfaces
+        .iter()
+        .filter(|s| {
+            s.pins
+                .iter()
+                .any(|p| key_words(&p.name).join(" ") == joined)
+        })
+        .collect();
+    if !pinned.is_empty() {
+        return one_of(&pinned, raw);
+    }
     let dirs: Vec<Direction> = keys.iter().filter_map(|w| direction(w)).collect();
     if !dirs.is_empty() {
         let rest: Vec<&String> = keys
@@ -433,6 +481,119 @@ pub fn resolve_place(surfaces: &[RoomSurface], phrase: &str) -> Result<String, U
     ))
 }
 
+/// A named pin resolved from the room's mapped surfaces (`Surface::pins`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedPin {
+    /// Surface holding the pin.
+    pub surface_id: String,
+    /// Projector that surface draws on.
+    pub projector: String,
+    /// The pin's own name ("light switch").
+    pub name: String,
+    /// Position in normalised projector coordinates (`0..1`).
+    pub output_at: [f32; 2],
+}
+
+const PIN_ACTION_WORDS: &[&str] = &[
+    "keep", "away", "from", "stay", "clear", "avoid", "around", "near", "off", "point", "look",
+    "show", "me", "don", "t", "dont", "not", "go",
+];
+
+/// Resolves a named surface pin from `phrase` (e.g. `"light switch"` or
+/// `"keep away from the light switch"`).
+pub fn resolve_pin(surfaces: &[RoomSurface], phrase: &str) -> Result<ResolvedPin, Unclear> {
+    let raw = phrase.trim();
+    let all_pins: Vec<ResolvedPin> = surfaces
+        .iter()
+        .flat_map(|s| {
+            s.pins.iter().map(move |p| ResolvedPin {
+                surface_id: s.id.clone(),
+                projector: s.projector.clone(),
+                name: p.name.clone(),
+                output_at: [p.output_at[0] as f32, p.output_at[1] as f32],
+            })
+        })
+        .collect();
+    if all_pins.is_empty() {
+        return Err(Unclear::plain(
+            "No named pins are marked on any surface yet.",
+        ));
+    }
+    let clean: Vec<String> = key_words(raw)
+        .into_iter()
+        .filter(|w| !PIN_ACTION_WORDS.contains(&w.as_str()))
+        .collect();
+    let joined = clean.join(" ");
+    let mut matches: Vec<&ResolvedPin> = all_pins
+        .iter()
+        .filter(|p| !joined.is_empty() && key_words(&p.name).join(" ") == joined)
+        .collect();
+    if matches.is_empty() && !clean.is_empty() {
+        matches = all_pins
+            .iter()
+            .filter(|p| {
+                let pw = key_words(&p.name);
+                clean.iter().all(|w| pw.contains(w))
+            })
+            .collect();
+    }
+    match matches.as_slice() {
+        [only] => Ok((*only).clone()),
+        [] => {
+            let names: Vec<String> = all_pins
+                .iter()
+                .map(|p| format!("{} (on {})", p.name, p.surface_id))
+                .collect();
+            Err(Unclear {
+                message: format!(
+                    "No pin is called \"{raw}\". Known pins: {}.",
+                    names.join(", ")
+                ),
+                candidates: all_pins.iter().map(|p| p.name.clone()).collect(),
+            })
+        }
+        many => Err(Unclear {
+            message: format!(
+                "\"{raw}\" could be {}. Which one?",
+                many.iter()
+                    .map(|p| format!("{} (on {})", p.name, p.surface_id))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ),
+            candidates: many
+                .iter()
+                .map(|p| format!("{}:{}", p.surface_id, p.name))
+                .collect(),
+        }),
+    }
+}
+
+impl super::CompanionConfig {
+    /// Adds a visible, undoable keep-away dead zone centered around a resolved surface pin.
+    pub fn add_pin_dead_zone(&mut self, pin: &ResolvedPin, half_radius: f32) -> super::DeadZone {
+        let r = if half_radius.is_finite() {
+            half_radius.clamp(0.025, 0.25)
+        } else {
+            0.06
+        };
+        let x = (pin.output_at[0] - r).clamp(0.0, (1.0 - r * 2.0).max(0.0));
+        let y = (pin.output_at[1] - r).clamp(0.0, (1.0 - r * 2.0).max(0.0));
+        let w = (r * 2.0).min(1.0 - x);
+        let h = (r * 2.0).min(1.0 - y);
+        let label = format!("Keep away from {}", pin.name);
+        let id = self.fresh_dead_zone_id(&pin.name);
+        let zone = super::DeadZone {
+            id,
+            label,
+            rect: [x, y, w, h],
+            reason: super::DeadZoneReason::UserBlocked,
+            outline: Vec::new(),
+        };
+        self.dead_zones.push(zone.clone());
+        zone
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -445,6 +606,7 @@ mod tests {
             name: surface_name(id),
             nicknames: nick.iter().map(|n| (*n).to_string()).collect(),
             features: Vec::new(),
+            pins: Vec::new(),
             number,
             projector: "p".into(),
             center: [across, y],
@@ -609,5 +771,27 @@ mod tests {
             "wall-right"
         );
         assert_eq!(describe(&r[2]), "logo (surface 3, \"the shelf\")");
+    }
+
+    #[test]
+    fn room_surfaces_lists_pins_and_resolves_keep_away_pin() {
+        let mut p = demo_project();
+        p.surfaces[0].pins.push(crate::project::Pin {
+            name: "light switch".into(),
+            at: Vec2::new(0.25, 0.5),
+        });
+        let r = room_surfaces(&p);
+        assert_eq!(r[0].pins.len(), 1);
+        assert_eq!(r[0].pins[0].name, "light switch");
+        assert_eq!(resolve_place(&r, "the light switch").unwrap(), "wall-left");
+
+        let resolved = resolve_pin(&r, "keep away from the light switch").unwrap();
+        assert_eq!(resolved.surface_id, "wall-left");
+        assert_eq!(resolved.name, "light switch");
+
+        let mut cfg = super::super::CompanionConfig::default();
+        let dz = cfg.add_pin_dead_zone(&resolved, 0.06);
+        assert!(dz.contains(resolved.output_at[0], resolved.output_at[1]));
+        assert_eq!(cfg.dead_zones.len(), 1);
     }
 }

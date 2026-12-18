@@ -3,9 +3,24 @@
 //! the app. Every committed edit to the scene writes the file; the app reads it at start.
 
 use super::Editor;
-use lumap_core::project::{Ambient, Output, Project, Source, SourceKind, Surface};
+use lumap_core::follower::FollowerConfig;
+use lumap_core::memory_pins::MemoryPinsConfig;
+use lumap_core::night::NightModeConfig;
+use lumap_core::project::{Ambient, Output, Project, Source, SourceKind, Surface, OWN_SOURCE};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+fn is_default_followers(cfg: &FollowerConfig) -> bool {
+    *cfg == FollowerConfig::default()
+}
+
+fn is_default_night(cfg: &NightModeConfig) -> bool {
+    *cfg == NightModeConfig::default()
+}
+
+fn is_empty_pins(cfg: &MemoryPinsConfig) -> bool {
+    cfg.pins.is_empty()
+}
 
 /// Ambient configuration and referenced surfaces/sources stored at room level.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -13,10 +28,19 @@ use std::path::{Path, PathBuf};
 pub struct RoomAmbient {
     /// Ambient toggle, fade/idle timings, and active pieces.
     pub ambient: Ambient,
-    /// Surfaces referenced by `ambient.pieces`.
+    /// Follower slots, zone overrides, and room grab-and-snap settings.
+    #[serde(default, skip_serializing_if = "is_default_followers")]
+    pub followers: FollowerConfig,
+    /// Evening wind-down warmth, brightness ceiling, and auto-sleep settings.
+    #[serde(default, skip_serializing_if = "is_default_night")]
+    pub night_mode: NightModeConfig,
+    /// Wall-anchored spatial memory pins placed via Companion or Phone Remote.
+    #[serde(default, skip_serializing_if = "is_empty_pins")]
+    pub memory_pins: MemoryPinsConfig,
+    /// Surfaces referenced by `ambient.pieces`, followers, or memory pins.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surfaces: Vec<Surface>,
-    /// Sources referenced by `ambient.pieces` (plus `RoomView` sub-sources).
+    /// Sources referenced by `ambient.pieces` or follower slots (plus `RoomView` sub-sources).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
     /// The projectors those surfaces are on, for a show that has none yet (a new one).
@@ -24,66 +48,135 @@ pub struct RoomAmbient {
     pub outputs: Vec<Output>,
 }
 
+fn push_unique_surface(
+    project: &Project,
+    surface_id: &str,
+    surfaces: &mut Vec<Surface>,
+    sources: &mut Vec<Source>,
+    outputs: &mut Vec<Output>,
+) {
+    if let Some(surf) = project.surface(surface_id) {
+        if !surfaces.iter().any(|s| s.id == surf.id) {
+            surfaces.push(surf.clone());
+        }
+        if let Some(out) = project.output(&surf.output) {
+            if !outputs.iter().any(|o| o.id == out.id) {
+                outputs.push(out.clone());
+            }
+        }
+        if let Some(src) = project.source(&surf.source) {
+            if !sources.iter().any(|s| s.id == src.id) {
+                sources.push(src.clone());
+            }
+        }
+    }
+}
+
+fn push_unique_source(project: &Project, source_id: &str, sources: &mut Vec<Source>) {
+    if source_id.starts_with(OWN_SOURCE) {
+        // Check OWN_SOURCE too when present in project.sources (e.g. ambient widgets).
+    }
+    if let Some(src) = project.source(source_id) {
+        if !sources.iter().any(|s| s.id == src.id) {
+            sources.push(src.clone());
+        }
+        if let SourceKind::RoomView { content } = &src.kind {
+            if let Some(inner) = project.source(content) {
+                if !sources.iter().any(|s| s.id == inner.id) {
+                    sources.push(inner.clone());
+                }
+            }
+        }
+    }
+}
+
 impl RoomAmbient {
-    /// Captures the room ambient layer from `project` if ambient is enabled or has pieces.
+    /// Captures the room ambient layer from `project` if ambient, followers, night mode, or
+    /// spatial memory pins hold non-default room state.
     #[must_use]
     pub fn capture(project: &Project) -> Option<Self> {
-        if project.ambient.pieces.is_empty() && !project.ambient.enabled {
+        let has_ambient = !project.ambient.pieces.is_empty() || project.ambient.enabled;
+        let has_followers = !is_default_followers(&project.followers);
+        let has_night = !is_default_night(&project.night_mode);
+        let has_pins = !is_empty_pins(&project.memory_pins);
+        if !has_ambient && !has_followers && !has_night && !has_pins {
             return None;
         }
         let mut surfaces = Vec::new();
         let mut sources = Vec::new();
         let mut outputs = Vec::new();
         for piece in &project.ambient.pieces {
-            if let Some(surf) = project.surface(&piece.surface) {
-                if !surfaces.iter().any(|s: &Surface| s.id == surf.id) {
-                    surfaces.push(surf.clone());
-                }
-                if let Some(out) = project.output(&surf.output) {
-                    if !outputs.iter().any(|o: &Output| o.id == out.id) {
-                        outputs.push(out.clone());
-                    }
-                }
-                // What the surface shows in the show, so it stands whole in a show without it.
-                if let Some(src) = project.source(&surf.source) {
-                    if !sources.iter().any(|s: &Source| s.id == src.id) {
-                        sources.push(src.clone());
-                    }
-                }
+            push_unique_surface(
+                project,
+                &piece.surface,
+                &mut surfaces,
+                &mut sources,
+                &mut outputs,
+            );
+            push_unique_source(project, &piece.source, &mut sources);
+        }
+        for slot in &project.followers.slots {
+            if let Some(surf_id) = &slot.pinned_surface {
+                push_unique_surface(project, surf_id, &mut surfaces, &mut sources, &mut outputs);
             }
-            if let Some(src) = project.source(&piece.source) {
-                if !sources.iter().any(|s: &Source| s.id == src.id) {
-                    sources.push(src.clone());
-                }
-                if let SourceKind::RoomView { content } = &src.kind {
-                    if let Some(inner) = project.source(content) {
-                        if !sources.iter().any(|s: &Source| s.id == inner.id) {
-                            sources.push(inner.clone());
-                        }
-                    }
-                }
+            if slot.source != lumap_core::companion::COMPANION_SOURCE_ID {
+                push_unique_source(project, &slot.source, &mut sources);
             }
+        }
+        for ov in &project.followers.zone_overrides {
+            for surf_id in ov.pin_followers.values() {
+                push_unique_surface(project, surf_id, &mut surfaces, &mut sources, &mut outputs);
+            }
+            for surf_id in &ov.activate_surfaces {
+                push_unique_surface(project, surf_id, &mut surfaces, &mut sources, &mut outputs);
+            }
+        }
+        for pin in &project.memory_pins.pins {
+            push_unique_surface(
+                project,
+                &pin.surface_id,
+                &mut surfaces,
+                &mut sources,
+                &mut outputs,
+            );
         }
         Some(Self {
             ambient: project.ambient.clone(),
+            followers: project.followers.clone(),
+            night_mode: project.night_mode.clone(),
+            memory_pins: project.memory_pins.clone(),
             surfaces,
             sources,
             outputs,
         })
     }
 
-    /// Merges the room ambient layer onto `project` when `project` has no ambient pieces of its own.
-    /// Missing sources and surfaces are appended, remapping surfaces onto the first enabled output
-    /// if their previous output id is absent in `project`; a show with no projector at all takes
-    /// the room's. Returns `true` if `project` changed.
+    /// Merges the room ambient layer onto `project` independently for each room-mode domain when
+    /// `project` does not already define its own. Missing sources and surfaces are appended,
+    /// remapping surfaces onto the first enabled output if needed. Returns `true` if `project` changed.
     pub fn apply_to(&self, project: &mut Project) -> bool {
-        if !project.ambient.pieces.is_empty() {
+        let mut applied = false;
+        if project.ambient.pieces.is_empty()
+            && (!self.ambient.pieces.is_empty() || self.ambient.enabled)
+        {
+            project.ambient = self.ambient.clone();
+            applied = true;
+        }
+        if is_default_followers(&project.followers) && !is_default_followers(&self.followers) {
+            project.followers = self.followers.clone();
+            applied = true;
+        }
+        if is_default_night(&project.night_mode) && !is_default_night(&self.night_mode) {
+            project.night_mode = self.night_mode.clone();
+            applied = true;
+        }
+        if is_empty_pins(&project.memory_pins) && !is_empty_pins(&self.memory_pins) {
+            project.memory_pins = self.memory_pins.clone();
+            applied = true;
+        }
+        if !applied {
             return false;
         }
-        if self.ambient.pieces.is_empty() && !self.ambient.enabled {
-            return false;
-        }
-        project.ambient = self.ambient.clone();
         if project.outputs.is_empty() {
             project.outputs.clone_from(&self.outputs);
         }
@@ -316,5 +409,52 @@ mod tests {
         own.preserve_room_ambient_from(&prev);
         assert_eq!(own.project.ambient.pieces.len(), 1);
         assert_eq!(own.project.ambient.pieces[0].id, "own-clock");
+    }
+
+    #[test]
+    fn companion_placements_pins_followers_and_night_mode_persist_at_room_level() {
+        use lumap_core::companion::ambient::AmbientOp;
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("ambient-room.toml");
+        let mut e = Editor::new(demo_project(), None);
+        assert!(!e.use_room_file(file.clone()));
+        e.edit(|p| {
+            p.companion.enabled = true;
+            p.companion.allow_ambient_edits = true;
+        });
+        let surf_id = e.project.surfaces[0].id.clone();
+
+        // Companion puts a clock on the wall, pins a reminder, pins a follower, and enables wind-down.
+        let choice = crate::state::ambient_ask::ambient_choices()
+            .into_iter()
+            .find(|c| c.name == "clock")
+            .unwrap();
+        assert!(e.apply_companion_ambient(&AmbientOp::Put {
+            choice,
+            surface: surf_id.clone(),
+            zone: None,
+        }));
+        let pin = e
+            .add_memory_pin(&surf_id, [0.5, 0.5], "Lock back door", None, None, None)
+            .unwrap();
+        let slot_id = e.add_follower_slot("Companion screen", "__companion__");
+        e.pin_follower_slot(&slot_id, Some(&surf_id));
+        e.set_night_mode(true);
+
+        // Opening a brand-new show keeps all four room-mode domains automatically.
+        let mut restarted = Editor::new(demo_project(), None);
+        assert!(restarted.use_room_file(file));
+        assert_eq!(restarted.project.ambient.pieces.len(), 1);
+        assert_eq!(restarted.project.ambient.pieces[0].surface, surf_id);
+        assert_eq!(restarted.project.memory_pins.pins.len(), 1);
+        assert_eq!(restarted.project.memory_pins.pins[0].id, pin.pin.id);
+        assert_eq!(restarted.project.followers.slots.len(), 1);
+        assert_eq!(
+            restarted.project.followers.slots[0]
+                .pinned_surface
+                .as_deref(),
+            Some(surf_id.as_str())
+        );
+        assert!(restarted.project.night_mode.enabled);
     }
 }

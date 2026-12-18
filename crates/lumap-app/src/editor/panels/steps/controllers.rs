@@ -100,7 +100,9 @@ pub fn panel(
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let show_on = editor.show_running() || !editor.project.soundtrack.is_empty();
-        let control_on = editor.osc.is_some() || editor.remote_url().is_some();
+        let control_on = editor.osc.is_some()
+            || editor.remote_url().is_some()
+            || !editor.project.smart_home.is_empty();
         for tab in ShowTab::ALL {
             let active = state.show_tab == tab;
             let lit = match tab {
@@ -193,6 +195,16 @@ fn control_tab(
         midi.is_some(),
         |ui| super::midi::card(ui, editor, state, actions),
     );
+    let sh_count =
+        editor.project.smart_home.targets.len() + editor.project.smart_home.inbound_hooks.len();
+    let sh_pill = if sh_count == 0 {
+        "Off".to_string()
+    } else {
+        format!("{sh_count} configured")
+    };
+    card(ui, "Smart Home & Webhooks", &sh_pill, sh_count > 0, |ui| {
+        super::controllers_smart_home::smart_home_card(ui, editor);
+    });
 }
 
 /// A collapsible workspace card: vector toggle chevron, strong title, live status pill, and body.

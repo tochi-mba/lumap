@@ -2490,6 +2490,7 @@ version = "0.16.0"
 dependencies = [
  "lumap-core",
  "proptest",
+ "serde",
  "tract-linalg",
  "tract-onnx",
 ]

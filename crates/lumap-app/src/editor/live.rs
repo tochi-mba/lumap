@@ -729,8 +729,12 @@ impl LumapApp {
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         self.panels.desk_seen = self.live.desk.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
-        self.editor
-            .tick_companion(now, now_secs, self.panels.seen.as_ref());
+        let comp_seen = self.panels.seen.as_ref().or(self.panels.desk_seen.as_ref());
+        let was_dimmed = self.editor.companion.face_dimmed;
+        self.editor.tick_companion(now, now_secs, comp_seen);
+        if self.editor.companion.face_dimmed != was_dimmed {
+            self.editor.invalidate_frame_scenes();
+        }
         let pause_view = self.editor.power.pause_previews && !self.editor.show_mode;
         if !pause_view
             && !self.optical_scan_active()

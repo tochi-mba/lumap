@@ -95,6 +95,21 @@ pub struct RuleRuntime {
     prev_pad_buttons: u16,
     /// The clock, sun, device, room, music and presence monitors.
     pub(super) watch: super::rules_watch::Watches,
+    /// Non-blocking bounded background worker for outbound smart home / webhook calls.
+    webhook: Option<lumap_control::webhook::WebhookDispatcher>,
+    /// Latest outbound webhook delivery status per target id `(ok, message, when)`.
+    pub webhook_status: HashMap<String, (bool, String, Instant)>,
+}
+
+impl RuleRuntime {
+    pub(super) fn adopt_webhook(&mut self, old: &mut Self) {
+        if let Some(w) = old.webhook.take() {
+            self.webhook = Some(w);
+        }
+        if !old.webhook_status.is_empty() {
+            self.webhook_status = std::mem::take(&mut old.webhook_status);
+        }
+    }
 }
 
 /// The atmosphere called `name` (its label or its id, any case, spaces or underscores).
@@ -240,6 +255,66 @@ impl Editor {
         fired.len()
     }
 
+    /// Validates an incoming `/api/hook/<hook_id>` request against `project.smart_home.inbound_hooks`,
+    /// checks its secret in constant time when configured, and dispatches [`RuleEvent::InboundHook`].
+    pub fn dispatch_inbound_hook(
+        &mut self,
+        hook_id: &str,
+        secret_or_header: Option<&str>,
+        payload_json: &str,
+        now_s: f64,
+    ) -> Result<usize, String> {
+        let id = hook_id.trim();
+        if id.is_empty() {
+            return Err("Missing inbound webhook id.".into());
+        }
+        let Some(hook) = self.project.smart_home.inbound_hook(id).cloned() else {
+            return Err(format!("Unknown inbound webhook \"{id}\"."));
+        };
+        if !hook.matches_secret(secret_or_header) {
+            return Err("Unauthorized: webhook secret did not match.".into());
+        }
+        let normalized_payload = if payload_json.trim().is_empty() {
+            "{}".to_string()
+        } else {
+            payload_json.to_string()
+        };
+        let fired = self.dispatch_rule_event(
+            RuleEvent::InboundHook {
+                hook_id: hook.id.clone(),
+                payload_json: normalized_payload,
+            },
+            now_s,
+        );
+        self.rules.recent.push_front(NotificationRecord {
+            topic: format!("hook:{}", hook.id),
+            title: hook.display_name().to_string(),
+            body: String::new(),
+            fired_rules: fired,
+            at: Instant::now(),
+        });
+        while self.rules.recent.len() > MAX_RECENT_NOTIFICATIONS {
+            self.rules.recent.pop_back();
+        }
+        Ok(fired)
+    }
+
+    /// Drains completed background outbound webhook results into `rules.webhook_status` without blocking.
+    pub fn poll_webhooks(&mut self) -> usize {
+        let Some(dispatcher) = &self.rules.webhook else {
+            return 0;
+        };
+        let results = dispatcher.drain_results();
+        let count = results.len();
+        let now = Instant::now();
+        for res in results {
+            self.rules
+                .webhook_status
+                .insert(res.target_id, (res.ok, res.message, now));
+        }
+        count
+    }
+
     /// Fires one rule immediately from the UI or `/lab` Test button (bypassing cooldown).
     pub fn test_rule(&mut self, rule_id: &str, now_s: f64) -> bool {
         let Some(rule) = self.project.rules.iter().find(|r| r.id == rule_id).cloned() else {
@@ -323,6 +398,7 @@ impl Editor {
     /// Checks Ambient visibility, the clock, the sun, presence, the quiet room, and controller
     /// button edges for rules. Called every frame.
     pub fn tick_rule_edges(&mut self, now_s: f64, pad_buttons: u16, pad_connected: bool) {
+        self.poll_webhooks();
         let showing = self.ambient.showing();
         if let Some(prev) = self.rules.prev_ambient_showing {
             if prev != showing {
@@ -574,7 +650,42 @@ impl Editor {
                     self.rule_param(format!("/source/{id}/pose"), value, now_s, notes);
                 }
             }
+            RuleAction::CallWebhook {
+                target_id,
+                service,
+                payload_json,
+            } => self.execute_webhook_action(target_id, service, payload_json, notes),
             _ => {}
+        }
+    }
+
+    fn execute_webhook_action(
+        &mut self,
+        target_id: &str,
+        service: &str,
+        payload_json: &str,
+        notes: &mut Vec<String>,
+    ) {
+        let tid = target_id.trim();
+        let Some(target) = self.project.smart_home.target(tid).cloned() else {
+            notes.push(format!("there is no smart home target called \"{tid}\""));
+            return;
+        };
+        let allow_non_lan = self.project.smart_home.allow_non_lan;
+        let dispatcher = self
+            .rules
+            .webhook
+            .get_or_insert_with(lumap_control::webhook::WebhookDispatcher::new);
+        if let Err(err) = dispatcher.enqueue(
+            target,
+            service.to_string(),
+            payload_json.to_string(),
+            allow_non_lan,
+        ) {
+            self.rules
+                .webhook_status
+                .insert(tid.to_string(), (false, err.clone(), Instant::now()));
+            notes.push(err);
         }
     }
 }
@@ -609,3 +720,135 @@ const BUTTON_NAMES: &[(u16, &str)] = &[
 #[allow(clippy::unwrap_used)]
 #[path = "rules_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod smart_home_hook_tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+    use lumap_core::smart_home::{InboundHookConfig, SmartHomeTarget};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn inbound_hook_checks_secret_and_dispatches_matching_rule() {
+        let mut e = Editor::new(demo_project(), None);
+        e.add_inbound_hook(InboundHookConfig {
+            id: "doorbell".into(),
+            name: "Front doorbell".into(),
+            secret: "top-secret".into(),
+        });
+        e.add_rule(Rule {
+            id: "bell_toast".into(),
+            name: "Doorbell toast".into(),
+            enabled: true,
+            trigger: RuleTrigger::InboundHook {
+                hook_id: "doorbell".into(),
+            },
+            conditions: Vec::new(),
+            run_during_show: true,
+            actions: vec![RuleAction::WallToast {
+                text: "Someone is at the door".into(),
+                duration_ms: 2000,
+            }],
+            cooldown_seconds: 0.0,
+        });
+
+        assert!(e.dispatch_inbound_hook("missing", None, "{}", 1.0).is_err());
+        assert!(e
+            .dispatch_inbound_hook("doorbell", Some("wrong"), "{}", 1.0)
+            .is_err());
+        assert!(e
+            .dispatch_inbound_hook("doorbell", None, "{}", 1.0)
+            .is_err());
+
+        let fired = e
+            .dispatch_inbound_hook(
+                "doorbell",
+                Some("Bearer top-secret"),
+                r#"{"ring":true}"#,
+                2.0,
+            )
+            .unwrap();
+        assert_eq!(fired, 1);
+        assert!(e.rules.wall_toast.is_some());
+        assert!(!e.rules.recent[0].title.contains("top-secret"));
+    }
+
+    #[test]
+    fn call_webhook_rule_action_dispatches_async_and_records_status() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut raw = Vec::new();
+            let mut chunk = [0u8; 512];
+            let header_end = loop {
+                let n = sock.read(&mut chunk).unwrap();
+                assert!(n > 0, "unexpected EOF");
+                raw.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break pos + 4;
+                }
+            };
+            let head_str = String::from_utf8_lossy(&raw[..header_end]).into_owned();
+            let content_len: usize = head_str
+                .lines()
+                .find_map(|line| {
+                    let (k, v) = line.split_once(':')?;
+                    k.trim()
+                        .eq_ignore_ascii_case("content-length")
+                        .then(|| v.trim().parse().ok())
+                        .flatten()
+                })
+                .unwrap_or(0);
+            while raw.len() < header_end + content_len {
+                let n = sock.read(&mut chunk).unwrap();
+                assert!(n > 0, "unexpected EOF reading body");
+                raw.extend_from_slice(&chunk[..n]);
+            }
+            let req = String::from_utf8_lossy(&raw).into_owned();
+            sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+                .unwrap();
+            req
+        });
+
+        let mut e = Editor::new(demo_project(), None);
+        e.add_smart_home_target(SmartHomeTarget {
+            id: "ha_main".into(),
+            name: "Home Assistant".into(),
+            url: format!("http://127.0.0.1:{port}"),
+            bearer_token: "ha-tok".into(),
+            is_home_assistant: true,
+        });
+        e.add_rule(Rule {
+            id: "call_ha".into(),
+            name: "Turn off lights".into(),
+            enabled: true,
+            trigger: RuleTrigger::Notification { topic: "*".into() },
+            conditions: Vec::new(),
+            run_during_show: true,
+            actions: vec![RuleAction::CallWebhook {
+                target_id: "ha_main".into(),
+                service: "light.turn_off".into(),
+                payload_json: r#"{"entity_id":"light.room"}"#.into(),
+            }],
+            cooldown_seconds: 0.0,
+        });
+
+        let count = e.dispatch_notification(Notification::new("show", "Movie", ""), 5.0);
+        assert_eq!(count, 1);
+
+        let raw_req = server.join().unwrap();
+        assert!(raw_req.starts_with("POST /api/services/light/turn_off HTTP/1.1\r\n"));
+        assert!(raw_req.contains("Authorization: Bearer ha-tok\r\n"));
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !e.rules.webhook_status.contains_key("ha_main") {
+            assert!(Instant::now() < deadline, "webhook status never arrived");
+            e.poll_webhooks();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(e.rules.webhook_status["ha_main"].0);
+    }
+}

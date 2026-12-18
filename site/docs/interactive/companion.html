@@ -178,6 +178,7 @@
           <li class="level-2"><a href="#set-it-up">Set it up</a></li>
           <li class="level-2"><a href="#keep-it-out-of-the-way">Keep it out of the way</a></li>
           <li class="level-2"><a href="#what-your-ai-may-see">What your AI may see</a></li>
+          <li class="level-2"><a href="#room-knowledge--wall-notes-memory-pins">Room knowledge &amp; Wall notes (Memory Pins)</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -201,7 +202,7 @@ policies, camera privacy guard, and live <em>Preview what your AI sees</em>) (se
 <em>Minimal card</em> (a ring with a dot) or <em>Retro terminal</em>. Or press <em>Upload face image…</em> to use a
 picture of your own.</li>
 <li>Choose whether it follows you. <em>Stay beside user (camera)</em> keeps it on a clear place next to you,
-<em>Follow user (camera)</em> moves it towards you, and <em>Manual / AI only</em> leaves it where it is put.</li>
+and <em>Manual / AI only</em> leaves it where it is put.</li>
 </ol>
 <p>A picture of your own can blink and talk too. Give it one <em>Sprite sheet image</em>, with every face in
 rows and columns, or separate pictures: the <em>Head layer</em> and the eyes and mouth over it.</p>
@@ -231,6 +232,17 @@ the picture it gets:</p>
 <li><em>Mask user dead zones</em> leaves out the places you marked as off limits.</li>
 <li><em>Let external AI override view filters</em> lets the assistant ask for another view than the one you
 set here. Leave it off unless you trust the program.</li>
+</ul>
+<h2 id="room-knowledge--wall-notes-memory-pins">Room knowledge &amp; Wall notes (Memory Pins) <a class="heading-link" href="#room-knowledge--wall-notes-memory-pins" aria-label="Link to: Room knowledge &amp; Wall notes (Memory Pins)"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Room places &amp; obstacles.</strong> The companion understands where mapped walls, doorways, shelves,
+light switches, and controllers stand, can perch cleanly along scanned <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a>, and points at a
+matching surface when asked.</li>
+<li><strong>Memory Pins.</strong> Pin reminders, sticky notes, or countdown timers onto any mapped surface from
+the Companion card, natural phrases (<code>pin grab keys on the front door</code>), or the <a class="term" data-term="phone-remote" href="phone-remote.html">phone remote</a>'s
+<strong>Wall notes</strong> card (<code>POST /api/pins</code>). lumap automatically nudges pins clear of switches,
+shadows, and clutter, dims or brightens zone-gated pins as you walk past, hides them when a <a class="term" data-term="cue" href="../perform/cues.html">Cue</a>
+show runs if ticked, and keeps them in <code>ambient-room.toml</code> across shows.</li>
 </ul>
 <p><em>Developer plug-in (lumap.companion.v1)</em>, at the end of the card, saves the files a programmer needs
 to connect an assistant.</p>

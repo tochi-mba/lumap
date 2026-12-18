@@ -32,6 +32,7 @@ mod content_widgets;
 pub mod control_menus;
 pub mod controller_menu;
 pub mod controllers;
+mod controllers_smart_home;
 pub mod cue_menu;
 pub mod game;
 pub mod game_dev_ui;

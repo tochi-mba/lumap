@@ -42,3 +42,9 @@ Now in [Focus map and room realism](design/focus-map.md#focus-optics-and-room-ed
 ## Where the pictures go
 
 Now in [The camera](rig/camera.md#where-the-pictures-go).
+
+## Unified room model
+
+Each scan writes its planes, lines, corners, faces, rules, and manual edits into `room.toml` so
+surface names and corrections stay with the scan across sessions and rebuilds. See
+[One model of the room](rig/scan.md#one-model-of-the-room).

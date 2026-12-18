@@ -8,8 +8,10 @@
 use lumap_core::cammap::{PRESS_AT, RELEASE_AT};
 use lumap_core::geom::Vec2;
 use lumap_sources::live_input::camera::CameraStream;
+use lumap_sources::live_input::depth_bridge::DepthBridgeReceiver;
 use lumap_sources::Frame;
 use lumap_vision::correspondence::Correspondence;
+use lumap_vision::depth_input::{DepthIngestState, DepthReport};
 use lumap_vision::expect::{Expect, ExpectedRange, ScanView};
 use lumap_vision::gestures::{GestureClassifier, GestureReading, HandPose};
 use lumap_vision::motion::{MotionDetector, Stay};
@@ -191,6 +193,8 @@ pub struct Seen {
     pub cannot_see: bool,
     /// True when the camera delay past the projector exceeded 6 seconds.
     pub expect_too_late: bool,
+    /// External depth/body bridge snapshot (mask, 3D hands, wall touches, viewer pose, status).
+    pub depth: DepthReport,
 }
 
 /// How long the camera may say nothing new before what it held is let go, beside the delay it
@@ -250,6 +254,8 @@ pub struct Shared {
     delay_ms: AtomicU64,
     shown_queue: Mutex<Vec<ShownUpdate>>,
     active_projectors: Mutex<Option<Vec<String>>>,
+    /// Optional external depth/body bridge receiver polled each frame.
+    pub depth_bridge: Mutex<Option<Arc<DepthBridgeReceiver>>>,
 }
 
 impl Shared {
@@ -469,6 +475,7 @@ struct VisionDetectors<'a> {
     grey: Gray,
     hand_rgba: Rgba,
     fps: f32,
+    depth: DepthIngestState,
 }
 
 fn sync_expect_queue(shared: &Shared, expect: &mut Expect, started: Instant) {
@@ -526,6 +533,7 @@ fn run(
         grey: Gray::default(),
         hand_rgba: Rgba::default(),
         fps: 0.0,
+        depth: DepthIngestState::default(),
     };
     let mut last = 0u64;
     let mut count = 0u32;
@@ -561,6 +569,23 @@ fn run(
     }
 }
 
+fn poll_depth_bridge(det: &mut VisionDetectors<'_>, t: f64) {
+    let poll = det
+        .shared
+        .depth_bridge
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_deref()
+        .map(DepthBridgeReceiver::poll)
+        .unwrap_or_default();
+    if det
+        .depth
+        .poll_raw(poll.latest_frame.as_deref(), &poll.osc_packets, t)
+    {
+        log::info!("{}", det.depth.status_text());
+    }
+}
+
 fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wants) {
     let t = det.started.elapsed().as_secs_f64();
     if det.rgba.data != frame.rgba {
@@ -573,12 +598,14 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
     det.grey
         .fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
     let expected_range = det.expect.observe(&det.grey, t);
+    poll_depth_bridge(det, t);
     let mut report = Seen {
         camera: det.camera.to_string(),
         size: (frame.width, frame.height),
         changed: Some(det.changed),
         cannot_see: lumap_vision::expect::too_dark_to_judge(&det.grey),
         expect_too_late: det.expect.any_too_late(),
+        depth: det.depth.report(),
         ..Seen::default()
     };
     if wants.spot {
@@ -643,6 +670,12 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         report.gestures = det.classifier.update(report.hands.first(), t);
     }
     report.fps = det.fps;
+    if let Some((energy, centre)) = det.depth.fallback_presence() {
+        report.cannot_see = false;
+        if wants.presence {
+            report.presence = Some(RoomMotion { energy, centre });
+        }
+    }
     report.at = Some(Instant::now());
     *det.shared
         .seen

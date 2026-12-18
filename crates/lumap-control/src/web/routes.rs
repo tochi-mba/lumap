@@ -3,6 +3,7 @@
 use super::assistant::{assistant_reply, parse_approve, parse_ask_prompt};
 use super::companion::{companion_events_reply, companion_json_reply, parse_companion_command};
 use super::roles::RemoteRole;
+use super::types::{MemoryPinAddBody, MemoryPinDismissBody};
 use super::wire::wire_state;
 use super::{
     static_asset, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand,
@@ -276,6 +277,46 @@ fn parse_routes(
                 Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
             }
         }
+        ("GET", "/api/pins") => {
+            let (s, m, t) = companion_json_reply(
+                state.memory_pins.as_ref(),
+                &serde_json::json!({
+                    "hide_during_show": true,
+                    "active_zones": [],
+                    "pins": []
+                }),
+            );
+            reply(s, m, t)
+        }
+        ("POST", "/api/pins") => match serde_json::from_str::<MemoryPinAddBody>(body) {
+            Ok(b) if !b.text.trim().is_empty() => ok(vec![RemoteCommand::MemoryPinAdd {
+                surface: b.surface,
+                text: b.text,
+                zone: b.zone,
+                timer_minutes: b.timer_minutes,
+            }]),
+            Ok(_) => reply(
+                400,
+                "application/json",
+                r#"{"error":"give pin text"}"#.into(),
+            ),
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("POST", "/api/pins/dismiss") => match serde_json::from_str::<MemoryPinDismissBody>(body) {
+            Ok(b) if !b.id.trim().is_empty() => {
+                ok(vec![RemoteCommand::MemoryPinDismiss { id: b.id }])
+            }
+            Ok(_) => reply(400, "application/json", r#"{"error":"give pin id"}"#.into()),
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
         ("GET", "/remote/assistant") => {
             let (s, m, t) = assistant_reply(
                 state.assistant.as_ref(),
@@ -318,7 +359,7 @@ pub fn extract_action_id(path: &str, body: &str, header_id: Option<&str>) -> Opt
     }
     if matches!(
         path,
-        "/api/cue/go" | "/api/room/edge" | "/remote/assistant/approve"
+        "/api/cue/go" | "/api/room/edge" | "/remote/assistant/approve" | "/api/pins/dismiss"
     ) {
         return None;
     }
@@ -377,4 +418,65 @@ pub fn post_allowed(
         }
     };
     json && same_origin
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pin_routes_parse_add_and_dismiss_and_keep_domain_id_separate_from_action_id() {
+        let st = RemoteState {
+            memory_pins: Some(serde_json::json!({
+                "surfaces": ["door"],
+                "pins": [{ "pin": { "id": "keys", "text": "Keys" } }]
+            })),
+            ..RemoteState::default()
+        };
+        let get = parse_request("GET", "/api/pins", "", &st);
+        assert_eq!(get.status, 200);
+        assert!(get.body.contains("Keys"));
+
+        let add = parse_request(
+            "POST",
+            "/api/pins",
+            r#"{"surface":"door","text":"Take umbrella","timer_minutes":10}"#,
+            &st,
+        );
+        assert_eq!(add.status, 200);
+        assert_eq!(
+            add.commands,
+            vec![RemoteCommand::MemoryPinAdd {
+                surface: "door".into(),
+                text: "Take umbrella".into(),
+                zone: None,
+                timer_minutes: Some(10),
+            }]
+        );
+
+        let dismiss = parse_request(
+            "POST",
+            "/api/pins/dismiss",
+            r#"{"id":"keys","action_id":"tap-9"}"#,
+            &st,
+        );
+        assert_eq!(dismiss.status, 200);
+        assert_eq!(
+            dismiss.commands,
+            vec![RemoteCommand::MemoryPinDismiss { id: "keys".into() }]
+        );
+        assert_eq!(
+            extract_action_id("/api/pins/dismiss", r#"{"id":"keys"}"#, None),
+            None
+        );
+        assert_eq!(
+            extract_action_id(
+                "/api/pins/dismiss",
+                r#"{"id":"keys","action_id":"tap-9"}"#,
+                None
+            ),
+            Some("tap-9".into())
+        );
+    }
 }

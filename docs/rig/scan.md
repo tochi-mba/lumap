@@ -11,7 +11,7 @@ every projector's picture is inside the frame, then *Scan the room*. Each projec
 shows white, black and stripe patterns while the others stay black: about twenty seconds each.
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
-(`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`) and the
+(`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`, `room.toml`) and the
 projector remembers its folder (`scan = "…"` in the project file).
 Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
 (before any scan, on the camera check and Quick Scan): *Check projector drift*, *Check
@@ -75,3 +75,18 @@ Right-click the picture for the rest:
 - *Fix the scan with Claude* is the same as the button.
 - *Shade the relief* and *Show the trouble spots* switch the shading and the numbered spots on the
   picture.
+
+## One model of the room
+
+Each projector's scan folder keeps `room.toml` alongside `scan.toml` (and copies it when you save a
+room spot). It holds the fitted wall and object planes (`[[plane]]`), detected edge lines
+(`[[line]]`) with how much of each line was backed by real points and which photos saw it, line
+crossings (`[[corner]]`), faces (`[[face]]`) pointing to closed loops of lines with parent/child
+links such as panels on a door, solver checks (`[[rule]]`), and your manual adjustments
+(`[[edit]]`).
+
+Keeping names, parent links, and edits in `room.toml` lets a saved scan reopen with the same
+surfaces and names, and lets screens explain inferred boundaries (such as `"I worked this side out
+from the other three"` when three sides were seen and the fourth was derived). If `room.toml` is
+missing, damaged, or written by a newer version, lumap rebuilds the model cleanly from the scan's
+photos, replays saved edits when compatible, and notes `"remade from the photos"`.

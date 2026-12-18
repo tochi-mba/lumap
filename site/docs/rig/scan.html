@@ -178,6 +178,7 @@
           <li class="level-2"><a href="#aiming-the-camera">Aiming the camera</a></li>
           <li class="level-2"><a href="#what-it-found">What it found</a></li>
           <li class="level-2"><a href="#put-the-scan-right">Put the scan right</a></li>
+          <li class="level-2"><a href="#one-model-of-the-room">One model of the room</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -189,7 +190,7 @@ every projector's picture is inside the frame, then <em>Scan the room</em>. Each
 shows white, black and stripe patterns while the others stay black: about twenty seconds each.
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one <a class="term" data-term="exposure" href="action-camera.html">exposure</a> before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/</code>
-(<code>photo.png</code>, <code>camera.png</code>, <code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>scan.toml</code>) and the
+(<code>photo.png</code>, <code>camera.png</code>, <code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>scan.toml</code>, <code>room.toml</code>) and the
 projector remembers its folder (<code>scan = &quot;…&quot;</code> in the project file).
 Beside <em>Scan the room</em>, <em>Check &amp; fine-tune...</em> opens the <a class="term" data-term="calibration-studio" href="calibration-studio.html">Calibration Studio</a> on its checklist
 (before any scan, on the camera check and <a class="term" data-term="quick-scan" href="calibration-studio.html">Quick Scan</a>): <em><a class="term" data-term="projector-drift" href="calibration-studio.html">Check projector drift</a></em>, <em>Check
@@ -246,6 +247,17 @@ went wrong and propose changes. It needs an <a class="term" data-term="api-key" 
 <li><em>Shade the relief</em> and <em>Show the trouble spots</em> switch the shading and the numbered spots on the
 picture.</li>
 </ul>
+<h2 id="one-model-of-the-room">One model of the room <a class="heading-link" href="#one-model-of-the-room" aria-label="Link to: One model of the room"><span aria-hidden="true">#</span></a></h2>
+<p>Each projector's scan folder keeps <code>room.toml</code> alongside <code>scan.toml</code> (and copies it when you save a
+room spot). It holds the fitted wall and object planes (<code>[[plane]]</code>), detected edge lines
+(<code>[[line]]</code>) with how much of each line was backed by real points and which photos saw it, line
+crossings (<code>[[corner]]</code>), faces (<code>[[face]]</code>) pointing to closed loops of lines with parent/child
+links such as panels on a door, solver checks (<code>[[rule]]</code>), and your manual adjustments
+(<code>[[edit]]</code>).</p>
+<p>Keeping names, parent links, and edits in <code>room.toml</code> lets a saved scan reopen with the same
+surfaces and names, and lets screens explain inferred boundaries (such as <code>&quot;I worked this side out from the other three&quot;</code> when three sides were seen and the fourth was derived). If <code>room.toml</code> is
+missing, damaged, or written by a newer version, lumap rebuilds the model cleanly from the scan's
+photos, replays saved edits when compatible, and notes <code>&quot;remade from the photos&quot;</code>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

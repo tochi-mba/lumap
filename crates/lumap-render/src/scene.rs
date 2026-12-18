@@ -12,6 +12,9 @@ use lumap_core::warp::{Quad, Warp, WarpError, WarpKind, WarpMesh};
 use lumap_sources::{Frame, SourceSet};
 use std::sync::{Arc, OnceLock};
 
+#[path = "night_filter.rs"]
+pub mod night_filter;
+
 /// Default subdivision per Bezier patch.
 pub const DEFAULT_MESH_DENSITY: u32 = 16;
 
@@ -491,17 +494,22 @@ impl Scene {
                 mask: MaskRaster::shared_unit_full(),
             });
         }
+        let mut post = Post {
+            blend: output.blend,
+            color: output.color,
+            master: project.master,
+            blackout: project.blackout,
+        };
+        if project.night_mode.enabled {
+            let clean = project.night_mode.sanitised();
+            night_filter::apply_night_to_post(&mut post, clean.warmth, clean.max_luminance);
+        }
         Ok(Self {
             output_id: output_id.to_string(),
             width,
             height,
             draws,
-            post: Post {
-                blend: output.blend,
-                color: output.color,
-                master: project.master,
-                blackout: project.blackout,
-            },
+            post,
             beam: None,
             tile: crate::tile::current(),
         })

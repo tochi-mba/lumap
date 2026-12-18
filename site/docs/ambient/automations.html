@@ -236,6 +236,7 @@ trace for <em>Try this rule now</em>, <em>Turn rule off</em> (or on), <em>Duplic
 <tr><td>Presence</td><td>The room's presence state turning active, greeting, resting or dark</td></tr>
 <tr><td>Music changes</td><td>The show's soundtrack, else the computer's media session, starting, stopping or changing song</td></tr>
 <tr><td>Projector moved</td><td>The camera finding that the rig no longer fits its scan</td></tr>
+<tr><td>Inbound <a class="term" data-term="webhook" href="#let-another-service-start-a-rule">webhook</a></td><td>Any local Home Assistant automation, Node-RED flow, or shortcut calling <code>POST /api/hook/&lt;id&gt;</code></td></tr>
 </tbody></table></div>
 <p>Battery, Wi-Fi and the media session are only read while a rule waits for them. The camera is the
 same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
@@ -248,10 +249,17 @@ shaking a phone that is the <a class="term" data-term="phone-remote" href="../in
 notification</em>. It is a real notification: every rule that waits for it runs.</p>
 <h3 id="let-another-service-start-a-rule">Let another service start a rule <a class="heading-link" href="#let-another-service-start-a-rule" aria-label="Link to: Let another service start a rule"><span aria-hidden="true">#</span></a></h3>
 <p>Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
-<em>Notification</em> rule answers it. It does that with a <strong>webhook</strong>: a web address the service calls when
-the thing happens. Open <em>Webhook &amp; OSC notifications</em> under your rules, press <em>Start remote webhook</em>,
-and copy the address it shows into the other service. The address holds a secret part, so give it
-only to services you trust. The line under it shows the words to send.</p>
+<em>Notification</em> or <em>Inbound webhook</em> rule answers it:</p>
+<ul>
+<li>Open <strong>Smart home &amp; webhooks</strong> under <em>Controllers</em> / <em>Automations</em> to configure outbound targets
+(<strong>+ Add Home Assistant</strong> or <strong>+ Add webhook</strong>, tested in the background with <strong>Test connection</strong>)
+and inbound webhook endpoints (<strong>+ Add inbound webhook</strong> -&gt; <code>POST /api/hook/&lt;id&gt;</code>).</li>
+<li>Outbound targets stay limited to local network addresses and block cloud metadata endpoints by
+default unless explicitly overridden under <em>Advanced network settings</em>.</li>
+<li>Inbound webhooks accept optional <code>X-Webhook-Secret</code>, <code>Authorization: Bearer</code>, or <code>?secret=</code>
+credentials per endpoint alongside optional <em>Notification</em> webhooks under <em>Webhook &amp; OSC
+notifications</em>.</li>
+</ul>
 <h2 id="conditions">Conditions <a class="heading-link" href="#conditions" aria-label="Link to: Conditions"><span aria-hidden="true">#</span></a></h2>
 <p><em>Between hours</em>, <em>Ambient is on</em>, <em>Show is running</em>, and <em>Sun is up</em> (untick it for <em>After
 sunset</em>).</p>
@@ -261,7 +269,8 @@ shows on the wall for a few seconds and goes), a cue <a class="term" data-term="
 parameter (a number, on or off, or text), the ambient scene on or off (<em>Send ambient away</em>), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (<em>Flash surface</em>), an Atmosphere, a style
-pack, one ambient piece, and the room pet's pose.</p>
+pack, one ambient piece, the room pet's pose, and <strong>Call webhook / Home Assistant</strong> (sending a
+service call or <a class="term" data-term="json" href="../developers/lab.html">JSON</a> payload to a configured local target without stalling the frame loop).</p>
 <p>Everything a rule changes in the show goes through the same checks as a person: in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> a
 rule cannot change what the live show refuses, flashes and notices stay dark during a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>,
 and an <a class="term" data-term="atmosphere" href="atmospheres.html">Atmosphere</a> is sent as the <code>apply_atmosphere</code> command, so it is refused while a show has

@@ -220,6 +220,195 @@ pub fn open_mobile_hotspot_settings() {
     }
 }
 
+/// Default executable name for the optional Kinect dark-room bridge sidecar.
+#[cfg(target_os = "windows")]
+pub const KINECT_BRIDGE_EXE: &str = "lumap-kinect-bridge.exe";
+/// Default executable name for the optional Kinect dark-room bridge sidecar.
+#[cfg(not(target_os = "windows"))]
+pub const KINECT_BRIDGE_EXE: &str = "lumap-kinect-bridge";
+
+/// Finds `lumap-kinect-bridge` beside the running `lumap` executable when installed.
+#[must_use]
+pub fn kinect_bridge_path() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let path = exe.parent()?.join(KINECT_BRIDGE_EXE);
+    path.is_file().then_some(path)
+}
+
+/// Builds the hidden background command launching `lumap-kinect-bridge` with lumap's PID so the
+/// sidecar self-terminates immediately if lumap exits or crashes (never leaving USB devices locked).
+#[must_use]
+pub fn kinect_bridge_command(
+    exe_path: &std::path::Path,
+    parent_pid: u32,
+    tcp_port: u16,
+    udp_port: u16,
+) -> std::process::Command {
+    let mut cmd = super::background(exe_path);
+    cmd.args([
+        "--parent-pid",
+        &parent_pid.to_string(),
+        "--depth-port",
+        &tcp_port.to_string(),
+        "--osc-port",
+        &udp_port.to_string(),
+    ])
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null());
+    cmd
+}
+
+/// Current lifecycle state of the optional Kinect bridge sidecar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BridgeSupervisorState {
+    /// Disabled by user setting (using standard webcam tracking).
+    Disabled,
+    /// Enabled, but `lumap-kinect-bridge` is not installed beside `lumap`.
+    Missing,
+    /// Sidecar process is running.
+    Running,
+    /// Sidecar exited on its own (e.g. no Kinect runtime or sensor connected).
+    Exited,
+    /// Launch or wait failed with an error note.
+    Unavailable(String),
+}
+
+/// Supervises the optional `lumap-kinect-bridge` child process and ensures clean shutdown.
+pub struct KinectBridgeSupervisor {
+    enabled: bool,
+    override_exe: Option<std::path::PathBuf>,
+    child: Option<std::process::Child>,
+    tcp_port: u16,
+    udp_port: u16,
+    retry_after: Option<std::time::Instant>,
+    status: String,
+    state: BridgeSupervisorState,
+}
+
+impl KinectBridgeSupervisor {
+    /// Creates a supervisor targeting `tcp_port` and `udp_port`, looking beside `lumap.exe`.
+    #[must_use]
+    pub fn new(tcp_port: u16, udp_port: u16) -> Self {
+        Self {
+            enabled: false,
+            override_exe: None,
+            child: None,
+            tcp_port,
+            udp_port,
+            retry_after: None,
+            status: "Using standard webcam tracking".to_string(),
+            state: BridgeSupervisorState::Disabled,
+        }
+    }
+
+    /// Creates a supervisor pointing at an explicit sidecar path (for testing or custom paths).
+    #[must_use]
+    pub fn with_exe(exe_path: std::path::PathBuf, tcp_port: u16, udp_port: u16) -> Self {
+        let mut s = Self::new(tcp_port, udp_port);
+        s.override_exe = Some(exe_path);
+        s
+    }
+
+    /// Enables or disables the optional Kinect bridge, stopping any running child immediately when
+    /// disabled.
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+        if !enabled {
+            self.stop();
+            self.state = BridgeSupervisorState::Disabled;
+            self.status = "Using standard webcam tracking".to_string();
+        }
+    }
+
+    /// Current plain-English supervisor status.
+    #[must_use]
+    pub fn status(&self) -> &str {
+        &self.status
+    }
+
+    /// Latest supervisor state.
+    #[must_use]
+    pub fn state(&self) -> &BridgeSupervisorState {
+        &self.state
+    }
+
+    /// Advances supervisor state: checks running child, spawns when enabled and present, or falls
+    /// back calmly if the bridge binary or Kinect runtime is absent.
+    pub fn tick(&mut self, now: std::time::Instant) -> &BridgeSupervisorState {
+        if !self.enabled {
+            self.stop();
+            self.state = BridgeSupervisorState::Disabled;
+            return &self.state;
+        }
+        if let Some(child) = &mut self.child {
+            match child.try_wait() {
+                Ok(None) => {
+                    self.state = BridgeSupervisorState::Running;
+                    return &self.state;
+                }
+                Ok(Some(code)) => {
+                    self.child = None;
+                    self.retry_after = Some(now + std::time::Duration::from_secs(3));
+                    self.status =
+                        format!("Kinect bridge stopped ({code}); using standard webcam tracking.");
+                    self.state = BridgeSupervisorState::Exited;
+                    return &self.state;
+                }
+                Err(e) => {
+                    self.child = None;
+                    self.status =
+                        format!("Kinect bridge unavailable ({e}); using standard webcam tracking.");
+                    self.state = BridgeSupervisorState::Unavailable(e.to_string());
+                    return &self.state;
+                }
+            }
+        }
+        if self.retry_after.is_some_and(|t| now < t) {
+            return &self.state;
+        }
+        let exe = self.override_exe.clone().or_else(kinect_bridge_path);
+        let Some(path) = exe.filter(|p| p.is_file()) else {
+            self.status =
+                "Optional Kinect bridge not found beside lumap; using standard webcam tracking."
+                    .to_string();
+            self.state = BridgeSupervisorState::Missing;
+            return &self.state;
+        };
+        let mut cmd =
+            kinect_bridge_command(&path, std::process::id(), self.tcp_port, self.udp_port);
+        match cmd.spawn() {
+            Ok(child) => {
+                self.child = Some(child);
+                self.retry_after = None;
+                self.status = "Kinect dark-room bridge running.".to_string();
+                self.state = BridgeSupervisorState::Running;
+            }
+            Err(e) => {
+                self.retry_after = Some(now + std::time::Duration::from_secs(3));
+                self.status =
+                    format!("Could not start Kinect bridge ({e}); using standard webcam tracking.");
+                self.state = BridgeSupervisorState::Unavailable(e.to_string());
+            }
+        }
+        &self.state
+    }
+
+    /// Terminates and reaps the child process so no USB device remains locked.
+    pub fn stop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for KinectBridgeSupervisor {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 /// The output names in a listing of one per line: trimmed, blank lines and repeats left out.
 #[must_use]
 pub fn parse_audio_outputs(text: &str) -> Vec<String> {
@@ -318,6 +507,58 @@ mod tests {
                 args.windows(2).any(|w| w == ["-f", "-"]) || args.iter().any(|a| a == "--stdin"),
                 "expected stdin flag in {args:?}"
             );
+        }
+    }
+
+    #[test]
+    fn kinect_supervisor_falls_back_when_absent_and_stops_mock_child_cleanly() {
+        let now = std::time::Instant::now();
+        let mut missing = KinectBridgeSupervisor::with_exe(
+            std::path::PathBuf::from("nonexistent-lumap-kinect-bridge.exe"),
+            9470,
+            9471,
+        );
+        missing.set_enabled(true);
+        assert_eq!(missing.tick(now), &BridgeSupervisorState::Missing);
+        assert!(missing.status().contains("webcam"));
+
+        let cmd = kinect_bridge_command(
+            std::path::Path::new("lumap-kinect-bridge.exe"),
+            12345,
+            9470,
+            9471,
+        );
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "--parent-pid",
+                "12345",
+                "--depth-port",
+                "9470",
+                "--osc-port",
+                "9471"
+            ]
+        );
+
+        // Spawn a benign mock binary (`cmd.exe` on Windows, `sh` elsewhere) and verify clean stop.
+        #[cfg(target_os = "windows")]
+        let mock_bin = std::path::PathBuf::from(r"C:\Windows\System32\cmd.exe");
+        #[cfg(not(target_os = "windows"))]
+        let mock_bin = std::path::PathBuf::from("/bin/sh");
+        if mock_bin.is_file() {
+            let mut sup = KinectBridgeSupervisor::with_exe(mock_bin, 9470, 9471);
+            sup.set_enabled(true);
+            let st = sup.tick(now).clone();
+            assert!(matches!(
+                st,
+                BridgeSupervisorState::Running | BridgeSupervisorState::Exited
+            ));
+            sup.set_enabled(false);
+            assert_eq!(sup.state(), &BridgeSupervisorState::Disabled);
         }
     }
 }

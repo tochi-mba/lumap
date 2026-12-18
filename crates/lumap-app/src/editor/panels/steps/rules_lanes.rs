@@ -4,7 +4,8 @@
 
 use super::rules_actions::edit_actions;
 use super::rules_pickers::{
-    cue_picker, gesture_picker, song_picker, weekday_picker, zone_picker, RulePickContext,
+    cue_picker, gesture_picker, inbound_hook_picker, song_picker, weekday_picker, zone_picker,
+    RulePickContext,
 };
 use eframe::egui::{self, RichText};
 use lumap_core::project::DAY_PARTS;
@@ -22,7 +23,7 @@ const PAD_BUTTONS: &[(&str, &str)] = &[
 ];
 
 /// How many kinds of trigger there are.
-pub const TRIGGER_KINDS: usize = 17;
+pub const TRIGGER_KINDS: usize = 18;
 
 /// Presence states a rule can wait for, as `(value, label)`.
 const PRESENCE_STATES: &[(&str, &str)] = &[
@@ -101,6 +102,7 @@ pub(super) const fn trigger_kind_index(t: &RuleTrigger) -> usize {
         RuleTrigger::Presence { .. } => 14,
         RuleTrigger::RoomActive => 15,
         RuleTrigger::GamepadShake => 16,
+        RuleTrigger::InboundHook { .. } => 17,
     }
 }
 
@@ -143,6 +145,12 @@ pub(super) fn default_trigger_for_index(idx: usize, ctx: &RulePickContext) -> Ru
         },
         15 => RuleTrigger::RoomActive,
         16 => RuleTrigger::GamepadShake,
+        17 => RuleTrigger::InboundHook {
+            hook_id: ctx
+                .inbound_hooks
+                .first()
+                .map_or_else(|| "*".into(), |(id, _)| id.clone()),
+        },
         _ => RuleTrigger::Notification { topic: "*".into() },
     }
 }
@@ -290,7 +298,27 @@ fn edit_trigger_params(
         | RuleTrigger::GamepadShake => {
             ui.label(RichText::new(hint(trigger)).small().weak());
         }
+        RuleTrigger::InboundHook { hook_id } => {
+            edit_inbound_hook_trigger(ui, rule_id, hook_id, ctx);
+        }
     }
+}
+
+fn edit_inbound_hook_trigger(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    hook_id: &mut String,
+    ctx: &RulePickContext,
+) {
+    inbound_hook_picker(ui, rule_id, hook_id, ctx);
+    let lbl = ui.label("Hook ID");
+    ui.add(
+        egui::TextEdit::singleline(hook_id)
+            .desired_width(95.0)
+            .hint_text("doorbell"),
+    )
+    .labelled_by(lbl.id)
+    .on_hover_text("Matches /api/hook/<id> (* matches any configured hook)");
 }
 
 /// `(label, value)` pairs as `(value, label)`.

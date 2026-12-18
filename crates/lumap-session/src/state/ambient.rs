@@ -9,10 +9,21 @@
 
 use super::ambient_presets::clean;
 use super::Editor;
+
+#[path = "ambient_follower.rs"]
+pub mod ambient_follower;
+#[path = "ambient_night.rs"]
+pub mod ambient_night;
+#[path = "spatial_grab.rs"]
+pub mod spatial_grab;
+
+pub use ambient_follower::FollowerRemoteStatus;
+pub use ambient_night::{NightPhase, NightStatus};
 use lumap_core::ambient::{Look, Moment, Phase};
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::project::{BlendMode, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
 use lumap_core::words::count;
+pub use spatial_grab::{GrabHapticCue, GrabPreview, GrabSummary};
 
 /// What a piece shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -221,9 +232,11 @@ impl Editor {
         }
         let moved = self.tick_cues(now) + usize::from(self.tick_master_fade(now));
         let before = self.ambient.look();
+        let before_night = self.night_status();
         self.tick_ambient(now);
         let presence = usize::from(self.presence_moved());
-        moved + usize::from(self.ambient.look() != before) + scan_landed + presence
+        let night_moved = usize::from(self.night_status() != before_night);
+        moved + usize::from(self.ambient.look() != before) + scan_landed + presence + night_moved
     }
 
     /// Today's local sunrise and sunset when the ambient schedule is set to follow the sun.
@@ -342,6 +355,10 @@ impl Editor {
         if let Some(why) = self.ambient_sound.trouble.take() {
             self.status = why;
         }
+        let _ = self.tick_followers(now);
+        let night_hour = hour.or_else(|| self.scene_hour());
+        let _ = self.tick_night_mode(now, night_hour);
+        let _ = self.tick_spatial_grab(now);
         mix
     }
 
@@ -380,6 +397,7 @@ impl Editor {
             }
             ("toggle", Some(false)) => {}
             ("hold", on) => self.ambient.hold(on.unwrap_or(true), now),
+            ("night", _) => return self.night_osc_control(value, now),
             _ => return false,
         }
         true

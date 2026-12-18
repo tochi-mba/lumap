@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-session/src/outline_surface.rs, crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/project/groups.rs, crates/lumap-vision/src/align/surface.rs]
-depends: [one-model-of-the-room, object-tree]
+depends: [object-tree]
 added: 2026-12-15
 ---
 The plan: A wall is the wall minus what hangs on it.

@@ -23,6 +23,7 @@ pub mod layout;
 mod live;
 pub mod lyrics;
 pub mod media;
+pub mod memory_pin;
 pub mod productivity;
 mod source;
 pub mod telemetry;
@@ -45,6 +46,10 @@ pub use kinds::{
     Pomodoro, Weather,
 };
 pub use live::{FpsMeter, TrackInfo, WidgetLive, LEVELS};
+pub use memory_pin::{
+    render_memory_pin_frame, MemoryPinRender, MemoryPinSource, DEFAULT_PIN_ACCENT, PIN_HEIGHT,
+    PIN_WIDTH,
+};
 pub use source::WidgetSource;
 
 /// Standard panel dimensions (`448 x 288`, crisp for mapped wall surfaces and thumbnails).

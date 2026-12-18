@@ -178,6 +178,7 @@
           <li class="level-2"><a href="#playing-the-built-in-games-from-the-editor">Playing the built-in games from the editor</a></li>
           <li class="level-2"><a href="#sound-and-steering">Sound and steering</a></li>
           <li class="level-2"><a href="#your-own-game">Your own game</a></li>
+          <li class="level-3"><a href="#vision-osc-payloads">Vision OSC payloads</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -222,6 +223,22 @@ small speaker in the controller. That works only with the cable in; without it t
 <p>With a game of your own on the wall, <em>Game surface</em> says where its picture goes: <em>All surfaces
 (stage)</em> spreads it over everything you mapped, or pick one surface. <em>Fallback to Ambient when game
 closes</em> shows the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when the game stops, and not a black wall.</p>
+<h3 id="vision-osc-payloads">Vision OSC payloads <a class="heading-link" href="#vision-osc-payloads" aria-label="Link to: Vision OSC payloads"><span aria-hidden="true">#</span></a></h3>
+<p>While Game Mode streams vision over <a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> (port <code>9001</code> by default), lumap sends every tracked hand,
+wall touch, light spot, zone, and viewer head pose in one steady format across webcams, dual
+cameras, and external depth bridges:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Vision OSC payloads"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">Arguments</th><th scope="col">Notes</th></tr></thead>
+<tbody>
+<tr><td><code>/lumap/hand/&lt;n&gt;</code></td><td><code>[x, y, pinch, seen, z_m, confidence]</code></td><td>Camera space (<code>n = 0..11</code>, capped at 12 hands / 6 people). First 3 floats match legacy <code>/lumap/hand/0</code>; <code>z_m</code> is <code>0.0</code> for 2D webcams.</td></tr>
+<tr><td><code>/lumap/stage/hand/&lt;n&gt;</code></td><td><code>[x, y, pinch, seen, z_m, confidence]</code></td><td>Stage space (<code>0..1</code>), matching <code>stage.json</code>. Sends <code>seen = 0</code> once when a hand leaves.</td></tr>
+<tr><td><code>/lumap/stage/touch/&lt;id&gt;</code></td><td><code>[x, y, depth_m_or_strength, touching]</code></td><td>Shared by dwell buttons, single-camera shadow touch, two-camera touch, and depth bridges (<code>touching = 1</code> on contact, <code>0</code> once on release).</td></tr>
+<tr><td><code>/lumap/stage/viewer/0</code></td><td><code>[x, y, z, yaw, pitch, seen]</code></td><td>Smoothed viewer eye pose (<code>yaw</code> and <code>pitch</code> in radians; <code>seen = 0</code> once when lost).</td></tr>
+<tr><td><code>/lumap/stage/pointer/&lt;n&gt;</code></td><td><code>[x, y, aiming, trigger, r, g, b]</code></td><td>Gyro controller pointer (<code>n = 0..7</code>) with player <a class="term" data-term="light-bar" href="../rig/controllers.html">lightbar</a> RGB (<code>0..1</code>). Mirrors seat <code>0</code> onto <code>/lumap/point/0</code> when trigger is held and no camera torch/laser spot is active.</td></tr>
+<tr><td><code>/lumap/stage/point/0</code></td><td><code>[x, y, strength, seen]</code></td><td>Brightest moving spot on the stage.</td></tr>
+<tr><td><code>/lumap/point/0</code></td><td><code>[x, y, strength]</code></td><td>Brightest moving spot in the camera's picture.</td></tr>
+<tr><td><code>/lumap/zone/&lt;id&gt;</code></td><td><code>[value]</code></td><td>Movement or presence in a camera zone (<code>0..1</code>).</td></tr>
+</tbody></table></div>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

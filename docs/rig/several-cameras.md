@@ -136,3 +136,15 @@ slows the scan down while the scan waits for it to catch up: give extra cameras 
 can. An extra camera added after a scan has no scan until you scan again. With more than one
 camera, the check before going live names any camera that has no picture or is frozen (*Camera
 trouble:*).
+
+## Two cameras vs an active depth sensor
+
+Standard RGB cameras remain the first-class default: one webcam handles scans, zones, and hands,
+and adding a second RGB camera unlocks blind-spot coverage, eye-safe beam dimming, and two-view
+triangulated wall touch.
+
+In rooms run in near-total darkness, an optional external depth bridge (such as Kinect v1 over USB
+2.0 + 12V adapter at 640x480 with 2 full skeletons, or Kinect v2 over dedicated USB 3.0 + PC
+adapter at 512x424 ToF depth with 6 full skeletons and `FaceFrame`) streams person masks, 3D bodies,
+and 1-3 cm wall taps without visible light. Whenever depth frames pause for 1.5 seconds, lumap
+returns cleanly to standard webcam mode.

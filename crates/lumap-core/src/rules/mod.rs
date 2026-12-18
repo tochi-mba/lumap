@@ -177,6 +177,12 @@ pub enum RuleTrigger {
     RoomActive,
     /// The show remote controller was shaken (three quick swings; see [`shake`]).
     GamepadShake,
+    /// An inbound local webhook arrived on `/api/hook/<hook_id>`.
+    InboundHook {
+        /// Configured hook id (`""` or `"*"` matches any hook).
+        #[serde(default)]
+        hook_id: String,
+    },
 }
 
 fn default_button() -> String {
@@ -221,6 +227,7 @@ impl RuleTrigger {
             Self::Presence { .. } => "Presence",
             Self::RoomActive => "Someone comes in",
             Self::GamepadShake => "Controller shaken",
+            Self::InboundHook { .. } => "Inbound webhook",
         }
     }
 
@@ -275,6 +282,10 @@ impl RuleTrigger {
             Self::Presence { state } => format!("Room turns {}", state.trim()),
             Self::RoomActive => "Someone comes in".to_string(),
             Self::GamepadShake => "Controller shaken".to_string(),
+            Self::InboundHook { hook_id } if hook_id.trim().is_empty() || hook_id.trim() == "*" => {
+                "Any inbound webhook".to_string()
+            }
+            Self::InboundHook { hook_id } => format!("Webhook {}", hook_id.trim()),
         }
     }
 
@@ -375,6 +386,10 @@ impl RuleTrigger {
                         .to_ascii_lowercase()
                         .contains(&song.trim().to_ascii_lowercase());
                 play_ok && song_ok
+            }
+            (Self::InboundHook { hook_id }, RuleEvent::InboundHook { hook_id: hit, .. }) => {
+                let needle = hook_id.trim();
+                needle.is_empty() || needle == "*" || hit.trim().eq_ignore_ascii_case(needle)
             }
             _ => false,
         }
@@ -569,6 +584,18 @@ pub enum RuleAction {
         #[serde(default = "default_pose")]
         pose: String,
     },
+    /// Call a configured Home Assistant service or local JSON webhook target.
+    CallWebhook {
+        /// Id of the smart home target.
+        #[serde(default)]
+        target_id: String,
+        /// Home Assistant `domain.service` (e.g. `"light.turn_off"`), optional for generic webhooks.
+        #[serde(default)]
+        service: String,
+        /// JSON object body sent in the POST request.
+        #[serde(default)]
+        payload_json: String,
+    },
 }
 
 fn default_pose() -> String {
@@ -635,6 +662,17 @@ impl RuleAction {
                 format!("Pet {pose}")
             }
             Self::CreatureAct { creature, pose } => format!("Pet {creature} {pose}"),
+            Self::CallWebhook {
+                target_id, service, ..
+            } => {
+                let tgt = target_id.trim();
+                let svc = service.trim();
+                match (tgt.is_empty(), svc.is_empty()) {
+                    (true, _) => "Call smart home webhook".to_string(),
+                    (false, true) => format!("Webhook {tgt}"),
+                    (false, false) => format!("{tgt}: {svc}"),
+                }
+            }
         }
     }
 }
@@ -753,6 +791,13 @@ pub enum RuleEvent {
     RoomActive,
     /// The show remote controller was shaken.
     GamepadShake,
+    /// An inbound local webhook arrived on `/api/hook/<hook_id>`.
+    InboundHook {
+        /// Hook id that received the request.
+        hook_id: String,
+        /// Raw JSON payload supplied by the caller.
+        payload_json: String,
+    },
 }
 
 /// Output produced by [`RuleEngine::evaluate`] for one rule firing.
@@ -898,3 +943,47 @@ impl RuleEngine {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod smart_home_tests {
+    use super::*;
+
+    #[test]
+    fn inbound_hook_and_call_webhook_roundtrip() {
+        let trig = RuleTrigger::InboundHook {
+            hook_id: "doorbell".into(),
+        };
+        assert_eq!(
+            (trig.kind_label(), trig.summary().as_str()),
+            ("Inbound webhook", "Webhook doorbell")
+        );
+        let ev = |h: &str| RuleEvent::InboundHook {
+            hook_id: h.into(),
+            payload_json: "{}".into(),
+        };
+        assert!(trig.matches(&ev("DOORBELL")) && !trig.matches(&ev("other")));
+        assert!(RuleTrigger::InboundHook {
+            hook_id: "*".into()
+        }
+        .matches(&ev("any")));
+        let act = RuleAction::CallWebhook {
+            target_id: "ha_living".into(),
+            service: "light.turn_off".into(),
+            payload_json: r#"{"entity_id":"light.lamp"}"#.into(),
+        };
+        assert_eq!(act.summary(), "ha_living: light.turn_off");
+        let rule = Rule {
+            id: "r1".into(),
+            name: "Doorbell off".into(),
+            enabled: true,
+            trigger: trig,
+            conditions: Vec::new(),
+            run_during_show: true,
+            actions: vec![act],
+            cooldown_seconds: 1.0,
+        };
+        let back: Rule = toml::from_str(&toml::to_string(&rule).unwrap()).unwrap();
+        assert_eq!(back, rule);
+    }
+}

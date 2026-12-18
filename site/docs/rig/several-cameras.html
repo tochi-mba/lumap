@@ -182,6 +182,7 @@
           <li class="level-2"><a href="#walkaround">Walkaround</a></li>
           <li class="level-2"><a href="#what-each-camera-is-for">What each camera is for</a></li>
           <li class="level-3"><a href="#several-cameras-1">Several cameras</a></li>
+          <li class="level-2"><a href="#two-cameras-vs-an-active-depth-sensor">Two cameras vs an active depth sensor</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -297,6 +298,15 @@ slows the scan down while the scan waits for it to catch up: give extra cameras 
 can. An extra camera added after a scan has no scan until you scan again. With more than one
 camera, the check before going live names any camera that has no picture or is frozen (<em>Camera
 trouble:</em>).</p>
+<h2 id="two-cameras-vs-an-active-depth-sensor">Two cameras vs an active depth sensor <a class="heading-link" href="#two-cameras-vs-an-active-depth-sensor" aria-label="Link to: Two cameras vs an active depth sensor"><span aria-hidden="true">#</span></a></h2>
+<p>Standard RGB cameras remain the first-class default: one webcam handles scans, zones, and hands,
+and adding a second RGB camera unlocks blind-spot coverage, eye-safe beam dimming, and two-view
+triangulated wall touch.</p>
+<p>In rooms run in near-total darkness, an optional external depth bridge (such as Kinect v1 over USB
+2.0 + 12V adapter at 640x480 with 2 full skeletons, or Kinect v2 over dedicated USB 3.0 + PC
+adapter at 512x424 ToF depth with 6 full skeletons and <code>FaceFrame</code>) streams person <a class="term" data-term="mask" href="../design/masks-and-pins.html">masks</a>, 3D bodies,
+and 1-3 cm wall taps without visible light. Whenever depth frames pause for 1.5 seconds, lumap
+returns cleanly to standard webcam mode.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

@@ -217,7 +217,7 @@ fn the_companion_http_api_lists_and_changes_the_scene() {
     let state = published(&e);
     let got = parse_request("GET", "/api/companion/ambient", "", &state);
     assert_eq!(got.status, 200);
-    let listing: serde_json::Value = serde_json::from_str(&got.body).unwrap();
+    let listing: Value = serde_json::from_str(&got.body).unwrap();
     assert_eq!(listing["surfaces"].as_array().unwrap().len(), 3);
     assert_eq!(listing["surfaces"][2]["nicknames"][0], "the shelf");
     assert_eq!(listing["pieces"][0]["shows"], "clock");
@@ -259,7 +259,7 @@ fn the_companion_http_api_lists_and_changes_the_scene() {
     );
     assert_eq!(unclear.status, 409);
     assert!(unclear.commands.is_empty());
-    let answer: serde_json::Value = serde_json::from_str(&unclear.body).unwrap();
+    let answer: Value = serde_json::from_str(&unclear.body).unwrap();
     assert_eq!(answer["candidates"].as_array().unwrap().len(), 3);
 
     e.project.companion.allow_ambient_edits = false;

@@ -699,6 +699,7 @@ pub mod rules;
 mod rules_watch;
 pub mod selection;
 mod session;
+mod smart_home_state;
 mod source_group;
 pub mod stage;
 pub mod stick_rest;

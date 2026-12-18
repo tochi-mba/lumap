@@ -4,6 +4,9 @@
 //! speech synthesis, manage blurry/shadowed/manual dead zones so the screen stays legible on any
 //! mapped wall, track the room camera, preview what the AI sees off-thread, and export the SDK.
 
+#[path = "companion_pins_ui.rs"]
+pub mod companion_pins_ui;
+
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText, Stroke, Vec2};
@@ -91,14 +94,14 @@ pub fn card(
     if let Some(warn) = editor.companion.voice.status_warning() {
         crate::theme::notice(
             ui,
-            &format!("{warn} — showing speech bubbles only until voice recovers."),
+            &format!("{warn} -- showing speech bubbles only until voice recovers."),
             crate::theme::WARNING,
         );
     }
     if editor.companion_bubble_suppressed() {
         crate::theme::notice(
             ui,
-            "Speech bubbles are paused here — no mapped surface is wide enough to read comfortably.",
+            "Speech bubbles are paused here -- no mapped surface is wide enough to read comfortably.",
             crate::theme::WARNING,
         );
     }
@@ -391,6 +394,30 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
     };
     ui.label(RichText::new(legibility_text).color(status_color).small());
 
+    if editor.companion.face_dimmed {
+        crate::theme::notice(
+            ui,
+            "Face light dimmed -- someone stepped in front of the companion.",
+            crate::theme::WARNING,
+        );
+    }
+    if let Some(perch) = &editor.companion.active_perch {
+        ui.label(
+            RichText::new(format!(
+                "Resting on scanned ledge ({:.0}%-{:.0}% across at {:.0}% height)",
+                perch.x0 * 100.0,
+                perch.x1 * 100.0,
+                perch.y * 100.0
+            ))
+            .color(crate::theme::SIGNAL)
+            .small(),
+        );
+    }
+
+    placement_action_buttons(ui, editor, &cfg);
+}
+
+fn placement_action_buttons(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionConfig) {
     ui.horizontal_wrapped(|ui| {
         let has_spots = !editor.companion.safe_spots.is_empty();
         if ui
@@ -428,15 +455,19 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
                 instant: false,
             });
         }
-        let mut follow = cfg.follow_camera;
+        let prev_follow = match cfg.follow_camera {
+            FollowCameraMode::TowardUser => FollowCameraMode::BesideUser,
+            other => other,
+        };
+        let mut follow = prev_follow;
         egui::ComboBox::from_label("Camera awareness")
             .selected_text(follow.label())
             .show_ui(ui, |ui| {
-                for f in FollowCameraMode::ALL {
+                for f in [FollowCameraMode::Off, FollowCameraMode::BesideUser] {
                     ui.selectable_value(&mut follow, f, f.label());
                 }
             });
-        if follow != cfg.follow_camera {
+        if follow != prev_follow {
             editor.companion_settings(|c| c.follow_camera = follow);
         }
     });
@@ -586,6 +617,8 @@ pub(super) fn boundaries_section(
         ui.data_mut(|d| d.insert_temp(pick_key, pick));
     }
 
+    avoid_pin_picker_row(ui, editor);
+
     ui.horizontal_wrapped(|ui| {
         if ui
             .small_button("+ Add center dead zone")
@@ -608,6 +641,44 @@ pub(super) fn boundaries_section(
     });
 
     dead_zone_list(ui, editor, &cfg);
+    companion_pins_ui::pins_section(ui, editor);
+}
+
+fn avoid_pin_picker_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let pin_names: Vec<String> = editor
+        .project
+        .surfaces
+        .iter()
+        .flat_map(|s| s.pins.iter().map(|p| p.name.clone()))
+        .collect();
+    if pin_names.is_empty() {
+        return;
+    }
+    let pin_key = ui.make_persistent_id("lumap-companion-avoid-pin-pick");
+    let mut pin_pick: String = ui
+        .data(|d| d.get_temp(pin_key))
+        .unwrap_or_else(|| pin_names[0].clone());
+    if !pin_names.contains(&pin_pick) {
+        pin_pick.clone_from(&pin_names[0]);
+    }
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_label("Named pin to avoid")
+            .selected_text(pin_pick.clone())
+            .width(120.0)
+            .show_ui(ui, |ui| {
+                for pname in &pin_names {
+                    ui.selectable_value(&mut pin_pick, pname.clone(), pname.as_str());
+                }
+            });
+        if ui
+            .small_button("Keep away from pin")
+            .on_hover_text("Add an undoable dead zone around this named wall pin")
+            .clicked()
+        {
+            let _ = editor.companion_avoid_pin(&pin_pick, None);
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(pin_key, pin_pick));
 }
 
 /// Each dead zone: label, reason, place and size, and Remove.

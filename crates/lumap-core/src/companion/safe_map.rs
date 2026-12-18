@@ -747,6 +747,82 @@ impl SafeMap {
         }
         stats
     }
+
+    /// Resolves a spatial memory pin near `desired` (`[x, y]` in `0..1`) with `pin_size`,
+    /// staying on `target_surface` (when mapped and given) and nudging clear of blocked cells or
+    /// extra `(label, [x, y], radius)` obstacles. Returns `(position, nudged, reason)`.
+    #[must_use]
+    pub fn resolve_pin(
+        &self,
+        desired: [f32; 2],
+        pin_size: [f32; 2],
+        target_surface: Option<&str>,
+        obstacles: &[(&str, [f32; 2], f32)],
+    ) -> ([f32; 2], bool, Option<String>) {
+        let cx = if desired[0].is_finite() {
+            desired[0]
+        } else {
+            0.5
+        }
+        .clamp(0.04, 0.96);
+        let cy = if desired[1].is_finite() {
+            desired[1]
+        } else {
+            0.5
+        }
+        .clamp(0.04, 0.96);
+        let hw = pin_size[0].clamp(0.04, 0.5) * 0.5;
+        let hh = pin_size[1].clamp(0.04, 0.5) * 0.5;
+        let has_surf =
+            target_surface.is_some_and(|sid| self.surface_table.iter().any(|s| s == sid));
+        let hit = |u: f32, v: f32| -> Option<String> {
+            for &(label, pos, rad) in obstacles {
+                if (u - pos[0]).hypot(v - pos[1]) < rad + hw.min(hh) * 0.6 {
+                    return Some(label.to_string());
+                }
+            }
+            if has_surf && self.surface_name(self.cell_index(u, v)) != target_surface {
+                return target_surface.map(|s| format!("Outside {s}"));
+            }
+            self.footprint_summary(u, v, pin_size, true)
+                .0
+                .map(|r| r.label().to_string())
+        };
+        let Some(why) = hit(cx, cy) else {
+            return ([cx, cy], false, None);
+        };
+        let mut best_full: Option<(f32, [f32; 2])> = None;
+        let mut best_cell: Option<(f32, [f32; 2])> = None;
+        for iy in 0..self.height {
+            let v = ((iy as f32 + 0.5) / self.height as f32).clamp(hh, 1.0 - hh);
+            for ix in 0..self.width {
+                let idx = iy * self.width + ix;
+                if self.cells[idx] != CellState::Clear
+                    || (has_surf && self.surface_name(idx) != target_surface)
+                {
+                    continue;
+                }
+                let u = ((ix as f32 + 0.5) / self.width as f32).clamp(hw, 1.0 - hw);
+                if obstacles
+                    .iter()
+                    .any(|&(_, p, r)| (u - p[0]).hypot(v - p[1]) < r + hw.min(hh) * 0.6)
+                {
+                    continue;
+                }
+                let cost = (u - cx).hypot(v - cy) - self.legibility[idx] * 0.08;
+                if best_cell.is_none_or(|b| cost < b.0) {
+                    best_cell = Some((cost, [u, v]));
+                }
+                if self.footprint_summary(u, v, pin_size, false).0.is_none()
+                    && best_full.is_none_or(|b| cost < b.0)
+                {
+                    best_full = Some((cost, [u, v]));
+                }
+            }
+        }
+        let pos = best_full.or(best_cell).map_or([cx, cy], |b| b.1);
+        (pos, true, Some(why))
+    }
 }
 
 #[cfg(test)]

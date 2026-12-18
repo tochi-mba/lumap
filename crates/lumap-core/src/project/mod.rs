@@ -270,6 +270,30 @@ pub struct Project {
     /// Named collapsible surface groups for the hierarchical Scene Outliner.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<SurfaceGroup>,
+    /// Named logical follower slots and per-zone surface layout overrides.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::follower::FollowerConfig::is_empty"
+    )]
+    pub followers: crate::follower::FollowerConfig,
+    /// Evening wind-down and projector-friendly sleep configuration.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::night::NightModeConfig::is_empty"
+    )]
+    pub night_mode: crate::night::NightModeConfig,
+    /// Strictly LAN-local smart home bridge targets and inbound webhooks.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::smart_home::SmartHomeConfig::is_empty"
+    )]
+    pub smart_home: crate::smart_home::SmartHomeConfig,
+    /// Wall-anchored spatial memory pins, reminders, and timers.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::memory_pins::MemoryPinsConfig::is_empty"
+    )]
+    pub memory_pins: crate::memory_pins::MemoryPinsConfig,
     /// Preserved top-level fields unknown to this build so load -> save never drops data.
     #[serde(flatten, default, skip_serializing_if = "toml::Table::is_empty")]
     pub extra: toml::Table,
@@ -300,6 +324,10 @@ impl Default for Project {
             countdown: crate::cues::ShowCountdown::default(),
             viewpoints: Vec::new(),
             groups: Vec::new(),
+            followers: crate::follower::FollowerConfig::default(),
+            night_mode: crate::night::NightModeConfig::default(),
+            smart_home: crate::smart_home::SmartHomeConfig::default(),
+            memory_pins: crate::memory_pins::MemoryPinsConfig::default(),
             extra: toml::Table::new(),
         }
     }

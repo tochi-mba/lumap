@@ -9,6 +9,7 @@
 # Studio layout and file recovery
 + Add
 + Add camera
++ Add Home Assistant
 + Add show...
 + Add surface here
 + Battery -> Status
@@ -61,6 +62,7 @@ Active owner
 Active sender (leave empty)
 Adaptive text size on soft walls
 Add (network) as a camera
+Add a local Home Assistant server
 Add a projector
 Add a projector first
 Add a projector to use this display
@@ -69,6 +71,7 @@ Add a surface first
 Add a surface to this projector
 Add a zone
 Add as separate surfaces
+Add Follower
 Add frame folder...
 Add keyframe
 Add layer
@@ -85,6 +88,7 @@ Add your media...
 Additional & role cameras
 Adds this recipe, fitted to this show
 Advanced
+Advanced network settings
 After a new scan
 After sunset
 Afternoon
@@ -104,6 +108,7 @@ All on: light every edge
 All Projectors (Main Camera)
 All surfaces (stage)
 Allow AI to access live camera
+Allow internet addresses outside my home network
 Allow internet fetch (opt-in)
 Allow photos & approve
 Allow sending room photos to Claude
@@ -182,6 +187,7 @@ Battery low -> Status panel
 Battery threshold
 Bauhaus
 Beat and energy
+Bed
 Before going live
 Before you go live
 Bend into a curve
@@ -266,6 +272,8 @@ Cannot tell
 Card
 Centre
 Centre its sticks
+Change follower source
+Change grab sound feedback
 Changes
 Charging
 Check & fine-tune
@@ -287,11 +295,13 @@ Cherry blossom drift
 Choose a file in the box
 Choose a folder and export the kit
 Choose content
+Choose how the procedural avatar face looks
 Choose new places
 Choose param
 Choose piece
 Choose pose
 Choose surface
+Choose target
 Cinema
 Circle / B
 Classic
@@ -352,14 +362,18 @@ Content library
 Contour map
 Control
 Control**, on the
+Controller (hold trigger to draw)
 Controller (USB only)
 Controller button
 Controller connected
 Controller glow
+Controller gyro pointer
+Controller haptic ticks
 Controller heard
 Controller off
 Controller OK
 Controller shaken
+Controller stick / buttons
 Controllers and roles
 Controllers may vibrate
 Convert to Quad
@@ -378,7 +392,9 @@ Couldn't check
 Count down before each
 Countdown (s)
 Create 1 projector
+Create a local /api/hook/<id> trigger endpoint
 Create without saving
+Crisp pen
 Cross / A
 Crosshair
 Ctrl+[ / Ctrl+]
@@ -407,6 +423,7 @@ Daylight (80%)
 Deep water
 Default
 Default falling poem
+Degrees across wall
 Delete / Backspace
 Delete camera zone
 Delete for good
@@ -424,6 +441,7 @@ Deny
 Depth
 Design from prompt
 Design guide
+Desk
 Desk shelf
 Detach into native OS window
 Details: any address
@@ -443,7 +461,10 @@ Discard
 Disco
 DISCONNECTED
 Dismiss
+Dismiss this note (undoable)
+Dismissed pins
 Displays (add a projector first)
+Distance
 Do something when somebody moves here
 Dock
 Dock as floating editor PiP
@@ -472,6 +493,7 @@ Drawing webcam
 Drifting colours
 Drop group to send to back
 Drop here to send to back
+Drop sound file
 Drop to add to the show
 Duplicate
 Duplicate  (Ctrl+D)
@@ -499,6 +521,7 @@ Empty = notification title/body
 Empty minutes
 Enable AI vision feed
 Enable assistant
+Enable or disable room grab-and-snap movement
 End hour
 End the game
 Engine
@@ -509,6 +532,7 @@ Escape twice
 Escape twice unlocks the editor
 Even out bright and pale
 Evening
+Evening wind-down
 Every day
 Every live show
 Every pet
@@ -539,6 +563,7 @@ Fade out
 Fader from
 Fader to
 Fades in over
+Failed
 Fallback
 Far away
 Feed 1920x1080 at 60 fps
@@ -567,6 +592,7 @@ Fix the scan with Claude
 Fixed hours
 Fixed on surface
 Flash
+Flash colour
 Flash duration
 Flash its light
 Flash names
@@ -575,6 +601,8 @@ Flash ON
 Flash on tile alerts
 Flash slow
 Flash steady
+Flash surface colour
+Flash surface duration
 Flash the names
 Flat sharp bands for text
 Flatten the curve
@@ -593,8 +621,13 @@ Focus canvas
 Focus: projector pixels of blur
 Follow after
 Follow Canvas
+Follow evening schedule
+Follow freely
 Follow time of day
-Follow user (camera)
+Follower fine tuning
+Follower screens
+Following
+Following / Pinned here
 For game developers
 Forget
 Forget centre
@@ -633,6 +666,10 @@ Go live now
 Goes at
 Gold
 Good spot - take the photo
+Grab & move in the room
+Grab & snap options
+Grab active
+Grab keys / umbrella
 Green gain
 Greet
 Greeting
@@ -644,6 +681,7 @@ Grid pulse
 Group selected surfaces
 Guess from timezone
 Guest
+Hand pinch
 Hand tracking & desk paint
 Hands
 Hands cannot be followed here
@@ -666,6 +704,7 @@ Hide all
 Hide ambient
 Hide controller diagram
 Hide group
+Hide pins while a show runs
 Hide this bar
 Hold
 Hold / release projector wall snapshot
@@ -677,6 +716,12 @@ Hold to show PIN
 Hold to stop show
 HOLDING WALL
 HOME
+Home Assistant
+Home Assistant / hub address
+Home Assistant service as domain.service
+Home Assistant service call (/api/services)
+Hook ID
+Hook name
 Hour
 How bright a surface is
 How bright the resting room is
@@ -691,6 +736,7 @@ How solid a surface is
 How solid one piece is
 How strongly they vibrate
 Hz
+I see someone
 Idle
 Idle sleep (s)
 Ignore
@@ -734,6 +780,7 @@ Joining...
 Jump to pin
 Kaleidoscope
 Keep all ... separate
+Keep away from pin
 Keep game window focused
 Keep it
 Keep it in my show
@@ -752,6 +799,7 @@ Keyframe ease
 Keyframe heavy motor
 Keyframe light motor
 Keyframe time
+Kitchen
 L1 / LB
 Lab
 Lamp glow
@@ -782,6 +830,7 @@ Learn button
 Learn fader
 Learn switch
 Learn target
+Leave a note on a wall
 Leave it where it is
 Leave out blurry zones
 Leave out blurry/shadowed/unmapped zones
@@ -888,11 +937,15 @@ Master to full
 Match source aspect
 Match the content's shape
 Match the greys
+Matches /api/hook/<id> (* matches any configured hook)
 Max 100%
+Max brightness ceiling
 Maximum blur threshold
 Measure from white photo
 Measured Scan Light
 Measuring frame timing...
+Memory pin options
+Memory Pins
 Menu
 Messages -> Flash hallway
 Microphone
@@ -913,6 +966,7 @@ Mobile hotspot
 Monday
 Mood
 More
+More sensitive
 More surface actions
 Morning
 Mouth open layer
@@ -950,6 +1004,7 @@ Muted
 MY DAY
 My phone can't open it
 Name
+Named pin to avoid
 Nature
 Neon
 Neon Cyan
@@ -972,6 +1027,7 @@ Next: 3 · Finale
 Night
 Night garden
 Night sky
+No active memory pins
 No camera detected
 No controller detected
 No edge is lit
@@ -988,6 +1044,7 @@ No projectors yet
 No room game is running
 No room scan yet
 No show running
+No smart home targets yet
 No sound attached
 No sunrise today
 No surface to put pieces on
@@ -1010,6 +1067,7 @@ Not seen by the camera
 Not shown: the gauges read this computer
 Not used
 Not yet
+Note
 NOTE BOARD
 Nothing is running
 Nothing placed yet
@@ -1020,6 +1078,7 @@ Nova
 Now
 Nowhere yet
 Nudge
+Nudged
 Number
 Off
 Off (full performance)
@@ -1058,6 +1117,8 @@ Open the show from its new location
 Open this controller now
 Open without saving
 Open...
+Optional audio path
+Optional Bearer / X-Webhook-Secret
 Options / Start
 Or drag across the camera picture
 Orb
@@ -1077,6 +1138,7 @@ Pace
 Packs
 Pad
 Pad low
+Paint with a controller
 Palette
 Panel
 PanelState
@@ -1125,9 +1187,13 @@ Piece fills its surface
 Piece sound
 Piece style
 Piece visible
+Pin here
+Pin screens here
 Pin this corner
 Pin tool
 Pin virtual controller here
+Pinch hold delay
+Pinned here
 Place it by hand
 Place on free displays
 Placement
@@ -1151,6 +1217,7 @@ Play without saving
 Playful
 Playlist
 PlayStation controllers
+Point
 Pop out
 Portal
 Pose
@@ -1164,8 +1231,10 @@ Precise
 Presence & Boundaries
 Presence changes
 Presence fade
+Presence fine tuning
 Presence state
 Presence: Active
+Presence: Cannot see
 Presence: Dark
 Presence: Greeting
 Presence: Manual only
@@ -1211,6 +1280,7 @@ Radius
 Rain on the window
 Rainbow
 Ramp
+Ramp time
 Ramp up
 Re-aligning
 Re-aligning the scans to the camera...
@@ -1299,6 +1369,7 @@ Restart
 Restart game
 Resting
 Resting brightness
+Restore
 Resume
 Resume game
 Resume show
@@ -1308,6 +1379,8 @@ Retro terminal
 Retry camera
 Return home
 Return to ambient at the end
+Return to follow-me
+Return to the procedural animated avatar face
 Reveal in layers
 Review them in Design
 REX TECHNOLOGIES
@@ -1319,6 +1392,8 @@ Romance
 Room
 Room and light
 Room and presence
+Room asleep
+Room behaviors
 Room content
 Room edges
 Room empty
@@ -1327,6 +1402,7 @@ Room light
 Room light level
 Room map: drag to turn it
 Room speakers
+Room zone presets
 Rotate
 Rotate 90°
 Rotate left
@@ -1389,6 +1465,7 @@ Search library
 Seasonal
 Seconds per photo
 Seconds without anybody before the room rests
+Secret saved (hidden)
 See the focus & room realism
 See the projector picture
 See the stage
@@ -1419,10 +1496,13 @@ Send surface to back
 Send test notification
 Send to back
 Sensitivity
+Service
 Set a date as YYYY-MM-DD
 Set blend widths where placed projectors overlap
 Set blend widths wherever placed projectors overlap
+Set it down to steady it
 Set up my room
+Set zone follower pin
 Settings...
 Shade
 Shade everything standing off the main wall
@@ -1433,6 +1513,7 @@ Shadows
 Shape
 Share / Back
 Share the live camera
+Shared secret (kept private)
 Sharpen the unsure spots
 Sharper places for this text
 Sharpness
@@ -1509,21 +1590,27 @@ Simulate focus blur
 Simulate room washout
 Simulate shadows
 Simulated
+Simulated person distance
+Simulated person height
 Simulated wall (blur + shadows)
 Sit
 Skip
 Skip controller
 Skip next
 Sleep
+Sleep after stillness
 Sleepy
 Slowly, for daylight
+Smart home target
 Smooth
 Snap
 Snap corners
 Snap edges
+Snap sound file
 Snap to the room edge
 Snow on wall
 Snowfall
+Soft floor sliver when asleep
 Soft warm light
 Soft white light
 Solid
@@ -1533,6 +1620,7 @@ Something else (its address is below)
 Something stands in the light of ...
 Song
 Sound
+Sound feedback
 Sound: no player
 Sound: ready
 Sparkle
@@ -1576,6 +1664,7 @@ Status colour
 Status colour of its own
 Status layout
 Status style
+Stay before switching
 Stay beside user (camera)
 Stay on mapped surfaces
 Stay threshold
@@ -1621,6 +1710,7 @@ Surfaces and library
 Sweep left to right
 Switch camera
 Switch it on
+Switch margin
 Switch Starter / Studio mode
 Switch to Projector view
 Sync with scene
@@ -1638,14 +1728,17 @@ Tap
 Tap again to unlock editor
 Tap once to keep the screen on
 Target date
+Target name
 Target projector
 Tell it
+Test connection
 Test fire this zone
 Test message
 Test notification
 Test picture
 Test this spot
 Test topic
+Testing...
 Text
 Text colour
 Text size
@@ -1689,14 +1782,17 @@ Thursday
 Tilt the controller to steer
 Time and sun
 Time of day
+Timer
 Timing, style & daylight
 Tint
 Title
 TO DO
-Toast duration
 TODAY
 Toggle ambient on wall
 Toggle focus blur map
+Toggle grab haptic ticks
+Toggle orientation sliver
+Toggle wind-down schedule
 Too blurry for text
 Too bright to read (box shown)
 Too-bright
@@ -1752,6 +1848,7 @@ Turns this camera's picture a quarter anticlockwise
 Turns this camera's picture a quarter clockwise
 Twenty minutes of movement
 Two projector demo
+Type a short note or reminder first
 Unclear is never guessed
 Undid
 Undo
@@ -1794,22 +1891,31 @@ Violet
 Visible
 Voice & Senses
 Voice and text
+Voice is not working
 VU: no meter
 Waiting
 Waiting for a control
 Waiting for the camera...
+Waiting for wall
 Waiting: not triggered yet
 Wake after motion for
+Wake in zone
 Wake on camera motion
+Wake room
 Wake threshold
 Walk
 Walk around the room (one camera)
 Wall
 Wall checks
+Wall edge hold margin
 Wall held
+Wall notes
 Wall seen once
+Wall surface
 Warm
 Warm 2700K
+Warm amber
+Warm wind-down on
 Washed
 Washed-out
 Watches the desk
@@ -1857,6 +1963,8 @@ Width (px)
 Width of that part
 WifiTools
 Wildfire
+Wind-down schedule
+Wind-down scheduled
 Wipe
 Wipe a wall people paint on
 Wireframe

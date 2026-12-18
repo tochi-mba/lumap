@@ -209,11 +209,23 @@ fn readme(packs: KitPacks, kit: &StageKit) -> String {
          ## This room\n\n\
          Render the game at {w}x{h} and send it over Spout as `{sender}`. lumap sends what the \
          camera sees, the players and the phone gamepad to UDP port {port} (`/lumap/zone/*`, \
-         `/lumap/stage/point/0`, `/lumap/stage/hand/0`, `/lumap/player/<seat>/*`, \
+         `/lumap/stage/point/0`, `/lumap/stage/hand/<n>`, `/lumap/hand/<n>`, \
+         `/lumap/stage/touch/<id>`, `/lumap/stage/viewer/0`, `/lumap/player/<seat>/*`, \
          `/lumap/gamepad/*`) and listens for `/game/rumble` \
          and `/game/lightbar` on its own OSC port (9000 unless changed). A light bar colour from \
          the game lasts while it runs; `/game/lightbar release` gives the light back to the \
          Room Lamp.\n\n\
+         ### Vision OSC payloads\n\n\
+         | Address | Floats | Notes |\n\
+         |---|---|---|\n\
+         | `/lumap/hand/<n>` | `[x, y, pinch, seen, z_m, confidence]` | Camera space (`n = 0..11`, max 12 hands; first 3 floats match legacy `/lumap/hand/0`) |\n\
+         | `/lumap/stage/hand/<n>` | `[x, y, pinch, seen, z_m, confidence]` | Stage space (`z_m = 0.0` when 2D webcam only; `seen = 0` once when gone) |\n\
+         | `/lumap/stage/touch/<id>` | `[x, y, depth_m_or_strength, touching]` | Shared by dwell buttons, shadow touch, two-camera touch, and depth bridges |\n\
+         | `/lumap/stage/viewer/0` | `[x, y, z, yaw, pitch, seen]` | Smoothed viewer eye pose (`seen = 0` once when lost) |\n\
+         | `/lumap/stage/pointer/<n>` | `[x, y, aiming, trigger, r, g, b]` | Gyro controller pointer (`n = 0..7`); mirrors seat 0 onto `/lumap/point/0` when no camera spot is active |\n\
+         | `/lumap/stage/point/0` | `[x, y, strength, seen]` | Brightest stage light spot |\n\
+         | `/lumap/point/0` | `[x, y, strength]` | Brightest camera-space light spot |\n\
+         | `/lumap/zone/<id>` | `[value]` | Zone motion/presence (`0..1`) |\n\n\
          Surface roles:\n\n{roles}\n",
         name = kit.project_name,
         version = kit.version,

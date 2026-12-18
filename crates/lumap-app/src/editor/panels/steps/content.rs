@@ -57,7 +57,7 @@ pub enum Tile {
     White,
     /// A room effect, drawn from the projector's scan.
     Room(RoomEffect),
-    /// Paint drawn on the wall with a light or a hand.
+    /// Paint drawn on the wall with a light, a hand, or a controller.
     Paint(PaintInput),
     /// Built-in procedural Mote creature.
     Pet,

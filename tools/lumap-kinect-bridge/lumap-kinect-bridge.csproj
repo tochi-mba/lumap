@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>lumap-kinect-bridge</AssemblyName>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DefineConstants>$(DefineConstants);KINECT_V1_SDK;KINECT_V2_SDK</DefineConstants>
+  </PropertyGroup>
+
+  <!--
+    Optional Windows SDK assemblies installed by:
+      - Kinect for Windows SDK v1.8 (Xbox 360 / Microsoft 1414)
+      - Kinect for Windows SDK v2.0 (Xbox One / Windows v2 + Face)
+    Adjust HintPath or pass -p:DefineConstants="" for runtime-probe stub builds.
+  -->
+  <ItemGroup Condition="Exists('$(KINECTSDK10_DIR)Assemblies\Microsoft.Kinect.dll')">
+    <Reference Include="Microsoft.Kinect.V1">
+      <HintPath>$(KINECTSDK10_DIR)Assemblies\Microsoft.Kinect.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(KINECTSDK20_DIR)Assemblies\Microsoft.Kinect.dll')">
+    <Reference Include="Microsoft.Kinect">
+      <HintPath>$(KINECTSDK20_DIR)Assemblies\Microsoft.Kinect.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Kinect.Face" Condition="Exists('$(KINECTSDK20_DIR)Redist\Face\x64\Microsoft.Kinect.Face.dll')">
+      <HintPath>$(KINECTSDK20_DIR)Redist\Face\x64\Microsoft.Kinect.Face.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

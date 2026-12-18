@@ -8,7 +8,7 @@ let viewTimer = null;
 let steerTimer = null;
 let steerAxis = 'steer';
 const BUSY_MS = 2000;
-const DOMAIN_ID_PATHS = new Set(['/api/cue/go', '/api/room/edge', '/remote/assistant/approve']);
+const DOMAIN_ID_PATHS = new Set(['/api/cue/go', '/api/room/edge', '/remote/assistant/approve', '/api/pins/dismiss']);
 const pendingTaps = new Map();
 let tapSeq = 0;
 
@@ -143,6 +143,9 @@ function renderAmbient() {
   $('ambient-pack-row').hidden = !a;
   $('ambient-sound').hidden = !sound;
   $('ambient-sound-level-row').hidden = !sound;
+  $('ambient-night').hidden = !a;
+  $('ambient-follower-pin').hidden = !(a && a.has_followers);
+  $('ambient-grab').hidden = !(a && a.grab_enabled);
   $('ambient-empty').hidden = !!a;
   $('ambient-presence-row').hidden = !(a && (a.presence_state || a.cannot_see));
   const presWord = a && a.cannot_see ? 'cannot see' : (a && a.presence_state) || '';
@@ -170,6 +173,60 @@ function renderAmbient() {
     setButtonText($('ambient-sound'), a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted');
     showRange('ambient-sound-level', 'ambient-sound-level-pct', '/ambient/sound_level', a.sound_level ?? 0.8);
   }
+  setLit($('ambient-night'), !!a.night_active);
+  setButtonText($('ambient-night'), a.night_active ? 'Wind-down: On' : 'Evening wind-down');
+  if (a.has_followers) {
+    setLit($('ambient-follower-pin'), !!a.followers_pinned);
+    setButtonText($('ambient-follower-pin'), a.followers_pinned ? 'Screens pinned' : 'Pin screens here');
+  }
+  if (a.grab_enabled) {
+    setLit($('ambient-grab'), true);
+    setButtonText($('ambient-grab'), a.grab_status || 'Grab: On');
+  }
+}
+
+let pinsRendered = '';
+function renderPins() {
+  const card = $('pins-card');
+  const mp = state.memory_pins;
+  const active = mp && Array.isArray(mp.pins) ? mp.pins.filter(view => view && view.pin && !view.pin.dismissed) : [];
+  const surfaces = mp && Array.isArray(mp.surfaces) && mp.surfaces.length
+    ? mp.surfaces
+    : (Array.isArray(state.surface_names) ? state.surface_names : []);
+  card.hidden = !mp || (!active.length && !surfaces.length);
+  if (card.hidden) return;
+  const select = $('pin-surface');
+  const wantOpts = surfaces.length ? surfaces : [''];
+  if ([...select.children].map(o => o.value).join('\n') !== wantOpts.join('\n')) {
+    const keep = select.value;
+    select.replaceChildren(...wantOpts.map(s => Object.assign(document.createElement('option'), { value: s, textContent: s || 'First wall' })));
+    select.value = wantOpts.includes(keep) ? keep : wantOpts[0];
+  }
+  $('pins-count').textContent = active.length ? String(active.length) : '';
+  const sig = JSON.stringify(active.map(v => [v.pin.id, v.pin.text, v.pin.surface_id, v.remaining_secs, v.due]));
+  if (sig === pinsRendered) return;
+  pinsRendered = sig;
+  const list = $('pins-list');
+  if (!active.length) {
+    const empty = Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No notes pinned to any wall yet.' });
+    list.replaceChildren(empty);
+    return;
+  }
+  list.replaceChildren(...active.map(view => {
+    const p = view.pin;
+    const row = Object.assign(document.createElement('div'), { className: 'row' });
+    const label = Object.assign(document.createElement('span'), {
+      textContent: `${p.text} (${p.surface_id})`,
+    });
+    const dismiss = Object.assign(document.createElement('button'), {
+      className: 'chip',
+      textContent: 'Dismiss',
+    });
+    dismiss.setAttribute('aria-label', `Dismiss note ${p.text}`);
+    onTap(dismiss, () => post('/api/pins/dismiss', { id: p.id }, false, dismiss));
+    row.append(label, dismiss);
+    return row;
+  }));
 }
 
 // The edges of the room the scans found, each a switch: pressed means lit. One lit by a surface
@@ -421,6 +478,18 @@ function bindRoom() {
   onTap($('ambient-enabled'), () => setParam('/ambient/enabled', !ambient('enabled'), $('ambient-enabled')));
   onTap($('ambient-sound'), () => setParam('/ambient/sound', !ambient('sound'), $('ambient-sound')));
   onTap($('ambient-resume'), () => setParam('/ambient/resume', true, $('ambient-resume')));
+  onTap($('ambient-night'), () => setParam('/ambient/night', !ambient('night_active'), $('ambient-night')));
+  onTap($('ambient-follower-pin'), () => setParam('/ambient/follower/pin', !ambient('followers_pinned'), $('ambient-follower-pin')));
+  onTap($('ambient-grab'), () => setParam('/ambient/grab', !ambient('grab_enabled'), $('ambient-grab')));
+  onTap($('pin-add'), () => {
+    const text = $('pin-text').value.trim();
+    if (!text) return;
+    const surface = $('pin-surface').value || '';
+    const ok = post('/api/pins', { surface, text }, false, $('pin-add'));
+    if (ok && typeof ok.then === 'function') {
+      ok.then(sent => { if (sent) $('pin-text').value = ''; });
+    }
+  });
   bindRange($('ambient-level'), '/ambient/level', $('ambient-level-pct'));
   bindRange($('ambient-sound-level'), '/ambient/sound_level', $('ambient-sound-level-pct'));
   $('ambient-style-pack').addEventListener('change', () => {

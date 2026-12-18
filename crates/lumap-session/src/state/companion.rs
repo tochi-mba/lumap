@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const MAX_COMPANION_EVENTS: usize = 64;
+const MAX_PRESENCE_EVENTS: usize = 32;
 
 /// Transient runtime state held on [`Editor`] for the active AI Companion.
 #[derive(Debug)]
@@ -73,12 +74,39 @@ pub struct CompanionRuntime {
     pub last_view_png_at: Option<Instant>,
     /// Latest encoded PNG bytes for `GET /api/companion/view.png`.
     pub cached_remote_view_png: Option<Vec<u8>>,
-    /// Rolling buffer of reactive companion events for `GET /api/companion/events`.
+    /// Rolling buffer of non-presence companion events for `GET /api/companion/events`.
     pub events: VecDeque<CompanionEvent>,
+    /// Separate rolling buffer for presence enter/leave events so flickering readings never evict messages.
+    pub presence_events: VecDeque<CompanionEvent>,
     /// Next monotonic sequence number assigned to emitted companion events.
     pub next_event_seq: u64,
-    /// Tracks whether a person/hand was seen on the previous tick to edge-trigger events.
-    pub prev_person_seen: bool,
+    /// Debounced person-in-room state after 1 s enter / 4 s leave settling.
+    pub person_settled: bool,
+    /// Pending transition `(target_seen, since_secs)` while settling.
+    pub person_pending_since: Option<(bool, f64)>,
+    /// Latest normalised `[x, y]` person position seen by the camera.
+    pub last_person_pos: Option<[f32; 2]>,
+    /// True immediately while a person or shadow stands in front of the companion's face.
+    pub face_dimmed: bool,
+    /// Face light multiplier (`f32::to_bits`, `1.0` normal, `0.15` dimmed).
+    pub face_light: Arc<std::sync::atomic::AtomicU32>,
+    /// Sharp, clear-headroom scanned ledge perches for the active projector.
+    pub perches: Vec<lumap_core::companion::perch::LedgePerch>,
+    /// Ledges struck out after the owner dragged the companion off them.
+    pub rejected_perches: Vec<lumap_core::companion::perch::LedgePerch>,
+    /// Ledge perch the companion is currently resting on, if any.
+    pub active_perch: Option<lumap_core::companion::perch::LedgePerch>,
+    /// Intermediate hop waypoints to clear picture frames / jump between ledges.
+    pub hop_waypoints: VecDeque<[f32; 2]>,
+    /// Active 2 s pointing ray from the companion's hand to a target on the wall.
+    pub pointing_ray: Arc<Mutex<Option<super::ambient_presence::PointingRay>>>,
+    /// Currently active zone names for spatial memory pin wake/dimming.
+    pub active_pin_zones: Vec<String>,
+    /// Pin timer ids whose due notification has already been emitted.
+    pub notified_pin_timers: std::collections::HashSet<String>,
+    /// Live render state handles for active spatial memory pins keyed by pin id.
+    pub pin_shared:
+        std::collections::HashMap<String, Arc<Mutex<lumap_sources::widget::MemoryPinRender>>>,
     /// Timestamp of last user/API/camera activity for `idle_sleep_seconds`.
     pub last_activity_at: Option<Instant>,
     /// True while a background worker thread is rendering/encoding `/api/companion/view.png`.
@@ -129,8 +157,21 @@ impl Default for CompanionRuntime {
             last_view_png_at: None,
             cached_remote_view_png: None,
             events: VecDeque::new(),
+            presence_events: VecDeque::new(),
             next_event_seq: 1,
-            prev_person_seen: false,
+            person_settled: false,
+            person_pending_since: None,
+            last_person_pos: None,
+            face_dimmed: false,
+            face_light: Arc::new(std::sync::atomic::AtomicU32::new(1.0_f32.to_bits())),
+            perches: Vec::new(),
+            rejected_perches: Vec::new(),
+            active_perch: None,
+            hop_waypoints: VecDeque::new(),
+            pointing_ray: Arc::new(Mutex::new(None)),
+            active_pin_zones: Vec::new(),
+            notified_pin_timers: std::collections::HashSet::new(),
+            pin_shared: std::collections::HashMap::new(),
             last_activity_at: None,
             view_worker_busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             zones_json_cache: None,
@@ -179,15 +220,18 @@ impl Editor {
         {
             self.sources.insert(
                 COMPANION_SOURCE_ID.into(),
-                Box::new(CompanionFrameSource::new(Arc::clone(
-                    &self.companion.shared,
-                ))),
+                Box::new(super::ambient_presence::CompanionFaceOverlaySource::new(
+                    CompanionFrameSource::new(Arc::clone(&self.companion.shared)),
+                    Arc::clone(&self.companion.face_light),
+                    Arc::clone(&self.companion.pointing_ray),
+                )),
             );
             self.sources.insert(
                 COMPANION_BUBBLE_SOURCE_ID.into(),
-                Box::new(CompanionBubbleSource::new(Arc::clone(
-                    &self.companion.shared,
-                ))),
+                Box::new(super::ambient_presence::CompanionBubbleOverlaySource::new(
+                    CompanionBubbleSource::new(Arc::clone(&self.companion.shared)),
+                    Arc::clone(&self.companion.pointing_ray),
+                )),
             );
             self.companion.bound = true;
         }
@@ -197,6 +241,17 @@ impl Editor {
     /// mapped surface when the face stands on a narrow surface, or `None` when speech-only is safer.
     #[must_use]
     pub fn companion_bubble_rect(&self, output: &str) -> Option<[f32; 4]> {
+        if self.companion.speech.is_none()
+            && !self.companion.turn_effects.show_dots
+            && self.companion.turn_effects.bubble_text.is_none()
+            && self.companion.tell.waiting.is_none()
+        {
+            if let Some(ray) = self.active_pointing_ray(self.companion.turn_clock) {
+                if ray.projector == output {
+                    return Some(ray.bounding_rect());
+                }
+            }
+        }
         let out = self.project.output(output);
         let w = out.map_or(1920.0, |o| o.width.max(1) as f32);
         let h = out.map_or(1080.0, |o| o.height.max(1) as f32);
@@ -405,10 +460,11 @@ impl Editor {
         self.companion.safe_map = Some(map);
         let cfg_hash = self.companion_map_hash(&surfaces);
         self.companion.map_stamp = Some((
-            out_id,
+            out_id.clone(),
             scan.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize),
             cfg_hash,
         ));
+        self.rebuild_companion_perches(&out_id);
         self.companion.zones_json_cache = None;
     }
 
@@ -580,28 +636,41 @@ impl Editor {
     ) {
         let seq = self.companion.next_event_seq;
         self.companion.next_event_seq = seq.saturating_add(1);
-        self.companion.events.push_back(CompanionEvent {
+        let ev = CompanionEvent {
             seq,
             kind,
             at_s: self.sources.time(),
             message: message.into(),
             position,
             data,
-        });
-        while self.companion.events.len() > MAX_COMPANION_EVENTS {
-            self.companion.events.pop_front();
+        };
+        if matches!(
+            kind,
+            CompanionEventKind::PersonEntered | CompanionEventKind::PersonLeft
+        ) {
+            self.companion.presence_events.push_back(ev);
+            while self.companion.presence_events.len() > MAX_PRESENCE_EVENTS {
+                self.companion.presence_events.pop_front();
+            }
+        } else {
+            self.companion.events.push_back(ev);
+            while self.companion.events.len() > MAX_COMPANION_EVENTS {
+                self.companion.events.pop_front();
+            }
         }
     }
 
     /// JSON feed returned by `/api/companion/events` and `/lab/companion/events.json`.
     #[must_use]
     pub fn companion_events_json(&self, since: u64) -> Value {
-        let events: Vec<&CompanionEvent> = self
+        let mut events: Vec<&CompanionEvent> = self
             .companion
             .events
             .iter()
+            .chain(self.companion.presence_events.iter())
             .filter(|e| e.seq > since)
             .collect();
+        events.sort_by_key(|e| e.seq);
         json!({
             "protocol": PROTOCOL_VERSION,
             "latest_seq": self.companion.next_event_seq.saturating_sub(1),
@@ -671,10 +740,12 @@ impl Editor {
                         return false;
                     }
                 } else {
-                    [
+                    let pos = [
                         x.unwrap_or(self.companion.target[0]),
                         y.unwrap_or(self.companion.target[1]),
-                    ]
+                    ];
+                    self.strike_perch_if_moved_off(pos);
+                    pos
                 };
                 self.move_companion_to(desired, instant);
                 self.companion.manual_override_until =
@@ -845,10 +916,7 @@ impl Editor {
             > 0.002
             || (self.companion.last_placement.position[1] - res.position[1]).abs() > 0.002
             || !self.companion.last_placement.clamped;
-        self.companion.target = res.position;
-        if instant {
-            self.companion.position = res.position;
-        }
+        self.set_companion_hop_target(res.position, instant);
         if res.clamped && moved_enough {
             let reason = res.blocked_by.map_or("dead zone", DeadZoneReason::label);
             self.push_companion_event(

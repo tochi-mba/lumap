@@ -18,6 +18,10 @@ pub struct RulePickContext {
     pub pieces: Vec<String>,
     /// Pet source ids.
     pub pets: Vec<String>,
+    /// Configured smart home targets as `(id, display_label, is_home_assistant)`.
+    pub smart_home_targets: Vec<(String, String, bool)>,
+    /// Configured inbound webhooks as `(id, display_label)`.
+    pub inbound_hooks: Vec<(String, String)>,
 }
 
 impl RulePickContext {
@@ -70,6 +74,32 @@ impl RulePickContext {
             .filter(|s| matches!(s.kind, lumap_core::project::SourceKind::Pet(_)))
             .map(|s| s.id.clone())
             .collect();
+        let smart_home_targets = project
+            .smart_home
+            .targets
+            .iter()
+            .map(|t| {
+                let label = if t.name.trim().is_empty() {
+                    t.id.clone()
+                } else {
+                    format!("{} ({})", t.display_name(), t.id)
+                };
+                (t.id.clone(), label, t.is_home_assistant)
+            })
+            .collect();
+        let inbound_hooks = project
+            .smart_home
+            .inbound_hooks
+            .iter()
+            .map(|h| {
+                let label = if h.name.trim().is_empty() {
+                    h.id.clone()
+                } else {
+                    format!("{} ({})", h.display_name(), h.id)
+                };
+                (h.id.clone(), label)
+            })
+            .collect();
         Self {
             cues,
             surfaces,
@@ -78,6 +108,8 @@ impl RulePickContext {
             params,
             pieces,
             pets,
+            smart_home_targets,
+            inbound_hooks,
         }
     }
 
@@ -97,7 +129,7 @@ impl RulePickContext {
 
 pub fn cue_picker(
     ui: &mut egui::Ui,
-    id_salt: (&str, &str),
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
     cue: &mut String,
     ctx: &RulePickContext,
     empty_label: &str,
@@ -398,4 +430,62 @@ pub fn rumble_picker(ui: &mut egui::Ui, rule_id: &str, i: usize, spec: &mut Stri
         })
         .response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Rumble preset"));
+}
+
+/// Picks a configured smart home target (`SmartHomeTarget`) by id.
+pub fn smart_home_target_picker(
+    ui: &mut egui::Ui,
+    id_salt: (&str, &str, usize),
+    target_id: &mut String,
+    ctx: &RulePickContext,
+) {
+    let selected = if target_id.trim().is_empty() {
+        "Choose target".to_string()
+    } else {
+        ctx.smart_home_targets
+            .iter()
+            .find(|(id, _, _)| id == target_id.trim())
+            .map_or_else(|| target_id.clone(), |(_, label, _)| label.clone())
+    };
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(selected)
+        .width(140.0)
+        .show_ui(ui, |ui| {
+            if ctx.smart_home_targets.is_empty() {
+                ui.label("No smart home targets yet: add one in Perform > Control.");
+            }
+            for (tid, label, _) in &ctx.smart_home_targets {
+                ui.selectable_value(target_id, tid.clone(), label.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Smart home target"));
+}
+
+/// Picks an inbound webhook endpoint (`InboundHookConfig`) or `*` for any hook.
+pub fn inbound_hook_picker(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    hook_id: &mut String,
+    ctx: &RulePickContext,
+) {
+    let selected = if hook_id.trim().is_empty() || hook_id.trim() == "*" {
+        "Any inbound webhook".to_string()
+    } else {
+        ctx.inbound_hooks
+            .iter()
+            .find(|(id, _)| id == hook_id.trim())
+            .map_or_else(|| hook_id.clone(), |(_, label)| label.clone())
+    };
+    egui::ComboBox::from_id_salt(("rule-inbound-hook", rule_id))
+        .selected_text(selected)
+        .width(135.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(hook_id, "*".to_string(), "Any inbound webhook");
+            for (hid, label) in &ctx.inbound_hooks {
+                ui.selectable_value(hook_id, hid.clone(), label.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Inbound webhook"));
 }

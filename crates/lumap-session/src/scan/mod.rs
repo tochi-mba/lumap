@@ -28,6 +28,7 @@ pub mod text_bands;
 pub mod times;
 pub mod walkaround_store;
 pub use lumap_vision::walkaround;
+pub use store::room_model_io::{load_room_model, save_room_model};
 
 pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
 pub use session::careful::Care;

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-session/src/vision.rs, crates/lumap-session/src/state/ambient.rs]
-depends: [one-model-of-the-room, depth-from-one-scan, follower-slots-and-zone-overrides]
+depends: [depth-from-one-scan]
 added: 2026-12-17
 ---
 Once follower slots can move a screen or companion between walls, manually wiring every zone transition to every wall quickly hits a ceiling. In an L-shaped room, desk corner, or kitchen, lumap already knows where mapped surfaces sit in 3D and where the viewer is standing.

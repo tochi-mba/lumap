@@ -1,10 +1,31 @@
 //! Flat faces of the room from a scan's correspondences and the photo's shading.
 use crate::{
+    correspondence::Correspondence,
     features::{centres, label_regions, simplify, trace},
+    find::Suggestion,
     homography::{self, RansacSettings},
+    room_features::RoomFeature,
+    room_model::RoomModel,
+    screen::Wall,
     Rgba,
 };
 use lumap_core::geom::Vec2;
+
+/// Planar homography fit measured from valid correspondences inside a facet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlaneFit {
+    /// Row-major 3x3 homography mapping camera pixels to projector pixels.
+    pub map: [f64; 9],
+    /// RMS reprojection residual in projector pixels across plane inliers.
+    pub error_px: f64,
+    /// Number of valid correspondence readings inside the facet.
+    pub readings: usize,
+    /// Share (`0..=1`) of sampled readings fitting this plane.
+    pub share_fitting: f64,
+    /// Real planar fit quality (`0..=1`) combining inlier share and residual error.
+    pub flat: f64,
+}
+
 /// A coherent photographed face.
 #[derive(Debug, Clone)]
 pub struct Facet {
@@ -19,6 +40,16 @@ pub struct Facet {
     /// How well the correspondence readings inside the facet fit one plane (`0..=1`).
     pub flatness: f64,
 }
+
+/// A photographed facet together with its fitted planar homography when available.
+#[derive(Debug, Clone)]
+pub struct FacetPlane {
+    /// Colour-segmented facet region.
+    pub facet: Facet,
+    /// Fitted planar homography from valid camera-to-projector correspondences.
+    pub plane: Option<PlaneFit>,
+}
+
 /// Region-growing controls.
 #[derive(Debug, Clone, Copy)]
 pub struct FacetSettings {
@@ -38,8 +69,21 @@ impl Default for FacetSettings {
         }
     }
 }
+
 /// Segments a smoothed photograph into connected colour regions.
 pub fn segment(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FacetSettings) -> Vec<Facet> {
+    segment_with_planes(photo, corr, s)
+        .into_iter()
+        .map(|fp| fp.facet)
+        .collect()
+}
+
+/// Segments a photograph into colour regions and records each region's fitted plane.
+pub fn segment_with_planes(
+    photo: &Rgba,
+    corr: Option<&[[f32; 2]]>,
+    s: &FacetSettings,
+) -> Vec<FacetPlane> {
     if !photo.is_consistent() || photo.width == 0 || photo.height == 0 {
         return Vec::new();
     }
@@ -57,87 +101,111 @@ pub fn segment(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FacetSettings) -> Ve
         })
         .collect();
     let (labels, n) = label_regions(w, h, false, |i| keys[i]);
+    let mut members = collect_large_regions(&labels, n, s.min_area);
+    let mut out = Vec::new();
+    for label in 1..=n {
+        let ids = std::mem::take(&mut members[label as usize]);
+        if let Some(fp) = build_facet_plane(photo, corr, &labels, label, &ids, w, h) {
+            out.push(fp);
+        }
+    }
+    out.sort_by(|a, b| b.facet.area.total_cmp(&a.facet.area));
+    out
+}
+
+fn collect_large_regions(labels: &[u32], n: u32, min_area: f64) -> Vec<Vec<usize>> {
     // One pass to size the regions, one to gather the big ones' pixels: a real photo breaks
     // into many thousands of tiny regions, and a pass per region took over a minute.
     let mut areas = vec![0usize; n as usize + 1];
-    for &l in &labels {
+    for &l in labels {
         areas[l as usize] += 1;
     }
     let mut members: Vec<Vec<usize>> = vec![Vec::new(); n as usize + 1];
     for (i, &l) in labels.iter().enumerate() {
-        if l > 0 && areas[l as usize] as f64 >= s.min_area {
+        if l > 0 && areas[l as usize] as f64 >= min_area {
             members[l as usize].push(i);
         }
     }
-    let mut out = Vec::new();
-    for label in 1..=n {
-        let ids = std::mem::take(&mut members[label as usize]);
-        let area = ids.len() as f64;
-        if ids.is_empty() || area < s.min_area {
-            continue;
-        }
-        let outline = simplify(
-            &centres(w, &trace(w, h, ids[0], |i| labels[i] == label)),
-            2.0,
-            true,
-        );
-        if outline.len() < 3 {
-            continue;
-        }
-        let mut sum = [0u64; 3];
-        let mut pairs = Vec::new();
-        let valid = if let Some(m) = corr {
-            let mut count = 0usize;
-            for &i in &ids {
-                for (c, total) in sum.iter_mut().enumerate() {
-                    *total += u64::from(photo.data[i * 4 + c]);
-                }
-                if let Some(p) = m.get(i).filter(|p| p[0].is_finite() && p[1].is_finite()) {
-                    count += 1;
-                    pairs.push((
-                        Vec2::new((i % w) as f64 + 0.5, (i / w) as f64 + 0.5),
-                        Vec2::new(f64::from(p[0]), f64::from(p[1])),
-                    ));
-                }
+    members
+}
+
+fn build_facet_plane(
+    photo: &Rgba,
+    corr: Option<&[[f32; 2]]>,
+    labels: &[u32],
+    label: u32,
+    ids: &[usize],
+    w: usize,
+    h: usize,
+) -> Option<FacetPlane> {
+    if ids.is_empty() {
+        return None;
+    }
+    let area = ids.len() as f64;
+    let outline = simplify(
+        &centres(w, &trace(w, h, ids[0], |i| labels[i] == label)),
+        2.0,
+        true,
+    );
+    if outline.len() < 3 {
+        return None;
+    }
+    let mut sum = [0u64; 3];
+    let mut pairs = Vec::new();
+    let valid = if let Some(m) = corr {
+        let mut count = 0usize;
+        for &i in ids {
+            for (c, total) in sum.iter_mut().enumerate() {
+                *total += u64::from(photo.data[i * 4 + c]);
             }
-            count
-        } else {
-            for &i in &ids {
-                for (c, total) in sum.iter_mut().enumerate() {
-                    *total += u64::from(photo.data[i * 4 + c]);
-                }
+            if let Some(p) = m.get(i).filter(|p| p[0].is_finite() && p[1].is_finite()) {
+                count += 1;
+                pairs.push((
+                    Vec2::new((i % w) as f64 + 0.5, (i / w) as f64 + 0.5),
+                    Vec2::new(f64::from(p[0]), f64::from(p[1])),
+                ));
             }
-            ids.len()
-        };
-        let mean = sum.map(|v| (v / ids.len() as u64) as u8);
-        let seen = corr.map_or(1.0, |_| valid as f64 / ids.len() as f64);
-        let flatness = if corr.is_none() {
-            1.0
-        } else {
-            plane_flatness(&pairs)
-        };
-        out.push(Facet {
+        }
+        count
+    } else {
+        for &i in ids {
+            for (c, total) in sum.iter_mut().enumerate() {
+                *total += u64::from(photo.data[i * 4 + c]);
+            }
+        }
+        ids.len()
+    };
+    let mean = sum.map(|v| (v / ids.len() as u64) as u8);
+    let seen = corr.map_or(1.0, |_| valid as f64 / ids.len() as f64);
+    let plane = corr.and_then(|_| fit_plane_pairs(&pairs));
+    let flatness = if corr.is_none() {
+        1.0
+    } else {
+        plane.map_or(0.0, |p| p.flat)
+    };
+    Some(FacetPlane {
+        facet: Facet {
             outline,
             area,
             mean,
             seen,
             flatness,
-        });
-    }
-    out.sort_by(|a, b| b.area.total_cmp(&a.area));
-    out
+        },
+        plane,
+    })
 }
 
-/// Share of `(image, correspondence)` readings inside a facet that fit one projective plane.
-fn plane_flatness(pairs: &[(Vec2, Vec2)]) -> f64 {
+/// Fits one projective plane to `(camera, projector)` pairs inside a region and measures its real residual.
+#[must_use]
+pub fn fit_plane_pairs(pairs: &[(Vec2, Vec2)]) -> Option<PlaneFit> {
     const MAX_SAMPLES: usize = 128;
     if pairs.len() < 4 {
-        return 0.0;
+        return None;
     }
     let sampled: Vec<(Vec2, Vec2)> = if pairs.len() <= MAX_SAMPLES {
         pairs.to_vec()
     } else {
-        let step = pairs.len() / MAX_SAMPLES;
+        let step = (pairs.len() / MAX_SAMPLES).max(1);
         pairs
             .iter()
             .step_by(step)
@@ -150,9 +218,57 @@ fn plane_flatness(pairs: &[(Vec2, Vec2)]) -> f64 {
         iterations: 120,
         seed: 7,
     };
-    homography::ransac(&sampled, &settings).map_or(0.0, |(_, inliers)| {
-        inliers.iter().filter(|&&v| v).count() as f64 / sampled.len() as f64
+    let (h, inliers) = homography::ransac(&sampled, &settings)?;
+    let mut inlier_count = 0usize;
+    let mut sq_sum = 0.0_f64;
+    for (&(cam, proj), &keep) in sampled.iter().zip(&inliers) {
+        if keep {
+            if let Some(mapped) = h.map(cam) {
+                let d = mapped.distance(proj);
+                if d.is_finite() {
+                    sq_sum += d * d;
+                    inlier_count += 1;
+                }
+            }
+        }
+    }
+    if inlier_count == 0 {
+        return None;
+    }
+    let share_fitting = inlier_count as f64 / sampled.len() as f64;
+    let error_px = (sq_sum / inlier_count as f64).sqrt();
+    let flat = (share_fitting / (1.0 + error_px * 0.25)).clamp(0.0, 1.0);
+    Some(PlaneFit {
+        map: h.matrix().0,
+        error_px,
+        readings: pairs.len(),
+        share_fitting,
+        flat,
     })
+}
+
+/// Bridges scan facets, finder suggestions, wall plane, and edges into a validated [`RoomModel`].
+#[must_use]
+pub fn to_room_model(
+    scan_id: &str,
+    camera_photo: &Rgba,
+    projector_photo: &Rgba,
+    corr: &Correspondence,
+    wall: Option<&Wall>,
+    suggestions: &[Suggestion],
+    features: &[RoomFeature],
+    source_name: &str,
+) -> RoomModel {
+    crate::room_model::build::from_scan_inputs(
+        scan_id,
+        camera_photo,
+        projector_photo,
+        corr,
+        wall,
+        suggestions,
+        features,
+        source_name,
+    )
 }
 
 #[cfg(test)]

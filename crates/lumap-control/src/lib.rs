@@ -17,6 +17,7 @@ pub mod mcp_tools;
 pub mod midi;
 pub mod platform;
 pub mod web;
+pub mod webhook;
 
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use rosc::{OscPacket, OscType};

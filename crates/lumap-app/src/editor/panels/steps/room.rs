@@ -1,5 +1,5 @@
 //! The content panel's controls for camera content: a room effect (which one, tint, speed),
-//! paint (light or hand, brush, colour, width, fade, clear) and the live camera.
+//! paint (light, hand or controller, brush, colour, width, fade, clear) and the live camera.
 
 use super::super::super::room::whole::{self, ShowOn};
 use super::super::super::{camera::CameraHub, Editor, Selection};
@@ -90,8 +90,12 @@ pub fn apply_room_effect(
     apply_full_frame_effect(editor, projector, effect.label(), &kind, status)
 }
 
-/// Puts a live wall-painting source (`PaintInput::Light` or `Hand`) across `projector` and
-/// every other scanned projector.
+/// Plain-English reason shown when Controller paint is disabled because no gyro pad is connected.
+pub const NO_GYRO_REASON: &str =
+    "Needs a PlayStation or gyro-capable controller (no gyroscope reported)";
+
+/// Puts a live wall-painting source (`PaintInput::Light`, `Hand`, or `Controller`) across
+/// `projector` and every other scanned projector.
 pub fn apply_paint_effect(
     editor: &mut Editor,
     projector: &str,
@@ -108,11 +112,17 @@ pub fn apply_paint_effect(
     let title = match input {
         PaintInput::Light => "Paint with light",
         PaintInput::Hand => "Paint with your hand",
+        PaintInput::Controller => "Paint with a controller",
     };
-    let handless = (input == PaintInput::Hand).then(hands_missing).flatten();
-    let status = match handless {
-        Some(why) => format!("{title} is on {projector}, but hands cannot be followed. {why}"),
-        None => format!("{title} is live on {projector}"),
+    let status = match input {
+        PaintInput::Hand => match hands_missing() {
+            Some(why) => format!("{title} is on {projector}, but hands cannot be followed. {why}"),
+            None => format!("{title} is live on {projector}"),
+        },
+        PaintInput::Controller if !editor.has_gyro_pad() => format!(
+            "{title} is on {projector}, waiting for a PlayStation or gyro-capable controller"
+        ),
+        _ => format!("{title} is live on {projector}"),
     };
     apply_full_frame_effect(editor, projector, title, &kind, status)
 }
@@ -310,12 +320,21 @@ pub fn controls(
             ui.separator();
             scan_note(ui, editor, projector, false, actions);
             show_on_row(ui, editor, id);
+            let gyro_ok = editor.has_gyro_pad();
             let mut i = *input;
             egui::ComboBox::from_label("Draw with")
                 .selected_text(i.label())
                 .show_ui(ui, |ui| {
                     for v in PaintInput::ALL {
-                        ui.selectable_value(&mut i, v, v.label());
+                        let disabled = v == PaintInput::Controller && !gyro_ok;
+                        let resp =
+                            ui.add_enabled(!disabled, egui::Button::selectable(i == v, v.label()));
+                        if resp.clicked() {
+                            i = v;
+                        }
+                        if disabled {
+                            resp.on_disabled_hover_text(NO_GYRO_REASON);
+                        }
                     }
                 });
             let mut b = *brush;
@@ -384,10 +403,16 @@ pub fn controls(
                     PaintInput::Hand => {
                         "Pinch thumb and finger to draw, open your hand to stop, make a fist to clear."
                     }
+                    PaintInput::Controller => {
+                        "Hold trigger to aim · Release to rest · Click stick to centre"
+                    }
                 })
                 .weak()
                 .small(),
             );
+            if i == PaintInput::Controller {
+                controller_paint_controls(ui, editor);
+            }
             if i == PaintInput::Hand {
                 if let Some(why) = hands_missing() {
                     ui.colored_label(
@@ -433,6 +458,43 @@ pub fn controls(
         }
         _ => {}
     }
+}
+
+/// Sensitivity slider and calm calibration status pill for `PaintInput::Controller`.
+fn controller_paint_controls(ui: &mut egui::Ui, editor: &mut Editor) {
+    let mut deg = editor.pad_pointer_degrees();
+    let r_deg = ui.add(
+        egui::Slider::new(&mut deg, 10.0..=90.0)
+            .text("Degrees across wall")
+            .suffix("°"),
+    );
+    if r_deg.changed() {
+        editor.set_pad_pointer_degrees(deg);
+    }
+    if !editor.has_gyro_pad() {
+        ui.colored_label(crate::theme::LIVE, NO_GYRO_REASON);
+        return;
+    }
+    let cal = editor.pad_pointer_calibration();
+    ui.horizontal_wrapped(|ui| {
+        let (pill, tone) = match cal {
+            lumap_core::pad_pointer::CalibrationStatus::Calibrated => {
+                ("Calibrated", crate::theme::PillTone::Signal)
+            }
+            lumap_core::pad_pointer::CalibrationStatus::Calibrating => (
+                "Waiting for 2 s still on a table...",
+                crate::theme::PillTone::Warning,
+            ),
+            lumap_core::pad_pointer::CalibrationStatus::NeedsStillness => (
+                "Waiting for 2 s still on a table...",
+                crate::theme::PillTone::Neutral,
+            ),
+        };
+        crate::theme::pill_tone(ui, pill, tone);
+        if cal != lumap_core::pad_pointer::CalibrationStatus::Calibrated {
+            ui.label(RichText::new("Set it down to steady it").weak().small());
+        }
+    });
 }
 
 /// Under camera content whose camera is not sending pictures: that it is starting, or why it is
@@ -638,6 +700,7 @@ pub fn library_section(
     let paint_fx: Vec<(PaintInput, &str)> = [
         (PaintInput::Light, "Paint with light"),
         (PaintInput::Hand, "Paint with your hand"),
+        (PaintInput::Controller, "Paint with a controller"),
     ]
     .into_iter()
     .filter(|(input, name)| matches_query(query, name, &format!("paint {}", input.label())))
@@ -687,11 +750,23 @@ pub fn library_section(
                 }
                 menu.attach(ui, &r, editor, &Tile::Room(e), e.label());
             }
+            let gyro_ok = editor.has_gyro_pad();
             for (input, name) in paint_fx {
-                let (r, _) = tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
-                if r.clicked() {
-                    clicked = Some(Tile::Paint(input));
-                }
+                let disabled = input == PaintInput::Controller && !gyro_ok;
+                let r = if disabled {
+                    ui.add_enabled_ui(false, |ui| {
+                        tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None).0
+                    })
+                    .inner
+                    .on_disabled_hover_text(NO_GYRO_REASON)
+                } else {
+                    let (r, _) =
+                        tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
+                    if r.clicked() {
+                        clicked = Some(Tile::Paint(input));
+                    }
+                    r
+                };
                 menu.attach(ui, &r, editor, &Tile::Paint(input), name);
             }
         });
@@ -825,5 +900,14 @@ mod tests {
             Some(SourceKind::Room { speed, .. }) if (*speed - 3.0).abs() < 1e-6
         ));
         assert!(apply_room_effect(&mut editor, "nowhere", RoomEffect::Snow).is_err());
+    }
+
+    #[test]
+    fn controller_paint_explains_when_no_gyro_pad_is_connected() {
+        let mut editor = Editor::new(demo_project(), None);
+        assert!(!editor.has_gyro_pad());
+        let surface = apply_paint_effect(&mut editor, "left", PaintInput::Controller).unwrap();
+        assert_eq!(editor.project.surface(&surface).unwrap().output, "left");
+        assert!(editor.status.contains("PlayStation or gyro-capable"));
     }
 }

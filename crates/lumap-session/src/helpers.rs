@@ -113,7 +113,22 @@ fn scene_at(
             .project
             .with_ambient_look(&look, hour, sun, &presence)
     });
-    let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
+    let night_status = editor.night_status();
+    let night_proj = editor.effective_project_for_night();
+    let base_storage = match (mixed, night_proj) {
+        (Some(mut m), Some(n)) => {
+            m.night_mode = n.night_mode;
+            m.master = (m.master * (1.0 - night_status.sleep_fade)).clamp(0.0, 1.0);
+            if n.blackout {
+                m.blackout = true;
+            }
+            Some(m)
+        }
+        (Some(m), None) => Some(m),
+        (None, Some(n)) => Some(n),
+        (None, None) => None,
+    };
+    let base: &Project = base_storage.as_ref().unwrap_or(&editor.project);
     let with_comp = (include_self && editor.companion_active_on(output)).then(|| {
         let face = base.with_companion(
             output,
@@ -148,7 +163,51 @@ fn scene_at(
             &mut editor.mask_cache,
         );
     }
+    let grab = editor.grab_preview_state();
+    let sliver_cfg = (night_status.phase == crate::state::ambient::NightPhase::Asleep
+        && editor.project.night_mode.orientation_sliver)
+        .then_some((
+            editor.project.night_mode.warmth,
+            editor.project.night_mode.max_luminance,
+        ));
+    apply_room_overlays(
+        &mut editor.mask_cache,
+        project,
+        sliver_cfg,
+        grab.as_ref(),
+        &mut scene,
+    );
     Some(scene)
+}
+
+fn apply_room_overlays(
+    cache: &mut lumap_render::scene::MaskCache,
+    project: &Project,
+    sliver_cfg: Option<(f32, f32)>,
+    grab: Option<&crate::state::ambient::GrabPreview>,
+    scene: &mut lumap_render::Scene,
+) {
+    if let Some((warmth, max_luminance)) = sliver_cfg {
+        scene.add_orientation_sliver(cache, warmth, max_luminance);
+    }
+    if let Some(grab) = grab {
+        if let Some(surf_id) = grab.snapped_surface.as_deref() {
+            let tint = if grab.acquiring {
+                [255, 220, 140]
+            } else {
+                [170, 225, 255]
+            };
+            let strength = if grab.acquiring { 0.14 } else { 0.24 };
+            scene.add_flash(
+                project,
+                surf_id,
+                tint,
+                strength,
+                lumap_render::scene::DEFAULT_MESH_DENSITY,
+                cache,
+            );
+        }
+    }
 }
 
 #[cfg(test)]

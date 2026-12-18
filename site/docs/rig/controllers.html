@@ -180,6 +180,7 @@
           <li class="level-3"><a href="#setting-up-ds4windows">Setting up DS4Windows</a></li>
           <li class="level-2"><a href="#roles">Roles</a></li>
           <li class="level-2"><a href="#locate-controller">Locate controller</a></li>
+          <li class="level-2"><a href="#point-at-a-wall-motion-pointer--grab">Point at a wall (motion pointer &amp; grab)</a></li>
           <li class="level-2"><a href="#what-only-a-real-controller-shows">What only a real controller shows</a></li>
         </ul>
       </nav>
@@ -277,6 +278,22 @@ stops when no camera is set up or the camera gives no picture.</p>
 <p><strong>By hand.</strong> Press <em>Place it by hand</em> and click the canvas where the controller stands, or <em>Stop
 placing</em> to leave it. When a lamp is taken away for good, <em>Forget its place</em> under <em>More</em> makes lumap
 forget where it stood; undo brings it back.</p>
+<h2 id="point-at-a-wall-motion-pointer--grab">Point at a wall (motion pointer &amp; grab) <a class="heading-link" href="#point-at-a-wall-motion-pointer--grab" aria-label="Link to: Point at a wall (motion pointer &amp; grab)"><span aria-hidden="true">#</span></a></h2>
+<p>PlayStation <a class="term" data-term="dualsense" href="#where-controllers-come-from">DualSense</a> and DualShock 4 motion sensors let you aim straight across walls like a laser
+pointer with zero camera needed:</p>
+<ul>
+<li><strong>Point &amp; Paint.</strong> Under Design's Paint controls, switch input from <em>Camera</em> to <strong>Controller</strong>
+(selecting a pad seat) and hold the left trigger to paint across mapped walls; press <strong>Reset
+center</strong> / <strong>Center aim</strong> while pointing at the center of your wall to zero drift, and pick <em>Soft
+brush</em> or <em>Crisp pen</em> style.</li>
+<li><strong>Game Mode pointers.</strong> When <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> OSC is running, aimed controllers stream normalized
+coordinates, trigger state, and player colour to Unity/external games on <code>/lumap/stage/pointer/&lt;n&gt;</code>
+(and fall back onto <code>/lumap/point/0</code> when seat 0 pulls the trigger with no camera light spot).</li>
+<li><strong>Ambient grab &amp; snap.</strong> With <em>Grab &amp; move in the room</em> enabled in <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>, aim a motion
+controller with <code>L2</code>/<code>R2</code> - or use any standard controller (<code>L1</code>/<code>R1</code> to pick an item, stick or
+D-pad to hop between walls, <strong>Cross / A</strong> to drop, <strong>Circle / B</strong> to cancel) - to rearrange
+follower screens and ambient pieces as an undoable edit.</li>
+</ul>
 <h2 id="what-only-a-real-controller-shows">What only a real controller shows <a class="heading-link" href="#what-only-a-real-controller-shows" aria-label="Link to: What only a real controller shows"><span aria-hidden="true">#</span></a></h2>
 <p>These were built against fake pads and recorded packets; check them on the rig:</p>
 <ul>

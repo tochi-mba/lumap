@@ -5,7 +5,7 @@ use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::rules_pickers::{
     atmosphere_picker, cue_picker, param_picker, pet_picker, piece_picker, pose_picker,
-    rumble_picker, style_pack_picker, surface_picker, RulePickContext,
+    rumble_picker, smart_home_target_picker, style_pack_picker, surface_picker, RulePickContext,
 };
 use eframe::egui::{self, RichText};
 use lumap_core::haptics::LampMode;
@@ -24,8 +24,14 @@ pub(super) fn edit_actions(
         ui.horizontal_wrapped(|ui| {
             ui.push_id(("rule-action", rule_id, i), |ui| {
                 edit_action_row(ui, rule_id, i, action, ctx);
-                let del = ui.small_button("x").on_hover_text("Remove this action");
-                let name = format!("Remove action {}", i + 1);
+                let del = ui
+                    .add(
+                        egui::Button::new("x")
+                            .small()
+                            .min_size(egui::vec2(18.0, 18.0)),
+                    )
+                    .on_hover_text("Remove this action");
+                let name = format!("Remove action {rule_id} {}", i + 1);
                 del.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                 if del.clicked() {
                     del_idx = Some(i);
@@ -116,6 +122,18 @@ fn add_action_buttons(ui: &mut egui::Ui, actions: &mut Vec<RuleAction>, ctx: &Ru
         if ui.small_button("+ Blackout").clicked() {
             actions.push(RuleAction::Blackout { on: true });
         }
+        if ui.small_button("+ Call Home Assistant / Webhook").clicked() {
+            let first = ctx.smart_home_targets.first();
+            actions.push(RuleAction::CallWebhook {
+                target_id: first.map(|(id, _, _)| id.clone()).unwrap_or_default(),
+                service: if first.is_none_or(|(_, _, ha)| *ha) {
+                    "light.turn_off".into()
+                } else {
+                    String::new()
+                },
+                payload_json: "{}".into(),
+            });
+        }
     });
 }
 
@@ -140,51 +158,21 @@ fn edit_action_row(
             blink,
         } => {
             ui.label("Flash");
-            ui.color_edit_button_srgb(rgb);
-            ui.add(
-                egui::DragValue::new(duration_ms)
-                    .range(200..=15_000)
-                    .speed(100.0)
-                    .suffix(" ms"),
-            )
-            .widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Flash duration")
-            });
+            edit_flash_controls(
+                ui,
+                "Flash colour",
+                "Flash duration",
+                rule_id,
+                i,
+                rgb,
+                duration_ms,
+            );
             ui.checkbox(blink, "Blink");
         }
-        RuleAction::LampMode { mode } => {
-            egui::ComboBox::from_id_salt(("rule-lamp-mode", rule_id, i))
-                .selected_text(mode.label())
-                .show_ui(ui, |ui| {
-                    for m in LampMode::ALL {
-                        ui.selectable_value(mode, m, m.label());
-                    }
-                })
-                .response
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Lamp mode"));
-        }
-        RuleAction::CueGo { cue } => {
-            ui.label("Cue GO");
-            cue_picker(ui, ("rule-act-cue", rule_id), cue, ctx, "Next cue");
-        }
-        RuleAction::Ambient { on } => {
-            ui.checkbox(on, "Show ambient scene");
-        }
-        RuleAction::WallToast { text, duration_ms } => {
-            let lbl = ui.label("Wall toast");
-            ui.add(egui::TextEdit::singleline(text).desired_width(90.0))
-                .labelled_by(lbl.id)
-                .on_hover_text("Empty = notification title/body");
-            ui.add(
-                egui::DragValue::new(duration_ms)
-                    .range(500..=15_000)
-                    .speed(100.0)
-                    .suffix(" ms"),
-            )
-            .widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Toast duration")
-            });
-        }
+        RuleAction::LampMode { .. }
+        | RuleAction::CueGo { .. }
+        | RuleAction::Ambient { .. }
+        | RuleAction::WallToast { .. } => edit_display_action(ui, rule_id, i, action, ctx),
         RuleAction::Param { address, value } => {
             param_picker(ui, rule_id, i, address, ctx);
             param_value(ui, rule_id, i, value);
@@ -207,17 +195,151 @@ fn edit_action_row(
         } => {
             ui.label("Flash surface");
             surface_picker(ui, ("rule-flash-surf", rule_id, i), surface, ctx);
-            ui.color_edit_button_srgb(rgb);
+            edit_flash_controls(
+                ui,
+                "Flash surface colour",
+                "Flash surface duration",
+                rule_id,
+                i,
+                rgb,
+                duration_ms,
+            );
+        }
+        RuleAction::CallWebhook {
+            target_id,
+            service,
+            payload_json,
+        } => edit_webhook_action(ui, rule_id, i, target_id, service, payload_json, ctx),
+    }
+}
+
+fn edit_display_action(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    i: usize,
+    action: &mut RuleAction,
+    ctx: &RulePickContext,
+) {
+    match action {
+        RuleAction::LampMode { mode } => {
+            egui::ComboBox::from_id_salt(("rule-lamp-mode", rule_id, i))
+                .selected_text(mode.label())
+                .show_ui(ui, |ui| {
+                    for m in LampMode::ALL {
+                        ui.selectable_value(mode, m, m.label());
+                    }
+                })
+                .response
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::ComboBox,
+                        true,
+                        format!("Lamp mode {rule_id} {i}"),
+                    )
+                });
+        }
+        RuleAction::CueGo { cue } => {
+            ui.label("Cue GO");
+            cue_picker(ui, ("rule-act-cue", rule_id, i), cue, ctx, "Next cue");
+        }
+        RuleAction::Ambient { on } => {
+            ui.checkbox(on, "Show ambient scene");
+        }
+        RuleAction::WallToast { text, duration_ms } => {
+            let lbl = ui.label("Wall toast");
+            ui.add(egui::TextEdit::singleline(text).desired_width(90.0))
+                .labelled_by(lbl.id)
+                .on_hover_text("Empty = notification title/body");
             ui.add(
                 egui::DragValue::new(duration_ms)
-                    .range(200..=15_000)
+                    .range(500..=15_000)
                     .speed(100.0)
                     .suffix(" ms"),
             )
             .widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Flash duration")
+                egui::WidgetInfo::labeled(
+                    egui::Role::SpinButton,
+                    true,
+                    format!("Toast duration {rule_id} {i}"),
+                )
             });
         }
+        _ => {}
+    }
+}
+
+fn edit_flash_controls(
+    ui: &mut egui::Ui,
+    color_prefix: &str,
+    duration_prefix: &str,
+    rule_id: &str,
+    i: usize,
+    rgb: &mut [u8; 3],
+    duration_ms: &mut u32,
+) {
+    ui.color_edit_button_srgb(rgb).widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::ColorWell,
+            true,
+            format!("{color_prefix} {rule_id} {i}"),
+        )
+    });
+    ui.add(
+        egui::DragValue::new(duration_ms)
+            .range(200..=15_000)
+            .speed(100.0)
+            .suffix(" ms"),
+    )
+    .widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::SpinButton,
+            true,
+            format!("{duration_prefix} {rule_id} {i}"),
+        )
+    });
+}
+
+fn edit_webhook_action(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    i: usize,
+    target_id: &mut String,
+    service: &mut String,
+    payload_json: &mut String,
+    ctx: &RulePickContext,
+) {
+    smart_home_target_picker(ui, ("rule-webhook-target", rule_id, i), target_id, ctx);
+    let is_ha = ctx
+        .smart_home_targets
+        .iter()
+        .find(|(id, _, _)| id == target_id.trim())
+        .is_none_or(|(_, _, ha)| *ha);
+    if is_ha || !service.trim().is_empty() {
+        let svc_lbl = ui.label("Service");
+        ui.add(
+            egui::TextEdit::singleline(service)
+                .desired_width(105.0)
+                .hint_text("light.turn_off"),
+        )
+        .labelled_by(svc_lbl.id)
+        .on_hover_text("Home Assistant service as domain.service");
+    }
+    let body_lbl = ui.label("Extra data (JSON)");
+    ui.add(
+        egui::TextEdit::singleline(payload_json)
+            .desired_width(135.0)
+            .hint_text(r#"{"entity_id":"light.lamp"}"#),
+    )
+    .labelled_by(body_lbl.id)
+    .on_hover_text("Optional JSON details sent with this action");
+    if !payload_json.trim().is_empty()
+        && serde_json::from_str::<serde_json::Value>(payload_json).is_err()
+    {
+        ui.label(
+            RichText::new("Invalid JSON")
+                .small()
+                .color(crate::theme::DANGER_FG),
+        );
     }
 }
 

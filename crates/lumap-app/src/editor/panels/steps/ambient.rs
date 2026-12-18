@@ -13,7 +13,10 @@ use lumap_core::project::{
     BannerLook, BannerStyle, ClockFace, PictureFrame, SourceKind, NOTICE_IMAGE_PEAK, OWN_SOURCE,
 };
 
+mod followers;
+mod grab;
 mod inspector;
+mod night;
 pub mod piece_menu;
 mod pieces;
 mod presence;
@@ -176,9 +179,74 @@ pub fn sound_toggle(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-/// The card's body: the room's one switch and the atmospheres at the top, the room canvas
-/// with the picked piece's inspector under it, the pieces on the wall, and then timing, style
-/// and daylight.
+/// One glanceable status strip inside the top card summarizing active Room Mode behaviors
+/// without repeating any interactive control names from below.
+fn room_status_pills(ui: &mut egui::Ui, editor: &Editor) {
+    use crate::editor::state::ambient::NightPhase;
+    use crate::theme::{pill_tone, PillTone};
+
+    let night = editor.night_status();
+    let slots = &editor.project.followers.slots;
+    let grab_on = editor.project.followers.grab.enabled;
+    let pin_count = editor.list_memory_pins(false).len();
+    let has_any = night.phase != NightPhase::Off || !slots.is_empty() || grab_on || pin_count > 0;
+    if !has_any {
+        return;
+    }
+
+    ui.horizontal_wrapped(|ui| {
+        match night.phase {
+            NightPhase::Off => {}
+            NightPhase::Scheduled => {
+                pill_tone(ui, "Wind-down scheduled", PillTone::Info);
+            }
+            NightPhase::Manual => {
+                pill_tone(ui, "Warm wind-down on", PillTone::Warning);
+            }
+            NightPhase::Asleep => {
+                pill_tone(ui, "Room asleep", PillTone::Live);
+            }
+        }
+        if !slots.is_empty() {
+            let pinned = editor.any_follower_pinned();
+            let text = if pinned {
+                format!("{} pinned", slots.len())
+            } else {
+                format!("{} following", slots.len())
+            };
+            pill_tone(
+                ui,
+                &text,
+                if pinned {
+                    PillTone::Warning
+                } else {
+                    PillTone::Signal
+                },
+            );
+        }
+        if grab_on {
+            let summary = editor.active_grab_summary();
+            pill_tone(
+                ui,
+                "Grab active",
+                if summary.paused_for_show {
+                    PillTone::Warning
+                } else {
+                    PillTone::Signal
+                },
+            );
+        }
+        if pin_count > 0 {
+            let noun = if pin_count == 1 { "note" } else { "notes" };
+            pill_tone(ui, &format!("{pin_count} wall {noun}"), PillTone::Neutral)
+                .on_hover_text("Spatial memory pins placed via Companion or Phone Remote.");
+        }
+    });
+}
+
+/// The card's body: the room's one switch and Atmospheres at the top, Your room & wall pieces
+/// right below so the layout stays front and center, then grouped Room behaviors (Presence,
+/// Follower screens, Grab & snap, Evening wind-down), and Timing, style & daylight at the end.
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let a = editor.project.ambient.clone();
     let (status, lit) = pill(editor);
@@ -194,6 +262,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             },
         );
         studio::room_switch(ui, editor);
+        room_status_pills(ui, editor);
     });
     ui.add_space(4.0);
     studio::atmospheres(ui, actions);
@@ -216,7 +285,6 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             editor.ambient_clear();
         }
     });
-    presence::card(ui, editor);
     ui.add_space(4.0);
     crate::theme::section_header(ui, "Your room");
     room_canvas::show(ui, editor);
@@ -236,6 +304,15 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     add_row(ui, editor);
     ui.add_space(6.0);
     super::ambient_widgets::gallery_ui(ui, editor);
+    ui.add_space(6.0);
+    crate::theme::section_header(ui, "Room behaviors");
+    presence::card(ui, editor);
+    ui.add_space(4.0);
+    followers::card(ui, editor);
+    ui.add_space(4.0);
+    grab::section(ui, editor);
+    ui.add_space(4.0);
+    night::card(ui, editor);
     ui.add_space(8.0);
     crate::theme::section_header(ui, "Timing, style & daylight");
     ambient_tuning_section(ui, editor, &a, today_sun, actions);

@@ -18,9 +18,176 @@
 use super::ambient_studio::RoomMode;
 use super::Editor;
 use lumap_core::command::Actor;
+use lumap_core::companion::places::{resolve_pin, resolve_place, room_surfaces, Unclear};
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::presence::{PresenceConfig, PresenceOutput, PresenceState};
 use lumap_core::rules::{RuleAction, RuleEvent};
+use lumap_sources::companion::{CompanionBubbleSource, CompanionFrameSource};
+use lumap_sources::status::canvas::{Canvas, Ink};
+use lumap_sources::{Frame, FrameSource};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// Duration of the companion's crisp pointing ray (seconds).
+pub const POINTING_RAY_SECS: f64 = 2.0;
+
+/// Thin 2 s pointing ray from the companion's hand to a target surface, piece, or pin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PointingRay {
+    /// Normalised start `[x, y]` at the companion's hand on the projector.
+    pub from: [f32; 2],
+    /// Normalised end `[x, y]` at the target surface, piece, or pin on the projector.
+    pub to: [f32; 2],
+    /// Human label of the target being pointed at.
+    pub target_label: String,
+    /// Projector output id where the ray is drawn.
+    pub projector: String,
+    /// Session clock seconds when pointing started.
+    pub started_at: f64,
+    /// Session clock seconds when pointing expires (`started_at + 2.0`).
+    pub expires_at: f64,
+}
+
+impl PointingRay {
+    /// Normalised `[x, y, w, h]` projector bounding box covering both endpoints.
+    #[must_use]
+    pub fn bounding_rect(&self) -> [f32; 4] {
+        let pad = 0.025_f32;
+        let x0 = (self.from[0].min(self.to[0]) - pad).clamp(0.0, 0.94);
+        let y0 = (self.from[1].min(self.to[1]) - pad).clamp(0.0, 0.96);
+        let x1 = (self.from[0].max(self.to[0]) + pad).clamp(x0 + 0.06, 1.0);
+        let y1 = (self.from[1].max(self.to[1]) + pad).clamp(y0 + 0.04, 1.0);
+        [x0, y0, x1 - x0, y1 - y0]
+    }
+}
+
+/// Wrapper around [`CompanionFrameSource`] that dims face light immediately when someone steps
+/// in front of the companion and draws a hand glow while pointing.
+pub(super) struct CompanionFaceOverlaySource {
+    inner: CompanionFrameSource,
+    face_light: Arc<AtomicU32>,
+    pointing: Arc<Mutex<Option<PointingRay>>>,
+}
+
+impl CompanionFaceOverlaySource {
+    pub(super) fn new(
+        inner: CompanionFrameSource,
+        face_light: Arc<AtomicU32>,
+        pointing: Arc<Mutex<Option<PointingRay>>>,
+    ) -> Self {
+        Self {
+            inner,
+            face_light,
+            pointing,
+        }
+    }
+}
+
+impl FrameSource for CompanionFaceOverlaySource {
+    fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
+        let base = self.inner.frame(t)?;
+        let light = f32::from_bits(self.face_light.load(Ordering::Relaxed)).clamp(0.10, 1.0);
+        let ray = self
+            .pointing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .filter(|r| t < r.expires_at);
+        if light >= 0.99 && ray.is_none() {
+            return Some(base);
+        }
+        let mut rgba = base.rgba.clone();
+        if light < 0.99 {
+            for px in rgba.chunks_exact_mut(4) {
+                px[0] = (f32::from(px[0]) * light).round().clamp(0.0, 255.0) as u8;
+                px[1] = (f32::from(px[1]) * light).round().clamp(0.0, 255.0) as u8;
+                px[2] = (f32::from(px[2]) * light).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+        if let Some(ray) = ray {
+            let side = if ray.to[0] >= ray.from[0] { 0.88 } else { 0.12 };
+            let (hx, hy) = (
+                (base.width as f32 * side) as i32,
+                (base.height as f32 * 0.56) as i32,
+            );
+            for dy in -6..=6_i32 {
+                for dx in -6..=6_i32 {
+                    if dx * dx + dy * dy <= 36 {
+                        let px = (hx + dx).clamp(0, base.width as i32 - 1) as u32;
+                        let py = (hy + dy).clamp(0, base.height as i32 - 1) as u32;
+                        let idx = (py as usize * base.width as usize + px as usize) * 4;
+                        rgba[idx..idx + 4].copy_from_slice(&[160, 240, 255, 230]);
+                    }
+                }
+            }
+        }
+        Some(Arc::new(Frame {
+            width: base.width,
+            height: base.height,
+            rgba,
+        }))
+    }
+    fn is_live(&self) -> bool {
+        self.inner.is_live()
+    }
+    fn rests(&self) -> bool {
+        self.inner.rests()
+    }
+}
+
+/// Wrapper around [`CompanionBubbleSource`] that draws the crisp thin 2 s pointing ray when no
+/// speech bubble occupies that surface.
+pub(super) struct CompanionBubbleOverlaySource {
+    inner: CompanionBubbleSource,
+    pointing: Arc<Mutex<Option<PointingRay>>>,
+}
+
+impl CompanionBubbleOverlaySource {
+    pub(super) fn new(
+        inner: CompanionBubbleSource,
+        pointing: Arc<Mutex<Option<PointingRay>>>,
+    ) -> Self {
+        Self { inner, pointing }
+    }
+}
+
+impl FrameSource for CompanionBubbleOverlaySource {
+    fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
+        if let Some(frame) = self.inner.frame(t) {
+            if frame.width > 1 && frame.height > 1 {
+                return Some(frame);
+            }
+        }
+        let ray = self
+            .pointing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .filter(|r| t < r.expires_at)?;
+        let rect = ray.bounding_rect();
+        let (w, h) = (480_u32, 270_u32);
+        let mut canvas = Canvas::new(w, h);
+        let to_px = |p: [f32; 2]| -> (f32, f32) {
+            (
+                ((p[0] - rect[0]) / rect[2].max(0.01) * w as f32).clamp(4.0, w as f32 - 4.0),
+                ((p[1] - rect[1]) / rect[3].max(0.01) * h as f32).clamp(4.0, h as f32 - 4.0),
+            )
+        };
+        let (a, b) = (to_px(ray.from), to_px(ray.to));
+        let fade = ((ray.expires_at - t) / 0.35).clamp(0.0, 1.0) as f32;
+        let ink = Ink::new([0.55, 0.94, 1.0], 0.90 * fade).glow(0.45, 7.0);
+        canvas.line(a, b, 2.6, ink);
+        canvas.disc(a.0, a.1, 4.5, ink);
+        canvas.ring(b.0, b.1, 9.0, 2.2, ink);
+        Some(Arc::new(canvas.into_frame(0.88)))
+    }
+    fn is_live(&self) -> bool {
+        self.inner.is_live()
+    }
+    fn rests(&self) -> bool {
+        self.inner.rests()
+    }
+}
 
 /// What the camera says about the room this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -99,6 +266,8 @@ pub struct PresenceRoom {
     pub cannot_see: bool,
     /// Live "I see someone" indicator: true when motion or another sign sees someone now.
     pub seeing_someone: bool,
+    /// Normalised camera coordinate `[x, y]` of the latest room motion when `seeing_someone` is true.
+    pub motion_at: Option<[f64; 2]>,
     /// The manual override, while it holds.
     pub takeover: Option<Takeover>,
     /// The last whole minute of an empty spell sent to the rules.
@@ -181,6 +350,7 @@ impl Editor {
             self.presence.cannot_see = true;
             if !other_signs {
                 self.presence.seeing_someone = false;
+                self.presence.motion_at = None;
                 self.pause_presence(now);
                 return;
             }
@@ -211,6 +381,11 @@ impl Editor {
         };
         self.presence.seeing_someone =
             reading.is_some() && (other_signs || r.motion >= active_thresh);
+        self.presence.motion_at = if self.presence.seeing_someone {
+            r.at.filter(|p| p[0].is_finite() && p[1].is_finite())
+        } else {
+            None
+        };
         let out = self.ambient.tick_presence(now, r.motion, r.at, &used);
         if (self.presence_look().shown_level() - before).abs() > 0.0 {
             self.presence.moved = true;
@@ -433,6 +608,98 @@ impl Editor {
             fb.send(&ParamPatch { address, value });
         }
     }
+
+    /// Active pointing ray at `now_secs`, if not yet expired.
+    #[must_use]
+    pub fn active_pointing_ray(&self, now_secs: f64) -> Option<PointingRay> {
+        self.companion
+            .pointing_ray
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .filter(|r| now_secs < r.expires_at)
+    }
+
+    /// Draws a crisp thin 2 s pointing ray from the companion's hand to `to` on `projector`.
+    pub fn point_companion_to(
+        &mut self,
+        projector: &str,
+        to: [f32; 2],
+        label: impl Into<String>,
+    ) -> PointingRay {
+        let pos = self.companion.position;
+        let sz = self.companion.screen_size;
+        let hand_dx = if to[0] >= pos[0] {
+            sz[0] * 0.42
+        } else {
+            -sz[0] * 0.42
+        };
+        let from = [
+            (pos[0] + hand_dx).clamp(0.0, 1.0),
+            (pos[1] + sz[1] * 0.08).clamp(0.0, 1.0),
+        ];
+        let to = [to[0].clamp(0.0, 1.0), to[1].clamp(0.0, 1.0)];
+        let target_label = label.into();
+        let now = self.companion.turn_clock;
+        let ray = PointingRay {
+            from,
+            to,
+            target_label: target_label.clone(),
+            projector: projector.to_string(),
+            started_at: now,
+            expires_at: now + POINTING_RAY_SECS,
+        };
+        *self
+            .companion
+            .pointing_ray
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(ray.clone());
+        self.companion
+            .turn
+            .doing(format!("Pointing at {target_label}"), Some(to));
+        self.invalidate_frame_scenes();
+        ray
+    }
+
+    /// Resolves a named pin, ambient piece, or surface and points at it for 2 seconds.
+    pub fn point_companion_at(&mut self, phrase: &str) -> Result<PointingRay, Unclear> {
+        let surfaces = room_surfaces(&self.project);
+        if let Ok(pin) = resolve_pin(&surfaces, phrase) {
+            return Ok(self.point_companion_to(&pin.projector, pin.output_at, pin.name));
+        }
+        let lower = phrase.trim().to_ascii_lowercase();
+        for piece in &self.project.ambient.pieces {
+            let shows = lumap_core::companion::ambient::piece_in_words(&self.project, piece);
+            if lower.contains(&piece.id.to_ascii_lowercase())
+                || (!shows.is_empty() && lower.contains(&shows.to_ascii_lowercase()))
+            {
+                if let Some(s) = self.project.surface(&piece.surface) {
+                    let output = s.output.clone();
+                    let uv = piece
+                        .zone
+                        .map_or(lumap_core::geom::Vec2::new(0.5, 0.5), |z| {
+                            lumap_core::geom::Vec2::new(z.x + z.w * 0.5, z.y + z.h * 0.5)
+                        });
+                    let out = s.warp.uv_to_output(uv);
+                    return Ok(self.point_companion_to(
+                        &output,
+                        [out.x as f32, out.y as f32],
+                        piece.id.clone(),
+                    ));
+                }
+            }
+        }
+        let sid = resolve_place(&surfaces, phrase)?;
+        let surf = surfaces
+            .iter()
+            .find(|s| s.id == sid)
+            .ok_or_else(|| Unclear::plain("That surface is gone."))?;
+        Ok(self.point_companion_to(
+            &surf.projector,
+            [surf.center[0] as f32, surf.center[1] as f32],
+            surf.id.clone(),
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -585,5 +852,127 @@ mod extra_tests {
             );
         }
         assert_eq!(e.presence_state(), PresenceState::Dark);
+    }
+
+    #[test]
+    fn presence_settles_1s_enter_4s_leave_and_never_evicts_user_messages() {
+        use lumap_core::companion::CompanionEventKind;
+        use std::time::Instant;
+
+        let mut e = Editor::new(demo_project(), None);
+        e.companion_settings(|c| c.enabled = true);
+        e.project.ambient.presence.enabled = true;
+        e.project.ambient.presence.wake_secs = 0.0;
+        let t0 = Instant::now();
+
+        e.push_companion_event(CompanionEventKind::UserMessage, "Remember keys", None, None);
+
+        e.feed_presence(
+            0.0,
+            Some(PresenceReading {
+                motion: 0.4,
+                at: Some([0.3, 0.5]),
+            }),
+        );
+        e.tick_companion(t0, 0.0, None);
+        assert!(!e.companion.person_settled);
+        e.tick_companion(t0, 0.6, None);
+        assert!(!e.companion.person_settled);
+        e.feed_presence(
+            0.7,
+            Some(PresenceReading {
+                motion: 0.0,
+                at: None,
+            }),
+        );
+        e.tick_companion(t0, 0.7, None);
+        e.feed_presence(
+            1.0,
+            Some(PresenceReading {
+                motion: 0.4,
+                at: Some([0.3, 0.5]),
+            }),
+        );
+        e.tick_companion(t0, 1.0, None);
+        e.tick_companion(t0, 1.9, None);
+        assert!(!e.companion.person_settled);
+        e.tick_companion(t0, 2.0, None);
+        assert!(e.companion.person_settled);
+        assert_eq!(e.companion.presence_events.len(), 1);
+        assert_eq!(
+            e.companion.presence_events[0].kind,
+            CompanionEventKind::PersonEntered
+        );
+
+        e.feed_presence(
+            3.0,
+            Some(PresenceReading {
+                motion: 0.0,
+                at: None,
+            }),
+        );
+        e.tick_companion(t0, 3.0, None);
+        e.tick_companion(t0, 6.5, None);
+        assert!(e.companion.person_settled, "must wait 4 s to settle leave");
+        e.tick_companion(t0, 7.0, None);
+        assert!(!e.companion.person_settled);
+        assert_eq!(e.companion.presence_events.len(), 2);
+        assert_eq!(
+            e.companion.presence_events[1].kind,
+            CompanionEventKind::PersonLeft
+        );
+
+        for i in 0..80_u64 {
+            e.push_companion_event(
+                CompanionEventKind::PersonEntered,
+                format!("enter {i}"),
+                None,
+                None,
+            );
+            e.push_companion_event(
+                CompanionEventKind::PersonLeft,
+                format!("leave {i}"),
+                None,
+                None,
+            );
+        }
+        assert!(e
+            .companion
+            .events
+            .iter()
+            .any(|ev| ev.message == "Remember keys"));
+    }
+
+    #[test]
+    fn beside_user_stays_beside_retired_toward_user_and_dims_face_in_front() {
+        use lumap_core::companion::FollowCameraMode;
+        use std::time::Instant;
+        let mut e = Editor::new(demo_project(), None);
+        e.companion_settings(|c| {
+            c.enabled = true;
+            c.follow_camera = FollowCameraMode::TowardUser;
+        });
+        e.project.ambient.presence.enabled = true;
+        e.project.ambient.presence.wake_secs = 0.0;
+        let t0 = Instant::now();
+
+        e.companion.position = [0.5, 0.5];
+        e.feed_presence(
+            0.0,
+            Some(PresenceReading {
+                motion: 0.5,
+                at: Some([0.5, 0.5]),
+            }),
+        );
+        e.tick_companion(t0, 0.0, None);
+        assert!(e.companion.face_dimmed);
+        assert!(f32::from_bits(e.companion.face_light.load(Ordering::Relaxed)) < 0.5);
+        assert!((e.companion.target[0] - 0.5).abs() >= 0.15);
+
+        let ray = e.point_companion_to("left", [0.8, 0.2], "light switch");
+        assert!(e.active_pointing_ray(0.5).is_some());
+        assert!((ray.expires_at - 2.0).abs() < 1e-6);
+        e.tick_companion(t0, 2.5, None);
+        assert!(e.active_pointing_ray(2.5).is_none());
     }
 }

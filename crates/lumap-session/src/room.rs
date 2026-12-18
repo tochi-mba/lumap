@@ -60,6 +60,8 @@ pub struct Inputs {
     /// What is happening in the room this frame: the controller, the sound and the Simulated
     /// Wall's pointer (see [`LiveSignals`]).
     pub signals: LiveSignals,
+    /// Gyroscope controller spots for controller paint.
+    pub pad_spots: Vec<lumap_core::pad_pointer::PadSpot>,
 }
 
 /// The size room content draws at for `scan`: a third of its projector, at least 16 pixels
@@ -199,7 +201,7 @@ impl FrameSource for RoomSource {
 
 /// What a render thread keeps between frames.
 #[derive(Default)]
-struct State {
+pub(crate) struct State {
     scan_key: usize,
     size: (u32, u32),
     /// Every edge the scan found, at the source size: what Trace runs along.
@@ -213,6 +215,7 @@ struct State {
     /// The shadows settled over time, for the effects that draw in them.
     shadows: Option<shadowplay::ShadowPlay>,
     canvas: Option<paint::Canvas>,
+    pads: crate::state::pad_motion::PadPaintCanvases,
     cleared: u64,
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
     /// change of speed changes the pace from here on and never where things are.
@@ -267,7 +270,7 @@ fn render_loop(
 }
 
 /// One frame of a room or paint source.
-fn render(
+pub(crate) fn render(
     kind: &SourceKind,
     inputs: &Inputs,
     state: &mut State,
@@ -397,6 +400,10 @@ fn render_paint(
         color,
         size: stroke / SCALE as f32,
     });
+    if input == PaintInput::Controller {
+        let s = (brush, stroke, fade_seconds);
+        return state.pads.run(&mut state.out, inputs, s, t, wipe);
+    }
     let pen = pen_position(inputs, input, size);
     canvas.pen(pen, t);
     canvas.render(&mut state.out, fade_seconds, t);
@@ -536,12 +543,15 @@ fn mirrored(tip: Vec2, cam: (u32, u32)) -> Option<Vec2> {
 
 /// Where the pen is: the tracked light, a pinching hand's fingertips, or an offline simulated
 /// light pointer from the Simulated Wall Mini-Window.
-fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<Vec2> {
+pub(crate) fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<Vec2> {
     if let Some(([u, v], true)) = inputs.sim_pointer {
         return Some(Vec2::new(
             (f64::from(u) * f64::from(size.0)).clamp(0.0, f64::from(size.0.saturating_sub(1))),
             (f64::from(v) * f64::from(size.1)).clamp(0.0, f64::from(size.1.saturating_sub(1))),
         ));
+    }
+    if input == PaintInput::Controller {
+        return crate::state::pad_motion::first_pen(&inputs.pad_spots, size);
     }
     let vision = inputs.vision.as_ref()?;
     let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
@@ -550,7 +560,7 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
         return None;
     }
     match input {
-        PaintInput::Light => {
+        PaintInput::Light | PaintInput::Controller => {
             let scan = inputs.scan.as_ref()?;
             seen.spot.and_then(|(p, _)| to_source(scan, &seen, p, size))
         }
@@ -843,6 +853,7 @@ impl Runtime {
                 sim_pointer,
                 backdrop,
                 signals,
+                pad_spots: editor.pad_paint_spots(&projector),
             };
             let same_kind = self
                 .attached

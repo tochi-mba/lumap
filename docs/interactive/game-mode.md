@@ -47,3 +47,20 @@ ends the game and gives the wall back to your surfaces through the stage's one o
 With a game of your own on the wall, *Game surface* says where its picture goes: *All surfaces
 (stage)* spreads it over everything you mapped, or pick one surface. *Fallback to Ambient when game
 closes* shows the ambient scene when the game stops, and not a black wall.
+
+### Vision OSC payloads
+
+While Game Mode streams vision over UDP (port `9001` by default), lumap sends every tracked hand,
+wall touch, light spot, zone, and viewer head pose in one steady format across webcams, dual
+cameras, and external depth bridges:
+
+| Address | Arguments | Notes |
+|---|---|---|
+| `/lumap/hand/<n>` | `[x, y, pinch, seen, z_m, confidence]` | Camera space (`n = 0..11`, capped at 12 hands / 6 people). First 3 floats match legacy `/lumap/hand/0`; `z_m` is `0.0` for 2D webcams. |
+| `/lumap/stage/hand/<n>` | `[x, y, pinch, seen, z_m, confidence]` | Stage space (`0..1`), matching `stage.json`. Sends `seen = 0` once when a hand leaves. |
+| `/lumap/stage/touch/<id>` | `[x, y, depth_m_or_strength, touching]` | Shared by dwell buttons, single-camera shadow touch, two-camera touch, and depth bridges (`touching = 1` on contact, `0` once on release). |
+| `/lumap/stage/viewer/0` | `[x, y, z, yaw, pitch, seen]` | Smoothed viewer eye pose (`yaw` and `pitch` in radians; `seen = 0` once when lost). |
+| `/lumap/stage/pointer/<n>` | `[x, y, aiming, trigger, r, g, b]` | Gyro controller pointer (`n = 0..7`) with player lightbar RGB (`0..1`). Mirrors seat `0` onto `/lumap/point/0` when trigger is held and no camera torch/laser spot is active. |
+| `/lumap/stage/point/0` | `[x, y, strength, seen]` | Brightest moving spot on the stage. |
+| `/lumap/point/0` | `[x, y, strength]` | Brightest moving spot in the camera's picture. |
+| `/lumap/zone/<id>` | `[value]` | Movement or presence in a camera zone (`0..1`). |

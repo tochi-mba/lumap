@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-session/src/outline_surface.rs, crates/lumap-vision/src/align/measure.rs, crates/lumap-app/src/editor/scan/align/run.rs]
-depends: [the-proof-pass, one-model-of-the-room]
+depends: [the-proof-pass]
 added: 2026-12-15
 ---
 Where the two differ on a side that nobody saw, the wider margin of the second plan wins (1.5 % of

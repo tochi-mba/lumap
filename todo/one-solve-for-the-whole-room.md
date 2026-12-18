@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-render/src/software.rs, crates/lumap-vision/src/lens.rs, crates/lumap-vision/src/align/surface.rs]
-depends: [creases-and-steps-meet-exactly, one-line-for-each-side, one-model-of-the-room]
+depends: [creases-and-steps-meet-exactly, one-line-for-each-side]
 added: 2026-12-15
 ---
 One solver, not two. The first part brings the planes and the rules between them (parallel,

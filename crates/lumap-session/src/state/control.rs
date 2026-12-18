@@ -57,6 +57,11 @@ impl Editor {
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
+            ["ambient", "night"] => self.night_osc_control(&patch.value, now),
+            ["ambient", "grab"] => self.grab_osc_control(&patch.value),
+            ["ambient" | "lumap", "follower", rest @ ..] => {
+                self.follower_osc_control(rest, &patch.value, now)
+            }
             // A game's answer to lumap's hello: hearing it was all.
             ["game", "hello"] => true,
             ["game", "rumble"] => self.game_rumble_control(&patch.value),
@@ -135,30 +140,52 @@ impl Editor {
         })
     }
 
-    /// The ambient scene as the phone remote's Room tab sees it, with presence's word and
-    /// the override; `None` when the show has no ambient pieces.
+    fn grab_osc_control(&mut self, value: &ParamValue) -> bool {
+        let on = match value {
+            ParamValue::Bool(b) => *b,
+            ParamValue::Number(n) => *n >= 0.5,
+            ParamValue::Text(_) => !self.grab_config().enabled,
+        };
+        self.set_grab_enabled(on)
+    }
+
+    /// The ambient scene and Room Mode state as the phone remote's Room tab sees it; `None`
+    /// when the show has no ambient pieces, followers, wind-down, or grab-and-snap configured.
     #[must_use]
     pub fn remote_ambient(&self) -> Option<RemoteAmbient> {
         let a = &self.project.ambient;
-        (!a.pieces.is_empty()).then(|| RemoteAmbient {
-            showing: self.ambient.showing(),
-            held: self.ambient.held(),
-            enabled: a.enabled,
-            level: a.level,
-            next_in: self.ambient.next_in(),
-            has_sound: a.pieces.iter().any(|p| p.sound.is_some()),
-            sound: a.sound,
-            sound_level: a.sound_level,
-            room_light_luma: self.room_light.map(|rl| rl.luma),
-            style_pack: a.style_pack,
-            presence_state: a
-                .presence
-                .enabled
-                .then(|| self.presence_state().name().to_string()),
-            cannot_see: a.presence.enabled && self.presence.cannot_see,
-            seeing_someone: a.presence.enabled && self.presence.seeing_someone,
-            override_on: self.presence.takeover.is_some(),
-            override_line: self.takeover_line(),
+        let has_followers = !self.project.followers.slots.is_empty();
+        let has_night = self.project.night_mode.enabled || self.project.night_mode.schedule_enabled;
+        let grab = self.active_grab_summary();
+        let any_room = !a.pieces.is_empty() || has_followers || has_night || grab.enabled;
+        any_room.then(|| {
+            let night = self.night_status();
+            RemoteAmbient {
+                showing: self.ambient.showing(),
+                held: self.ambient.held(),
+                enabled: a.enabled,
+                level: a.level,
+                next_in: self.ambient.next_in(),
+                has_sound: a.pieces.iter().any(|p| p.sound.is_some()),
+                sound: a.sound,
+                sound_level: a.sound_level,
+                room_light_luma: self.room_light.map(|rl| rl.luma),
+                style_pack: a.style_pack,
+                presence_state: a
+                    .presence
+                    .enabled
+                    .then(|| self.presence_state().name().to_string()),
+                cannot_see: a.presence.enabled && self.presence.cannot_see,
+                seeing_someone: a.presence.enabled && self.presence.seeing_someone,
+                override_on: self.presence.takeover.is_some(),
+                override_line: self.takeover_line(),
+                night_active: night.active || night.asleep,
+                night_phase: Some(night.phase.label().to_string()),
+                has_followers,
+                followers_pinned: self.any_follower_pinned(),
+                grab_enabled: grab.enabled,
+                grab_status: grab.enabled.then_some(grab.pill_text),
+            }
         })
     }
 
@@ -199,6 +226,7 @@ impl Editor {
         // sticks rest and what their lights show are theirs.
         self.game.sticks.rests = std::mem::take(&mut old.game.sticks.rests);
         self.game.pads.adopt(&mut old.game.pads);
+        self.rules.adopt_webhook(&mut old.rules);
         self.autosave = old.autosave.clone();
         self.autosave.mark_saved(std::time::Instant::now());
     }
@@ -669,6 +697,44 @@ impl Editor {
                 self.ambient_settings(|a| a.style_pack = pack);
                 Ok(true)
             }
+            RemoteCommand::InboundHook {
+                hook_id,
+                secret,
+                payload_json,
+            } => self
+                .dispatch_inbound_hook(&hook_id, secret.as_deref(), &payload_json, now)
+                .map(|fired| fired > 0),
+            RemoteCommand::MemoryPinAdd {
+                surface,
+                text,
+                zone,
+                timer_minutes,
+            } => {
+                let target = if surface.trim().is_empty() {
+                    self.project
+                        .surfaces
+                        .first()
+                        .map(|s| s.id.clone())
+                        .unwrap_or_default()
+                } else {
+                    surface
+                };
+                let due = timer_minutes.and_then(|m| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .ok()
+                        .map(|d| d.as_secs().saturating_add(u64::from(m) * 60))
+                });
+                self.add_memory_pin(&target, [0.5, 0.5], &text, zone, due, None)
+                    .map(|_| true)
+            }
+            RemoteCommand::MemoryPinDismiss { id } => {
+                if self.dismiss_memory_pin(&id) {
+                    Ok(true)
+                } else {
+                    Err(format!("No spatial note {id:?}."))
+                }
+            }
             other @ (RemoteCommand::AssistantAsk(_)
             | RemoteCommand::AssistantApprove { .. }
             | RemoteCommand::AssistantStop
@@ -853,6 +919,7 @@ impl Editor {
             today: lumap_sources::widget::habit::today(&lumap_sources::widget::WidgetTime::now(
                 0.0, 0.0,
             )),
+            memory_pins: Some(self.memory_pins_json()),
             // The server says where its https door is.
             secure_port: None,
         }

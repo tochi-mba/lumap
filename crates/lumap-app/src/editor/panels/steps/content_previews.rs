@@ -168,6 +168,7 @@ fn draw_paint_input(painter: &egui::Painter, img: Rect, input: PaintInput) {
     let stroke_col = match input {
         PaintInput::Light => crate::theme::SIGNAL,
         PaintInput::Hand => crate::theme::INFO,
+        PaintInput::Controller => crate::theme::LIVE,
     };
     let pts = [
         Pos2::new(c.x - w * 0.30, c.y + h * 0.18),
@@ -181,8 +182,11 @@ fn draw_paint_input(painter: &egui::Painter, img: Rect, input: PaintInput) {
     ));
     let dot_col = match input {
         PaintInput::Light => Color32::WHITE,
-        PaintInput::Hand => crate::theme::SIGNAL,
+        PaintInput::Hand | PaintInput::Controller => crate::theme::SIGNAL,
     };
+    if input == PaintInput::Controller {
+        painter.circle_stroke(pts[3], 6.5, Stroke::new(1.4, crate::theme::LIVE));
+    }
     painter.circle_filled(pts[3], 3.5, dot_col);
 }
 

@@ -259,11 +259,35 @@ pub fn reads_companion_events(method: &str, path: &str, body: &str) -> bool {
     }
 }
 
+fn hook_secret_from(meta: &RequestMeta) -> Option<String> {
+    if let Some(s) = meta
+        .header("X-Webhook-Secret")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(s.to_string());
+    }
+    if let Some(auth_val) = meta.header("Authorization") {
+        let trimmed = auth_val.trim();
+        if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
+            let tok = trimmed[7..].trim();
+            if !tok.is_empty() {
+                return Some(tok.to_string());
+            }
+        }
+    }
+    auth::query_value(&meta.url, "secret")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 fn authorize_and_read(
     request: tiny_http::Request,
     served: &Served<'_>,
     meta: &RequestMeta,
     pairing: bool,
+    hook_req: bool,
     role: Option<RemoteRole>,
 ) -> Option<(tiny_http::Request, String)> {
     let peer_addr = request.remote_addr().copied();
@@ -287,7 +311,7 @@ fn authorize_and_read(
             unread_body,
         );
     };
-    if !pairing && role.is_none() {
+    if !pairing && !hook_req && role.is_none() {
         reject(request, 401, r#"{"error":"authentication required"}"#);
         return None;
     }
@@ -303,6 +327,43 @@ fn authorize_and_read(
         return None;
     }
     Some((request, String::new()))
+}
+
+fn dispatch_inbound_hook(
+    request: tiny_http::Request,
+    served: &Served<'_>,
+    meta: &RequestMeta,
+    body: String,
+) {
+    let hook_id = meta.path().strip_prefix("/api/hook/").unwrap_or("").trim();
+    if hook_id.is_empty() || hook_id.contains('/') {
+        send_http_text(
+            request,
+            400,
+            "application/json",
+            r#"{"error":"invalid hook id"}"#.into(),
+            None,
+        );
+        return;
+    }
+    let payload_json = if body.trim().is_empty() {
+        "{}".to_string()
+    } else {
+        body
+    };
+    let _ = served.tx.send(RemoteCommand::InboundHook {
+        hook_id: hook_id.to_string(),
+        secret: hook_secret_from(meta),
+        payload_json,
+    });
+    served.wake.notify();
+    send_http_text(
+        request,
+        202,
+        "application/json",
+        r#"{"ok":true}"#.into(),
+        None,
+    );
 }
 
 fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
@@ -349,9 +410,11 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         }
     }
     let pairing = method == "POST" && path == "/api/pair";
+    let hook_req = method == "POST" && path.starts_with("/api/hook/");
     let role = served.auth.role_for(&meta.headers, &meta.url);
     let allowed = meta.may_post();
-    let Some((request, body)) = authorize_and_read(request, served, &meta, pairing, role) else {
+    let Some((request, body)) = authorize_and_read(request, served, &meta, pairing, hook_req, role)
+    else {
         return;
     };
     if served.stop.load(Ordering::Relaxed) || !served.gate.complete(&request) {
@@ -361,6 +424,10 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     if pairing {
         let (st, mime, text, cookie) = handle_pair(phone, served.auth, allowed, &body);
         send_http_text(request, st, mime, text, cookie);
+        return;
+    }
+    if hook_req {
+        dispatch_inbound_hook(request, served, &meta, body);
         return;
     }
     let Some(role) = role else {

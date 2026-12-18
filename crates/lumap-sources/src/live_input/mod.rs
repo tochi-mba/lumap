@@ -6,6 +6,7 @@
 pub mod actioncam_wifi;
 pub mod awake;
 pub mod camera;
+pub mod depth_bridge;
 pub mod device_status;
 pub mod gamepad;
 pub mod localtime;

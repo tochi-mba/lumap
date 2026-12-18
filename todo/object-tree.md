@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [.claude/skills/lumap-show/references/fitting.md, crates/lumap-vision/src/unreached.rs, crates/lumap-vision/src/find/mod.rs, crates/lumap-vision/src/wand.rs, crates/lumap-session/src/scan/data.rs]
-depends: [creases-and-steps-meet-exactly, one-model-of-the-room]
+depends: [creases-and-steps-meet-exactly]
 added: 2026-12-15
 ---
 Lives in the model of the room, not on the suggestions, which are made anew at every load.

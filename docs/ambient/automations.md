@@ -59,6 +59,7 @@ trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy 
 | Presence | The room's presence state turning active, greeting, resting or dark |
 | Music changes | The show's soundtrack, else the computer's media session, starting, stopping or changing song |
 | Projector moved | The camera finding that the rig no longer fits its scan |
+| Inbound webhook | Any local Home Assistant automation, Node-RED flow, or shortcut calling `POST /api/hook/<id>` |
 
 Battery, Wi-Fi and the media session are only read while a rule waits for them. The camera is the
 same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
@@ -75,10 +76,16 @@ notification*. It is a real notification: every rule that waits for it runs.
 ### Let another service start a rule
 
 Home Assistant, a phone shortcut or any other service can tell lumap that something happened, and a
-*Notification* rule answers it. It does that with a **webhook**: a web address the service calls when
-the thing happens. Open *Webhook & OSC notifications* under your rules, press *Start remote webhook*,
-and copy the address it shows into the other service. The address holds a secret part, so give it
-only to services you trust. The line under it shows the words to send.
+*Notification* or *Inbound webhook* rule answers it:
+
+- Open **Smart home & webhooks** under *Controllers* / *Automations* to configure outbound targets
+  (**+ Add Home Assistant** or **+ Add webhook**, tested in the background with **Test connection**)
+  and inbound webhook endpoints (**+ Add inbound webhook** -> `POST /api/hook/<id>`).
+- Outbound targets stay limited to local network addresses and block cloud metadata endpoints by
+  default unless explicitly overridden under *Advanced network settings*.
+- Inbound webhooks accept optional `X-Webhook-Secret`, `Authorization: Bearer`, or `?secret=`
+  credentials per endpoint alongside optional *Notification* webhooks under *Webhook & OSC
+  notifications*.
 
 ## Conditions
 
@@ -92,7 +99,8 @@ shows on the wall for a few seconds and goes), a cue GO, any
 parameter (a number, on or off, or text), the ambient scene on or off (*Send ambient away*), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
 bright pulse over a mapped surface on the projector (*Flash surface*), an Atmosphere, a style
-pack, one ambient piece, and the room pet's pose.
+pack, one ambient piece, the room pet's pose, and **Call webhook / Home Assistant** (sending a
+service call or JSON payload to a configured local target without stalling the frame loop).
 
 Everything a rule changes in the show goes through the same checks as a person: in show mode a
 rule cannot change what the live show refuses, flashes and notices stay dark during a blackout,

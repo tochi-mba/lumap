@@ -112,6 +112,9 @@
         <button id="ambient-hold" class="chip" hidden>Keep the scene off</button>
         <button id="ambient-enabled" class="chip" hidden>Auto between shows</button>
         <button id="ambient-sound" class="chip" hidden>Ambient sound</button>
+        <button id="ambient-night" class="chip" hidden>Evening wind-down</button>
+        <button id="ambient-follower-pin" class="chip" hidden>Pin screens here</button>
+        <button id="ambient-grab" class="chip" hidden>Grab &amp; snap</button>
       </div>
       <div class="row" id="ambient-level-row" hidden>
         <label for="ambient-level">Ambient level</label>
@@ -130,6 +133,15 @@
         </select>
       </div>
       <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
+    </div>
+    <div class="card" id="pins-card" data-roles="full room" hidden>
+      <h2>Wall notes <span id="pins-count"></span></h2>
+      <div id="pins-list"></div>
+      <div class="row">
+        <select id="pin-surface" aria-label="Wall for note"></select>
+        <input type="text" id="pin-text" maxlength="160" placeholder="Leave a note on a wall..." aria-label="Wall note text">
+        <button id="pin-add" class="chip">Pin</button>
+      </div>
     </div>
     <div class="card" id="edges-card" data-roles="full room" hidden>
       <h2>Light on the room's edges <span id="edges-state"></span></h2>

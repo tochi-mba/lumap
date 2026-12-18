@@ -72,5 +72,29 @@ until *Resume Auto*. See [Presence and the manual override](presence.md).
 ## Kept in the room
 
 The scene is the room's, not only the show's: it is kept beside the
-settings (`ambient-room.toml`) whenever it changes, and a new show, a show opened without a
-scene of its own and the next start of lumap all take it back, with the projector it is on.
+settings (`ambient-room.toml`) whenever it changes - along with your **Follower screens**,
+**Evening wind-down** settings, **Grab & move in the room** preferences, and **Memory Pins** - so
+a new show, a show opened without a scene of its own, and the next start of lumap all take them
+back with the projector they live on.
+
+## Room behaviors
+
+Under **Pieces on your wall**, the **Room behaviors** cards stay one compact line while turned off
+and expand when active:
+
+- **Wake on camera motion (Presence).** Rests, darkens, and greets as people come and go.
+- **Follower screens (`Add Follower`).** Named logical slots (primary screen, AI Companion) that
+  glide between walls over a `300-500 ms` crossfade as you move, snap to *Desk*, *Kitchen*, or
+  *Bed* zone layouts under *Follower fine tuning*, and lock in place with **Pinned here**
+  (`/ambient/follower/pin`).
+- **Grab & move in the room (`/ambient/grab`).** Opt-in spatial rearrange mode: hold a **Hand
+  pinch** (`180 ms` dwell), point and hold trigger with a **Controller gyro pointer**, or cycle
+  items with `L1`/`R1` and hop walls with the left stick / D-pad (**Cross / A** drops, **Circle / B**
+  cancels). Magnetic edge hysteresis prevents boundary flicker, triggers light haptic ticks and
+  optional sound feedback, and pauses automatically during live Cue shows and wall games.
+- **Evening wind-down (`/ambient/night`).** Shifts every wall to warm amber and caps peak
+  white glare (*Max brightness ceiling*) immediately or on a schedule, settling into sleep blackout
+  (with an optional soft floor sliver) after sustained stillness.
+
+Live toggles for **Evening wind-down**, **Grab & move in the room**, and **Following / Pinned here**
+also appear in Perform's **Room ambient** card and the **LIVE LOCK** console.

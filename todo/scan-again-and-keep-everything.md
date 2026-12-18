@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/shift.rs, crates/lumap-session/src/scan/adopt.rs, crates/lumap-session/src/mappings.rs, crates/lumap-core/src/project/mod.rs]
-depends: [one-model-of-the-room]
+depends: []
 added: 2026-12-15
 ---
 The plan: Scan again and keep everything.

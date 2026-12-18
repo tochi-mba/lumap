@@ -1,5 +1,8 @@
 //! Scan persistence (`scan.toml` + PNG maps) and background `ScanStore` loader.
 
+#[path = "room_model_io.rs"]
+pub mod room_model_io;
+
 use super::data::ScanData;
 use super::times::{CameraTimes, How, Timing};
 use lumap_core::camview::CameraView;
@@ -184,20 +187,27 @@ impl ScanStore {
             let current = matches!(self.slots.get(&id), Some(Slot::Loading(p)) if *p == path);
             if current {
                 any = true;
-                self.slots.insert(
-                    id,
-                    match result {
-                        Ok(d) if d.stats.view != self.view => {
-                            log::warn!("{}: {TURNED}", path.display());
-                            Slot::Turned(path, d.stats.view)
+                let slot = match result {
+                    Ok(d) if d.stats.view != self.view => {
+                        log::warn!("{}: {TURNED}", path.display());
+                        Slot::Turned(path, d.stats.view)
+                    }
+                    Ok(d) => {
+                        for (idx, face) in d.room_model().face.iter().enumerate() {
+                            if face.name_from == "user" && !face.name.trim().is_empty() {
+                                self.names
+                                    .entry((id.clone(), idx))
+                                    .or_insert_with(|| face.name.clone());
+                            }
                         }
-                        Ok(d) => Slot::Ready(Arc::new(d)),
-                        Err(e) => {
-                            log::warn!("the scan in {} did not load: {e}", path.display());
-                            Slot::Failed(e)
-                        }
-                    },
-                );
+                        Slot::Ready(Arc::new(d))
+                    }
+                    Err(e) => {
+                        log::warn!("the scan in {} did not load: {e}", path.display());
+                        Slot::Failed(e)
+                    }
+                };
+                self.slots.insert(id, slot);
             }
         }
         any
@@ -213,6 +223,18 @@ impl ScanStore {
             self.names.remove(&key);
         } else {
             self.names.insert(key, name.to_string());
+            if let Some(Slot::Ready(scan)) = self.slots.get(projector) {
+                if let Some(face) = scan.room_model().face.get(index) {
+                    let _ = scan.apply_room_edit(lumap_vision::room_model::RoomEdit {
+                        kind: lumap_vision::room_model::EditKind::Renamed,
+                        target: face.id.clone(),
+                        detail: None,
+                        coords: Vec::new(),
+                        text: Some(name.to_string()),
+                        value: None,
+                    });
+                }
+            }
         }
     }
 

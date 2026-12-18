@@ -25,7 +25,7 @@ policies, camera privacy guard, and live *Preview what your AI sees*) (see [the 
    *Minimal card* (a ring with a dot) or *Retro terminal*. Or press *Upload face image…* to use a
    picture of your own.
 4. Choose whether it follows you. *Stay beside user (camera)* keeps it on a clear place next to you,
-   *Follow user (camera)* moves it towards you, and *Manual / AI only* leaves it where it is put.
+   and *Manual / AI only* leaves it where it is put.
 
 A picture of your own can blink and talk too. Give it one *Sprite sheet image*, with every face in
 rows and columns, or separate pictures: the *Head layer* and the eyes and mouth over it.
@@ -59,6 +59,17 @@ the picture it gets:
 - *Mask user dead zones* leaves out the places you marked as off limits.
 - *Let external AI override view filters* lets the assistant ask for another view than the one you
   set here. Leave it off unless you trust the program.
+
+## Room knowledge & Wall notes (Memory Pins)
+
+- **Room places & obstacles.** The companion understands where mapped walls, doorways, shelves,
+  light switches, and controllers stand, can perch cleanly along scanned ledges, and points at a
+  matching surface when asked.
+- **Memory Pins.** Pin reminders, sticky notes, or countdown timers onto any mapped surface from
+  the Companion card, natural phrases (`pin grab keys on the front door`), or the phone remote's
+  **Wall notes** card (`POST /api/pins`). lumap automatically nudges pins clear of switches,
+  shadows, and clutter, dims or brightens zone-gated pins as you walk past, hides them when a Cue
+  show runs if ticked, and keeps them in `ambient-room.toml` across shows.
 
 *Developer plug-in (lumap.companion.v1)*, at the end of the card, saves the files a programmer needs
 to connect an assistant.

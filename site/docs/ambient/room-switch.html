@@ -182,6 +182,7 @@
           <li class="level-2"><a href="#by-hand-and-while-live">By hand, and while live</a></li>
           <li class="level-2"><a href="#who-is-in-the-room">Who is in the room</a></li>
           <li class="level-2"><a href="#kept-in-the-room">Kept in the room</a></li>
+          <li class="level-2"><a href="#room-behaviors">Room behaviors</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -240,8 +241,30 @@ darkens an empty room and greets whoever walks in; a change by hand is a <em>Man
 until <em>Resume Auto</em>. See <a href="presence.html">Presence and the manual override</a>.</p>
 <h2 id="kept-in-the-room">Kept in the room <a class="heading-link" href="#kept-in-the-room" aria-label="Link to: Kept in the room"><span aria-hidden="true">#</span></a></h2>
 <p>The scene is the room's, not only the show's: it is kept beside the
-settings (<code>ambient-room.toml</code>) whenever it changes, and a new show, a show opened without a
-scene of its own and the next start of lumap all take it back, with the projector it is on.</p>
+settings (<code>ambient-room.toml</code>) whenever it changes - along with your <strong>Follower screens</strong>,
+<strong>Evening wind-down</strong> settings, <strong>Grab &amp; move in the room</strong> preferences, and <strong>Memory Pins</strong> - so
+a new show, a show opened without a scene of its own, and the next start of lumap all take them
+back with the projector they live on.</p>
+<h2 id="room-behaviors">Room behaviors <a class="heading-link" href="#room-behaviors" aria-label="Link to: Room behaviors"><span aria-hidden="true">#</span></a></h2>
+<p>Under <strong><a class="term" data-term="pieces-on-your-wall" href="pieces.html#the-room-canvas">Pieces on your wall</a></strong>, the <strong>Room behaviors</strong> cards stay one compact line while turned off
+and expand when active:</p>
+<ul>
+<li><strong>Wake on camera motion (Presence).</strong> Rests, darkens, and greets as people come and go.</li>
+<li><strong>Follower screens (<code>Add Follower</code>).</strong> Named logical slots (primary screen, <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a>) that
+glide between walls over a <code>300-500 ms</code> crossfade as you move, snap to <em>Desk</em>, <em>Kitchen</em>, or
+<em>Bed</em> zone layouts under <em>Follower fine tuning</em>, and lock in place with <strong>Pinned here</strong>
+(<code>/ambient/follower/pin</code>).</li>
+<li><strong>Grab &amp; move in the room (<code>/ambient/grab</code>).</strong> Opt-in spatial rearrange mode: hold a <strong>Hand
+pinch</strong> (<code>180 ms</code> dwell), point and hold trigger with a <strong>Controller gyro pointer</strong>, or cycle
+items with <code>L1</code>/<code>R1</code> and hop walls with the left stick / D-pad (<strong>Cross / A</strong> drops, <strong>Circle / B</strong>
+cancels). Magnetic edge hysteresis prevents boundary flicker, triggers light haptic ticks and
+optional sound feedback, and pauses automatically during live <a class="term" data-term="cue" href="../perform/cues.html">Cue</a> shows and wall games.</li>
+<li><strong>Evening wind-down (<code>/ambient/night</code>).</strong> Shifts every wall to warm amber and caps peak
+white <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a> (<em>Max brightness ceiling</em>) immediately or on a schedule, settling into sleep blackout
+(with an optional soft floor sliver) after sustained stillness.</li>
+</ul>
+<p>Live toggles for <strong>Evening wind-down</strong>, <strong>Grab &amp; move in the room</strong>, and <strong>Following / Pinned here</strong>
+also appear in Perform's <strong>Room ambient</strong> card and the <strong><a class="term" data-term="live-lock" href="../perform/go-live.html">LIVE LOCK</a></strong> console.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

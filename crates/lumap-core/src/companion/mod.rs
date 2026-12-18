@@ -7,6 +7,7 @@
 //! shadowed, cluttered, unmapped, or user-blocked dead zones.
 
 pub mod ambient;
+pub mod perch;
 pub mod places;
 pub mod privacy;
 pub mod rig;
@@ -99,16 +100,15 @@ pub enum FollowCameraMode {
 }
 
 impl FollowCameraMode {
-    /// Every mode, in UI order.
-    pub const ALL: [Self; 3] = [Self::Off, Self::BesideUser, Self::TowardUser];
+    /// Active modes shown in UI menus (deprecated [`Self::TowardUser`] remains parseable only).
+    pub const ALL: [Self; 2] = [Self::Off, Self::BesideUser];
 
     /// Human label for menus.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Off => "Manual / AI only",
-            Self::BesideUser => "Stay beside user (camera)",
-            Self::TowardUser => "Follow user (camera)",
+            Self::BesideUser | Self::TowardUser => "Stay beside user (camera)",
         }
     }
 

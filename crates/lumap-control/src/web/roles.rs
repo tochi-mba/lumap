@@ -114,11 +114,14 @@ impl RemoteRole {
             RemoteCommand::Notify { .. }
             | RemoteCommand::Companion(_)
             | RemoteCommand::CompanionAmbient(_)
+            | RemoteCommand::MemoryPinAdd { .. }
+            | RemoteCommand::MemoryPinDismiss { .. }
             | RemoteCommand::RoomLightLux(_)
             | RemoteCommand::RoomEdge { .. }
             | RemoteCommand::AmbientStylePack(_) => self.runs_the_room(),
             RemoteCommand::GameInput { .. } => self.plays(),
-            RemoteCommand::AssistantAsk(_)
+            RemoteCommand::InboundHook { .. }
+            | RemoteCommand::AssistantAsk(_)
             | RemoteCommand::AssistantApprove { .. }
             | RemoteCommand::AssistantStop
             | RemoteCommand::AssistantUndo
@@ -139,7 +142,8 @@ impl RemoteRole {
             | "/api/companion/zones"
             | "/api/companion/events"
             | "/api/companion/ambient"
-            | "/api/companion/view.png" => self.runs_the_room(),
+            | "/api/companion/view.png"
+            | "/api/pins" => self.runs_the_room(),
             _ => self == Self::Full,
         }
     }
@@ -250,12 +254,33 @@ mod tests {
             body: String::new(),
             color: None,
         };
-        let table: [(RemoteCommand, &[RemoteRole]); 12] = [
+        let table: [(RemoteCommand, &[RemoteRole]); 15] = [
             (RemoteCommand::CueGo(None), &[Full, Show]),
             (RemoteCommand::CueStop, &[Full, Show]),
             (notify, &[Full, Room]),
             (RemoteCommand::RoomLightLux(300.0), &[Full, Room]),
             (RemoteCommand::AmbientStylePack(None), &[Full, Room]),
+            (
+                RemoteCommand::MemoryPinAdd {
+                    surface: "wall".into(),
+                    text: "Keys".into(),
+                    zone: None,
+                    timer_minutes: None,
+                },
+                &[Full, Room],
+            ),
+            (
+                RemoteCommand::MemoryPinDismiss { id: "p1".into() },
+                &[Full, Room],
+            ),
+            (
+                RemoteCommand::InboundHook {
+                    hook_id: "arrived".into(),
+                    secret: None,
+                    payload_json: "{}".into(),
+                },
+                &[Full],
+            ),
             (
                 RemoteCommand::RoomEdge {
                     projector: "left".into(),
@@ -300,6 +325,7 @@ mod tests {
                 role.runs_the_room()
             );
             assert_eq!(role.may_read("/api/companion/zones"), role.runs_the_room());
+            assert_eq!(role.may_read("/api/pins"), role.runs_the_room());
             assert_eq!(role.may_read("/remote/assistant"), role == RemoteRole::Full);
             assert_eq!(role.may_read("/api/anything-new"), role == RemoteRole::Full);
         }

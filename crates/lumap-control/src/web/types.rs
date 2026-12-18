@@ -64,6 +64,9 @@ pub struct RemoteState {
     /// a date. Empty until the app says.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub today: String,
+    /// Active/dimmed spatial memory pins snapshot (`GET /api/pins`) for room roles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_pins: Option<serde_json::Value>,
     /// The port the same page is served on over https, while the secure door is open. The
     /// server fills it in ([`super::RemoteServer::serve_secure`]); what the app publishes is ignored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -146,6 +149,24 @@ pub struct RemoteAmbient {
     /// What the room switch says about the override, while it holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub override_line: Option<String>,
+    /// True when Evening wind-down is actively warming or dimming walls right now.
+    #[serde(default)]
+    pub night_active: bool,
+    /// Evening wind-down phase badge (`"Off"`, `"Scheduled"`, `"Active"`, `"Asleep"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub night_phase: Option<String>,
+    /// True when follower slots exist in this room.
+    #[serde(default)]
+    pub has_followers: bool,
+    /// True when follower slots are globally pinned in place.
+    #[serde(default)]
+    pub followers_pinned: bool,
+    /// True when Room grab-and-snap is enabled.
+    #[serde(default)]
+    pub grab_enabled: bool,
+    /// Plain-English live status of Room grab-and-snap when enabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grab_status: Option<String>,
 }
 
 /// Live Game Mode state published to the phone remote for touch gamepad control.
@@ -252,6 +273,31 @@ pub enum RemoteCommand {
     /// A change to the ambient scene from the companion's AI, its names already made exact
     /// against the published listing (`POST /api/companion/ambient`).
     CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
+    /// Trigger an inbound Smart Home / webhook automation rule (`POST /api/hook/<id>`).
+    InboundHook {
+        /// Hook id from the URL path.
+        hook_id: String,
+        /// Secret supplied in `X-Webhook-Secret`, `Authorization: Bearer`, or `?secret=`.
+        secret: Option<String>,
+        /// Raw JSON payload body (or `"{}"`).
+        payload_json: String,
+    },
+    /// Pin a spatial memory note onto a surface from the Phone Remote (`POST /api/pins`).
+    MemoryPinAdd {
+        /// Target surface id or room place name.
+        surface: String,
+        /// Note text.
+        text: String,
+        /// Optional wake zone id.
+        zone: Option<String>,
+        /// Optional timer duration in minutes.
+        timer_minutes: Option<u32>,
+    },
+    /// Dismiss a spatial memory pin from the Phone Remote (`POST /api/pins/dismiss`).
+    MemoryPinDismiss {
+        /// Pin id to dismiss.
+        id: String,
+    },
     /// Phone Remote Gamepad touch controller input.
     GameInput {
         /// Horizontal paddle velocity steer (`-1.0..=1.0`).
@@ -406,4 +452,19 @@ impl NotifyBody {
 pub(in crate::web) struct PairBody {
     pub(in crate::web) pin: Option<String>,
     pub(in crate::web) token: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+pub(in crate::web) struct MemoryPinAddBody {
+    pub(in crate::web) surface: String,
+    pub(in crate::web) text: String,
+    pub(in crate::web) zone: Option<String>,
+    pub(in crate::web) timer_minutes: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+pub(in crate::web) struct MemoryPinDismissBody {
+    pub(in crate::web) id: String,
 }

@@ -6,7 +6,7 @@
 //! for each camera pixel, the projector pixel it sees) and `scan.toml` (sizes, camera, quality).
 //! Plain files, so a scan can be inspected and copied with the show.
 
-use super::store::{load_gray, load_rgba, save_gray, save_rgba, stretches};
+use super::store::{load_gray, load_rgba, room_model_io, save_gray, save_rgba, stretches};
 use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
@@ -72,6 +72,7 @@ pub struct ScanData {
     merged_cache: std::sync::Mutex<Option<MergedFrom>>,
     /// The room in three dimensions, worked out when first asked for (see `scan::room3d`).
     pub(super) room3d_job: super::room3d::RoomJob,
+    pub(super) room: room_model_io::RoomSlot,
 }
 
 /// A merged map with the camera views it was made from.
@@ -356,6 +357,7 @@ impl ScanData {
             optics_cache: std::sync::OnceLock::new(),
             merged_cache: std::sync::Mutex::new(None),
             room3d_job: super::room3d::RoomJob::default(),
+            room: std::sync::OnceLock::default(),
         };
         data.find_room_edges();
         data
@@ -652,6 +654,7 @@ impl ScanData {
         if !self.views.is_empty() {
             super::multicam::save_aux_views(&self.folder, &self.views)?;
         }
+        room_model_io::save_for_scan(self, Some(color))?;
         Ok(())
     }
 
@@ -687,6 +690,7 @@ impl ScanData {
             data.set_sharp(sharp);
         }
         data.views = super::multicam::load_aux_views(folder);
+        room_model_io::load_into_scan(&data, Some(&color));
         Ok(data)
     }
 

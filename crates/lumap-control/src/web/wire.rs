@@ -72,6 +72,7 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
             .map_or(Value::Null, wire_assistant),
         "style_packs": if room { style_packs() } else { Value::Null },
         "room_edges": if room { json!(state.room_edges) } else { Value::Null },
+        "memory_pins": state.memory_pins.as_ref().filter(|_| room).map_or(Value::Null, Clone::clone),
         "secure_port": state.secure_port,
     })
 }
@@ -99,6 +100,12 @@ fn wire_ambient(a: &RemoteAmbient) -> Value {
         "presence_state": a.presence_state,
         "override": a.override_on,
         "override_line": a.override_line,
+        "night_active": a.night_active,
+        "night_phase": a.night_phase,
+        "has_followers": a.has_followers,
+        "followers_pinned": a.followers_pinned,
+        "grab_enabled": a.grab_enabled,
+        "grab_status": a.grab_status,
     })
 }
 
@@ -398,6 +405,7 @@ mod tests {
                 "current",
                 "game",
                 "has_lamp",
+                "memory_pins",
                 "name",
                 "output_names",
                 "params",
@@ -516,9 +524,10 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 18);
+        assert_eq!(wire.as_object().unwrap().len(), 19);
         assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
+        assert_eq!(wire["memory_pins"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);
         assert_eq!(wire["current"], Value::Null);
         assert_eq!(wire["params"], json!({}));

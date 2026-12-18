@@ -2,15 +2,24 @@
 
 use super::Editor;
 use crate::vision::Seen;
+use lumap_core::companion::perch::{find_perches, plan_hop_path, LedgeCandidate};
 use lumap_core::companion::{
     build_companion_sdk, CompanionEventKind, CompanionMood, FollowCameraMode, SafeMap,
     PROTOCOL_VERSION,
 };
+use lumap_core::geom::Vec2;
 use lumap_sources::companion::CompanionRenderState;
+use lumap_vision::room_features::FeatureKind;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
+
+/// Settling window before emitting `PersonEntered` (seconds).
+pub const ENTER_SETTLE_SECS: f64 = 1.0;
+/// Settling window before emitting `PersonLeft` (seconds).
+pub const LEAVE_SETTLE_SECS: f64 = 4.0;
 
 impl Editor {
     /// True when speech bubbles are hidden because no mapped surface is wide enough to read comfortably.
@@ -26,6 +35,17 @@ impl Editor {
     /// Advances companion animation, camera person tracking, speech expiry, and render sync.
     pub fn tick_companion(&mut self, now_inst: Instant, now_secs: f64, seen: Option<&Seen>) {
         self.companion.turn_clock = now_secs;
+        self.tick_memory_pins_from_seen(seen);
+        {
+            let mut ray_guard = self
+                .companion
+                .pointing_ray
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if ray_guard.as_ref().is_some_and(|r| now_secs >= r.expires_at) {
+                *ray_guard = None;
+            }
+        }
         if self.project.blackout
             || !self.project.companion.enabled
             || !self.project.companion.speak_audio
@@ -63,7 +83,7 @@ impl Editor {
             self.rebuild_companion_safe_map();
         }
 
-        self.tick_companion_camera(now_inst, seen, scan.as_deref());
+        self.tick_companion_camera(now_inst, now_secs, seen, scan.as_deref());
 
         let dt = self
             .companion
@@ -74,86 +94,279 @@ impl Editor {
             .clamp(0.0, 0.1);
         self.companion.last_tick = Some(now_inst);
         let step = (dt * self.project.companion.move_speed.max(0.2) * 4.5).clamp(0.0, 1.0);
-        for k in 0..2 {
-            self.companion.position[k] +=
-                (self.companion.target[k] - self.companion.position[k]) * step;
+        let goal = self
+            .companion
+            .hop_waypoints
+            .front()
+            .copied()
+            .unwrap_or(self.companion.target);
+        for (pos, g) in self.companion.position.iter_mut().zip(goal.iter()) {
+            *pos += (*g - *pos) * step;
+        }
+        if let Some(wp) = self.companion.hop_waypoints.front().copied() {
+            if (self.companion.position[0] - wp[0]).hypot(self.companion.position[1] - wp[1])
+                < 0.015
+            {
+                self.companion.hop_waypoints.pop_front();
+            }
         }
 
         self.tick_companion_speech_and_idle(now_inst, now_secs);
         self.push_companion_render_state(now_secs);
     }
 
+    /// Rebuilds candidate shelf/ledge perches for `out_id` and perches on the best one when idle.
+    pub(super) fn rebuild_companion_perches(&mut self, out_id: &str) {
+        let ledges: Vec<LedgeCandidate> = self
+            .room_edges()
+            .into_iter()
+            .filter(|r| {
+                r.projector == out_id
+                    && !r.keep_dark
+                    && r.sure
+                    && matches!(r.kind, Some(FeatureKind::Ledge | FeatureKind::Lip))
+            })
+            .map(|r| LedgeCandidate {
+                label: r.name,
+                outline: r.quad.map(|p| [p.x, p.y]).to_vec(),
+            })
+            .collect();
+        let perches = find_perches(
+            &ledges,
+            self.companion.safe_map.as_ref(),
+            self.companion.screen_size,
+            &self.companion.rejected_perches,
+        );
+        self.companion.perches = perches;
+        if let Some(best) = self.companion.perches.first().cloned() {
+            let still_valid = self
+                .companion
+                .active_perch
+                .as_ref()
+                .is_some_and(|cur| self.companion.perches.iter().any(|p| p.same_place(cur)));
+            if !still_valid && self.project.companion.follow_camera == FollowCameraMode::Off {
+                let stand = best.stand_center(self.companion.screen_size);
+                self.companion.active_perch = Some(best);
+                self.set_companion_hop_target(stand, false);
+            }
+        } else {
+            self.companion.active_perch = None;
+        }
+    }
+
+    /// Strikes out the active ledge perch if the owner manually moved the companion off it once.
+    pub(super) fn strike_perch_if_moved_off(&mut self, dest: [f32; 2]) {
+        let Some(cur) = self.companion.active_perch.take() else {
+            return;
+        };
+        let stand = cur.stand_center(self.companion.screen_size);
+        if (dest[0] - stand[0]).hypot(dest[1] - stand[1]) > 0.06 {
+            if !self
+                .companion
+                .rejected_perches
+                .iter()
+                .any(|r| r.same_place(&cur))
+            {
+                self.companion.rejected_perches.push(cur);
+            }
+            if let Some(out_id) = self.companion_projector() {
+                self.rebuild_companion_perches(&out_id);
+            }
+        } else {
+            self.companion.active_perch = Some(cur);
+        }
+    }
+
+    /// Sets destination `[x, y]` using hop waypoints around clutter/picture frames or across ledges.
+    pub(super) fn set_companion_hop_target(&mut self, dest: [f32; 2], instant: bool) {
+        self.companion.target = dest;
+        if instant {
+            self.companion.hop_waypoints.clear();
+            self.companion.position = dest;
+            return;
+        }
+        let path = plan_hop_path(
+            self.companion.position,
+            dest,
+            &self.companion.perches,
+            self.companion.safe_map.as_ref(),
+            self.companion.screen_size,
+        );
+        self.companion.hop_waypoints = path.into_iter().collect();
+    }
+
     fn tick_companion_camera(
         &mut self,
         now_inst: Instant,
+        now_secs: f64,
         seen: Option<&Seen>,
         scan: Option<&crate::scan::ScanData>,
     ) {
-        self.companion.camera_person = None;
-        if let (Some(seen), Some(scan)) = (seen, scan) {
-            let at = seen
-                .hands
-                .first()
-                .map(lumap_vision::gestures::pinch_point)
-                .or_else(|| seen.spot.map(|(p, _)| p));
-            let eye = scan.eye(&seen.camera);
-            if let Some(n) = at.and_then(|at| eye?.see(at, seen.size)) {
-                if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
-                    self.companion.camera_person = Some([n.x as f32, n.y as f32]);
-                }
-            }
+        let out_id = self.companion_projector();
+        let (hand_pos, shadow_hit, presence_pos, spot_pos) =
+            self.sample_person_signals(seen, scan, out_id.as_deref());
+        let person_pos = hand_pos.or(shadow_hit.0).or(presence_pos).or(spot_pos);
+        let person_seen = person_pos.is_some() || self.presence.seeing_someone;
+        self.companion.camera_person = person_pos;
+        if let Some(p) = person_pos {
+            self.companion.last_person_pos = Some(p);
         }
 
-        let person_pos = self.companion.camera_person;
-        let person_seen = person_pos.is_some();
-        if person_seen != self.companion.prev_person_seen {
-            self.companion.prev_person_seen = person_seen;
-            if person_seen {
-                self.companion.last_activity_at = Some(now_inst);
-                self.push_companion_event(
-                    CompanionEventKind::PersonEntered,
-                    "Camera tracking detected a person or hand in the room",
-                    person_pos,
-                    None,
-                );
-            } else {
-                self.push_companion_event(
-                    CompanionEventKind::PersonLeft,
-                    "Camera tracking no longer sees a person in the room",
-                    None,
-                    None,
-                );
-            }
-        } else if person_seen && self.project.companion.follow_camera != FollowCameraMode::Off {
-            self.companion.last_activity_at = Some(now_inst);
-        }
+        let in_front = shadow_hit.1
+            || [hand_pos, person_pos].into_iter().flatten().any(|p| {
+                (p[0] - self.companion.position[0]).abs() < self.companion.screen_size[0] * 0.48
+                    && (p[1] - self.companion.position[1]).abs()
+                        < self.companion.screen_size[1] * 0.48
+            });
+        self.companion.face_dimmed = in_front;
+        let light: f32 = if in_front { 0.15 } else { 1.0 };
+        self.companion
+            .face_light
+            .store(light.to_bits(), Ordering::Relaxed);
+
+        self.settle_companion_presence(now_inst, now_secs, person_seen);
 
         let manual_active = self
             .companion
             .manual_override_until
             .is_some_and(|t| now_inst < t);
         if !manual_active {
-            if let Some([ux, uy]) = self.companion.camera_person {
+            if let Some([ux, uy]) = person_pos {
                 match self.project.companion.follow_camera {
                     FollowCameraMode::Off => {}
-                    FollowCameraMode::TowardUser => self.move_companion_to([ux, uy], false),
-                    FollowCameraMode::BesideUser => {
-                        let offset = self.companion.screen_size[0] * 0.95;
+                    // Beside, never on: retired TowardUser resolves identically to BesideUser.
+                    FollowCameraMode::TowardUser | FollowCameraMode::BesideUser => {
+                        let gap = (self.companion.screen_size[0] * 0.5 + 0.14).max(0.22);
                         if let Some(map) = &self.companion.safe_map {
-                            let right = map
-                                .resolve([(ux + offset).min(0.95), uy], self.companion.screen_size);
-                            let left = map
-                                .resolve([(ux - offset).max(0.05), uy], self.companion.screen_size);
-                            let pick = if right.legibility >= left.legibility {
+                            let right =
+                                map.resolve([(ux + gap).min(0.95), uy], self.companion.screen_size);
+                            let left =
+                                map.resolve([(ux - gap).max(0.05), uy], self.companion.screen_size);
+                            let rd = (right.position[0] - ux).hypot(right.position[1] - uy);
+                            let ld = (left.position[0] - ux).hypot(left.position[1] - uy);
+                            let pick = if rd >= gap * 0.65
+                                && (right.legibility >= left.legibility || ld < gap * 0.65)
+                            {
                                 right
                             } else {
                                 left
                             };
-                            self.companion.target = pick.position;
+                            self.set_companion_hop_target(pick.position, false);
                             self.companion.last_placement = pick;
                         }
                     }
                 }
+            }
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn sample_person_signals(
+        &self,
+        seen: Option<&Seen>,
+        scan: Option<&crate::scan::ScanData>,
+        out_id: Option<&str>,
+    ) -> (
+        Option<[f32; 2]>,
+        (Option<[f32; 2]>, bool),
+        Option<[f32; 2]>,
+        Option<[f32; 2]>,
+    ) {
+        let mut hand_pos = None;
+        let mut shadow_hit = (None, false);
+        let mut presence_pos = None;
+        let mut spot_pos = None;
+        if let (Some(seen), Some(scan)) = (seen, scan) {
+            if let Some(eye) = scan.eye(&seen.camera) {
+                if let Some(at) = seen.hands.first().map(lumap_vision::gestures::pinch_point) {
+                    if let Some(n) = eye.see(at, seen.size) {
+                        if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
+                            hand_pos = Some([n.x as f32, n.y as f32]);
+                        }
+                    }
+                }
+                if let Some(shadow) = out_id.and_then(|id| seen.shadows.get(id)) {
+                    shadow_hit = analyze_shadow_mask(
+                        shadow,
+                        &eye,
+                        seen.size,
+                        self.companion.position,
+                        self.companion.screen_size,
+                    );
+                }
+                if self.presence.seeing_someone {
+                    if let Some([ax, ay]) = self.presence.motion_at {
+                        let cam_pt = Vec2::new(
+                            ax * f64::from(seen.size.0.max(1)),
+                            ay * f64::from(seen.size.1.max(1)),
+                        );
+                        if let Some(n) = eye.see(cam_pt, seen.size) {
+                            if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
+                                presence_pos = Some([n.x as f32, n.y as f32]);
+                            }
+                        }
+                    }
+                }
+                if let Some((at, _)) = seen.spot {
+                    if let Some(n) = eye.see(at, seen.size) {
+                        if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
+                            spot_pos = Some([n.x as f32, n.y as f32]);
+                        }
+                    }
+                }
+            }
+        }
+        if presence_pos.is_none() && self.presence.seeing_someone {
+            presence_pos = self
+                .presence
+                .motion_at
+                .map(|[x, y]| [(x as f32).clamp(0.0, 1.0), (y as f32).clamp(0.0, 1.0)]);
+        }
+        (hand_pos, shadow_hit, presence_pos, spot_pos)
+    }
+
+    fn settle_companion_presence(&mut self, now_inst: Instant, now_secs: f64, person_seen: bool) {
+        if person_seen && self.project.companion.follow_camera != FollowCameraMode::Off {
+            self.companion.last_activity_at = Some(now_inst);
+        }
+        if person_seen == self.companion.person_settled {
+            self.companion.person_pending_since = None;
+            return;
+        }
+        let required = if person_seen {
+            ENTER_SETTLE_SECS
+        } else {
+            LEAVE_SETTLE_SECS
+        };
+        match self.companion.person_pending_since {
+            Some((pending, since)) if pending == person_seen => {
+                if (now_secs - since).max(0.0) >= required {
+                    self.companion.person_settled = person_seen;
+                    self.companion.person_pending_since = None;
+                    if person_seen {
+                        self.companion.last_activity_at = Some(now_inst);
+                        let pos = self
+                            .companion
+                            .camera_person
+                            .or(self.companion.last_person_pos);
+                        self.push_companion_event(
+                            CompanionEventKind::PersonEntered,
+                            "Room tracking settled on a person in the room",
+                            pos,
+                            None,
+                        );
+                    } else {
+                        self.push_companion_event(
+                            CompanionEventKind::PersonLeft,
+                            "Room tracking settled: nobody in the room",
+                            None,
+                            None,
+                        );
+                    }
+                }
+            }
+            _ => {
+                self.companion.person_pending_since = Some((person_seen, now_secs));
             }
         }
     }
@@ -315,12 +528,18 @@ impl Editor {
             && out_id
                 .as_deref()
                 .is_some_and(|id| !self.companion_surface_rects(id).is_empty());
+        let mut accent = cfg.accent;
+        if self.companion.face_dimmed {
+            accent[0] *= 0.25;
+            accent[1] *= 0.25;
+            accent[2] *= 0.25;
+        }
         let next = CompanionRenderState {
             name: cfg.name.clone(),
             avatar_path: cfg.avatar_path.clone(),
             avatar_rig: cfg.avatar_rig.clone(),
             style: cfg.avatar_style,
-            accent: cfg.accent,
+            accent,
             mood: self.companion.mood,
             speech: active_page,
             speaking: self
@@ -528,7 +747,7 @@ pub fn mcp_kit_files(api_base: &str) -> Vec<(&'static str, String)> {
     ]
 }
 
-pub(crate) fn norm_outline_rect(pts: &[lumap_core::geom::Vec2]) -> Option<[f32; 4]> {
+pub(crate) fn norm_outline_rect(pts: &[Vec2]) -> Option<[f32; 4]> {
     if pts.is_empty() {
         return None;
     }
@@ -596,6 +815,54 @@ pub(super) fn clean_f32(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
     } else {
         fallback
     }
+}
+
+fn analyze_shadow_mask(
+    mask: &lumap_vision::Gray,
+    eye: &crate::scan::eyes::Eye<'_>,
+    seen_size: (u32, u32),
+    comp_pos: [f32; 2],
+    comp_size: [f32; 2],
+) -> (Option<[f32; 2]>, bool) {
+    if mask.width == 0 || mask.height == 0 {
+        return (None, false);
+    }
+    let sx_scale = f64::from(seen_size.0.max(mask.width)) / f64::from(mask.width.max(1));
+    let sy_scale = f64::from(seen_size.1.max(mask.height)) / f64::from(mask.height.max(1));
+    let stride = (mask.width.min(mask.height) / 32).max(1);
+    let hw = comp_size[0] * 0.5;
+    let hh = comp_size[1] * 0.5;
+    let (mut sum_x, mut sum_y, mut count) = (0.0_f64, 0.0_f64, 0usize);
+    let mut overlaps = false;
+    let mut y = 0_u32;
+    while y < mask.height {
+        let mut x = 0_u32;
+        while x < mask.width {
+            if mask.get(x, y) > 0 {
+                let pt = Vec2::new(
+                    (f64::from(x) + 0.5) * sx_scale,
+                    (f64::from(y) + 0.5) * sy_scale,
+                );
+                if let Some(n) = eye.see(pt, seen_size) {
+                    if (0.0..=1.0).contains(&n.x) && (0.0..=1.0).contains(&n.y) {
+                        sum_x += n.x;
+                        sum_y += n.y;
+                        count += 1;
+                        if (n.x as f32 - comp_pos[0]).abs() <= hw
+                            && (n.y as f32 - comp_pos[1]).abs() <= hh
+                        {
+                            overlaps = true;
+                        }
+                    }
+                }
+            }
+            x += stride;
+        }
+        y += stride;
+    }
+    let centroid =
+        (count >= 3).then(|| [(sum_x / count as f64) as f32, (sum_y / count as f64) as f32]);
+    (centroid, overlaps)
 }
 
 #[cfg(test)]

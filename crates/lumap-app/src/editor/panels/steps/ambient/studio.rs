@@ -129,11 +129,13 @@ fn theme(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-/// What a running room needs at hand: its switch and sound, the atmospheres as buttons, its
-/// theme and (with `brightness`) its brightness. Everything here works live.
+/// What a running room needs at hand: its switch and sound, Room Mode quick toggles
+/// (wind-down & follower pin), the atmospheres as buttons, its theme and (with `brightness`)
+/// its brightness. Everything here works live.
 pub fn live_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, brightness: bool) {
     room_switch(ui, editor);
     super::sound_toggle(ui, editor);
+    live_room_quick_toggles(ui, editor);
     ui.horizontal_wrapped(|ui| {
         for preset in AmbientPreset::ALL {
             let r = ui
@@ -186,4 +188,62 @@ pub fn perform_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Action
         .id_salt("lumap-perform-room-ambient")
         .default_open(false)
         .show(ui, |ui| live_room(ui, editor, actions, true));
+}
+
+fn live_room_quick_toggles(ui: &mut egui::Ui, editor: &mut Editor) {
+    ui.horizontal_wrapped(|ui| {
+        let mut night_on = editor.project.night_mode.enabled;
+        if crate::theme::toggle(ui, &mut night_on, "Evening wind-down")
+            .on_hover_text(
+                "Shift walls to warm amber and cap peak brightness for comfortable late-night viewing.",
+            )
+            .changed()
+        {
+            editor.set_night_mode(night_on);
+        }
+        if editor.night_status().asleep
+            && crate::theme::primary_button(ui, "Wake room")
+                .on_hover_text("Bring the room smoothly out of sleep blackout.")
+                .clicked()
+        {
+            let now = editor.sources.time();
+            editor.wake_from_sleep(now);
+        }
+        let mut grab_on = editor.grab_config().enabled;
+        if crate::theme::toggle(ui, &mut grab_on, "Grab & move in the room")
+            .on_hover_text(
+                "Pick up live followers or widgets with a hand pinch or controller and snap onto \
+                 another wall (auto-pauses during shows).",
+            )
+            .changed()
+        {
+            editor.set_grab_enabled(grab_on);
+        }
+        if !editor.project.followers.slots.is_empty() {
+            let pinned = editor.any_follower_pinned();
+            let (label, tone, tip) = if pinned {
+                (
+                    "Pinned here",
+                    crate::theme::PillTone::Warning,
+                    "Followers are locked on their walls. Click to resume following.",
+                )
+            } else {
+                (
+                    "Following",
+                    crate::theme::PillTone::Signal,
+                    "Followers glide across walls as you move. Click to lock them in place.",
+                )
+            };
+            if crate::theme::interactive_pill(ui, label, tone)
+                .on_hover_text(tip)
+                .clicked()
+            {
+                if pinned {
+                    editor.unpin_all_followers();
+                } else {
+                    editor.pin_all_followers_here();
+                }
+            }
+        }
+    });
 }

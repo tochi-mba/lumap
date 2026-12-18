@@ -66,90 +66,91 @@ fn badge(ui: &mut egui::Ui, editor: &Editor) {
     }
 }
 
-/// The Presence section: its switch and badge, and once on, its timings and thresholds.
+/// The Presence card: compact single-row toggle when off; badge and sensitivity when on.
 pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
-    crate::theme::section_header(ui, "Presence");
     let cfg = editor.project.ambient.presence.clone();
-    ui.horizontal_wrapped(|ui| {
-        let mut on = cfg.enabled;
-        if ui
-            .checkbox(&mut on, "Wake on camera motion")
-            .on_hover_text(
-                "Watch the camera for people: full while someone is there, a greeting when \
-                 someone walks in, a dim clock-only rest when it is quiet, dark when it stays \
-                 empty. A change by hand pauses it until Resume Auto.",
-            )
-            .changed()
-        {
-            editor.ambient_settings(|a| a.presence.enabled = on);
-            editor.keep_room_ambient();
-        }
-        if cfg.enabled {
-            badge(ui, editor);
-        }
-    });
-    if !cfg.enabled {
-        return;
-    }
-    if !editor.presence.seeing {
-        ui.add(
-            egui::Label::new(
-                RichText::new(
-                    "No camera picture: presence decides nothing and the room is run by hand. \
-                     Pick a camera in Rig.",
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            let mut on = cfg.enabled;
+            if crate::theme::toggle(ui, &mut on, "Wake on camera motion")
+                .on_hover_text(
+                    "Watch the camera for people: full while someone is there, a greeting when \
+                     someone walks in, a dim clock-only rest when it is quiet, dark when it stays \
+                     empty. A change by hand pauses it until Resume Auto.",
                 )
-                .weak()
-                .small(),
-            )
-            .wrap(),
-        );
-    }
-    let current_preset = editor.presence_sensitivity();
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Sensitivity");
-        for preset in [
-            PresenceSensitivity::LessSensitive,
-            PresenceSensitivity::Normal,
-            PresenceSensitivity::MoreSensitive,
-        ] {
-            let hint = match preset {
-                PresenceSensitivity::LessSensitive => {
-                    "Ignores small flickers and pets; wakes only on clear movement."
-                }
-                PresenceSensitivity::Normal => "Balanced setting for most rooms.",
-                PresenceSensitivity::MoreSensitive => {
-                    "Wakes on smaller gestures and subtle movement."
-                }
-            };
-            if crate::theme::choice(ui, current_preset == preset, preset.label())
-                .on_hover_text(hint)
-                .clicked()
+                .changed()
             {
-                editor.set_presence_sensitivity(preset);
-                editor.commit();
+                editor.ambient_settings(|a| a.presence.enabled = on);
                 editor.keep_room_ambient();
             }
+            if cfg.enabled {
+                badge(ui, editor);
+            }
+        });
+        if !cfg.enabled {
+            return;
         }
-    });
-    egui::CollapsingHeader::new("Presence fine tuning")
-        .default_open(false)
-        .show(ui, |ui| {
-            egui::Grid::new("lumap-presence-settings")
-                .num_columns(2)
-                .spacing(egui::vec2(12.0, 4.0))
-                .show(ui, |ui| rows(ui, editor, &cfg));
+        if !editor.presence.seeing {
             ui.add(
                 egui::Label::new(
                     RichText::new(
-                        "OSC: /ambient/presence/<setting>, /ambient/resume, /ambient/override; the \
-                         state is sent on /ambient/presence/state.",
+                        "No camera picture: presence decides nothing and the room is run by hand. \
+                         Pick a camera in Rig.",
                     )
                     .weak()
                     .small(),
                 )
                 .wrap(),
             );
+        }
+        let current_preset = editor.presence_sensitivity();
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Sensitivity");
+            for preset in [
+                PresenceSensitivity::LessSensitive,
+                PresenceSensitivity::Normal,
+                PresenceSensitivity::MoreSensitive,
+            ] {
+                let hint = match preset {
+                    PresenceSensitivity::LessSensitive => {
+                        "Ignores small flickers and pets; wakes only on clear movement."
+                    }
+                    PresenceSensitivity::Normal => "Balanced setting for most rooms.",
+                    PresenceSensitivity::MoreSensitive => {
+                        "Wakes on smaller gestures and subtle movement."
+                    }
+                };
+                if crate::theme::choice(ui, current_preset == preset, preset.label())
+                    .on_hover_text(hint)
+                    .clicked()
+                {
+                    editor.set_presence_sensitivity(preset);
+                    editor.commit();
+                    editor.keep_room_ambient();
+                }
+            }
         });
+        egui::CollapsingHeader::new("Presence fine tuning")
+            .default_open(false)
+            .show(ui, |ui| {
+                egui::Grid::new("lumap-presence-settings")
+                    .num_columns(2)
+                    .spacing(egui::vec2(12.0, 4.0))
+                    .show(ui, |ui| rows(ui, editor, &cfg));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(
+                            "OSC: /ambient/presence/<setting>, /ambient/resume, /ambient/override; the \
+                             state is sent on /ambient/presence/state.",
+                        )
+                        .weak()
+                        .small(),
+                    )
+                    .wrap(),
+                );
+            });
+    });
 }
 
 /// One setting: what it is called, its value shown times `scale`, and how it is stored.

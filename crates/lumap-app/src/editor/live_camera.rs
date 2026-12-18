@@ -3,16 +3,19 @@
 use super::scan::{self, Kind, ScanSession};
 use super::vision::{self, ShadowInput};
 use super::{panels, LumapApp};
+
+#[path = "live_camera_osc.rs"]
+mod live_camera_osc;
 use eframe::egui;
+use live_camera_osc::floats_text;
 use lumap_core::cammap::{CamEvent, CamKey, Gesture, PRESS_AT};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{CameraRole, SourceKind};
 use lumap_core::warp::WarpKind;
+use lumap_session::state::game_dev::OscDir;
 use lumap_vision::Gray;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-use lumap_session::state::game_dev::OscDir;
 
 const SHADOW_EVERY: Duration = Duration::from_millis(150);
 /// A picture of what a game lit that is older than this says nothing about now.
@@ -28,14 +31,6 @@ fn afterglow(now: &mut Gray, before: &Gray) {
     }
 }
 const GRAB: f64 = 0.04;
-
-/// OSC float arguments as the monitor shows them.
-fn floats_text(args: &[f32]) -> String {
-    args.iter()
-        .map(|a| format!("{a:.3}"))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
 
 /// How old the vision worker's last report may be and still say who is in the room. A camera
 /// that froze or went quiet says nothing either ([`super::camera::CameraHub::seeing`]), so the
@@ -109,74 +104,9 @@ impl LumapApp {
         }
     }
 
-    /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
-    /// and points the built-in game's paddle or cursor when one runs.
+    /// Streams camera zones, light spots, multi-hand poses, touches, and viewer pose over UDP OSC.
     pub(super) fn stream_game_vision(&mut self, seen: &vision::Seen) {
-        let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
-        if self.editor.camera_plays_game() && w > 0.0 {
-            // Where the hand or the light is along the stage, through the scan: the camera
-            // seldom looks square at the wall, and its picture is not the stage.
-            let cam = self.vision.as_ref().map(|v| v.camera().to_string());
-            let when = seen.at.unwrap_or_else(Instant::now);
-            if let Some(hand) = seen.hands.first() {
-                let tip = lumap_vision::gestures::pinch_point(hand);
-                let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
-                self.editor.camera_points(at, when);
-            } else if let Some((pos, _)) = seen.spot {
-                let at = self.editor.game_pointer_at(pos, seen.size, cam.as_deref());
-                self.editor.camera_sees_light(at, when);
-            }
-        }
-        if !self.ensure_game_osc(true) {
-            return;
-        }
-        let pinching = seen
-            .gestures
-            .iter()
-            .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
-        if w > 0.0 && h > 0.0 {
-            // Where they are on the stage, as the game's own picture has it.
-            let cam = self.vision.as_ref().map(|v| v.camera().to_string());
-            let on_stage = |at| self.editor.game_pointer_at(at, seen.size, cam.as_deref());
-            let light = seen.spot.map(|(at, s)| (on_stage(at), s as f32));
-            let hand = seen.hands.first();
-            let hand = hand.map(|h| (on_stage(lumap_vision::gestures::pinch_point(h)), pinching));
-            let news = self.editor.stage_osc(light, hand);
-            self.editor.game.pending_game_osc.extend(news);
-            self.flush_phone_gamepad_osc();
-        }
-        let Some((_, _, sender)) = &self.live.game_osc else {
-            return;
-        };
-        let mut sent: Vec<(String, Vec<f32>)> = Vec::new();
-        for (id, value) in &seen.zones {
-            let addr = format!("/lumap/zone/{id}");
-            sender.send_floats(&addr, &[*value as f32]);
-            self.editor.game.osc_sent += 1;
-            sent.push((addr, vec![*value as f32]));
-        }
-        if w > 0.0 && h > 0.0 {
-            if let Some((pos, strength)) = seen.spot {
-                let args = [(pos.x / w) as f32, (pos.y / h) as f32, strength as f32];
-                sender.send_floats("/lumap/point/0", &args);
-                self.editor.game.osc_sent += 1;
-                sent.push(("/lumap/point/0".into(), args.to_vec()));
-            }
-            if let Some(hand) = seen.hands.first() {
-                let tip = lumap_vision::gestures::pinch_point(hand);
-                let args = [
-                    (tip.x / w) as f32,
-                    (tip.y / h) as f32,
-                    if pinching { 1.0 } else { 0.0 },
-                ];
-                sender.send_floats("/lumap/hand/0", &args);
-                self.editor.game.osc_sent += 1;
-                sent.push(("/lumap/hand/0".into(), args.to_vec()));
-            }
-        }
-        for (addr, args) in sent {
-            self.editor.note_osc(OscDir::Out, &addr, floats_text(&args));
-        }
+        self.stream_game_vision_impl(seen);
     }
 
     /// The camera being watched, as the hub opens it.

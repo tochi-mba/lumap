@@ -140,8 +140,10 @@ impl LumapApp {
         let elsewhere = self.watch_people(asked.people.as_deref(), now);
         let here = self.watch_wall(asked, now);
         if self.vision.is_none() {
-            // Nothing at the wall: the cursor follows the hand at the desk.
+            // Nothing at the wall: the cursor follows the hand at the desk, and controller
+            // pointers still stream OSC to Game Mode with zero camera attached.
             self.desk_cursor(now);
+            self.stream_game_vision(&vision::Seen::default());
         }
         elsewhere.or(here)
     }
