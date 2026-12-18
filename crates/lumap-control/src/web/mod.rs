@@ -4,8 +4,7 @@
 //! what changed to every open page over `GET /api/v1/events` (server-sent events), answers
 //! `GET /api/state` with the same slim view, and turns `POST /api/param` and `POST
 //! /api/cue/go` into [`RemoteCommand`]s the app drains. Every link carries a token that says
-//! which [`RemoteRole`] it is for, and the server refuses what that role may not do. Vanilla
-//! JS, no CDN, works on any phone browser.
+//! which [`RemoteRole`] it is for, and the server refuses what that role may not do.
 #[cfg(test)]
 use std::io::Read;
 use std::net::SocketAddr;

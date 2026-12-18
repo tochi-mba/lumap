@@ -314,7 +314,9 @@ impl RematchPlan {
                 } => {
                     if let Some(s) = project.surface_mut(surface_id) {
                         s.follow(new_warp.clone());
-                        s.visible = true;
+                        if s.made_from.as_ref().is_some_and(|origin| origin.not_seen) {
+                            s.visible = true;
+                        }
                         s.made_from = Some(MadeFrom {
                             face_id: new_face_id.clone(),
                             corners: *new_corners,
@@ -369,6 +371,32 @@ fn action_surface_id(a: &SurfaceAction) -> &str {
         | SurfaceAction::Ask { surface_id, .. }
         | SurfaceAction::NotSeen { surface_id, .. } => surface_id.as_str(),
     }
+}
+
+/// Remember the original frame, including any guard inset, for later rescans.
+pub(crate) fn remember_suggestion(surface: &mut Surface, scan: &ScanData, index: usize) {
+    let corners = outer_corners(&surface.warp);
+    let model = scan.room_model();
+    let face_id = if model.face.is_empty() {
+        format!("face-{}", index + 1)
+    } else {
+        let Some(face) = extract_faces(scan)
+            .into_iter()
+            .filter(|face| convex_quad_iou(&corners, &face.proj_norm) > 0.5)
+            .max_by(|a, b| {
+                convex_quad_iou(&corners, &a.proj_norm)
+                    .total_cmp(&convex_quad_iou(&corners, &b.proj_norm))
+            })
+        else {
+            return;
+        };
+        face.id
+    };
+    surface.made_from = Some(MadeFrom {
+        face_id,
+        corners,
+        not_seen: false,
+    });
 }
 
 /// Builds a [`RematchPlan`] comparing `old_scan` and `new_scan` for `project`.

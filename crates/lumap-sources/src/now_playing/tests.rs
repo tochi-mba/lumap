@@ -294,13 +294,13 @@ fn now_playing_visualizer_separates_low_and_high_bands() {
         },
         Box::new(Direct::new(fake)),
     );
-    let mut low = [0.0; crate::bands::BANDS];
+    let mut low = [0.0; BANDS];
     low[0] = 0.95;
     low[1] = 0.85;
     src.set_audio_bands(Some(low));
     let low_frame = src.frame(1.0).unwrap();
 
-    let mut high = [0.0; crate::bands::BANDS];
+    let mut high = [0.0; BANDS];
     high[14] = 0.95;
     high[15] = 0.85;
     src.set_audio_bands(Some(high));

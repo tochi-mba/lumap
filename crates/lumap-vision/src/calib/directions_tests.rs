@@ -122,8 +122,8 @@ fn render_wall_photo(cam: &Cam3D, wall: &WallScene, w: u32, h: u32, rects_uv: &[
         for sy in 0..2 {
             for sx in 0..2 {
                 let px = Vec2::new(
-                    f64::from(x) + (f64::from(sx) + 0.5) / 2.0,
-                    f64::from(y) + (f64::from(sy) + 0.5) / 2.0,
+                    f64::from(x) + f64::midpoint(f64::from(sx), 0.5),
+                    f64::from(y) + f64::midpoint(f64::from(sy), 0.5),
                 );
                 let pu = active_lens.map_or(px, |l| l.undistort(px));
                 let ray = cam.world_ray(pu);
@@ -218,6 +218,7 @@ fn lines_over_40_px_keep_endpoint_uncertainty_and_straighten_under_lens() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn synthetic_1m_square_on_walls_0_to_60_deg_within_1pct_exact_and_3pct_with_5pct_focal_error() {
     let (w, h) = (640_u32, 360_u32);
     let f_true = 0.70 * f64::from(w);

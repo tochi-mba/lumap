@@ -1,3 +1,4 @@
+//! Integration coverage for the room snow dome.
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use lumap_core::geom::Vec2;

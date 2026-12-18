@@ -335,7 +335,6 @@ pub(super) fn evaluate_scan(scan: &ScanData, labels: &[String]) -> OneLookDecisi
 #[must_use]
 pub(super) fn summarize_scan(scan: &ScanData, labels: &[String]) -> LookInput {
     let cw = scan.corr.cam_w.max(1);
-    let ch = scan.corr.cam_h.max(1);
     let pw = scan.corr.proj_w.max(1);
     let ph = scan.corr.proj_h.max(1);
     let proj_max = f64::from(pw.max(ph));

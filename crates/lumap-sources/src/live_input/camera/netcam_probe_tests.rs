@@ -52,7 +52,7 @@ fn early_exit_on_unreachable_ports_returns_actionable_advice() {
     let mut steps = Vec::new();
     let report =
         probe_camera_with_config("127.0.0.1", Some(Ipv4Addr::LOCALHOST), None, &cfg, |s| {
-            steps.push(s.to_string())
+            steps.push(s.to_string());
         });
     assert!(start.elapsed() < Duration::from_secs(2));
     assert!(!report.is_working());

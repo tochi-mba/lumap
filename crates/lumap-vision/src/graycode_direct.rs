@@ -607,7 +607,10 @@ mod tests {
         }
         let scan = dec.finish(&DecodeSettings::default());
         // Dark wood is reached and decoded accurately.
-        let p_wood = scan.correspondence.get(32, 32).expect("dark wood decoded");
+        let p_wood = scan
+            .correspondence
+            .get(32, 32)
+            .unwrap_or_else(|| panic!("dark wood decoded"));
         assert!((p_wood.x - 32.5).abs() <= 1.0);
         assert!((p_wood.y - 32.5).abs() <= 1.0);
         assert!(scan.direct.get(32, 32) >= 10);

@@ -22,7 +22,7 @@ fn synth_music(bpm: f64, duration_s: f64, start_phase_beats: f64) -> (Vec<f32>, 
         noise_state = noise_state
             .wrapping_mul(6_364_136_223_846_793_005)
             .wrapping_add(1_442_695_040_888_963_407);
-        ((noise_state >> 32) as i32 as f64) / f64::from(i32::MAX)
+        f64::from((noise_state >> 32) as i32) / f64::from(i32::MAX)
     };
     let mut prev_hat = 0.0_f64;
     for i in 0..total {

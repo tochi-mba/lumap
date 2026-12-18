@@ -527,14 +527,16 @@ impl Run {
             )
         };
 
-        app.live.last_proof = Some(ProofSummary {
+        let summary = ProofSummary {
             mode: mode.clone(),
             sheet_path: sheet_path.clone(),
             photos_local_only,
             warnings: self.overall_warnings.clone(),
             marks: all_marks,
             sheet_image: sheet_img,
-        });
+        };
+        let photos_local_only = summary.photos_local_only;
+        app.live.last_proof = Some(summary);
 
         Ok(json!({
             "ok": true,
