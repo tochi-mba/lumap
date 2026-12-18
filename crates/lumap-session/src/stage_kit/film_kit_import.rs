@@ -14,6 +14,8 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+type RelativeEntry = (String, String, SourceKind, BlendMode, Option<[[f32; 2]; 4]>);
+
 /// Whether an import matched a folder of per-surface files or one whole-room master film.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportMode {
@@ -453,7 +455,6 @@ pub fn apply_creator_film_import(
     path: &Path,
 ) -> anyhow::Result<CreatorFilmImportReport> {
     let plan = plan_creator_film_import(&editor.project, path)?;
-    type RelativeEntry = (String, String, SourceKind, BlendMode, Option<[[f32; 2]; 4]>);
     let relative_entries: Vec<RelativeEntry> = plan
         .matched
         .iter()

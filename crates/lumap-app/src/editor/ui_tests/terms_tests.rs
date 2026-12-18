@@ -108,7 +108,8 @@ fn light_bridge_tile_and_term_list_share_one_canonical_sentence() {
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Ambient");
 
-    let expected = term_description("Light Bridge").expect("Light Bridge in docs/terms.json");
+    let expected = term_description("Light Bridge")
+        .unwrap_or_else(|| panic!("Light Bridge in docs/terms.json"));
     assert_eq!(LampTile::LightBridge.help(), expected);
 
     let tile = h.get_by_label("Light Bridge");

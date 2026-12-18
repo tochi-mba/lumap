@@ -158,6 +158,9 @@ fn untouched_hand_changed_freehand_missing_and_new_work() {
     assert!(!s_gone.visible);
     assert!(s_gone.made_from.as_ref().unwrap().not_seen);
     assert_eq!(p.surfaces.len(), 4, "never delete missing or auto-add new");
+    p.surface_mut("door-surf").unwrap().visible = false;
+    plan.apply_edits(&mut p);
+    assert!(!p.surface("door-surf").unwrap().visible);
 }
 
 #[test]
@@ -204,12 +207,28 @@ fn twin_doors_ask_instead_of_guessing() {
             not_seen: false,
         }),
     );
-    let plan = build_plan("main", &old_faces, &new_faces, None, &[&s], 1000, 1000);
+    let mut plan = build_plan("main", &old_faces, &new_faces, None, &[&s], 1000, 1000);
     assert_eq!(plan.ask_count, 1);
     assert!(matches!(
         &plan.actions[0],
         SurfaceAction::Ask { question, .. } if question == "Is this the same door?"
     ));
+    let mut project = Project {
+        surfaces: vec![s.clone()],
+        ..Project::default()
+    };
+    plan.apply_edits(&mut project);
+    assert_eq!(project.surfaces[0], s);
+    let mut rejected = plan.clone();
+    rejected.answer_question("left-door", false);
+    rejected.apply_edits(&mut project);
+    assert!(!project.surfaces[0].visible);
+    assert_eq!(rejected.not_seen_count, 1);
+    plan.answer_question("left-door", true);
+    assert_eq!((plan.ask_count, plan.moved_count), (0, 1));
+    plan.apply_edits(&mut project);
+    assert!(project.surfaces[0].visible);
+    assert_eq!(project.surfaces[0].source, s.source);
 }
 
 #[test]

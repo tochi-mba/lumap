@@ -49,7 +49,7 @@ fn it_looks_wrong_catches_missing_film_and_unloaded_scan() {
     let sid = e.project.surfaces[0].id.clone();
     let vid = e.add_source(SourceKind::Video {
         path: "missing-film.mp4".into(),
-        playback: Default::default(),
+        playback: lumap_core::project::Playback::default(),
     });
     e.project.surface_mut(&sid).unwrap().source = vid;
     let mut h = harness(e);

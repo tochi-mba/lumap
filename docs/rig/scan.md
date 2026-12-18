@@ -37,6 +37,18 @@ frame shows how much of the picture to fill. When the view has looked right for 
 half the scan checks again by itself (once per projector; after that, *Check again*). *Scan
 anyway* scans with the view as it is.
 
+## Review surface positions
+
+After moving the projector, scan the room again. If the new scan can be matched to the old one,
+lumap lists the proposed moves for each projector. Compare the yellow outlines in the two camera
+pictures. For two similar doors, for example, check the handle and the nearby wall before choosing
+*Yes, move it*. Choose *No, keep it dark* if this is a different door.
+
+*Use new places* moves the surfaces and keeps your edits, names and content. Missing surfaces
+stay in the project with their visibility off. New faces are available in the scan results.
+*Keep the old places* saves the scan without moving any surfaces. Undo reverses the adoption
+and the surface changes together.
+
 ## What it found
 
 When the scan lands, the sheet shows the wall as the projector sees it with

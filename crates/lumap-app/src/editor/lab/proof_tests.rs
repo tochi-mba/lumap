@@ -81,8 +81,8 @@ fn make_surface(id: &str, output: &str, source: &str, warp: WarpKind) -> Surface
         opacity: 1.0,
         level: 1.0,
         source_quad: None,
-        blend_mode: Default::default(),
-        crop: Default::default(),
+        blend_mode: lumap_core::project::BlendMode::default(),
+        crop: lumap_core::project::Crop::default(),
         warp,
         masks: Vec::new(),
         locked: false,
@@ -102,8 +102,8 @@ fn make_test_project(cw: u32, ch: u32) -> lumap_core::project::Project {
         height: ch,
         enabled: true,
         placement: None,
-        blend: Default::default(),
-        color: Default::default(),
+        blend: lumap_core::blend::EdgeBlend::default(),
+        color: lumap_core::project::ColorAdjust::default(),
         overlay: None,
         scan: None,
     }];
@@ -368,7 +368,7 @@ fn proof_warns_and_waits_up_to_20s_when_presence_sees_someone() {
             break;
         }
     }
-    let Reply::Json(json) = got.expect("expected reply after 20 s presence wait") else {
+    let Some(Reply::Json(json)) = got else {
         panic!("expected JSON reply");
     };
     assert_eq!(json["scenes"][0]["waited_for_clear_view"], true);

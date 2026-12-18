@@ -168,7 +168,6 @@ Ask about this room, scan, or layout...
 Ask Claude
 Ask first
 Asset browser
-Assistant
 Assistant budget
 Assistant name
 At sunrise
@@ -564,7 +563,6 @@ Documentation
 Does not see it
 Dome over Your Mug
 Dome size
-Don't ask again while a show is running
 Done
 Done in the open show
 Done placing
@@ -925,7 +923,6 @@ Jump to pin
 Just now
 Kaleidoscope
 Keep all ... separate
-Keep audio and video locked (wait on buffer)
 Keep away from pin
 Keep game window focused
 Keep it
@@ -1075,7 +1072,6 @@ Loud Buzz (12 Hz)
 Low
 Low laptop battery threshold
 LS
-lumap listens only while this is on. The sound is never saved or sent.
 LYRICS
 Made
 Main
@@ -1195,7 +1191,6 @@ Neon
 Neon Cyan
 Neutral
 Never
-Never pause audio (live DJ)
 Never speaks
 New / open show
 New Empty Room
@@ -1470,7 +1465,6 @@ Projector: not full screen
 Projector: off
 Projector: on
 Projector: unplugged
-Proof sheet
 Pull 1080p SD card clip from (camera)
 Pulse
 Pulse speed
@@ -1504,7 +1498,6 @@ Re-aligning the scans to the camera...
 Re-enable key
 Reach
 Reach (px)
-React to any music this computer plays
 React to game events
 Read-only (show live)
 Reading
@@ -1804,7 +1797,6 @@ Show it on the wall
 Show keyboard shortcuts
 Show length
 Show made show layers
-Show me how it looks
 Show more tools
 Show mouse pointer
 Show notes
@@ -1998,7 +1990,6 @@ Switch it on
 Switch margin
 Switch to Projector view
 Sync with scene
-Syncing audio & video...
 SYSTEM
 Take it away
 Take it off the room
@@ -2063,7 +2054,6 @@ Their left stick, when it changes
 THEN DO
 Then go on by itself
 Thinking
-This app does not let its sound be heard
 This file is missing
 This list
 This piece's style, backdrop dimming and sound
@@ -2272,7 +2262,6 @@ When ambient turns off
 When morning starts
 When music
 When music stops
-When off, lumap asks before closing during a live show.
 When someone comes in
 When someone comes in, put up
 When someone walks into
@@ -2420,3 +2409,114 @@ Show quick check
 Slid off
 That did not help
 Too dark
+A lab check is already running
+A late camera frame
+Add a song
+Aurora Portal
+Bar starts here
+Beat flashes: Off
+Beat flashes: On
+Before
+Browse export folder...
+Cancel extra photo
+Change metre
+Checking projector position through the camera...
+Choose master video or image...
+Choose or paste destination folder
+Choose render folder...
+Chrome Disco Hall
+Close film kit dialog
+Close import film dialog
+Continue last night
+Copy
+Creator film or markers
+Crystal Prism Orb
+Custom seconds...
+Delete this moment (Ctrl+Z undoes)
+Dismiss notice
+Does it
+Download offline voice models (~240 MB)
+Duplicate this moment
+Edit Dome over Your Mug
+Equalizer Towers
+Export Film & Story Kit...
+Export folder
+Film & Story Kit
+Film path
+For 2 hours
+Good enough
+Good enough, keep this scan
+Guest phone
+Help for this
+Import Creator Film / Folder...
+Import onto surfaces
+Included VJ loops
+Keep the old places
+Laser Grid Horizon
+Listen through microphone
+Locate show...
+Moonshine Base English
+Moonshine Tiny English
+Move bar start one beat earlier
+Move bar start one beat later
+Mute microphone
+Neon Viper Portal
+No clear beat: scenes change by loudness
+No extra views yet
+No, keep it dark
+Open the secure page
+Open the simulated room wall preview (Ctrl+Shift+M)
+Outside AI
+Owner
+Phone
+Preview in Practice Wall
+Push-to-talk mode
+Quick-make from song
+Rectified surface texture sizes
+Remix
+Remix look
+Retry model download (~240 MB)
+Review surface positions
+Run this fix action now
++ Save current room as moment
+Says it, waits for a yes
+Set bar start
+Settings -> Live shows
+Shift bar start
+Slow melt (3 s)
+Smooth fade (1 s)
+Snap on the beat
+Something moved in the light
+Start fresh instead
+Start your show in 3 steps
+Stop download
+Storyboard
+Switch to another phone
+Switch to this camera
+Take one more look
+Take one more look with another phone
+Take one more look with this camera
+Take the pattern off
+The camera moved
+The room's light changed
+Try another look on just this moment
+Try the next most likely explanation
+Turn up Master
+Unlock the editor to change the metre
+Unlock the editor to move bar 1
+Unlock the editor to set bar 1
+Until Evening
+Until I say
+Until next song part
+Use new places
+Vinyl Hypnosis
+Voice
+Voice input (offline)
+Wait for my click
+Wait for my click (Next)
+Wake-name mode
+What it did tonight
+With another phone
+With this camera
+Yes, move it
+Yours until Evening

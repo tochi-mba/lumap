@@ -973,7 +973,7 @@ mod tests {
             color: [0.0; 4],
             speed: 1.0,
             text: String::new(),
-            tuning: Default::default(),
+            tuning: lumap_core::project::RoomTuning::default(),
         });
         app.room.sync(&mut app.editor, None);
         let t0 = Instant::now();

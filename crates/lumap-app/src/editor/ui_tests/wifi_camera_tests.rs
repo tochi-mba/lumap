@@ -54,6 +54,8 @@ const TWO_ADAPTERS_CONNECTED_OFFICE: &str = "\
     SSID                   : OfficeNet
 ";
 
+// Match the Wi-Fi adapter enumeration callback signature.
+#[allow(clippy::unnecessary_wraps)]
 fn adapters_already_on_zc() -> Result<Vec<WifiAdapter>, String> {
     Ok(vec![WifiAdapter {
         name: "Wi-Fi 2".into(),

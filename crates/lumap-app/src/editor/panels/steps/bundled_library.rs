@@ -149,7 +149,8 @@ mod tests {
 
     #[test]
     fn bundled_vj_loops_are_present_and_filter_cleanly() {
-        let dir = library_dir().expect("assets/library directory must exist in repository");
+        let dir = library_dir()
+            .unwrap_or_else(|| panic!("assets/library directory must exist in repository"));
         assert!(dir.join("SOURCES.md").is_file());
         let all = bundled_loops("");
         assert_eq!(all.len(), 8);
