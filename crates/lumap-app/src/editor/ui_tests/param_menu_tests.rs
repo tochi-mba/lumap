@@ -339,6 +339,15 @@ fn inspect(h: &mut Harness<'static, LumapApp>, kind: lumap_core::project::Source
     let id = h.state_mut().editor.add_source(kind);
     h.state_mut().editor.selection = Selection::Source(id.clone());
     design_library(h);
+    // The preview is inserted above the controls when the first frame arrives.
+    // On Windows the clock first waits for the background time-zone lookup.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while h.state().editor.sources.frame(&id).is_none() {
+        assert!(std::time::Instant::now() < deadline, "no preview for {id}");
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        h.step();
+    }
+    settle(h);
     id
 }
 
