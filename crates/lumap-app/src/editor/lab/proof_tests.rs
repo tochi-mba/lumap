@@ -110,7 +110,7 @@ fn make_test_project(cw: u32, ch: u32) -> lumap_core::project::Project {
     proj.sources = vec![Source {
         id: "white".into(),
         kind: SourceKind::Solid {
-            color: [0.9, 0.9, 0.9, 1.0],
+            color: [0.27, 0.27, 0.27, 1.0],
         },
     }];
     proj.surfaces = vec![
@@ -167,7 +167,7 @@ fn setup_fake_camera_app(
         Box::new(lumap_sources::StaticSource(Arc::new(CamFrame::solid(
             16,
             16,
-            [230, 230, 230, 255],
+            [69, 69, 69, 255],
         )))),
     );
     e.sources.poll_one("white");
@@ -219,7 +219,7 @@ fn proof_orders_zero_and_twelve_pixel_off_surfaces_first_with_fixes() {
         let in_good = (10..39).contains(&x) && (14..59).contains(&y);
         let in_off_shifted = (63..102).contains(&x) && (14..59).contains(&y);
         if in_good || in_off_shifted {
-            [165, 165, 165, 255]
+            [70, 70, 70, 255]
         } else {
             [15, 15, 15, 255]
         }

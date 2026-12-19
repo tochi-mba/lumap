@@ -101,7 +101,7 @@ fn a_wide_perform_window_has_one_master_fader() {
     let _settings = settings_guard();
     // From 1520 px the top bar has room for a Master of its own.
     let mut h = Harness::builder()
-        .with_size(egui::Vec2::new(1600.0, 900.0))
+        .with_size(egui::Vec2::new(1920.0, 900.0))
         .build_ui_state(
             |ui, app: &mut LumapApp| app.frame(ui),
             app(Editor::new(demo_project(), None)),

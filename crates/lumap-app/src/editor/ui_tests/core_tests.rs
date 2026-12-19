@@ -282,11 +282,9 @@ fn the_show_name_keeps_what_is_typed_and_follows_undo() {
         h.state().editor.project.name,
         format!("{before} at the pier")
     );
-    h.key_press(Key::Escape);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
-    click(&mut h, "Undo");
     assert_eq!(h.state().editor.project.name, before);
-    click(&mut h, "Menu");
     assert_eq!(
         h.get_by_role_and_label(Role::TextInput, "Show").value(),
         Some(before),

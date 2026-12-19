@@ -459,7 +459,7 @@ mod tests {
         editor.apply_companion_command(CompanionCommand::SetEnabled(true));
         editor.project.companion.speak_audio = false;
         let mut h = Harness::builder()
-            .with_size(Vec2::new(1400.0, 900.0))
+            .with_size(Vec2::new(1400.0, 1800.0))
             .build_ui_state(|ui, a: &mut LumapApp| a.frame(ui), app(editor));
         crate::theme::apply(&h.ctx);
         h.run_steps(3);

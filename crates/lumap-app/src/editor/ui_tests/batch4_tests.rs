@@ -42,7 +42,7 @@ fn style_pack_selector_and_ambient_lint_route_work_in_ui() {
             .put(Piece::new("glow", "wall-left", "bright-white"));
     });
     h.state_mut().editor.open_new_sources();
-    h.state_mut().editor.poll_sources(true);
+    h.state_mut().editor.poll_sources_now(true);
 
     // Lab lint endpoint inspects the rendered bright-white frame and flags border_bleed.
     let rx = h.state_mut().lab.submit(LabRequest::AmbientLint {

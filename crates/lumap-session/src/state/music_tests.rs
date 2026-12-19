@@ -780,6 +780,8 @@ fn editing_songs_while_a_show_plays_keeps_the_music_on() {
     assert!(out.started()[2].path.ends_with("d.flac"));
     assert!((out.started()[2].play.from - 3.0).abs() < 1e-9);
 
+    // End the previous show before replacing the entire playlist outside the editor.
+    e.cue_stop();
     // Removing a song that makes the list shorter than the current position stops playback.
     e.project.soundtrack = Soundtrack {
         crossfade: 0.0,

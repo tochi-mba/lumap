@@ -171,7 +171,7 @@ fn ctrl_k_opens_command_palette_on_home_and_shows_disabled_reasons() {
     h.state_mut().panels.palette.query = "Push canvas edits".into();
     settle(&mut h);
     assert!(h
-        .query_by_label_contains("Engage Hold Wall first")
+        .query_by_label_contains("Press Hold the wall first")
         .is_some());
 
     h.key_press(Key::Escape);
