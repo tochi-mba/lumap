@@ -169,6 +169,9 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     });
     h.state_mut().editor.selection = Selection::Source(fx.clone());
     settle(&mut h);
+    // Render the source preview before measuring the button below it.
+    h.state_mut().editor.sources.poll_one(&fx);
+    settle(&mut h);
     colour_menu_on(&mut h, "Tint");
     assert!(h.query_by_label(COPY_COLOUR_OSC).is_some());
     item(&mut h, RESET_COLOUR);
@@ -197,6 +200,8 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     });
     for (id, label) in [(paint, "Colour"), (edges, "Line colour")] {
         h.state_mut().editor.selection = Selection::Source(id.clone());
+        settle(&mut h);
+        h.state_mut().editor.sources.poll_one(&id);
         settle(&mut h);
         colour_menu_on(&mut h, label);
         assert!(h.query_by_label(RESET_COLOUR).is_some(), "{label}");
