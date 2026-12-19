@@ -219,7 +219,7 @@ fn proof_orders_zero_and_twelve_pixel_off_surfaces_first_with_fixes() {
         let in_good = (10..39).contains(&x) && (14..59).contains(&y);
         let in_off_shifted = (63..102).contains(&x) && (14..59).contains(&y);
         if in_good || in_off_shifted {
-            [215, 215, 215, 255]
+            [165, 165, 165, 255]
         } else {
             [15, 15, 15, 255]
         }

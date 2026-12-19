@@ -282,6 +282,8 @@ fn the_show_name_keeps_what_is_typed_and_follows_undo() {
         h.state().editor.project.name,
         format!("{before} at the pier")
     );
+    h.key_press(Key::Escape);
+    settle(&mut h);
     click(&mut h, "Undo");
     assert_eq!(h.state().editor.project.name, before);
     click(&mut h, "Menu");
