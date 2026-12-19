@@ -82,7 +82,9 @@ pub fn build_model(
     for mut cand in candidates {
         cand.outline = clean_polygon(&cand.outline);
         let area = polygon_area(&cand.outline);
-        if cand.outline.len() >= 3 && area > 1.0 {
+        // A folded camera contour must not invalidate the other faces in this scan.
+        if cand.outline.len() >= 3 && area > 1.0 && !super::validate::self_intersects(&cand.outline)
+        {
             normalized.push((cand, area));
         }
     }

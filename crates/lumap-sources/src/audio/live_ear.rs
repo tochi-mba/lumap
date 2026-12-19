@@ -524,7 +524,10 @@ impl LiveEar {
                 let kl = acf_lag(&kicks, lag_l);
                 let ad = acf_lag(&onsets, lag_d);
                 let al = acf_lag(&onsets, lag_l);
-                if kd > 0.15 && kd >= kl * 0.65 && ad >= al * 0.65 {
+                // Alternating accents can cancel the broadband onset correlation even
+                // when the kick train is strong at both tempos.
+                let steady_kicks = kd > 0.55 && kd >= kl * 0.75;
+                if steady_kicks || (kd > 0.15 && kd >= kl * 0.65 && ad >= al * 0.65) {
                     chosen_bpm = dbl_bpm;
                 }
             }
