@@ -129,6 +129,17 @@ fn colour_of(h: &Harness<'static, LumapApp>, id: &str) -> [f32; 4] {
     }
 }
 
+// Hold the inspector layout steady with a preview independent of room rendering.
+fn set_test_preview(h: &mut Harness<'static, LumapApp>, id: &str) {
+    use lumap_sources::{Frame, StaticSource};
+    let sources = &mut h.state_mut().editor.sources;
+    let frame = std::sync::Arc::new(Frame::solid(16, 16, [0, 0, 0, 255]));
+    sources.insert(id.into(), Box::new(StaticSource(frame)));
+    sources.poll_one(id);
+    assert!(sources.frame(id).is_some());
+    settle(h);
+}
+
 /// Right-clicks the colour button named `label`, scrolled into view.
 fn colour_menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
     use super::context_menu_tests::right_click_at;
@@ -147,7 +158,6 @@ fn colour_menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
 
 #[test]
 fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
-    use super::context_menu_tests::item;
     use crate::editor::panels::param_menu::colour::{
         copied_colour_status, COPY_COLOUR_OSC, RESET_COLOUR,
     };
@@ -170,11 +180,11 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     h.state_mut().editor.selection = Selection::Source(fx.clone());
     settle(&mut h);
     // Render the source preview before measuring the button below it.
-    h.state_mut().editor.sources.poll_one(&fx);
-    settle(&mut h);
+    set_test_preview(&mut h, &fx);
     colour_menu_on(&mut h, "Tint");
     assert!(h.query_by_label(COPY_COLOUR_OSC).is_some());
-    item(&mut h, RESET_COLOUR);
+    h.get_by_label(RESET_COLOUR).click_accesskit();
+    settle(&mut h);
     assert_eq!(colour_of(&h, &fx), [1.0; 4]);
     assert!(h.state_mut().editor.undo());
     let back = colour_of(&h, &fx);
@@ -201,11 +211,11 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     for (id, label) in [(paint, "Colour"), (edges, "Line colour")] {
         h.state_mut().editor.selection = Selection::Source(id.clone());
         settle(&mut h);
-        h.state_mut().editor.sources.poll_one(&id);
-        settle(&mut h);
+        set_test_preview(&mut h, &id);
         colour_menu_on(&mut h, label);
         assert!(h.query_by_label(RESET_COLOUR).is_some(), "{label}");
-        item(&mut h, COPY_COLOUR_OSC);
+        h.get_by_label(COPY_COLOUR_OSC).click_accesskit();
+        settle(&mut h);
         assert_eq!(
             h.state().editor.status,
             copied_colour_status(&id),
