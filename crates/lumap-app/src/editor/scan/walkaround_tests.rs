@@ -112,6 +112,19 @@ fn live_camera_harness(
     h
 }
 
+fn wait_for_camera_frame(h: &mut Harness<'static, crate::editor::LumapApp>) {
+    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+    while h.state_mut().camera.latest("Cam", Instant::now()).is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "fake camera did not deliver a frame"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.step();
+    }
+    h.step();
+}
+
 #[test]
 fn test_this_spot_checks_live_frame_without_inventing_lift() {
     // Even a solid dim picture is not mislabelled "Too bright (0.0 levels lift)".
@@ -123,6 +136,7 @@ fn test_this_spot_checks_live_frame_without_inventing_lift() {
 
     click_label(&mut h, "Rig");
     click_label(&mut h, "Use walkaround");
+    wait_for_camera_frame(&mut h);
     click_label(&mut h, "Test this spot");
     let wk = &h.state().panels.walkaround;
     assert!(wk.last_check.as_ref().is_some_and(|c| c.good_spot));
@@ -146,10 +160,7 @@ fn test_this_spot_checks_live_frame_without_inventing_lift() {
         st.camera = listed(CameraHub::new(Arc::clone(&room_cam) as _));
         let _ = st.camera.ensure("Cam", Instant::now());
     }
-    for _ in 0..8 {
-        h.run_steps(1);
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    wait_for_camera_frame(&mut h);
 
     click_label(&mut h, "Take photo from here");
     assert_eq!(h.state().panels.walkaround.spots.len(), 1);
