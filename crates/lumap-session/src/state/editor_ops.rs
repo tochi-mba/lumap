@@ -777,10 +777,13 @@ mod tests {
         use std::sync::Arc;
         use std::time::{Duration, Instant};
 
-        struct Sleepy(Arc<AtomicU32>);
+        struct Sleepy(Arc<AtomicU32>, std::sync::mpsc::Receiver<()>);
         impl FrameSource for Sleepy {
             fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
                 std::thread::sleep(Duration::from_millis(300));
+                // A preempted test thread may resume after the sleep. Keep this frame
+                // in flight until the test has checked the fast source.
+                let _ = self.1.recv_timeout(Duration::from_secs(5));
                 let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
                 Some(Arc::new(Frame::solid(2, 2, [(n & 0xff) as u8, 0, 0, 255])))
             }
@@ -801,6 +804,7 @@ mod tests {
         }
 
         let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let (release, wait) = std::sync::mpsc::channel();
         let sleepy_calls = Arc::new(AtomicU32::new(0));
         let fast_calls = Arc::new(AtomicU32::new(0));
         let s0 = e.project.surfaces[0].id.clone();
@@ -815,8 +819,10 @@ mod tests {
         e.sources.set_time(0.0);
         e.poll_sources_now(false);
         fast_calls.store(0, Ordering::Relaxed);
-        e.sources
-            .insert("sleepy".into(), Box::new(Sleepy(Arc::clone(&sleepy_calls))));
+        e.sources.insert(
+            "sleepy".into(),
+            Box::new(Sleepy(Arc::clone(&sleepy_calls), wait)),
+        );
 
         let mut max_poll = Duration::ZERO;
         for i in 1..=6u32 {
@@ -839,7 +845,8 @@ mod tests {
         assert!(e.sources.frame("fast").is_some());
         assert!(
             e.sources.frame("sleepy").is_none(),
-            "sleepy source has not finished 300ms sleep yet"
+            "sleepy source must not publish a frame before release"
         );
+        assert!(release.send(()).is_ok(), "sleepy source still connected");
     }
 }

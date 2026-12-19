@@ -154,6 +154,8 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     use lumap_core::project::{Brush, PaintInput};
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
+    // Keep the complete inspector in view while its controls change between sources.
+    h.set_size(egui::vec2(1400.0, 1800.0));
     design_library(&mut h);
 
     // The room effect's Tint: Reset colour puts it back to white, and one undo takes it back.

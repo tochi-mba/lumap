@@ -249,6 +249,7 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
         before_epoch,
         "Solid live configure must not trigger reload_sources()"
     );
+    h.state_mut().editor.sources.poll_one(&solid_id);
     assert_ne!(
         h.state()
             .editor
@@ -260,6 +261,7 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
     );
     assert!(h.state_mut().editor.undo());
     settle(&mut h);
+    h.state_mut().editor.sources.poll_one(&solid_id);
     assert_eq!(
         h.state()
             .editor
