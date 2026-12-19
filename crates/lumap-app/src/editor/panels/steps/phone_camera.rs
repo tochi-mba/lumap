@@ -39,7 +39,7 @@ pub fn section(
     state: &mut PhoneGuideState,
     names: &[String],
 ) {
-    ui.collapsing("Use my phone", |ui| {
+    let section = ui.collapsing("Use my phone", |ui| {
         ui.label(
             RichText::new("Turn a phone into a camera that sees the wall:")
                 .weak()
@@ -70,6 +70,7 @@ pub fn section(
         render_steps(ui, kind, host_platform());
         watch_arrival(ui, editor, hub, state, names);
     });
+    crate::editor::panels::with_term_description(section.header_response, "Use my phone");
 }
 
 fn render_steps(ui: &mut egui::Ui, kind: PhoneKind, platform: HostPlatform) {

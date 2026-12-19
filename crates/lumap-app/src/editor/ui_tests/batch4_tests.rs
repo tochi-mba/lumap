@@ -155,6 +155,15 @@ fn moved_projector_8px_refits_silently_and_60px_opens_redesign_wizard() {
 
     let mut h = harness(Editor::new(p, None));
 
+    // Redesign needs a camera mapping to anchor the new projector positions.
+    let scan = crate::editor::wall::tests::leaning_scan("left");
+    h.state_mut()
+        .editor
+        .project
+        .output_mut("left")
+        .unwrap()
+        .scan = Some(scan.folder.to_string_lossy().into_owned());
+    h.state_mut().editor.scans.put(scan);
     // 8 px move auto re-fits silently with zero alert.
     let small =
         follow::evaluate_slide(&mut h.state_mut().editor, "left", 8.0, 0.0, Vec::new(), &[]);

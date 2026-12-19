@@ -671,7 +671,11 @@ impl SourceSet {
             let req = self.tick_request(Some(self.shown_set(shown)));
             if let Some(c) = &mut self.content {
                 c.drain(&mut self.core, &mut self.cache);
-                c.post_tick(req);
+                // An empty tick publishes an unread snapshot, which schedules another
+                // frame even when the project has no content to draw.
+                if !c.state.known_ids.is_empty() {
+                    c.post_tick(req);
+                }
             }
             return;
         }

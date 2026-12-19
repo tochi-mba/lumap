@@ -77,7 +77,7 @@ fn a_cue_cards_menu_sets_a_quick_fade_follows_on_duplicates_and_deletes() {
 fn the_empty_cue_lists_menu_captures_the_live_look() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    workspace(&mut h, "Perform");
+    cue_list(&mut h);
     menu_on(&mut h, "No cues yet");
     assert!(h.query_by_label(cue_menu::MAKE).is_some());
     item(&mut h, cue_menu::CAPTURE);

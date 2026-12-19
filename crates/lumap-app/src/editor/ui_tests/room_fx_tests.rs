@@ -134,7 +134,10 @@ fn colour_menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
     use super::context_menu_tests::right_click_at;
     h.get_by_role_and_label(Role::ColorWell, label)
         .scroll_to_me();
-    h.run_steps(20);
+    h.run_steps(22);
+    h.get_by_role_and_label(Role::ColorWell, label)
+        .scroll_to_me();
+    h.run_steps(22);
     let at = h
         .get_by_role_and_label(Role::ColorWell, label)
         .rect()

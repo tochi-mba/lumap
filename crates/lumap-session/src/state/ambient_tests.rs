@@ -272,7 +272,9 @@ fn controllers_show_hold_and_toggle_it() {
 #[test]
 fn the_wall_shows_the_scene_mixed_in_and_the_show_is_not_changed() {
     let mut e = editor();
-    e.ambient_put(put("logo", clock())).unwrap();
+    // Use a frame available immediately, independent of the wall clock's background startup.
+    let solid = Content::Kind(SourceKind::Solid { color: [1.0; 4] });
+    e.ambient_put(put("logo", solid)).unwrap();
     e.ambient_settings(|a| a.fade_seconds = 1.0);
     e.poll_sources(false);
     let output = e.project.surface("logo").unwrap().output.clone();

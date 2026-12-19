@@ -557,7 +557,12 @@ impl LumapApp {
                                 self.panels.design_tab = panels::DesignTab::Surfaces;
                             }
                             let lib_active = self.panels.design_tab == panels::DesignTab::Library;
-                            if crate::theme::choice(ui, lib_active, "Library").clicked() {
+                            if panels::with_term_description(
+                                crate::theme::choice(ui, lib_active, "Library"),
+                                "Library",
+                            )
+                            .clicked()
+                            {
                                 self.panels.design_tab = panels::DesignTab::Library;
                             }
                         });

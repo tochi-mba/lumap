@@ -42,7 +42,11 @@ pub fn safety_bus(
         super::midi::reconnect(editor, state);
     }
     egui::Panel::top("lumap-safety-bus").show(ui, |ui| {
-        ui.add_space(4.0);
+        if ui.ctx().content_rect().height() < 620.0 {
+            ui.spacing_mut().item_spacing = egui::vec2(4.0, 1.0);
+            ui.spacing_mut().interact_size.y = 22.0;
+            ui.spacing_mut().button_padding.y = 2.0;
+        }
         ui.horizontal_wrapped(|ui| transport(ui, editor, now));
         ui.horizontal_wrapped(|ui| safety(ui, editor, now));
         let tall = ui.ctx().content_rect().height() >= 620.0;
@@ -53,7 +57,9 @@ pub fn safety_bus(
             }
             health(ui, editor, state, ctx, actions);
         });
-        ui.add_space(4.0);
+        if tall {
+            ui.add_space(8.0);
+        }
     });
 }
 
@@ -248,6 +254,7 @@ fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         )
         .labelled_by(label.id)
         .on_disabled_hover_text("Locked while the show is live");
+    let r = crate::editor::panels::with_term_description(r, "GO guard");
     if r.changed() {
         editor.set_param("/show/go_guard", ParamValue::Number(guard));
     }

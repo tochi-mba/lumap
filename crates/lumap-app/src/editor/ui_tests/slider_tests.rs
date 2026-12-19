@@ -11,7 +11,7 @@ use lumap_core::project::{demo_project, GeneratorKind, NowPlaying, SourceKind, T
 
 fn slider_rect(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
     h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
-    settle(h);
+    h.run_steps(22);
     h.get_by_role_and_label(Role::Slider, label).rect()
 }
 

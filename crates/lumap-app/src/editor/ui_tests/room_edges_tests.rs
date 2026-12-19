@@ -91,7 +91,7 @@ fn into_view(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
     h.run_steps(25);
     // Wrapped library rows can move again after the first scroll.
     h.get_by_label(label).scroll_to_me();
-    h.run_steps(6);
+    h.run_steps(24);
     h.get_by_label(label).rect()
 }
 

@@ -446,7 +446,7 @@ fn magic_wand_pick_surface_creates_surface_from_synthetic_scan_and_trims() {
 fn looks_layout_order_never_jumps_when_scan_completes() {
     let mut h = on_content();
     h.get_by_label("Northern lights").scroll_to_me();
-    settle(&mut h);
+    h.run_steps(24);
     let y_before = h.get_by_label("Northern lights").rect().top();
 
     let left = h.state().editor.project.outputs[0].id.clone();
