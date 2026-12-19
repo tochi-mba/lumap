@@ -147,7 +147,6 @@ fn colour_menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
 
 #[test]
 fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
-    use super::context_menu_tests::item;
     use crate::editor::panels::param_menu::colour::{
         copied_colour_status, COPY_COLOUR_OSC, RESET_COLOUR,
     };
@@ -170,11 +169,13 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     h.state_mut().editor.selection = Selection::Source(fx.clone());
     settle(&mut h);
     // Render the source preview before measuring the button below it.
-    h.state_mut().editor.sources.poll_one(&fx);
+    h.state_mut().editor.poll_sources_now(true);
+    assert!(h.state().editor.sources.frame(&fx).is_some());
     settle(&mut h);
     colour_menu_on(&mut h, "Tint");
     assert!(h.query_by_label(COPY_COLOUR_OSC).is_some());
-    item(&mut h, RESET_COLOUR);
+    h.get_by_label(RESET_COLOUR).click_accesskit();
+    settle(&mut h);
     assert_eq!(colour_of(&h, &fx), [1.0; 4]);
     assert!(h.state_mut().editor.undo());
     let back = colour_of(&h, &fx);
@@ -201,11 +202,13 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     for (id, label) in [(paint, "Colour"), (edges, "Line colour")] {
         h.state_mut().editor.selection = Selection::Source(id.clone());
         settle(&mut h);
-        h.state_mut().editor.sources.poll_one(&id);
+        h.state_mut().editor.poll_sources_now(true);
+        assert!(h.state().editor.sources.frame(&id).is_some());
         settle(&mut h);
         colour_menu_on(&mut h, label);
         assert!(h.query_by_label(RESET_COLOUR).is_some(), "{label}");
-        item(&mut h, COPY_COLOUR_OSC);
+        h.get_by_label(COPY_COLOUR_OSC).click_accesskit();
+        settle(&mut h);
         assert_eq!(
             h.state().editor.status,
             copied_colour_status(&id),

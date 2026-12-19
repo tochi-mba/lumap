@@ -87,6 +87,8 @@ fn now_playing_brightness_drag_does_not_flood_undo_stack() {
     settle(&mut h);
 
     let before_undo = h.state().editor.history.undo_len();
+    h.state_mut().editor.poll_sources_now(true);
+    settle(&mut h);
     let r = slider_rect(&mut h, "Now playing brightness");
     drag(
         &mut h,
@@ -155,9 +157,11 @@ fn source_inspector_edits_test_pattern_and_spout_sender() {
     });
     h.state_mut().editor.selection = Selection::Source(sp_id.clone());
     settle(&mut h);
-    let field = h.get_by_role_and_label(Role::TextInput, "Spout sender");
-    field.focus();
-    field.type_text("TouchDesigner");
+    h.get_by_role_and_label(Role::TextInput, "Spout sender")
+        .focus();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Spout sender")
+        .type_text("TouchDesigner");
     settle(&mut h);
     h.key_press(Key::Enter);
     settle(&mut h);
@@ -303,9 +307,10 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
     settle(&mut h);
 
     let before_widget = h.state().editor.history.undo_len();
-    let title = h.get_by_role_and_label(Role::TextInput, "Title");
-    title.focus();
-    title.type_text(" Morning");
+    h.get_by_role_and_label(Role::TextInput, "Title").focus();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Title")
+        .type_text(" Morning");
     settle(&mut h);
     h.key_press(Key::Enter);
     settle(&mut h);
