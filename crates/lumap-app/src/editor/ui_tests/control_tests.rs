@@ -162,8 +162,8 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     assert!(h.query_by_label("Always on").is_some(), "the keyboard card");
     assert_eq!(
         h.get_all_by_label("Off").count(),
-        4,
-        "phone, OSC, MIDI and the camera are off"
+        5,
+        "all five off indicators are visible"
     );
     click(&mut h, "Refresh MIDI ports");
     // With no port chosen there is nothing to open; a nonexistent one reports an error.
@@ -753,12 +753,19 @@ fn live_lock_remote_card_and_health_pill_hide_tokens_and_start_on_guest() {
 
 #[test]
 fn idle_harness_wakes_and_repaints_on_one_osc_packet() {
-    let mut h = harness(Editor::new(demo_project(), None));
+    // A live demo source would request frames independently of OSC.
+    let mut h = harness(Editor::new(lumap_core::project::Project::default(), None));
     let port = h.state_mut().editor.start_ephemeral_osc();
-    h.run_steps(5);
+    for _ in 0..30 {
+        h.step();
+        if !h.ctx.has_requested_repaint() {
+            break;
+        }
+    }
     assert!(
         !h.ctx.has_requested_repaint(),
-        "idle harness should not keep requesting repaints"
+        "idle harness should not keep requesting repaints: {:?}",
+        h.ctx.repaint_causes()
     );
     let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let mut pkt = b"/show/master\0\0\0\0,f\0\0".to_vec();

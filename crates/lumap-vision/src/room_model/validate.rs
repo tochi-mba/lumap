@@ -287,7 +287,7 @@ fn check_sibling_overlaps(
     }
 }
 
-fn self_intersects(verts: &[Vec2]) -> bool {
+pub(super) fn self_intersects(verts: &[Vec2]) -> bool {
     let n = verts.len();
     for i in 0..n {
         let a0 = verts[i];

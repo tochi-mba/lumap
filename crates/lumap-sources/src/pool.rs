@@ -362,10 +362,13 @@ mod tests {
         use std::sync::atomic::AtomicU32;
         use std::time::{Duration, Instant};
 
-        struct SlowSleepSource(Arc<AtomicU32>);
+        struct SlowSleepSource(Arc<AtomicU32>, std::sync::mpsc::Receiver<()>);
         impl FrameSource for SlowSleepSource {
             fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
                 std::thread::sleep(Duration::from_millis(300));
+                // A preempted test thread may resume after the sleep. Keep this frame
+                // in flight until the test has checked the fast source.
+                let _ = self.1.recv_timeout(Duration::from_secs(5));
                 let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
                 Some(Arc::new(Frame::solid(
                     4,
@@ -394,6 +397,7 @@ mod tests {
         }
 
         let (mut set, _) = SourceSet::open(&Project::default(), Path::new("."));
+        let (release, wait) = std::sync::mpsc::channel();
         let slow_calls = Arc::new(AtomicU32::new(0));
         let fast_calls = Arc::new(AtomicU32::new(0));
         set.insert(
@@ -408,7 +412,7 @@ mod tests {
 
         set.insert(
             "slow".into(),
-            Box::new(SlowSleepSource(Arc::clone(&slow_calls))),
+            Box::new(SlowSleepSource(Arc::clone(&slow_calls), wait)),
         );
 
         for i in 1..=7u32 {
@@ -432,11 +436,15 @@ mod tests {
         assert!(fast_frame.pixel(0, 0)[0] >= 3);
         assert!(
             set.frame("slow").is_none(),
-            "slow source has not finished 300ms sleep yet"
+            "slow source must not publish a frame before release"
         );
 
-        std::thread::sleep(Duration::from_millis(280));
-        set.poll();
+        release.send(()).expect("slow source still connected");
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while set.frame("slow").is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+            set.poll();
+        }
         assert!(set.frame("slow").is_some(), "slow frame arrives once ready");
         assert_eq!(slow_calls.load(Ordering::Relaxed), 1);
     }

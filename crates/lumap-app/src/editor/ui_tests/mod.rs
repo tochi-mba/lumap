@@ -43,8 +43,8 @@ pub(super) fn monitors() -> Vec<MonitorInfo> {
 /// Tests that write `settings.toml` share one file (the config dir is process-wide), so each
 /// of them holds this lock for its whole body.
 pub(super) fn settings_guard() -> std::sync::MutexGuard<'static, ()> {
-    config_dir();
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    config_dir();
     LOCK.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

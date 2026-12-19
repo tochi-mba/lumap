@@ -91,7 +91,7 @@ fn into_view(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
     h.run_steps(25);
     // Wrapped library rows can move again after the first scroll.
     h.get_by_label(label).scroll_to_me();
-    h.run_steps(6);
+    h.run_steps(24);
     h.get_by_label(label).rect()
 }
 
@@ -145,6 +145,17 @@ fn a_click_on_a_row_lights_the_edge_and_the_same_click_takes_it_off() {
     assert_eq!(h.state().editor.project, before);
 }
 
+// The wall fade uses Instant, independent of the harness frame clock.
+fn wait_for_glow_to_fade(h: &mut Harness<'static, LumapApp>) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    h.step();
+    while !h.state().editor.edge_glow_on("left").is_empty() && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        h.step();
+    }
+}
+
 #[test]
 fn pointing_at_a_row_or_at_the_photo_shows_the_place_everywhere() {
     let mut h = on_edges();
@@ -161,7 +172,7 @@ fn pointing_at_a_row_or_at_the_photo_shows_the_place_everywhere() {
     assert_eq!(glow[0].0, row.quad);
     // Gone by itself once nothing is pointed at.
     h.hover_at(egui::pos2(2.0, 2.0));
-    h.run_steps(40);
+    wait_for_glow_to_fade(&mut h);
     assert_eq!(h.state().canvas.preview, None);
     assert!(h.state().editor.edge_glow_on("left").is_empty());
     // The outline on the photo is the row.
@@ -209,7 +220,7 @@ fn the_glow_on_the_wall_goes_when_the_list_the_focus_or_editing_does() {
             h.state().editor.edge_glow_rule()
         );
         end(&mut h);
-        h.run_steps(40);
+        wait_for_glow_to_fade(&mut h);
         assert!(h.state().editor.edge_glow_on("left").is_empty(), "{what}");
     }
 }

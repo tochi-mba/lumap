@@ -581,8 +581,10 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
     let color = if selected_already { SIGNAL } else { MUTED };
     if ui
         .add_sized(
-            [0.0, crate::theme::TARGET],
-            egui::Button::new(RichText::new(label).color(color).small()).frame(false),
+            [ui.available_width(), crate::theme::TARGET],
+            egui::Button::new(RichText::new(label).color(color).small())
+                .truncate()
+                .frame(false),
         )
         .on_hover_text(format!(
             "{} · click to select {} for clocks, lyrics, or labels",

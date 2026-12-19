@@ -22,7 +22,7 @@ fn shown_id() -> egui::Id {
 
 /// The fold: which game, its name, its sentence, and the button that plays it.
 pub fn section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, act: &mut Actions) {
-    egui::CollapsingHeader::new(MAKE_YOUR_OWN)
+    let section = egui::CollapsingHeader::new(MAKE_YOUR_OWN)
         .id_salt("lumap-own-game")
         .show(ui, |ui| {
             let mut shown = ui.data(|d| d.get_temp::<usize>(shown_id())).unwrap_or(0);
@@ -37,6 +37,7 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, a
                 one(ui, editor, state, act, shown, &own);
             }
         });
+    crate::editor::panels::with_term_description(section.header_response, "Make your own game");
 }
 
 fn start_from(ui: &mut egui::Ui, editor: &mut Editor, shown: &mut usize) {

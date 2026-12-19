@@ -42,7 +42,7 @@ fn style_pack_selector_and_ambient_lint_route_work_in_ui() {
             .put(Piece::new("glow", "wall-left", "bright-white"));
     });
     h.state_mut().editor.open_new_sources();
-    h.state_mut().editor.poll_sources(true);
+    h.state_mut().editor.poll_sources_now(true);
 
     // Lab lint endpoint inspects the rendered bright-white frame and flags border_bleed.
     let rx = h.state_mut().lab.submit(LabRequest::AmbientLint {
@@ -155,6 +155,15 @@ fn moved_projector_8px_refits_silently_and_60px_opens_redesign_wizard() {
 
     let mut h = harness(Editor::new(p, None));
 
+    // Redesign needs a camera mapping to anchor the new projector positions.
+    let scan = crate::editor::wall::tests::leaning_scan("left");
+    h.state_mut()
+        .editor
+        .project
+        .output_mut("left")
+        .unwrap()
+        .scan = Some(scan.folder.to_string_lossy().into_owned());
+    h.state_mut().editor.scans.put(scan);
     // 8 px move auto re-fits silently with zero alert.
     let small =
         follow::evaluate_slide(&mut h.state_mut().editor, "left", 8.0, 0.0, Vec::new(), &[]);

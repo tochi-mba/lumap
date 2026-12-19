@@ -11,7 +11,7 @@ use lumap_core::project::{demo_project, GeneratorKind, NowPlaying, SourceKind, T
 
 fn slider_rect(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
     h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
-    settle(h);
+    h.run_steps(22);
     h.get_by_role_and_label(Role::Slider, label).rect()
 }
 
@@ -249,6 +249,7 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
         before_epoch,
         "Solid live configure must not trigger reload_sources()"
     );
+    h.state_mut().editor.sources.poll_one(&solid_id);
     assert_ne!(
         h.state()
             .editor
@@ -260,6 +261,7 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
     );
     assert!(h.state_mut().editor.undo());
     settle(&mut h);
+    h.state_mut().editor.sources.poll_one(&solid_id);
     assert_eq!(
         h.state()
             .editor

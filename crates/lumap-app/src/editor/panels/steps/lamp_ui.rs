@@ -138,6 +138,7 @@ fn tiles(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.horizontal_wrapped(|ui| {
         for tile in LampTile::ALL {
             let r = crate::theme::choice(ui, now.tile == tile, tile.label());
+            let r = crate::editor::panels::with_term_description(r, tile.label());
             let r = if now.tile == tile && tile == LampTile::Off {
                 r.on_hover_text(format!(
                     "{} Press again to light it as it was.",
@@ -353,7 +354,7 @@ fn brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
             } else {
                 egui::Button::new(txt)
             };
-            if ui.add(btn).clicked() {
+            if super::super::with_term_description(ui.add(btn), eff.label()).clicked() {
                 editor.game_settings(|g| g.lightbar.effect = eff);
             }
         }

@@ -564,16 +564,29 @@ impl Editor {
         let mut kept_all = Vec::new();
         let mut project_changed = false;
 
-        for idx in target_indices.into_iter().rev() {
+        'entries: for idx in target_indices.into_iter().rev() {
             let entry = self.bus.tonight[idx].clone();
             let mut step_kept = Vec::new();
             let step_reverted = match &entry.revert {
-                TonightRevert::Project { before, after } => {
+                TonightRevert::Project { before, after } => 'project: {
+                    // Keep an owner-edited addition together with its backing source.
+                    // An empty ambient scene is omitted from the serialized project.
+                    let edited_addition = after.ambient.pieces.iter().find(|piece| {
+                        before.ambient.piece(&piece.id).is_none()
+                            && before_snapshot
+                                .ambient
+                                .piece(&piece.id)
+                                .is_some_and(|current| current != *piece)
+                    });
+                    if let Some(piece) = edited_addition {
+                        step_kept.push(piece.id.clone());
+                        break 'project false;
+                    }
                     let (Ok(b_val), Ok(a_val)) = (
                         serde_json::to_value(before.as_ref()),
                         serde_json::to_value(after.as_ref()),
                     ) else {
-                        continue;
+                        continue 'entries;
                     };
                     let was = cur_val.clone();
                     let mut raw_kept = Vec::new();

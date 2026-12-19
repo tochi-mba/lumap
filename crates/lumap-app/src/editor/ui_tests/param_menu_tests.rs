@@ -18,7 +18,9 @@ use lumap_core::midimap::MidiMode;
 /// Right-clicks the control with `role` named `label`, scrolled into view.
 fn menu_on(h: &mut Harness<'static, LumapApp>, role: Role, label: &str) {
     h.get_by_role_and_label(role, label).scroll_to_me();
-    h.run_steps(20);
+    h.run_steps(22);
+    h.get_by_role_and_label(role, label).scroll_to_me();
+    h.run_steps(22);
     // Hover, press and release on frames of their own, the way the canvas menus are opened:
     // a press and release inside one frame does not open a context menu.
     let at = h.get_by_role_and_label(role, label).rect().center();
@@ -337,6 +339,15 @@ fn inspect(h: &mut Harness<'static, LumapApp>, kind: lumap_core::project::Source
     let id = h.state_mut().editor.add_source(kind);
     h.state_mut().editor.selection = Selection::Source(id.clone());
     design_library(h);
+    // The preview is inserted above the controls when the first frame arrives.
+    // On Windows the clock first waits for the background time-zone lookup.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while h.state().editor.sources.frame(&id).is_none() {
+        assert!(std::time::Instant::now() < deadline, "no preview for {id}");
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        h.step();
+    }
+    settle(h);
     id
 }
 
@@ -508,10 +519,10 @@ fn help_for_this_uses_terms_json_and_obeys_projector_safety_rules() {
     let _settings = settings_guard();
     let mut h = on_perform();
     // With a projector window open, clicking "Help for this" opens the QR sheet instead of a browser.
-    h.state_mut().editor.open_outputs.push("left".into());
-    settle(&mut h);
-
+    h.state_mut().live.placed_checked_for_show = true;
+    // Open the menu before the test harness embeds the projector over the controls.
     menu_on(&mut h, Role::Slider, "Master");
+    h.state_mut().editor.open_outputs.push("left".into());
     item(&mut h, HELP_FOR_THIS);
     assert!(is_sheet_open(&h.ctx));
     assert!(h.query_by_label("master").is_some());
@@ -520,6 +531,8 @@ fn help_for_this_uses_terms_json_and_obeys_projector_safety_rules() {
 
     // In show mode, "Help for this" is disabled and never opens a browser or sheet.
     h.state_mut().editor.enter_show_mode();
+    // In headless mode the projector windows would cover the live console.
+    h.state_mut().editor.open_outputs.clear();
     settle(&mut h);
     menu_on(&mut h, Role::Slider, "Master");
     let help_btn = h.get_all_by_label(HELP_FOR_THIS).last().unwrap();

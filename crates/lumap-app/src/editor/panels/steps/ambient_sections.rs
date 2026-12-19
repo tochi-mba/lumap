@@ -324,13 +324,14 @@ pub(super) fn add_row(ui: &mut egui::Ui, editor: &mut Editor) {
                     ui.selectable_value(&mut surface, s.clone(), s);
                 }
             });
-        egui::ComboBox::from_label("Ambient content")
+        let section = egui::ComboBox::from_label("Ambient content")
             .selected_text(all[what].0.clone())
             .show_ui(ui, |ui| {
                 for (i, (name, _)) in all.iter().enumerate() {
                     ui.selectable_value(&mut what, i, name);
                 }
             });
+        crate::editor::panels::with_term_description(section.response, "ambient content");
     });
     if ui
         .button("Add to ambient")

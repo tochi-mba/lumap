@@ -488,11 +488,14 @@ fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override(
     assert!(h.query_by_label("Less sensitive").is_some());
     assert!(h.query_by_label("Normal").is_some());
     assert!(h.query_by_label("More sensitive").is_some());
-    click(&mut h, "More sensitive");
+    h.get_by_label("More sensitive").click_accesskit();
+    settle(&mut h);
     assert!((h.state().editor.project.ambient.presence.motion_threshold - 0.03).abs() < 1e-6);
-    click(&mut h, "Less sensitive");
+    h.get_by_label("Less sensitive").click_accesskit();
+    settle(&mut h);
     assert!((h.state().editor.project.ambient.presence.motion_threshold - 0.12).abs() < 1e-6);
-    click(&mut h, "Normal");
+    h.get_by_label("Normal").click_accesskit();
+    settle(&mut h);
     assert!((h.state().editor.project.ambient.presence.motion_threshold - 0.06).abs() < 1e-6);
     click(&mut h, "Presence fine tuning");
     assert!(h.query_by_label("Rest after quiet").is_some());

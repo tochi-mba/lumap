@@ -258,6 +258,7 @@ fn canvas(ui: &mut egui::Ui, editor: &mut Editor, output: &str, aspect: f32) {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(width, height), Sense::click_and_drag());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Room canvas"));
+    let response = crate::editor::panels::with_term_description(response, "Pieces on your wall");
     paint(ui, editor, output, rect);
 
     let at = |p: Pos2| to_norm(rect, p);

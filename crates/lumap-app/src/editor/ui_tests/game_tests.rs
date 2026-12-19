@@ -45,7 +45,7 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_ki
         GAME_SOURCE_ID.to_string(),
         Box::new(StaticSource(Arc::new(Frame::solid(4, 4, [0, 255, 0, 255])))),
     );
-    h.state_mut().editor.sources.poll();
+    h.state_mut().editor.sources.poll_one(GAME_SOURCE_ID);
     settle(&mut h);
     assert!(h.query_by_label("Live").is_some());
     assert!(h.query_by_label_contains("Receiving Spout").is_some());

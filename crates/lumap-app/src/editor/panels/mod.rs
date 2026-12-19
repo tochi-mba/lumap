@@ -798,7 +798,24 @@ fn param_slider(
 ) {
     let mut v = num(editor, address);
     let span = Some((*range.start(), *range.end()));
-    let r = with_term_description(ui.add(egui::Slider::new(&mut v, range).text(label)), label);
+    let r = if label == "Blend gamma" {
+        // The numeric field and slider are separate accessibility nodes.
+        ui.horizontal(|ui| {
+            let slider = ui.add(
+                egui::Slider::new(&mut v, range.clone())
+                    .show_value(false)
+                    .text(label),
+            );
+            let value = ui.add(egui::DragValue::new(&mut v).range(range).speed(0.01));
+            value
+                .ctx
+                .accesskit_node_builder(value.id, |node| node.set_label(label));
+            with_term_description(slider, label).union(with_term_description(value, label))
+        })
+        .inner
+    } else {
+        with_term_description(ui.add(egui::Slider::new(&mut v, range).text(label)), label)
+    };
     param_menu::param_menu(&r, editor, address, span, param_menu::plain);
     if param_menu::moved(&r) {
         let live_allowed = editor.show_mode

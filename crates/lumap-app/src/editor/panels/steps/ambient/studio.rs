@@ -184,10 +184,11 @@ pub fn live_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, 
 
 /// The room's ambient controls on Perform, folded under one header so the cues keep the room.
 pub fn perform_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    egui::CollapsingHeader::new("Room ambient")
+    let section = egui::CollapsingHeader::new("Room ambient")
         .id_salt("lumap-perform-room-ambient")
         .default_open(false)
         .show(ui, |ui| live_room(ui, editor, actions, true));
+    crate::editor::panels::with_term_description(section.header_response, "Room ambient");
 }
 
 fn live_room_quick_toggles(ui: &mut egui::Ui, editor: &mut Editor) {

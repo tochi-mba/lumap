@@ -7,3 +7,9 @@ priority = 100
 [[profile.ci.overrides]]
 filter = 'test(cool_wall_shows_the_heat_under_player_one) | test(a_spare_pad_that_is_only_on) | test(the_play_banner_pauses_mutes) | test(live_the_show_changes_only_as_the_live_policy_allows) | test(the_glow_on_the_wall_goes) | test(the_ten_best_of_each_game)'
 priority = 50
+
+# These tests measure sub-millisecond polls or socket deadlines. Keep other
+# nextest processes off the runner while the timing assertions execute.
+[[profile.ci.overrides]]
+filter = 'test(slow_source_leaves_other_sources_on_time) | test(content_thread_slow_300ms_source) | test(stalled_companion_view_and_oversized_small_post)'
+threads-required = "num-cpus"

@@ -630,7 +630,8 @@ fn view_menu_toggles_and_output_windows_carry_handles() {
     assert!(!h.state().editor.edit_on_wall);
     click(&mut h, "Edit on the wall");
     click(&mut h, "Show all of it");
-    menu(&mut h, "Menu", "Show keyboard shortcuts");
+    click(&mut h, "Menu");
+    menu(&mut h, "Help", "Show keyboard shortcuts");
     assert!(h.state().panels.help);
     click(&mut h, "Close");
     // Settings persisted the toggles.
