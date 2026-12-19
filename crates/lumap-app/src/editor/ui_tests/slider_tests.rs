@@ -310,7 +310,10 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
     settle(&mut h);
 
     let before_widget = h.state().editor.history.undo_len();
-    h.get_by_role_and_label(Role::TextInput, "Title").focus();
+    h.get_by_role_and_label(Role::TextInput, "Title")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Title").click();
     settle(&mut h);
     h.get_by_role_and_label(Role::TextInput, "Title")
         .type_text(" Morning");

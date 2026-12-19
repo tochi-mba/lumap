@@ -962,7 +962,7 @@ mod tests {
         h.get_by_label("No").scroll_to_me();
         h.run_steps(22);
         h.get_by_label("No").click();
-        h.run_steps(2);
+        h.run_steps(6);
         assert!(h.query_by_label("Bring the window to the front").is_some());
 
         // Pressing Esc ends aiming and restores closed projector windows.
