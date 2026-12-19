@@ -129,6 +129,17 @@ fn colour_of(h: &Harness<'static, LumapApp>, id: &str) -> [f32; 4] {
     }
 }
 
+// Hold the inspector layout steady with a preview independent of room rendering.
+fn set_test_preview(h: &mut Harness<'static, LumapApp>, id: &str) {
+    use lumap_sources::{Frame, StaticSource};
+    let sources = &mut h.state_mut().editor.sources;
+    let frame = std::sync::Arc::new(Frame::solid(16, 16, [0, 0, 0, 255]));
+    sources.insert(id.into(), Box::new(StaticSource(frame)));
+    sources.poll_one(id);
+    assert!(sources.frame(id).is_some());
+    settle(h);
+}
+
 /// Right-clicks the colour button named `label`, scrolled into view.
 fn colour_menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
     use super::context_menu_tests::right_click_at;
@@ -169,9 +180,7 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     h.state_mut().editor.selection = Selection::Source(fx.clone());
     settle(&mut h);
     // Render the source preview before measuring the button below it.
-    h.state_mut().editor.poll_sources_now(true);
-    assert!(h.state().editor.sources.frame(&fx).is_some());
-    settle(&mut h);
+    set_test_preview(&mut h, &fx);
     colour_menu_on(&mut h, "Tint");
     assert!(h.query_by_label(COPY_COLOUR_OSC).is_some());
     h.get_by_label(RESET_COLOUR).click_accesskit();
@@ -202,9 +211,7 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     for (id, label) in [(paint, "Colour"), (edges, "Line colour")] {
         h.state_mut().editor.selection = Selection::Source(id.clone());
         settle(&mut h);
-        h.state_mut().editor.poll_sources_now(true);
-        assert!(h.state().editor.sources.frame(&id).is_some());
-        settle(&mut h);
+        set_test_preview(&mut h, &id);
         colour_menu_on(&mut h, label);
         assert!(h.query_by_label(RESET_COLOUR).is_some(), "{label}");
         h.get_by_label(COPY_COLOUR_OSC).click_accesskit();
