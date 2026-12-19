@@ -158,7 +158,10 @@ fn source_inspector_edits_test_pattern_and_spout_sender() {
     h.state_mut().editor.selection = Selection::Source(sp_id.clone());
     settle(&mut h);
     h.get_by_role_and_label(Role::TextInput, "Spout sender")
-        .focus();
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Spout sender")
+        .click();
     settle(&mut h);
     h.get_by_role_and_label(Role::TextInput, "Spout sender")
         .type_text("TouchDesigner");
@@ -307,7 +310,10 @@ fn solid_pet_and_widget_edits_commit_single_undo_steps() {
     settle(&mut h);
 
     let before_widget = h.state().editor.history.undo_len();
-    h.get_by_role_and_label(Role::TextInput, "Title").focus();
+    h.get_by_role_and_label(Role::TextInput, "Title")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Title").click();
     settle(&mut h);
     h.get_by_role_and_label(Role::TextInput, "Title")
         .type_text(" Morning");
