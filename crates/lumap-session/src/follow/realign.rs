@@ -558,6 +558,8 @@ fn carried_light(scan: &ScanData, camera_move: &Homography) -> ScanLight {
     ScanLight {
         direct: vision_shift::warp_gray(&scan.light.direct, camera_move),
         glow,
+        // The readings are new, so their old errors do not carry: they fall back to the band.
+        ..ScanLight::default()
     }
 }
 

@@ -4,7 +4,7 @@ title: Settings and last night are not written with fsync on the frame thread
 status: open
 priority: 3
 area: app
-files: [crates/lumap-app/src/settings.rs]
+files: [crates/lumap-session/src/settings.rs]
 depends: []
 added: 2026-12-20
 ---

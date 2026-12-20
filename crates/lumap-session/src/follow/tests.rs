@@ -584,6 +584,7 @@ fn a_put_back_keeps_the_scans_direct_light_and_glow() {
     lit.set_light(crate::scan::light::ScanLight {
         direct: Gray::from_fn(cw, ch, |x, y| if shadow(x, y) { 0 } else { 120 }),
         glow: Gray::from_fn(cw, ch, |x, y| if shadow(x, y) { 255 } else { 0 }),
+        ..Default::default()
     });
     assert_eq!(lit.unreached.mask.get(120, 80), 255, "the fixture's shadow");
     e.scans.put(lit);
