@@ -13,3 +13,5 @@ After PR 64 the drag tests in slider_tests.rs still fail on Tests (macos-latest)
 ## Docs & ADRs to update
 
 - None for people; CONTRIBUTING.md if the way to write a drag test changes.
+
+Note (2026-12-20, claude/lumap-todos-1f7576): lumap-todos: slider_rect now takes the slider's place only when two looks in a row agree (it scrolled once and waited before). Not proven to be the cause: watch the macOS job.

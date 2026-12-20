@@ -9,9 +9,21 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use lumap_core::project::{demo_project, GeneratorKind, NowPlaying, SourceKind, TestPattern};
 
+/// Where the slider is once it has stopped moving. A long inspector scrolls for a while and
+/// then lays its wrapped text out again, which moves the slider a second time; a drag that
+/// starts from a place read too soon misses it. So: bring it into view, wait, and take the
+/// place only when two looks in a row agree.
 fn slider_rect(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
-    h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
-    h.run_steps(22);
+    let mut last = None;
+    for _ in 0..8 {
+        h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
+        h.run_steps(22);
+        let now = h.get_by_role_and_label(Role::Slider, label).rect();
+        if last == Some(now) {
+            return now;
+        }
+        last = Some(now);
+    }
     h.get_by_role_and_label(Role::Slider, label).rect()
 }
 
