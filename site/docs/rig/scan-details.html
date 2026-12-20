@@ -180,6 +180,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#watching-a-scan">Watching a scan</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
+          <li class="level-2"><a href="#relief-and-the-lens-bend">Relief and the lens bend</a></li>
           <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
           <li class="level-2"><a href="#reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values</a></li>
         </ul>
@@ -227,6 +228,45 @@ between the two) it is flagged and the scan is left as it was. <code>scan.toml</
 checked, why, with what settings and what it changed (<code>[[closeups]]</code>). Untick <em>Check unsure
 places close up after a scan</em> in Settings to turn it off. <em>Scan closer</em> in a surface's
 <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
+<h2 id="relief-and-the-lens-bend">Relief and the lens bend <a class="heading-link" href="#relief-and-the-lens-bend" aria-label="Link to: Relief and the lens bend"><span aria-hidden="true">#</span></a></h2>
+<p>A scan pairs every camera pixel with a projector pixel. The camera and the projector stand
+apart, so all those pairs obey one two-view rule for the whole room (a fundamental matrix
+<kbd>F</kbd>): each camera pixel allows its projector pixel only on one line. lumap fits that rule once,
+in <code>lens::fit_from_scan_with_photo</code>, together with the camera lens's bend, and every later step
+reads it from the scan.</p>
+<ul>
+<li>Which readings: the finest bands only (4 px wide or finer, else the finest 40 %), each
+weighted by its band's error, up to 5000 of them spread over a 24 by 16 grid of cells.</li>
+<li>The rule: 400 random draws of 14 readings from different cells, each solved for the 9
+numbers of <kbd>F</kbd> in Hartley-scaled pixels and scored on 1200 readings with a loss capped at 2.5
+times each reading's error; the best is refined on all of them in 8 rounds, the cap shrinking
+from 4 to 2. Random draws matter: started from a plain least-squares fit, a weak daylight scan
+stopped at 4 px instead of 1.4.</li>
+<li>The bend: k1 is searched in steps from 0.06 down to 0.0015 round the best, refitting the
+rule each time. A second term (k2), and a bend centre off the middle of the picture, are kept
+only when they lower the misfit by more than chance (an F-test at 1 %). When the photo has long
+straight edges, the k1 that makes them straightest is weighed with the light's: if the two
+differ by more than 3 errors, the edges win only when three or more of them lie in different
+parts of the picture.</li>
+<li>The gate: the rule is kept only when the middle reading lies within its own error of its
+line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
+camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
+the bend from it, as before.</li>
+<li><a class="term" data-term="relief" href="scan.html#what-it-found">Relief</a>: under the rule every reading becomes one number <code>k</code>, how far it stands off a
+reference plane, with an error from its band. <code>k</code> is linear on every flat face, so a box face,
+a door or a frame parallel to the wall each come out as one even tone. Near the point where the projector's lines
+meet in the picture, relief is weak, and its error says so.</li>
+<li>Misreads: a reading more than 3 errors off its line cannot be right (a bounce, a stripe
+read wrong). It is flagged in <code>ReliefMap::misread</code>, left out of the relief picture, and is
+there for the stripe stage to read again.</li>
+</ul>
+<p>The rule and the bend are kept in <code>scan.toml</code> beside the lens; the relief is worked out again
+when a scan opens. In the results, <strong>Grey by depth</strong> lays the relief over the photo: the main wall is
+one even grey (the plane of all relief is taken out), what stands off it, a box face, a door or
+a frame, shows in a tone of its own, and pixels with no reading, or a misread, stay clear. On a
+synthetic room with two planes, 8 px bands and 5 % misreads, the rule lies within 0.3 projector px of the truth and 95 % of the misreads are
+flagged; on a room with a side wall and a box and a bend of k1 = 0.03 the fit finds 0.030 within
+0.003. Three scans of one real room gave the same bend each time, with no flat wall needed.</p>
 <h2 id="room-up-and-per-face-level-rays">Room up and per-face level rays <a class="heading-link" href="#room-up-and-per-face-level-rays" aria-label="Link to: Room up and per-face level rays"><span aria-hidden="true">#</span></a></h2>
 <p>Straight edges longer than 40 pixels in the full-size white scan photo are straightened using the
 fitted <code>LensDistortion</code>, assigned endpoint uncertainty <code>0.3 / sqrt(points)</code>, and solved as 3D unit
@@ -258,7 +298,7 @@ depth jumps, holes, and borders.</p>
             <a class="prev" rel="prev" href="scan-daylight.html"><span>Previous</span>Scan in daylight</a>
             <a class="next" rel="next" href="calibration-studio.html"><span>Next</span>The Calibration Studio</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

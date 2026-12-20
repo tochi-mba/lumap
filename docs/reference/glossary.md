@@ -1425,7 +1425,7 @@ The shape of the wall: what stands out from it and what lies behind, as the scan
 
 More about it: [Scan the room](../rig/scan.md#what-it-found).
 
-Used on: [Room effects](../design/room-effects.md).
+Used on: [How a scan works](../rig/scan-details.md), [Room effects](../design/room-effects.md).
 
 ### reveal
 
