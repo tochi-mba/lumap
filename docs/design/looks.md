@@ -1,14 +1,14 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [room-effects.md, library.md, ../ambient/atmospheres.md]
 ---
 # Looks
 
 Ready-made moving pictures you put on a surface with one click.
 
-57 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
+58 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
 category, in this order: *Scenes* (21), *Illusions* (7 optical illusions that hold from anywhere
-in the room), *Edges* (3), *Facade* (9), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
+in the room), *Edges* (3), *Facade* (10), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
 and *Classic* (2).
 
 - In the **Library**, the *Looks* filter shows every category; the *All* view shows the first
@@ -22,7 +22,7 @@ and *Classic* (2).
 
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
 any source. *+ Add* > *Generator* adds a plain generator by category instead:
-61 patterns in 9 groups.
+62 patterns in 9 groups.
 
 ## Use a look
 
@@ -40,7 +40,7 @@ on the selected surfaces (one undo step either way); `lumap new FILE --look NAME
 *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*,
 *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+bringing fifty-eight ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
 ## Edges, walls, nature and the rest
 
@@ -56,6 +56,7 @@ bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag *
 | Topo contours | The height lines of a map, slowly moving | A wall, a floor |
 | Bauhaus grid | Coloured circles and quarter discs that turn in a grid | Tiles, panels |
 | Sun shafts | Warm light from above with dust in it, leaning the way the real sun does at that hour | A tall wall, a stairwell |
+| Window light | Sun through a window that is not there, leaf shadows stirring in it, slanted and coloured for the hour; street light and a passing car at night | A plain wall with no window |
 | CRT phosphor | An old green screen with lines | A box, a frame |
 | Kinetic moire | Two sets of fine rings that slide past each other | A flat surface in sharp focus |
 | Rain on glass | Rings that spread where drops land | A window, a table |

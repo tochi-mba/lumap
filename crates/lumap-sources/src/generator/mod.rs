@@ -15,6 +15,7 @@ mod seasonal;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod wall_tests;
+mod window;
 
 use crate::phase::Phase;
 use crate::song_lock::SongLock;

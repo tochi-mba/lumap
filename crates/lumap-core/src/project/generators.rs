@@ -131,6 +131,12 @@ impl GeneratorKind {
                 default: 0.5,
                 whole: true,
             }),
+            Self::WindowLight => Some(Dial {
+                label: "Time of day, 0 follows the clock",
+                range: (0.0, 24.0),
+                default: 0.0,
+                whole: false,
+            }),
             _ => None,
         }
     }
@@ -147,11 +153,11 @@ impl GeneratorKind {
     /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
     #[must_use]
     pub fn knows_the_hour(self) -> bool {
-        matches!(self, Self::SunShafts)
+        matches!(self, Self::SunShafts | Self::WindowLight)
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 62] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -204,6 +210,7 @@ impl GeneratorKind {
         Self::TopoContour,
         Self::BauhausGrid,
         Self::SunShafts,
+        Self::WindowLight,
         Self::CrtPhosphor,
         Self::KineticMoire,
         Self::HearthEmbers,
@@ -260,6 +267,7 @@ impl GeneratorKind {
             | Self::TopoContour
             | Self::BauhausGrid
             | Self::SunShafts
+            | Self::WindowLight
             | Self::CrtPhosphor
             | Self::KineticMoire => GeneratorCategory::Facade,
             Self::Water
@@ -332,6 +340,7 @@ impl GeneratorKind {
             Self::TopoContour => "Topographic contours",
             Self::BauhausGrid => "Bauhaus grid",
             Self::SunShafts => "Sun shafts",
+            Self::WindowLight => "Window light",
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
             Self::HearthEmbers => "Hearth embers",

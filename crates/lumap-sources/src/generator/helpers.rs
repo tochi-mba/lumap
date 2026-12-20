@@ -16,7 +16,7 @@
 //!   centimetres of drawn depth hold from every seat in a room; deep holes do not.
 
 use super::canvas::{smoothstep, Canvas};
-use super::{architectural, nature, render_live};
+use super::{architectural, nature, render_live, window};
 use crate::{AudioPulse, Frame, ShowHour};
 use lumap_core::project::GeneratorKind;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -60,6 +60,22 @@ pub(super) fn render_tuned(
             pulse.clamped(),
             tuning.hour,
         ),
+        (GeneratorKind::WindowLight, Tuning { dial, hour }) if dial.is_some() || hour.is_some() => {
+            // As `render_live` hands it the music: nothing at all while nothing plays.
+            let pulse = pulse.clamped();
+            let pulse = if pulse.is_quiet() {
+                AudioPulse::QUIET
+            } else {
+                pulse
+            };
+            window::light(
+                t,
+                Canvas::new(width, height),
+                color,
+                pulse,
+                window::hour_for(kind.dial(), dial, hour),
+            )
+        }
         _ => render_live(kind, t, color, width, height, pulse),
     }
 }
@@ -225,44 +241,37 @@ pub(super) fn costs() -> Vec<(&'static str, std::time::Duration)> {
     let bumps: Vec<f64> = (0..size * size)
         .map(|i| 0.02 * (f64::from(i % size) * 0.1).sin())
         .collect();
+    // A look drawn as a show draws it, with its dial and the hour.
+    let tuned = |kind, dial, hour| {
+        best(&|t| {
+            let f = render_tuned(
+                kind,
+                t,
+                [1.0; 4],
+                size,
+                size,
+                AudioPulse::QUIET,
+                Tuning { dial, hour },
+            );
+            std::hint::black_box(f);
+        })
+    };
     vec![
         (
             "Stars, dial at most",
-            best(&|t| {
-                let tuning = Tuning {
-                    dial: Some(1.0),
-                    hour: None,
-                };
-                let f = render_tuned(
-                    GeneratorKind::Stars,
-                    t,
-                    [1.0; 4],
-                    size,
-                    size,
-                    AudioPulse::QUIET,
-                    tuning,
-                );
-                std::hint::black_box(f);
-            }),
+            tuned(GeneratorKind::Stars, Some(1.0), None),
         ),
         (
             "SunShafts, at noon",
-            best(&|t| {
-                let tuning = Tuning {
-                    dial: None,
-                    hour: Some(noon),
-                };
-                let f = render_tuned(
-                    GeneratorKind::SunShafts,
-                    t,
-                    [1.0; 4],
-                    size,
-                    size,
-                    AudioPulse::QUIET,
-                    tuning,
-                );
-                std::hint::black_box(f);
-            }),
+            tuned(GeneratorKind::SunShafts, None, Some(noon)),
+        ),
+        (
+            "WindowLight, told 18:00",
+            tuned(
+                GeneratorKind::WindowLight,
+                None,
+                Some(noon.with_seconds(18.0 * 3600.0)),
+            ),
         ),
         (
             "helper: timed layer, worked out",

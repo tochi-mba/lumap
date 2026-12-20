@@ -74,7 +74,7 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         .into_iter()
         .filter(|k| k.dial().is_some())
         .collect();
-    assert_eq!(dials, [GeneratorKind::Stars]);
+    assert_eq!(dials, [GeneratorKind::Stars, GeneratorKind::WindowLight]);
     for kind in dials {
         let d = kind.dial().unwrap();
         assert!((0.0..=1.0).contains(&d.default), "{kind:?}");
@@ -83,7 +83,38 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
     assert!(GeneratorKind::Blocks.has_beginning());
     assert!(!GeneratorKind::Plasma.has_beginning());
     assert!(GeneratorKind::SunShafts.knows_the_hour());
+    assert!(GeneratorKind::WindowLight.knows_the_hour());
     assert!(!GeneratorKind::Stars.knows_the_hour());
+}
+
+#[test]
+fn the_window_light_holds_an_hour_or_follows_the_clock() {
+    let d = GeneratorKind::WindowLight.dial().unwrap();
+    assert_eq!(d.label, "Time of day, 0 follows the clock");
+    // Unset, it follows the clock; held, it stands for an hour of the day.
+    assert_eq!(d.value(None), 0.0);
+    assert_eq!(d.value(Some(0.5)), 12.0);
+    assert_eq!(d.value(Some(1.0)), 24.0);
+    assert_eq!(d.at(18.0), 0.75);
+    assert!(!d.whole);
+    assert_eq!(
+        GeneratorKind::WindowLight.category(),
+        crate::project::GeneratorCategory::Facade
+    );
+    assert_eq!(GeneratorKind::WindowLight.label(), "Window light");
+    // A file names it in snake case, as every look, and its dial is a live number.
+    let mut p = with_look("window_light");
+    assert!(matches!(
+        kind(&p),
+        SourceKind::Generator {
+            pattern: GeneratorKind::WindowLight,
+            dial: None,
+            ..
+        }
+    ));
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.0)));
+    set(&mut p, "/source/look/dial", ParamValue::Number(0.75)).unwrap();
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.75)));
 }
 
 #[test]

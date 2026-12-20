@@ -23,7 +23,7 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
   perspective-correct sampling; curved surfaces use bicubic Bezier meshes; overlaps blend in
   linear light with gamma-correct falloffs. A CPU reference renderer is the specification,
   golden images come from it, and the GPU renderer is compared against it on every push.
-- **57 built-in looks, live widgets & always-on Ambient Mode.** Painted architectural scenes,
+- **58 built-in looks, live widgets & always-on Ambient Mode.** Painted architectural scenes,
   view-independent optical illusions and procedural shaders, plus live widgets (*Now playing*,
   *Device status*, eight clock faces, notifications, timers, a message board) fill rooms with
   zero media files.
@@ -154,7 +154,7 @@ Every command, with its options and an example, is in
 - **Surfaces** place a source on an output: corner-pin homography or Bezier mesh, opacity,
   z-order, blend mode, source crop, feathered polygon masks, lock, duplicate, reorder, and align.
 - **Sources**: test patterns, solid colours, PNG/JPEG, video (any format `ffmpeg` reads),
-  numbered image sequences, GIFs, animated generators, 57 built-in looks, the live camera, room
+  numbered image sequences, GIFs, animated generators, 58 built-in looks, the live camera, room
   effects and paint, clocks, notifications, device status, now playing, live widgets, pets and
   3D illusions, `room_view` / `room_edges`, and Spout senders.
 - **Cues** snapshot every live parameter (including surface warps/opacity and Room Lamp shade)

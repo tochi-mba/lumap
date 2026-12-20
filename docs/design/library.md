@@ -23,6 +23,14 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   drivable from the phone remote's *Match object* camera sampler).
   **Hidden Strip Lights** spills a soft glow out from behind one mapped shelf or picture while
   the object itself stays dark ([Room effects](room-effects.md#hidden-strip-lights)).
+  The look *Window light* (in *Looks*, *Facade*) lays light from a window that is not there
+  on a plain wall: a soft, slanted patch of four panes with leaf shadows stirring in it, as the
+  sun would throw it at that hour. It is low, pink and stretched in the morning, short and
+  white at midday, long and orange before sunset; after dark it is faint street light through
+  branches, and about once a minute a car passes outside. Its edges are soft and it stops well
+  inside the surface, so it reads as light from every seat. *Animation speed* is how windy it
+  is, and with *Move with the music* the branches sway with the bass. Spread over a wall and a
+  door with *Share one picture*, the patch falls across both as one.
 - **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* open on the non-destructive **Tool
   stage** overlay above your running show, leaving what they aligned or measured intact when you
   click away or press `Esc`.
@@ -44,15 +52,17 @@ music*. Some looks have a little more, and only those show it:
 
 - One setting of its own, under its own name: *Starfield* has *How many stars*, from none to
   twice the usual sky. It starts where the look always was, so a show made before it looks the
-  same. Its OSC address is `/source/<id>/dial`, a number from 0 to 1 over the whole range, and
+  same. *Window light* has *Time of day, 0 follows the clock*: at 0 it follows the hour of the
+  show, and anywhere from 0 to 24 it holds that hour (13.5 is half past one). Its OSC address is `/source/<id>/dial`, a number from 0 to 1 over the whole range, and
   right-clicking it offers a reset, MIDI learn and its OSC path like any other setting.
 - *Start again*, on a look with a beginning: *Tetris* builds its stack from the first few
   blocks. A look like that starts wherever the show's clock happens to be, so *Start again* runs
   it from its beginning, on the wall too. From another app it is `/source/<id>/restart`, the same
   message that starts a film again.
 - The hour of the show: a look that knows the hour draws for it by itself, with nothing to
-  set. *Sun shafts* leans the way the real sun does: low on the left in the morning, high at
-  noon, low and redder on the right in the evening, from the sunrise and sunset of the place
+  set. *Sun shafts* and *Window light* lean the way the real sun does: low on the left in the
+  morning, high at noon, low and redder on the right in the evening, from the sunrise and sunset of the place
   the [Ambient scene](../ambient/room-switch.md) is set to (guessed from the time zone until one
   is set). An hour held on the wall for a photograph is the hour it draws for. A render or a
-  preview has no hour, and shows the look as it always was.
+  preview has no hour, and shows the look as it always was (*Window light* at ten in the
+  morning, unless its *Time of day* holds another hour).

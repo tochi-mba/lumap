@@ -381,6 +381,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Warm shafts of light fanning down from above, dust drifting in them. For a tall wall or a stairwell.",
     },
     Look {
+        name: "Window light",
+        kind: GeneratorKind::WindowLight,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: false,
+        blurb: "Sun through a window that is not there, leaf shadows stirring in it, slanted and coloured for the hour. For a plain wall where no window is.",
+    },
+    Look {
         name: "CRT phosphor",
         kind: GeneratorKind::CrtPhosphor,
         color: [0.55, 1.0, 0.6, 1.0],
@@ -619,6 +627,6 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn the_docs_count_the_looks_right() {
-    // README, the manual and the website say "fifty-seven"; change them together with this list.
-    assert_eq!(LOOKS.len(), 57);
+    // README, the manual and the website say "fifty-eight"; change them together with this list.
+    assert_eq!(LOOKS.len(), 58);
 }

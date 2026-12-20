@@ -1763,6 +1763,7 @@ Shadow monsters
 Shadows
 Shape
 Share / Back
+Share one picture
 Share the live camera
 Shared secret (kept private)
 Sharpen the unsure spots
@@ -2070,6 +2071,7 @@ Tick style
 Tilt the controller to steer
 Time
 Time of day
+Time of day, 0 follows the clock
 Timer
 Timing, style & daylight
 Tint

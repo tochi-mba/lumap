@@ -101,6 +101,10 @@ pub enum GeneratorKind {
     AutumnLanterns,
     /// A six-fold frost crystal growing its branches and melting back.
     FrostCrystal,
+    /// Light from a window that is not there: a soft slanted patch of four panes with leaf
+    /// shadows stirring in it, laid as the sun would cast it at the hour of the show, and faint
+    /// street light with a passing car after dark.
+    WindowLight,
     /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
     AstrolabeVault,
     /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.
