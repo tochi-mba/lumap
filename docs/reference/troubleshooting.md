@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [../perform/when-something-fails.md, requirements.md]
 ---
 # Troubleshooting
@@ -344,6 +344,29 @@ the room running (start with Windows)** ticked, and the show is saved. The statu
    in automatically, or sign in.
 
 See [After a restart: keep the room running](../ambient/after-a-restart.md#after-a-restart-keep-the-room-running).
+
+## Last night's show did not all come back
+
+**Put last night's show back on the wall** says what it did beside the line about the wall until
+you press **Noted**.
+
+- *Turn on the projector. It starts by itself when it appears.* The projector's display is off
+  or unplugged. Turn it on: its window opens there by itself. Nothing opens on the laptop's
+  screen meanwhile.
+- *Displays changed. Press Identify in Rig to flash each display and pick where each projector
+  goes.* Two displays have the size the projector had, so lumap would not guess. In Rig, press
+  **Identify** and pick the projector's display under **Display**.
+- *... has moved since its scan. Put it back or scan again.* The quiet check found the
+  projector's light where the scan saw none. Put the projector back, or scan again.
+- *Blackout is on, so lumap did not check that the projector has not moved.* End the blackout,
+  then press **Check position**.
+- *There is no camera, so lumap could not check that the projector has not moved.* Plug the
+  camera in, then press **Check position**.
+- Show mode is off: that is on purpose. Press **Go live** when you are ready.
+- The card is missing from the welcome page: the show was never saved, or *Start fresh instead*
+  hid it. Open the show from **Open a show** instead.
+
+See [The next evening](../ambient/after-a-restart.md#the-next-evening).
 
 ## The go-live check
 

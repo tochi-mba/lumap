@@ -1,10 +1,11 @@
 ---
-updated: 2026-12-15
-related: [room-switch.md, power.md]
+updated: 2026-12-20
+related: [room-switch.md, power.md, ../rig/projectors.md]
 ---
 # Keep the room running
 
-Have the room come back by itself when the computer restarts.
+Have the room come back by itself when the computer restarts, or put last night's show back
+with one button the next evening.
 
 ## After a restart: keep the room running
 
@@ -42,3 +43,31 @@ to the show file by themselves two seconds after the last change, when show mode
 when lumap closes, so a restart does not lose them. Only those values are written: an edit
 made before going live and not saved stays unsaved, and the master, blackout, surfaces and
 cues as they stand live are not saved.
+
+## The next evening
+
+lumap remembers the show you had open. When it closes, and every minute while it runs, it notes
+the show, its projector windows, the master, the cue, whether the ambient scene was on and the
+workspace you were in. The next time it opens, the welcome page has a card, *Continue last
+night*, with one bright button: **Put last night's show back on the wall**.
+
+- **The show and its projectors.** The show opens, and so does the window of each projector
+  whose display is there. A display that Windows named afresh is found by its size. When two
+  displays have that size, lumap does not guess: the line asks you to press *Identify* in Rig
+  and pick where each projector goes.
+- **A projector that is off waits.** Its window waits for its own display and opens there, full
+  screen, the moment you turn the projector on. It never opens on the laptop's screen. The line
+  says *Turn on the projector. It starts by itself when it appears.*
+- **The rest as it was.** The master, the cue, the ambient scene (on or off) and the workspace
+  come back.
+- **Never live by itself.** Show mode stays off until you press **Go live**. A blackout stays
+  on: under it the cue is chosen but not run.
+- **A quiet check that the projector did not move.** For each scanned projector it opened, lumap
+  shows the same white and black as **Check position** and compares what the camera sees with
+  the scan, and does the same for a projector that comes on later. It does not light the wall
+  under a blackout or without a camera, and says so.
+
+What it did stays in one sentence beside the line about the wall, above the canvas and in the
+live console: what came back, which projector to turn on, what the check found. It stays until
+you press **Noted** or open another show. *Start fresh instead* hides the card; the show file
+stays where it is.

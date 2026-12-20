@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-15
-related: [stage-view.md, edge-blending.md, ../design/corner-pin.md]
+updated: 2026-12-20
+related: [stage-view.md, edge-blending.md, ../design/corner-pin.md, ../ambient/after-a-restart.md]
 ---
 # Projectors and displays
 
@@ -15,3 +15,7 @@ full size) or with *Add a projector* in Rig.
   outputs open borderless and always on top. Unplaced ones open as draggable previews.
 - **Identify** (`I`) flashes every output's id, size and a colour on its projector for three
   seconds.
+- **Put last night's show back on the wall**, on the welcome page, opens each projector on the
+  display it was on last night, found by name or else by its size. A projector that is off
+  waits for its own display and starts when it is turned on; it never opens on another screen.
+  See [The next evening](../ambient/after-a-restart.md#the-next-evening).

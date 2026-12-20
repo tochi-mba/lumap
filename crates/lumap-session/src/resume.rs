@@ -228,6 +228,9 @@ pub struct LastNightOutcome {
     pub size_remapped: Vec<(String, String)>,
     /// Remembered projector outputs whose displays are off or ambiguous.
     pub missing_outputs: Vec<String>,
+    /// The missing projectors whose window waits for its own display: it opens there by
+    /// itself when that display is turned on, and never anywhere else.
+    pub waiting_outputs: Vec<String>,
     /// True when spare displays exist that could not be uniquely matched by name or size.
     pub needs_identify: bool,
     /// Workspace tab to reopen.
@@ -240,6 +243,11 @@ pub struct LastNightOutcome {
 
 /// Restores last night's windows (when their displays are connected), master level, cue
 /// selection, and ambient state onto `editor`, without ever entering live `show_mode`.
+///
+/// A projector whose display is off gets a window that waits for that display (by its
+/// name), so it starts by itself when it is turned on; when the displays changed so that
+/// lumap cannot tell which is which, nothing waits and the person is asked to identify them.
+/// Blackout is never lifted: under it the cue is selected, not run.
 pub fn resume_last_night(
     editor: &mut Editor,
     last: &LastNight,
@@ -264,7 +272,32 @@ pub fn resume_last_night(
         }
     }
 
+    // A missing projector waits only for the display it was placed on, never the editor's.
+    let waiting_outputs: Vec<String> = if report.needs_identify {
+        Vec::new()
+    } else {
+        report
+            .missing_outputs
+            .iter()
+            .filter(|id| {
+                editor
+                    .project
+                    .output(id)
+                    .and_then(|o| o.placement.as_ref())
+                    .is_some_and(|p| {
+                        !p.monitor.is_empty()
+                            && !editor_monitor.is_some_and(|ed| same_monitor_name(&p.monitor, ed))
+                    })
+            })
+            .cloned()
+            .collect()
+    };
     editor.open_outputs.clone_from(&report.open_outputs);
+    for id in &waiting_outputs {
+        if !editor.open_outputs.contains(id) {
+            editor.open_outputs.push(id.clone());
+        }
+    }
     if last.master.is_finite() {
         editor.project.master = last.master.clamp(0.0, 1.0);
     }
@@ -275,7 +308,9 @@ pub fn resume_last_night(
         .and_then(|id| editor.project.cues.iter().position(|c| c.id == id));
     if let Some(idx) = cue_idx {
         editor.selected_cue = Some(idx);
-        if last.ambient_enabled {
+        // A cue may carry a blackout value from an older file: under Blackout it is only
+        // selected, so a resume never lifts it.
+        if last.ambient_enabled || editor.project.blackout {
             editor.cues.current = Some(idx);
         } else {
             let clock = editor.sources.time();
@@ -323,6 +358,7 @@ pub fn resume_last_night(
         open_outputs: report.open_outputs,
         size_remapped: report.size_remapped,
         missing_outputs: report.missing_outputs,
+        waiting_outputs,
         needs_identify: report.needs_identify,
         workspace: last.workspace,
         should_check_placed,
@@ -537,5 +573,71 @@ mod tests {
             outcome3.status_line,
             "Turn on the projector. It starts by itself when it appears."
         );
+    }
+
+    #[test]
+    fn a_resume_keeps_blackout_and_a_missing_projector_waits_for_its_own_display() {
+        let mut proj = demo_project();
+        let left = proj.outputs[0].id.clone();
+        proj.outputs[0].placement = Some(Placement {
+            monitor: r"\\.\DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+        });
+        proj.outputs[0].width = 1280;
+        proj.outputs[0].height = 720;
+        proj.blackout = true;
+        let mut editor = Editor::new(proj, None);
+        editor.store_cue("Bright", 0.0);
+        // A cue from an older file that would lift Blackout if it ran.
+        editor.project.cues[0].values.insert(
+            "/show/blackout".into(),
+            lumap_core::params::ParamValue::Bool(false),
+        );
+        let last = LastNight {
+            path: None,
+            show_name: "Garden".into(),
+            windows: vec![LastWindow {
+                output_id: left.clone(),
+                display_name: Some(r"\\.\DISPLAY2".into()),
+                width: 1280,
+                height: 720,
+            }],
+            show_mode: true,
+            ambient_enabled: false,
+            master: 0.6,
+            cue: Some(editor.project.cues[0].id.clone()),
+            cue_name: Some("Bright".into()),
+            workspace: LastWorkspace::Perform,
+            saved_at_unix: 1_700_000_000,
+        };
+        let laptop_only = vec![fake_monitor(r"\\.\DISPLAY1", 0, 1920, 1080)];
+        let outcome = resume_last_night(&mut editor, &last, &laptop_only, Some(r"\\.\DISPLAY1"));
+
+        assert!(!editor.show_mode, "must never go live by itself");
+        assert!(editor.project.blackout, "a resume never lifts Blackout");
+        assert_eq!(editor.selected_cue, Some(0));
+        assert_eq!(editor.cues.since, None, "under Blackout the cue is not run");
+        assert!(outcome.open_outputs.is_empty());
+        assert_eq!(outcome.waiting_outputs, vec![left.clone()]);
+        // Its window waits for DISPLAY2: nothing opens on the laptop's screen.
+        assert_eq!(editor.open_outputs, vec![left.clone()]);
+        assert_eq!(
+            crate::displays::missing(&editor.project, &editor.open_outputs, &laptop_only),
+            vec![left]
+        );
+        assert_eq!(outcome.status_line, PROJECTOR_OFF_LINE);
+        assert!(!outcome.should_check_placed);
+
+        // Two spare displays of its size: lumap cannot tell which, so nothing waits.
+        let mut unsure = Editor::new(editor.project.clone(), None);
+        let two = vec![
+            fake_monitor(r"\\.\DISPLAY1", 0, 1920, 1080),
+            fake_monitor(r"\\.\DISPLAY4", 2000, 1280, 720),
+            fake_monitor(r"\\.\DISPLAY5", 3280, 1280, 720),
+        ];
+        let asked = resume_last_night(&mut unsure, &last, &two, Some(r"\\.\DISPLAY1"));
+        assert!(asked.needs_identify);
+        assert!(asked.waiting_outputs.is_empty() && unsure.open_outputs.is_empty());
     }
 }

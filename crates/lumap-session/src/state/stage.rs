@@ -127,6 +127,9 @@ pub struct StageArbiter {
     pub held_scenes: HashMap<String, Arc<lumap_render::Scene>>,
     /// What is on the wall, in words, as of this frame.
     pub says: super::wall_says::WallSays,
+    /// What *Put last night's show back on the wall* did, said beside the line about the wall
+    /// until somebody reads it or another show opens.
+    pub last_night: Option<crate::resume_note::LastNightNote>,
     /// Most recent mode switch for status feedback.
     pub last_switch: Option<ModeSwitch>,
 }

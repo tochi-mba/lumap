@@ -255,6 +255,8 @@ pub struct Actions {
     pub claude_key_forget: bool,
     /// Auto-open placed projector windows if none are open yet (e.g. when launching a game).
     pub open_placed_outputs: bool,
+    /// `open_path` is last night's show: open it and put last night back.
+    pub continue_last_night: bool,
     /// Quick-launch Room Breaker from Welcome / Command Palette.
     pub quick_play_game: bool,
     /// Jump straight to Ambient setup (Step 4 -> Room).

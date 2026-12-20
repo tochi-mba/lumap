@@ -135,6 +135,29 @@ pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.fix_wall(fix);
         }
     }
+    last_night_note(ui, editor);
+}
+
+/// What *Put last night's show back on the wall* did, beside the line about the wall until
+/// somebody presses its button or opens another show.
+fn last_night_note(ui: &mut egui::Ui, editor: &mut Editor) {
+    use lumap_session::resume_note::LAST_NIGHT_DONE;
+    let Some(note) = &editor.stage.last_night else {
+        return;
+    };
+    let color = if note.needs_doing() {
+        crate::theme::WARNING
+    } else {
+        crate::theme::TEXT
+    };
+    ui.label(RichText::new(note.line()).color(color));
+    if ui
+        .small_button(LAST_NIGHT_DONE)
+        .on_hover_text("Take this note about last night's show away")
+        .clicked()
+    {
+        editor.stage.last_night = None;
+    }
 }
 
 /// One line, always here: what is on the wall and why, then the buttons that change it.

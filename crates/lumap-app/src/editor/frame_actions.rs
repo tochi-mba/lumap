@@ -58,7 +58,11 @@ impl LumapApp {
             self.request(Pending::NewForDisplays);
         }
         if let Some(path) = actions.open_path {
-            self.request(Pending::Open(path));
+            self.request(if actions.continue_last_night {
+                Pending::ContinueLastNight(path)
+            } else {
+                Pending::Open(path)
+            });
         }
         if actions.add_media {
             self.add_media_dialog();

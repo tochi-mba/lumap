@@ -27,6 +27,7 @@ pub mod plain_words;
 pub mod pulse;
 pub mod recover;
 pub mod resume;
+pub mod resume_note;
 pub mod room;
 pub mod room_scan;
 pub mod room_view;

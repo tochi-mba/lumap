@@ -2456,6 +2456,7 @@ Keep the old places
 Laser Grid Horizon
 Listen through microphone
 Locate show...
+Noted
 Moonshine Base English
 Moonshine Tiny English
 Move bar start one beat earlier

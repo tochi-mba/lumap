@@ -27,6 +27,7 @@ mod idle;
 mod journal;
 mod lab;
 pub(crate) mod lamp_marks;
+mod last_night;
 mod light_bridge;
 mod live;
 mod live_camera;
@@ -687,6 +688,7 @@ impl LumapApp {
                 true
             }
             Pending::Playlist(entry) => self.play_playlist_from(entry, Instant::now()),
+            Pending::ContinueLastNight(path) => self.continue_last_night(&path),
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();

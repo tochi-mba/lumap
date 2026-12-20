@@ -120,7 +120,7 @@ pub fn dialogs(
                 "Save and create",
                 "Create without saving",
             ),
-            Pending::Open(_) => (
+            Pending::Open(_) | Pending::ContinueLastNight(_) => (
                 "Save your current show before opening another?",
                 "Save and open",
                 "Open without saving",

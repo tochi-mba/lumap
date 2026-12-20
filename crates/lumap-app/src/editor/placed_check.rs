@@ -1,7 +1,7 @@
 //! The projector position check of the go-live sheet and of *Check position*: the
 //! white-then-black camera comparison of `lab/placed.rs`, one projector after another. It lights
-//! the whole wall, so it starts only when somebody presses one of them: opening a show never
-//! does.
+//! the whole wall, so it starts only when somebody presses one of them, or *Put last night's
+//! show back on the wall* (`last_night.rs`): opening a show by itself never does.
 
 use super::lab::placed;
 use super::state::PlacedReport;
@@ -31,6 +31,7 @@ impl LumapApp {
         self.live.auto_placed_queue.clear();
         self.live.placed_reports.clear();
         self.live.placed_checked_for_show = false;
+        self.editor.stage.last_night = None;
     }
 
     /// Drops the check under way and gives its projector back.
@@ -61,6 +62,7 @@ impl LumapApp {
     /// Starts the check once per scanned show, when its go-live sheet is opened, and advances
     /// the one under way.
     pub(crate) fn tick_placed_check(&mut self, now: Instant) {
+        self.tick_last_night_note();
         let has_ready_scan = self.editor.project.outputs.iter().any(|o| {
             o.scan.is_some()
                 && self.editor.scans.get(&o.id).is_some()
@@ -115,8 +117,20 @@ impl LumapApp {
             return;
         }
         while let Some(id) = self.live.auto_placed_queue.pop_front() {
-            if !self.editor.open_outputs.iter().any(|o| o == &id) {
+            // A window waiting for its display is not on the wall: its white would land nowhere.
+            let waiting = !super::displays::missing(
+                &self.editor.project,
+                std::slice::from_ref(&id),
+                &self.monitors,
+            )
+            .is_empty();
+            if !self.editor.open_outputs.iter().any(|o| o == &id) || waiting {
                 continue;
+            }
+            // A scan still loading (just after a show opened) is waited for, not failed.
+            if self.editor.scans.loading(&id) {
+                self.live.auto_placed_queue.push_front(id);
+                break;
             }
             match placed::Run::start(self, &id) {
                 Ok(run) => {

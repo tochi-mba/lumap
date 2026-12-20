@@ -451,6 +451,9 @@ pub enum Pending {
     NewForDisplays,
     /// Open this project.
     Open(PathBuf),
+    /// Open this project and put last night back: its projector windows, master, cue, ambient
+    /// scene and workspace, never going live by itself.
+    ContinueLastNight(PathBuf),
     /// Start a new show from this saved room.
     StartFromSpot(PathBuf),
     /// Start from the demo with this many projectors.

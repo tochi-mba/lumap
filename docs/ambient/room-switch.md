@@ -19,6 +19,10 @@ room is quiet while live) and *Off* (it stays away until asked for, and the wall
 show's picture). Plain-sentence [Automations](automations.md) sit beside the scene so you can
 try and keep rules such as turning on the evening scene at sunset.
 
+**The next evening.** **Put last night's show back on the wall** on the welcome page brings the
+scene back up when it was on last night, and leaves it away when it was off, without going live
+(see [The next evening](after-a-restart.md#the-next-evening)).
+
 ## When it plays
 
 With the switch on *Auto Between Shows* and lumap live, the scene fades in
