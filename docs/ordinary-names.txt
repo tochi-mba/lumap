@@ -268,6 +268,7 @@ Bring to front
 Browse recordings folder
 Browse...
 Brush
+Bumped
 Built-in game mode
 Busy
 Button glyphs
@@ -1457,6 +1458,7 @@ Private
 Private area
 Project Media
 Projected
+Projector bumped?
 Projector light
 Projector moved
 Projector position not checked since opening

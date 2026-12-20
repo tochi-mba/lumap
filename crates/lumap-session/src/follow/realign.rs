@@ -1,6 +1,7 @@
 //! Homography-based post-bump realignment, undoable refit, and clean restoration.
 
 use super::{surface_area_norm, Editor, ScanData};
+use crate::scan::guard_spots::{self, GuardSource};
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
@@ -25,6 +26,7 @@ pub struct BumpedRealignBackup {
     corr: Correspondence,
     white: Gray,
     black: Gray,
+    photo: Rgba,
     valid_fraction: f64,
     mean_contrast: f64,
     applied_edit: bool,
@@ -43,17 +45,31 @@ pub struct BumpedRealignReport {
     pub missing_faces: Vec<String>,
     /// Undo/scan backup when edits were applied.
     pub backup: Option<BumpedRealignBackup>,
+    /// The colour photo the carried scan is kept with (`camera.png`) when repaired: save the
+    /// scan with it ([`ScanData::save`]) so that the scan on disk matches the moved surfaces.
+    pub photo: Option<Rgba>,
 }
 
-/// Chooses ~24 matte, spatially spread guard spots biased toward anchored surfaces on `projector`.
-pub fn select_guard_spots_for_editor(
+impl BumpedRealignBackup {
+    /// The projector the backup is of.
+    #[must_use]
+    pub fn projector(&self) -> &str {
+        &self.projector
+    }
+
+    /// The scan's colour photo before the repair, to save the restored scan with.
+    #[must_use]
+    pub fn photo(&self) -> &Rgba {
+        &self.photo
+    }
+}
+
+/// The outlines of `projector`'s anchored surfaces in its scan's projector pixels, by face name.
+fn face_outlines(
     editor: &Editor,
     projector: &str,
-    target_count: usize,
-) -> Vec<GuardSpot> {
-    let Some(scan) = editor.scans.get(projector) else {
-        return Vec::new();
-    };
+    scan: &ScanData,
+) -> Vec<(String, Vec<[f64; 2]>)> {
     let (pw, ph) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
     let mut polys: Vec<(String, Vec<[f64; 2]>)> = Vec::new();
     for s in &editor.project.surfaces {
@@ -72,11 +88,108 @@ pub fn select_guard_spots_for_editor(
             corners.iter().map(|c| [c.x * pw, c.y * ph]).collect(),
         ));
     }
+    polys
+}
+
+/// Chooses ~24 matte, spatially spread guard spots biased toward anchored surfaces on `projector`.
+pub fn select_guard_spots_for_editor(
+    editor: &Editor,
+    projector: &str,
+    target_count: usize,
+) -> Vec<GuardSpot> {
+    let Some(scan) = editor.scans.get(projector) else {
+        return Vec::new();
+    };
+    let polys = face_outlines(editor, projector, &scan);
     let refs: Vec<(&str, &[[f64; 2]])> = polys
         .iter()
         .map(|(id, p)| (id.as_str(), p.as_slice()))
         .collect();
     select_guard_spots(&scan.corr, &scan.white, &scan.black, &refs, target_count)
+}
+
+/// The guard spots a put-back of `projector` lights, and where they came from: the ones its
+/// scan kept (or, for a scan made before spots were kept, chosen now from its photos, see
+/// [`crate::scan::guard_spots`]), each tagged with the anchored surface it falls in, topped up
+/// with spots on a surface that has fewer than it needs to tell when that one object alone was
+/// moved (four on a large surface, two on a small one). `None` without a scan.
+#[must_use]
+pub fn guard_spots_for_put_back(
+    editor: &Editor,
+    projector: &str,
+) -> Option<(Vec<GuardSpot>, GuardSource)> {
+    let scan = editor.scans.get(projector)?;
+    let (mut spots, from) =
+        guard_spots::spots_for_check(&scan.stats.guards, &scan.corr, &scan.white, &scan.black);
+    let faces = face_outlines(editor, projector, &scan);
+    for spot in &mut spots {
+        spot.face_id = faces
+            .iter()
+            .find(|(_, poly)| inside(spot.proj, poly))
+            .map(|(name, _)| name.clone());
+    }
+    let (pw, ph) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
+    // Dots this far apart never run into each other (three dot radii, as `dot_patterns` draws).
+    let apart = 3.0 * (pw.max(ph) / 120.0).clamp(5.0, 24.0);
+    for (name, poly) in &faces {
+        let want = if polygon_area(poly) / (pw * ph).max(1.0) >= 0.05 {
+            4
+        } else {
+            2
+        };
+        let have = spots
+            .iter()
+            .filter(|s| s.face_id.as_deref() == Some(name.as_str()))
+            .count();
+        if have >= want {
+            continue;
+        }
+        let extra = select_guard_spots(
+            &scan.corr,
+            &scan.white,
+            &scan.black,
+            &[(name.as_str(), poly.as_slice())],
+            want,
+        );
+        for e in extra {
+            let fits = e.face_id.as_deref() == Some(name.as_str())
+                && spots.iter().all(|s| s.proj.distance(e.proj) >= apart);
+            let short = spots
+                .iter()
+                .filter(|s| s.face_id.as_deref() == Some(name.as_str()))
+                .count()
+                < want;
+            if fits && short {
+                spots.push(e);
+            }
+        }
+    }
+    Some((spots, from))
+}
+
+fn inside(p: Vec2, poly: &[[f64; 2]]) -> bool {
+    let mut inside = false;
+    let mut j = poly.len().wrapping_sub(1);
+    for i in 0..poly.len() {
+        let ((xi, yi), (xj, yj)) = ((poly[i][0], poly[i][1]), (poly[j][0], poly[j][1]));
+        if (yi > p.y) != (yj > p.y) && p.x < (xj - xi) * (p.y - yi) / (yj - yi + 1e-12) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+fn polygon_area(poly: &[[f64; 2]]) -> f64 {
+    let n = poly.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (poly[i], poly[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum::<f64>()
+        .abs()
+        * 0.5
 }
 
 /// Lists anchored face names whose corners fall off the projector frame under `proj_move`.
@@ -152,6 +265,17 @@ pub fn apply_homography_refit(
     proj_move: &Homography,
     anchored_only: bool,
 ) -> Result<usize, String> {
+    refit(editor, projector, (cam_move, proj_move), anchored_only, &[])
+}
+
+/// [`apply_homography_refit`], showing the ambient pieces `revive` again in the same step.
+fn refit(
+    editor: &mut Editor,
+    projector: &str,
+    (cam_move, proj_move): (&Homography, &Homography),
+    anchored_only: bool,
+    revive: &[String],
+) -> Result<usize, String> {
     let out = editor
         .project
         .output(projector)
@@ -211,20 +335,33 @@ pub fn apply_homography_refit(
     }
     let n = updates.len();
     if n > 0 {
-        editor.edit(|p| {
+        let done = editor.edit_repair("Put the picture back", |p| {
             for (id, warp, anchor) in updates {
                 if let Some(s) = p.surface_mut(&id) {
                     s.warp = warp;
                     s.face_anchor = anchor;
                 }
             }
+            for pc in &mut p.ambient.pieces {
+                if revive.contains(&pc.id) {
+                    pc.visible = true;
+                }
+            }
         });
+        if !done {
+            return Err(
+                "A show is running: the surfaces cannot move now. Stop the show, then \
+                 put the picture back."
+                    .into(),
+            );
+        }
     }
     editor.status = format!("Realigned {} after bump", count(n, "surface"));
     Ok(n)
 }
 
 /// Recovers from a projector/camera bump using two dot photos (`plus_now`, `minus_now`).
+/// [`solve_put_back`] and [`apply_put_back`] in one go, on this thread.
 pub fn realign_after_bump(
     editor: &mut Editor,
     projector: &str,
@@ -237,16 +374,8 @@ pub fn realign_after_bump(
         let reason = format!("No scan is loaded for projector '{projector}'; scan first.");
         return no_change_report(editor, RealignVerdict::ScanAgain { reason });
     };
-    let verdict = realign_from_dot_photos(
-        &scan.white,
-        &scan.black,
-        &scan.corr,
-        spots,
-        plus_now,
-        minus_now,
-        settings,
-    );
-    apply_bump_verdict(editor, projector, &scan, verdict)
+    let solved = solve_put_back(&scan, spots, plus_now, minus_now, settings);
+    apply_put_back(editor, projector, &scan, solved)
 }
 
 /// Fallback bump recovery using two plain photos (`now_white`, `now_black`).
@@ -269,7 +398,149 @@ pub fn realign_after_bump_white_black(
         now_black,
         settings,
     );
-    apply_bump_verdict(editor, projector, &scan, verdict)
+    let solved = carry(&scan, verdict);
+    apply_put_back(editor, projector, &scan, solved)
+}
+
+/// What a put-back worked out that takes long (the solve, and for a repair the scan carried to
+/// where the projector and the camera are now): made by [`solve_put_back`], which needs no
+/// editor and runs on a worker thread, and taken in by [`apply_put_back`].
+#[derive(Debug)]
+pub struct PutBackSolved {
+    /// What the two photos said.
+    pub verdict: RealignVerdict,
+    carried: Option<Carried>,
+}
+
+/// The scan and the room model carried by a repair, with the colour photos to keep them with.
+#[derive(Debug)]
+struct Carried {
+    scan: ScanData,
+    room_model: RoomModel,
+    photo: Rgba,
+    old_photo: Rgba,
+}
+
+/// The slow half of a put-back, for a worker thread: what moved, from the dot photos, and for
+/// a repair the scan made again where things are now. Changes nothing.
+#[must_use]
+pub fn solve_put_back(
+    scan: &ScanData,
+    spots: &[GuardSpot],
+    plus_now: &Gray,
+    minus_now: &Gray,
+    settings: &RealignSettings,
+) -> PutBackSolved {
+    let verdict = realign_from_dot_photos(
+        &scan.white,
+        &scan.black,
+        &scan.corr,
+        spots,
+        plus_now,
+        minus_now,
+        settings,
+    );
+    carry(scan, verdict)
+}
+
+fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
+    let RealignVerdict::Repaired(res) = &verdict else {
+        return PutBackSolved {
+            verdict,
+            carried: None,
+        };
+    };
+    let Ok(room_model) = warp_room_model(&scan.room_model(), &res.camera_move, &res.projector_move)
+    else {
+        return PutBackSolved {
+            verdict: RealignVerdict::ScanAgain {
+                reason: "Realigned room model failed validation; scan again.".into(),
+            },
+            carried: None,
+        };
+    };
+    let (new_w, new_b) = (
+        vision_shift::warp_gray(&scan.white, &res.camera_move),
+        vision_shift::warp_gray(&scan.black, &res.camera_move),
+    );
+    let old_photo = camera_png(scan).unwrap_or_else(|| grey_photo(&scan.white));
+    let photo = if is_still(&res.camera_move, &new_w) {
+        old_photo.clone()
+    } else if (old_photo.width, old_photo.height) == (new_w.width, new_w.height) {
+        warp_rgba(&old_photo, &res.camera_move)
+    } else {
+        grey_photo(&new_w)
+    };
+    let stats = ScanStats {
+        valid_fraction: scan.stats.valid_fraction,
+        mean_contrast: scan.stats.mean_contrast,
+        bits_x: 0,
+        bits_y: 0,
+    };
+    let new_scan = ScanData::build(
+        &scan.projector,
+        scan.folder.clone(),
+        &scan.stats.camera,
+        warp_correspondence(&scan.corr, &res.camera_move, &res.projector_move),
+        new_w,
+        new_b,
+        &photo,
+        &stats,
+    );
+    PutBackSolved {
+        verdict,
+        carried: Some(Carried {
+            scan: new_scan,
+            room_model,
+            photo,
+            old_photo,
+        }),
+    }
+}
+
+/// The scan's colour photo (`camera.png`), when its folder has one.
+fn camera_png(scan: &ScanData) -> Option<Rgba> {
+    if scan.folder.as_os_str().is_empty() {
+        return None;
+    }
+    let img = image::open(scan.folder.join("camera.png"))
+        .ok()?
+        .into_rgba8();
+    Some(Rgba {
+        width: img.width(),
+        height: img.height(),
+        data: img.into_raw(),
+    })
+}
+
+fn grey_photo(g: &Gray) -> Rgba {
+    Rgba::from_fn(g.width, g.height, |x, y| {
+        let v = g.get(x, y);
+        [v, v, v, 255]
+    })
+}
+
+/// True when `h` moves no corner of `g`'s picture by a thousandth of a pixel.
+fn is_still(h: &Homography, g: &Gray) -> bool {
+    let (w, ht) = (f64::from(g.width), f64::from(g.height));
+    [(0.0, 0.0), (w, 0.0), (w, ht), (0.0, ht)]
+        .iter()
+        .all(|&(x, y)| {
+            let p = Vec2::new(x, y);
+            h.map(p).is_some_and(|q| q.distance(p) < 1e-3)
+        })
+}
+
+/// A colour photo carried by the camera's move, channel by channel.
+fn warp_rgba(src: &Rgba, h: &Homography) -> Rgba {
+    let channel = |c: usize| {
+        let g = Gray::from_fn(src.width, src.height, |x, y| src.get(x, y)[c]);
+        vision_shift::warp_gray(&g, h)
+    };
+    let (r, g, b) = (channel(0), channel(1), channel(2));
+    Rgba::from_fn(src.width, src.height, |x, y| {
+        [r.get(x, y), g.get(x, y), b.get(x, y), 255]
+    })
 }
 
 fn no_change_report(editor: &mut Editor, verdict: RealignVerdict) -> BumpedRealignReport {
@@ -289,27 +560,35 @@ fn no_change_report(editor: &mut Editor, verdict: RealignVerdict) -> BumpedReali
         room_model: None,
         missing_faces: Vec::new(),
         backup: None,
+        photo: None,
     }
 }
 
-fn apply_bump_verdict(
+/// The quick half of a put-back, on the editor's thread: a repair moves every surface of
+/// `projector` (curved meshes stay curved: every control point is carried) in one undo step
+/// and puts the carried scan in place of `scan`; anything else changes nothing. `scan` must be
+/// the one `solved` was worked out from.
+pub fn apply_put_back(
     editor: &mut Editor,
     projector: &str,
     scan: &ScanData,
-    verdict: RealignVerdict,
+    solved: PutBackSolved,
 ) -> BumpedRealignReport {
-    let RealignVerdict::Repaired(res) = verdict else {
+    apply_put_back_reviving(editor, projector, scan, solved, &[])
+}
+
+/// [`apply_put_back`], showing the ambient pieces `revive` (those a moved-projector alert
+/// stopped) again in the same undo step when it repairs.
+pub fn apply_put_back_reviving(
+    editor: &mut Editor,
+    projector: &str,
+    scan: &ScanData,
+    solved: PutBackSolved,
+    revive: &[String],
+) -> BumpedRealignReport {
+    let PutBackSolved { verdict, carried } = solved;
+    let (RealignVerdict::Repaired(res), Some(carried)) = (verdict.clone(), carried) else {
         return no_change_report(editor, verdict);
-    };
-    let Ok(warped_model) =
-        warp_room_model(&scan.room_model(), &res.camera_move, &res.projector_move)
-    else {
-        return no_change_report(
-            editor,
-            RealignVerdict::ScanAgain {
-                reason: "Realigned room model failed validation; scan again.".into(),
-            },
-        );
     };
     let backup = BumpedRealignBackup {
         projector: projector.to_string(),
@@ -318,82 +597,79 @@ fn apply_bump_verdict(
         corr: scan.corr.clone(),
         white: scan.white.clone(),
         black: scan.black.clone(),
+        photo: carried.old_photo,
         valid_fraction: scan.stats.valid_fraction,
         mean_contrast: scan.stats.mean_contrast,
         applied_edit: true,
     };
     let missing = fallen_faces_homography(editor, projector, &res.projector_move);
-    let refitted = match apply_homography_refit(
+    let refitted = match refit(
         editor,
         projector,
-        &res.camera_move,
-        &res.projector_move,
+        (&res.camera_move, &res.projector_move),
         false,
+        revive,
     ) {
         Ok(n) => n,
         Err(reason) => return no_change_report(editor, RealignVerdict::ScanAgain { reason }),
     };
-    let (new_w, new_b) = (
-        vision_shift::warp_gray(&scan.white, &res.camera_move),
-        vision_shift::warp_gray(&scan.black, &res.camera_move),
-    );
-    let color = Rgba::from_fn(new_w.width, new_w.height, |x, y| {
-        let v = new_w.get(x, y);
-        [v, v, v, 255]
-    });
-    let stats = ScanStats {
-        valid_fraction: scan.stats.valid_fraction,
-        mean_contrast: scan.stats.mean_contrast,
-        bits_x: 0,
-        bits_y: 0,
-    };
-    let new_scan = ScanData::build(
-        &scan.projector,
-        scan.folder.clone(),
-        &scan.stats.camera,
-        warp_correspondence(&scan.corr, &res.camera_move, &res.projector_move),
-        new_w,
-        new_b,
-        &color,
-        &stats,
-    );
-    editor.scans.put(new_scan);
+    editor.scans.put(carried.scan);
     BumpedRealignReport {
         verdict: RealignVerdict::Repaired(res),
         refitted_surfaces: refitted,
-        room_model: Some(warped_model),
+        room_model: Some(carried.room_model),
         missing_faces: missing,
         backup: Some(backup),
+        photo: Some(carried.photo),
     }
 }
 
-/// Restores surface mappings (via one undo step) and scan data from `backup`.
-pub fn restore_bumped_realign(editor: &mut Editor, backup: BumpedRealignBackup) -> bool {
-    let undone = if backup.applied_edit {
-        editor.undo()
-    } else {
-        false
-    };
-    let color = Rgba::from_fn(backup.white.width, backup.white.height, |x, y| {
-        let v = backup.white.get(x, y);
-        [v, v, v, 255]
-    });
+/// The scan as it was before a repair, made again from `backup`. Heavy (seconds at 1080p):
+/// call it on a worker thread, then [`restore_with_scan`].
+#[must_use]
+pub fn backup_scan(backup: &BumpedRealignBackup) -> ScanData {
     let stats = ScanStats {
         valid_fraction: backup.valid_fraction,
         mean_contrast: backup.mean_contrast,
         bits_x: 0,
         bits_y: 0,
     };
-    editor.scans.put(ScanData::build(
+    ScanData::build(
         &backup.projector,
-        backup.folder,
+        backup.folder.clone(),
         &backup.camera,
-        backup.corr,
-        backup.white,
-        backup.black,
-        &color,
+        backup.corr.clone(),
+        backup.white.clone(),
+        backup.black.clone(),
+        &backup.photo,
         &stats,
-    ));
+    )
+}
+
+/// Takes a repair back: its one undo step, and `scan` (from [`backup_scan`]) in place of the
+/// carried one. When the step cannot be undone (live, with a show running) nothing changes and
+/// it returns false.
+pub fn restore_with_scan(editor: &mut Editor, applied_edit: bool, scan: ScanData) -> bool {
+    if applied_edit && !editor.undo() {
+        editor.status = "The picture could not be taken back now: nothing changed".into();
+        return false;
+    }
+    editor.scans.put(scan);
     editor.status = "Restored pre-realignment surfaces and scan".into();
-    undone
+    true
+}
+
+/// Restores surface mappings (via one undo step) and scan data from `backup`.
+#[allow(clippy::needless_pass_by_value)] // Takes the backup: it is used up.
+pub fn restore_bumped_realign(editor: &mut Editor, backup: BumpedRealignBackup) -> bool {
+    let scan = backup_scan(&backup);
+    restore_with_scan(editor, backup.applied_edit, scan)
+}
+
+impl BumpedRealignBackup {
+    /// True when the repair moved surfaces, so taking it back undoes one step.
+    #[must_use]
+    pub fn applied_edit(&self) -> bool {
+        self.applied_edit
+    }
 }

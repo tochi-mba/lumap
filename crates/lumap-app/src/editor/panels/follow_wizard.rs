@@ -1,6 +1,7 @@
-//! GUI alert banner (`"The projector moved: Re-fit, Redesign or Ignore"`) and modal
-//! `"Redesign ambient layout"` wizard for `ambient-follows-projector`, and the question about
-//! something that stays in a projector's light (*Scan again* / *It stays there*).
+//! GUI alert banner (`"The projector was bumped. Put the picture back?"`, with *Put it back*,
+//! *Choose new places* and *Leave it where it is*) and modal `"Redesign ambient layout"` wizard
+//! for `ambient-follows-projector`, and the question about something that stays in a
+//! projector's light (*Scan again* / *It stays there*).
 
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
@@ -157,16 +158,17 @@ fn moved_alert_banner(
         .show(ctx, |ui| {
             crate::theme::toast_frame(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    crate::theme::pill_tone(
-                        ui,
-                        "The projector moved",
-                        crate::theme::PillTone::Live,
+                    crate::theme::pill_tone(ui, "Bumped", crate::theme::PillTone::Live);
+                    ui.label(crate::editor::put_back::BUMPED);
+                    ui.label(
+                        RichText::new(format!("{} shifted {:.0} px", alert.projector, alert.px))
+                            .color(crate::theme::MUTED),
                     );
-                    ui.label(format!("{} shifted {:.0} px", alert.projector, alert.px));
-                    if crate::theme::primary_button(ui, "Put the picture back")
-                        .on_hover_text("Shift anchored ambient surfaces by the measured move")
-                        .clicked()
-                    {
+                    let back = crate::theme::primary_button(ui, crate::editor::put_back::PUT_BACK)
+                        .on_hover_text(crate::editor::put_back::PUT_BACK_HOW);
+                    let name =
+                        format!("{}: {}", crate::editor::put_back::PUT_BACK, alert.projector);
+                    if crate::theme::named(back, &name).clicked() {
                         actions.follow_refit = true;
                     }
                     if ui

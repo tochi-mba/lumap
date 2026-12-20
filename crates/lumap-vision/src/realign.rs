@@ -778,3 +778,7 @@ fn rms_for_mask(pairs: &[(Vec2, Vec2)], mask: &[bool], h: &Homography) -> f64 {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rates_tests;

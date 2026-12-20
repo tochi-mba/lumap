@@ -343,6 +343,9 @@ pub enum RemoteCommand {
     CueGo(Option<String>),
     /// Stop the running cue fade / self-running list.
     CueStop,
+    /// A projector was bumped: light the dots, take the two photos and put the picture back
+    /// on the room (`POST /api/put-back`). Never under Blackout or while a show runs.
+    PutBack,
     /// Incoming notification webhook for IFTTT rules.
     Notify {
         /// Topic/category (`"alert"`, `"doorbell"`, …).

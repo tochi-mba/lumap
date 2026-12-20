@@ -258,6 +258,8 @@ impl MultiCamCapture {
                     .filter(|f| !f.lens.is_identity())
                     .map(super::data::LensInfo::from),
                 gains: scan.exposure.gains,
+                // An extra camera's view keeps no guard spots: the wall camera's do the check.
+                guards: Vec::new(),
             };
             out.insert(
                 entry.slot.id.clone(),

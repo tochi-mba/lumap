@@ -654,6 +654,12 @@ impl Editor {
                     now,
                 )
                 .map(|o| o.changed),
+            RemoteCommand::PutBack => {
+                // The editor lights the dots and takes the photos (`put_back.rs`); it refuses
+                // under Blackout and while a show runs, and says why.
+                self.stage.put_back_asked = true;
+                Ok(true)
+            }
             RemoteCommand::CueStop => self
                 .dispatch(
                     lumap_core::command::CommandEnvelope::new(

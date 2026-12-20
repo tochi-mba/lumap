@@ -291,10 +291,14 @@ fn apply(
         Fix::StoreCue => {
             editor.store_cue("", state.cue_fade);
         }
-        Fix::CheckDrift | Fix::Realign | Fix::Rescan => {
+        // A bumped projector: two photos put its picture back (`put_back.rs`); when they cannot
+        // tell, it says to scan again, and *Scan again* is the fix after that.
+        Fix::Realign => {
+            actions.put_back = true;
+        }
+        Fix::CheckDrift | Fix::Rescan => {
             let kind = match fix {
                 Fix::CheckDrift => super::super::scan::Kind::Drift,
-                Fix::Realign => super::super::scan::Kind::Realign,
                 _ => super::super::scan::Kind::Full,
             };
             actions.scan = Some((kind, None));

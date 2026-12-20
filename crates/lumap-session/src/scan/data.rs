@@ -132,6 +132,10 @@ pub struct ScanInfo {
     /// Fitted relative exposure gains per scan photo (`[white, black, ...]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gains: Vec<f64>,
+    /// The guard spots chosen at the end of the scan, for putting the picture back after a
+    /// bump (see `scan::guard_spots`). Scans made before they were kept have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guards: Vec<super::guard_spots::GuardNote>,
 }
 
 /// Fitted radial lens distortion model stored inside `scan.toml`.
@@ -313,6 +317,7 @@ impl ScanData {
             closeups: Vec::new(),
             lens,
             gains: Vec::new(),
+            guards: super::guard_spots::choose(&corr, &white, &black),
         };
         Self::derive(RawScan {
             projector,

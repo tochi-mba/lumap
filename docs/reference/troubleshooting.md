@@ -88,13 +88,24 @@ projector is where it was scanned. A moved one is reported, for example *P1 has 
 scan: its light lands 12 px across and 3 px down from where it did ... Put it back or scan
 again.*
 
-1. Press **Re-align** in the go-live check (or **Check with the camera** first if it says *Not
-   checked with the camera since the scan*). lumap flashes white and black and moves the scan to
-   where the projector is now.
-2. If it says *The camera moved since the scan*, the camera moved, not the projector: press
+1. Press **Put it back** beside that sentence, on the bar *The projector was bumped. Put the
+   picture back?*, or **Re-align** in the go-live check. Two photos with dots on the wall, and
+   every surface moves back onto its object in one step (**Undo** takes it back).
+2. *Could not put P1 back, so nothing changed* with *Only 9 of 24 guard spots could be read*:
+   something or somebody covers much of the wall, or the room is too bright. Step out of the
+   light, dim the room and press **Put it back** again, or scan again.
+3. *Realignment fit did not improve accuracy*: the projector moved in a way two photos cannot
+   undo (it was moved far, or something was moved with it). Scan again.
+4. *Something in the room was moved (door), not P1: nothing changed*: one object moved, not the
+   projector. Put it back where it was, or fit that surface again.
+5. *The camera was moved, not P1*: the scan now fits where the camera stands; the surfaces did
+   not move.
+6. *The wall is blacked out* or *A show is running*: lift the blackout, or stop the show, then
+   press **Put it back**.
+7. If it says *The camera moved since the scan*, the camera moved, not the projector: press
    **Scan again**, or **Re-align** in the status bar (*Camera moved 8 px since the scan*), which
    moves the scans to where the camera stands now without projecting anything.
-3. *Cannot tell whether P1 has moved in this light* means daylight hides the picture: close the
+8. *Cannot tell whether P1 has moved in this light* means daylight hides the picture: close the
    curtains or check after dark.
 
 See [The camera](../rig/camera.md).
@@ -376,7 +387,8 @@ you press **Noted**.
   goes.* Two displays have the size the projector had, so lumap would not guess. In Rig, press
   **Identify** and pick the projector's display under **Display**.
 - *... has moved since its scan. Put it back or scan again.* The quiet check found the
-  projector's light where the scan saw none. Put the projector back, or scan again.
+  projector's light where the scan saw none. Press **Put it back** beside the sentence (two
+  photos with dots, see [A projector was bumped](#a-projector-was-bumped)), or scan again.
 - *Blackout is on, so lumap did not check that the projector has not moved.* End the blackout,
   then press **Check position**.
 - *There is no camera, so lumap could not check that the projector has not moved.* Plug the
