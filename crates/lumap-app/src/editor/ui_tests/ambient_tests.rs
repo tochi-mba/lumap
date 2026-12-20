@@ -497,7 +497,10 @@ fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override(
     h.get_by_label("Normal").click_accesskit();
     settle(&mut h);
     assert!((h.state().editor.project.ambient.presence.motion_threshold - 0.06).abs() < 1e-6);
+    h.get_by_label("Presence fine tuning").scroll_to_me();
+    settle(&mut h);
     click(&mut h, "Presence fine tuning");
+    settle(&mut h);
     assert!(h.query_by_label("Rest after quiet").is_some());
     assert!(h.query_by_label("Override ends after empty").is_some());
 

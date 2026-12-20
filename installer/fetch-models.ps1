@@ -8,7 +8,9 @@
 #   installer\fetch-models.ps1 -ListVoice                           show voice model sizes & SHA-256s
 #
 # Hand models: Google MediaPipe palm detector and hand landmark model (Apache-2.0) in the ONNX
-# conversions published by OpenCV Zoo, each pinned to one revision and verified by SHA-256;
+# conversions published by OpenCV Zoo, each pinned to one revision and verified by SHA-256.
+# Hugging Face serves them; when it refuses (it rate-limits shared CI addresses), the same files
+# come from OpenCV Zoo's own GitHub repository.
 # models\NOTICE.txt carries their origin and licence and is checked before copying.
 #
 # Optional voice models (MIT / Apache-2.0, downloaded only when asked):
@@ -35,12 +37,14 @@ $Models = @(
         Name     = "palm_detection_mediapipe_2023feb.onnx"
         Repo     = "opencv/palm_detection_mediapipe"
         Revision = "233e619dcea1759bf6de707b9b904fe30881ea55"
+        Mirror   = "https://media.githubusercontent.com/media/opencv/opencv_zoo/8de36535ea29e8f9d41e6e3fa5a0df14bab00ec5/models/palm_detection_mediapipe/palm_detection_mediapipe_2023feb.onnx"
         Sha256   = "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c"
     },
     @{
         Name     = "handpose_estimation_mediapipe_2023feb.onnx"
         Repo     = "opencv/handpose_estimation_mediapipe"
         Revision = "4b2a0b446e5cf2f11fb6b2c7251091c035d2c1f7"
+        Mirror   = "https://media.githubusercontent.com/media/opencv/opencv_zoo/56cef36ae45e5a6da7eba01a91631f6d7e955da1/models/handpose_estimation_mediapipe/handpose_estimation_mediapipe_2023feb.onnx"
         Sha256   = "db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c"
     }
 )
@@ -97,7 +101,7 @@ if (-not $VoiceOnly) {
 
     foreach ($model in $Models) {
         $url = "https://huggingface.co/$($model.Repo)/resolve/$($model.Revision)/$($model.Name)"
-        foreach ($pin in @($url, $model.Sha256)) {
+        foreach ($pin in @($url, $model.Mirror, $model.Sha256)) {
             if (-not (Select-String -Path $notice -SimpleMatch $pin -Quiet)) {
                 throw "models\NOTICE.txt does not mention $pin; update it with the pins in this script."
             }
@@ -105,9 +109,15 @@ if (-not $VoiceOnly) {
 
         $cached = Join-Path $Cache "$($model.Revision)-$($model.Name)"
         if (-not (Test-Path $cached) -or (Get-Hash $cached) -ne $model.Sha256) {
-            Write-Host "Downloading $url"
             $ProgressPreference = "SilentlyContinue"
-            Invoke-WebRequest -Uri $url -OutFile $cached -UseBasicParsing
+            try {
+                Write-Host "Downloading $url"
+                Invoke-WebRequest -Uri $url -OutFile $cached -UseBasicParsing
+            } catch {
+                # The type only: the message of a refusal can be a whole web page.
+                Write-Host "That failed ($($_.Exception.GetType().Name)). Downloading $($model.Mirror)"
+                Invoke-WebRequest -Uri $model.Mirror -OutFile $cached -UseBasicParsing
+            }
         }
         $actual = Get-Hash $cached
         if ($actual -ne $model.Sha256) {
