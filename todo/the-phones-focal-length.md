@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: []
-depends: [depth-for-every-reading]
+depends: []
 added: 2026-12-15
 ---
 

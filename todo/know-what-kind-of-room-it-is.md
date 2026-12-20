@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/doubt.rs]
-depends: [depth-for-every-reading]
+depends: []
 added: 2026-12-15
 ---
 

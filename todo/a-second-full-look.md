@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/walkaround.rs, crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/multicam.rs, crates/lumap-session/src/scan/walkaround_store.rs, crates/lumap-session/src/scan/session.rs, crates/lumap-core/src/project/camera.rs, crates/lumap-vision/src/find/mod.rs, crates/lumap-vision/src/merge.rs, crates/lumap-app/src/editor/panels/scan/done.rs]
-depends: [one-more-look-only-when-it-helps, depth-for-every-reading]
+depends: [one-more-look-only-when-it-helps]
 added: 2026-12-15
 ---
 

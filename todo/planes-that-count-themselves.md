@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/facets/mod.rs, crates/lumap-vision/src/find/mod.rs, .claude/skills/lumap-show/references/fitting.md]
-depends: [depth-for-every-reading]
+depends: []
 added: 2026-12-15
 ---
 

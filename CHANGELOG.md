@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Scan results now have **Grey by depth**: every reading's depth by the room's own two-view rule, so boxes, frames and doors stand out from the wall by shape.
 - Every run now leaves a JSON log beside the text one, with the same fields on every line; a run that crashed, hung or was killed is kept and the next run says so. `lumap logs why` reads a run and says how it ended, the first error, what was slow, how many pictures the projectors missed and whether other programs had the processor; `lumap logs list` shows the kept runs, and `GET /lab/why` gives the verdict to a script ([Logs](docs/developers/logs.md)).
 - **Menu > Help > Save a report** (and `lumap logs report`) puts a run's logs and the verdict in one folder, with your user name, file paths and tokens taken out. Nothing is sent.
 - When the window stands still for two seconds, the log says which part of lumap was stuck and what the other threads were doing, and says when it comes back. Once a second lumap records frame times, the heaviest part, missed pictures, and its own and the computer's processor and memory use.
