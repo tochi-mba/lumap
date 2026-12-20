@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-app/src/editor/panels/steps/library_menu.rs, crates/lumap-core/src/project/source_def.rs, crates/lumap-session/src/room.rs]
-depends: [phone-films-just-work]
+depends: []
 added: 2026-12-15
 ---
 

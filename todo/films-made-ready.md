@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: media
 files: [crates/lumap-sources/src/video/mod.rs, crates/lumap-sources/src/source_set.rs, crates/lumap-app/src/editor/panels/steps/content.rs]
-depends: [phone-films-just-work]
+depends: []
 added: 2026-12-15
 ---
 

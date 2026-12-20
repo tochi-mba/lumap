@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: game
 files: [crates/lumap-vision/src/shadow.rs, crates/lumap-core/src/arcade/games.rs, crates/lumap-sources/src/widget/words.rs, crates/lumap-session/src/room/shadows.rs, crates/lumap-session/src/state/room_games.rs]
-depends: [catch-a-still-shadow]
+depends: []
 added: 2026-12-15
 ---
 

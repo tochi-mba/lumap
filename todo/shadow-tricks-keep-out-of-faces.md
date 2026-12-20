@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/room.rs, docs/design/room-effects.md]
-depends: [catch-a-still-shadow]
+depends: []
 added: 2026-12-15
 ---
 

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-vision/src/gestures.rs, crates/lumap-vision/src/hands.rs, crates/lumap-vision/src/paint/mod.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [media-bring-it-to-life, catch-a-still-shadow]
+depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
 

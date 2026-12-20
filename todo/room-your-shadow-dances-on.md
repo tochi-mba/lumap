@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: library
 files: [crates/lumap-session/src/vision.rs, crates/lumap-vision/src/shadow.rs, crates/lumap-session/src/room/signals.rs, crates/lumap-vision/src/shadowplay.rs, crates/lumap-session/src/scan/multicam.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [catch-a-still-shadow]
+depends: []
 added: 2026-12-15
 ---
 

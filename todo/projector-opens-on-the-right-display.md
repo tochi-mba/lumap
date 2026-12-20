@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/displays.rs, crates/lumap-app/src/editor/displa
 depends: []
 added: 2026-12-15
 ---
-
 From reading the code, not seen happen: `placed_on_index` (displays.rs) looks for the display's name
 (`\\.\DISPLAY2`) first and its place second. Windows may number its displays afresh when one is
 plugged in, taken away or made by a program (an extra-screen driver, a remote desktop). The name
@@ -45,3 +44,5 @@ Done when: all of those open the projector window on the projector.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-20, claude/lumap-todos-1f7576): lumap-todos: since continue-last-night a window waiting for an unplugged display is kept in open_outputs; placed_on also matches by desktop position alone, so a different screen plugged in at the same place would get the window. Require the same size or ask with a flash.
