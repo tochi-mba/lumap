@@ -332,7 +332,9 @@ every frame, so the projectors run a little slower.
 <code>GET /lab/ui/tree</code> returns accessible <a class="term" data-term="widget" href="../design/widgets.html">widgets</a>; <code>POST /lab/ui</code> injects ONE event, a single
 object named by <code>kind</code> (not a list): <code>{&quot;kind&quot;: &quot;click&quot;, &quot;label&quot;: &quot;Scan the room&quot;}</code> (with
 <code>&quot;nth&quot;: 1</code> for the second of that label), <code>{&quot;kind&quot;: &quot;click_at&quot;, &quot;x&quot;: 120, &quot;y&quot;: 40}</code>,
-<code>{&quot;kind&quot;: &quot;type&quot;, &quot;label&quot;: &quot;Name&quot;, &quot;text&quot;: &quot;Dream&quot;}</code> (no <code>label</code>: the focused field),
+<code>{&quot;kind&quot;: &quot;type&quot;, &quot;label&quot;: &quot;Name&quot;, &quot;text&quot;: &quot;Dream&quot;}</code> (no <code>label</code>: the focused field; with
+one, the text field named by those words or by the caption beside it, and an error that says
+so when no field takes text there),
 <code>{&quot;kind&quot;: &quot;key&quot;, &quot;key&quot;: &quot;Enter&quot;, &quot;modifiers&quot;: [&quot;ctrl&quot;]}</code>, <code>{&quot;kind&quot;: &quot;drag&quot;, &quot;from&quot;: [x, y], &quot;to&quot;: [x, y]}</code> or <code>{&quot;kind&quot;: &quot;scroll&quot;, &quot;x&quot;: 600, &quot;y&quot;: 400, &quot;dy&quot;: -120}</code>, in editor points
 from the window's top-left.</li>
 <li><code>POST /lab/scan</code> scans every output; <code>{&quot;projector&quot;:&quot;left&quot;}</code> scans one; <code>{&quot;careful&quot;: true}</code>
