@@ -113,6 +113,7 @@ impl LumapApp {
             || self.live.beacon.is_some()
             || self.live.follow_run.is_some()
             || self.editor.scan_pattern.is_some()
+            || self.live.put_back.busy()
         {
             return;
         }

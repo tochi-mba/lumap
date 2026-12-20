@@ -331,6 +331,9 @@ impl LumapApp {
         if self.editor.show_mode {
             return Err("Leave show mode to scan.".into());
         }
+        if self.live.put_back.busy() {
+            return Err(super::put_back::PUT_BACK_BUSY.into());
+        }
         if self.live.align.busy() {
             return Err("An alignment check is running: wait for it, or stop it.".into());
         }

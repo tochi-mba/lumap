@@ -148,7 +148,7 @@ pub(super) fn start_beacon(
     pending: Pending,
     now: Instant,
 ) -> Option<Wait> {
-    if app.optical_scan_active() {
+    if app.optical_scan_active() || app.live.put_back.busy() {
         pending.reply(Reply::Error(
             409,
             "Wait for the room scan to finish.".into(),

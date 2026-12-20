@@ -20,7 +20,7 @@ const CLIP_REFRESH: Duration = Duration::from_millis(50);
 
 impl LumapApp {
     /// True whenever an optical camera/projector scan, alignment check, beacon locator, glare
-    /// check, or close-up pass has control of the wall and camera.
+    /// check, close-up pass or put-back has control of the wall and camera.
     pub(crate) fn optical_scan_active(&self) -> bool {
         self.scan_running()
             || self.live.align.busy()
@@ -30,6 +30,7 @@ impl LumapApp {
             || self.live.follow_run.is_some()
             || self.editor.scan_pattern.is_some()
             || self.lab.checking_the_wall()
+            || self.live.put_back.under_way()
     }
 
     /// Immediately puts every controller's light bar out so no glow can pollute a scan.

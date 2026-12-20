@@ -86,7 +86,28 @@ struct Entry<M> {
     cmd: Box<dyn Command<M>>,
     label: Option<String>,
     mark: Option<StepMark>,
+    tag: Option<u64>,
 }
+
+/// Where a step tagged with [`History::tag_top`] is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tagged {
+    /// On the undo stack: its change is in the model.
+    Done,
+    /// On the redo stack: undone, and can be redone.
+    Undone,
+    /// No longer in the history: it fell off the oldest end (`done`, its change stays) or was
+    /// undone and then dropped by a newer edit (not `done`, it never comes back).
+    Forgotten {
+        /// True when its change stays in the model.
+        done: bool,
+    },
+    /// Never tagged here, or forgotten too long ago to tell.
+    Unknown,
+}
+
+/// How many forgotten tags [`History`] still answers for.
+const FORGOTTEN_KEPT: usize = 32;
 
 /// Undo/redo stack.
 #[derive(Debug)]
@@ -97,6 +118,9 @@ pub struct History<M> {
     /// When false, the next push never merges even if keys match (e.g. after a mouse-up).
     coalescing_open: bool,
     next_mark_id: u64,
+    next_tag: u64,
+    /// Tagged steps no longer in the history, newest last, and whether their change stays.
+    forgotten: VecDeque<(u64, bool)>,
 }
 
 impl<M> Default for History<M> {
@@ -114,6 +138,8 @@ impl<M> History<M> {
             limit: limit.max(1),
             coalescing_open: false,
             next_mark_id: 1,
+            next_tag: 1,
+            forgotten: VecDeque::new(),
         }
     }
 
@@ -146,7 +172,9 @@ impl<M> History<M> {
     }
 
     fn record(&mut self, cmd: Box<dyn Command<M>>, label: Option<String>) {
-        self.redo.clear();
+        for entry in std::mem::take(&mut self.redo) {
+            self.forget(entry.tag, false);
+        }
         if self.coalescing_open {
             if let (Some(last), Some(key)) = (self.undo.back_mut(), cmd.coalesce_key()) {
                 if last.cmd.coalesce_key().as_deref() == Some(key.as_str())
@@ -163,10 +191,50 @@ impl<M> History<M> {
             cmd,
             label,
             mark: None,
+            tag: None,
         });
         self.coalescing_open = true;
         if self.undo.len() > self.limit {
-            self.undo.pop_front();
+            if let Some(oldest) = self.undo.pop_front() {
+                self.forget(oldest.tag, true);
+            }
+        }
+    }
+
+    fn forget(&mut self, tag: Option<u64>, done: bool) {
+        if let Some(tag) = tag {
+            self.forgotten.push_back((tag, done));
+            if self.forgotten.len() > FORGOTTEN_KEPT {
+                self.forgotten.pop_front();
+            }
+        }
+    }
+
+    /// Tags the most recent undo step so that [`Self::tagged`] can tell later whether it is
+    /// done, undone or gone, whatever was undone, redone or edited since. `None` when there is
+    /// nothing to undo. Tagging a tagged step returns its tag.
+    pub fn tag_top(&mut self) -> Option<u64> {
+        let last = self.undo.back_mut()?;
+        if let Some(tag) = last.tag {
+            return Some(tag);
+        }
+        let tag = self.next_tag;
+        self.next_tag = self.next_tag.saturating_add(1);
+        last.tag = Some(tag);
+        Some(tag)
+    }
+
+    /// Where the step tagged `tag` (from [`Self::tag_top`]) is now.
+    #[must_use]
+    pub fn tagged(&self, tag: u64) -> Tagged {
+        if self.undo.iter().any(|e| e.tag == Some(tag)) {
+            Tagged::Done
+        } else if self.redo.iter().any(|e| e.tag == Some(tag)) {
+            Tagged::Undone
+        } else if let Some(&(_, done)) = self.forgotten.iter().rev().find(|(t, _)| *t == tag) {
+            Tagged::Forgotten { done }
+        } else {
+            Tagged::Unknown
         }
     }
 
@@ -328,8 +396,12 @@ impl<M> History<M> {
 
     /// Drops all history.
     pub fn clear(&mut self) {
-        self.undo.clear();
-        self.redo.clear();
+        for entry in std::mem::take(&mut self.undo) {
+            self.forget(entry.tag, true);
+        }
+        for entry in std::mem::take(&mut self.redo) {
+            self.forget(entry.tag, false);
+        }
         self.coalescing_open = false;
     }
 }
@@ -402,6 +474,63 @@ mod tests {
             before,
             after,
         })
+    }
+
+    #[test]
+    fn a_tagged_step_is_told_done_undone_or_forgotten_whatever_happens_around_it() {
+        let mut m = Model::default();
+        let mut h = History::new(3);
+        assert_eq!(h.tag_top(), None, "nothing to tag");
+        h.push(&mut m, set("x", 0.0, 1.0));
+        h.commit();
+        h.push(&mut m, set("y", 0.0, 1.0));
+        h.commit();
+        let tag = h.tag_top().unwrap();
+        assert_eq!(h.tag_top(), Some(tag), "tagged once");
+        assert_eq!(h.tagged(tag), Tagged::Done);
+        assert_eq!(h.tagged(tag + 99), Tagged::Unknown);
+        // Undo, then undo an older step: still undone, wherever it is in the stack.
+        assert!(h.undo(&mut m));
+        assert_eq!(h.tagged(tag), Tagged::Undone);
+        assert!(h.undo(&mut m));
+        assert_eq!(h.tagged(tag), Tagged::Undone);
+        assert!(h.redo(&mut m));
+        assert_eq!(
+            h.tagged(tag),
+            Tagged::Undone,
+            "only the older step came back"
+        );
+        assert!(h.redo(&mut m));
+        assert_eq!(h.tagged(tag), Tagged::Done);
+        // A newer edit after an undo drops it for good.
+        assert!(h.undo(&mut m));
+        h.push(&mut m, set("z", 0.0, 1.0));
+        assert_eq!(h.tagged(tag), Tagged::Forgotten { done: false });
+        // One that falls off the oldest end stays done.
+        h.commit();
+        let kept = h.tag_top().unwrap();
+        for k in 0..3 {
+            h.commit();
+            h.push(&mut m, set(&format!("w{k}"), 0.0, 1.0));
+        }
+        assert_eq!(h.tagged(kept), Tagged::Forgotten { done: true });
+        // Clearing forgets both kinds.
+        h.commit();
+        let top = h.tag_top().unwrap();
+        assert!(h.undo(&mut m));
+        h.commit();
+        let below = h.tag_top().unwrap();
+        h.clear();
+        assert_eq!(h.tagged(top), Tagged::Forgotten { done: false });
+        assert_eq!(h.tagged(below), Tagged::Forgotten { done: true });
+        // Only the newest forgotten tags are answered for.
+        for _ in 0..40 {
+            h.push(&mut m, set("v", 0.0, 1.0));
+            h.commit();
+            h.tag_top();
+            h.clear();
+        }
+        assert_eq!(h.tagged(top), Tagged::Unknown);
     }
 
     #[test]

@@ -1,6 +1,9 @@
 //! *Put it back* through the app: the fake camera photographs the dots the projector shows on
 //! a drawn wall whose projector was knocked, and what follows.
 
+use crate::editor::follow::MovedAlert;
+use crate::editor::scan::ScanData;
+use crate::editor::state::{Check, Fix, PlacedReport};
 use crate::editor::{Editor, LumapApp};
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::{demo_project, FaceAnchor};
@@ -10,7 +13,7 @@ use lumap_sources::Frame;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::graycode::ScanStats;
 use lumap_vision::{Gray, Rgba};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -60,6 +63,11 @@ struct Rig {
 /// The demo's first projector scanned square on by a 320 by 180 camera, its window open, one
 /// surface anchored to the panel and a curved mesh beside it.
 fn rig(name: &str) -> Rig {
+    rig_in(name, PathBuf::new())
+}
+
+/// [`rig`], its scan kept in `folder` (none: in memory only).
+fn rig_in(name: &str, folder: PathBuf) -> Rig {
     let mut p = demo_project();
     p.camera.device = name.into();
     let mut e = Editor::new(p, None);
@@ -94,9 +102,9 @@ fn rig(name: &str) -> Rig {
         let v = white.get(x, y);
         [v, v, v, 255]
     });
-    e.scans.put(crate::editor::scan::ScanData::build(
+    e.scans.put(ScanData::build(
         &out.id,
-        PathBuf::new(),
+        folder,
         name,
         corr,
         white,
@@ -196,10 +204,13 @@ impl Rig {
     /// is given to it).
     fn run(&mut self) {
         let t0 = Instant::now();
-        for step in 0..400u64 {
+        let deadline = t0 + Duration::from_mins(1);
+        let mut step = 0u64;
+        while Instant::now() < deadline {
             self.look();
             self.app
                 .tick_put_back(t0 + Duration::from_millis(step * 300));
+            step += 1;
             if !self.app.live.put_back.busy() && self.app.live.put_back.said.is_some() {
                 return;
             }
@@ -208,6 +219,53 @@ impl Rig {
             }
         }
         panic!("the put-back never ended: {:?}", self.app.editor.status);
+    }
+
+    /// The scan in place now.
+    fn scan(&self) -> Arc<ScanData> {
+        self.app.editor.scans.get(&self.out).unwrap()
+    }
+}
+
+/// Waits until every scan asked to be written is written.
+fn written(writer: &super::keep::ScanWriter) {
+    let deadline = Instant::now() + Duration::from_mins(1);
+    while !writer.idle() {
+        assert!(Instant::now() < deadline, "the scan was never written");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The white photo of the scan kept in `folder`.
+fn white_in(folder: &Path) -> Gray {
+    let img = image::open(folder.join("white.png")).unwrap().into_luma8();
+    Gray {
+        width: img.width(),
+        height: img.height(),
+        data: img.into_raw(),
+    }
+}
+
+/// True when the scan kept in `folder` is `scan` (its map, read back, at the middle of the
+/// camera's picture): a carried scan's map is where the knocked projector lands, many
+/// projector pixels from the old one.
+fn kept_is(folder: &Path, scan: &ScanData) -> bool {
+    let kept = ScanData::load(&scan.projector, folder).unwrap();
+    let mid = (90 * CAM.0 + 160) as usize;
+    let ([ax, ay], [bx, by]) = (kept.corr.proj[mid], scan.corr.proj[mid]);
+    f64::from(ax - bx).hypot(f64::from(ay - by)) < 0.5
+}
+
+fn alert(projector: &str) -> MovedAlert {
+    MovedAlert {
+        projector: projector.into(),
+        dx_proj: 40.0,
+        dy_proj: 0.0,
+        px: 40.0,
+        missing_faces: Vec::new(),
+        stopped_pieces: Vec::new(),
+        proposals: Vec::new(),
+        wizard_open: false,
     }
 }
 
@@ -267,31 +325,33 @@ fn put_it_back_waits_to_be_asked_refuses_blackout_and_moves_every_surface_in_one
     let carried = r.app.editor.scans.get(&r.out).unwrap();
     assert!(!Arc::ptr_eq(&carried, &scan));
 
-    // Undo takes the step back, and the scan it replaced follows (made again on a thread).
+    // Undo takes the step back, and the very scan it replaced comes back with it, at once.
     assert!(r.app.editor.undo());
     assert_eq!(r.app.editor.project.surfaces, before);
-    let deadline = Instant::now() + Duration::from_mins(1);
-    while r
-        .app
-        .editor
-        .scans
-        .get(&r.out)
-        .is_some_and(|s| Arc::ptr_eq(&s, &carried))
-    {
-        assert!(Instant::now() < deadline, "the old scan never came back");
-        r.app.tick_put_back(Instant::now());
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    let back = r.app.editor.scans.get(&r.out).unwrap();
-    let mid = (90 * CAM.0 + 160) as usize;
-    assert_eq!(back.corr.proj[mid], scan.corr.proj[mid]);
-    // Redo: the repaired scan again.
+    r.app.tick_put_back(Instant::now());
+    assert!(Arc::ptr_eq(&r.scan(), &scan), "the scan before the repair");
+    // Undo again a moment later (the edit before the repair): the scan stays the one that
+    // goes with these surfaces, so that the next check does not move them twice.
+    assert!(r.app.editor.undo());
+    r.app.tick_put_back(Instant::now());
+    assert!(Arc::ptr_eq(&r.scan(), &scan));
+    // Redo the older edit: still the scan before the repair. Redo the repair: the carried one.
     assert!(r.app.editor.redo());
     r.app.tick_put_back(Instant::now());
-    assert!(Arc::ptr_eq(
-        &r.app.editor.scans.get(&r.out).unwrap(),
-        &carried
-    ));
+    assert!(Arc::ptr_eq(&r.scan(), &scan));
+    assert!(r.app.editor.redo());
+    r.app.tick_put_back(Instant::now());
+    assert!(Arc::ptr_eq(&r.scan(), &carried), "the repaired scan again");
+    // Undo and a new edit in the same moment: the repair is gone for good, with its scan.
+    assert!(r.app.editor.undo());
+    assert!(r.app.editor.edit(|p| p.surfaces[0].opacity = 0.5));
+    r.app.tick_put_back(Instant::now());
+    assert!(Arc::ptr_eq(&r.scan(), &scan));
+    r.app.tick_put_back(Instant::now());
+    assert!(
+        r.app.live.put_back.kept.is_empty(),
+        "nothing left to follow"
+    );
 }
 
 #[test]
@@ -323,4 +383,283 @@ fn somebody_in_most_of_the_picture_or_a_running_show_changes_nothing() {
         "{}",
         r.app.editor.status
     );
+}
+
+/// A repair saves the show by itself only when nothing else in it was unsaved; otherwise the
+/// carried scan waits for the person's own save, and so does the scan an Undo brings back:
+/// closed without saving, the scan folder and the show file still go together.
+#[test]
+fn the_scan_folder_is_written_only_with_the_show_file_it_goes_with() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("scan-left");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut r = rig_in("put-back-save-cam", folder.clone());
+    let show = dir.path().join("show.lumap.toml");
+    r.app.editor.path = Some(show.clone());
+    let scan = r.scan();
+    // An edit nobody saved: the repair must not save it.
+    assert!(r.app.editor.edit(|p| p.surfaces[0].opacity = 0.9));
+    assert!(r.app.editor.dirty);
+    r.app.ask_put_back(None);
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(said.contains("Save to keep it"), "{said}");
+    assert!(r.app.editor.dirty, "still unsaved");
+    assert!(!show.exists(), "the show was not saved by itself");
+    let carried = r.scan();
+    assert!(!Arc::ptr_eq(&carried, &scan));
+    for _ in 0..3 {
+        r.app.tick_put_back(Instant::now());
+    }
+    written(&r.app.live.put_back.writer);
+    assert!(
+        !folder.join("white.png").exists(),
+        "the carried scan waits for the show to be saved"
+    );
+    // Saved: the scan folder follows.
+    r.app.editor.save().unwrap();
+    r.app.tick_put_back(Instant::now());
+    written(&r.app.live.put_back.writer);
+    assert!(kept_is(&folder, &carried), "the carried scan is kept");
+    assert!(!kept_is(&folder, &scan));
+    // Undo: the old scan is back in the show, but not on disk until the show is saved again.
+    assert!(r.app.editor.undo());
+    r.app.tick_put_back(Instant::now());
+    assert!(Arc::ptr_eq(&r.scan(), &scan));
+    assert!(
+        r.app.editor.status.contains("Save to keep it"),
+        "{}",
+        r.app.editor.status
+    );
+    written(&r.app.live.put_back.writer);
+    assert!(kept_is(&folder, &carried), "the folder goes with the file");
+    r.app.editor.save().unwrap();
+    r.app.tick_put_back(Instant::now());
+    written(&r.app.live.put_back.writer);
+    assert!(
+        kept_is(&folder, &scan),
+        "saved: the scan before the repair is kept"
+    );
+}
+
+/// With nothing else unsaved the repair is saved with its scan at once.
+#[test]
+fn a_repair_of_a_saved_show_saves_it_and_its_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("scan-left");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut r = rig_in("put-back-saved-cam", folder.clone());
+    let show = dir.path().join("show.lumap.toml");
+    r.app.editor.path = Some(show.clone());
+    r.app.editor.save().unwrap();
+    assert!(!r.app.editor.dirty);
+    let saved = std::fs::read_to_string(&show).unwrap();
+    r.app.ask_put_back(None);
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(!said.contains("Save to keep it"), "{said}");
+    assert!(!r.app.editor.dirty, "saved with the repair");
+    assert_ne!(std::fs::read_to_string(&show).unwrap(), saved);
+    let carried = r.scan();
+    r.app.tick_put_back(Instant::now());
+    written(&r.app.live.put_back.writer);
+    assert!(kept_is(&folder, &carried));
+}
+
+/// Two writes of one folder asked for a moment apart never mix: the newest is what is left.
+#[test]
+fn the_newest_write_of_a_scan_folder_wins() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("scan");
+    std::fs::create_dir_all(&folder).unwrap();
+    let make = |level: u8| {
+        let white = Gray::from_fn(CAM.0, CAM.1, |x, _| level.saturating_add((x % 7) as u8));
+        let black = Gray::from_fn(CAM.0, CAM.1, |_, _| 10);
+        let corr = Correspondence {
+            cam_w: CAM.0,
+            cam_h: CAM.1,
+            proj_w: 640,
+            proj_h: 360,
+            proj: vec![[1.0, 1.0]; (CAM.0 * CAM.1) as usize],
+            confidence: vec![240; (CAM.0 * CAM.1) as usize],
+            band: Vec::new(),
+        };
+        let photo = Rgba::from_fn(CAM.0, CAM.1, |x, y| {
+            let v = white.get(x, y);
+            [v, v, v, 255]
+        });
+        let scan = ScanData::build(
+            "left",
+            folder.clone(),
+            "cam",
+            corr,
+            white,
+            black,
+            &photo,
+            &ScanStats::default(),
+        );
+        (Arc::new(scan), photo)
+    };
+    let writer = super::keep::ScanWriter::default();
+    let (a, b, c) = (make(100), make(150), make(200));
+    writer.write(Arc::clone(&a.0), a.1);
+    writer.write(Arc::clone(&b.0), b.1);
+    writer.write(Arc::clone(&c.0), c.1);
+    written(&writer);
+    assert_eq!(white_in(&folder), c.0.white);
+    // A scan with no folder is kept in memory only.
+    let (some, photo) = make(90);
+    let lost = ScanData::build(
+        "left",
+        PathBuf::new(),
+        "cam",
+        some.corr.clone(),
+        some.white.clone(),
+        some.black.clone(),
+        &photo,
+        &ScanStats::default(),
+    );
+    writer.write(Arc::new(lost), photo);
+    assert!(writer.idle());
+}
+
+/// The moved-projector bar stays up while its put-back waits (and says what for), goes with
+/// it once it starts, and comes back when it could not tell; one pressed while its projector
+/// is being put back already goes to that one; one for another projector is never lost.
+#[test]
+fn the_moved_projector_bar_stays_until_its_put_back_starts_and_comes_back_when_nothing_changed() {
+    let mut r = rig("put-back-alert-cam");
+    r.person = Some([40, 20, 290, 165]);
+    // Something else is on the projector: the put-back waits, says so, and the bar stays.
+    r.app.editor.scan_pattern = Some((r.out.clone(), Arc::new(Frame::solid(4, 4, [0, 0, 0, 255]))));
+    r.app.live.moved_alert = Some(alert(&r.out));
+    r.app.put_back_from_alert();
+    assert!(r.app.live.put_back.busy());
+    r.app.tick_put_back(Instant::now());
+    assert!(!r.app.live.put_back.under_way());
+    assert!(
+        r.app.live.moved_alert.is_some(),
+        "the bar stays while it waits"
+    );
+    assert!(
+        r.app.editor.status.contains("Place by light"),
+        "{}",
+        r.app.editor.status
+    );
+    // Nothing else lights the wall meanwhile.
+    let now = Instant::now();
+    assert_eq!(
+        r.app
+            .start_scan(crate::editor::scan::Kind::Drift, None, now),
+        Err(super::PUT_BACK_BUSY.to_string())
+    );
+    assert_eq!(
+        r.app.start_align(&[], false, now),
+        Err(super::PUT_BACK_BUSY.to_string())
+    );
+    r.app.live.auto_placed_queue.push_back(r.out.clone());
+    r.app.editor.scan_pattern = None;
+    r.app.tick_placed_check(now);
+    assert!(r.app.live.auto_placed.is_none(), "no position check");
+    r.app.live.auto_placed_queue.clear();
+    // The wall is free: it starts, and the bar goes with it.
+    r.app.tick_put_back(Instant::now());
+    assert!(r.app.live.put_back.under_way());
+    assert!(r.app.live.moved_alert.is_none(), "handed to its put-back");
+    // Somebody in most of the picture: it cannot tell, and the bar is back.
+    r.run();
+    assert!(r
+        .app
+        .live
+        .put_back
+        .said
+        .clone()
+        .unwrap()
+        .contains("nothing changed"));
+    assert_eq!(
+        r.app.live.moved_alert.as_ref().map(|a| a.projector.clone()),
+        Some(r.out.clone())
+    );
+
+    // A bar pressed while its projector is being put back already goes to that one.
+    r.app.live.moved_alert = None;
+    r.app.ask_put_back(None);
+    r.app.tick_put_back(Instant::now());
+    assert!(r.app.live.put_back.under_way());
+    r.app.live.moved_alert = Some(alert(&r.out));
+    r.app.put_back_from_alert();
+    assert!(r.app.live.moved_alert.is_none());
+    assert!(r.app.live.put_back.run.as_ref().unwrap().alert.is_some());
+    r.run();
+    assert!(r.app.live.moved_alert.is_some(), "back, as nothing changed");
+
+    // A bar for a projector that cannot be put back stays up.
+    let other = r.app.editor.project.outputs[1].id.clone();
+    r.app.live.moved_alert = Some(alert(&other));
+    r.app.put_back_from_alert();
+    assert!(!r.app.live.put_back.busy());
+    assert_eq!(
+        r.app.live.moved_alert.as_ref().map(|a| a.projector.clone()),
+        Some(other)
+    );
+}
+
+/// A put-back that could not tell leaves the go-live lines up and has them offer the scan; one
+/// that put the picture back answers them.
+#[test]
+fn a_put_back_answers_the_go_live_lines_or_offers_the_scan_when_it_could_not_tell() {
+    let mut r = rig("put-back-golive-cam");
+    r.app.live.drift = Some(vec![crate::editor::scan::DriftReport {
+        projector: r.out.clone(),
+        mean: 12.0,
+        max: 20.0,
+        camera_moved: 0.0,
+    }]);
+    r.app.live.placed_reports = vec![PlacedReport {
+        projector: r.out.clone(),
+        moved: Some(true),
+        say: "It moved".into(),
+    }];
+    let lines = || {
+        vec![Check {
+            ok: false,
+            text: "Moved since the scan".into(),
+            fix: Some(Fix::Realign),
+        }]
+    };
+    let offered = |r: &Rig| {
+        let mut checks = lines();
+        crate::editor::panels::golive::offer_scan_after_put_back(
+            &mut checks,
+            &r.app.live.put_back.said_scan_again(&r.app.editor),
+            r.app.live.drift.as_deref(),
+            &r.app.live.placed_reports,
+        );
+        checks[0].fix
+    };
+    assert_eq!(offered(&r), Some(Fix::Realign), "two photos first");
+    // Somebody in the way: it could not tell, so the line offers the scan now.
+    r.person = Some([40, 20, 290, 165]);
+    r.app.ask_put_back(Some(r.out.clone()));
+    r.run();
+    assert_eq!(
+        r.app.live.put_back.said_scan_again(&r.app.editor),
+        vec![r.out.clone()]
+    );
+    assert_eq!(r.app.live.placed_reports.len(), 1, "still moved");
+    assert_eq!(offered(&r), Some(Fix::Rescan));
+    // They moved: the picture is put back, and the lines are answered.
+    r.person = None;
+    r.app.ask_put_back(Some(r.out.clone()));
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(said.contains("put the picture back"), "{said}");
+    assert!(r.app.live.placed_reports.is_empty());
+    assert_eq!(r.app.live.drift.as_deref().map(<[_]>::len), Some(0));
+    assert!(r
+        .app
+        .live
+        .put_back
+        .said_scan_again(&r.app.editor)
+        .is_empty());
 }

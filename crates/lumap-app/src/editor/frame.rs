@@ -339,6 +339,7 @@ impl LumapApp {
             panels::steps::map::action_bar(ctx, &mut self.editor, &self.canvas);
             panels::steps::content::canvas_drop(ctx, &mut self.editor, &self.canvas);
         }
+        let scan_again = self.live.put_back.said_scan_again(&self.editor);
         panels::golive::sheet(
             ctx,
             &mut self.editor,
@@ -348,6 +349,7 @@ impl LumapApp {
             self.live.drift.as_deref(),
             &self.live.placed_reports,
             self.live.auto_placed.is_some(),
+            &scan_again,
             &self.pace,
             &self.camera,
             &mut actions,

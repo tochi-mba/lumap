@@ -2,6 +2,7 @@
 
 use super::{surface_area_norm, Editor, ScanData};
 use crate::scan::guard_spots::{self, GuardSource};
+use crate::scan::light::ScanLight;
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
@@ -48,6 +49,11 @@ pub struct BumpedRealignReport {
     /// The colour photo the carried scan is kept with (`camera.png`) when repaired: save the
     /// scan with it ([`ScanData::save`]) so that the scan on disk matches the moved surfaces.
     pub photo: Option<Rgba>,
+    /// The repair's one undo step, tagged in the editor's history
+    /// ([`lumap_core::undo::History::tagged`]) so that its scan can follow Undo and Redo.
+    /// `None` when the repair changed nothing in the show (a camera move with no surface
+    /// anchored to the camera's picture): the carried scan then has no step to follow.
+    pub step: Option<u64>,
 }
 
 impl BumpedRealignBackup {
@@ -265,17 +271,19 @@ pub fn apply_homography_refit(
     proj_move: &Homography,
     anchored_only: bool,
 ) -> Result<usize, String> {
-    refit(editor, projector, (cam_move, proj_move), anchored_only, &[])
+    refit(editor, projector, (cam_move, proj_move), anchored_only, &[]).map(|(n, _)| n)
 }
 
-/// [`apply_homography_refit`], showing the ambient pieces `revive` again in the same step.
+/// [`apply_homography_refit`], showing the ambient pieces `revive` again in the same step:
+/// how many surfaces changed, and the step's tag in the history. Records no step at all when
+/// nothing would change (a camera move with no anchored surface, say).
 fn refit(
     editor: &mut Editor,
     projector: &str,
     (cam_move, proj_move): (&Homography, &Homography),
     anchored_only: bool,
     revive: &[String],
-) -> Result<usize, String> {
+) -> Result<(usize, Option<u64>), String> {
     let out = editor
         .project
         .output(projector)
@@ -311,30 +319,45 @@ fn refit(
             .iter()
             .map(|&p| map_norm_pt(p, proj_move, pw, ph))
             .collect::<Result<_, _>>()?;
-        match &mut warp {
-            WarpKind::Quad(q) => q.corners.copy_from_slice(&mapped[..4]),
-            WarpKind::Bezier(b) => b.control_points = mapped,
-        }
-        let anchor = match &s.face_anchor {
-            Some(a) => {
-                let q = match &warp {
-                    WarpKind::Quad(q) => q.corners,
-                    WarpKind::Bezier(b) => b.outer_quad().corners,
-                };
-                let cam_q =
-                    map_norm_quad(&a.camera_quad, cam_move, cw, ch).unwrap_or(a.camera_quad);
-                Some(FaceAnchor {
-                    name: a.name.clone(),
-                    camera_quad: cam_q,
-                    area: surface_area_norm(&q),
-                })
+        // A projector that did not move (the camera did) leaves every point exactly where it
+        // was, not a rounding away.
+        let moved = pts.iter().zip(&mapped).any(|(a, b)| a.distance(*b) > STILL);
+        if moved {
+            match &mut warp {
+                WarpKind::Quad(q) => q.corners.copy_from_slice(&mapped[..4]),
+                WarpKind::Bezier(b) => b.control_points = mapped,
             }
-            None => None,
-        };
-        updates.push((s.id.clone(), warp, anchor));
+        }
+        let anchor = s.face_anchor.as_ref().map(|a| {
+            let q = match &warp {
+                WarpKind::Quad(q) => q.corners,
+                WarpKind::Bezier(b) => b.outer_quad().corners,
+            };
+            let cam_q = map_norm_quad(&a.camera_quad, cam_move, cw, ch).unwrap_or(a.camera_quad);
+            let still = a
+                .camera_quad
+                .iter()
+                .zip(&cam_q)
+                .all(|(p, q)| p.distance(*q) <= STILL);
+            FaceAnchor {
+                name: a.name.clone(),
+                camera_quad: if still { a.camera_quad } else { cam_q },
+                area: if moved { surface_area_norm(&q) } else { a.area },
+            }
+        });
+        if warp != s.warp || anchor != s.face_anchor {
+            updates.push((s.id.clone(), warp, anchor));
+        }
     }
+    let revived = editor
+        .project
+        .ambient
+        .pieces
+        .iter()
+        .any(|pc| !pc.visible && revive.contains(&pc.id));
     let n = updates.len();
-    if n > 0 {
+    let mut step = None;
+    if n > 0 || revived {
         let done = editor.edit_repair("Put the picture back", |p| {
             for (id, warp, anchor) in updates {
                 if let Some(s) = p.surface_mut(&id) {
@@ -355,10 +378,15 @@ fn refit(
                     .into(),
             );
         }
+        // Something changed, so the step just recorded is this one.
+        step = editor.history.tag_top();
     }
     editor.status = format!("Realigned {} after bump", count(n, "surface"));
-    Ok(n)
+    Ok((n, step))
 }
+
+/// Normalised distance under which a point carried by a move counts as not moved.
+const STILL: f64 = 1e-9;
 
 /// Recovers from a projector/camera bump using two dot photos (`plus_now`, `minus_now`).
 /// [`solve_put_back`] and [`apply_put_back`] in one go, on this thread.
@@ -477,7 +505,8 @@ fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
         bits_x: 0,
         bits_y: 0,
     };
-    let new_scan = ScanData::build(
+    let light = carried_light(scan, &res.camera_move);
+    let mut new_scan = ScanData::build(
         &scan.projector,
         scan.folder.clone(),
         &scan.stats.camera,
@@ -487,6 +516,9 @@ fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
         &photo,
         &stats,
     );
+    if light.is_known() {
+        new_scan.set_light(light);
+    }
     PutBackSolved {
         verdict,
         carried: Some(Carried {
@@ -495,6 +527,37 @@ fn carry(scan: &ScanData, verdict: RealignVerdict) -> PutBackSolved {
             photo,
             old_photo,
         }),
+    }
+}
+
+/// The scan's direct light and glow carried by the camera's move, as its white and black
+/// photos are: what the decoder measured stays with the place in the room it was measured on.
+/// Not known when the scan had none, or had them for another camera size.
+fn carried_light(scan: &ScanData, camera_move: &Homography) -> ScanLight {
+    let size = (scan.corr.cam_w, scan.corr.cam_h);
+    let fits = |g: &Gray| (g.width, g.height) == size;
+    if !scan.light.is_known() || !fits(&scan.light.direct) {
+        return ScanLight::default();
+    }
+    if is_still(camera_move, &scan.light.direct) {
+        return scan.light.clone();
+    }
+    let glow = if scan.light.glow_for(size).is_some() {
+        // A mask stays a mask: the warp's soft edges are cut back to in or out.
+        let soft = vision_shift::warp_gray(&scan.light.glow, camera_move);
+        Gray::from_fn(soft.width, soft.height, |x, y| {
+            if soft.get(x, y) >= 128 {
+                255
+            } else {
+                0
+            }
+        })
+    } else {
+        Gray::default()
+    };
+    ScanLight {
+        direct: vision_shift::warp_gray(&scan.light.direct, camera_move),
+        glow,
     }
 }
 
@@ -561,6 +624,7 @@ fn no_change_report(editor: &mut Editor, verdict: RealignVerdict) -> BumpedReali
         missing_faces: Vec::new(),
         backup: None,
         photo: None,
+        step: None,
     }
 }
 
@@ -590,6 +654,17 @@ pub fn apply_put_back_reviving(
     let (RealignVerdict::Repaired(res), Some(carried)) = (verdict.clone(), carried) else {
         return no_change_report(editor, verdict);
     };
+    let missing = fallen_faces_homography(editor, projector, &res.projector_move);
+    let (refitted, step) = match refit(
+        editor,
+        projector,
+        (&res.camera_move, &res.projector_move),
+        false,
+        revive,
+    ) {
+        Ok(n) => n,
+        Err(reason) => return no_change_report(editor, RealignVerdict::ScanAgain { reason }),
+    };
     let backup = BumpedRealignBackup {
         projector: projector.to_string(),
         folder: scan.folder.clone(),
@@ -600,18 +675,7 @@ pub fn apply_put_back_reviving(
         photo: carried.old_photo,
         valid_fraction: scan.stats.valid_fraction,
         mean_contrast: scan.stats.mean_contrast,
-        applied_edit: true,
-    };
-    let missing = fallen_faces_homography(editor, projector, &res.projector_move);
-    let refitted = match refit(
-        editor,
-        projector,
-        (&res.camera_move, &res.projector_move),
-        false,
-        revive,
-    ) {
-        Ok(n) => n,
-        Err(reason) => return no_change_report(editor, RealignVerdict::ScanAgain { reason }),
+        applied_edit: step.is_some(),
     };
     editor.scans.put(carried.scan);
     BumpedRealignReport {
@@ -621,6 +685,7 @@ pub fn apply_put_back_reviving(
         missing_faces: missing,
         backup: Some(backup),
         photo: Some(carried.photo),
+        step,
     }
 }
 

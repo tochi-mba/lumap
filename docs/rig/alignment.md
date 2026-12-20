@@ -43,7 +43,7 @@ what moved:
 
 - **The projector** (turned, zoomed or pushed a little): every surface of it moves by that much,
   every corner and every point of a curved mesh, so curves stay curved. It is one step:
-  **Undo** takes it back, scan included.
+  **Undo** takes it back, scan included, and **Redo** brings both again.
 - **The camera**: the surfaces stay; the scan is moved to where the camera is now.
 - **One object** (only its dots disagree): nothing changes, and the message names the surface to
   fit again.
@@ -58,8 +58,16 @@ photos at the moment of the check, which works the same.
 sentence of the position check when it found the projector moved, behind **Re-align** in the
 go-live check, at the top of the live screen, and on the phone remote (*Projector bumped?*, for
 the full and show links). It runs only when you press it, never under **Blackout** (the dots are
-light) and never while a show is running (stop the show first). The repaired scan is saved with
-the show.
+light) and never while a show is running (stop the show first). While something else has the
+wall (a scan, its *Review surface positions* sheet, Place by light), the status line says what
+*Put it back* waits for, and the bar stays up until it starts; nothing else lights the wall
+meanwhile. When the photos could not tell, the go-live check's **Re-align** line offers *Scan
+again* instead.
+
+A show that was saved before the repair is saved with it. If it had other changes nobody saved,
+lumap saves nothing by itself: the message ends *Save to keep it.*, and the repaired scan is
+kept in its folder when you save. Close without saving and the show and its scan are both as
+you last saved them.
 
 ## When the projector moves later
 

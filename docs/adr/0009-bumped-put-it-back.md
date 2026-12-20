@@ -1,7 +1,7 @@
 # 0009: A bumped projector is put back from two photos of guard dots
 
 - **Status:** Accepted
-- **Date:** 2026-12-20
+- **Date:** 2026-12-20 (updated 2026-12-20: undo by the history, saving, the wall while asked)
 - **Related todo / PR:** `bumped-put-it-back` / PR #56
 
 ## Context
@@ -56,11 +56,29 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
    it), and it gives the wall back at once if either comes in the middle. The position checks
    that run by themselves (last night's, the go-live sheet's) still only report; their report
    offers *Put it back*.
-7. **Disk and undo stay in step.** After a repair the carried scan is written to its folder on
-   a thread and a show with a file is saved, so that the scan and the surfaces still agree when
-   the show opens again; otherwise the next check would move the surfaces a second time. Undo
-   of the one step puts the replaced scan back (rebuilt from the backup on a thread), Redo the
-   carried one.
+7. **It has the wall from the ask.** While a put-back is asked for or under way no scan,
+   position check, Projector Follow check, alignment check or beacon search starts (they say
+   why, or wait), so that nothing else's white is photographed as dots while the camera wakes.
+   A put-back that must wait for something else on the wall (a scan, its *Review surface
+   positions* sheet, Place by light) says in the status what it waits for, and the
+   moved-projector bar stays up until it starts.
+8. **Undo follows the history, not the surfaces.** The repair's step is tagged in the undo
+   history (`History::tag_top`, `History::tagged`). The scan in place is the carried one while
+   that step is done and the very scan it replaced (kept as it was, closeups, light and all)
+   while it is undone, whatever other steps are undone or redone around it; a repair that
+   changes nothing in the show (a camera move with no anchored surface) records no step. The
+   carried scan keeps the scan's direct light and glow, moved with the camera as its white and
+   black photos are.
+9. **Disk agrees with the show file.** A show with a file and no other unsaved edits is saved
+   with the repair and its carried scan written to the folder. Otherwise nothing is saved by
+   itself: the message ends "Save to keep it.", and the scan folder is written at the person's
+   next save, so a show closed without saving keeps its old file and its old scan together. The
+   same goes for the scan an Undo or Redo of the repair brings back. A show with no file writes
+   its scan at once (its waiting folder goes with it when it is first saved). One writer a
+   folder, the newest write winning, so two writes never mix their files.
+10. **The go-live lines follow it.** A put-back that put the picture back, or found it had not
+   moved, answers the drift and position lines of that projector; one that could not tell has
+   its *Re-align* line offer *Scan again*.
 
 ## Alternatives Considered
 
@@ -88,7 +106,9 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
 - An object pulled out from the wall is seen only through its dots' parallax: the drawn rooms
   put the projector and the camera a metre apart and pull the cabinet 30 to 45 cm out. A thing
   slid along the wall moves no dot and is not seen.
-- Saving the show after a repair writes any other unsaved edits too; the status line says the
-  picture was put back, and Undo takes the step back.
-- Invariants: the repair is one undo step; *ScanAgain* changes nothing; the scan on disk is
-  rewritten only after the surfaces moved.
+- A repair of a show with other unsaved edits is not saved by itself; the person saves when they
+  choose, and until then the scan folder holds the scan their saved file goes with. The autosave
+  (crash recovery) can still hold moved surfaces beside the old scan until that save.
+- Invariants: the repair is one undo step; *ScanAgain* changes nothing; the scan in place follows
+  the step's place in the history; the scan folder is written only when the show file on disk
+  goes with it.

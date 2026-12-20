@@ -471,7 +471,7 @@ impl LumapApp {
         }
         if let Some(start) = actions.locate_controller {
             if start {
-                if self.optical_scan_active() {
+                if self.optical_scan_active() || self.live.put_back.busy() {
                     self.live.pending_controller_scan = true;
                     self.editor.status =
                         "Will locate controller right after the scan finishes.".into();
@@ -488,7 +488,7 @@ impl LumapApp {
             }
         }
         if let Some(id) = &actions.locate_lamp {
-            if self.optical_scan_active() {
+            if self.optical_scan_active() || self.live.put_back.busy() {
                 self.editor.status = "The camera is busy: locate the lamp when it is done.".into();
             } else {
                 self.start_locating(vec![id.clone()], now);

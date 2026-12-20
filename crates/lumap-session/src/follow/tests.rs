@@ -469,6 +469,9 @@ fn a_put_back_uses_the_spots_the_scan_kept_and_moves_every_surface_in_one_undo_s
     assert_eq!(report.refitted_surfaces, 2);
     assert!(report.photo.is_some());
     assert_eq!(e.history.undo_len(), steps + 1, "one undo step");
+    // The step is tagged, so that the app's scan can follow it through Undo and Redo.
+    let step = report.step.unwrap();
+    assert_eq!(e.history.tagged(step), lumap_core::undo::Tagged::Done);
     assert!(matches!(
         e.project.surface("dome").unwrap().warp,
         WarpKind::Bezier(_)
@@ -484,6 +487,133 @@ fn a_put_back_uses_the_spots_the_scan_kept_and_moves_every_surface_in_one_undo_s
     assert!(restore_with_scan(&mut e, true, old));
     assert_eq!(e.project.surfaces, orig);
     assert_eq!(e.history.undo_len(), steps);
+    assert_eq!(e.history.tagged(step), lumap_core::undo::Tagged::Undone);
+}
+
+/// A camera move (the projector stayed): every point of every surface stays exactly where it
+/// was, so with no surface anchored to the camera's picture no step is recorded at all, and
+/// with one the step only carries its anchor.
+#[test]
+fn a_camera_move_records_a_step_only_when_an_anchor_changes() {
+    let mut e = Editor::new(demo_project(), None);
+    let out = e.project.outputs[0].id.clone();
+    let corners = [
+        Vec2::ZERO,
+        Vec2::new(1.0, 0.0),
+        Vec2::new(1.0, 1.0),
+        Vec2::new(0.0, 1.0),
+    ];
+    let nudged = corners.map(|c| Vec2::new(c.x + 6.0, c.y + 4.0));
+    let cam_move = Homography::from_points(corners, nudged).unwrap();
+    // Warps whose corners are not round numbers: a rounding away would show.
+    e.edit(|p| {
+        for s in p.surfaces.iter_mut().filter(|s| s.output == out) {
+            s.face_anchor = None;
+            if let WarpKind::Quad(q) = &mut s.warp {
+                for c in &mut q.corners {
+                    c.x = c.x * 0.97 + 0.0123;
+                    c.y = c.y * 0.93 + 0.0071;
+                }
+            }
+        }
+    });
+    let before = e.project.clone();
+    let steps = e.history.undo_len();
+    let n =
+        apply_homography_refit(&mut e, &out, &cam_move, &Homography::identity(), false).unwrap();
+    assert_eq!(n, 0, "nothing changed");
+    assert_eq!(e.project, before);
+    assert_eq!(e.history.undo_len(), steps, "no step for nothing");
+
+    let first = e
+        .project
+        .surfaces
+        .iter()
+        .position(|s| s.output == out)
+        .unwrap();
+    e.edit(|p| {
+        p.surfaces[first].face_anchor = Some(FaceAnchor {
+            name: "panel".into(),
+            camera_quad: [
+                Vec2::new(0.2, 0.2),
+                Vec2::new(0.5, 0.2),
+                Vec2::new(0.5, 0.5),
+                Vec2::new(0.2, 0.5),
+            ],
+            area: 0.09,
+        });
+    });
+    let warps: Vec<WarpKind> = e.project.surfaces.iter().map(|s| s.warp.clone()).collect();
+    let steps = e.history.undo_len();
+    let n =
+        apply_homography_refit(&mut e, &out, &cam_move, &Homography::identity(), false).unwrap();
+    assert_eq!(n, 1, "only the anchored surface");
+    assert_eq!(e.history.undo_len(), steps + 1);
+    let now: Vec<WarpKind> = e.project.surfaces.iter().map(|s| s.warp.clone()).collect();
+    assert_eq!(now, warps, "no surface moved");
+    let anchor = e.project.surfaces[first].face_anchor.clone().unwrap();
+    assert!(anchor.camera_quad[0].distance(Vec2::new(0.2, 0.2)) > 1e-3);
+    assert!(
+        (anchor.area - 0.09).abs() < 1e-15,
+        "the surface did not move: its area stays"
+    );
+}
+
+/// What the decoder measured of the light stays with the carried scan: a shadow that only
+/// glows with bounced light is still not reached after a put-back.
+#[test]
+fn a_put_back_keeps_the_scans_direct_light_and_glow() {
+    let (mut e, out_id, _, _, _, true_p) = rig_fixture();
+    let old = e.scans.get(&out_id).unwrap();
+    let (cw, ch) = (old.corr.cam_w, old.corr.cam_h);
+    let shadow = |x: u32, y: u32| (100..140).contains(&x) && (60..100).contains(&y);
+    let rgba = Rgba::from_fn(cw, ch, |x, y| {
+        let v = old.white.get(x, y);
+        [v, v, v, 255]
+    });
+    let mut lit = ScanData::build(
+        &out_id,
+        PathBuf::new(),
+        "cam",
+        old.corr.clone(),
+        old.white.clone(),
+        old.black.clone(),
+        &rgba,
+        &ScanStats::default(),
+    );
+    lit.set_light(crate::scan::light::ScanLight {
+        direct: Gray::from_fn(cw, ch, |x, y| if shadow(x, y) { 0 } else { 120 }),
+        glow: Gray::from_fn(cw, ch, |x, y| if shadow(x, y) { 255 } else { 0 }),
+    });
+    assert_eq!(lit.unreached.mask.get(120, 80), 255, "the fixture's shadow");
+    e.scans.put(lit);
+    let (spots, _) = guard_spots_for_put_back(&e, &out_id).unwrap();
+    let (pn, mn) = rig_dot_photos(&e, &out_id, &spots, &true_p);
+    let report = realign_after_bump(
+        &mut e,
+        &out_id,
+        &spots,
+        &pn,
+        &mn,
+        &RealignSettings::default(),
+    );
+    assert!(
+        matches!(report.verdict, RealignVerdict::Repaired(_)),
+        "{:?}",
+        report.verdict
+    );
+    let carried = e.scans.get(&out_id).unwrap();
+    assert!(carried.light.is_known(), "the direct light was kept");
+    assert!(carried.light.direct.get(120, 80) <= 2);
+    assert!(carried.light.direct.get(30, 30) >= 110);
+    assert_eq!(carried.light.glow.get(120, 80), 255);
+    assert_eq!(carried.light.glow.get(30, 30), 0);
+    assert_eq!(
+        carried.unreached.mask.get(120, 80),
+        255,
+        "the glowing shadow is still not reached"
+    );
+    assert_eq!(carried.unreached.mask.get(30, 30), 0);
 }
 
 #[test]

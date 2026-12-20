@@ -264,6 +264,9 @@ impl LumapApp {
         if self.lab.checking_the_wall() {
             return Err("A wall check is running: wait for it to finish.".into());
         }
+        if self.live.put_back.busy() {
+            return Err(crate::editor::put_back::PUT_BACK_BUSY.into());
+        }
         let settings = align::Settings {
             tolerance: self.live.align.tolerance(),
             ..align::Settings::default()
