@@ -2888,12 +2888,12 @@ Everything dark at once, until you lift it. The B key does it.
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Scan the room](../rig/scan.md), [Controllers](../rig/controllers.md), [The ambient scene](../ambient/room-switch.md), [The room lamp](../ambient/room-lamp.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Scan the room](../rig/scan.md), [Check the alignment](../rig/alignment.md), [Controllers](../rig/controllers.md), [The ambient scene](../ambient/room-switch.md).
 
 <details>
-<summary>and 15 more</summary>
+<summary>and 16 more</summary>
 
-[Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md).
+[The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -3038,12 +3038,12 @@ A page on your phone that runs the show. Scan the code in Perform's Control tab 
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [The content library](../design/library.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Style packs](../design/style-packs.md), [Screens and windows](../design/screens.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Check the alignment](../rig/alignment.md), [The content library](../design/library.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Style packs](../design/style-packs.md).
 
 <details>
-<summary>and 22 more</summary>
+<summary>and 23 more</summary>
 
-[The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [AI Companion](../interactive/companion.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The companion API](../developers/companion.md).
+[Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [AI Companion](../interactive/companion.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The companion API](../developers/companion.md).
 
 </details>
 

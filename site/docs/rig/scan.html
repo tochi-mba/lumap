@@ -199,7 +199,10 @@ shows white, black and stripe patterns while the others stay black: about twenty
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one <a class="term" data-term="exposure" href="action-camera.html">exposure</a> before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/</code>
 (<code>photo.png</code>, <code>camera.png</code>, <code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>scan.toml</code>, <code>room.toml</code>) and the
-projector remembers its folder (<code>scan = &quot;…&quot;</code> in the project file).
+projector remembers its folder (<code>scan = &quot;…&quot;</code> in the project file). At its end the scan also picks
+about two dozen well-read, matte places on the wall and keeps them in <code>scan.toml</code>: after a bump,
+<em>Put it back</em> shows dots on them and puts the picture back from two photos (see
+<a href="alignment.html#when-the-projector-is-bumped">Check the alignment</a>).
 Beside <em>Scan the room</em>, <em>Check &amp; fine-tune...</em> opens the <a class="term" data-term="calibration-studio" href="calibration-studio.html">Calibration Studio</a> on its checklist
 (before any scan, on the camera check and <a class="term" data-term="quick-scan" href="calibration-studio.html">Quick Scan</a>): <em><a class="term" data-term="projector-drift" href="calibration-studio.html">Check projector drift</a></em>, <em>Check
 alignment of all surfaces</em>, <em>Did it move?</em>, <em><a class="term" data-term="check-glare" href="calibration-studio.html">Check glare</a></em> and <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>, each with a line on
@@ -329,6 +332,9 @@ Any pair still off after its repeats is recorded as suspect for the next stage. 
 of checked pairs fail (after at least six pairs), lumap turns the check off for that scan, logs
 it, and finishes as usual. At the end of the projector's stripes, closing black and white photos
 are compared with the opening pair in the same way.</p>
+<p>While photos are being taken again, the line at the foot of the scan sheet says why and what to
+do, for example <em>Taking photos again: something moved in the light. Stay out of the light until
+the scan is done.</em> The rung of a pair taken twice names what spoiled its first try.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -341,7 +347,7 @@ are compared with the opening pair in the same way.</p>
             <a class="prev" rel="prev" href="action-camera.html"><span>Previous</span>Wi-Fi cameras</a>
             <a class="next" rel="next" href="scan-daylight.html"><span>Next</span>Scan in daylight</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20the%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20the%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

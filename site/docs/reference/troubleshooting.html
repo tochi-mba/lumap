@@ -292,9 +292,20 @@ projector is where it was scanned. A moved one is reported, for example <em>P1 h
 scan: its light lands 12 px across and 3 px down from where it did ... Put it back or scan
 again.</em></p>
 <ol>
-<li>Press <strong>Re-align</strong> in the go-live check (or <strong>Check with the camera</strong> first if it says <em>Not
-checked with the camera since the scan</em>). lumap flashes white and black and moves the scan to
-where the projector is now.</li>
+<li>Press <strong>Put it back</strong> beside that sentence, on the bar <em>The projector was bumped. Put the
+picture back?</em>, or <strong>Re-align</strong> in the go-live check. Two photos with dots on the wall, and
+every surface moves back onto its object in one step (<strong>Undo</strong> takes it back).</li>
+<li><em>Could not put P1 back, so nothing changed</em> with <em>Only 9 of 24 guard spots could be read</em>:
+something or somebody covers much of the wall, or the room is too bright. Step out of the
+light, dim the room and press <strong>Put it back</strong> again, or scan again.</li>
+<li><em>Realignment fit did not improve accuracy</em>: the projector moved in a way two photos cannot
+undo (it was moved far, or something was moved with it). Scan again.</li>
+<li><em>Something in the room was moved (door), not P1: nothing changed</em>: one object moved, not the
+projector. Put it back where it was, or fit that surface again.</li>
+<li><em>The camera was moved, not P1</em>: the scan now fits where the camera stands; the surfaces did
+not move.</li>
+<li><em>The wall is blacked out</em> or <em>A show is running</em>: lift the blackout, or stop the show, then
+press <strong>Put it back</strong>.</li>
 <li>If it says <em>The camera moved since the scan</em>, the camera moved, not the projector: press
 <strong>Scan again</strong>, or <strong>Re-align</strong> in the status bar (<em>Camera moved 8 px since the scan</em>), which
 moves the scans to where the camera stands now without projecting anything.</li>
@@ -543,7 +554,8 @@ screen meanwhile.</li>
 goes.</em> Two displays have the size the projector had, so lumap would not guess. In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, press
 <strong>Identify</strong> and pick the projector's display under <strong>Display</strong>.</li>
 <li><em>... has moved since its scan. Put it back or scan again.</em> The quiet check found the
-projector's light where the scan saw none. Put the projector back, or scan again.</li>
+projector's light where the scan saw none. Press <strong>Put it back</strong> beside the sentence (two
+photos with dots, see <a href="#a-projector-was-bumped">A projector was bumped</a>), or scan again.</li>
 <li><em>Blackout is on, so lumap did not check that the projector has not moved.</em> End the blackout,
 then press <strong><a class="term" data-term="check-position" href="../rig/calibration-studio.html">Check position</a></strong>.</li>
 <li><em>There is no camera, so lumap could not check that the projector has not moved.</em> Plug the
