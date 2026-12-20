@@ -170,6 +170,7 @@
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
           </ul></details>
         </nav>
       </div>
@@ -189,6 +190,9 @@
           <li class="level-2"><a href="#lumap-export-mapping">lumap export-mapping</a></li>
           <li class="level-2"><a href="#lumap-import-mapping">lumap import-mapping</a></li>
           <li class="level-2"><a href="#lumap-mappings">lumap mappings</a></li>
+          <li class="level-2"><a href="#lumap-logs-why">lumap logs why</a></li>
+          <li class="level-2"><a href="#lumap-logs-list">lumap logs list</a></li>
+          <li class="level-2"><a href="#lumap-logs-report">lumap logs report</a></li>
           <li class="level-2"><a href="#lumap-export-stage">lumap export-stage</a></li>
           <li class="level-2"><a href="#lumap-mcp-companion">lumap mcp-companion</a></li>
           <li class="level-2"><a href="#lumap-assistant-fix-scan">lumap assistant fix-scan</a></li>
@@ -337,6 +341,34 @@
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
 <p>Example: List the rooms you saved.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
+<h2 id="lumap-logs-why">lumap logs why <a class="heading-link" href="#lumap-logs-why" aria-label="Link to: lumap logs why"><span aria-hidden="true">#</span></a></h2>
+<p>Say how a run ended and why, as far as its log shows: clean, a crash, a hang, a kill; what was slow; how busy the machine was; the last minute; what the log cannot tell.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs why [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap logs why [OPTIONS]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap logs why"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--run &lt;RUN&gt;</code></td><td>The run to read, by its id or the end of it (see <code>lumap logs list</code>)</td><td>-</td></tr>
+<tr><td><code>--last</code></td><td>The last run of the app (the default)</td><td>-</td></tr>
+<tr><td><code>--json</code></td><td>Print the verdict as <a class="term" data-term="json" href="../developers/lab.html">JSON</a></td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: lumap failed: read what its last run left behind, and how it ended.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs why">Copy</button><pre tabindex="0"><code class="language-text">lumap logs why</code></pre></div>
+<h2 id="lumap-logs-list">lumap logs list <a class="heading-link" href="#lumap-logs-list" aria-label="Link to: lumap logs list"><span aria-hidden="true">#</span></a></h2>
+<p>List the runs whose logs are kept, oldest first, with how each one ended.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs list">Copy</button><pre tabindex="0"><code class="language-text">lumap logs list</code></pre></div>
+<p>Example: See which runs still have their logs, and which of them died.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs list">Copy</button><pre tabindex="0"><code class="language-text">lumap logs list</code></pre></div>
+<h2 id="lumap-logs-report">lumap logs report <a class="heading-link" href="#lumap-logs-report" aria-label="Link to: lumap logs report"><span aria-hidden="true">#</span></a></h2>
+<p>Save a report on a run to a folder: its two log files, the verdict and the settings, with paths, <a class="term" data-term="token" href="../developers/lab.html">tokens</a> and file names of songs and films taken out. Nothing is sent.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs report [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap logs report [OPTIONS]</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap logs report"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--run &lt;RUN&gt;</code></td><td>The run to report on (the last run of the app when left out)</td><td>-</td></tr>
+<tr><td><code>-o, --out &lt;OUT&gt;</code></td><td>The folder the report's folder is made in (a <code>reports</code> folder beside the logs when left out)</td><td>-</td></tr>
+</tbody></table></div>
+<p>Example: Put the last run's logs and the verdict in one folder to send, your name taken out.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs report --out Desktop">Copy</button><pre tabindex="0"><code class="language-text">lumap logs report --out Desktop</code></pre></div>
 <h2 id="lumap-export-stage">lumap export-stage <a class="heading-link" href="#lumap-export-stage" aria-label="Link to: lumap export-stage"><span aria-hidden="true">#</span></a></h2>
 <p>Export a <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> Stage Kit (<code>stage.json</code> and <code>stage_template.png</code>) for Unity or other engines.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap export-stage [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap export-stage [OPTIONS] &lt;PROJECT&gt;</code></pre></div>

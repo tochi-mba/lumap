@@ -170,6 +170,7 @@
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
           </ul></details>
         </nav>
       </div>
@@ -209,6 +210,7 @@
           <li class="level-2"><a href="#files-and-updates">Files and updates</a></li>
           <li class="level-3"><a href="#a-show-will-not-open">A show will not open</a></li>
           <li class="level-3"><a href="#recover-after-a-crash">Recover after a crash</a></li>
+          <li class="level-3"><a href="#lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself</a></li>
           <li class="level-3"><a href="#media-moved">Media moved</a></li>
           <li class="level-3"><a href="#an-update-will-not-install">An update will not install</a></li>
           <li class="level-2"><a href="#after-a-restart-the-room-did-not-come-back">After a restart the room did not come back</a></li>
@@ -340,7 +342,9 @@ output and that no other app holds it alone, then reopen the show.</li>
 computer is busy (running at 14 fps ... - close heavy apps before going live)</em>, naming the
 heaviest content.</p>
 <ol>
-<li>Close other heavy apps (browsers with video, games, screen recorders).</li>
+<li>Close other heavy apps (browsers with video, games, screen recorders). After the show,
+<code>lumap logs why</code> says whether other programs had the processor
+(<a href="#lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself</a>).</li>
 <li>Hover the frame-rate readout in the status bar: <em>Heaviest sources</em> names what costs the most.
 Use a lighter look there, or a smaller video.</li>
 <li>Plug a laptop in: on battery, Windows slows the <a class="term" data-term="gpu" href="requirements.html#graphics">graphics card</a>.</li>
@@ -490,6 +494,21 @@ rewrites the file in the current format.</li>
 beside the show as <code>&lt;name&gt;.autosave</code>; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: <em>Quit without saving</em>
 deletes the autosave.</p>
+<h3 id="lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself <a class="heading-link" href="#lumap-stopped-froze-or-closed-by-itself" aria-label="Link to: lumap stopped, froze or closed by itself"><span aria-hidden="true">#</span></a></h3>
+<p>lumap keeps a log of every run, and can read it for you.</p>
+<ol>
+<li>Open a terminal and run <code>lumap logs why</code>. It says how the last run ended (closed, crashed,
+stood still and was ended, or lost power), the first error, what was slow, and whether other
+programs had the processor.</li>
+<li><em>hung, then was killed</em> names the part of lumap that stood still and what was waited for. When
+it names the camera, see <a href="#a-phone-camera-stops-freezes-or-shows-black">A phone camera stops, freezes or shows black</a>.</li>
+<li><em>Other programs used ... % of the processors</em> means lumap was short of processor: close the
+other programs before the show.</li>
+<li>To send it to somebody, choose <strong>Menu &gt; Help &gt; Save a report</strong> in lumap, or run
+<code>lumap logs report --out &lt;folder&gt;</code>. It makes a folder with the logs and the verdict, with your
+user name, file paths and <a class="term" data-term="token" href="../developers/lab.html">tokens</a> taken out. Read it before you send it.</li>
+</ol>
+<p><a href="../developers/logs.html">The logs</a> says what is in the files.</p>
 <h3 id="media-moved">Media moved <a class="heading-link" href="#media-moved" aria-label="Link to: Media moved"><span aria-hidden="true">#</span></a></h3>
 <p>The go-live check says <em>Missing on the disk: ...</em> with the path. Press <strong>Choose content</strong>, then
 <strong>Relink file…</strong> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>.</p>
@@ -574,9 +593,11 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <li>the output of <code>lumap validate show.lumap.toml</code>;</li>
 <li>a frame from <code>lumap render show.lumap.toml --out frames/</code>, if the problem is what the wall
 shows;</li>
-<li>the log of the run that went wrong. lumap writes one file per run to
+<li>the report on the run that went wrong: <strong>Menu &gt; Help &gt; Save a report</strong>, or
+<code>lumap logs report --out &lt;folder&gt;</code>. lumap writes two files per run to
 <code>%LOCALAPPDATA%\lumap\logs</code> (paste that into the Explorer address bar), named
-<code>lumap-&lt;date&gt;-&lt;time&gt;-&lt;number&gt;.log</code>; the newest 20 are kept.</li>
+<code>lumap-&lt;date&gt;-&lt;time&gt;-&lt;number&gt;.log</code> and <code>.jsonl</code>; the newest 20 runs are kept, and a run that
+died is kept apart from them.</li>
 </ul>
 <div class="callout callout-warning" role="note"><p><strong>Warning:</strong> before you share a show file, take out the camera's device name: the <code>device = &quot;...&quot;</code>
 line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) can name your camera or phone.</p>
@@ -586,6 +607,7 @@ line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) c
           <ul>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a><span>What lumap does by itself when the graphics card, the computer or lumap stops.</span></li>
             <li><a href="requirements.html">System requirements</a><span>The computer, graphics, camera and network lumap needs.</span></li>
+            <li><a href="../developers/logs.html">The logs</a><span>Read what a run of lumap left behind: how it ended, what was slow and what used the processor.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="requirements.html"><span>Previous</span>System requirements</a>

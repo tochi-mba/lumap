@@ -170,6 +170,7 @@
             <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="mcp.html">MCP</a></li>
             <li><a href="lab.html" aria-current="page">The lab</a></li>
+            <li><a href="logs.html">The logs</a></li>
           </ul></details>
         </nav>
       </div>
@@ -460,6 +461,12 @@ shadow <a class="term" data-term="mask" href="../design/masks-and-pins.html">mas
 <li><code>GET /lab/logs?lines=300&amp;level=debug&amp;grep=text</code> returns the app's most recent log lines
 (1 to 5000, at <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code> and up, only those containing
 <code>grep</code>) and the path of this run's log file.</li>
+<li><code>GET /lab/why</code> returns the verdict on the run before this one: <code>run</code>, <code>text</code> (the verdict in
+words) and <code>verdict</code>, which has how it ended (<code>ending</code>, <code>summary</code>), the first error, the hang or
+the panic, what was slow, the processor and memory at the end, the last minute of lines, and
+<code>cannot_tell</code> for what the file does not hold. <code>GET /lab/why?run=&lt;id&gt;</code> reads another run (the
+end of its id is enough; this run's own id reads the run under way). <code>verdict</code> is what
+<code>lumap logs why --json</code> prints; <a href="logs.html">The logs</a> has the fields.</li>
 <li><code>GET /lab/activity?since=N</code> returns the last 50 recorded automation actions, the active
 <code>X-Lumap-Lab-Client</code> label (<code>&quot;Claude&quot;</code>, or <code>&quot;Lab&quot;</code> by default), and whether the operator has
 clicked <strong>Pause the lab</strong> in the top-bar Lab pill (while paused, mutating calls answer HTTP
@@ -530,6 +537,10 @@ doing and is <code>null</code> when it is done. Neither ever stops a show that i
 until it is over, and <code>music.ready_and_waiting</code> says so (<code>null</code> otherwise). <code>{&quot;do&quot;: &quot;go&quot;}</code> starts a made show and its music, <code>run</code> in
 <code>/lab/state</code> says where it is (<code>elapsed</code>, <code>total</code>, <code>song</code>, <code>next_in</code>), <code>{&quot;do&quot;: &quot;stop_show&quot;}</code> stops
 it, and <code>{&quot;do&quot;: &quot;clear_show&quot;}</code> takes a made show out again.</p>
+<p><code>missed</code> in <code>/lab/state</code> counts the pictures the projectors did not get (a late picture leaves
+the last one on the wall): <code>last_minute</code>, <code>show</code> (since <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> began), <code>longest_gap_ms</code>, and
+<code>projectors</code>, each with its own three counts. The show screen says <em>Smooth</em> when the last minute
+missed none. <a href="logs.html#missed-pictures">The logs</a> says how they are counted.</p>
 <p><code>busy</code> in <code>/lab/state</code> becomes <code>true</code> if the show stays below 20 fps for several seconds while live, and <code>pace</code> says where the frames of the last two seconds went, in milliseconds a
 frame: <code>frame_ms</code> from one frame to the next, lumap's own work by part (<code>show_ms</code>, <code>camera_ms</code>,
 <code>upkeep_ms</code>, <code>panels_ms</code>, <code>windows_ms</code>), <code>waiting_ms</code> for the rest (the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a> showing
@@ -595,12 +606,14 @@ flashes, and projector wall toasts cleanly while live.</p>
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="mcp.html">MCP</a><span>Let an AI app use lumap's tools.</span></li>
+            <li><a href="logs.html">The logs</a><span>Read what a run of lumap left behind: how it ended, what was slow and what used the processor.</span></li>
             <li><a href="../reference/cli.html">Command line</a><span>Everything lumap does without its window, and the options for starting it.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="mcp.html"><span>Previous</span>MCP</a>
+            <a class="next" rel="next" href="logs.html"><span>Next</span>The logs</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
