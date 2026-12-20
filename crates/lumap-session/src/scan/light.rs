@@ -7,17 +7,25 @@
 //! as the decoder makes them. Both are optional: a scan saved without them decides "reached" by
 //! brightness, as it always did. The bounced rest (`indirect`) is not kept: nothing reads it,
 //! and it is the white-minus-black brightness less the direct light.
+//!
+//! How far off each reading may be (`lumap_vision::reading_error`) travels with them, kept as
+//! `cam2proj-error.png` beside `cam2proj.png`: it is measured by the same decode, pixel for
+//! pixel, and moves with the camera picture in the same ways. A scan saved without it takes
+//! each reading's error from its band, as before.
 
-use super::store::{load_gray, save_gray};
+use super::store::{load_gray, load_rgba, save_gray, save_rgba};
 use super::ScanData;
+use lumap_vision::reading_error::{self, ReadingError};
 use lumap_vision::unreached::{self, UnreachedReport};
-use lumap_vision::Gray;
+use lumap_vision::{Gray, Rgba};
 use std::path::Path;
 
 /// The direct light file, beside `sharp.png`.
 pub const DIRECT_FILE: &str = "direct.png";
 /// The glow file, beside `sharp.png`.
 pub const GLOW_FILE: &str = "glow.png";
+/// The error of every reading, beside `cam2proj.png`.
+pub const ERROR_FILE: &str = "cam2proj-error.png";
 
 /// What the decoder measured of the projector's light at each camera pixel. Empty pictures
 /// (`0 x 0`) for a scan made before they were kept.
@@ -27,6 +35,9 @@ pub struct ScanLight {
     pub direct: Gray,
     /// `255` where bounced light switched the sign of a wide stripe (`Scan::glow`).
     pub glow: Gray,
+    /// How far off each reading may be, four bytes a camera pixel (`Scan::error`, see
+    /// `lumap_vision::reading_error`); empty for a scan made before it was kept.
+    pub error: Rgba,
 }
 
 impl ScanLight {
@@ -55,7 +66,28 @@ impl ScanLight {
         )
     }
 
-    /// Writes both pictures into `folder`; a picture not known removes the file a scan saved
+    /// How far off camera pixel `i`'s reading in `corr` may be: from the kept errors, or from
+    /// its band where they are not kept; `None` where there is no reading.
+    #[must_use]
+    pub fn error_at(
+        &self,
+        corr: &lumap_vision::correspondence::Correspondence,
+        i: usize,
+    ) -> Option<ReadingError> {
+        reading_error::error_at(&self.error, corr, i)
+    }
+
+    /// These measurements with the error of every reading that differs between `before` and
+    /// `after` forgotten: a reading a filter replaced or a close-up put in falls back to its band.
+    #[must_use]
+    pub fn forget_moved(&self, before: &[[f32; 2]], after: &[[f32; 2]]) -> Self {
+        Self {
+            error: reading_error::forget_moved(&self.error, before, after),
+            ..self.clone()
+        }
+    }
+
+    /// Writes the pictures into `folder`; a picture not known removes the file a scan saved
     /// there before, so it is never read against another scan's photos.
     pub(super) fn save(&self, folder: &Path) -> Result<(), String> {
         for (name, img) in [(DIRECT_FILE, &self.direct), (GLOW_FILE, &self.glow)] {
@@ -63,14 +95,15 @@ impl ScanLight {
             if known(img) {
                 save_gray(&path, img)?;
             } else {
-                match std::fs::remove_file(&path) {
-                    Ok(()) => {}
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(e) => return Err(format!("{}: {e}", path.display())),
-                }
+                remove(&path)?;
             }
         }
-        Ok(())
+        let path = folder.join(ERROR_FILE);
+        if self.error.width > 0 && self.error.height > 0 {
+            save_rgba(&path, &self.error)
+        } else {
+            remove(&path)
+        }
     }
 
     /// Reads both pictures from `folder`, each only when it fits a camera picture of `size`:
@@ -82,9 +115,14 @@ impl ScanLight {
                 .filter(|g| (g.width, g.height) == size)
                 .unwrap_or_default()
         };
+        let error = load_rgba(&folder.join(ERROR_FILE))
+            .ok()
+            .filter(|g| (g.width, g.height) == size)
+            .unwrap_or_default();
         Self {
             direct: read(DIRECT_FILE),
             glow: read(GLOW_FILE),
+            error,
         }
     }
 
@@ -106,15 +144,33 @@ impl ScanLight {
                 Gray::default()
             }
         };
+        let error = if (self.error.width, self.error.height) == old && old.0 > 0 && old.1 > 0 {
+            Rgba::from_fn(new.0, new.1, |x, y| {
+                src(x, y)
+                    .and_then(|j| self.error.data.get(j * 4..j * 4 + 4))
+                    .map_or([0; 4], |p| [p[0], p[1], p[2], p[3]])
+            })
+        } else {
+            Rgba::default()
+        };
         Self {
             direct: one(&self.direct),
             glow: one(&self.glow),
+            error,
         }
     }
 }
 
 fn known(g: &Gray) -> bool {
     g.width > 0 && g.height > 0
+}
+
+fn remove(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
 }
 
 impl ScanData {

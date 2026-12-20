@@ -52,7 +52,11 @@ fn glowing_room(dir: &Path) -> (ScanData, Rgba) {
         &color,
         &ScanStats::default(),
     );
-    scan.set_light(ScanLight { direct, glow });
+    scan.set_light(ScanLight {
+        direct,
+        glow,
+        ..ScanLight::default()
+    });
     (scan, color)
 }
 
@@ -187,6 +191,7 @@ fn the_decoder_s_direct_light_is_saved_and_decides_after_a_reload() {
     scan.set_light(ScanLight {
         direct: decoded.direct,
         glow: decoded.glow,
+        ..ScanLight::default()
     });
     scan.save(&color).unwrap();
     let loaded = ScanData::load("wall", &scan.folder).unwrap();
@@ -199,5 +204,95 @@ fn the_decoder_s_direct_light_is_saved_and_decides_after_a_reload() {
         ),
         (255, 0, 0),
         "the glowing shadow is not reached; the dark wood and the wall are"
+    );
+}
+
+/// The decoder's error of every reading is saved as `cam2proj-error.png`, read back, moved with
+/// the camera, and forgotten where a reading changed; a scan saved without it falls back to
+/// each reading's band, as before.
+#[test]
+fn every_reading_s_error_is_kept_with_the_scan_and_old_scans_use_their_bands() {
+    let (w, h) = (128, 64);
+    let code = GrayCode::new(w, h);
+    let mut dec = Decoder::new(&code, w, h);
+    for (k, frame) in code.frames().iter().enumerate() {
+        let pat = code.render(frame);
+        let photo = Gray::from_fn(w, h, |x, y| {
+            (15.0 + 150.0 * f32::from(pat.get(x, y)) / 255.0).round() as u8
+        });
+        dec.add(k, &photo);
+    }
+    let decoded = dec.finish(&DecodeSettings::default());
+    assert_eq!(
+        (decoded.error.width, decoded.error.height),
+        (w, h),
+        "the decoder measures an error for its picture"
+    );
+    let before = decoded.correspondence.proj.clone();
+    let dir = tempfile::tempdir().unwrap();
+    let color = Rgba::from_gray(&decoded.white);
+    let mut scan = ScanData::build(
+        "wall",
+        dir.path().join("wall"),
+        "cam",
+        decoded.correspondence,
+        decoded.white,
+        decoded.black,
+        &color,
+        &decoded.stats,
+    );
+    let light = ScanLight {
+        direct: decoded.direct,
+        glow: decoded.glow,
+        error: decoded.error,
+    };
+    scan.set_light(light.forget_moved(&before, &scan.corr.proj));
+    let (x, y) = (60u32, 30u32);
+    let i = (y * w + x) as usize;
+    let kept = scan.light.error_at(&scan.corr, i).unwrap();
+    assert_ne!(
+        kept.kind(),
+        reading_error::KIND_OLD,
+        "measured, not from the band"
+    );
+    assert!(kept.sigma[0] < 2.0 && kept.sigma[1] < 2.0, "{kept:?}");
+    scan.save(&color).unwrap();
+    assert!(scan.folder.join(ERROR_FILE).is_file());
+    let loaded = ScanData::load("wall", &scan.folder).unwrap();
+    assert_eq!(loaded.light, scan.light);
+    assert_eq!(loaded.light.error_at(&loaded.corr, i), Some(kept));
+
+    // Moved with its camera: what was at x is at x + 5.
+    let moved = loaded.shifted(5.0, 0.0).unwrap();
+    let j = (y * w + x + 5) as usize;
+    assert_eq!(
+        moved.light.error.get(x + 5, y),
+        loaded.light.error.get(x, y)
+    );
+    assert_eq!(moved.light.error_at(&moved.corr, j), Some(kept));
+
+    // A reading changed after the decode is not the one its error was measured for.
+    let mut changed = loaded.corr.proj.clone();
+    changed[i][0] += 3.0;
+    let forgot = loaded.light.forget_moved(&loaded.corr.proj, &changed);
+    assert_eq!(forgot.error.get(x, y), [0; 4]);
+    assert_eq!(forgot.error.get(x + 1, y), loaded.light.error.get(x + 1, y));
+
+    // A scan from before errors were kept: each reading's error is its band's, as today.
+    std::fs::remove_file(scan.folder.join(ERROR_FILE)).unwrap();
+    let old = ScanData::load("wall", &scan.folder).unwrap();
+    assert_eq!(old.light.error, Rgba::default());
+    assert_eq!(
+        old.light.error_at(&old.corr, i),
+        Some(ReadingError::from_band(old.corr.band(i)))
+    );
+    assert_eq!(
+        (old.light.direct.clone(), old.unreached.clone()),
+        (loaded.light.direct.clone(), loaded.unreached.clone())
+    );
+    old.save(&color).unwrap();
+    assert!(
+        !old.folder.join(ERROR_FILE).exists(),
+        "no stale errors left behind"
     );
 }

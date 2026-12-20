@@ -1,0 +1,249 @@
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+
+use super::*;
+use crate::graycode::{Axis, DecodeSettings, Decoder, GrayCode, PatternFrame, Scan};
+use crate::Gray;
+
+#[test]
+fn four_bytes_keep_an_error_to_a_step() {
+    let e = ReadingError {
+        sigma: [0.137, 3.4],
+        wrong: 0.004,
+        reason: KIND_FIT | FLAG_RIVAL,
+    };
+    let back = ReadingError::decode(e.encode()).unwrap();
+    for a in 0..2 {
+        // One code is 2^(1/16) = 4.4 %; rounding keeps within half of it.
+        let ratio = back.sigma[a] / e.sigma[a];
+        assert!((0.978..=1.023).contains(&ratio), "axis {a}: {ratio}");
+    }
+    // One code is 10^(1/32) = 7.5 %.
+    assert!((back.wrong / e.wrong - 1.0).abs() < 0.04, "{}", back.wrong);
+    assert_eq!(
+        (back.kind(), back.reason & FLAG_RIVAL),
+        (KIND_FIT, FLAG_RIVAL)
+    );
+    // Certain and near-impossible ends, and the band's huge sigmas, stay in range.
+    let sure = ReadingError {
+        sigma: [0.001, 5000.0],
+        wrong: 0.0,
+        reason: KIND_BAND,
+    }
+    .encode();
+    assert_eq!((sure[0], sure[1], sure[2]), (1, 255, 255));
+    assert_eq!(ReadingError::decode(sure).unwrap().wrong, 0.0);
+    let lost = ReadingError {
+        sigma: [1.0, 1.0],
+        wrong: 1.0,
+        reason: 0,
+    }
+    .encode();
+    assert_eq!((lost[2], lost[3]), (0, KIND_OLD), "a reason is never 0");
+    assert_eq!(ReadingError::decode([9, 9, 9, 0]), None, "no reading");
+}
+
+#[test]
+fn a_scan_without_errors_falls_back_to_today_s_band() {
+    let mut corr = Correspondence {
+        cam_w: 4,
+        cam_h: 1,
+        proj_w: 64,
+        proj_h: 64,
+        proj: vec![[1.5, 2.5], [3.5, 4.5], [f32::NAN; 2], [7.5, 8.5]],
+        confidence: vec![200; 4],
+        band: Vec::new(),
+    };
+    corr.set_band(1, 4);
+    let empty = Rgba::default();
+    let at = |layer: &Rgba, i| error_at(layer, &corr, i);
+    assert_eq!(at(&empty, 0), Some(ReadingError::from_band(0)));
+    let wide = at(&empty, 1).unwrap();
+    assert_eq!(wide.sigma, [Correspondence::band_sigma(4); 2]);
+    assert_eq!((wide.kind(), wide.wrong), (KIND_OLD, 0.0));
+    assert_eq!(at(&empty, 2), None, "no reading, no error");
+    // A kept layer wins where it holds a reading; a pixel it forgot falls back.
+    let mut layer = Rgba::new(4, 1);
+    let kept = ReadingError {
+        sigma: [0.1, 0.2],
+        wrong: 0.02,
+        reason: KIND_FIT | FLAG_WEAK_BIT,
+    };
+    for x in 0..4 {
+        layer.set(x, 0, kept.encode());
+    }
+    assert_eq!(at(&layer, 0).unwrap().kind(), KIND_FIT);
+    let mut moved = corr.proj.clone();
+    moved[3] = [7.0, 8.5];
+    let forgot = forget_moved(&layer, &corr.proj, &moved);
+    assert_eq!(at(&forgot, 0).unwrap().kind(), KIND_FIT);
+    assert_eq!(at(&forgot, 3), Some(ReadingError::from_band(0)));
+    // A layer of another size is not read against this map.
+    assert_eq!(at(&Rgba::new(3, 1), 0), Some(ReadingError::from_band(0)));
+    // Weights fall with sigma and with the chance of being wrong.
+    let w = kept.weight(0);
+    assert!((w - 0.98 / 0.01).abs() < 1e-9, "{w}");
+    assert!(kept.is_wrong([2.5, 0.0]) && !kept.is_wrong([1.9, 0.5]));
+}
+
+/// One drawn room for the bench: what the decoder read and what is true.
+struct Room {
+    scan: Scan,
+    cw: u32,
+    /// The true projector coordinate at each camera pixel.
+    truth: Vec<[f64; 2]>,
+    /// Camera pixels in the room's dark patch.
+    dark: Vec<bool>,
+}
+
+/// Room `k` of twelve: a 256 x 128 projector on a flat wall, seen at one of three slopes
+/// (1.03, 1.7 and 2.4 projector px per camera px across, 0.8 to 1 times that down), blurred by
+/// one of six blurs (0.8 to 3 px, most between the decoder's levels), with one of three noises
+/// (0.5, 1 and 2 levels a photo) and swings (60, 30 and 15 levels), exposure 1 % off from photo
+/// to photo, and in odd rooms a patch a quarter as bright. Fixed seeds.
+fn room(k: usize) -> Room {
+    let (pw, ph) = (256u32, 128u32);
+    let sx = [1.03, 1.7, 2.4][(k / 4) % 3];
+    let sy = sx * [1.0, 0.8][k % 2];
+    let blur = [0.8, 1.2, 1.6, 2.0, 2.5, 3.0][k % 6];
+    let noise = [0.5, 1.0, 2.0][k % 3];
+    let amp = [60.0, 30.0, 15.0][(k / 2) % 3];
+    let (x0, y0) = (10.3, 6.2);
+    let cw = ((236.0 / sx) as u32).min(128);
+    let ch = ((116.0 / sy) as u32).min(32);
+    let dark = |cx: u32| k % 2 == 1 && cx >= cw * 2 / 5 && cx < cw * 3 / 5;
+    let code = GrayCode::new(pw, ph);
+    let mut dec = Decoder::new(&code, cw, ch);
+    let mut rng = 0x9e37_79b9_7f4a_7c15u64 ^ (k as u64).wrapping_mul(0x2545_f491_4f6c_dd1d);
+    let mut next_u01 = || -> f64 {
+        rng = rng
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((rng >> 11) as f64) / ((1u64 << 53) as f64)
+    };
+    let mut gauss = || -> f64 {
+        let u1 = next_u01().max(1e-12);
+        let u2 = next_u01();
+        (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()
+    };
+    let black = 15.0;
+    for (f, frame) in code.frames().iter().enumerate() {
+        let gain = 1.0 + 0.01 * (f as f64 * 1.7).sin();
+        let mut photo = Gray::new(cw, ch);
+        for y in 0..ch {
+            for x in 0..cw {
+                let (px, py) = (x0 + sx * f64::from(x), y0 + sy * f64::from(y));
+                let a = if dark(x) { amp / 4.0 } else { amp };
+                let base = match *frame {
+                    PatternFrame::White => black + 2.0 * a,
+                    PatternFrame::Black => black,
+                    PatternFrame::Bit {
+                        axis,
+                        bit,
+                        inverted,
+                    } => {
+                        let (p, across) = if axis == Axis::X { (px, sx) } else { (py, sy) };
+                        let m = crate::graycode::softread::periodic_wave(p, bit, blur, across);
+                        black + a * (1.0 + if inverted { -m } else { m })
+                    }
+                };
+                let v = base * gain + noise * gauss();
+                photo.set(x, y, v.round().clamp(0.0, 255.0) as u8);
+            }
+        }
+        dec.add(f, &photo);
+    }
+    let scan = dec.finish(&DecodeSettings::default());
+    let n = cw as usize * ch as usize;
+    let truth = (0..n)
+        .map(|i| {
+            let (x, y) = ((i % cw as usize) as f64, (i / cw as usize) as f64);
+            [x0 + sx * x, y0 + sy * y]
+        })
+        .collect();
+    let dark = (0..n).map(|i| dark((i % cw as usize) as u32)).collect();
+    Room {
+        scan,
+        cw,
+        truth,
+        dark,
+    }
+}
+
+/// The `q` quantile of `v`.
+fn quantile(v: &mut [f64], q: f64) -> f64 {
+    if v.is_empty() {
+        return f64::NAN;
+    }
+    v.sort_by(f64::total_cmp);
+    v[((v.len() - 1) as f64 * q).round() as usize]
+}
+
+#[test]
+fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
+    let mut report = Vec::new();
+    let mut failed = false;
+    let (mut sure, mut sure_wrong) = (0usize, 0usize);
+    let (mut dark_sigma, mut bright_sigma) = (Vec::new(), Vec::new());
+    for k in 0..12 {
+        let r = room(k);
+        let corr = &r.scan.correspondence;
+        let mut ratios = Vec::new();
+        for (i, truth) in r.truth.iter().enumerate() {
+            let Some(e) = error_at(&r.scan.error, corr, i) else {
+                continue;
+            };
+            let p = corr.proj[i];
+            let err = [f64::from(p[0]) - truth[0], f64::from(p[1]) - truth[1]];
+            for (d, s) in err.iter().zip(e.sigma) {
+                ratios.push(d.abs() / s);
+            }
+            if e.wrong < 0.01 {
+                sure += 1;
+                sure_wrong += usize::from(e.is_wrong(err));
+            }
+            let mean_sigma = 0.5 * (e.sigma[0] + e.sigma[1]);
+            if r.dark[i] {
+                dark_sigma.push(mean_sigma);
+            } else if (i as u32 % r.cw) < r.cw / 3 {
+                bright_sigma.push(mean_sigma);
+            }
+        }
+        let n = ratios.len();
+        let one = ratios.iter().filter(|&&q| q <= 1.0).count() as f64 / n.max(1) as f64;
+        let two = ratios.iter().filter(|&&q| q <= 2.0).count() as f64 / n.max(1) as f64;
+        let k68 = quantile(&mut ratios, 0.68);
+        let k95 = quantile(&mut ratios, 0.95);
+        let ok = n >= 600 && (one - 0.68).abs() <= 0.05 && (two - 0.95).abs() <= 0.05;
+        failed |= !ok;
+        report.push(format!(
+            "room {k}: {n} axis readings, {:.1}% within 1 sigma, {:.1}% within 2 \
+             (68% at {k68:.2} sigma, 95% at {k95:.2}){}",
+            one * 100.0,
+            two * 100.0,
+            if ok { "" } else { "  <- off" }
+        ));
+    }
+    assert!(
+        !failed,
+        "coverage off by over 5 points:\n{}",
+        report.join("\n")
+    );
+    // Readings called under 1 % wrong are wrong in under 1 %.
+    assert!(
+        sure >= 10_000,
+        "only {sure} sure readings\n{}",
+        report.join("\n")
+    );
+    let share = sure_wrong as f64 / sure as f64;
+    assert!(
+        share < 0.01,
+        "{sure_wrong} of {sure} sure readings are wrong ({:.2}%)",
+        share * 100.0
+    );
+    // A patch a quarter as bright reads less surely than the bright wall beside it.
+    let (d, b) = (
+        quantile(&mut dark_sigma, 0.5),
+        quantile(&mut bright_sigma, 0.5),
+    );
+    assert!(d > b, "dark median sigma {d:.3} px, bright {b:.3} px");
+}

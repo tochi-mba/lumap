@@ -1,0 +1,178 @@
+//! How far off each stripe reading may be: two errors (across and down, in projector pixels)
+//! and a chance of being plain wrong, for every camera pixel the decoder read.
+//!
+//! The decoder (`graycode`) works them out while it reads (see `graycode_error.rs`):
+//!
+//! - a reading the greys placed (`read-the-greys`) gets the error of its fit,
+//!   `sigma^2 = s / (A^2 * sum(w m'^2))` with `A` the pixel's swing, `m'` the slope of the
+//!   expected stripe value, `w` one over each pair's noise (the scan's noise, widened where
+//!   `P/g + Q/h` misses `white + black` by more than three times its own noise), and `s` the
+//!   fit's remainder over its degrees of freedom when that is clearly over one; plus a floor per
+//!   32 px tile for what one pixel's fit cannot see (a blur or slope the model has slightly
+//!   wrong), measured from how far readings stray from a plane through their neighbours;
+//! - a reading left in the middle of an unread band `W` wide, by a camera pixel `S` projector
+//!   pixels across, gets `sqrt((W^2 + S^2) / 12)` (spread evenly over the band);
+//! - a reading on a stripe edge gets `max(1, S / sqrt(12))`.
+//!
+//! The chance of being wrong (an error over [`WRONG_SIGMAS`] sigmas and over [`WRONG_PX`]
+//! projector pixels) combines three things: that a stripe bit whose flip would move the reading
+//! that far was flipped by noise (flipping Gray-code bit `b` mirrors a reading about the bit's
+//! edge in its block, and only that bit tells the two places apart), that the true place lies
+//! over 2 px from the fit's peak (the fit's own posterior over its search window, which also
+//! covers the bits whose mirror falls inside that window), and that no neighbour agrees.
+//!
+//! Each reading is kept as four bytes ([`ReadingError::encode`]), saved as
+//! `cam2proj-error.png` beside `cam2proj.png`: two logarithmic sigmas, the chance wrong on a
+//! logarithmic scale, and a reason. A scan saved before it falls back to its `band`
+//! ([`ReadingError::from_band`]), exactly today's error.
+
+use crate::correspondence::Correspondence;
+use crate::Rgba;
+
+/// A reading off by more than this many sigmas (and [`WRONG_PX`]) counts as wrong.
+pub const WRONG_SIGMAS: f64 = 4.0;
+/// A reading off by more than this many projector pixels (and [`WRONG_SIGMAS`]) counts as wrong.
+pub const WRONG_PX: f64 = 2.0;
+
+/// The greys placed it to a fraction of a projector pixel.
+pub const KIND_FIT: u8 = 1;
+/// The middle of a band of unread finest stripes.
+pub const KIND_BAND: u8 = 2;
+/// Exactly on a stripe edge.
+pub const KIND_EDGE: u8 = 3;
+/// Known only from its band: a scan from before errors were kept, or a reading put in later.
+pub const KIND_OLD: u8 = 4;
+/// A stripe bit whose flip would move it far stood only a little clear of the noise.
+pub const FLAG_WEAK_BIT: u8 = 0x10;
+/// The fit left a fair chance the true place is over 2 px from its peak.
+pub const FLAG_RIVAL: u8 = 0x20;
+/// No neighbour agrees with it.
+pub const FLAG_ALONE: u8 = 0x40;
+
+/// Smallest sigma that can be kept (projector pixels).
+const SIGMA_MIN: f64 = 0.02;
+/// Codes per doubling of sigma.
+const SIGMA_STEPS: f64 = 16.0;
+/// Codes per factor of ten in the chance of being wrong.
+const WRONG_STEPS: f64 = 32.0;
+
+/// How far off one reading may be.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReadingError {
+    /// One standard deviation across and down, projector pixels.
+    pub sigma: [f64; 2],
+    /// The chance the reading is plain wrong, `0..=1`.
+    pub wrong: f64,
+    /// Why: one of the `KIND_*` values in the low four bits, `FLAG_*` bits above.
+    pub reason: u8,
+}
+
+impl ReadingError {
+    /// Today's error from a reading's `band` alone (`Correspondence::band_sigma` on both axes),
+    /// for scans without an error layer. Its chance of being wrong is not known: `0`.
+    #[must_use]
+    pub fn from_band(band: u8) -> Self {
+        let s = Correspondence::band_sigma(band);
+        Self {
+            sigma: [s, s],
+            wrong: 0.0,
+            reason: KIND_OLD,
+        }
+    }
+
+    /// The `KIND_*` value.
+    #[must_use]
+    pub const fn kind(self) -> u8 {
+        self.reason & 0x0f
+    }
+
+    /// Inverse-variance weight `1 / sigma^2` of one axis (`0` across, `1` down), scaled by the
+    /// chance the reading is right.
+    #[must_use]
+    pub fn weight(self, axis: usize) -> f64 {
+        let s = self.sigma[axis.min(1)].max(SIGMA_MIN);
+        (1.0 - self.wrong.clamp(0.0, 1.0)) / (s * s)
+    }
+
+    /// Whether the reading is off by more than counts as wrong, given its true error.
+    #[must_use]
+    pub fn is_wrong(self, err: [f64; 2]) -> bool {
+        (0..2).any(|a| err[a].abs() > (WRONG_SIGMAS * self.sigma[a]).max(WRONG_PX))
+    }
+
+    /// Four bytes: sigma across and down as `16 * log2(sigma / 0.02)` (`1..=255`, 0.02 to 1200
+    /// projector pixels, 4.4 % a step), the chance wrong as `-32 * log10(p)` (`0` is certain,
+    /// `255` under one in a hundred million), and the reason (never `0`, which means no reading).
+    #[must_use]
+    pub fn encode(self) -> [u8; 4] {
+        let s = |v: f64| {
+            let c = (SIGMA_STEPS * (v.max(SIGMA_MIN) / SIGMA_MIN).log2()).round();
+            c.clamp(1.0, 255.0) as u8
+        };
+        let p = self.wrong.clamp(1e-12, 1.0);
+        let w = (-WRONG_STEPS * p.log10()).round().clamp(0.0, 255.0) as u8;
+        let reason = if self.kind() == 0 {
+            self.reason | KIND_OLD
+        } else {
+            self.reason
+        };
+        [s(self.sigma[0]), s(self.sigma[1]), w, reason]
+    }
+
+    /// The reading kept in four bytes, `None` for a pixel with no reading.
+    #[must_use]
+    pub fn decode(px: [u8; 4]) -> Option<Self> {
+        if px[3] == 0 {
+            return None;
+        }
+        let s = |c: u8| SIGMA_MIN * (f64::from(c) / SIGMA_STEPS).exp2();
+        let wrong = if px[2] == 255 {
+            0.0
+        } else {
+            10f64.powf(-f64::from(px[2]) / WRONG_STEPS)
+        };
+        Some(Self {
+            sigma: [s(px[0]), s(px[1])],
+            wrong,
+            reason: px[3],
+        })
+    }
+}
+
+/// The error of camera pixel `i` of `corr`: from `layer` (one [`ReadingError::encode`] per
+/// camera pixel) where it holds one, from the reading's band where it does not (an empty
+/// layer, a scan from before, or a reading put in after the decode); `None` without a reading.
+#[must_use]
+pub fn error_at(layer: &Rgba, corr: &Correspondence, i: usize) -> Option<ReadingError> {
+    let p = corr.proj.get(i)?;
+    if !(p[0].is_finite() && p[1].is_finite()) {
+        return None;
+    }
+    let fits = (layer.width, layer.height) == (corr.cam_w, corr.cam_h);
+    let kept = fits
+        .then(|| layer.data.get(i * 4..i * 4 + 4))
+        .flatten()
+        .and_then(|px| ReadingError::decode([px[0], px[1], px[2], px[3]]));
+    Some(kept.unwrap_or_else(|| ReadingError::from_band(corr.band(i))))
+}
+
+/// `layer` with every pixel whose reading differs between `before` and `after` forgotten (its
+/// error falls back to the band): a reading a filter replaced or a close-up put in is not the
+/// one the error was measured for. An empty or misfitting layer is returned as it is.
+#[must_use]
+pub fn forget_moved(layer: &Rgba, before: &[[f32; 2]], after: &[[f32; 2]]) -> Rgba {
+    let mut out = layer.clone();
+    if out.data.len() != before.len() * 4 || before.len() != after.len() {
+        return out;
+    }
+    for (i, (b, a)) in before.iter().zip(after).enumerate() {
+        if b[0].to_bits() != a[0].to_bits() || b[1].to_bits() != a[1].to_bits() {
+            out.data[i * 4..i * 4 + 4].copy_from_slice(&[0; 4]);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[path = "reading_error_tests.rs"]
+mod tests;

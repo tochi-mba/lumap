@@ -72,6 +72,19 @@ Several studies found the same thing from different sides. Each is built once:
   within 0.15 px with a mean shift under 0.05 px. Still to check: saved `room.scan` photos (under 0.8 px from their
   smooth patch) and a fine grid on a real wall, which need the rig.
 
+- **An error on every reading, first part** (`reading_error.rs`, `graycode_error.rs`): every reading the
+  decoder makes gets two errors (across and down, projector px) and a chance of being plain wrong, saved as
+  `cam2proj-error.png` beside `cam2proj.png` (`scan/light.rs` carries it through reload, shift, turn and
+  close-ups). A reading the greys placed gets its fit's error, `sigma^2 = s / (A^2 * sum(w m'^2))`, with each
+  pair's noise widened where the sum rule misses by over three of its sigmas, `s` the fit's remainder when
+  clearly over one, and a floor per 32 px tile for how far readings stray from a plane through their
+  neighbours; a band reading gets `sqrt((W^2 + S^2) / 12)`, an edge `max(1, S / sqrt(12))`, per axis. The
+  chance wrong combines the bits whose flip would move the reading far (flipping Gray bit `b` mirrors it about
+  that bit's edge), the fit's own chance of a place over 2 px away and "no neighbour agrees". A reading the median filter, an earlier
+  scan or a close-up replaced falls back to its band, as does a scan saved before. Nothing weighs by it yet:
+  stages three to five still read `band`. Still to build: noise per pixel from the spread of the frames
+  (`camera.rs` drops it), the field's error from `hold-the-picture-still`, the 2 % line-rule check, frames
+  finer than one level, and the "unsure" picture.
 - **Check each pair and shoot it again** (`scan/verify.rs`, `verify_math.rs`): after every stripe pair the sum rule
   `e = (P/g + Q/h) / S - 1` is checked on a thumbnail; at 15 % over at least 2 % of the lit view the shape of `e` names a
   late photo (repeat, wait longer), a nudged camera (under 1 px carry on, up to 4 px correct the later photos, more start

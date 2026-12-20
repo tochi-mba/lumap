@@ -4,7 +4,8 @@
 //! On disk, beside the show, each projector gets a folder with `photo.png` (the projector's-eye
 //! photo), `white.png` and `black.png` (the camera's view lit and dark), `cam2proj.png` (16-bit:
 //! for each camera pixel, the projector pixel it sees), `direct.png` and `glow.png` (the light
-//! straight from the projector and where bounced light switched stripes, see `scan::light`) and
+//! straight from the projector and where bounced light switched stripes, see `scan::light`),
+//! `cam2proj-error.png` (how far off each reading may be, also in `scan::light`) and
 //! `scan.toml` (sizes, camera, quality).
 //! Plain files, so a scan can be inspected and copied with the show.
 
@@ -753,6 +754,8 @@ impl ScanData {
     ) -> Result<Self, String> {
         let color = load_rgba(&self.folder.join("camera.png"))?;
         stats.coverage = map.coverage();
+        // Readings a close-up put in were not measured with the kept errors.
+        let light = self.light.forget_moved(&self.corr.proj, &corr.proj);
         let raw = RawScan {
             projector: &self.projector,
             folder: self.folder.clone(),
@@ -763,7 +766,7 @@ impl ScanData {
             color: &color,
             stats,
         };
-        self.save_derived(raw, sharp, self.light.clone())
+        self.save_derived(raw, sharp, light)
     }
 
     fn save_derived(

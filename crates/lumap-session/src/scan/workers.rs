@@ -44,6 +44,9 @@ impl ScanSession {
                 DecodeSettings::default()
             };
             let mut scan = decoder.finish(&settings);
+            // The readings each error was measured for: laying over an earlier scan and the
+            // median filter replace some, whose errors then fall back to their bands.
+            let decoded = scan.correspondence.proj.clone();
             let result = match (kind, old) {
                 (Kind::Drift, Some(old)) => Ok(finish_drift(id, &old, &scan, multicam)),
                 (Kind::Drift, None) => Err(format!("{id} has no scan to compare with.")),
@@ -98,10 +101,13 @@ impl ScanSession {
                         data.set_sharp(scan.sharp);
                         // Direct light decides what the projector reaches: a shadow that only
                         // glows with bounced light is not reached. Saved with the scan.
-                        data.set_light(crate::scan::ScanLight {
+                        // So is how far off each reading may be (`cam2proj-error.png`).
+                        let light = crate::scan::ScanLight {
                             direct: scan.direct,
                             glow: scan.glow,
-                        });
+                            error: scan.error,
+                        };
+                        data.set_light(light.forget_moved(&decoded, &data.corr.proj));
                         data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
                         for t in &data.stats.troubles {
                             log::warn!("{id}'s scan: {}", t.text);

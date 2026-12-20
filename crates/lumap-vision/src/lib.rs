@@ -40,6 +40,7 @@ pub mod paint;
 pub mod photo;
 pub mod physics;
 pub mod placed;
+pub mod reading_error;
 pub mod realign;
 pub mod room_features;
 pub mod room_fields;

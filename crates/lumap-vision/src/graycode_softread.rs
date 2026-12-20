@@ -279,6 +279,33 @@ pub(crate) fn refine_axis(
     pairs: &[PairObs],
     scores: &mut Vec<f32>,
 ) -> Option<f32> {
+    refine_axis_scored(profile, query, pairs, scores).map(|r| r.coord)
+}
+
+/// Projector pixels from the peak beyond which the fit's posterior counts as "elsewhere".
+const FAR_PX: f32 = 2.0;
+
+/// A refined axis with what its fit says about being elsewhere (see `graycode_error`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Refined {
+    /// The refined projector coordinate.
+    pub coord: f32,
+    /// The fit's posterior chance that the true place is over [`FAR_PX`] from its peak, over
+    /// the search window, with a flat prior: each step weighs `exp(-chi2 / 2)`, where a step's
+    /// `chi2` above the peak's is `oo (c_peak^2 - c^2) / 2` (`oo = sum(w o^2)` with
+    /// `w = 1 / noise^2` a photo; a pair's difference carries twice that variance).
+    pub far: f32,
+    /// Half the search window, projector pixels: places nearer than this are weighed by `far`.
+    pub window: f32,
+}
+
+/// [`refine_axis`], also returning what the fit says about being elsewhere.
+pub(crate) fn refine_axis_scored(
+    profile: &BlurProfile,
+    query: AxisQuery,
+    pairs: &[PairObs],
+    scores: &mut Vec<f32>,
+) -> Option<Refined> {
     if query.axis_size < 2 || pairs.is_empty() || !query.rough_coord.is_finite() {
         return None;
     }
@@ -338,6 +365,18 @@ pub(crate) fn refine_axis(
             return None;
         }
     }
+    let far_steps = (FAR_PX * STEPS_PER_PX as f32).round() as usize;
+    let (mut near_mass, mut far_mass) = (0.0f64, 0.0f64);
+    for (i, &c) in scores.iter().enumerate() {
+        let d_chi2 = f64::from(oo) * f64::from(best_c * best_c - c * c).max(0.0) / 2.0;
+        let mass = (-d_chi2 / 2.0).exp();
+        if i.abs_diff(best_i) > far_steps {
+            far_mass += mass;
+        } else {
+            near_mass += mass;
+        }
+    }
+    let far = (far_mass / (near_mass + far_mass).max(1e-300)) as f32;
 
     let mut refined = (k_lo + best_i as i64) as f32 * STEP;
     if best_i > 0 && best_i + 1 < scores.len() {
@@ -353,7 +392,11 @@ pub(crate) fn refine_axis(
     let refined = refined.clamp(0.5, max_p);
 
     let (agree_lo, agree_hi) = agreement_bounds(query, band_w);
-    (refined >= agree_lo && refined <= agree_hi).then_some(refined)
+    (refined >= agree_lo && refined <= agree_hi).then_some(Refined {
+        coord: refined,
+        far,
+        window: half_search,
+    })
 }
 
 type ActivePairs = ([(u32, f32, f32); 20], usize, f32, bool);
