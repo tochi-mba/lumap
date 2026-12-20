@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/sync.rs, crates/lumap-session/src/scan/story.rs]
-depends: [patterns-that-say-their-number, check-each-pair-and-shoot-again]
+depends: [patterns-that-say-their-number]
 added: 2026-12-15
 ---
 

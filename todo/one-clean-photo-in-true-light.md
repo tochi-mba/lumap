@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/features/pr
 depends: []
 added: 2026-12-15
 ---
-
 The photo puts strong edges up to 0.9 px too far to the dark side, and no number of photos removes
 that. One shift for the whole picture is not enough when adding the pairs: use the field of
 hold-the-picture-still once it exists, and until then only pairs that did not slide.
@@ -114,3 +113,5 @@ on it. Found on 2026-12-15.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-20, claude/lumap-todos-1f7576): Audited 2026-12-20, nothing built for either plan. Split it. Plan A (true light): needs a new lumap-vision response.rs (swap test, 8-piece curve from half-lit pixels, 4x3 grid, fallback to 2.2 under 200 edges), f32 linear buffers in features/prepared.rs, align/measure.rs, a sharpening camera in studio.rs for the Done-when test, and the curve saved in scan/data.rs. exposure.rs and Scan.noise already exist. Plan B (clean photo): Decoder keeps 8-bit luma only; needs running f32 colour sums, a new clean.rs, a 16-bit colour saver in scan/store.rs, and a per-pair shift list (verify.rs keeps one running camera_shift today). graycode.rs is 913 lines and shift.rs 998: new code goes in new files.

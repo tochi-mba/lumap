@@ -4,7 +4,7 @@
 //! `docs/developers/logs.md` and `docs/adr/0005-flight-recorder.md`.
 //!
 //! Each run writes `lumap-<run>.log`, text for a person, and `lumap-<run>.jsonl`, the same
-//! events as one JSON object a line with fixed fields ([`line`]). An event is a `log::` call
+//! events as one JSON object a line with fixed fields ([`mod@line`]). An event is a `log::` call
 //! with an `event` key from `lumap_core::flight`; a call without one is the event `log`.
 //! Lines travel through a bounded queue to a writer thread ([`queue`]), so logging never holds
 //! up a frame. A panic, a hang and the end of a run are written and flushed on the thread that

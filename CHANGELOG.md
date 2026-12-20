@@ -27,6 +27,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- When a scan has to take photos again (a late camera frame, someone walking through the light, a nudged camera or a change in the room's light), the scan sheet now says why and what to do, and each pair taken twice names what spoiled its first try.
 - A scan now names the places lit by bounced light (*lit by bounced light*) in its trouble list, where light off a bright wall flipped the stripes, instead of silently leaving them unread.
 - The show maker now keeps every beat it hears, how many make a bar and how sure it was: a waltz is counted in three, x2, x0.5, tapping and *Bar starts here* stay on the heard beats so a song that slows down keeps its bars, and a song with no clear beat no longer gets a made-up pulse.
 - Phone photos stand upright and are shrunk to 4096 pixels on their longest side, and a photo added or changed during a show opens in the background: the surface keeps what it showed until it is ready, and a file that will not open shows magenta.
