@@ -1,15 +1,15 @@
 ---
 id: realign-keeps-the-light
-title: A re-aligned scan keeps its direct light, and the results tell bounced glow from real shadow
+title: The scan results tell a shadow lit by bounced glow from a dark one
 status: open
 priority: 3
 area: scan
-files: [crates/lumap-session/src/follow/realign.rs]
+files: [crates/lumap-app/src/editor/panels/scan/done.rs]
 depends: []
 added: 2026-12-20
 ---
-follow/realign.rs builds the new scan with ScanData::build and never calls set_light, so after a re-align or a put-back 'not reached' falls back to the brightness rule and direct.png and glow.png are removed. Pass the direct light and glow that match the new photos, with a test that a glowing shadow stays unreached. Also: the results' unreached layer shades a glowing shadow and a dark one alike; a softer tint where glow.png marks it would tell the person a pale wall lights the shadow.
+The results' unreached layer shades a glowing shadow and a dark one alike. A softer tint where glow.png marks it would tell the person that a pale wall is lighting the shadow, and what to cover. (The other half of this task is done: a put-back's carried scan keeps the scan's direct light and glow, follow/realign.rs carried_light, with the test a_put_back_keeps_the_scans_direct_light_and_glow.) Check while here that every other place that builds a ScanData from an older one (shift, reorient, adopt, merge, multicam) keeps or honestly drops the light.
 
 ## Docs & ADRs to update
 
-- The page that explains it (docs/rig/scan-details.md, docs/interactive/companion.md or docs/interactive/phone-remote.md); CHANGELOG.md.
+- docs/rig/scan-details.md; CHANGELOG.md.
