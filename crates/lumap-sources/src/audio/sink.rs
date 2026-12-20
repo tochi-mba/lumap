@@ -21,7 +21,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Decoded interleaved stereo `f32` PCM clip at [`SAMPLE_RATE`].
@@ -57,6 +57,21 @@ impl PcmClip {
     pub fn frames(&self) -> usize {
         self.samples.len() / CHANNELS
     }
+}
+
+/// True when `ffplay` answers `-version`. Asked of the machine once per process: every mixer
+/// made after the first (each `Editor` makes several) is told at once, without a wait.
+pub(super) fn ffplay_present(tools: &Tools) -> bool {
+    static PRESENT: OnceLock<bool> = OnceLock::new();
+    *PRESENT.get_or_init(|| {
+        crate::live_input::background(super::ffplay(tools))
+            .arg("-version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
 }
 
 /// Decodes `path` to interleaved stereo `48 kHz` `f32` PCM via `ffmpeg`.

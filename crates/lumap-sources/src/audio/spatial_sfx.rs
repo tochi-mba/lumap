@@ -544,7 +544,12 @@ fn cap_clip_duration(clip: PcmClip, max_secs: f32) -> PcmClip {
     }
 }
 
-fn decode_wav_file(path: &Path) -> Result<PcmClip, String> {
+/// Decodes a 16-bit PCM or 32-bit float WAV (mono or stereo, any rate) to a [`PcmClip`] in this
+/// process, so nothing waits for `ffmpeg`: the companion's speech is decoded this way.
+///
+/// # Errors
+/// Returns a message when the file cannot be read or is not such a WAV.
+pub fn decode_wav_file(path: &Path) -> Result<PcmClip, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("read wav failed: {e}"))?;
     if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("not a RIFF/WAVE file".to_string());

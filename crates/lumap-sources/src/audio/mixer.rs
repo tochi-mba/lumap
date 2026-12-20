@@ -14,7 +14,6 @@ use super::sink::{synthesize_knock_mono, MixedVoice, SurroundBus};
 use crate::video::Tools;
 use lumap_core::room_sound::{Layout, Place, SpeakerSetup, SpeakerTopology};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -723,17 +722,16 @@ impl MixedAudioOut {
     #[must_use]
     pub fn open_system() -> Self {
         let tools = Tools::from_env();
-        let decoder: ClipDecoder = Arc::new(move |path| decode_ffmpeg(&tools, path));
+        Self::open_system_with(Arc::new(move |path| decode_ffmpeg(&tools, path)))
+    }
+
+    /// [`MixedAudioOut::open_system`] with its clips decoded by `decoder`.
+    #[must_use]
+    pub fn open_system_with(decoder: ClipDecoder) -> Self {
         let engine = Arc::new(Mutex::new(MixerEngine::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let tools_bg = Tools::from_env();
-        let avail = crate::live_input::background(super::ffplay(&tools_bg))
-            .arg("-version")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
+        let avail = super::sink::ffplay_present(&tools_bg);
         let worker = avail
             .then(|| {
                 let (eng, stp) = (Arc::clone(&engine), Arc::clone(&stop));
@@ -931,7 +929,13 @@ impl MixedAudioOut {
 impl Drop for MixedAudioOut {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(h) = self.worker.take() {
+        // A sink that stopped reading never lets the thread end: wait a little, never forever.
+        let Some(h) = self.worker.take() else { return };
+        let give_up = std::time::Instant::now() + std::time::Duration::from_millis(250);
+        while !h.is_finished() && std::time::Instant::now() < give_up {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        if h.is_finished() {
             let _ = h.join();
         }
     }

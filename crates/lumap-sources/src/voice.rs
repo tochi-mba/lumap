@@ -5,8 +5,8 @@
 //! script), plays the synthesized WAV through [`AudioOut`] so dropping the voice stops it in an
 //! instant, and derives 20 ms mouth-openness levels from the audio waveform.
 
-use crate::audio::mixer::MixedAudioOut;
 use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
+use crate::audio::{mixer::MixedAudioOut, spatial_sfx::decode_wav_file};
 use crate::live_input::os::{
     host_platform, posix_speech_commands, windows_speech_command, HostPlatform,
 };
@@ -685,7 +685,7 @@ impl VoicePlayer {
     /// Creates the production system voice player (persistent OS helper + [`MixedAudioOut`] / `Ffplay`).
     #[must_use]
     pub fn system(cache_dir: PathBuf) -> Self {
-        let mixed = MixedAudioOut::open_system();
+        let mixed = MixedAudioOut::open_system_with(Arc::new(decode_wav_file));
         let out: Arc<dyn AudioOut> = if mixed.available() {
             Arc::new(mixed)
         } else {
