@@ -564,6 +564,11 @@
           "file": "developers/lab.md",
           "title": "The lab",
           "description": "Drive the whole editor from a script on the same computer."
+        },
+        {
+          "file": "developers/logs.md",
+          "title": "The logs",
+          "description": "Read what a run of lumap left behind: how it ended, what was slow and what used the processor."
         }
       ]
     }

@@ -54,6 +54,21 @@ pub const EXAMPLES: &[(&str, &str, &str)] = &[
     ),
     ("mappings", "lumap mappings", "List the rooms you saved."),
     (
+        "logs why",
+        "lumap logs why",
+        "lumap failed: read what its last run left behind, and how it ended.",
+    ),
+    (
+        "logs list",
+        "lumap logs list",
+        "See which runs still have their logs, and which of them died.",
+    ),
+    (
+        "logs report",
+        "lumap logs report --out Desktop",
+        "Put the last run's logs and the verdict in one folder to send, your name taken out.",
+    ),
+    (
         "export-stage",
         "lumap export-stage show.lumap.toml --out stage-kit --complete",
         "Write everything a Unity or Godot game needs to know about the room.",

@@ -43,6 +43,11 @@ pub fn arrived(
 pub(crate) fn detect_monitors_with_editor(
     window: &winit::window::Window,
 ) -> (Vec<MonitorInfo>, Option<String>) {
+    super::flight::displays_listed(
+        window
+            .available_monitors()
+            .map(|m| (m.name().unwrap_or_default(), m.refresh_rate_millihertz())),
+    );
     let list = window
         .available_monitors()
         .map(|m| MonitorInfo {

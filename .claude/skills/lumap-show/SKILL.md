@@ -696,6 +696,23 @@ A calibrated room can run games across its mapped surfaces in two ways (`referen
 
 Read `references/games.md` before building, mapping, or testing any projection-mapped game.
 
+## When lumap failed: read the logs first
+
+Before guessing why lumap froze, crashed, stuttered or closed, run `lumap logs why` (or, with the
+lab up, `GET /lab/why`). It reads the last run and says how it ended (clean, panic, hung then
+killed, killed, restarted), the first error with the lines before it, the part of the frame and
+the sources that were slow, how many pictures the projectors missed, and whether other programs
+had the processor (`starved`). Trust its `cannot_tell` list: it names what the file does not
+hold. `lumap logs list` shows every kept run; `lumap logs why --run <id> --json` reads one for a
+script. `docs/developers/logs.md` has the fields and the events.
+
+- *hung, then was killed* with almost no processor use is a wait on something outside lumap: the
+  `threads` value names it (a camera read, the content thread).
+- *Other programs used N % of the processors* is not a lumap bug: stop the builds and try again
+  before changing the show.
+- `missed` in `/lab/state` is the live count of pictures the projectors did not get; check it
+  after a preview before calling a show smooth.
+
 ## Ground rules
 
 - `lab-runs/` is git-ignored scratch. Shows, art, photos and scripts for a run live in `$RUN`.

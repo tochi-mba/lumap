@@ -636,8 +636,13 @@ pub(super) fn spawn(mut writer: Writer) -> std::io::Result<std::thread::JoinHand
     std::thread::Builder::new()
         .name("lumap-record".into())
         .spawn(move || {
-            while let Some(wait) = writer.step(Instant::now()) {
+            let doing = lumap_core::flight::thread("recorder", "writing a picture");
+            while let Some(wait) = {
+                doing.now("writing a picture");
+                writer.step(Instant::now())
+            } {
                 if !wait.is_zero() {
+                    doing.now("waiting for the next slot");
                     std::thread::sleep(wait.min(LOOK));
                 }
             }

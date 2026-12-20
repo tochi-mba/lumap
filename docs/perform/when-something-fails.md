@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [../reference/troubleshooting.md, ../ambient/after-a-restart.md]
 ---
 # When something fails in a show
@@ -27,7 +27,8 @@ show's own name beside the show you opened last, or in `lumap` among your docume
 `--restart-on-stall 5` makes that guard act after five seconds, and outside a live show too.
 Autosaves go next to the project; on the next open lumap offers to recover one.
 
-- **Live frame rate & busy warning.** The status bar and show-mode screen show the live
-  frame rate and slowest frame part (turning warning colour under 30 fps; hovering shows per-part
-  milliseconds and the heaviest sources). If a live show stays below 20 fps for several seconds,
+- **Live frame rate & busy warning.** The status bar shows the live frame rate and slowest frame
+  part (turning warning colour under 30 fps; hovering shows per-part milliseconds and the
+  heaviest sources). The show-mode screen says *Smooth*, or how many pictures the projectors
+  missed in the last minute and what is heavy; hover it for the numbers. If a live show stays below 20 fps for several seconds,
   the screen and go-live check warn `"The computer is busy: playing at N fps"`.

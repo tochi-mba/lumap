@@ -234,12 +234,24 @@ impl Updater {
                     || "No newer installable release found. You're up to date.".to_string(),
                     |p| format!("lumap {} is available.", p.version),
                 );
+                log::info!(
+                    event = lumap_core::flight::UPDATE_DECIDED,
+                    what = "checked",
+                    asked = manual,
+                    offered = settings.pending.as_ref().map_or("", |p| p.version.as_str());
+                    "update check: {result}"
+                );
                 self.check_feedback = Some(result.clone());
                 news.or_else(|| manual.then_some(result))
             }
             Event::Checked(Err(why)) => {
                 let manual = self.in_flight.take() == Some(CheckKind::Manual);
-                log::info!("update check failed: {why}");
+                log::info!(
+                    event = lumap_core::flight::UPDATE_DECIDED,
+                    what = "check failed",
+                    asked = manual;
+                    "update check failed: {why}"
+                );
                 let result = format!("Couldn't check for updates: {why}");
                 self.check_feedback = Some(result.clone());
                 manual.then_some(result)
@@ -261,6 +273,11 @@ impl Updater {
         request: Request,
         now_unix: u64,
     ) -> Option<String> {
+        log::info!(
+            event = lumap_core::flight::UPDATE_DECIDED,
+            what:? = request;
+            "update: {request:?} was asked for"
+        );
         match request {
             Request::Download => {
                 if !self.can_install {

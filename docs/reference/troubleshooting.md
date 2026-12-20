@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-20
-related: [../perform/when-something-fails.md, requirements.md]
+related: [../perform/when-something-fails.md, requirements.md, ../developers/logs.md]
 ---
 # Troubleshooting
 
@@ -146,7 +146,9 @@ The status bar says *The computer is busy: playing at 14 fps*, and the go-live c
 computer is busy (running at 14 fps ... - close heavy apps before going live)*, naming the
 heaviest content.
 
-1. Close other heavy apps (browsers with video, games, screen recorders).
+1. Close other heavy apps (browsers with video, games, screen recorders). After the show,
+   `lumap logs why` says whether other programs had the processor
+   ([lumap stopped, froze or closed by itself](#lumap-stopped-froze-or-closed-by-itself)).
 2. Hover the frame-rate readout in the status bar: *Heaviest sources* names what costs the most.
    Use a lighter look there, or a smaller video.
 3. Plug a laptop in: on battery, Windows slows the graphics card.
@@ -316,6 +318,23 @@ beside the show as `<name>.autosave`; a show that was never saved has its own in
 folder. lumap only asks after it ended with edits nobody saved or gave up: *Quit without saving*
 deletes the autosave.
 
+### lumap stopped, froze or closed by itself
+
+lumap keeps a log of every run, and can read it for you.
+
+1. Open a terminal and run `lumap logs why`. It says how the last run ended (closed, crashed,
+   stood still and was ended, or lost power), the first error, what was slow, and whether other
+   programs had the processor.
+2. *hung, then was killed* names the part of lumap that stood still and what was waited for. When
+   it names the camera, see [A phone camera stops, freezes or shows black](#a-phone-camera-stops-freezes-or-shows-black).
+3. *Other programs used ... % of the processors* means lumap was short of processor: close the
+   other programs before the show.
+4. To send it to somebody, choose **Menu > Help > Save a report** in lumap, or run
+   `lumap logs report --out <folder>`. It makes a folder with the logs and the verdict, with your
+   user name, file paths and tokens taken out. Read it before you send it.
+
+[The logs](../developers/logs.md) says what is in the files.
+
 ### Media moved
 
 The go-live check says *Missing on the disk: ...* with the path. Press **Choose content**, then
@@ -410,9 +429,11 @@ Ask on [GitHub issues](https://github.com/tochi-mba/lumap/issues). Attach:
 - the output of `lumap validate show.lumap.toml`;
 - a frame from `lumap render show.lumap.toml --out frames/`, if the problem is what the wall
   shows;
-- the log of the run that went wrong. lumap writes one file per run to
+- the report on the run that went wrong: **Menu > Help > Save a report**, or
+  `lumap logs report --out <folder>`. lumap writes two files per run to
   `%LOCALAPPDATA%\lumap\logs` (paste that into the Explorer address bar), named
-  `lumap-<date>-<time>-<number>.log`; the newest 20 are kept.
+  `lumap-<date>-<time>-<number>.log` and `.jsonl`; the newest 20 runs are kept, and a run that
+  died is kept apart from them.
 
 **Warning:** before you share a show file, take out the camera's device name: the `device = "..."`
 line under `[camera]` (and any under `[[camera.views]]`) can name your camera or phone.

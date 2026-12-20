@@ -117,6 +117,11 @@ impl Editor {
         match self.write_autosave(now) {
             Ok(wrote) => wrote,
             Err(e) => {
+                log::warn!(
+                    event = lumap_core::flight::AUTOSAVE_FAILED,
+                    why = e.as_str();
+                    "autosave failed: {e}"
+                );
                 self.problem(format!("autosave failed: {e}"));
                 false
             }
@@ -149,6 +154,11 @@ impl Editor {
             return Ok(false);
         }
         self.project.save(&auto).map_err(|e| e.to_string())?;
+        log::info!(
+            event = lumap_core::flight::AUTOSAVE_SAVED,
+            draft = self.path.is_none();
+            "the show was saved by itself"
+        );
         self.autosaved = Some(auto);
         self.autosave.mark_saved(now);
         Ok(true)

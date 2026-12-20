@@ -643,6 +643,9 @@ impl LabCore {
                     "lines": lines,
                 })));
             }
+            LabRequest::Why { run } => {
+                pending.reply(crate::logging::read::lab_reply(run.as_deref()));
+            }
             LabRequest::Activity { since } => {
                 pending.reply(activity::activity_reply(&app.panels.lab, since));
             }

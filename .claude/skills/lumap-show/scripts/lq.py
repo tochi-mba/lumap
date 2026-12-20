@@ -9,6 +9,7 @@ Use this instead of `lab.py get /lab/state`, `/lab/camera.json` and `/lab/logs`.
   python lq.py state [key ...]          the whole state, or only these top-level keys
   python lq.py cam                      /lab/camera.json
   python lq.py logs [lines]             warnings and errors of the app
+  python lq.py why [run]                how the run before this one ended, and what was slow
   python lq.py act '<json list>'        POST /lab/act (also: act @file.json)
   python lq.py get /lab/...  [out]      any GET; a picture needs `out`
   python lq.py snap out.png [settle_ms] [frames]   a camera photo, with its mean brightness
@@ -98,6 +99,8 @@ def main(a):
     elif cmd == "logs":
         n = a[1] if len(a) > 1 else "200"
         show(raw(f"/lab/logs?lines={n}&level=warn")[0].decode("utf-8", "replace"))
+    elif cmd == "why":
+        show(get_json("/lab/why" + (f"?run={a[1]}" if len(a) > 1 else "")))
     elif cmd == "act":
         text = a[1]
         if text.startswith("@"):

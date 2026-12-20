@@ -405,14 +405,17 @@ fn read_frames(
 ) {
     let bytes = width as usize * height as usize * 4;
     let mut spare: Option<Arc<Frame>> = None;
+    let doing = lumap_core::flight::thread("camera reader", "waiting for a picture");
     loop {
         let mut rgba = spare
             .take()
             .and_then(|f| Arc::try_unwrap(f).ok())
             .map_or_else(|| vec![0; bytes], |f| f.rgba);
+        doing.now("waiting for a picture");
         if out.read_exact(&mut rgba).is_err() {
             break;
         }
+        doing.now("handing a picture over");
         spare = slot.publish(Arc::new(Frame {
             width,
             height,

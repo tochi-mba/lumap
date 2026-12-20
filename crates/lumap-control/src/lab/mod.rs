@@ -250,6 +250,13 @@ pub enum LabRequest {
         /// Only lines containing this text (ignoring case).
         grep: Option<String>,
     },
+    /// `GET /lab/why?run=`: how a run of lumap ended and why, read from its JSON log: the
+    /// verdict as JSON, and the same in words. Without `run`, the last run of the app before
+    /// this one (see `docs/developers/logs.md`).
+    Why {
+        /// The run's id, or the end of it; none for the last run before this one.
+        run: Option<String>,
+    },
     /// `GET /lab/activity?since=N`: recent lab actions, client name, and pause state.
     Activity {
         /// Only entries with sequence number strictly greater than `since`.
@@ -386,6 +393,7 @@ impl LabRequest {
                 | Self::CompanionZones
                 | Self::CompanionEvents { .. }
                 | Self::Logs { .. }
+                | Self::Why { .. }
                 | Self::Activity { .. }
                 | Self::AmbientLint { .. }
                 | Self::LintFrame { .. }

@@ -13,6 +13,10 @@ use std::time::{Duration, Instant};
 
 /// How long a live show may stand still in one part of a frame before lumap starts again.
 pub const LIVE_LIMIT: Duration = Duration::from_secs(20);
+/// How long a frame may stand still in one part before the log says so (`run.hang`): well under
+/// the five seconds after which Windows itself calls an app hung, and long enough that an
+/// ordinary slow frame is not one.
+pub const HANG: Duration = Duration::from_secs(2);
 /// Checks in a row that must find the app stuck, so a computer that slept in the middle of a
 /// frame is not taken for one that hangs.
 const IN_A_ROW: u32 = 2;
@@ -120,6 +124,55 @@ pub fn stalled(since_last: Duration, limit: Duration) -> bool {
     since_last > limit
 }
 
+/// What the hang watch has to tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hang {
+    /// A frame has stood still in `part` for `since`.
+    Began {
+        /// The part of the frame it is in.
+        part: &'static str,
+        /// How long since the frame loop last beat.
+        since: Duration,
+    },
+    /// The frame came back after standing still for about `lasted`.
+    Ended {
+        /// The part it was first found stuck in.
+        part: &'static str,
+        /// How long it stood still, as far as the checks saw.
+        lasted: Duration,
+    },
+}
+
+/// Tells a hang's beginning and its end apart from what each check finds.
+#[derive(Debug, Default)]
+pub struct HangWatch {
+    /// The part the frame was found stuck in, and how long it has stood still as last seen.
+    hung: Option<(&'static str, Duration)>,
+}
+
+impl HangWatch {
+    /// One check: `stuck` is the part a frame is stuck in (none when it is not), `since` how
+    /// long ago the frame loop last beat. Says something once when a hang begins and once
+    /// when it ends.
+    pub fn check(&mut self, stuck: Option<&'static str>, since: Duration) -> Option<Hang> {
+        match (stuck, self.hung) {
+            (Some(part), None) => {
+                self.hung = Some((part, since));
+                Some(Hang::Began { part, since })
+            }
+            (Some(_), Some((part, seen))) => {
+                self.hung = Some((part, seen.max(since)));
+                None
+            }
+            (None, Some((part, lasted))) => {
+                self.hung = None;
+                Some(Hang::Ended { part, lasted })
+            }
+            (None, None) => None,
+        }
+    }
+}
+
 /// Background checker.
 #[derive(Debug)]
 pub struct Watchdog {
@@ -166,6 +219,20 @@ impl Watchdog {
             seen = seen.saturating_add(1);
             if seen == IN_A_ROW {
                 on_stuck(part);
+            }
+        })
+    }
+
+    /// Tells `on` when a frame has stood still in one part for longer than `limit`, and again
+    /// when it has come back. Unlike [`Watchdog::guard`] it does nothing about it: it is the
+    /// evidence. An app that rests between frames, or waits for a person in a file box, does
+    /// not hang.
+    pub fn hang(heartbeat: Heartbeat, limit: Duration, on: impl Fn(Hang) + Send + 'static) -> Self {
+        let mut watch = HangWatch::default();
+        Self::every(limit / 4, move || {
+            let stuck = heartbeat.stuck_in(limit).filter(|_| !for_a_person(limit));
+            if let Some(hang) = watch.check(stuck, heartbeat.since_last()) {
+                on(hang);
             }
         })
     }
@@ -322,6 +389,73 @@ mod tests {
         drop(open);
         std::thread::sleep(wait);
         assert_eq!(*fired.lock().unwrap(), ["the panels"], "once");
+    }
+
+    #[test]
+    fn a_hang_is_told_once_when_it_begins_and_once_when_it_ends() {
+        let s = Duration::from_secs;
+        let mut watch = HangWatch::default();
+        assert_eq!(watch.check(None, s(0)), None, "nothing stuck");
+        assert_eq!(
+            watch.check(Some("the panels"), s(2)),
+            Some(Hang::Began {
+                part: "the panels",
+                since: s(2)
+            })
+        );
+        assert_eq!(
+            watch.check(Some("the panels"), s(3)),
+            None,
+            "still the same hang"
+        );
+        // The frame moved on to another part without ending: one hang, not two.
+        assert_eq!(watch.check(Some("the projector windows"), s(86)), None);
+        assert_eq!(
+            watch.check(None, s(0)),
+            Some(Hang::Ended {
+                part: "the panels",
+                lasted: s(86)
+            })
+        );
+        assert_eq!(watch.check(None, s(0)), None);
+        assert!(matches!(
+            watch.check(Some("the show"), s(2)),
+            Some(Hang::Began { .. })
+        ));
+    }
+
+    #[test]
+    fn the_hang_watch_tells_of_a_stuck_frame_and_not_of_a_file_box() {
+        let limit = Duration::from_millis(200);
+        let wait = Duration::from_millis(1200);
+        let hb = Heartbeat::new();
+        hb.beat();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&told);
+        let _dog = Watchdog::hang(hb.clone(), limit, move |hang| {
+            sink.lock().unwrap().push(hang);
+        });
+        std::thread::sleep(wait);
+        assert!(told.lock().unwrap().is_empty(), "resting between frames");
+        hb.doing("the panels");
+        std::thread::sleep(wait);
+        {
+            let told = told.lock().unwrap();
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert!(matches!(told[0], Hang::Began { part: "the panels", since } if since > limit));
+        }
+        hb.beat();
+        hb.doing("");
+        std::thread::sleep(wait);
+        let told = told.lock().unwrap();
+        assert_eq!(told.len(), 2, "{told:?}");
+        assert!(matches!(
+            told[1],
+            Hang::Ended {
+                part: "the panels",
+                ..
+            }
+        ));
     }
 
     #[test]

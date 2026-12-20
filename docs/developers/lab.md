@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-15
-related: [mcp.md, ../reference/cli.md]
+updated: 2026-12-20
+related: [mcp.md, logs.md, ../reference/cli.md]
 ---
 # The lab
 
@@ -302,6 +302,12 @@ action list.
 - `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
   (1 to 5000, at `error`, `warn`, `info`, `debug` or `trace` and up, only those containing
   `grep`) and the path of this run's log file.
+- `GET /lab/why` returns the verdict on the run before this one: `run`, `text` (the verdict in
+  words) and `verdict`, which has how it ended (`ending`, `summary`), the first error, the hang or
+  the panic, what was slow, the processor and memory at the end, the last minute of lines, and
+  `cannot_tell` for what the file does not hold. `GET /lab/why?run=<id>` reads another run (the
+  end of its id is enough; this run's own id reads the run under way). `verdict` is what
+  `lumap logs why --json` prints; [The logs](logs.md) has the fields.
 - `GET /lab/activity?since=N` returns the last 50 recorded automation actions, the active
   `X-Lumap-Lab-Client` label (`"Claude"`, or `"Lab"` by default), and whether the operator has
   clicked **Pause the lab** in the top-bar Lab pill (while paused, mutating calls answer HTTP
@@ -376,6 +382,11 @@ doing and is `null` when it is done. Neither ever stops a show that is on: what 
 until it is over, and `music.ready_and_waiting` says so (`null` otherwise). `{"do": "go"}` starts a made show and its music, `run` in
 `/lab/state` says where it is (`elapsed`, `total`, `song`, `next_in`), `{"do": "stop_show"}` stops
 it, and `{"do": "clear_show"}` takes a made show out again.
+
+`missed` in `/lab/state` counts the pictures the projectors did not get (a late picture leaves
+the last one on the wall): `last_minute`, `show` (since show mode began), `longest_gap_ms`, and
+`projectors`, each with its own three counts. The show screen says *Smooth* when the last minute
+missed none. [The logs](logs.md#missed-pictures) says how they are counted.
 
 `busy` in `/lab/state` becomes `true` if the show stays below 20 fps for several seconds while live, and `pace` says where the frames of the last two seconds went, in milliseconds a
 frame: `frame_ms` from one frame to the next, lumap's own work by part (`show_ms`, `camera_ms`,

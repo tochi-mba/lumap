@@ -40,6 +40,7 @@ pub mod couch_input;
 pub mod cues;
 pub mod cut_plan;
 pub mod feed;
+pub mod flight;
 pub mod focus;
 pub mod follower;
 pub mod game;

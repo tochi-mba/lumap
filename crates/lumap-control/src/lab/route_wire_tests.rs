@@ -252,6 +252,23 @@ fn requests_serialise_for_logs_and_read_back() {
 }
 
 #[test]
+fn why_takes_a_run_or_none() {
+    assert_eq!(ok("GET", "/lab/why", ""), LabRequest::Why { run: None });
+    assert_eq!(
+        ok("GET", "/lab/why?run=20261220-032100-4711", ""),
+        LabRequest::Why {
+            run: Some("20261220-032100-4711".into()),
+        }
+    );
+    assert_eq!(status("GET", "/lab/why?run=", ""), 400);
+    assert_eq!(status("GET", "/lab/why?last=1", ""), 400);
+    assert_eq!(status("POST", "/lab/why", ""), 405);
+    let wire = serde_json::to_value(LabRequest::Why { run: None }).unwrap();
+    let again: LabRequest = serde_json::from_value(wire).unwrap();
+    assert_eq!(again, LabRequest::Why { run: None });
+}
+
+#[test]
 fn logs_take_lines_level_and_grep() {
     assert_eq!(
         ok("GET", "/lab/logs", ""),

@@ -213,6 +213,7 @@ pub fn state(app: &mut LumapApp) -> Value {
     // Seconds until the countdown before the show fires its first cue. Put in here because one
     // key more in the `json!` above passes the macro's recursion limit.
     state["counting_down"] = json!(counting_down);
+    state["missed"] = crate::editor::flight::missed_json(&app.pace, Instant::now());
     state
 }
 

@@ -37,6 +37,7 @@ pub fn route(method: &str, path_and_query: &str, body: &[u8]) -> Result<LabReque
         endpoint,
         Endpoint::Camera
             | Endpoint::Logs
+            | Endpoint::Why
             | Endpoint::Activity
             | Endpoint::CompanionView
             | Endpoint::CompanionEvents
@@ -103,6 +104,7 @@ enum Endpoint {
     CompanionZones,
     CompanionEvents,
     Logs,
+    Why,
     Activity,
     AmbientLint,
     Lint,
@@ -155,6 +157,7 @@ impl Endpoint {
             ["", "lab", "companion", "zones.json"] => Self::CompanionZones,
             ["", "lab", "companion", "events.json"] => Self::CompanionEvents,
             ["", "lab", "logs"] => Self::Logs,
+            ["", "lab", "why"] => Self::Why,
             ["", "lab", "activity"] => Self::Activity,
             ["", "lab", "ambient", "lint"] => Self::AmbientLint,
             ["", "lab", "lint"] => Self::Lint,
@@ -224,6 +227,7 @@ impl Endpoint {
             Self::CompanionZones => LabRequest::CompanionZones,
             Self::CompanionEvents => query::companion_events(q)?,
             Self::Logs => query::logs(q)?,
+            Self::Why => query::why(q)?,
             Self::Activity => query::activity(q)?,
             Self::AmbientLint => vision::parse_ambient_lint(q, body)?,
             Self::Lint => vision::parse_wall_lint(q, body)?,

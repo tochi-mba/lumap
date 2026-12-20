@@ -1,0 +1,566 @@
+//! The editor's side of the flight recorder: what the frame loop tells the log about itself.
+//!
+//! Each frame adds its time and its parts to a few counters; a sampler thread turns them into
+//! one `heartbeat` event a second, together with the processor and memory lumap and the whole
+//! machine use. A frame over its budget is written as `frame.slow` with its parts and its
+//! heaviest sources (one a second at most). Every picture a projector is given goes into the
+//! ledger of missed pictures. A frame that stands still is written as `run.hang`, with what
+//! every other thread was doing, by a thread that still runs. See `docs/developers/logs.md`.
+
+use super::pace::{self, Part};
+use super::LumapApp;
+use crate::logging::machine::{Load, Machine};
+use crate::watchdog::{Hang, Heartbeat, Watchdog, HANG};
+use lumap_core::flight;
+use lumap_session::flight::{slow_budget, Idle, SlowFrames, Stats, HEARTBEAT_EVERY};
+use lumap_session::missed::refresh_of;
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// How long one frame may go on before the log says the app has frozen, and where.
+const FREEZE: Duration = Duration::from_secs(5);
+
+/// What each display said its refresh rate is, in millihertz, by the display's name.
+static REFRESH: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
+
+/// The displays were listed: keeps the refresh rate of each that told one.
+pub(super) fn displays_listed(rates: impl Iterator<Item = (String, Option<u32>)>) {
+    let rates: HashMap<String, u32> = rates
+        .filter_map(|(name, mhz)| mhz.map(|mhz| (name, mhz)))
+        .collect();
+    *REFRESH.lock().unwrap_or_else(PoisonError::into_inner) = Some(rates);
+}
+
+/// The refresh rate the display called `name` told, if it told one.
+fn refresh_mhz(name: &str) -> Option<u32> {
+    REFRESH
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|rates| rates.get(name).copied())
+}
+
+/// The two watchers of a frame that stands still: the freeze log, as ever, after five
+/// seconds, and the hang watch, which writes `run.hang` after two and `run.hang_ended` when
+/// the frame is back. Neither does anything about it; `Watchdog::guard` does, for a live show.
+pub(super) fn freeze_log(heartbeat: &Heartbeat) -> [Watchdog; 2] {
+    let frozen = heartbeat.clone();
+    let freeze = Watchdog::spawn(heartbeat.clone(), FREEZE, move |since| {
+        if let Some(part) = frozen.stuck_in(FREEZE) {
+            log::error!("lumap has stopped answering: {since:?} in {part}");
+        }
+    });
+    [freeze, Watchdog::hang(heartbeat.clone(), HANG, said_hang)]
+}
+
+/// Writes a hang's beginning or end. Both events are flushed to the disk before the call
+/// returns, on the watchdog's thread: the frame loop may never come back.
+fn said_hang(hang: Hang) {
+    match hang {
+        Hang::Began { part, since } => {
+            let threads = flight::threads_line(&flight::threads(Instant::now()));
+            log::error!(
+                target: "lumap::flight",
+                event = flight::RUN_HANG,
+                part = part,
+                for_ms = since.as_millis() as u64,
+                threads = threads.as_str();
+                "lumap has stood still for {:.1} s in {part}; the other threads: {}",
+                since.as_secs_f32(),
+                if threads.is_empty() { "none said" } else { &threads }
+            );
+        }
+        Hang::Ended { part, lasted } => log::warn!(
+            target: "lumap::flight",
+            event = flight::RUN_HANG_ENDED,
+            part = part,
+            lasted_ms = lasted.as_millis() as u64;
+            "lumap is back after standing still for about {:.1} s in {part}",
+            lasted.as_secs_f32()
+        ),
+    }
+}
+
+/// What the frame loop keeps for the flight recorder.
+#[derive(Default)]
+pub(super) struct Flight {
+    stats: Stats,
+    slow: SlowFrames,
+    /// The shortest refresh of the displays the open projectors are on.
+    refresh: Option<Duration>,
+    was_live: bool,
+    /// The log has been told which show file is open, and which it was.
+    told_show: (bool, Option<PathBuf>),
+    /// Sources the content thread is drawing, for the heartbeat.
+    q_content: Arc<AtomicUsize>,
+    sampler: Option<Sampler>,
+}
+
+impl Flight {
+    /// The real app starts: says which graphics card it draws with, and starts the heartbeat.
+    pub(super) fn take_off(
+        &mut self,
+        gpu: &wgpu::AdapterInfo,
+        device: &wgpu::Device,
+        heartbeat: &Heartbeat,
+    ) {
+        // Nothing else says so when the graphics card goes: the picture just stops.
+        device.set_device_lost_callback(|reason, message| {
+            if !matches!(reason, wgpu::DeviceLostReason::Destroyed) {
+                log::error!(
+                    target: "lumap::flight",
+                    event = flight::GPU_DEVICE_LOST,
+                    reason:? = reason,
+                    said = message.as_str();
+                    "the graphics card stopped answering: {message}"
+                );
+            }
+        });
+        log::info!(
+            target: "lumap::flight",
+            event = flight::RUN_GPU,
+            adapter = gpu.name.as_str(),
+            backend:% = gpu.backend,
+            device_type:? = gpu.device_type,
+            driver = gpu.driver.as_str(),
+            driver_info = gpu.driver_info.as_str();
+            "drawing with {} ({}, {} {})",
+            gpu.name,
+            gpu.backend,
+            gpu.driver,
+            gpu.driver_info
+        );
+        self.sampler = Some(Sampler::spawn(
+            self.stats.clone(),
+            heartbeat.clone(),
+            Arc::clone(&self.q_content),
+        ));
+    }
+}
+
+/// The missed pictures as `/lab/state` gives them.
+pub(super) fn missed_json(pace: &pace::Pace, now: Instant) -> serde_json::Value {
+    let by: Vec<serde_json::Value> = pace
+        .missed
+        .counts(now)
+        .into_iter()
+        .map(|c| {
+            serde_json::json!({
+                "projector": c.projector,
+                "last_minute": c.minute,
+                "show": c.show,
+                "longest_gap_ms": c.longest.as_secs_f32() * 1000.0,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "last_minute": pace.missed.last_minute(now),
+        "show": pace.missed.whole_show(),
+        "longest_gap_ms": pace.missed.longest_gap().as_secs_f32() * 1000.0,
+        "projectors": by,
+    })
+}
+
+/// The numbers behind the live line's words, for its hover.
+pub(super) fn numbers(pace: &pace::Pace, now: Instant) -> String {
+    let mut text = format!(
+        "{:.0} fps. Missed pictures: {} in the last minute, {} this show; longest gap {:.0} ms.",
+        pace.fps(),
+        pace.missed.last_minute(now),
+        pace.missed.whole_show(),
+        pace.missed.longest_gap().as_secs_f32() * 1000.0
+    );
+    if let Some(c) = pace.costs() {
+        let (part, ms) = c.bottleneck();
+        let _ = write!(text, " Most of a frame: {part} {ms:.0} ms.");
+    }
+    text
+}
+
+/// Help, Save a report: writes the report on the last run before this one (this one, when
+/// there is no other) beside the log folder, shows it in the file manager, and says so.
+pub(super) fn save_report(
+    toasts: &mut Vec<super::panels::shell::Toast>,
+    error: &mut Option<String>,
+) {
+    use crate::logging::report;
+    let saved = crate::logging::dir()
+        .ok_or_else(|| "lumap has no log folder on this system".to_string())
+        .and_then(|logs| {
+            let settings = crate::settings::settings_path()
+                .and_then(|path| std::fs::read_to_string(path).ok());
+            let own = crate::logging::current_run();
+            let who = report::Who::here();
+            let out = report::default_folder(&logs);
+            report::save_from(&logs, &out, own, None, settings.as_deref(), &who)
+                .or_else(|_| report::save_from(&logs, &out, None, own, settings.as_deref(), &who))
+        });
+    match saved {
+        Ok(folder) => {
+            toasts.push(super::panels::shell::Toast {
+                text: format!(
+                    "Report saved: {}",
+                    folder
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                ),
+                born: Instant::now(),
+            });
+            // A test has no file manager to show it in.
+            if !cfg!(test) {
+                lumap_sources::live_input::os::open_in_file_manager(&folder);
+            }
+        }
+        Err(e) => *error = Some(format!("Could not save a report: {e}")),
+    }
+}
+
+impl LumapApp {
+    /// A frame begins (the pace has just been told): counts it, writes the one before when it
+    /// was slow, and tells the log when a show file is opened and when a show starts or ends.
+    pub(super) fn flight_frame(&mut self, now: Instant) {
+        crate::logging::next_frame();
+        let on_air = self.editor.show_mode;
+        let (parts, gap) = self.pace.last_frame();
+        let work: Duration = parts.iter().sum();
+        // A show draws without a rest, so the time between two frames is the frame, waiting
+        // for the graphics card included. An editor rests between frames: only its work counts.
+        let took = if on_air && self.flight.was_live {
+            gap
+        } else {
+            work
+        };
+        let budget = slow_budget(self.flight.refresh.unwrap_or_else(|| refresh_of(None)));
+        self.flight.stats.frame(gap, parts, on_air, took > budget);
+        self.flight
+            .q_content
+            .store(self.editor.sources.content_in_flight(), Ordering::Relaxed);
+        if let Some(passed_over) = self.flight.slow.judge(took, budget, now) {
+            self.say_slow_frame(parts, took, work, budget, passed_over, on_air);
+        }
+        if on_air != self.flight.was_live {
+            self.flight.was_live = on_air;
+            if on_air {
+                self.pace.missed.start_show();
+                log::info!(
+                    target: "lumap::flight",
+                    event = flight::SHOW_STARTED,
+                    projectors = self.editor.open_outputs.len();
+                    "the show is live on {}",
+                    lumap_core::words::count(self.editor.open_outputs.len(), "projector")
+                );
+            } else {
+                log::info!(
+                    target: "lumap::flight",
+                    event = flight::SHOW_ENDED,
+                    missed = self.pace.missed.whole_show(),
+                    longest_gap_ms = self.pace.missed.longest_gap().as_millis() as u64;
+                    "the show ended: {} missed, the longest gap {} ms",
+                    lumap_core::words::count(self.pace.missed.whole_show() as usize, "picture"),
+                    self.pace.missed.longest_gap().as_millis()
+                );
+            }
+        }
+        if !self.flight.told_show.0 || self.flight.told_show.1 != self.editor.path {
+            self.flight.told_show = (true, self.editor.path.clone());
+            let project = &self.editor.project;
+            // The file's name, not its path: a path names the person.
+            let name = self
+                .editor
+                .path
+                .as_deref()
+                .and_then(std::path::Path::file_name)
+                .map_or_else(
+                    || "(not saved)".into(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+            log::info!(
+                target: "lumap::flight",
+                event = flight::SHOW_OPENED,
+                show = name.as_str(),
+                projectors = project.outputs.len(),
+                surfaces = project.surfaces.len(),
+                sources = project.sources.len(),
+                cues = project.cues.len();
+                "the show {name} is open: {}, {}, {}",
+                lumap_core::words::count(project.outputs.len(), "projector"),
+                lumap_core::words::count(project.surfaces.len(), "surface"),
+                lumap_core::words::count(project.sources.len(), "source")
+            );
+        }
+    }
+
+    /// Writes one slow frame: how long, against what, each part, and the three sources that
+    /// have been slowest to draw.
+    fn say_slow_frame(
+        &self,
+        parts: [Duration; 5],
+        took: Duration,
+        work: Duration,
+        budget: Duration,
+        passed_over: u32,
+        on_air: bool,
+    ) {
+        let ms = |d: Duration| d.as_secs_f32() * 1000.0;
+        let (worst, worst_took) = Part::ALL
+            .into_iter()
+            .zip(parts)
+            .max_by_key(|(_, took)| *took)
+            .unwrap_or((Part::Show, Duration::ZERO));
+        let heavy = self.editor.sources.heaviest_sources(3);
+        let source = |i: usize| heavy.get(i).map_or(("", 0.0), |(id, ms)| (*id, *ms));
+        let named: Vec<String> = heavy
+            .iter()
+            .map(|(id, ms)| format!("{id} {ms:.1} ms"))
+            .collect();
+        // A slow frame of a live show is a warning; of an editor, a note.
+        let level = if on_air {
+            log::Level::Warn
+        } else {
+            log::Level::Info
+        };
+        log::log!(
+            target: "lumap::flight",
+            level,
+            event = flight::FRAME_SLOW,
+            part = worst.name(),
+            part_ms = ms(worst_took),
+            took_ms = ms(took),
+            budget_ms = ms(budget),
+            work_ms = ms(work),
+            show_ms = ms(parts[Part::Show as usize]),
+            camera_ms = ms(parts[Part::Camera as usize]),
+            upkeep_ms = ms(parts[Part::Upkeep as usize]),
+            panels_ms = ms(parts[Part::Panels as usize]),
+            windows_ms = ms(parts[Part::Windows as usize]),
+            source1 = source(0).0,
+            source1_ms = source(0).1,
+            source2 = source(1).0,
+            source2_ms = source(1).1,
+            source3 = source(2).0,
+            source3_ms = source(2).1,
+            passed_over = passed_over,
+            on_air = on_air;
+            "a frame took {:.0} ms (budget {:.0}): {} {:.0} ms; heaviest sources: {}{}",
+            ms(took),
+            ms(budget),
+            worst.name(),
+            ms(worst_took),
+            if named.is_empty() {
+                "none".to_string()
+            } else {
+                named.join(", ")
+            },
+            if passed_over == 0 {
+                String::new()
+            } else {
+                format!("; {passed_over} more slow frames since the last one written")
+            }
+        );
+    }
+
+    /// The projector windows have been drawn: notes the time for each, and counts the
+    /// pictures it missed since the one before (while a show is on).
+    pub(super) fn flight_pictures(&mut self, now: Instant) {
+        let on_air = self.editor.show_mode;
+        let mut shortest: Option<Duration> = None;
+        for id in self.wall.keys() {
+            let mhz = self
+                .editor
+                .project
+                .output(id)
+                .and_then(|o| super::displays::placed_on_index(o, &self.monitors))
+                .and_then(|(_, m)| refresh_mhz(&m.name));
+            let refresh = refresh_of(mhz);
+            shortest = Some(shortest.map_or(refresh, |s| s.min(refresh)));
+            let n = self.pace.missed.drawn(id, now, refresh, on_air);
+            self.flight.stats.missed(id, n);
+        }
+        self.flight.refresh = shortest;
+        let wall = &self.wall;
+        self.pace.missed.keep_only(|id| wall.contains_key(id));
+    }
+}
+
+/// The thread that writes the heartbeat.
+pub(super) struct Sampler {
+    stop: Arc<(Mutex<bool>, Condvar)>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Sampler {
+    fn spawn(stats: Stats, heartbeat: Heartbeat, q_content: Arc<AtomicUsize>) -> Self {
+        let stop = Arc::new((Mutex::new(false), Condvar::new()));
+        let stopper = Arc::clone(&stop);
+        let thread = std::thread::Builder::new()
+            .name("lumap-heartbeat".into())
+            .spawn(move || {
+                let _doing = flight::thread("heartbeat", "sampling once a second");
+                let mut machine = Machine::new();
+                if let Some(machine) = &machine {
+                    let os_version = Machine::os_version();
+                    log::info!(
+                        target: "lumap::flight",
+                        event = flight::RUN_MACHINE,
+                        os_version = os_version.as_str(),
+                        cpus = machine.cpus(),
+                        memory_mb = machine.memory_mb();
+                        "on {os_version}, {} processors, {} MB of memory",
+                        machine.cpus(),
+                        machine.memory_mb()
+                    );
+                }
+                let mut idle = Idle::default();
+                let (lock, cvar) = &*stopper;
+                loop {
+                    let stopped = lock.lock().unwrap_or_else(PoisonError::into_inner);
+                    let (stopped, _) = cvar
+                        .wait_timeout_while(stopped, HEARTBEAT_EVERY, |stopped| !*stopped)
+                        .unwrap_or_else(PoisonError::into_inner);
+                    if *stopped {
+                        return;
+                    }
+                    drop(stopped);
+                    let load = machine.as_mut().map(Machine::sample).unwrap_or_default();
+                    beat(&stats, &heartbeat, &load, &q_content, &mut idle);
+                }
+            })
+            .ok();
+        Self { stop, thread }
+    }
+}
+
+impl Drop for Sampler {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.stop;
+        *lock.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        cvar.notify_all();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Writes one heartbeat from the last second's counters and the load just read. Returns
+/// whether it was written (an app at rest writes one in ten).
+fn beat(
+    stats: &Stats,
+    heartbeat: &Heartbeat,
+    load: &Load,
+    q_content: &AtomicUsize,
+    idle: &mut Idle,
+) -> bool {
+    let second = stats.second();
+    let stuck = heartbeat.stuck_in(HEARTBEAT_EVERY);
+    if !idle.write(second.frames, stuck.is_some()) {
+        return false;
+    }
+    let part = if second.frames == 0 {
+        ""
+    } else {
+        second.part.name()
+    };
+    log::info!(
+        target: "lumap::flight",
+        event = flight::HEARTBEAT,
+        frames = second.frames,
+        frame_ms = second.median_ms,
+        slowest_ms = second.slowest_ms,
+        part = part,
+        part_ms = second.part_ms,
+        on_air = second.on_air,
+        slow_frames = second.slow,
+        missed = second.missed,
+        missed_by = second.missed_by.as_str(),
+        cpu = load.lumap_cpu,
+        machine_cpu = load.machine_cpu,
+        others_cpu = load.others_cpu(),
+        mem_mb = load.lumap_mb,
+        free_mb = load.free_mb,
+        q_content = q_content.load(Ordering::Relaxed),
+        log_dropped = crate::logging::dropped(),
+        stuck_part = stuck.unwrap_or(""),
+        stuck_ms = if stuck.is_some() { heartbeat.since_last().as_millis() as u64 } else { 0 };
+        "{} frames, median {:.1} ms, slowest {:.1} ms; lumap {:.0} % of the processors, \
+         everything else {:.0} %; {} MB",
+        second.frames,
+        second.median_ms,
+        second.slowest_ms,
+        load.lumap_cpu,
+        load.others_cpu(),
+        load.lumap_mb
+    );
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_display_s_refresh_rate_is_kept_by_its_name() {
+        displays_listed(
+            [
+                ("flight-test-fast".to_string(), Some(120_000)),
+                ("flight-test-silent".to_string(), None),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(refresh_mhz("flight-test-fast"), Some(120_000));
+        assert_eq!(refresh_mhz("flight-test-silent"), None);
+        assert_eq!(refresh_mhz("flight-test-unknown"), None);
+    }
+
+    #[test]
+    fn a_heartbeat_is_written_while_frames_are_drawn_and_thinned_at_rest() {
+        let stats = Stats::default();
+        let heartbeat = Heartbeat::new();
+        let q = AtomicUsize::new(2);
+        let mut idle = Idle::default();
+        let load = Load::default();
+        stats.frame(
+            Duration::from_millis(16),
+            [Duration::from_millis(2); 5],
+            true,
+            false,
+        );
+        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle));
+        // Nothing drawn since, and nothing stuck: the first second at rest is written, the
+        // ones after it are not.
+        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle));
+        assert!(!beat(&stats, &heartbeat, &load, &q, &mut idle));
+        said_hang(Hang::Began {
+            part: "the panels",
+            since: Duration::from_secs(2),
+        });
+        said_hang(Hang::Ended {
+            part: "the panels",
+            lasted: Duration::from_secs(3),
+        });
+    }
+
+    #[test]
+    fn the_numbers_behind_the_live_line_and_the_lab_s_state() {
+        let mut pace = pace::Pace::default();
+        let start = Instant::now();
+        let refresh = refresh_of(None);
+        pace.missed.drawn("left", start, refresh, true);
+        let now = start + Duration::from_millis(50);
+        pace.missed.drawn("left", now, refresh, true);
+        let said = numbers(&pace, now);
+        assert!(
+            said.contains("Missed pictures: 2 in the last minute, 2 this show; longest gap 50 ms."),
+            "{said}"
+        );
+        let json = missed_json(&pace, now);
+        assert_eq!(json["last_minute"], 2);
+        assert_eq!(json["show"], 2);
+        assert_eq!(json["projectors"][0]["projector"], "left");
+        assert_eq!(json["projectors"][0]["last_minute"], 2);
+    }
+}

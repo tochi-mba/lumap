@@ -15,6 +15,7 @@ mod coverage;
 mod docs;
 mod em_dashes;
 mod licences;
+mod prints;
 mod scripts;
 mod site_docs;
 
@@ -127,6 +128,7 @@ fn ci() -> anyhow::Result<()> {
     docs::run(&root())?;
     site_docs::run(&root(), false)?;
     run_platforms_isolation()?;
+    prints::run(&root())?;
     run("fmt", cargo(&["fmt", "--all", "--check"]))?;
     run(
         "clippy",
@@ -619,6 +621,7 @@ fn main() -> anyhow::Result<()> {
         "check-site-docs" => site_docs::run(&root(), false),
         "check-em-dashes" => em_dashes::run(&root()),
         "check-platforms-isolation" => run_platforms_isolation(),
+        "check-prints" => prints::run(&root()),
         "icon" => run(
             "icon",
             cargo(&[
@@ -652,7 +655,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|icon|licences|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|icon|licences|coverage|check-coverage FILE>"),
     }
 }
 

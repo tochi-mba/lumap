@@ -10,6 +10,7 @@
 mod cli;
 mod cli_assistant;
 mod cli_help;
+mod cli_logs;
 mod editor;
 mod logging;
 mod theme;
@@ -179,6 +180,12 @@ enum Command {
     },
     /// List saved room spots in the user library.
     Mappings,
+    /// Read lumap's own logs: why the last run failed, which runs are kept, a report to send.
+    Logs {
+        /// What to do with them.
+        #[command(subcommand)]
+        what: cli_logs::LogsCommand,
+    },
     /// Export a Game Mode Stage Kit (`stage.json` and `stage_template.png`) for Unity or other engines.
     ExportStage {
         /// Project file.
@@ -221,26 +228,33 @@ fn set_tile_aside() {
 }
 
 /// The log's first lines: which lumap this is, where it runs and how it was started.
-fn log_start(log_file: Option<&std::path::Path>) {
+fn log_start(log_file: Option<&std::path::Path>, kind: &str) {
+    // Nothing here asks the system about itself: that takes half a second, and a command
+    // should not wait for it. The app says it from its heartbeat thread (`run.machine`).
+    logging::started(&logging::Started {
+        kind,
+        cpus: std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
+    });
+    // File names, not whole paths: a path names the person, and a log may be sent to someone.
     log::info!(
-        "lumap {} on {} {}, log file {}",
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        log_file.map_or_else(|| "none".into(), |p| p.display().to_string())
+        "log file {}",
+        log_file
+            .and_then(std::path::Path::file_name)
+            .map_or_else(|| "none".into(), |n| n.to_string_lossy().into_owned())
     );
     log::debug!(
         "arguments: {:?}",
-        std::env::args().skip(1).collect::<Vec<_>>()
+        logging::safe_args(std::env::args().skip(1))
     );
 }
 
 fn main() -> ExitCode {
     let log_file = logging::init();
     set_tile_aside();
-    let args = Args::from_arg_matches(&cli_help::command::<Args>().get_matches())
-        .unwrap_or_else(|e| e.exit());
-    log_start(log_file.as_deref());
+    let matches = cli_help::command::<Args>().get_matches();
+    let kind = matches.subcommand_name().unwrap_or("editor").to_string();
+    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    log_start(log_file.as_deref(), &kind);
     let resumed = args.resumed_at.map(|_| editor::Resumed {
         windows: args.resume_window.clone(),
         show: args.resume_show,
@@ -304,6 +318,7 @@ fn main() -> ExitCode {
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
+        Some(Command::Logs { what }) => cli_logs::run(&what),
         Some(Command::ExportStage {
             project,
             out,
@@ -317,7 +332,16 @@ fn main() -> ExitCode {
         }) => cli::mcp_companion(&remote, token.as_deref(), &profile),
         Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
-    result.unwrap_or_else(|e| failed(&e))
+    match result {
+        Ok(code) => {
+            logging::ended(None);
+            code
+        }
+        Err(e) => {
+            logging::ended(Some(&format!("{e:#}")));
+            failed(&e)
+        }
+    }
 }
 
 /// Says on the console what went wrong, and what that means to whoever started lumap.
