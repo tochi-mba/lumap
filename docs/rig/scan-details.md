@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [scan.md, calibration-studio.md]
 ---
 # How a scan works
@@ -48,6 +48,47 @@ between the two) it is flagged and the scan is left as it was. `scan.toml` lists
 checked, why, with what settings and what it changed (`[[closeups]]`). Untick *Check unsure
 places close up after a scan* in Settings to turn it off. *Scan closer* in a surface's
 inspector checks that one surface close up whenever the room is not showing.
+
+## Relief and the lens bend
+
+A scan pairs every camera pixel with a projector pixel. The camera and the projector stand
+apart, so all those pairs obey one two-view rule for the whole room (a fundamental matrix
+`F`): each camera pixel allows its projector pixel only on one line. lumap fits that rule once,
+in `lens::fit_from_scan_with_photo`, together with the camera lens's bend, and every later step
+reads it from the scan.
+
+- Which readings: the finest bands only (4 px wide or finer, else the finest 40 %), each
+  weighted by its band's error, up to 5000 of them spread over a 24 by 16 grid of cells.
+- The rule: 400 random draws of 14 readings from different cells, each solved for the 9
+  numbers of `F` in Hartley-scaled pixels and scored on 1200 readings with a loss capped at 2.5
+  times each reading's error; the best is refined on all of them in 8 rounds, the cap shrinking
+  from 4 to 2. Random draws matter: started from a plain least-squares fit, a weak daylight scan
+  stopped at 4 px instead of 1.4.
+- The bend: k1 is searched in steps from 0.06 down to 0.0015 round the best, refitting the
+  rule each time. A second term (k2), and a bend centre off the middle of the picture, are kept
+  only when they lower the misfit by more than chance (an F-test at 1 %). When the photo has long
+  straight edges, the k1 that makes them straightest is weighed with the light's: if the two
+  differ by more than 3 errors, the edges win only when three or more of them lie in different
+  parts of the picture.
+- The gate: the rule is kept only when the middle reading lies within its own error of its
+  line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
+  camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
+  the bend from it, as before.
+- Relief: under the rule every reading becomes one number `k`, how far it stands off a
+  reference plane, with an error from its band. `k` is linear on every flat face, so a box face,
+  a door or a frame parallel to the wall each come out as one even tone. Near the point where the projector's lines
+  meet in the picture, relief is weak, and its error says so.
+- Misreads: a reading more than 3 errors off its line cannot be right (a bounce, a stripe
+  read wrong). It is flagged in `ReliefMap::misread`, left out of the relief picture, and is
+  there for the stripe stage to read again.
+
+The rule and the bend are kept in `scan.toml` beside the lens; the relief is worked out again
+when a scan opens. In the results, **Grey by depth** lays the relief over the photo: the main wall is
+one even grey (the plane of all relief is taken out), what stands off it, a box face, a door or
+a frame, shows in a tone of its own, and pixels with no reading, or a misread, stay clear. On a
+synthetic room with two planes, 8 px bands and 5 % misreads, the rule lies within 0.3 projector px of the truth and 95 % of the misreads are
+flagged; on a room with a side wall and a box and a bend of k1 = 0.03 the fit finds 0.030 within
+0.003. Three scans of one real room gave the same bend each time, with no flat wall needed.
 
 ## Room up and per-face level rays
 

@@ -34,22 +34,34 @@ fn make_corr(
     }
 }
 
-fn make_room(lens: LensDistortion, band: u8, mis_mod: Option<u64>) -> Correspondence {
-    let (q, mut rng) = (Correspondence::band_width(band), 123_u64);
-    make_corr(320, 180, band, |cam| {
-        let c = lens.undistort(cam);
-        let (nx, ny) = ((c.x - 160.0) / 320.0, (90.0 - c.y) / 320.0);
-        let z = if nx < -0.2 {
-            (2.8 / (1.0 - 0.6 * (nx + 0.2))).clamp(1.6, 3.2)
-        } else if (0.05..0.32).contains(&nx) && (-0.18..0.18).contains(&ny) {
-            1.85
-        } else {
-            3.0
-        };
-        let (px, py) = (
-            320.0 + 520.0 * (0.45 + nx * z) / z,
-            180.0 - 520.0 * (0.05 + ny * z) / z,
-        );
+/// The projector pixel the synthetic room puts behind the ideal (undistorted) camera point
+/// `c`: a back wall at 3.0, a side wall slanting from 1.6 to 3.2 on the left and a box at 1.85,
+/// seen by a camera 0.45 across and 0.05 up from the projector.
+fn room_point(c: Vec2) -> Vec2 {
+    let (nx, ny) = ((c.x - 160.0) / 320.0, (90.0 - c.y) / 320.0);
+    let z = if nx < -0.2 {
+        (2.8 / (1.0 - 0.6 * (nx + 0.2))).clamp(1.6, 3.2)
+    } else if (0.05..0.32).contains(&nx) && (-0.18..0.18).contains(&ny) {
+        1.85
+    } else {
+        3.0
+    };
+    Vec2::new(
+        320.0 + 520.0 * (0.45 + nx * z) / z,
+        180.0 - 520.0 * (0.05 + ny * z) / z,
+    )
+}
+
+/// The room's map through `lens`, read in bands of `2^band` px, with one reading in
+/// `mis_mod` thrown 90 px right and 55 px up; and, per camera pixel, whether it was thrown.
+fn make_room_marked(
+    lens: LensDistortion,
+    band: u8,
+    mis_mod: Option<u64>,
+) -> (Correspondence, Vec<bool>) {
+    let (q, mut rng, mut planted) = (Correspondence::band_width(band), 123_u64, Vec::new());
+    let corr = make_corr(320, 180, band, |cam| {
+        let p = room_point(lens.undistort(cam));
         let qt = |v: f64| {
             if band == 0 {
                 v
@@ -57,14 +69,19 @@ fn make_room(lens: LensDistortion, band: u8, mis_mod: Option<u64>) -> Correspond
                 (v / q).floor() * q + q * 0.5
             }
         };
-        Some(
-            if mis_mod.is_some_and(|m| next_rng(&mut rng).is_multiple_of(m)) {
-                Vec2::new(px + 90.0, py - 55.0)
-            } else {
-                Vec2::new(qt(px), qt(py))
-            },
-        )
-    })
+        let thrown = mis_mod.is_some_and(|m| next_rng(&mut rng).is_multiple_of(m));
+        planted.push(thrown);
+        Some(if thrown {
+            Vec2::new(p.x + 90.0, p.y - 55.0)
+        } else {
+            Vec2::new(qt(p.x), qt(p.y))
+        })
+    });
+    (corr, planted)
+}
+
+fn make_room(lens: LensDistortion, band: u8, mis_mod: Option<u64>) -> Correspondence {
+    make_room_marked(lens, band, mis_mod).0
 }
 
 #[test]
@@ -151,4 +168,63 @@ fn multi_plane_room_and_plumb_edges_recover_k1_0_03_and_relief() {
         relief.get(280, 30).expect("wall"),
     );
     assert!((b.k - w_pt.k).abs() > 1e-4 && b.error.is_finite() && b.error > 0.0);
+}
+
+/// Stage 1's acceptance: two planes (and a slanted side wall), 8 px bands, 5 % misreads.
+/// Every good reading's true projector point lies within 0.3 px (median) of the line the fitted
+/// rule and lens give it; 95 % of the planted misreads are flagged, under 1 % of good ones.
+#[test]
+fn eight_px_bands_and_five_percent_misreads_give_the_rule_within_0_3_px_and_flag_95_percent() {
+    let truth = LensDistortion::identity(320, 180).with_k1(0.03);
+    let (corr, planted) = make_room_marked(truth, 3, Some(20));
+    let fit = fit_from_scan(&corr).expect("8px band room");
+    let rule = fit.rule.expect("two planes give a rule");
+    let relief = ReliefMap::from_corr(&corr, Some(&fit.lens), rule);
+    let (mut dist, mut thrown, mut caught, mut good, mut false_flags) =
+        (Vec::new(), 0usize, 0usize, 0usize, 0usize);
+    for (i, &bad) in planted.iter().enumerate() {
+        let (x, y) = ((i % 320) as u32, (i / 320) as u32);
+        if corr.get(x, y).is_none() {
+            continue;
+        }
+        let flag = usize::from(relief.misread[i]);
+        if bad {
+            (thrown, caught) = (thrown + 1, caught + flag);
+            continue;
+        }
+        (good, false_flags) = (good + 1, false_flags + flag);
+        let cam = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        let true_p = room_point(truth.undistort(cam));
+        if let Some(d) = rule.epipolar_error_px(fit.lens.undistort(cam), true_p) {
+            dist.push(d.abs());
+        }
+    }
+    assert!(thrown > 1000 && good > 20_000 && dist.len() * 10 > good * 9);
+    dist.sort_by(f64::total_cmp);
+    let middle = dist[dist.len() / 2];
+    assert!(
+        middle < 0.3,
+        "rule is {middle:.3} projector px off the truth"
+    );
+    assert!(
+        caught * 100 >= thrown * 95,
+        "{caught} of {thrown} misreads flagged"
+    );
+    assert!(
+        false_flags * 100 <= good,
+        "{false_flags} of {good} good readings flagged"
+    );
+}
+
+#[test]
+fn a_second_bend_term_or_a_moved_centre_needs_the_f_test_at_1_percent() {
+    // 5000 readings: one more number must cut the misfit by over 6.64 / 4991 of it.
+    assert!(!f_test_1pct(100.0, 99.9, 5000, 8, 1));
+    assert!(f_test_1pct(100.0, 99.8, 5000, 8, 1));
+    // Two more numbers (the centre's x and y): over 2 * 4.61 / 4989 of it.
+    assert!(!f_test_1pct(100.0, 99.85, 5000, 9, 2));
+    assert!(f_test_1pct(100.0, 99.7, 5000, 9, 2));
+    // No gain, or too few readings to tell, never adds a term.
+    assert!(!f_test_1pct(100.0, 100.0, 5000, 8, 1));
+    assert!(!f_test_1pct(100.0, 1.0, 13, 8, 1));
 }

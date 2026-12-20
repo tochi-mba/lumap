@@ -35,6 +35,8 @@ pub(super) struct Results {
     photo: egui::TextureHandle,
     edges: egui::TextureHandle,
     relief: Option<egui::TextureHandle>,
+    /// Every reading's depth by the room's two-view rule, grey (`None` without a rule).
+    grey_depth: Option<egui::TextureHandle>,
     focus: Option<egui::TextureHandle>,
     /// Share of pixels `(sharp%, soft%, blurred%)` across measured projector space.
     focus_stats: Option<(f64, f64, f64)>,
@@ -361,6 +363,8 @@ fn result(
             relief: scan
                 .relief(480)
                 .map(|relief| texture(ctx, "scan-relief", &relief, soft)),
+            grey_depth: super::relief_view::in_projector(scan, 480)
+                .map(|grey| texture(ctx, "scan-grey-depth", &grey, soft)),
             focus: focus_tex,
             focus_stats,
             unreached: unreached_tex,
@@ -386,6 +390,7 @@ fn result(
     let mut show_unreached = ui_state.done_unreached;
     let mut show_troubles = !ui_state.done_hide_troubles;
     let mut show_features = ui_state.done_features;
+    let mut show_grey_depth = ui_state.done_grey_depth;
 
     ui.horizontal_wrapped(|ui| {
         if results.relief.is_some() {
@@ -393,6 +398,13 @@ fn result(
             crate::theme::toggle(ui, &mut shade, "How deep")
                 .on_hover_text("Shade everything standing off the main wall");
             flat = !shade;
+        }
+        if results.grey_depth.is_some() {
+            crate::theme::toggle(ui, &mut show_grey_depth, super::relief_view::GREY_BY_DEPTH)
+                .on_hover_text(
+                    "Every reading's depth by the room's own rule: one face, one tone. \
+                     Clear where nothing was read or a reading cannot be right",
+                );
         }
         if results.focus.is_some() {
             crate::theme::toggle(ui, &mut show_focus, "How sharp")
@@ -434,6 +446,9 @@ fn result(
         let picture = fit(rect, pw as f32 / ph as f32);
         let painter = ui.painter_at(rect);
         painter.image(results.photo.id(), picture, uv(), Color32::WHITE);
+        if let (true, Some(grey)) = (show_grey_depth, &results.grey_depth) {
+            painter.image(grey.id(), picture, uv(), Color32::WHITE);
+        }
         if let (false, Some(relief)) = (flat, &results.relief) {
             painter.image(relief.id(), picture, uv(), SIGNAL.gamma_multiply(0.4));
         }
@@ -624,6 +639,7 @@ fn result(
     ui_state.done_unreached = show_unreached;
     ui_state.done_hide_troubles = !show_troubles;
     ui_state.done_features = show_features;
+    ui_state.done_grey_depth = show_grey_depth;
     (renamed, ask_next_look)
 }
 

@@ -11,6 +11,7 @@ pub mod done_menu;
 mod meters;
 pub mod place_by_light;
 pub mod preflight;
+pub mod relief_view;
 mod spots;
 mod stage;
 pub mod studio;
@@ -54,6 +55,8 @@ pub struct ScanUi {
     done_hide_troubles: bool,
     /// Show the room's edges on the Scan Done preview.
     done_features: bool,
+    /// Show every reading's depth by the room's rule, grey, on the Scan Done preview.
+    done_grey_depth: bool,
     /// The found surface or trouble spot pointed at in the results, and a rename under way.
     spots: spots::Pointing,
     /// When the scan was first seen running, and finished (egui time).

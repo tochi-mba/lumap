@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [clocks.md, ../rig/scan.md]
 ---
 # Focus map and room realism
@@ -47,5 +47,6 @@ faces off them, or light that place with a second projector.
 *Focus map*, *How sharp it will look*, *Where no light reaches* and *Edges and corners* are in Design's
 *Overlays* menu and are described above. The scan
 results sheet has the same layers as toggles (*How deep*, *How sharp*, *Where no light reaches*,
-*What went wrong*, *Edges and corners*). Design's **Library** lists the edges too, with a switch that lights
+*What went wrong*, *Edges and corners*), and *Grey by depth* when the room has more than one depth:
+every reading's depth by the room's own rule (see [How a scan works](../rig/scan-details.md#relief-and-the-lens-bend)). Design's **Library** lists the edges too, with a switch that lights
 each one; see [Light on the room's edges](room-effects.md#light-on-the-rooms-edges).

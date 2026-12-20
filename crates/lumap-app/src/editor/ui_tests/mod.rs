@@ -302,6 +302,7 @@ pub(crate) mod every_control_tests;
 mod game_pictures;
 mod game_tests;
 mod golive_tests;
+mod grey_depth_tests;
 mod journey_tests;
 mod lab_batch3_tests;
 mod lab_guard_tests;
