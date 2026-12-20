@@ -1,0 +1,56 @@
+# 0007: One rights table for the companion, and undo by opposite change
+
+- **Status:** Accepted
+- **Date:** 2026-12-20
+- **Related todo / PR:** `companion-rights-and-undo-tonight`
+
+## Context
+
+The companion can be asked to change the room by the owner, from phones (including guests'),
+by voice, by an outside AI and by the Co-Pilot. Each road had its own idea of what it may do; most
+changes needed an approval card, even "be quiet" or "go to the door", and undo only reached back one
+Co-Pilot run. The owner wants to let friends talk to it without worry, and to take back everything
+it did tonight without losing their own edits made in between.
+
+## Decision
+
+1. **One table in core.** `crates/lumap-core/src/companion/rights.rs` sorts every `Command` into
+   `CompanionRight::DoesIt`, `AsksFirst` or `Never` with an exhaustive match and no wildcard, so a new
+   command does not compile until it is classified. `set_param` is sorted by address (forbidden
+   prefixes first: camera, scan, record, network, remote, sharing, auth, keys, files, the companion's
+   own rights and vision), and sound is `DoesIt` only when it goes down or up by at most `0.15`.
+   `RightContext` can raise a `DoesIt` to `AsksFirst` (a light on a person, a cost over one cent).
+   `companion_command_right` and `local_intent_right` classify the HTTP companion commands and the
+   offline phrases with the same groups.
+2. **Who asked travels with the change.** `Actor::Companion(CompanionAsker)` names the asker. The bus
+   (`command_bus_tonight.rs`, `check_companion_dispatch_rights`) refuses `Never`, holds `AsksFirst`
+   until `dispatch_approved`, refuses `AsksFirst` from a guest's phone, and limits each guest to one
+   `DoesIt` change every 20 seconds (`GuestCooldown`). Five bus commands of its own
+   (`CompanionMove`, `CompanionMood`, `CompanionLookAt`, `CompanionQuiet`, `CompanionCard`) let the
+   companion be itself without `set_param`.
+3. **Undo tonight never rolls back.** Each companion change is kept with its evening
+   (`lumap_core::undo::evening_key`, rolling over at 06:00 local time), time, asker and a sentence.
+   *Undo what it did tonight* reverses the ticked entries newest first by making the opposite change:
+   a three-way JSON merge of the project before and after the step against the project now, so a
+   value the owner touched since is kept and named. Runtime-only changes (position, mood, card,
+   quiet) are reverted only if nothing changed them afterwards.
+
+## Alternatives Considered
+
+- **A list per road.** Rejected: the lists drift apart, and an outside assistant would get rights the
+  in-app companion lacks or the other way round.
+- **Undo by rolling the history back to before the first companion step.** Rejected: it would take
+  away the owner's own edits made in between.
+- **Ask for everything.** Rejected: an approval card for "be quiet" makes the companion useless in a
+  room full of people.
+
+## Consequences
+
+- Adding a `Command` variant forces a choice of group at compile time.
+- At the time of writing only one road uses the table in the running app: a Claude run that answers
+  the companion skips the approval card for `DoesIt` tool calls. Nothing dispatches as
+  `Actor::Companion` yet, `companion_command_right` and `local_intent_right` have no callers, a guest
+  phone is held back only by a word list at the web boundary (`guest_phrase_permitted`), and no
+  caller sets `estimated_cost_cents`. Until those roads are wired, the bus refusals, the guest's
+  20-second limit and the cost rule are exercised by tests only.
+- The tonight list is kept in memory for the session; it is not saved with the show.

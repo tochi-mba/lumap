@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-20
 related: [companion-clients.md, mcp.md, ../interactive/companion.md]
 ---
 # The companion API
@@ -14,7 +14,7 @@ Plug any external AI agent (a local **LLM**, which is an AI that reads and write
 
 1. **`lumap-core::companion`** (`mod.rs`, `attention.rs`, `mood.rs`, `safe_map.rs`, `sdk.rs`):
    - Standardized config (`[companion]` in `.lumap.toml`): `enabled`, `name`, `projector`, `avatar_path`, `avatar_style`, `accent`, `screen_size`, `home`, `move_speed`, `auto_avoid_blur`, `max_blur_px`, `auto_avoid_shadows`, `min_light`, `auto_avoid_clutter`, `stay_on_mapped_surfaces`, `pause_during_show`, `idle_sleep_seconds`, `adaptive_text_scale`, `follow_camera`, `speak_audio`, `dead_zones`, `allowed_surfaces`, `blocked_surfaces`, `allow_camera_view`, `allow_ai_vision_override`, `allow_ambient_edits`, and granular `vision` (`CompanionVisionConfig`: `mode`, `simulate_blur`, `simulate_shadows`, `simulate_washout`, `mask_blurry_zones`, `mask_shadow_zones`, `mask_user_dead_zones`, `mask_unmapped_areas`, `mask_fill`, `include_self`, `annotate_*`, resolution).
-   - **Shared room attention & mood (`attention.rs`, `mood.rs`):** Pure, hardware-free `AttentionState`, `BlinkClock`, `PieceWatcher`, `MoodState`, and `CreatureLife` shared by Companion, Mote (`PetMood` / `PetPose` suggestions), and future room creatures. Scores speakers, hands, changed pieces/pins (`< 0.5 s` interrupt), game balls, room viewers, own words, and an **out-into-room** gaze when nobody is visible; holds locks `1..=6 s` with saccade jumps and `< 4 s` max stare; varies blink gaps unevenly; feeds slow `energy` and `cheer` from `PresenceState`, room hour, audio loudness/beat certainty, conversation, and hushes; wakes with a stretch on `Greeting` or speech and restores mood cleanly after `Say`; caps non-talking vertical motion `< 2%` of picture height, halves movement in *Calm* (Focus / Night / quiet), and freezes idle flicker during film playback (`project_film_playing`).
+   - **Shared room attention & mood (`attention.rs`, `mood.rs`):** Pure, hardware-free `AttentionState`, `BlinkClock`, `PieceWatcher`, `MoodState`, and `CreatureLife`, used by the Companion and kept free of the editor so other room creatures can share them. `MoodState` also offers `suggested_pet_mood` / `suggested_pet_pose` for Mote, but Mote does not read them yet: its mood and pose are still set by hand. Scores speakers, hands, changed pieces/pins (`< 0.5 s` interrupt), game balls, room viewers, own words, and an **out-into-room** gaze when nobody is visible; holds locks `1..=6 s` with saccade jumps and `< 4 s` max stare; varies blink gaps unevenly; feeds slow `energy` and `cheer` from `PresenceState`, room hour, audio loudness/beat certainty, conversation, and hushes; wakes with a stretch on `Greeting` or speech and restores mood cleanly after `Say`; caps non-talking vertical motion `< 2%` of picture height, halves movement in *Calm* (Focus / Night / quiet), and freezes idle flicker during film playback (`project_film_playing`).
    - **`SafeMap`** (`48 × 27` spatial legibility solver): combines scan focus blur (`room_optics`), scan cast-shadow/light transmission, scanned high-clutter keep-dark regions (`AutoClutter`), mapped surface outlines (a quad's corners or a Bezier mesh's edge, not its bounding box, so the bare wall round a tilted or curved surface stays unmapped), per-surface allow/block policies, and user `DeadZone`s so every `move` command automatically clamps out of blurry, dark, cluttered, or keep-out regions to the nearest sharp, bright spot (`PlacementResult { position, clamped, blocked_by, legibility, surface }`), and exposes per-surface `surface_stats` plus merged `excluded_rects`.
    - **`SafeSpot` hints**: computes up to 6 legible anchor positions across mapped surfaces so agents know immediately where text is crispest.
 
@@ -117,6 +117,43 @@ The same requests are MCP tools in the `companion` profile (`companion_ambient`,
 - `/companion/mood` (mood string)
 
 ---
+
+## Rights and Undo tonight
+
+`lumap-core::companion::rights` is one table that sorts every bus command into one of three
+groups, `CompanionRight::DoesIt`, `AsksFirst` and `Never`. `command_right` matches every
+`Command` variant with no wildcard arm, so a new command does not compile until it has a group, and
+the test `every_command_is_in_exactly_one_right_group` checks the table.
+
+| Group | Commands and parameters |
+| --- | --- |
+| `DoesIt` | the ambient pieces and scene (`ambient_add_piece` ... `ambient_set_piece`, `apply_atmosphere`, showing or hiding the ambient scene), the companion itself (`companion_move`, `companion_mood`, `companion_look_at`, `companion_quiet`, `companion_card`, and `set_param` on `/companion/x`, `/y`, `/surface`, `/mood`, `/say`, `/card`, `/quiet`, `/look`, `/page`), ambient brightness, style and night, the controller light bar, timers and pins, and a sound level that goes down or up by at most `0.15` |
+| `AsksFirst` | cues, starting and stopping a show, blackout, going live, games, surfaces, looks, windows, undo and redo, saving, a sound level more than `0.15` louder, any `set_param` that names a person or a spotlight, and every parameter not listed in the other two groups |
+| `Never` | `scan_all`, `align_check`, `rescan_displays`, and `set_param` under `/camera`, `/scan`, `/record`, `/network`, `/remote`, `/share`, `/web`, `/tls`, `/auth`, `/key`, `/file`, `/rights`, any `/companion/allow_*`, the companion's vision and its allowed and blocked surfaces |
+
+`RightContext` can move a `DoesIt` command up to `AsksFirst`: `target_is_person`, or an
+`estimated_cost_cents` over 1. `Actor::Companion(CompanionAsker)` records who asked (`owner`,
+`phone`, `guest_phone`, `voice`, `outside_ai`, `co_pilot`). A bus dispatch with that actor refuses
+`Never`, holds `AsksFirst` until `dispatch_approved`, refuses `AsksFirst` from a guest's phone,
+and lets each guest make one `DoesIt` change every 20 seconds (`GuestCooldown`).
+
+What uses the table today: when Claude answers the companion, a tool call in the `DoesIt` group
+runs without an approval card (an ambient change also needs *Let the AI change the ambient scene* and no
+show holding the room); every other call shows a card. A guest phone's companion message that
+mentions saving, deleting, the scan, the camera, keys, files, rights, blackout, going live, the
+show or undo is refused at the web boundary (`guest_phrase_permitted`).
+
+**Note:** nothing in the app dispatches as `Actor::Companion` yet, so the bus refusals, the guest's
+20-second limit and the cost rule only run in tests; `companion_command_right` (the HTTP companion
+API) and `local_intent_right` (offline phrases) are defined but not called, and no caller fills in
+`estimated_cost_cents`.
+
+**Undo tonight.** Each companion change, from a Claude run or an offline phrase, is kept in
+`bus.tonight` with its evening (`lumap_core::undo::evening_key`, which rolls over at 06:00 local
+time), the time, who asked and a sentence. `Editor::undo_what_companion_did_tonight` reverses the
+ticked ones, newest first, by making the opposite change: a three-way merge of the project before
+and after each step, so a value the owner changed since is kept and named in
+`TonightUndoReport::kept`, never rolled back.
 
 ## Drop-in SDK Export
 
