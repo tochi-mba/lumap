@@ -2916,9 +2916,9 @@ More about it: [Go live](../perform/go-live.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Wall Sim](../get-started/wall-sim.md), [Files, settings and updates](../get-started/files.md), [Test patterns](../rig/test-patterns.md), [Scan the room](../rig/scan.md).
 
 <details>
-<summary>and 17 more</summary>
+<summary>and 19 more</summary>
 
-[The canvas](../design/canvas.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Power and battery](../ambient/power.md), [Phone remote](../interactive/phone-remote.md), [Zones and gestures](../interactive/zones-and-gestures.md), [OSC and MIDI](../perform/control.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
+[The canvas](../design/canvas.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Power and battery](../ambient/power.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [OSC and MIDI](../perform/control.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
 
 </details>
 
@@ -3073,7 +3073,7 @@ Also: Pairing PIN.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [Go live](../perform/go-live.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [AI Companion](../interactive/companion.md), [Go live](../perform/go-live.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The companion API](../developers/companion.md).
 
 ### Full remote
 

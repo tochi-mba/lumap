@@ -2020,7 +2020,6 @@ Target projector
 Test
 Test chime
 Test connection
-Test fire this zone
 Test grab sound
 Test minute
 Test notification

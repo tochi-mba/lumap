@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A scan now keeps, for every reading, how far off it may be across and down and its chance of being plain wrong (`cam2proj-error.png` beside the map). Nothing uses it yet: the fits still weigh readings as before.
 - *Try it* on an automation, and a camera zone's *Try it for real* (was *Test fire this zone*), are one step in Undo, and putting them back leaves Undo as it was. If the show changed during the ten seconds, lumap leaves it as it is and says *Not put back* instead of silently doing nothing.
 - The companion waits for a yes only from you (in lumap, a voice in the room, or a phone you paired), forgets a question nobody answered within a minute, and no longer lets a guest's phone start a paid Claude answer or stop yours. A program using the full or room link without a paired phone counts as an outside AI: it can ask, never say yes.
 - For whoever works on lumap: `cargo xtask check-secrets` (in `xtask ci` and CI) refuses anything shaped like a real key, `check-docs` refuses two decision records with one number (the two that shared 0001 and 0005 are now 0002 and 0014), and CONTRIBUTING.md, "Work done by agents", says how a change written by an agent is checked.

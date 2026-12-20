@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/corresponde
 depends: []
 added: 2026-12-15
 ---
-
 The first version can ship alone and early. The second part (more distinct frames, kept finer than
 one level) comes with it, because both need the frames that the median throws away today.
 
@@ -97,3 +96,5 @@ on it. Found on 2026-12-15.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-20, lumap-todos): 2026-12-20: built in crates/lumap-vision reading_error.rs and graycode_error.rs: a per-axis error and a chance of being wrong for every reading, saved as cam2proj-error.png and carried in ScanLight (ADR 0013). NOT built: nothing weighs by it yet (find, lens, homography, outline, merge still use band_sigma), noise per pixel from the frame spread (camera.rs must return the spread), the slide-field error, the 2 percent line-rule check, the unsure picture in the scan results, photos finer than one level. The twelve-room coverage bench was written without being run; if CI fails it, its message prints the factor to scale by. Split the rest into tasks before taking it again.

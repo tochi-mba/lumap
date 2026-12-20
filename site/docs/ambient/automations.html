@@ -220,7 +220,12 @@ conditions, joined with &quot;and&quot;; &quot;always&quot; when there are none.
 when an action could not do what it asked. <em>Waiting: not triggered yet</em> means the trigger has
 not come. The <strong>Cooldown</strong> chips set how often the rule may fire at most. <em>Try it</em> does
 what the rule does now, for real, without waiting for its moment. For ten seconds the button is <em>Put it
-back</em>: the room is as it was before. While a show runs nothing can be tried. <em>Change</em> opens the three lane editors; in <strong>AND IF</strong> each check
+back</em>: the room is as it was before. While a show runs nothing can be tried. A try is one step in
+Undo, however many things it changed, and putting it back takes that step away again. If you
+change the show during those ten seconds, lumap leaves everything as it is rather than throw your
+change away, and the status line says <em>Not put back</em>; one Undo after yours takes the try away.
+What a try sent to your smart home or a <a class="term" data-term="webhook" href="#let-another-service-start-a-rule">webhook</a> cannot be called back, and the status line says
+that too. A camera zone's <em>Try it for real</em> does the same. <em>Change</em> opens the three lane editors; in <strong>AND IF</strong> each check
 shows <code>[ok]</code> or <code>[no]</code> for the room as it is right now. Right-click a rule's name or its live
 trace for <em>Try it for real</em>, <em>Turn rule off</em> (or on), <em>Duplicate rule</em>, <em>Copy trace line</em> and
 <em>Delete this rule</em>; undo brings a deleted rule back.</p>

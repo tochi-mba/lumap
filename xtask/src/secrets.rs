@@ -126,7 +126,10 @@ const PEM: (&str, &str) = ("-----BEGIN ", "PRIVATE KEY-----");
 #[must_use]
 pub fn secret_in(line: &str) -> Option<&'static str> {
     if let Some(at) = line.find(PEM.0) {
-        if line[at..].contains(PEM.1) {
+        // Only a kind of key stands between the halves: "RSA ", "EC ", "OPENSSH " or nothing.
+        let rest = &line[at + PEM.0.len()..];
+        let kind = rest.find(PEM.1).map(|end| &rest[..end]);
+        if kind.is_some_and(|k| k.chars().all(|c| c.is_ascii_uppercase() || c == ' ')) {
             return Some("a private key");
         }
     }
@@ -247,6 +250,8 @@ mod tests {
         }
         let pem = format!("{}RSA {}", PEM.0, PEM.1);
         assert_eq!(secret_in(&pem), Some("a private key"));
+        let plain = format!("{}{}", PEM.0, PEM.1);
+        assert_eq!(secret_in(&plain), Some("a private key"));
     }
 
     #[test]
@@ -268,6 +273,8 @@ mod tests {
         assert_eq!(secret_in(&made("checksum = \"", '9', 64)), None);
         // A public key or a certificate is not a private key.
         assert_eq!(secret_in(&format!("{}PUBLIC KEY-----", PEM.0)), None);
+        // The two halves named apart in code are not a key.
+        assert_eq!(secret_in(&format!("({:?}, {:?})", PEM.0, PEM.1)), None);
     }
 
     #[test]
