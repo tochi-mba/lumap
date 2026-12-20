@@ -153,6 +153,53 @@ fn the_playhead_plays_the_music_from_where_it_is_put() {
     assert!(!e.play_music_from(3.0, 8.0), "no songs");
 }
 
+/// Three twenty-second moments on the show's timeline, each with a look of its own.
+fn three_moments(e: &mut Editor) {
+    e.project.cues = ["one", "two", "three"]
+        .into_iter()
+        .map(|id| lumap_core::cues::Cue {
+            id: id.into(),
+            name: id.into(),
+            fade_seconds: 0.0,
+            follow_seconds: Some(20.0),
+            wait_for_go: false,
+            role: None,
+            values: std::collections::BTreeMap::new(),
+        })
+        .collect();
+}
+
+#[test]
+fn the_storyboard_strip_starts_the_show_at_the_moment_it_is_put() {
+    let mut e = editor();
+    three_moments(&mut e);
+    assert!(!e.play_show_from(f64::NAN, 0.0));
+    // Stopped: the moment the place falls in goes, and the music plays from the place.
+    assert!(e.play_show_from(25.0, 5.0));
+    assert_eq!(e.cues.current, Some(1));
+    assert_eq!(e.selected_cue, Some(1));
+    assert_eq!(e.jukebox.position(5.0), Some(25.0));
+    // Running: the cues and the music are moved together.
+    assert!(e.play_show_from(45.0, 6.0));
+    assert_eq!(e.cues.current, Some(2));
+    assert_eq!(e.jukebox.position(6.0), Some(45.0));
+    // Music played by itself does not hold the cues back: they start where it is put.
+    e.cue_stop();
+    assert!(e.play_music_from(3.0, 7.0));
+    assert!(!e.cues.is_running(&e.project.cues));
+    assert!(e.play_show_from(5.0, 8.0));
+    assert_eq!(e.cues.current, Some(0));
+    assert_eq!(e.jukebox.position(8.0), Some(5.0));
+    // A list with no timeline only plays the music.
+    e.cue_stop();
+    e.project.cues[0].follow_seconds = None;
+    assert!(e.play_show_from(30.0, 9.0));
+    assert!(!e.cues.is_running(&e.project.cues), "no cue went");
+    assert_eq!(e.jukebox.position(9.0), Some(30.0));
+    e.project.soundtrack.tracks.clear();
+    assert!(!e.play_show_from(3.0, 10.0), "no songs");
+}
+
 #[test]
 fn one_song_is_listened_to_again_and_the_others_kept() {
     let mut e = editor();

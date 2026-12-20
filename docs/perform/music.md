@@ -29,6 +29,13 @@ saved or sent). lumap's own songs still take over whenever they play. If an app 
 sound from being heard while the volume meter moves, lumap shows *This app does not let its
 sound be heard* and falls back to the level meter.
 
+## The song strip and the Storyboard
+
+On the [Storyboard](cues.md#the-storyboard) the song strip of the *Beat & energy* card and the
+moment cards stay in step: click or drag along the strip and the show goes to that point of the
+song, the moment that is on there becomes the current card, and the Practice wall shows it. In the
+cue list the strip only plays the music from there, so you can listen without moving the cues.
+
 ## Audio and video sync
 
 While soundtrack audio plays and is healthy, its playback clock drives cues, surface videos, and

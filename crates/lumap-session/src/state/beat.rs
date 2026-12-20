@@ -5,6 +5,7 @@
 
 use super::Editor;
 use lumap_core::beatmap::SongBeat;
+use lumap_core::cues::{part_of, start_times};
 
 impl Editor {
     /// What was heard in song `track` of the soundtrack, when it has been listened to.
@@ -105,6 +106,34 @@ impl Editor {
         }
         let at = at.clamp(0.0, self.project.soundtrack.seconds());
         self.jukebox.play(at, now);
+        true
+    }
+
+    /// Plays the show from `at` seconds on its timeline, cues and music together: the song
+    /// strip under the Storyboard. Cues that run (or a paused show) are moved there, as
+    /// [`Self::play_music_from`] does. Cues that are stopped start at the moment `at` falls in,
+    /// so that moment is the current one and the wall shows it, even while the music played by
+    /// itself. A list with no timeline (its first cue waits for GO) only plays the music. One GO
+    /// and at most one seek: nothing here waits on a source. False without songs.
+    pub fn play_show_from(&mut self, at: f64, now: f64) -> bool {
+        if !at.is_finite() || self.project.soundtrack.is_empty() {
+            return false;
+        }
+        let times = start_times(&self.project.cues);
+        let cues_run = self.cues.is_running(&self.project.cues) || self.show_paused();
+        if cues_run || times.is_empty() {
+            return self.play_music_from(at, now);
+        }
+        let at = at.clamp(0.0, self.project.soundtrack.seconds());
+        let index = times.iter().rposition(|start| *start <= at).unwrap_or(0);
+        // A hit only flashes: the show starts from the moment it belongs to.
+        let part = part_of(&self.project.cues, index).unwrap_or(index);
+        if !self.cue_go(part, now) {
+            return false;
+        }
+        if (at - times[part]).abs() > 1e-3 {
+            self.seek_show(at, now);
+        }
         true
     }
 }

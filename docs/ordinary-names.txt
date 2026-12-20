@@ -2524,3 +2524,5 @@ Yes, move it
 Yours until Evening
 # Perform: the show's music and moments
 Audio and video sync
+Stay for 10 s
+Stay for 20 s

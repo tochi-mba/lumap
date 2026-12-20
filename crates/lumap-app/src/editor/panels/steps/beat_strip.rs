@@ -5,11 +5,12 @@
 //! surfaces lit, and a made show that no longer matches its music says so.
 
 use super::super::super::Editor;
-use super::super::PanelState;
+use super::super::{PanelState, PerformTab};
 use super::controllers::card;
 use crate::theme::{named, Switch, TARGET};
 use eframe::egui::{self, Key, RichText, Sense, Stroke};
 use lumap_core::beatmap::{tapped_bpm, SongBeat, MAX_BPM, MIN_BPM};
+use lumap_core::cues::{part_of, start_times, Cue};
 use lumap_core::soundtrack::{clock, Segment};
 use std::time::Duration;
 
@@ -64,7 +65,7 @@ pub fn card_ui(ui: &mut egui::Ui, editor: &mut Editor, state: &PanelState) {
                 .small(),
             );
         } else {
-            strip(ui, editor);
+            strip(ui, editor, state.perform_tab == PerformTab::Cues);
             song_tempo(ui, editor, state);
         }
         let mut keep = editor.project.beatmap.keep_surfaces;
@@ -157,7 +158,7 @@ fn cursor_step(current: f64, total: f64, delta: f64) -> f64 {
 
 /// The strip itself: every heard bar as a column as tall as it is loud, phrase markers,
 /// song joins, and the playhead. Click, drag, or use keyboard arrows to play from there.
-fn strip(ui: &mut egui::Ui, editor: &mut Editor) {
+fn strip(ui: &mut egui::Ui, editor: &mut Editor, on_cues: bool) {
     let now = editor.sources.time();
     let music = editor.project.soundtrack.clone();
     let segments = music.segments();
@@ -208,13 +209,56 @@ fn strip(ui: &mut egui::Ui, editor: &mut Editor) {
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     response.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Slider, true, &label));
 
+    // The Storyboard is on screen beside the strip: the strip moves the show, not only the music.
+    let storyboard = on_cues
+        && super::show::active_perform_view(ui.ctx(), editor)
+            == super::show::PerformView::Storyboard;
     let released = response.clicked() || response.drag_stopped();
     if let Some(pos) = response.interact_pointer_pos().filter(|_| released) {
         let target = scale.t(pos.x);
         ui.data_mut(|d| d.insert_temp(cursor_id, target));
-        editor.play_music_from(target, now);
+        play_from(editor, storyboard, target, now);
+    } else if let Some(pos) = response
+        .interact_pointer_pos()
+        .filter(|_| response.dragged())
+    {
+        // While it is dragged only the card under it follows: the show moves when it is let
+        // go, so a drag never starts a decoder on every frame.
+        if storyboard {
+            peek_moment(ui.ctx(), editor, scale.t(pos.x));
+        }
     } else if response.has_focus() {
-        handle_strip_keys(ui, editor, cursor_id, cursor, total, now);
+        handle_strip_keys(ui, editor, cursor_id, cursor, total, now, storyboard);
+    }
+}
+
+/// Where the strip's peek at a moment is kept for the Storyboard to scroll to.
+pub(super) fn peek_id() -> egui::Id {
+    egui::Id::unique("lumap-beat-strip-peek")
+}
+
+/// The moment (a part of the show, never a hit) that is on at `at` seconds of the show's
+/// timeline. `None` when the list has no timeline.
+#[must_use]
+pub fn moment_at(cues: &[Cue], at: f64) -> Option<usize> {
+    let index = start_times(cues).iter().rposition(|start| *start <= at)?;
+    part_of(cues, index)
+}
+
+/// Selects the moment on at `at` and asks the Storyboard to bring its card into view.
+fn peek_moment(ctx: &egui::Context, editor: &mut Editor, at: f64) {
+    if let Some(i) = moment_at(&editor.project.cues, at) {
+        editor.selected_cue = Some(i);
+        ctx.data_mut(|d| d.insert_temp(peek_id(), i));
+    }
+}
+
+/// Puts the show (on the Storyboard: the cues with the music) or the music at `at`.
+fn play_from(editor: &mut Editor, storyboard: bool, at: f64, now: f64) {
+    if storyboard {
+        editor.play_show_from(at, now);
+    } else {
+        editor.play_music_from(at, now);
     }
 }
 
@@ -237,6 +281,7 @@ fn handle_strip_keys(
     cursor: f64,
     total: f64,
     now: f64,
+    storyboard: bool,
 ) {
     let (step, jump_home, jump_end, play) = ui.input(|i| {
         let step_size = if i.modifiers.shift { 1.0 } else { 5.0 };
@@ -265,9 +310,9 @@ fn handle_strip_keys(
     };
     if let Some(target) = next {
         ui.data_mut(|d| d.insert_temp(cursor_id, target));
-        editor.play_music_from(target, now);
+        play_from(editor, storyboard, target, now);
     } else if play {
-        editor.play_music_from(cursor, now);
+        play_from(editor, storyboard, cursor, now);
     }
 }
 

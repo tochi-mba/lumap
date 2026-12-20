@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [music.md, self-running-list.md, ../design/looks.md]
 ---
 # The show maker
@@ -44,7 +44,8 @@ show plays on from the same moment.
 
 What lumap heard in each song is kept in the project, so making the show again (or after
 reopening the file) needs no listening. The **Beat & energy** card draws it along the music:
-one column a bar, as tall as the bar is loud; click or drag it to hear the music from there.
+one column a bar, as tall as the bar is loud; click or drag it to hear the music from there
+(on the [Storyboard](cues.md#the-storyboard) it puts the whole show there, cues and all).
 For the song selected in the Music card (or the one playing) it shows the tempo: **x0.5** and
 **x2** fix a tempo heard twice too fast or too slow, and **Tap BPM** takes it from four or more
 taps along with the beat. *Keep my surface content* makes the show put its looks on top of
