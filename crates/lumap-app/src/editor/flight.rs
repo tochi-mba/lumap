@@ -182,42 +182,78 @@ pub(super) fn numbers(pace: &pace::Pace, now: Instant) -> String {
     text
 }
 
+/// A report being saved on a thread of its own: the folder it was saved in, or what went wrong.
+pub(super) type ReportJob = std::sync::mpsc::Receiver<Result<PathBuf, String>>;
+
 /// Help, Save a report: writes the report on the last run before this one (this one, when
-/// there is no other) beside the log folder, shows it in the file manager, and says so.
-pub(super) fn save_report(
-    toasts: &mut Vec<super::panels::shell::Toast>,
-    error: &mut Option<String>,
-) {
+/// there is no other) beside the log folder and shows it in the file manager. Reading and
+/// scrubbing a long show's logs takes a while, so it is done on a thread, never on the frame
+/// loop; [`report_done`] says so when it is finished. One report at a time.
+pub(super) fn save_report(job: &mut Option<ReportJob>, error: &mut Option<String>) {
     use crate::logging::report;
-    let saved = crate::logging::dir()
-        .ok_or_else(|| "lumap has no log folder on this system".to_string())
-        .and_then(|logs| {
-            let settings = crate::settings::settings_path()
-                .and_then(|path| std::fs::read_to_string(path).ok());
-            let own = crate::logging::current_run();
+    if job.is_some() {
+        return;
+    }
+    // Where things are is settled here, as the app knows it now; the work is the thread's.
+    let Some(logs) = crate::logging::dir() else {
+        *error = Some("Could not save a report: lumap has no log folder on this system".into());
+        return;
+    };
+    let settings_file = crate::settings::settings_path();
+    let own = crate::logging::current_run();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("lumap-report".into())
+        .spawn(move || {
+            let settings = settings_file.and_then(|path| std::fs::read_to_string(path).ok());
             let who = report::Who::here();
             let out = report::default_folder(&logs);
-            report::save_from(&logs, &out, own, None, settings.as_deref(), &who)
-                .or_else(|_| report::save_from(&logs, &out, None, own, settings.as_deref(), &who))
-        });
-    match saved {
-        Ok(folder) => {
-            toasts.push(super::panels::shell::Toast {
-                text: format!(
-                    "Report saved: {}",
-                    folder
-                        .file_name()
-                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-                ),
-                born: Instant::now(),
-            });
+            let saved = report::save_from(&logs, &out, own, None, settings.as_deref(), &who)
+                .or_else(|_| report::save_from(&logs, &out, None, own, settings.as_deref(), &who));
             // A test has no file manager to show it in.
-            if !cfg!(test) {
-                lumap_sources::live_input::os::open_in_file_manager(&folder);
+            if let (Ok(folder), false) = (&saved, cfg!(test)) {
+                lumap_sources::live_input::os::open_in_file_manager(folder);
             }
-        }
+            let _ = tx.send(saved);
+        });
+    match spawned {
+        Ok(_) => *job = Some(rx),
         Err(e) => *error = Some(format!("Could not save a report: {e}")),
     }
+}
+
+/// Once the report being saved is finished: says where it went, or what went wrong. True
+/// while it is still being saved.
+pub(super) fn report_done(
+    job: &mut Option<ReportJob>,
+    toasts: &mut Vec<super::panels::shell::Toast>,
+    error: &mut Option<String>,
+    now: Instant,
+) -> bool {
+    let Some(rx) = job.as_ref() else {
+        return false;
+    };
+    let saved = match rx.try_recv() {
+        Ok(saved) => saved,
+        Err(std::sync::mpsc::TryRecvError::Empty) => return true,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            Err("the report stopped before it was finished".to_string())
+        }
+    };
+    *job = None;
+    match saved {
+        Ok(folder) => toasts.push(super::panels::shell::Toast {
+            text: format!(
+                "Report saved: {}",
+                folder
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+            ),
+            born: now,
+        }),
+        Err(e) => *error = Some(format!("Could not save a report: {e}")),
+    }
+    false
 }
 
 impl LumapApp {

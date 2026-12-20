@@ -48,6 +48,9 @@ pub const KEEP_FILES: usize = 20;
 const RING: usize = 5000;
 /// How long a panic or a hang waits for the writer thread before it writes by itself.
 const WAIT_FOR_WRITER: Duration = Duration::from_secs(1);
+/// How long a flush (the end of a run, a panic) waits for the terminal to show what it was
+/// left: the files are written by then, and a terminal nobody reads must not hold up the end.
+const WAIT_FOR_TERMINAL: Duration = Duration::from_millis(250);
 /// Events written and flushed on the thread that reports them: the process may not live to
 /// see the queue emptied.
 const AT_ONCE: [&str; 5] = [
@@ -59,6 +62,26 @@ const AT_ONCE: [&str; 5] = [
 ];
 /// Events only the JSON file keeps: a line a second would bury the text a person reads.
 const JSON_ONLY: [&str; 1] = [flight::HEARTBEAT];
+/// Events the JSON file keeps whatever `LUMAP_LOG` says: how a run ended is read from them, so
+/// a quiet filter must not make a clean run look killed. The filter still decides whether they
+/// also reach the text file and the terminal. All are at info or more severe.
+const ALWAYS: [&str; 12] = [
+    flight::RUN_STARTED,
+    flight::RUN_MACHINE,
+    flight::RUN_GPU,
+    flight::RUN_PREVIOUS_ENDED_UNCLEAN,
+    flight::RUN_PANIC,
+    flight::RUN_HANG,
+    flight::RUN_HANG_ENDED,
+    flight::RUN_RESTARTING,
+    flight::RUN_ENDED,
+    flight::SHOW_OPENED,
+    flight::SHOW_STARTED,
+    flight::SHOW_ENDED,
+];
+/// The least severe level an [`ALWAYS`] event is logged at: whatever the filter, calls at
+/// this level must reach the logger for it to see them.
+const ALWAYS_AT: log::LevelFilter = log::LevelFilter::Info;
 
 static RECENT: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
 static FILE: OnceLock<PathBuf> = OnceLock::new();
@@ -118,6 +141,8 @@ struct State {
     start: Instant,
     queue: Queue,
     sink: Arc<Mutex<Sink>>,
+    /// The terminal's copy, when lines are shown there.
+    mirror: Option<queue::Mirror>,
     /// This run's marker, held locked while it runs.
     marker: Mutex<Option<(File, PathBuf)>>,
     /// Where the marker goes once the run has really started.
@@ -142,9 +167,10 @@ impl State {
     }
 
     /// Sends an event on its way: through the queue, or straight to the disk when it is one
-    /// that may be the run's last.
-    fn submit(&self, entry: &Entry) {
-        let text = (!JSON_ONLY.contains(&entry.event.as_str())).then(|| entry.text());
+    /// that may be the run's last. `json_only` keeps it out of the text file, the terminal and
+    /// the lab's ring (an [`ALWAYS`] event the filter turned away).
+    fn submit(&self, entry: &Entry, json_only: bool) {
+        let text = (!json_only && !JSON_ONLY.contains(&entry.event.as_str())).then(|| entry.text());
         if let Some(text) = &text {
             remember(text.clone());
         }
@@ -194,6 +220,9 @@ impl State {
             if let Some(mut sink) = self.sink_soon(WAIT_FOR_WRITER) {
                 sink.flush(Instant::now());
             }
+        }
+        if let Some(mirror) = &self.mirror {
+            mirror.flush(WAIT_FOR_TERMINAL);
         }
     }
 }
@@ -256,7 +285,8 @@ pub fn init() -> Option<PathBuf> {
     if log::set_boxed_logger(Box::new(logger)).is_err() {
         return None;
     }
-    log::set_max_level(max);
+    // The filter's own level, but never quieter than the events the JSON file always keeps.
+    log::set_max_level(max.max(ALWAYS_AT));
     let _ = STATE.set(state);
     if let Some(p) = &path {
         let _ = FILE.set(p.clone());
@@ -303,10 +333,15 @@ fn start(
         };
         (entry.text(), entry.json(&dropped_run))
     });
+    let mirror = if mirror {
+        queue::Mirror::to_stderr()
+    } else {
+        None
+    };
     let sink = Arc::new(Mutex::new(Sink::new(
         text,
         json,
-        mirror,
+        mirror.clone(),
         queue.dropped(),
         dropped_line,
     )));
@@ -316,6 +351,7 @@ fn start(
         start: begun,
         queue,
         sink,
+        mirror,
         marker: Mutex::new(None),
         marker_path,
         dead: Mutex::new(dead),
@@ -406,14 +442,14 @@ pub fn ended(error: Option<&str>) {
         ),
     }
     state.flush();
-    let marker = state
+    let held = state
         .marker
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .take();
-    if let Some((file, path)) = marker {
-        drop(file);
-        let _ = std::fs::remove_file(path);
+        .take()
+        .map(|(file, _)| file);
+    if let Some(marker) = &state.marker_path {
+        runs::end(marker, held);
     }
 }
 
@@ -558,13 +594,29 @@ fn json_of(value: &log::kv::Value<'_>) -> Value {
     }
 }
 
+/// True for an event the JSON file keeps whatever the filter says ([`ALWAYS`]). Cheap for
+/// everything else: a record below [`ALWAYS_AT`] is not looked into.
+fn always_kept(record: &Record<'_>) -> bool {
+    if record.level() > ALWAYS_AT {
+        return false;
+    }
+    let Some(event) = record.key_values().get(log::kv::Key::from_str("event")) else {
+        return false;
+    };
+    match event.to_borrowed_str() {
+        Some(name) => ALWAYS.contains(&name),
+        None => ALWAYS.contains(&event.to_string().as_str()),
+    }
+}
+
 impl Log for Logger {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
         metadata.level() <= self.filter.level_for(metadata.target())
     }
 
     fn log(&self, record: &Record<'_>) {
-        if !self.enabled(record.metadata()) {
+        let json_only = !self.enabled(record.metadata());
+        if json_only && !always_kept(record) {
             return;
         }
         let mut pairs = Pairs::default();
@@ -578,7 +630,7 @@ impl Log for Logger {
             words,
         );
         entry.kv = pairs.kv;
-        self.state.submit(&entry);
+        self.state.submit(&entry, json_only);
     }
 
     fn flush(&self) {
@@ -731,6 +783,11 @@ mod tests {
 
     /// A run that writes to two papers, and the logger over it.
     fn paper_run() -> (Logger, queue::tests::Paper, queue::tests::Paper) {
+        paper_run_with("debug,quiet=warn")
+    }
+
+    /// The same, with the filter `spec` (what `LUMAP_LOG` says).
+    fn paper_run_with(spec: &str) -> (Logger, queue::tests::Paper, queue::tests::Paper) {
         let (text, json) = (
             queue::tests::Paper::default(),
             queue::tests::Paper::default(),
@@ -744,7 +801,7 @@ mod tests {
             Vec::new(),
         );
         let logger = Logger {
-            filter: Filter::parse("debug,quiet=warn"),
+            filter: Filter::parse(spec),
             state: Arc::new(state),
         };
         (logger, text, json)
@@ -848,6 +905,64 @@ mod tests {
         );
         assert!(text.text().contains("panicked: boom"));
         assert!(json.flushes() >= 1 && text.flushes() >= 1);
+    }
+
+    #[test]
+    fn a_quiet_filter_still_leaves_how_the_run_ended_in_the_json_file() {
+        use log::kv::Value as V;
+        let (logger, text, json) = paper_run_with("warn");
+        // The level every logging call is let through at is never quieter than these events.
+        assert_eq!(logger.filter.max().max(ALWAYS_AT), log::LevelFilter::Info);
+        let event = |name: &'static str| [("event", V::from(name))];
+        say(
+            &logger,
+            Level::Info,
+            "lumap::logging",
+            &event(flight::RUN_STARTED),
+            "lumap 0.16.0 (editor)",
+        );
+        say(
+            &logger,
+            Level::Info,
+            "lumap::editor",
+            &event(flight::SHOW_OPENED),
+            "opened friday.lumap.toml",
+        );
+        say(&logger, Level::Info, "lumap::editor", &[], "calm words");
+        say(
+            &logger,
+            Level::Info,
+            "lumap::editor",
+            &event(flight::CUE_GO),
+            "GO: c1",
+        );
+        say(&logger, Level::Warn, "lumap::editor", &[], "a warning");
+        assert!(logger.state.queue.flush(Duration::from_mins(2)));
+        say(
+            &logger,
+            Level::Info,
+            "lumap::logging",
+            &event(flight::RUN_ENDED),
+            "lumap ended",
+        );
+        // `run.ended` is written at once, on this thread.
+        let events: Vec<String> = objects(&json)
+            .iter()
+            .map(|l| l["event"].as_str().unwrap_or_default().to_string())
+            .collect();
+        assert_eq!(
+            events,
+            ["run.started", "show.opened", "log", "run.ended"],
+            "{}",
+            json.text()
+        );
+        // The filter still governs the text file (and the terminal, mirrored from the same
+        // lines): only the warning is there.
+        let text = text.text();
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(text.contains("a warning"), "{text}");
+        let verdict = why::verdict("test-run", &json.text(), false);
+        assert_eq!(verdict.ending, why::Ending::Clean, "{}", verdict.summary);
     }
 
     #[test]

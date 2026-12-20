@@ -297,6 +297,15 @@ pub fn toasts(
     now: Instant,
 ) {
     take_problem(editor, state);
+    if crate::editor::flight::report_done(
+        &mut state.report,
+        &mut state.toasts,
+        &mut state.error,
+        now,
+    ) {
+        // Look again soon: nothing else may draw a frame until the report is saved.
+        ctx.request_repaint_after(Duration::from_millis(100));
+    }
     if !state.status_seen {
         state.last_status.clone_from(&editor.status);
         state.status_seen = true;

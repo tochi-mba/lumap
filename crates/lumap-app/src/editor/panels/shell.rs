@@ -714,7 +714,7 @@ fn menu_help(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
             )
             .clicked()
         {
-            crate::editor::flight::save_report(&mut state.toasts, &mut state.error);
+            crate::editor::flight::save_report(&mut state.report, &mut state.error);
             ui.close();
         }
         if super::dialogs::help_topics::external_url_button(

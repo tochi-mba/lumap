@@ -7,6 +7,10 @@
 //! loses about a second of calm lines at most. A panic and a hang do not go through the queue:
 //! they ask it to empty itself, then write and flush on their own thread ([`Sink`] is shared for
 //! that).
+//!
+//! The terminal gets its copy last and from a thread of its own ([`Mirror`]): a parent that
+//! pipes stderr and never reads it, or a closed stderr, must never hold up or kill the writing
+//! of the files. When the terminal falls behind, its lines are dropped, never the files'.
 
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,6 +24,64 @@ pub const CAPACITY: usize = 4096;
 pub const FLUSH_EVERY: Duration = Duration::from_secs(1);
 /// How often the writer looks up when nothing arrives.
 const TICK: Duration = Duration::from_millis(250);
+/// Lines that may wait for the terminal before its copy of them is dropped.
+const MIRROR_CAPACITY: usize = 1024;
+
+/// What travels to the terminal's thread.
+enum Shown {
+    /// A text line.
+    Line(String),
+    /// Answer once every line before this is on stderr.
+    Flush(SyncSender<()>),
+}
+
+/// The copy of the text lines a terminal shows, written to stderr by a thread of its own so
+/// that nobody who logs, and no lock, ever waits for a terminal.
+#[derive(Debug, Clone)]
+pub struct Mirror {
+    tx: SyncSender<Shown>,
+}
+
+impl Mirror {
+    /// A mirror to stderr, with its thread; none when the thread cannot start.
+    pub fn to_stderr() -> Option<Self> {
+        Self::to(|| std::io::stderr().lock())
+    }
+
+    /// A mirror to what `out` opens each time, with its thread.
+    fn to<W: Write>(out: impl Fn() -> W + Send + 'static) -> Option<Self> {
+        let (tx, rx) = sync_channel::<Shown>(MIRROR_CAPACITY);
+        std::thread::Builder::new()
+            .name("lumap-log-mirror".into())
+            .spawn(move || {
+                for shown in rx {
+                    match shown {
+                        // A closed or broken stderr is not worth a word, and never a panic.
+                        Shown::Line(line) => {
+                            let _ = writeln!(out(), "{line}");
+                        }
+                        Shown::Flush(ack) => {
+                            let _ = out().flush();
+                            let _ = ack.try_send(());
+                        }
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self { tx })
+    }
+
+    /// Leaves a line for the terminal, never waiting: dropped when the terminal is behind.
+    fn show(&self, line: &str) {
+        let _ = self.tx.try_send(Shown::Line(line.to_string()));
+    }
+
+    /// Waits up to `wait` for the terminal to have shown every line left for it.
+    pub fn flush(&self, wait: Duration) -> bool {
+        let (ack, done) = sync_channel(1);
+        self.tx.try_send(Shown::Flush(ack)).is_ok() && done.recv_timeout(wait).is_ok()
+    }
+}
 
 /// What travels through the queue.
 #[derive(Debug)]
@@ -90,7 +152,7 @@ pub struct Sink {
     text: Option<Box<dyn Write + Send>>,
     json: Option<Box<dyn Write + Send>>,
     /// Lines are shown on stderr too, as a terminal expects.
-    mirror: bool,
+    mirror: Option<Mirror>,
     dirty: bool,
     flushed: Option<Instant>,
     dropped: Arc<AtomicU64>,
@@ -112,7 +174,7 @@ impl Sink {
     pub fn new(
         text: Option<Box<dyn Write + Send>>,
         json: Option<Box<dyn Write + Send>>,
-        mirror: bool,
+        mirror: Option<Mirror>,
         dropped: Arc<AtomicU64>,
         dropped_line: DroppedLine,
     ) -> Self {
@@ -145,20 +207,24 @@ impl Sink {
         }
     }
 
-    #[allow(clippy::print_stderr)] // A terminal mirror is one of this logger's deliberate sinks.
+    /// The files first; the terminal's copy is only handed on, never waited for.
     fn put(&mut self, text: Option<&str>, json: &str) {
-        if let Some(text) = text {
-            if self.mirror {
-                eprintln!("{text}");
-            }
-            if let Some(f) = self.text.as_mut() {
-                let _ = writeln!(f, "{text}");
-            }
+        if let (Some(text), Some(f)) = (text, self.text.as_mut()) {
+            let _ = writeln!(f, "{text}");
         }
         if let Some(f) = self.json.as_mut() {
             let _ = writeln!(f, "{json}");
         }
         self.dirty = true;
+        if let (Some(text), Some(mirror)) = (text, &self.mirror) {
+            mirror.show(text);
+        }
+    }
+
+    /// The terminal's copy, when lines are shown there.
+    #[cfg(test)]
+    pub fn mirror(&self) -> Option<&Mirror> {
+        self.mirror.as_ref()
     }
 
     /// Flushes when something is waiting and the last flush is [`FLUSH_EVERY`] old.
@@ -261,7 +327,7 @@ pub(super) mod tests {
         let sink = Sink::new(
             Some(Box::new(text.clone())),
             Some(Box::new(json.clone())),
-            false,
+            None,
             queue.dropped(),
             Box::new(|n| (format!("dropped {n}"), format!("{{\"dropped\":{n}}}"))),
         );
@@ -326,6 +392,76 @@ pub(super) mod tests {
         sink.write(None, "{\"event\":\"heartbeat\"}", false, at(5200));
         assert_eq!(text.text(), "a\nb\nc\nd\n");
         assert!(json.text().ends_with("{\"event\":\"heartbeat\"}\n"));
+    }
+
+    /// A terminal whose reader never reads: every write waits until the test lets go.
+    struct Stuck(Arc<Mutex<()>>);
+
+    impl Write for Stuck {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            drop(self.0.lock().unwrap_or_else(PoisonError::into_inner));
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A terminal that is closed: every write fails.
+    struct Closed;
+
+    impl Write for Closed {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+
+    #[test]
+    fn a_terminal_that_never_reads_or_is_closed_never_holds_up_the_files() {
+        let held = Arc::new(Mutex::new(()));
+        let gate = held.lock().unwrap_or_else(PoisonError::into_inner);
+        let stuck = {
+            let held = Arc::clone(&held);
+            Mirror::to(move || Stuck(Arc::clone(&held)))
+        };
+        let (queue, _rx) = Queue::new(4);
+        let (text, json) = (Paper::default(), Paper::default());
+        let mut sink = Sink::new(
+            Some(Box::new(text.clone())),
+            Some(Box::new(json.clone())),
+            stuck,
+            queue.dropped(),
+            Box::new(|n| (format!("dropped {n}"), String::new())),
+        );
+        // Far more lines than the terminal can hold while it does not read: each call comes
+        // back, and every line is in the files, flushed when it is urgent.
+        let now = Instant::now();
+        for n in 0..(MIRROR_CAPACITY * 2) {
+            sink.write(Some(&format!("line {n}")), "{}", n % 100 == 0, now);
+        }
+        sink.flush(now);
+        assert_eq!(text.text().lines().count(), MIRROR_CAPACITY * 2);
+        assert_eq!(json.text().lines().count(), MIRROR_CAPACITY * 2);
+        assert!(sink.mirror().is_some_and(|m| !m.flush(Duration::ZERO)));
+        drop(gate);
+        // A closed terminal: the writes fail quietly, nothing panics, the files go on.
+        let mut closed = Sink::new(
+            Some(Box::new(text.clone())),
+            None,
+            Mirror::to(|| Closed),
+            queue.dropped(),
+            Box::new(|n| (format!("dropped {n}"), String::new())),
+        );
+        closed.write(Some("after the terminal closed"), "{}", true, now);
+        assert!(closed
+            .mirror()
+            .is_some_and(|m| m.flush(Duration::from_secs(30))));
+        assert!(text.text().ends_with("after the terminal closed\n"));
     }
 
     #[test]

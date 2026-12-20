@@ -34,7 +34,19 @@ fn help_saves_a_report_on_the_last_run_and_says_where() {
     let mut h = harness(Editor::new(demo_project(), None));
     click(&mut h, "Menu");
     menu(&mut h, "Help", "Save a report");
+    // The folder was settled when the item was chosen; the report is saved on a thread.
     crate::logging::use_dir(None);
+    for _ in 0..500 {
+        if h.state().panels.report.is_none() {
+            break;
+        }
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        h.state().panels.report.is_none(),
+        "the report was never saved"
+    );
     let said: Vec<String> = h
         .state()
         .panels

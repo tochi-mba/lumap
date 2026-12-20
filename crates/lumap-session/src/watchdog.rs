@@ -228,9 +228,22 @@ impl Watchdog {
     /// evidence. An app that rests between frames, or waits for a person in a file box, does
     /// not hang.
     pub fn hang(heartbeat: Heartbeat, limit: Duration, on: impl Fn(Hang) + Send + 'static) -> Self {
+        Self::hang_unless(heartbeat, limit, for_a_person, on)
+    }
+
+    /// [`Watchdog::hang`] with what says a person is being waited for passed in, so a test is
+    /// not at the mercy of another test's file box (the real one is process-wide).
+    fn hang_unless(
+        heartbeat: Heartbeat,
+        limit: Duration,
+        waiting_for_a_person: impl Fn(Duration) -> bool + Send + 'static,
+        on: impl Fn(Hang) + Send + 'static,
+    ) -> Self {
         let mut watch = HangWatch::default();
         Self::every(limit / 4, move || {
-            let stuck = heartbeat.stuck_in(limit).filter(|_| !for_a_person(limit));
+            let stuck = heartbeat
+                .stuck_in(limit)
+                .filter(|_| !waiting_for_a_person(limit));
             if let Some(hang) = watch.check(stuck, heartbeat.since_last()) {
                 on(hang);
             }
@@ -424,21 +437,48 @@ mod tests {
         ));
     }
 
+    /// Waits up to `bound` for `done`, looking every 10 ms.
+    fn until(bound: Duration, done: impl Fn() -> bool) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < bound {
+            if done() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        done()
+    }
+
     #[test]
     fn the_hang_watch_tells_of_a_stuck_frame_and_not_of_a_file_box() {
-        let limit = Duration::from_millis(200);
-        let wait = Duration::from_millis(1200);
+        let limit = Duration::from_millis(100);
         let hb = Heartbeat::new();
         hb.beat();
         let told = Arc::new(Mutex::new(Vec::new()));
+        // Whether a file box is open is this test's own, not the process-wide one another
+        // test may hold at the same time.
+        let file_box = Arc::new(AtomicBool::new(false));
         let sink = Arc::clone(&told);
-        let _dog = Watchdog::hang(hb.clone(), limit, move |hang| {
-            sink.lock().unwrap().push(hang);
-        });
-        std::thread::sleep(wait);
+        let open = Arc::clone(&file_box);
+        let _dog = Watchdog::hang_unless(
+            hb.clone(),
+            limit,
+            move |_| open.load(Ordering::Relaxed),
+            move |hang| sink.lock().unwrap().push(hang),
+        );
+        // Four times the limit (sixteen checks): an app resting between frames never hangs.
+        std::thread::sleep(limit * 4);
         assert!(told.lock().unwrap().is_empty(), "resting between frames");
+        // Stuck behind a file box: a person is being waited for, not a hang.
+        file_box.store(true, Ordering::Relaxed);
         hb.doing("the panels");
-        std::thread::sleep(wait);
+        std::thread::sleep(limit * 4);
+        assert!(told.lock().unwrap().is_empty(), "a file box");
+        file_box.store(false, Ordering::Relaxed);
+        assert!(
+            until(Duration::from_secs(10), || !told.lock().unwrap().is_empty()),
+            "the hang was never told"
+        );
         {
             let told = told.lock().unwrap();
             assert_eq!(told.len(), 1, "{told:?}");
@@ -446,7 +486,12 @@ mod tests {
         }
         hb.beat();
         hb.doing("");
-        std::thread::sleep(wait);
+        assert!(
+            until(Duration::from_secs(10), || told.lock().unwrap().len() >= 2),
+            "its end was never told"
+        );
+        // Told once each: a few more checks say nothing new.
+        std::thread::sleep(limit);
         let told = told.lock().unwrap();
         assert_eq!(told.len(), 2, "{told:?}");
         assert!(matches!(

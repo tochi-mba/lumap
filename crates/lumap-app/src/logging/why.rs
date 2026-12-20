@@ -217,6 +217,17 @@ fn short(line: &Map<String, Value>) -> String {
     )
 }
 
+/// `n` and the word for it, one or many: `1 error`, `2 errors`. `n` is a number as written
+/// (from the file, it may be `?`).
+fn counted(n: impl std::fmt::Display, one: &str, many: &str) -> String {
+    let n = n.to_string();
+    if n == "1" {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
 fn heavy_list(seen: BTreeMap<String, (f64, u32)>) -> Vec<Heavy> {
     let mut list: Vec<Heavy> = seen
         .into_iter()
@@ -272,7 +283,9 @@ pub fn verdict(run: &str, json: &str, alive: bool) -> Verdict {
     let last_ms = lines.last().map_or(0, ms_of);
     let mut about = Map::new();
     let mut ended: Option<&Map<String, Value>> = None;
-    let mut restarted = false;
+    // Where the last `run.restarting` is: lumap started itself again only when nothing but
+    // the ending follows it (a start that failed leaves the run going on).
+    let mut restarting: Option<usize> = None;
     let mut panic = None;
     let mut hang: Option<(Hung, u64, f64)> = None;
     let mut hangs = 0_u32;
@@ -341,7 +354,7 @@ pub fn verdict(run: &str, json: &str, alive: bool) -> Verdict {
                 }
             }
             flight::RUN_ENDED => ended = Some(line),
-            flight::RUN_RESTARTING => restarted = true,
+            flight::RUN_RESTARTING => restarting = Some(i),
             flight::RUN_PANIC => {
                 panic = Some(Panicked {
                     at: text_of(line, "t").to_string(),
@@ -405,6 +418,14 @@ pub fn verdict(run: &str, json: &str, alive: bool) -> Verdict {
             _ => {}
         }
     }
+    let restarted = restarting.is_some_and(|at| {
+        lines[at + 1..].iter().all(|l| {
+            matches!(
+                text_of(l, "event"),
+                flight::RUN_ENDED | flight::HEARTBEAT | flight::LOG_DROPPED
+            )
+        })
+    });
     let cpus = about.get("cpus").and_then(Value::as_f64).unwrap_or(0.0);
     // A hang that never ended lasted until the file's last line; what lumap did meanwhile is
     // in the heartbeats written after it began.
@@ -604,14 +625,14 @@ impl Verdict {
         }
         if self.dropped_lines > 0 {
             gaps.push(format!(
-                "What {} dropped lines said: the writer could not keep up.",
-                self.dropped_lines
+                "What {} said: the writer could not keep up.",
+                counted(self.dropped_lines, "dropped line", "dropped lines")
             ));
         }
         if self.unreadable_lines > 0 {
             gaps.push(format!(
-                "What {} unreadable lines said (a line cut off when the run died, usually).",
-                self.unreadable_lines
+                "What {} said (a line cut off when the run died, usually).",
+                counted(self.unreadable_lines, "unreadable line", "unreadable lines")
             ));
         }
         gaps
@@ -632,14 +653,18 @@ impl Verdict {
         };
         let _ = write!(
             out,
-            "What ran: lumap {} ({}) on {}, {} processors",
+            "What ran: lumap {} ({}) on {}, {}",
             about("version").unwrap_or_else(|| "?".into()),
             about("kind").unwrap_or_else(|| "?".into()),
             about("os_version")
                 .filter(|v| !v.is_empty())
                 .or_else(|| about("os"))
                 .unwrap_or_else(|| "?".into()),
-            about("cpus").unwrap_or_else(|| "?".into()),
+            counted(
+                about("cpus").unwrap_or_else(|| "?".into()),
+                "processor",
+                "processors"
+            ),
         );
         if let Some(memory) = about("memory_mb") {
             let _ = write!(out, ", {memory} MB of memory");
@@ -655,19 +680,23 @@ impl Verdict {
         if let Some(show) = about("show") {
             let _ = writeln!(
                 out,
-                "Show: {show} ({} projectors, {} sources)",
-                about("projectors").unwrap_or_default(),
-                about("sources").unwrap_or_default()
+                "Show: {show} ({}, {})",
+                counted(
+                    about("projectors").unwrap_or_default(),
+                    "projector",
+                    "projectors"
+                ),
+                counted(about("sources").unwrap_or_default(), "source", "sources")
             );
         }
         let _ = writeln!(
             out,
-            "From {} to {} ({:.0} s); {} errors, {} warnings",
+            "From {} to {} ({:.0} s); {}, {}",
             self.started_at.as_deref().unwrap_or("?"),
             self.last_event_at.as_deref().unwrap_or("?"),
             self.lasted_s,
-            self.errors,
-            self.warnings
+            counted(self.errors, "error", "errors"),
+            counted(self.warnings, "warning", "warnings")
         );
         if let Some(h) = &self.hang {
             let _ = writeln!(out);
@@ -698,9 +727,9 @@ impl Verdict {
         let _ = writeln!(out);
         let _ = writeln!(
             out,
-            "Speed: {} slow frames, {} missed pictures{}",
-            self.slow_frames,
-            self.missed_pictures,
+            "Speed: {}, {}{}",
+            counted(self.slow_frames, "slow frame", "slow frames"),
+            counted(self.missed_pictures, "missed picture", "missed pictures"),
             if self.missed_by.is_empty() {
                 String::new()
             } else {
@@ -709,7 +738,14 @@ impl Verdict {
         );
         let named = |list: &[Heavy]| {
             list.iter()
-                .map(|h| format!("{} {:.0} ms ({} times)", h.name, h.worst_ms, h.times))
+                .map(|h| {
+                    format!(
+                        "{} {:.0} ms ({})",
+                        h.name,
+                        h.worst_ms,
+                        counted(h.times, "time", "times")
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(", ")
         };
@@ -722,9 +758,9 @@ impl Verdict {
         if let Some(load) = &self.load_at_end {
             let _ = writeln!(
                 out,
-                "Load at the end (last {} heartbeats): lumap {:.0} % of the processors, everything \
+                "Load at the end (last {}): lumap {:.0} % of the processors, everything \
                  else {:.0} %{}; lumap held {:.0} MB, {:.0} MB free; a frame took {:.1} ms",
-                load.heartbeats,
+                counted(load.heartbeats, "heartbeat", "heartbeats"),
                 load.lumap_cpu,
                 load.others_cpu,
                 if self.starved {
@@ -739,7 +775,11 @@ impl Verdict {
         }
         if !self.last_events.is_empty() {
             let _ = writeln!(out);
-            let _ = writeln!(out, "The last minute ({} events):", self.last_events.len());
+            let _ = writeln!(
+                out,
+                "The last minute ({}):",
+                counted(self.last_events.len(), "event", "events")
+            );
             for line in &self.last_events {
                 let _ = writeln!(out, "  {line}");
             }

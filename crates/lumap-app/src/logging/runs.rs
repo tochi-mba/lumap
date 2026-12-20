@@ -101,6 +101,16 @@ pub fn mark_running(marker: &Path) -> Option<File> {
     Some(file)
 }
 
+/// The run ends the way it should: lets go of its marker (`held`, when it was made) and takes
+/// away both the marker at `marker` and the run's own "died" marker. A second lumap that could
+/// not see the lock (the lock failed, or the system does not keep it) may have renamed the live
+/// marker to `.died` while this run went on; a run that ended cleanly must not keep it.
+pub fn end(marker: &Path, held: Option<File>) {
+    drop(held);
+    let _ = std::fs::remove_file(marker);
+    let _ = std::fs::remove_file(marker.with_extension(DIED));
+}
+
 /// Turns the marker of every run that is not `own` and that no process holds into a "died"
 /// marker. Returns those runs, oldest first.
 pub fn settle(dir: &Path, own: &str) -> Vec<Run> {
@@ -224,6 +234,25 @@ mod tests {
             ]
         );
         assert!(list(Path::new("no such folder")).is_empty());
+    }
+
+    #[test]
+    fn a_run_that_ends_cleanly_keeps_no_marker_even_one_renamed_while_it_ran() {
+        let Ok(dir) = tempfile::tempdir() else {
+            panic!("tempdir");
+        };
+        let marker = path(dir.path(), "20261220-100000-7", RUNNING);
+        let held = mark_running(&marker);
+        assert!(held.is_some());
+        // As a second lumap does when it cannot see the lock: it takes the run for dead.
+        drop(held);
+        assert!(std::fs::rename(&marker, path(dir.path(), "20261220-100000-7", DIED)).is_ok());
+        let held = mark_running(&marker);
+        end(&marker, held);
+        assert!(names(dir.path()).is_empty(), "{:?}", names(dir.path()));
+        // Ending with no marker made at all, and no file of its own left: nothing to do.
+        end(&marker, None);
+        assert!(names(dir.path()).is_empty());
     }
 
     #[test]

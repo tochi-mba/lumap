@@ -29,7 +29,8 @@ seconds, and the last minute of lines. It ends with what the file cannot tell, s
 | `lumap logs report --out <folder>` | A folder with both files of a run, the verdict and the settings |
 
 While lumap runs with `--lab`, `GET /lab/why` gives the same verdict for the run before this one, and
-`GET /lab/why?run=<id>` for another ([The lab](lab.md)).
+`GET /lab/why?run=<id>` for another ([The lab](lab.md)). It is read on a thread of its own, never
+on the frame loop, so asking during a show does not stall the projectors.
 
 The verdict names one of these endings:
 
@@ -38,16 +39,23 @@ The verdict names one of these endings:
 | ended cleanly | lumap was closed the usual way |
 | ended with an error | A command stopped and said why |
 | crashed (a panic) | lumap's own code gave up; the verdict has the message and the place |
-| restarted itself | The guard for a stuck live show, or a restart you asked for, started lumap again |
+| restarted itself | The guard for a stuck live show, or a restart you asked for, started lumap again: `run.restarting` is the run's last line. When the new lumap could not be started, the run went on and is judged by how it ended later |
 | hung, then was killed | The window stood still and never came back; the verdict names the part of the frame and what each thread was doing |
 | was killed or lost power | The file stops without a word: Task Manager, a power cut, or Windows ending it |
 | is still running | Another lumap holds this run's marker |
 
+After lumap starts itself again, the new run says at its start that the run before it did not end
+the way it should (`run.previous_ended_unclean`): a restart leaves the marker behind. Its verdict
+still says "restarted itself". `lumap logs list` points at a run by its verdict, never by a
+`.died` file alone.
+
 A report is a folder, not a zip file, so you can read it before you send it. Your user name, the
-full paths of your files, the names of media files, tokens and keys are taken out of it, and of
-the settings only the plain choices are kept. Song titles that are not file names can still be in
+names of media files, tokens and keys (also as JSON fields such as `"token":"..."`) are taken out
+of it, and every path is cut to its file name: a show at `D:\Clients\<client>\friday.lumap.toml`
+is `friday.lumap.toml` in the report. Of the settings only the plain choices are kept. Song titles that are not file names can still be in
 the text of a line: read the folder before you share it. In the app, **Menu > Help >
-Save a report** writes the same folder beside the log folder and opens it.
+Save a report** writes the same folder beside the log folder, on a thread of its own, and opens it;
+a message says so when it is done.
 
 ## Where the files are
 
@@ -65,7 +73,15 @@ and the process number, for example `20261220-032000-4711`, and these files:
 | `lumap-<id>.log` | The lines as text, as before |
 | `lumap-<id>.jsonl` | The same lines as JSON, one object a line, plus the heartbeat |
 | `lumap-<id>.running` | A marker held while the run lives; removed when it ends cleanly |
-| `lumap-<id>.died` | Left in place of the marker when the next run finds that this one died |
+| `lumap-<id>.died` | Left in place of the marker when the next run finds that this one died; a run that ends cleanly removes its own |
+
+`LUMAP_LOG` sets how much is written, in the usual `env_logger` form (`warn`,
+`info,lumap::editor::scan=trace`). Whatever it says, the events a verdict is read from reach the
+JSON file: `run.started`, `run.machine`, `run.gpu`, `run.previous_ended_unclean`, `run.panic`,
+`run.hang`, `run.hang_ended`, `run.restarting`, `run.ended`, `show.opened`, `show.started` and
+`show.ended`. The filter still decides what reaches the text file and the terminal. The heartbeat
+is a debug line, so a quiet filter leaves the verdict without the load and frame times, and it says
+so.
 
 The newest 20 runs are kept. A run that died is kept apart from that count, up to ten of them, so
 the evidence of a crash is not pushed out by the runs after it. `lumap logs` commands write no
@@ -177,7 +193,9 @@ log::warn!(
   writes it; when the queue is full the line is dropped and counted. Only `run.panic`, `run.hang`,
   `run.hang_ended`, `run.restarting` and `run.ended` are written by the thread that says them.
 - Do not print. `cargo xtask check-prints` (part of `cargo xtask ci`) refuses `println!` and
-  `eprintln!` outside the command line.
+  `eprintln!` outside the command line. The terminal gets its copy of the text lines last, from a
+  thread of its own: a terminal nobody reads, or a closed one, loses its copy and never holds up
+  the files.
 - A thread that can wait on something outside lumap says what it is doing:
   `let doing = lumap_core::flight::thread("camera reader", "starting");` and then
   `doing.now("waiting for a picture");`. A hang's `threads` value is made from these.

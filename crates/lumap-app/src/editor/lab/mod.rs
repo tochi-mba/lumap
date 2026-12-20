@@ -644,7 +644,12 @@ impl LabCore {
                 })));
             }
             LabRequest::Why { run } => {
-                pending.reply(crate::logging::read::lab_reply(run.as_deref()));
+                // Reading a run back reads and parses its whole file (megabytes after a long
+                // show): never on the frame thread. The thread owns the reply; should it not
+                // start, the dropped request answers the client with a 500.
+                let _ = std::thread::Builder::new()
+                    .name("lumap-why".into())
+                    .spawn(move || pending.reply(crate::logging::read::lab_reply(run.as_deref())));
             }
             LabRequest::Activity { since } => {
                 pending.reply(activity::activity_reply(&app.panels.lab, since));

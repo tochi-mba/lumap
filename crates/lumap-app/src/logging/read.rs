@@ -4,10 +4,14 @@
 use super::runs::{self, Run};
 use super::why::{self, Ending, Verdict};
 use std::fs::File;
+use std::io::Read as _;
 use std::path::Path;
 
 /// The kinds of run that are the app itself (not a command that printed something and left).
 const APP_KINDS: [&str; 2] = ["editor", "show"];
+/// How much of a run's JSON file is read to learn what kind of run it was: `run.started` is
+/// among its first lines (after a warning for each dead run found, at most a few dozen).
+const HEAD: u64 = 32 * 1024;
 
 /// True while a process holds the run's marker: the run is going on right now.
 pub fn alive(run: &Run) -> bool {
@@ -28,6 +32,18 @@ fn json_of(run: &Run) -> Result<String, String> {
     std::fs::read(path)
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+/// The first [`HEAD`] bytes of the run's JSON file (a line cut off at the end reads as
+/// nothing): enough to find `run.started` without reading a long show's whole file.
+fn head_of(run: &Run) -> Option<String> {
+    let mut bytes = Vec::new();
+    File::open(run.json.as_deref()?)
+        .ok()?
+        .take(HEAD)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The run to read: the one `asked` for by its id (or the end of it), else the last run of
@@ -58,8 +74,7 @@ pub fn pick<'a>(
         .filter(|r| r.json.is_some() && Some(r.id.as_str()) != own)
         .collect();
     let app = others.iter().rev().find(|r| {
-        json_of(r)
-            .ok()
+        head_of(r)
             .and_then(|json| why::kind_of(&json))
             .is_some_and(|kind| APP_KINDS.contains(&kind.as_str()))
     });
@@ -97,12 +112,12 @@ pub fn list_in(dir: &Path) -> Vec<String> {
                 v.ending.words(),
                 v.started_at.as_deref().unwrap_or("?"),
                 v.lasted_s,
-                if run.died.is_some()
-                    || matches!(
-                        v.ending,
-                        Ending::Panic | Ending::Killed | Ending::HangThenKilled
-                    )
-                {
+                // By how it ended, not by a `.died` file: a run that ended cleanly may still
+                // have one, renamed while it ran by a second lumap that could not see its lock.
+                if matches!(
+                    v.ending,
+                    Ending::Panic | Ending::Killed | Ending::HangThenKilled
+                ) {
                     "  <- look at this one"
                 } else {
                     ""
@@ -159,6 +174,38 @@ mod tests {
     }
 
     #[test]
+    fn the_kind_of_a_long_run_is_read_from_the_head_of_its_file() {
+        let Ok(dir) = tempfile::tempdir() else {
+            panic!("tempdir");
+        };
+        let dir = dir.path();
+        // A long show: its file is far bigger than the part read to learn what it was.
+        let mut long = show(2);
+        let filler = "x".repeat(200);
+        for n in 0..1000 {
+            long.push(line(3_000 + n, "DEBUG", flight::LOG, &filler, &json!({})));
+        }
+        write(dir, "20261220-010000-11", &long);
+        let command = [line(
+            1,
+            "INFO",
+            flight::RUN_STARTED,
+            "lumap (validate)",
+            &json!({"kind": "validate"}),
+        )];
+        write(dir, "20261220-020000-22", &command);
+        let runs = runs::list(dir);
+        let head = head_of(&runs[0]).unwrap_or_default();
+        assert_eq!(head.len() as u64, HEAD, "only the head is read");
+        assert_eq!(why::kind_of(&head).as_deref(), Some("editor"));
+        let picked = pick(&runs, None, None).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            picked.id, "20261220-010000-11",
+            "the show, not the later command"
+        );
+    }
+
+    #[test]
     fn the_last_run_of_the_app_is_read_unless_another_is_asked_for() {
         let Ok(dir) = tempfile::tempdir() else {
             panic!("tempdir");
@@ -202,7 +249,10 @@ mod tests {
         drop(held);
         let dead = why_in(dir, own, None).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(dead.ending, Ending::Killed, "a marker nobody holds");
-        // The list names every run and points at the one that died.
+        // The list names every run and points at the one that died, by how it ended: the
+        // clean run's `.died` file (left by a second lumap that could not see its lock) does
+        // not make it one.
+        std::fs::write(runs::path(dir, "20261220-010000-11", "died"), "").unwrap_or_default();
         let listed = list_in(dir);
         assert_eq!(listed.len(), 4);
         assert!(
@@ -210,6 +260,7 @@ mod tests {
             "{}",
             listed[0]
         );
+        assert!(!listed[0].contains("look at this one"), "{}", listed[0]);
         assert!(listed[1].ends_with("<- look at this one"), "{}", listed[1]);
         assert!(listed[2].contains("validate"), "{}", listed[2]);
         // Only commands so far: the last of them is better than nothing.

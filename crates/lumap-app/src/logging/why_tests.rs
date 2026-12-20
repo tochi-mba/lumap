@@ -291,6 +291,31 @@ fn a_run_that_is_killed_outright_or_still_runs_or_restarts() {
     let v = read(&restarted, false);
     assert_eq!(v.ending, Ending::Restarted);
     assert!(v.summary.contains("a live show is stuck"), "{}", v.summary);
+    // One of a thing is said as one.
+    let said = v.text();
+    assert!(said.contains("; 1 error, 0 warnings\n"), "{said}");
+    assert!(said.contains("(2 projectors, 4 sources)"), "{said}");
+    // The new lumap could not be started: the run went on, and then it was killed.
+    let mut failed = restarted.clone();
+    failed.push(line(
+        20_450,
+        "ERROR",
+        flight::LOG,
+        "could not start lumap again: access is denied",
+        &json!({}),
+    ));
+    failed.extend((21..=30).map(|s| beat(s * 1000, &json!({}))));
+    let v = read(&failed, false);
+    assert_eq!(v.ending, Ending::Killed, "{}", v.summary);
+    // A heartbeat already queued, written before the process ended, changes nothing.
+    restarted.push(line(
+        20_410,
+        "DEBUG",
+        flight::HEARTBEAT,
+        "60 frames",
+        &json!({}),
+    ));
+    assert_eq!(read(&restarted, false).ending, Ending::Restarted);
     // A command leaves no heartbeat, and the verdict says what that hides.
     let command = [line(
         3,
@@ -392,7 +417,7 @@ fn dropped_and_cut_off_lines_are_owned_up_to_and_an_empty_file_is_unknown() {
     assert!(v
         .cannot_tell
         .iter()
-        .any(|g| g.contains("1 unreadable lines")));
+        .any(|g| g.contains("What 1 unreadable line said")));
     let empty = verdict("r", "\n\n", false);
     assert_eq!(empty.ending, Ending::Unknown);
     assert_eq!(empty.summary, "The file has no line that can be read.");

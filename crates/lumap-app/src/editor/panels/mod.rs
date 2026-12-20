@@ -376,6 +376,8 @@ pub struct PanelState {
     pub settings_open: bool,
     /// Messages in the corner.
     pub toasts: Vec<shell::Toast>,
+    /// Help, Save a report, while it is being saved on its thread.
+    pub report: Option<crate::editor::flight::ReportJob>,
     /// The editor status last turned into a toast.
     pub last_status: String,
     /// The first status has been seen (it is not shown: it is the one lumap starts with).
@@ -620,6 +622,7 @@ impl Default for PanelState {
             info_hint: None,
             settings_open: false,
             toasts: Vec::new(),
+            report: None,
             last_status: String::new(),
             status_seen: false,
             help: false,
