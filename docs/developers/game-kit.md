@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-15
-related: [unity.md, ../interactive/game-mode.md]
+updated: 2026-12-20
+related: [unity.md, ../interactive/game-mode.md, film-kit.md]
 ---
 # The game kit
 
@@ -8,6 +8,10 @@ Make a game in Unity, Godot or another engine that plays on the room.
 
 For people making their own game (Unity, Godot or another engine) that plays on the room's
 mapped surfaces. Everything is under **Interactive -> Game Mode -> For game developers**.
+
+Making a film for the room instead? **Export Film & Story Kit...**, beside the game kit's button,
+writes the same surfaces, roles and room features for Blender and video editors: see
+[The film kit](film-kit.md).
 
 ## Export Complete Game Kit...
 
