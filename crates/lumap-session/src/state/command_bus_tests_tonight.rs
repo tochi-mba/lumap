@@ -1,3 +1,4 @@
+use super::tonight::{TONIGHT_LINES, TONIGHT_UNDOABLE};
 use super::*;
 use lumap_core::companion::ambient::PieceWhat;
 use lumap_core::companion::rights::CompanionAsker;
@@ -269,5 +270,95 @@ fn undo_tonight_leaves_piece_alone_and_names_it_when_owner_changed_it_afterwards
     assert!(
         e.project.ambient.piece("globe").is_some(),
         "globe edited by owner must be left alone"
+    );
+}
+
+#[test]
+fn tonight_list_keeps_one_evening_and_lets_old_lines_go_without_undoing_the_wrong_thing() {
+    let mut e = comp_editor();
+    let dim = |e: &mut Editor, step: usize| {
+        e.dispatch(
+            CommandEnvelope::new(
+                Actor::Companion(CompanionAsker::Voice),
+                Command::SetParam {
+                    address: "/ambient/level".into(),
+                    value: ParamValue::Number(step as f64 / 1_000.0),
+                },
+            ),
+            1.0,
+        )
+        .unwrap();
+    };
+    let over = 5;
+    for step in 1..=TONIGHT_UNDOABLE + over {
+        dim(&mut e, step);
+    }
+    let entries = e.tonight_entries_newest_first();
+    assert_eq!(
+        entries.len(),
+        TONIGHT_UNDOABLE + over,
+        "every line is still listed"
+    );
+    assert_eq!(entries.iter().filter(|x| x.too_old()).count(), over);
+    assert!(entries[..TONIGHT_UNDOABLE].iter().all(|x| !x.too_old()));
+    let held = e
+        .bus
+        .tonight
+        .iter()
+        .filter(|x| matches!(x.revert, TonightRevert::Project { .. }))
+        .count();
+    assert_eq!(
+        held, TONIGHT_UNDOABLE,
+        "only the newest lines hold copies of the show"
+    );
+
+    // A let-go line cannot be ticked, and undo says it left it alone.
+    let oldest = entries.last().unwrap().id;
+    e.set_tonight_entry_ticked(oldest, true);
+    assert_eq!(e.tonight_active_count(), TONIGHT_UNDOABLE);
+    let report = e.undo_what_companion_did_tonight();
+    assert_eq!(report.reverted, TONIGHT_UNDOABLE, "{report:?}");
+    assert_eq!(report.too_old, over, "{report:?}");
+    assert!(
+        report
+            .message
+            .contains("Left 5 older lines alone: too old to undo."),
+        "{}",
+        report.message
+    );
+    // Undone back to just after the oldest kept step, never past it.
+    let after_oldest_kept = over as f64 / 1_000.0;
+    assert!(
+        (e.project.ambient.level - after_oldest_kept).abs() < 1e-6,
+        "level {} should be {after_oldest_kept}",
+        e.project.ambient.level
+    );
+
+    // The next evening's first line drops every line of the evening before.
+    e.bus.clock_override_local_secs = Some(1_797_628_440 + 86_400);
+    dim(&mut e, 1);
+    assert_eq!(e.bus.tonight.len(), 1);
+    assert_eq!(e.tonight_entries_newest_first().len(), 1);
+}
+
+#[test]
+fn tonight_list_keeps_at_most_its_line_cap() {
+    let mut e = comp_editor();
+    let shared = Arc::new(e.project.clone());
+    for _ in 0..TONIGHT_LINES + 3 {
+        e.record_tonight_project_edit(
+            "Dim the room",
+            CompanionAsker::Phone,
+            Arc::clone(&shared),
+            Arc::clone(&shared),
+            None,
+        );
+    }
+    assert_eq!(e.bus.tonight.len(), TONIGHT_LINES);
+    // The newest are the ones kept: ids run to the last one given.
+    let last = e.bus.tonight.last().unwrap().id;
+    assert_eq!(
+        e.bus.tonight.first().unwrap().id,
+        last + 1 - TONIGHT_LINES as u64
     );
 }

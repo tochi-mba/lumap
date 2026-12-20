@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [../perform/control.md, cli.md]
 ---
 # OSC addresses
 
 Every message lumap answers and sends. Switch OSC on in **Perform > Control**, on the **Control from other apps (OSC)** card: choose a port (9000 at first) and press **Start listening**.
 
-Each message has one value, the first argument. `<id>` is the name of a surface, projector, cue or piece of content, as the app shows it. `<number>` is a lamp's, under **More** on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. "In cues" says whether a cue stores the value, so GO can fade it.
+Each message has one value, the first argument. `<id>` is the name of a surface, projector, cue or piece of content, as the app shows it. `<number>` is a lamp's, under **More** on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. Messages may come in bundles; bundles inside bundles count up to 8 deep, and a packet that nests them deeper than 32 is thrown away whole. "In cues" says whether a cue stores the value, so GO can fade it.
 
 To copy the address of something on screen, right-click its slider and choose **Copy OSC path**. Widgets, clocks and pets have more addresses than this page lists; that menu shows them.
 

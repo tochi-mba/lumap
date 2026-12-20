@@ -70,4 +70,8 @@ it did tonight without losing their own edits made in between.
   A Claude-run step skips its card only when the table, weighed with the room (a light on a
   person, the sound level), says it may, and runs with the owner's yes only when the owner
   approved its card. Ambient changes over HTTP pass the same gate with who asked.
-- The tonight list is kept in memory for the session; it is not saved with the show.
+- The tonight list is kept in memory for the session; it is not saved with the show. It holds
+  only the current evening, and only its newest 200 lines keep what undoing them needs (two copies
+  of the show for a project change); older lines are listed as too old to undo and are never
+  reversed, and the list keeps at most 1,000 lines (2026-12-20, after a review found it grew for
+  as long as the app ran).

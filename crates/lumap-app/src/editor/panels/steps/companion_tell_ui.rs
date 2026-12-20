@@ -283,6 +283,9 @@ fn render_tonight_list(ui: &mut egui::Ui, editor: &mut Editor) {
                     )
                 };
                 ui.label(RichText::new(note).weak().small());
+            } else if entry.too_old() {
+                let note = format!("{} (too old to undo)", entry.in_words());
+                ui.label(RichText::new(note).weak().small());
             } else {
                 let mut ticked = entry.ticked;
                 if ui.checkbox(&mut ticked, entry.in_words()).changed() {

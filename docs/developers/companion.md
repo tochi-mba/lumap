@@ -189,7 +189,12 @@ files, rights, blackout, going live, the show or undo is also refused at the web
 time), the time, who asked and a sentence. `Editor::undo_what_companion_did_tonight` reverses the
 ticked ones, newest first, by making the opposite change: a three-way merge of the project before
 and after each step, so a value the owner changed since is kept and named in
-`TonightUndoReport::kept`, never rolled back.
+`TonightUndoReport::kept`, never rolled back. The list holds one evening: `push_tonight` drops
+other evenings' lines, lets an undone line or one older than the newest `TONIGHT_UNDOABLE` (200)
+go of its two copies of the show (`TonightRevert::LetGo`: listed as too old to undo, never ticked,
+never reversed, counted in `TonightUndoReport::too_old`), and keeps at most `TONIGHT_LINES`
+(1,000). Each step's reversal is its own three-way merge, so a let-go older step never makes undo
+touch the wrong value: the show is undone back to just after it.
 
 ## Drop-in SDK Export
 

@@ -207,7 +207,6 @@ pub fn state(app: &mut LumapApp) -> Value {
         "perf": app.pace.percentiles().map(|p| json!({ "p50_ms": p.p50_ms, "p95_ms": p.p95_ms, "p99_ms": p.p99_ms, "frames": p.frames })),
         "paused": app.panels.lab.paused,
         "client": app.panels.lab.client_name,
-        "scheduled_previews": app.lab.core.scheduled_previews.list_json(),
         "activity": app.panels.lab.entries.iter().rev().take(20).rev().collect::<Vec<_>>(),
     });
     // Seconds until the countdown before the show fires its first cue. Put in here because one

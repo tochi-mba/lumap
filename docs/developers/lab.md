@@ -285,9 +285,9 @@ action list.
   needed) until exposure settles, photographs it through the camera, clears the projector back to
   normal, and returns the camera PNG. Concurrent requests are queued one at a time so multiple
   clients never collide on the wall.
-- `POST /lab/preview/schedule` queues a dark-hour preview (`{"projector": "<id>", "hour": 21,
-  "lock_exposure": true, "seconds": 1.2}`) shown in `/lab/state.scheduled_previews` and ready to
-  run once the local hour enters the dark-hour window.
+- `POST /lab/preview/schedule` (`{"projector": "<id>", "hour": 21, "lock_exposure": true,
+  "seconds": 1.2}`) is not run yet: it checks its body and answers `501`. Call `POST /lab/preview`
+  once the room is dark.
 - Editor-only surface & scan actions let lab scripts act without raw clicks:
   `{"do": "delete"}` (`surface`, `cue`, `source`, or selection), `{"do": "duplicate"}` (`surface`
   or `cue`), `{"do": "lock", "surface": "...", "locked": true}`, `{"do": "align", "surface": "...",

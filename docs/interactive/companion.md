@@ -94,7 +94,9 @@ first, each line in words with the time and who asked ("Put the globe on the she
 from a phone"), with a tick box beside it. That includes what it did for a guest's phone, an
 outside AI or Claude. **Undo what it did tonight** takes back every ticked line, newest first. It
 never rolls back your own work: a piece or setting you changed yourself afterwards is left alone,
-and its line says so (*kept your edit to ...*). An evening runs until 6 in the morning.
+and its line says so (*kept your edit to ...*). An evening runs until 6 in the morning, and the
+list starts again with the next one. Only the newest 200 lines can be undone; an older line says
+*too old to undo* and is left as it is, and after 1,000 lines the oldest drop off the list.
 
 A message from a guest's phone with words such as "save", "delete", "scan", "camera", "blackout",
 "go live" or "undo" in it is refused before the companion sees it.

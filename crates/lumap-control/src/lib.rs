@@ -69,6 +69,61 @@ pub fn translate(packet: &OscPacket) -> Vec<ParamPatch> {
 
 const MAX_BUNDLE_DEPTH: usize = 8;
 
+/// The deepest a datagram may nest bundles inside bundles before it is refused undecoded.
+///
+/// `rosc` decodes a bundle by recursing into each element with no limit of its own, so a
+/// datagram of bundles inside bundles (20 bytes a level, about 3,000 levels in 64 KiB) would
+/// overflow the OSC thread's stack and end the app before [`translate`] could cap anything.
+/// No controller nests more than a few levels, and [`translate`] ignores anything deeper than
+/// 8 anyway, so 32 refuses nothing a real controller sends.
+pub const MAX_DATAGRAM_BUNDLE_DEPTH: usize = 32;
+
+const BUNDLE_TAG: &[u8; 8] = b"#bundle\0";
+
+/// Decodes one received datagram into parameter patches, the way the receive loop does.
+///
+/// A datagram whose bundles nest deeper than [`MAX_DATAGRAM_BUNDLE_DEPTH`] is refused before
+/// `rosc` sees it.
+///
+/// # Errors
+///
+/// The datagram nests too deep, or is not OSC.
+pub fn patches_from_datagram(bytes: &[u8]) -> Result<Vec<ParamPatch>, rosc::OscError> {
+    if !bundles_nest_within(bytes, 1) {
+        return Err(rosc::OscError::BadBundle(format!(
+            "bundles nested deeper than {MAX_DATAGRAM_BUNDLE_DEPTH}"
+        )));
+    }
+    let (_, packet) = rosc::decoder::decode_udp(bytes)?;
+    Ok(translate(&packet))
+}
+
+/// Walks the bundle framing exactly as `rosc` reads it (tag, 8-byte time tag, then elements of a
+/// big-endian `u32` size and that many bytes), without decoding a message. `level` is the
+/// nesting `packet` would be at; the walk itself recurses at most
+/// [`MAX_DATAGRAM_BUNDLE_DEPTH`] deep. An element `rosc` would refuse for its size ends the walk
+/// there, because `rosc` stops at it without recursing into it.
+fn bundles_nest_within(packet: &[u8], level: usize) -> bool {
+    if !packet.starts_with(BUNDLE_TAG) {
+        return true;
+    }
+    if level > MAX_DATAGRAM_BUNDLE_DEPTH {
+        return false;
+    }
+    let mut rest = packet.get(16..).unwrap_or_default();
+    while let Some((size, tail)) = rest.split_first_chunk::<4>() {
+        let size = u32::from_be_bytes(*size) as usize;
+        let Some(element) = tail.get(..size) else {
+            return true;
+        };
+        if !bundles_nest_within(element, level + 1) {
+            return false;
+        }
+        rest = &tail[size..];
+    }
+    true
+}
+
 fn collect(packet: &OscPacket, depth: usize, out: &mut Vec<ParamPatch>) {
     if depth > MAX_BUNDLE_DEPTH {
         return;
@@ -156,9 +211,9 @@ impl OscServer {
                 let mut buf = vec![0u8; 65_536];
                 while !stop_flag.load(Ordering::Relaxed) {
                     match socket.recv_from(&mut buf) {
-                        Ok((len, from)) => match rosc::decoder::decode_udp(&buf[..len]) {
-                            Ok((_, packet)) => {
-                                for patch in translate(&packet) {
+                        Ok((len, from)) => match patches_from_datagram(&buf[..len]) {
+                            Ok(patches) => {
+                                for patch in patches {
                                     if tx.send(patch).is_err() {
                                         return;
                                     }
@@ -321,6 +376,85 @@ mod tests {
             ParamValue::Text("s".into()),
             "only the first argument counts"
         );
+    }
+
+    /// `levels` bundles, each holding the next, the innermost holding `/show/master 0.5`.
+    fn nested_bundle_bytes(levels: usize) -> Vec<u8> {
+        let mut packet =
+            rosc::encoder::encode(&msg("/show/master", vec![OscType::Float(0.5)])).unwrap();
+        for _ in 0..levels {
+            let mut outer = BUNDLE_TAG.to_vec();
+            outer.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 1]);
+            outer.extend_from_slice(&u32::try_from(packet.len()).unwrap().to_be_bytes());
+            outer.extend_from_slice(&packet);
+            packet = outer;
+        }
+        packet
+    }
+
+    #[test]
+    fn a_datagram_of_deeply_nested_bundles_is_refused_before_decoding() {
+        // About what fits in one datagram: decoding it would overflow the stack and end the
+        // test process, so reaching the assertion at all shows rosc never saw it.
+        let deep = nested_bundle_bytes(3_000);
+        assert!(deep.len() < 65_536);
+        let err = patches_from_datagram(&deep).unwrap_err();
+        assert!(err.to_string().contains("nested deeper than 32"), "{err}");
+
+        // One past the limit is refused; at the limit it decodes. (Messages deeper than 8 are
+        // ignored by `translate`, so the limit's own packet carries nothing.)
+        assert!(
+            patches_from_datagram(&nested_bundle_bytes(MAX_DATAGRAM_BUNDLE_DEPTH + 1)).is_err()
+        );
+        assert_eq!(
+            patches_from_datagram(&nested_bundle_bytes(MAX_DATAGRAM_BUNDLE_DEPTH)).unwrap(),
+            Vec::new()
+        );
+
+        // What a controller sends: a plain message, a bundle, a bundle in a bundle, and a flat
+        // bundle of many bundles side by side (a flat count of the tag would refuse this one).
+        for bytes in [
+            nested_bundle_bytes(0),
+            nested_bundle_bytes(1),
+            nested_bundle_bytes(3),
+        ] {
+            let got = patches_from_datagram(&bytes).unwrap();
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0].address.to_string(), "/show/master");
+        }
+        let time = OscTime {
+            seconds: 0,
+            fractional: 1,
+        };
+        let one = OscPacket::Bundle(OscBundle {
+            timetag: time,
+            content: vec![msg("/show/master", vec![OscType::Float(0.5)])],
+        });
+        let wide = OscPacket::Bundle(OscBundle {
+            timetag: time,
+            content: vec![one; 100],
+        });
+        let got = patches_from_datagram(&rosc::encoder::encode(&wide).unwrap()).unwrap();
+        assert_eq!(got.len(), 100);
+
+        // A size that runs past the end is left to rosc, and does not loop or panic here.
+        let mut short = nested_bundle_bytes(1);
+        short[16..20].copy_from_slice(&u32::MAX.to_be_bytes());
+        assert!(patches_from_datagram(&short).unwrap_or_default().is_empty());
+    }
+
+    #[test]
+    fn server_survives_a_datagram_of_deeply_nested_bundles() {
+        let server = OscServer::bind("127.0.0.1:0").unwrap();
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+        client
+            .send_to(&nested_bundle_bytes(3_000), server.local_addr())
+            .unwrap();
+        client
+            .send_to(&nested_bundle_bytes(2), server.local_addr())
+            .unwrap();
+        let got = server.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(got.address.to_string(), "/show/master");
     }
 
     #[test]

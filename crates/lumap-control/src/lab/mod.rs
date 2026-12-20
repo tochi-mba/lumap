@@ -286,8 +286,8 @@ pub enum LabRequest {
         /// Project a white test field instead of measuring the current show frames.
         white_field: bool,
     },
-    /// `POST /lab/preview/schedule`: queue a dark-hour wall preview for a local hour (`0..=23`)
-    /// with optional camera exposure locking.
+    /// `POST /lab/preview/schedule`: a dark-hour wall preview for a local hour (`0..=23`). Not
+    /// run yet: the editor answers `501`, so a caller is never told a preview it will not get.
     SchedulePreview {
         /// Target projector id.
         projector: String,

@@ -668,22 +668,7 @@ impl LabCore {
                     self.waits.push(w);
                 }
             }
-            LabRequest::SchedulePreview {
-                projector,
-                hour,
-                lock_exposure,
-                seconds,
-            } => {
-                scheduled_preview::handle_request(
-                    &mut self.core.scheduled_previews,
-                    app,
-                    pending,
-                    &projector,
-                    hour,
-                    lock_exposure,
-                    seconds,
-                );
-            }
+            LabRequest::SchedulePreview { .. } => scheduled_preview::refuse(pending),
             LabRequest::PreviewClip {
                 projector,
                 source,

@@ -21,6 +21,12 @@ use lumap_core::undo::{evening_key, format_local_hm};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+/// How many of tonight's lines keep what undoing them needs; older ones are let go.
+pub const TONIGHT_UNDOABLE: usize = 200;
+
+/// How many of tonight's lines are listed at all; older ones are dropped from the list.
+pub const TONIGHT_LINES: usize = 1_000;
+
 /// How a single companion change from tonight is reversed without rolling back owner edits.
 #[derive(Debug, Clone)]
 pub enum TonightRevert {
@@ -57,6 +63,10 @@ pub enum TonightRevert {
         /// Whether quiet mode was already active before this command.
         before_quiet: bool,
     },
+    /// Nothing is kept to reverse this step: it was already undone, or it is older than the
+    /// newest `TONIGHT_UNDOABLE` lines and its copies of the show were let go to keep memory
+    /// bounded. Undo never touches it, so it can never undo the wrong thing.
+    LetGo,
 }
 
 /// One action the companion performed this evening, shown in *Undo what it did tonight*.
@@ -92,6 +102,12 @@ impl TonightEntry {
     pub fn in_words(&self) -> String {
         format!("{}, {}, {}", self.summary, self.time_hm, self.asked_by)
     }
+
+    /// True when this line is still listed but too old to undo (see [`TonightRevert::LetGo`]).
+    #[must_use]
+    pub fn too_old(&self) -> bool {
+        !self.undone && matches!(self.revert, TonightRevert::LetGo)
+    }
 }
 
 /// Summary returned by [`Editor::undo_what_companion_did_tonight`].
@@ -103,6 +119,20 @@ pub struct TonightUndoReport {
     pub kept: Vec<String>,
     /// Plain-English status line describing what happened.
     pub message: String,
+    /// Lines from this evening left alone because they are too old to undo here.
+    #[serde(default)]
+    pub too_old: usize,
+}
+
+fn too_old_note(too_old: usize) -> String {
+    if too_old == 0 {
+        String::new()
+    } else {
+        format!(
+            " Left {} alone: too old to undo.",
+            lumap_core::words::count(too_old, "older line")
+        )
+    }
 }
 
 /// Snapshot of companion runtime values captured before executing a bus command.
@@ -182,9 +212,29 @@ impl CommandBus {
         false
     }
 
+    /// Adds a line, keeping the list to this one evening and its memory bounded: other evenings'
+    /// lines are dropped (undo only ever reaches the current evening), undone lines and lines
+    /// older than the newest `TONIGHT_UNDOABLE` let go of their copies of the show, and only
+    /// the newest `TONIGHT_LINES` are kept at all.
     pub(super) fn push_tonight(&mut self, entry: TonightEntry) -> u64 {
         let id = entry.id;
+        let evening = entry.evening;
+        self.tonight.retain(|e| e.evening == evening);
         self.tonight.push(entry);
+        let mut undoable = 0usize;
+        for e in self.tonight.iter_mut().rev() {
+            if matches!(e.revert, TonightRevert::LetGo) {
+                continue;
+            }
+            if !e.undone && undoable < TONIGHT_UNDOABLE {
+                undoable += 1;
+                continue;
+            }
+            e.revert = TonightRevert::LetGo;
+            e.ticked = false;
+        }
+        let extra = self.tonight.len().saturating_sub(TONIGHT_LINES);
+        self.tonight.drain(..extra);
         id
     }
 
@@ -485,7 +535,7 @@ impl Editor {
             .bus
             .tonight
             .iter_mut()
-            .find(|e| e.id == id && !e.undone)
+            .find(|e| e.id == id && !e.undone && !e.too_old())
         {
             e.ticked = ticked;
         }
@@ -521,21 +571,32 @@ impl Editor {
                 reverted: 0,
                 kept: Vec::new(),
                 message: msg,
+                too_old: 0,
             };
         }
+        let too_old = self
+            .bus
+            .tonight
+            .iter()
+            .filter(|e| e.evening == evening && e.too_old())
+            .count();
         let target_indices: Vec<usize> = self
             .bus
             .tonight
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.evening == evening && e.ticked && !e.undone)
+            .filter(|(_, e)| e.evening == evening && e.ticked && !e.undone && !e.too_old())
             .map(|(i, _)| i)
             .collect();
         if target_indices.is_empty() {
             return TonightUndoReport {
                 reverted: 0,
                 kept: Vec::new(),
-                message: "Nothing ticked to undo from tonight.".into(),
+                message: format!(
+                    "Nothing ticked to undo from tonight.{}",
+                    too_old_note(too_old)
+                ),
+                too_old,
             };
         }
 
@@ -548,6 +609,7 @@ impl Editor {
                     reverted: 0,
                     kept: Vec::new(),
                     message: msg,
+                    too_old,
                 };
             }
         };
@@ -634,6 +696,8 @@ impl Editor {
                     }
                     true
                 }
+                // Filtered out above; never marked undone, since nothing was reversed.
+                TonightRevert::LetGo => continue 'entries,
             };
 
             if step_reverted {
@@ -675,6 +739,7 @@ impl Editor {
                         reverted: 0,
                         kept: kept_all,
                         message: msg,
+                        too_old,
                     };
                 }
             }
@@ -682,7 +747,7 @@ impl Editor {
 
         kept_all.sort();
         kept_all.dedup();
-        let message = if kept_all.is_empty() {
+        let mut message = if kept_all.is_empty() {
             format!(
                 "Undid {}.",
                 lumap_core::words::count(reverted, "companion change")
@@ -699,12 +764,14 @@ impl Editor {
                 kept_all.join(", ")
             )
         };
+        message.push_str(&too_old_note(too_old));
         self.status.clone_from(&message);
         self.remote_dirty = true;
         TonightUndoReport {
             reverted,
             kept: kept_all,
             message,
+            too_old,
         }
     }
 }
