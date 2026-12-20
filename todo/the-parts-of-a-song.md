@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/beatmap.rs, crates/lumap-sources/src/showmaker.rs]
-depends: [better-ears-for-songs]
+depends: []
 added: 2026-12-15
 ---
 
