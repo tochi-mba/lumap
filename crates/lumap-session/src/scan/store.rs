@@ -305,6 +305,13 @@ impl ScanStore {
             .insert(data.projector.clone(), Slot::Ready(Arc::new(data)));
     }
 
+    /// Adopts a scan that is already shared: the one a repair replaced, back after an undo, or
+    /// the repaired one again after a redo.
+    pub fn put_shared(&mut self, data: Arc<ScanData>) {
+        self.names.retain(|(p, _), _| *p != data.projector);
+        self.slots.insert(data.projector.clone(), Slot::Ready(data));
+    }
+
     /// Shifts every ready scan by a camera move (see [`ScanData::shifted`]) on threads of
     /// their own; each is loading until it is done. Returns how many.
     pub fn shift_all(&mut self, dx: f64, dy: f64) -> usize {

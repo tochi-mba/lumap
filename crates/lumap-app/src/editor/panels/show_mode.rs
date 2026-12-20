@@ -139,6 +139,7 @@ fn lock_bar(
                         actions.toggle_wall_sim = true;
                     }
                     recorder(ui, editor, state);
+                    put_back(ui, editor, actions);
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });
@@ -154,6 +155,31 @@ fn lock_bar(
                 );
             }
         });
+}
+
+/// *Put it back*, for a projector knocked during the evening: between cues, never while the
+/// show runs or under Blackout (it says why on its hover then). Shown once a projector has a
+/// scan.
+fn put_back(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
+    use crate::editor::put_back::{PUT_BACK, PUT_BACK_HOW};
+    if !editor.project.outputs.iter().any(|o| o.scan.is_some()) {
+        return;
+    }
+    let why = if editor.project.blackout {
+        Some("Lift the blackout first: the dots are light.")
+    } else if !editor.wall_can_be_borrowed() {
+        Some("Stop the show first: the surfaces cannot move while it runs.")
+    } else {
+        None
+    };
+    let button = ui.add_enabled(why.is_none(), egui::Button::new(PUT_BACK));
+    let button = match why {
+        Some(why) => button.on_disabled_hover_text(why),
+        None => button.on_hover_text(format!("The projector was bumped? {PUT_BACK_HOW}")),
+    };
+    if crate::theme::named(button, "Put it back: every projector").clicked() {
+        actions.put_back = true;
+    }
 }
 
 /// Record show, or the running recording and how to stop it.

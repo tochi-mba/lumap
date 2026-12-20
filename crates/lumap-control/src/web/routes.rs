@@ -188,6 +188,7 @@ fn parse_routes(
             }
         }
         ("POST", "/api/cue/stop") => ok(vec![RemoteCommand::CueStop]),
+        ("POST", "/api/put-back") => ok(vec![RemoteCommand::PutBack]),
         ("POST", "/remote/assistant/stop") => ok(vec![RemoteCommand::AssistantStop]),
         ("POST", "/remote/assistant/undo") => ok(vec![RemoteCommand::AssistantUndo]),
         ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
@@ -616,6 +617,7 @@ pub(super) fn post_body_limit(path: &str) -> usize {
         "/api/pair" | "/api/phones/invite/redeem" | "/api/phones/pending" => 1024,
         "/api/cue/go"
         | "/api/cue/stop"
+        | "/api/put-back"
         | "/api/param"
         | "/api/light"
         | "/api/room/edge"

@@ -130,6 +130,9 @@ pub struct StageArbiter {
     /// What *Put last night's show back on the wall* did, said beside the line about the wall
     /// until somebody reads it or another show opens.
     pub last_night: Option<crate::resume_note::LastNightNote>,
+    /// The phone remote asked to put a bumped projector's picture back; the editor takes it up
+    /// on its next frame.
+    pub put_back_asked: bool,
     /// Most recent mode switch for status feedback.
     pub last_switch: Option<ModeSwitch>,
 }

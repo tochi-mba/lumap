@@ -70,7 +70,8 @@ impl LumapApp {
             }
             return;
         }
-        // An alert answered (Re-fit, Redesign or Ignore) settles the slide it was about.
+        // An alert answered (Put it back, Choose new places or Leave it) settles the slide it
+        // was about.
         if self.live.moved_alert.is_none() {
             if let Some((projector, scan_id, total)) = self.live.follow_watch.pending.take() {
                 self.live

@@ -10,6 +10,7 @@ use lumap_vision::graycode::ScanStats;
 use lumap_vision::realign::{dot_patterns, GuardSpot, RealignSettings, RealignVerdict};
 use lumap_vision::{Gray, Rgba};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[test]
 fn a_check_is_due_every_ten_minutes_while_the_scene_is_up() {
@@ -399,4 +400,150 @@ fn realign_after_bump_rejects_bad_capture_without_corrupting_state() {
     assert_eq!(report.refitted_surfaces, 0);
     assert!(report.backup.is_none());
     assert_eq!(e.project.surfaces, orig_surf);
+}
+
+/// The two dot photos the fixture's camera takes of `spots` with the projector bumped by
+/// `true_p` (the same wall and the same light as `rig_fixture`).
+fn rig_dot_photos(
+    e: &Editor,
+    out_id: &str,
+    spots: &[GuardSpot],
+    true_p: &Homography,
+) -> (Gray, Gray) {
+    let out = e.project.output(out_id).unwrap();
+    let (pw, ph) = (out.width, out.height);
+    let (cw, ch) = (320u32, 180u32);
+    let (sx, sy) = (f64::from(pw) / f64::from(cw), f64::from(ph) / f64::from(ch));
+    let wall = |cx: f64, cy: f64| {
+        95.0 + 35.0 * (cx * 0.05).sin() * (cy * 0.06).cos()
+            + if (80.0..180.0).contains(&cx) && (40.0..150.0).contains(&cy) {
+                45.0
+            } else {
+                0.0
+            }
+    };
+    let (pp, mp) = dot_patterns(
+        pw,
+        ph,
+        spots,
+        &lumap_vision::realign::DotPatternConfig::default(),
+    );
+    let render = |pat: &Gray| {
+        Gray::from_fn(cw, ch, |x, y| {
+            let c = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let pv = true_p.map(Vec2::new(c.x * sx, c.y * sy)).unwrap();
+            (0.35 * wall(c.x, c.y) + 0.55 * pat.sample(pv.x, pv.y) + 15.0).clamp(0.0, 255.0) as u8
+        })
+    };
+    (render(&pp), render(&mp))
+}
+
+#[test]
+fn a_put_back_uses_the_spots_the_scan_kept_and_moves_every_surface_in_one_undo_step() {
+    let (mut e, out_id, _, _, _, true_p) = rig_fixture();
+    let scan = e.scans.get(&out_id).unwrap();
+    assert_eq!(
+        scan.stats.guards.len(),
+        crate::scan::guard_spots::GUARD_COUNT
+    );
+    let (spots, from) = guard_spots_for_put_back(&e, &out_id).unwrap();
+    assert_eq!(from, crate::scan::guard_spots::GuardSource::Kept);
+    // The panel (surface 0, anchored) gets the spots it needs to tell when it alone moved.
+    let on_panel = spots
+        .iter()
+        .filter(|s| s.face_id.as_deref() == Some("panel"))
+        .count();
+    assert!(on_panel >= 2, "{on_panel} spots on the panel");
+    let orig = e.project.surfaces.clone();
+    let steps = e.history.undo_len();
+    let (pn, mn) = rig_dot_photos(&e, &out_id, &spots, &true_p);
+    // The slow half runs without the editor (a worker thread in the app).
+    let solved = solve_put_back(&scan, &spots, &pn, &mn, &RealignSettings::default());
+    assert!(
+        matches!(solved.verdict, RealignVerdict::Repaired(_)),
+        "{:?}",
+        solved.verdict
+    );
+    assert_eq!(e.project.surfaces, orig, "solving changes nothing");
+    let report = apply_put_back(&mut e, &out_id, &scan, solved);
+    assert_eq!(report.refitted_surfaces, 2);
+    assert!(report.photo.is_some());
+    assert_eq!(e.history.undo_len(), steps + 1, "one undo step");
+    assert!(matches!(
+        e.project.surface("dome").unwrap().warp,
+        WarpKind::Bezier(_)
+    ));
+    // The carried scan replaced the old one, with spots of its own.
+    let carried = e.scans.get(&out_id).unwrap();
+    assert!(!Arc::ptr_eq(&carried, &scan));
+    assert!(!carried.stats.guards.is_empty());
+    // Taking it back: the one step, and the old scan.
+    let backup = report.backup.unwrap();
+    assert!(backup.applied_edit());
+    let old = backup_scan(&backup);
+    assert!(restore_with_scan(&mut e, true, old));
+    assert_eq!(e.project.surfaces, orig);
+    assert_eq!(e.history.undo_len(), steps);
+}
+
+#[test]
+fn a_scan_made_before_spots_were_kept_chooses_them_from_its_photos_and_still_puts_it_back() {
+    let (mut e, out_id, _, _, _, true_p) = rig_fixture();
+    let old = e.scans.get(&out_id).unwrap();
+    let rgba = Rgba::from_fn(old.white.width, old.white.height, |x, y| {
+        let v = old.white.get(x, y);
+        [v, v, v, 255]
+    });
+    let mut older = ScanData::build(
+        &out_id,
+        PathBuf::new(),
+        "cam",
+        old.corr.clone(),
+        old.white.clone(),
+        old.black.clone(),
+        &rgba,
+        &ScanStats::default(),
+    );
+    older.stats.guards.clear();
+    e.scans.put(older);
+    let (spots, from) = guard_spots_for_put_back(&e, &out_id).unwrap();
+    assert_eq!(from, crate::scan::guard_spots::GuardSource::ChosenNow);
+    assert!(spots.len() >= crate::scan::guard_spots::GUARD_COUNT);
+    let (pn, mn) = rig_dot_photos(&e, &out_id, &spots, &true_p);
+    let report = realign_after_bump(
+        &mut e,
+        &out_id,
+        &spots,
+        &pn,
+        &mn,
+        &RealignSettings::default(),
+    );
+    assert!(
+        matches!(report.verdict, RealignVerdict::Repaired(_)),
+        "{:?}",
+        report.verdict
+    );
+    assert_eq!(report.refitted_surfaces, 2);
+}
+
+#[test]
+fn a_put_back_during_a_running_show_moves_nothing() {
+    let (mut e, out_id, spots, pn, mn, _) = rig_fixture();
+    let scan = e.scans.get(&out_id).unwrap();
+    let orig = e.project.surfaces.clone();
+    let solved = solve_put_back(&scan, &spots, &pn, &mn, &RealignSettings::default());
+    assert!(matches!(solved.verdict, RealignVerdict::Repaired(_)));
+    e.store_cue("One", 0.0);
+    e.store_cue("Two", 0.0);
+    e.show_mode = true;
+    assert!(e.cue_go(0, 0.0));
+    e.tick_ambient(0.1);
+    assert!(!e.wall_can_be_borrowed(), "the show has the room");
+    let report = apply_put_back(&mut e, &out_id, &scan, solved);
+    assert!(matches!(report.verdict, RealignVerdict::ScanAgain { .. }));
+    assert_eq!(e.project.surfaces, orig);
+    assert!(
+        Arc::ptr_eq(&e.scans.get(&out_id).unwrap(), &scan),
+        "the scan stays"
+    );
 }

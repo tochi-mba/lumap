@@ -837,6 +837,7 @@ async function submitPin() {
 function bindShow() {
   document.querySelectorAll('.tab').forEach(btn => onTap(btn, () => switchTab(btn.dataset.tab)));
   onTap($('go'), () => post('/api/cue/go', {}, false, $('go')), 20);
+  onTap($('put-back'), () => post('/api/put-back', {}, false, $('put-back')));
   cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}, false, $('stop-show')),
     () => 'Stop the show and music?', () => 'Keep holding to stop the show and music');
   onTap($('thumb-pause'), () => setParam(state.transport?.paused ? '/cue/resume' : '/cue/pause', true, $('thumb-pause')), 12);

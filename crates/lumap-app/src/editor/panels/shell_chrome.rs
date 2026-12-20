@@ -151,6 +151,14 @@ fn last_night_note(ui: &mut egui::Ui, editor: &mut Editor) {
         crate::theme::TEXT
     };
     ui.label(RichText::new(note.line()).color(color));
+    // The position check found a projector moved: two photos put its picture back.
+    if note.verdicts.iter().any(|v| v.moved == Some(true)) {
+        let back = crate::theme::primary_button(ui, crate::editor::put_back::PUT_BACK)
+            .on_hover_text(crate::editor::put_back::PUT_BACK_HOW);
+        if crate::theme::named(back, "Put it back: last night").clicked() {
+            editor.stage.put_back_asked = true;
+        }
+    }
     if ui
         .small_button(LAST_NIGHT_DONE)
         .on_hover_text("Take this note about last night's show away")

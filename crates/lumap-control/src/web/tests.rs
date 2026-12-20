@@ -903,3 +903,24 @@ fn second_screen_clear_and_seat_scoped_wire_enforce_role_and_seat() {
     assert_eq!(missing_hand["game"]["self_seat"], 2);
     assert!(missing_hand["game"]["private_hand"].is_null());
 }
+
+#[test]
+fn put_it_back_is_asked_by_a_show_link_and_never_by_a_guest() {
+    let state = RemoteState::default();
+    assert_eq!(route("POST", "/api/put-back", "{}", &state).0, 200);
+    assert_eq!(
+        commands("POST", "/api/put-back", "{}"),
+        vec![RemoteCommand::PutBack]
+    );
+    for (role, may) in [
+        (RemoteRole::Full, true),
+        (RemoteRole::Show, true),
+        (RemoteRole::Room, false),
+        (RemoteRole::Guest, false),
+        (RemoteRole::Game, false),
+    ] {
+        assert_eq!(role.permits(&RemoteCommand::PutBack), may, "{role:?}");
+        let status = parse_request_as(role, "POST", "/api/put-back", "{}", &state).status;
+        assert_eq!(status == 200, may, "{role:?}: {status}");
+    }
+}

@@ -159,6 +159,8 @@ pub struct LiveState {
     pub(crate) follow_watch: super::follow::FollowWatch,
     /// The Projector Follow check under way (the projector white, then black).
     pub(crate) follow_run: Option<super::lab::placed::Run>,
+    /// *Put it back*: asked for, under way, and the last repair (`put_back.rs`).
+    pub(crate) put_back: super::put_back::PutBack,
     /// Dockable Claude assistant sidecar bridge state.
     pub(crate) assistant: super::assistant::AssistantState,
     /// Non-blocking microphone wake-word & STT bridge for AI Companion.
@@ -711,6 +713,7 @@ impl LumapApp {
         self.tick_align(now);
         self.tick_placed_check(now);
         self.tick_follow(now);
+        self.tick_put_back(now);
         let cam_dev = self.camera_device();
         let beacon_done = scan::beacon::tick(
             &mut self.live.beacon,

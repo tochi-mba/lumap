@@ -63,7 +63,8 @@ Several studies found the same thing from different sides. Each is built once:
 6. **The room:** `one-model-of-the-room` (its form first, with step 4), `one-solve-for-the-whole-room`, `object-tree`,
    `a-wall-minus-what-hangs-on-it`, `ten-surfaces-worth-having`, `the-room-appears-already-mapped`,
    `scan-again-and-keep-everything`.
-7. **Proof:** `proof-light-with-a-code`, `the-proof-pass`, `proven-score`, `bumped-put-it-back`, `rim-light`,
+7. **Proof:** `proof-light-with-a-code`, `the-proof-pass`, `proven-score`, `bumped-put-it-back` (built: guard
+   spots kept with the scan, two dot photos, *Put it back*; see `docs/adr/0009-bumped-put-it-back.md`), `rim-light`,
    `margins-that-know-why`.
 8. **True depth and size:** `know-what-kind-of-room-it-is`, `depth-from-one-scan`, `the-phones-focal-length`,
    `lenses-remembered`, `sizes-in-centimetres`, `one-more-look-only-when-it-helps`, `a-second-full-look`.

@@ -307,6 +307,9 @@ impl LumapApp {
                 self.live.auto_placed_queue.push_back(proj.clone());
             }
         }
+        if actions.put_back {
+            self.ask_put_back(None);
+        }
         if actions.camera_release_hold {
             self.live.camera_hold = None;
         } else if actions.camera_hold_toggle {
@@ -387,9 +390,9 @@ impl LumapApp {
             self.live.moved_alert = None;
         }
         if actions.follow_refit {
-            if let Some(alert) = self.live.moved_alert.take() {
-                super::follow::refit_from_alert(&mut self.editor, &alert);
-            }
+            // The two-photo put-back, which keeps curved meshes; the flat slide of
+            // `follow::refit_from_alert` is no longer offered here.
+            self.put_back_from_alert();
         }
         if actions.follow_apply_redesign {
             if let Some(alert) = self.live.moved_alert.take() {

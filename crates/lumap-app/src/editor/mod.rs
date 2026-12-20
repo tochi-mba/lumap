@@ -40,6 +40,7 @@ mod placed_check;
 mod playlist;
 #[cfg(test)]
 mod prop_tests;
+mod put_back;
 mod record;
 pub(crate) mod room_canvas;
 mod rule_feeds;

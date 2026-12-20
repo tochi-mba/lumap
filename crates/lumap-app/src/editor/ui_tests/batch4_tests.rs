@@ -217,8 +217,8 @@ fn moved_projector_8px_refits_silently_and_60px_opens_redesign_wizard() {
     h.state_mut().live.moved_alert = Some(alert);
     settle(&mut h);
 
-    assert!(h.query_by_label("The projector moved").is_some());
-    assert!(h.query_by_label("Put the picture back").is_some());
+    assert!(h.query_by_label(crate::editor::put_back::BUMPED).is_some());
+    assert!(h.query_by_label("Put it back: left").is_some());
     assert!(h.query_by_label("Choose new places").is_some());
     assert!(h.query_by_label("Leave it where it is").is_some());
 

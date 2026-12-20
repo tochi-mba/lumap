@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [scan-daylight.md, calibration-studio.md, alignment.md, ../design/picking-surfaces.md]
 ---
 # Scan the room
@@ -12,7 +12,10 @@ shows white, black and stripe patterns while the others stay black: about twenty
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`, `room.toml`) and the
-projector remembers its folder (`scan = "…"` in the project file).
+projector remembers its folder (`scan = "…"` in the project file). At its end the scan also picks
+about two dozen well-read, matte places on the wall and keeps them in `scan.toml`: after a bump,
+*Put it back* shows dots on them and puts the picture back from two photos (see
+[Check the alignment](alignment.md#when-the-projector-is-bumped)).
 Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
 (before any scan, on the camera check and Quick Scan): *Check projector drift*, *Check
 alignment of all surfaces*, *Did it move?*, *Check glare* and *Sharpen unsure spots*, each with a line on

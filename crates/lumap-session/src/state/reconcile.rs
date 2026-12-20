@@ -11,6 +11,13 @@ impl Editor {
         self.edit_even_live_named(false, None, f)
     }
 
+    /// Applies a repair the person asked for as one named undo step, also while live when no
+    /// show is running (the room idling in its ambient scene): putting a bumped projector's
+    /// picture back. Refused, like any edit, while a show runs.
+    pub fn edit_repair(&mut self, label: impl Into<String>, f: impl FnOnce(&mut Project)) -> bool {
+        self.edit_even_live_named(true, Some(label.into()), f)
+    }
+
     /// Applies a structural edit as one named undo step.
     pub fn edit_named(&mut self, label: impl Into<String>, f: impl FnOnce(&mut Project)) -> bool {
         self.edit_even_live_named(false, Some(label.into()), f)

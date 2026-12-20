@@ -56,6 +56,8 @@ pub struct Actions {
     pub new_keep_outputs: bool,
     /// Check position on a single scanned projector.
     pub check_placed_one: Option<String>,
+    /// *Put it back*: the bumped projectors' pictures back on the room (`put_back.rs`).
+    pub put_back: bool,
     /// Toggle keeping the camera open between photos.
     pub camera_hold_toggle: bool,
     /// Toggle marking the camera busy / held off.
@@ -229,7 +231,8 @@ pub struct Actions {
     pub light_scan_again: bool,
     /// The light notice was answered: what is in the light stays there.
     pub light_stays: bool,
-    /// Moved-projector actions from `follow_wizard`: re-fit anchored pieces.
+    /// Moved-projector bar's *Put it back*: two photos, and its projector's picture back on
+    /// the room (`put_back.rs`).
     pub follow_refit: bool,
     /// Open Redesign wizard dialog from the moved-projector banner.
     pub follow_open_wizard: bool,

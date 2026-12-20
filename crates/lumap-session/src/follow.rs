@@ -22,9 +22,11 @@ use std::time::{Duration, Instant};
 
 mod realign;
 pub use realign::{
-    apply_homography_refit, fallen_faces_homography, realign_after_bump,
-    realign_after_bump_white_black, restore_bumped_realign, select_guard_spots_for_editor,
-    BumpedRealignBackup, BumpedRealignReport,
+    apply_homography_refit, apply_put_back, apply_put_back_reviving, backup_scan,
+    fallen_faces_homography, guard_spots_for_put_back, realign_after_bump,
+    realign_after_bump_white_black, restore_bumped_realign, restore_with_scan,
+    select_guard_spots_for_editor, solve_put_back, BumpedRealignBackup, BumpedRealignReport,
+    PutBackSolved,
 };
 
 /// How long the scene plays between two checks lumap starts by itself.
@@ -463,7 +465,7 @@ pub fn evaluate_slide(
                 wizard_open: false,
             };
             editor.status = format!(
-                "Projector {} moved {:.0} px: Re-fit, Redesign or Ignore",
+                "{} was bumped {:.0} px. Put the picture back?",
                 alert.projector, alert.px
             );
             FollowOutcome::Alerted(alert)

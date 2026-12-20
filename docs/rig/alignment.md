@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [calibration-studio.md, ../perform/go-live.md]
 ---
 # Check the alignment
@@ -33,23 +33,51 @@ that does not fit the scanned wall: light across a step or into a blend's soft e
 paint, hard edges that miss the room's, lines too thin for the focus. It is advice, and the same the
 Go live check gives.
 
+## When the projector is bumped
+
+Somebody knocks the projector, and every picture slides off its object. *Put it back* puts them
+back without a new scan: the projector shows about two dozen small dots, then the same dots dark,
+and the camera takes a photo of each. The dots sit on places the scan chose for it at its end
+(well read, matte, spread over every large surface). From where the dots landed lumap works out
+what moved:
+
+- **The projector** (turned, zoomed or pushed a little): every surface of it moves by that much,
+  every corner and every point of a curved mesh, so curves stay curved. It is one step:
+  **Undo** takes it back, scan included.
+- **The camera**: the surfaces stay; the scan is moved to where the camera is now.
+- **One object** (only its dots disagree): nothing changes, and the message names the surface to
+  fit again.
+- **Nothing** (under one camera pixel): nothing changes.
+
+When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
+fit that is not clearly better than what is there) nothing changes, and the message says why
+and to scan again. A scan made before lumap kept these places has them chosen from its own
+photos at the moment of the check, which works the same.
+
+*Put it back* is on the bar *The projector was bumped. Put the picture back?*, beside the
+sentence of the position check when it found the projector moved, behind **Re-align** in the
+go-live check, at the top of the live screen, and on the phone remote (*Projector bumped?*, for
+the full and show links). It runs only when you press it, never under **Blackout** (the dots are
+light) and never while a show is running (stop the show first). The repaired scan is saved with
+the show.
+
 ## When the projector moves later
 
 While the [ambient scene](../ambient/room-switch.md) is up and a camera is set, lumap checks one
 scanned projector every three minutes, with a short white and black picture. A slip of a few pixels
-is put right by itself, and a message says so. After a bigger move a bar says *The projector moved*,
-with these choices:
+is put right by itself, and a message says so. After a bigger move a bar asks *The projector was
+bumped. Put the picture back?*, with these choices:
 
-- *Re-fit* shifts your surfaces by as much as the projector moved.
-- *Redesign* offers a new place for each piece that no longer lands on its own face of the wall. You
-  see the proposals first, on a sheet called *Redesign ambient layout*; *Apply redesign* takes them,
-  *Hand to lab* copies a note about the move for a script.
-- *Ignore* leaves everything as it is.
+- *Put it back* takes the two photos above and puts every surface back where it belongs.
+- *Choose new places* offers a new place for each piece that no longer lands on its own face of
+  the wall. You see the proposals first, on a sheet called *Redesign ambient layout*; *Apply
+  redesign* takes them, *Hand to lab* copies a note about the move for a script.
+- *Leave it where it is* leaves everything as it is.
 
 ## Before going live
 
 **Before going live** the check adds a camera line: *Check with the camera* tests that each
-projector is still where it was scanned; *Re-align* moves every surface of a bumped projector to
-follow it; if the camera itself moved, *Scan again*. During a scan itself, a bump of 1 to 4 camera
-pixels is corrected automatically on the later photos; a bump under 1 px carries on, and a bump
-over 4 px starts the stripes over.
+projector is still where it was scanned; *Re-align* puts the picture of a bumped projector back
+with the two photos above; if they cannot tell, or the camera itself moved, *Scan again*. During
+a scan itself, a bump of 1 to 4 camera pixels is corrected automatically on the later photos; a
+bump under 1 px carries on, and a bump over 4 px starts the stripes over.

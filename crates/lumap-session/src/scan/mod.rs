@@ -12,6 +12,7 @@ pub mod data;
 pub mod detail;
 pub mod extra_cams;
 pub mod eyes;
+pub mod guard_spots;
 pub mod home;
 pub mod multicam;
 pub mod placement;

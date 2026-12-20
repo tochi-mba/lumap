@@ -917,3 +917,12 @@ test('over plain http a silent clip started by the first tap keeps the screen on
   assert.equal(refused.seen.videos[0].paused, false);
   assert.equal(refused.$('awake').textContent, 'Screen stays on');
 });
+
+test('Put it back asks lumap for the two photos of a bumped projector, on a show link only', async () => {
+  const h = load();
+  await h.push('state', showState());
+  h.tap(h.$('put-back'));
+  await settle();
+  assert.deepEqual(tapless(h.posts()), [['/api/put-back', {}]]);
+  assert.equal(h.$('put-back-card').getAttribute('data-roles'), 'full show');
+});

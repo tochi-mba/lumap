@@ -1,0 +1,544 @@
+//! *Put it back*: a bumped projector's picture back on the room from two photos.
+//!
+//! The projector shows about two dozen dots on the guard spots its scan kept
+//! ([`lumap_session::scan::guard_spots`]), then the same dots dark on grey; the camera takes a
+//! steady photo of each the way every check here does (`lab/photo.rs`). The solve and the scan
+//! carried to where things are now run on a thread of their own
+//! ([`follow::solve_put_back`]), so a frame never waits for them; the surfaces then move in
+//! one undo step ([`follow::apply_put_back`]): every corner and every control point of a
+//! curved mesh, by the move measured. When the photos cannot tell (half the dots unread,
+//! somebody in most of the picture, a poor fit) nothing changes, and it says why and to scan
+//! again; when only one object moved, or nothing did, nothing changes either.
+//!
+//! It runs only when somebody asks: *Put it back* on the moved-projector bar, beside the
+//! position check's line and last night's note, the go-live sheet's *Re-align*, the live
+//! screen, and the phone remote. Never under Blackout (the dots are light), never while a
+//! show runs (the surfaces cannot move then), and the wall is given back at once when either
+//! comes in the middle of it. The repaired scan is written to its folder, and a show that has
+//! a file is saved, so that the scan and the surfaces still agree when it is opened again.
+
+use super::follow::{self, BumpedRealignBackup, MovedAlert, PutBackSolved};
+use super::lab::photo::Taker;
+use super::panels::shell::Toast;
+use super::scan::ScanData;
+use super::LumapApp;
+use lumap_core::warp::WarpKind;
+use lumap_core::words::count;
+use lumap_session::scan::guard_spots::GuardSource;
+use lumap_vision::realign::{
+    dot_patterns, DotPatternConfig, GuardSpot, MovedSubject, RealignSettings, RealignVerdict,
+};
+use lumap_vision::{Gray, Rgba};
+use std::collections::VecDeque;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::Arc;
+use std::time::Instant;
+
+/// The question the moved-projector bar asks.
+pub(crate) const BUMPED: &str = "The projector was bumped. Put the picture back?";
+/// The button that answers it (the same words everywhere lumap puts something back).
+pub(crate) const PUT_BACK: &str = super::panels::steps::control_menus::PUT_BACK;
+/// What *Put it back* does, for its hover.
+pub(crate) const PUT_BACK_HOW: &str = "Two photos with dots on the wall, and lumap puts every \
+     surface back where it belongs, curves and all, as one undo step. If the photos cannot \
+     tell, nothing changes.";
+
+/// Why a put-back may not start, or go on, now.
+fn refused(app: &LumapApp) -> Option<&'static str> {
+    if app.editor.project.blackout {
+        Some("The wall is blacked out: lift the blackout to put the picture back.")
+    } else if !app.editor.wall_can_be_borrowed() {
+        Some("A show is running: stop it, then put the picture back.")
+    } else {
+        None
+    }
+}
+
+/// Where one put-back is.
+enum Step {
+    /// The dots, then the dark dots, on the wall; the first photo once taken.
+    Photos { taker: Taker, plus: Option<Gray> },
+    /// The solve, on its thread.
+    Solving(Receiver<PutBackSolved>),
+}
+
+/// One projector's put-back under way.
+pub(crate) struct Run {
+    projector: String,
+    scan: Arc<ScanData>,
+    spots: Vec<GuardSpot>,
+    from: GuardSource,
+    patterns: (Arc<Gray>, Arc<Gray>),
+    step: Step,
+    /// The moved-projector bar it was asked from: given back when nothing changes.
+    alert: Option<MovedAlert>,
+}
+
+/// The last repair, so that its scan follows Undo and Redo: undoing the step puts the scan it
+/// replaced back, redoing it the carried one again. A scan and surfaces that disagree would
+/// make the next check move the surfaces twice.
+pub(crate) struct Done {
+    projector: String,
+    backup: BumpedRealignBackup,
+    carried: Arc<ScanData>,
+    carried_photo: Rgba,
+    /// The scan before the repair, once made again from the backup.
+    old: Option<Arc<ScanData>>,
+    building: Option<Receiver<ScanData>>,
+    /// The projector's surfaces (id and warp) before and after the repair.
+    before: Vec<(String, WarpKind)>,
+    after: Vec<(String, WarpKind)>,
+}
+
+/// The put-backs asked for, the one under way, and the last repair.
+#[derive(Default)]
+pub(crate) struct PutBack {
+    run: Option<Run>,
+    queue: VecDeque<String>,
+    alert: Option<MovedAlert>,
+    pub(crate) done: Option<Done>,
+    /// What the last put-back found, in a sentence.
+    pub(crate) said: Option<String>,
+}
+
+impl PutBack {
+    /// True while one is asked for or under way.
+    pub(crate) fn busy(&self) -> bool {
+        self.run.is_some() || !self.queue.is_empty()
+    }
+
+    /// The projector being put back now.
+    pub(crate) fn projector(&self) -> Option<&str> {
+        self.run.as_ref().map(|r| r.projector.as_str())
+    }
+}
+
+/// What the check found, in words, and whether the picture moved.
+fn sentence(projector: &str, report: &follow::BumpedRealignReport) -> String {
+    match &report.verdict {
+        RealignVerdict::Repaired(r) if r.subject == MovedSubject::Camera => format!(
+            "The camera was moved, not {projector}: lumap carried the scan to where the camera \
+             is now."
+        ),
+        RealignVerdict::Repaired(r) => format!(
+            "{projector} was bumped {:.0} px: lumap put the picture back on the room \
+             ({moved}, one undo step).",
+            r.projector_shift_px,
+            moved = count(report.refitted_surfaces, "surface")
+        ),
+        RealignVerdict::Unchanged(_) => {
+            format!("{projector} has not moved: nothing changed.")
+        }
+        RealignVerdict::ObjectMoved(r) => {
+            let faces = match &r.subject {
+                MovedSubject::Object { faces } => faces.join(", "),
+                _ => String::new(),
+            };
+            format!(
+                "Something in the room was moved ({faces}), not {projector}: nothing changed. \
+                 Fit it again, or scan again."
+            )
+        }
+        RealignVerdict::ScanAgain { reason } => {
+            format!("Could not put {projector} back, so nothing changed. {reason}")
+        }
+    }
+}
+
+impl LumapApp {
+    /// Somebody asked to put the picture back: of `projector`; else of the scanned projectors
+    /// with their window open that the position check found moved, or of all of them when it
+    /// found none. Says why when it cannot be now.
+    pub(crate) fn ask_put_back(&mut self, projector: Option<String>) {
+        if let Some(why) = refused(self) {
+            self.put_back_said(why.to_string(), Instant::now());
+            return;
+        }
+        if self.camera_device().is_none() {
+            let why = self.no_camera();
+            self.put_back_said(why, Instant::now());
+            return;
+        }
+        let open = |id: &String| {
+            self.editor.open_outputs.contains(id) && self.editor.scans.get(id).is_some()
+        };
+        let ids: Vec<String> = if let Some(p) = projector {
+            vec![p]
+        } else {
+            let moved: Vec<String> = self
+                .live
+                .placed_reports
+                .iter()
+                .filter(|r| r.moved == Some(true))
+                .map(|r| r.projector.clone())
+                .filter(|id| open(id))
+                .collect();
+            if moved.is_empty() {
+                self.editor
+                    .project
+                    .outputs
+                    .iter()
+                    .map(|o| o.id.clone())
+                    .filter(|id| open(id))
+                    .collect()
+            } else {
+                moved
+            }
+        };
+        let ids: Vec<String> = ids.into_iter().filter(|id| open(id)).collect();
+        if ids.is_empty() {
+            self.put_back_said(
+                "No scanned projector has its window open: open it, then put the picture back."
+                    .into(),
+                Instant::now(),
+            );
+            return;
+        }
+        for id in ids {
+            if !self.live.put_back.queue.contains(&id)
+                && self.live.put_back.projector() != Some(&id)
+            {
+                self.live.put_back.queue.push_back(id);
+            }
+        }
+        self.live.put_back.said = None;
+    }
+
+    /// *Put it back* on the moved-projector bar: its projector, and the pieces the bar stopped
+    /// come back with the same step.
+    pub(crate) fn put_back_from_alert(&mut self) {
+        let Some(alert) = self.live.moved_alert.take() else {
+            return;
+        };
+        let projector = alert.projector.clone();
+        self.live.put_back.alert = Some(alert);
+        self.ask_put_back(Some(projector));
+        if !self.live.put_back.busy() {
+            // Refused: the bar stays up.
+            self.live.moved_alert = self.live.put_back.alert.take();
+        }
+    }
+
+    fn put_back_said(&mut self, text: String, now: Instant) {
+        log::info!("put it back: {text}");
+        self.editor.status.clone_from(&text);
+        self.panels.toasts.push(Toast {
+            text: text.clone(),
+            born: now,
+        });
+        let excess = self.panels.toasts.len().saturating_sub(3);
+        self.panels.toasts.drain(..excess);
+        self.live.put_back.said = Some(text);
+    }
+
+    /// Moves the put-back on, every frame: the phone's ask, the photos, the solve, the repair.
+    pub(crate) fn tick_put_back(&mut self, now: Instant) {
+        if std::mem::take(&mut self.editor.stage.put_back_asked) {
+            self.ask_put_back(None);
+        }
+        self.follow_undo();
+        let Some(mut run) = self.live.put_back.run.take() else {
+            self.start_put_back();
+            return;
+        };
+        if let Some(why) = refused(self) {
+            // Blacked out, or a show started: the dots go at once, and nothing moves.
+            if matches!(run.step, Step::Photos { .. }) {
+                self.editor.scan_pattern = None;
+            }
+            self.live.put_back.queue.clear();
+            self.give_alert_back(&mut run);
+            self.put_back_said(why.to_string(), now);
+            return;
+        }
+        match self.step_put_back(&mut run, now) {
+            Ok(true) => self.live.put_back.run = Some(run),
+            Ok(false) => {}
+            Err(why) => {
+                self.editor.scan_pattern = None;
+                self.give_alert_back(&mut run);
+                self.put_back_said(
+                    format!(
+                        "Could not put {} back, so nothing changed. {why}",
+                        run.projector
+                    ),
+                    now,
+                );
+            }
+        }
+    }
+
+    fn give_alert_back(&mut self, run: &mut Run) {
+        if let Some(alert) = run.alert.take() {
+            self.live.moved_alert = Some(alert);
+        }
+    }
+
+    /// Starts the next projector asked for, once nothing else has the wall.
+    fn start_put_back(&mut self) {
+        if self.live.put_back.queue.is_empty()
+            || self.editor.scan_pattern.is_some()
+            || self.scan_running()
+            || self.live.auto_placed.is_some()
+            || self.live.follow_run.is_some()
+            || self.lab.checking_the_wall()
+            || self.live.align.busy()
+            || self.live.beacon.is_some()
+        {
+            return;
+        }
+        let Some(projector) = self.live.put_back.queue.pop_front() else {
+            return;
+        };
+        let alert = self
+            .live
+            .put_back
+            .alert
+            .take()
+            .filter(|a| a.projector == projector);
+        let (Some(scan), Some((spots, from))) = (
+            self.editor.scans.get(&projector),
+            follow::guard_spots_for_put_back(&self.editor, &projector),
+        ) else {
+            self.live.moved_alert = alert.or(self.live.moved_alert.take());
+            self.put_back_said(
+                format!("{projector} has no scan to put the picture back by: scan it first."),
+                Instant::now(),
+            );
+            return;
+        };
+        if from != GuardSource::Kept {
+            log::info!(
+                "put it back: {projector}'s scan kept no usable guard spots; chose {} from its \
+                 photos",
+                spots.len()
+            );
+        }
+        let (plus, minus) = dot_patterns(
+            scan.corr.proj_w,
+            scan.corr.proj_h,
+            &spots,
+            &DotPatternConfig::default(),
+        );
+        self.live.put_back.run = Some(Run {
+            projector,
+            scan,
+            spots,
+            from,
+            patterns: (Arc::new(plus), Arc::new(minus)),
+            step: Step::Photos {
+                taker: Taker::default(),
+                plus: None,
+            },
+            alert,
+        });
+    }
+
+    /// One frame of `run`: true while it goes on.
+    fn step_put_back(&mut self, run: &mut Run, now: Instant) -> Result<bool, String> {
+        match &mut run.step {
+            Step::Photos { taker, plus } => {
+                let pattern = if plus.is_none() {
+                    Arc::clone(&run.patterns.0)
+                } else {
+                    Arc::clone(&run.patterns.1)
+                };
+                let Some(photo) = taker.take(self, now, &run.projector, || (*pattern).clone())?
+                else {
+                    return Ok(true);
+                };
+                let photo = Gray::from_rgba(&photo);
+                let Some(first) = plus.take() else {
+                    *plus = Some(photo);
+                    return Ok(true);
+                };
+                // Both photos taken: the wall goes back to the show.
+                self.editor.scan_pattern = None;
+                let (tx, rx) = channel();
+                let (scan, spots) = (Arc::clone(&run.scan), run.spots.clone());
+                std::thread::spawn(move || {
+                    let solved = follow::solve_put_back(
+                        &scan,
+                        &spots,
+                        &first,
+                        &photo,
+                        &RealignSettings::default(),
+                    );
+                    let _ = tx.send(solved);
+                });
+                run.step = Step::Solving(rx);
+                Ok(true)
+            }
+            Step::Solving(rx) => match rx.try_recv() {
+                Ok(solved) => {
+                    self.finish_put_back(run, solved, now);
+                    Ok(false)
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => Ok(true),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    Err("Working out the move failed.".into())
+                }
+            },
+        }
+    }
+
+    /// Takes in what the photos said: a repair moves the surfaces and keeps the carried scan.
+    fn finish_put_back(&mut self, run: &mut Run, solved: PutBackSolved, now: Instant) {
+        let projector = run.projector.clone();
+        // The scan was replaced while the photos were worked out (scanned again, re-aligned):
+        // what they say is about the old one.
+        let current = self
+            .editor
+            .scans
+            .get(&projector)
+            .is_some_and(|s| Arc::ptr_eq(&s, &run.scan));
+        if !current {
+            self.give_alert_back(run);
+            self.put_back_said(
+                format!("{projector}'s scan changed during the check, so nothing changed."),
+                now,
+            );
+            return;
+        }
+        let revive = run
+            .alert
+            .as_ref()
+            .map(|a| a.stopped_pieces.clone())
+            .unwrap_or_default();
+        let before = warps(&self.editor, &projector);
+        let report = follow::apply_put_back_reviving(
+            &mut self.editor,
+            &projector,
+            &run.scan,
+            solved,
+            &revive,
+        );
+        let text = sentence(&projector, &report);
+        log::info!(
+            "put it back: {projector}: {} guard spots ({:?}): {:?}",
+            run.spots.len(),
+            run.from,
+            report.verdict
+        );
+        if let (Some(backup), Some(photo)) = (report.backup, report.photo) {
+            run.alert = None;
+            // What the position check said is about the picture before it was put back.
+            self.live
+                .placed_reports
+                .retain(|r| r.projector != projector);
+            if let Some(note) = &mut self.editor.stage.last_night {
+                note.verdicts.retain(|v| v.projector != projector);
+            }
+            self.keep_put_back(&projector, photo.clone());
+            let after = warps(&self.editor, &projector);
+            // A camera move carries the scan and moves no surface: no step to follow.
+            let carried = self
+                .editor
+                .scans
+                .get(&projector)
+                .filter(|_| after != before);
+            self.live.put_back.done = None;
+            if let Some(carried) = carried {
+                self.live.put_back.done = Some(Done {
+                    after,
+                    projector: projector.clone(),
+                    backup,
+                    carried,
+                    carried_photo: photo,
+                    old: None,
+                    building: None,
+                    before,
+                });
+            }
+        } else {
+            self.give_alert_back(run);
+        }
+        self.put_back_said(text, now);
+    }
+
+    /// Writes the carried scan to its folder, on a thread, and saves a show that has a file:
+    /// the scan and the surfaces on disk agree again.
+    fn keep_put_back(&mut self, projector: &str, photo: Rgba) {
+        if let Some(scan) = self.editor.scans.get(projector) {
+            save_scan(scan, photo);
+        }
+        if self.editor.path.is_some() {
+            if let Err(e) = self.editor.save() {
+                log::warn!("put it back: the show was not saved: {e}");
+            }
+        }
+    }
+
+    /// Keeps the last repair's scan in step with Undo and Redo of its one step.
+    fn follow_undo(&mut self) {
+        let Some(done) = self.live.put_back.done.as_mut() else {
+            return;
+        };
+        let Some(now) = self.editor.scans.get(&done.projector) else {
+            return;
+        };
+        let surfaces = warps(&self.editor, &done.projector);
+        if Arc::ptr_eq(&now, &done.carried) && surfaces == done.before {
+            // Undone: the scan it replaced comes back (made again on a thread the first time).
+            if let Some(old) = &done.old {
+                let old = Arc::clone(old);
+                let photo = done.backup.photo().clone();
+                self.editor.scans.put_shared(Arc::clone(&old));
+                save_scan(old, photo);
+                return;
+            }
+            let rx = done.building.get_or_insert_with(|| {
+                let (tx, rx) = channel();
+                let backup = done.backup.clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(follow::backup_scan(&backup));
+                });
+                rx
+            });
+            if let Ok(scan) = rx.try_recv() {
+                done.building = None;
+                done.old = Some(Arc::new(scan));
+            }
+        } else if done.old.as_ref().is_some_and(|o| Arc::ptr_eq(&now, o)) && surfaces == done.after
+        {
+            // Redone: the carried scan again.
+            let (carried, photo) = (Arc::clone(&done.carried), done.carried_photo.clone());
+            self.editor.scans.put_shared(Arc::clone(&carried));
+            save_scan(carried, photo);
+        } else if !Arc::ptr_eq(&now, &done.carried)
+            && !done.old.as_ref().is_some_and(|o| Arc::ptr_eq(&now, o))
+        {
+            // Scanned again, or re-aligned another way: this repair is history.
+            self.live.put_back.done = None;
+        }
+    }
+}
+
+/// The warps of `projector`'s surfaces, by id.
+fn warps(editor: &super::Editor, projector: &str) -> Vec<(String, WarpKind)> {
+    editor
+        .project
+        .surfaces
+        .iter()
+        .filter(|s| s.output == projector)
+        .map(|s| (s.id.clone(), s.warp.clone()))
+        .collect()
+}
+
+/// Saves `scan` with its colour `photo` on a thread of its own (PNG writing takes a while at
+/// 1080p). A scan with no folder (a show never saved) is kept in memory only.
+fn save_scan(scan: Arc<ScanData>, photo: Rgba) {
+    if scan.folder.as_os_str().is_empty() || !scan.folder.exists() {
+        return;
+    }
+    std::thread::spawn(move || {
+        if let Err(e) = scan.save(&photo) {
+            log::warn!("put it back: the scan was not saved: {e}");
+        }
+    });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+#[path = "put_back_tests.rs"]
+mod put_back_tests;
