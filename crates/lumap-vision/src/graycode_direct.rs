@@ -755,8 +755,10 @@ mod tests {
             new_wrong * 4 <= old_wrong,
             "wrong readings {new_wrong} against {old_wrong} before"
         );
+        // Flipping the widest bit mirrors a place about the seam, so the brightness rule gets the
+        // one column beside the seam "right" by luck (128 reads as 127): that column is not owed.
         assert!(
-            new_ok >= old_ok,
+            new_ok + h >= old_ok,
             "correct readings {new_ok} against {old_ok} before"
         );
         assert!(old_ok >= 8000, "the white wall reads: {old_ok}");

@@ -211,7 +211,8 @@ seconds, and the last minute of lines. It ends with what the file cannot tell, s
 <tr><td><code>lumap logs report --out &lt;folder&gt;</code></td><td>A folder with both files of a run, the verdict and the settings</td></tr>
 </tbody></table></div>
 <p>While lumap runs with <code>--lab</code>, <code>GET /lab/why</code> gives the same verdict for the run before this one, and
-<code>GET /lab/why?run=&lt;id&gt;</code> for another (<a href="lab.html">The lab</a>).</p>
+<code>GET /lab/why?run=&lt;id&gt;</code> for another (<a href="lab.html">The lab</a>). It is read on a thread of its own, never
+on the frame loop, so asking during a show does not stall the projectors.</p>
 <p>The verdict names one of these endings:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Ask lumap what happened"><table class="api-table">
 <thead><tr><th scope="col">Ending</th><th scope="col">What it means</th></tr></thead>
@@ -219,16 +220,22 @@ seconds, and the last minute of lines. It ends with what the file cannot tell, s
 <tr><td>ended cleanly</td><td>lumap was closed the usual way</td></tr>
 <tr><td>ended with an error</td><td>A command stopped and said why</td></tr>
 <tr><td>crashed (a panic)</td><td>lumap's own code gave up; the verdict has the message and the place</td></tr>
-<tr><td>restarted itself</td><td>The guard for a stuck live show, or a restart you asked for, started lumap again</td></tr>
+<tr><td>restarted itself</td><td>The guard for a stuck live show, or a restart you asked for, started lumap again: <code>run.restarting</code> is the run's last line. When the new lumap could not be started, the run went on and is judged by how it ended later</td></tr>
 <tr><td>hung, then was killed</td><td>The window stood still and never came back; the verdict names the part of the frame and what each thread was doing</td></tr>
 <tr><td>was killed or lost power</td><td>The file stops without a word: Task Manager, a power cut, or Windows ending it</td></tr>
 <tr><td>is still running</td><td>Another lumap holds this run's marker</td></tr>
 </tbody></table></div>
+<p>After lumap starts itself again, the new run says at its start that the run before it did not end
+the way it should (<code>run.previous_ended_unclean</code>): a restart leaves the marker behind. Its verdict
+still says &quot;restarted itself&quot;. <code>lumap logs list</code> points at a run by its verdict, never by a
+<code>.died</code> file alone.</p>
 <p>A report is a folder, not a zip file, so you can read it before you send it. Your user name, the
-full paths of your files, the names of media files, <a class="term" data-term="token" href="lab.html">tokens</a> and keys are taken out of it, and of
-the settings only the plain choices are kept. Song titles that are not file names can still be in
+names of media files, <a class="term" data-term="token" href="lab.html">tokens</a> and keys (also as JSON fields such as <code>&quot;token&quot;:&quot;...&quot;</code>) are taken out
+of it, and every path is cut to its file name: a show at <code>D:\Clients\&lt;client&gt;\friday.lumap.toml</code>
+is <code>friday.lumap.toml</code> in the report. Of the settings only the plain choices are kept. Song titles that are not file names can still be in
 the text of a line: read the folder before you share it. In the app, <strong>Menu &gt; Help &gt;
-Save a report</strong> writes the same folder beside the log folder and opens it.</p>
+Save a report</strong> writes the same folder beside the log folder, on a thread of its own, and opens it;
+a message says so when it is done.</p>
 <h2 id="where-the-files-are">Where the files are <a class="heading-link" href="#where-the-files-are" aria-label="Link to: Where the files are"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Where the files are"><table class="api-table">
 <thead><tr><th scope="col">System</th><th scope="col">Folder</th></tr></thead>
@@ -245,8 +252,15 @@ and the process number, for example <code>20261220-032000-4711</code>, and these
 <tr><td><code>lumap-&lt;id&gt;.log</code></td><td>The lines as text, as before</td></tr>
 <tr><td><code>lumap-&lt;id&gt;.jsonl</code></td><td>The same lines as <a class="term" data-term="json" href="lab.html">JSON</a>, one object a line, plus the heartbeat</td></tr>
 <tr><td><code>lumap-&lt;id&gt;.running</code></td><td>A marker held while the run lives; removed when it ends cleanly</td></tr>
-<tr><td><code>lumap-&lt;id&gt;.died</code></td><td>Left in place of the marker when the next run finds that this one died</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.died</code></td><td>Left in place of the marker when the next run finds that this one died; a run that ends cleanly removes its own</td></tr>
 </tbody></table></div>
+<p><code>LUMAP_LOG</code> sets how much is written, in the usual <code>env_logger</code> form (<code>warn</code>,
+<code>info,lumap::editor::scan=trace</code>). Whatever it says, the events a verdict is read from reach the
+JSON file: <code>run.started</code>, <code>run.machine</code>, <code>run.gpu</code>, <code>run.previous_ended_unclean</code>, <code>run.panic</code>,
+<code>run.hang</code>, <code>run.hang_ended</code>, <code>run.restarting</code>, <code>run.ended</code>, <code>show.opened</code>, <code>show.started</code> and
+<code>show.ended</code>. The filter still decides what reaches the text file and the terminal. The heartbeat
+is a debug line, so a quiet filter leaves the verdict without the load and frame times, and it says
+so.</p>
 <p>The newest 20 runs are kept. A run that died is kept apart from that count, up to ten of them, so
 the evidence of a crash is not pushed out by the runs after it. <code>lumap logs</code> commands write no
 files of their own.</p>
@@ -345,7 +359,9 @@ or an id.</li>
 writes it; when the queue is full the line is dropped and counted. Only <code>run.panic</code>, <code>run.hang</code>,
 <code>run.hang_ended</code>, <code>run.restarting</code> and <code>run.ended</code> are written by the thread that says them.</li>
 <li>Do not print. <code>cargo xtask check-prints</code> (part of <code>cargo xtask ci</code>) refuses <code>println!</code> and
-<code>eprintln!</code> outside the command line.</li>
+<code>eprintln!</code> outside the command line. The terminal gets its copy of the text lines last, from a
+thread of its own: a terminal nobody reads, or a closed one, loses its copy and never holds up
+the files.</li>
 <li>A thread that can wait on something outside lumap says what it is doing:
 <code>let doing = lumap_core::flight::thread(&quot;camera reader&quot;, &quot;starting&quot;);</code> and then
 <code>doing.now(&quot;waiting for a picture&quot;);</code>. A hang's <code>threads</code> value is made from these.</li>

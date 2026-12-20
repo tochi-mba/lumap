@@ -200,8 +200,10 @@ impl SourceCore {
                     ));
                     self.insert_configured(&s.id, src, project);
                 }
-                SourceKind::Image { path } if background_video => {
-                    // The photo decodes on a thread; `cache` keeps the old picture until then.
+                SourceKind::Image { path }
+                    if background_video && crate::resolve(path, base_dir).is_file() =>
+                {
+                    // The photo decodes on a thread; a file that is not there fails below, at once.
                     let still =
                         crate::still::StillSource::open_background(&crate::resolve(path, base_dir));
                     self.insert_configured(&s.id, Box::new(still), project);
