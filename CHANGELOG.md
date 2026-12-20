@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- OSC throws away a packet that nests bundles more than 32 deep before decoding it, so one packet can no longer end lumap. *What it did tonight* keeps only the current evening: its newest 200 lines can be undone, older ones say *too old to undo* and are left alone, and it lists at most 1,000. `POST /lab/preview/schedule` answers 501 instead of queueing a preview that never ran.
 - The companion's speech is decoded inside lumap, so the wall no longer waits for ffmpeg each time it speaks, and closing lumap or opening another show no longer hangs on a sound player that stopped reading.
 - A scan now keeps, for every reading, how far off it may be across and down and its chance of being plain wrong (`cam2proj-error.png` beside the map). Nothing uses it yet: the fits still weigh readings as before.
 - *Try it* on an automation, and a camera zone's *Try it for real* (was *Test fire this zone*), are one step in Undo, and putting them back leaves Undo as it was. If the show changed during the ten seconds, lumap leaves it as it is and says *Not put back* instead of silently doing nothing.

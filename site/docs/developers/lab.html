@@ -448,8 +448,8 @@ displays the image on <code>projector</code>, waits <code>seconds</code> (scaled
 needed) until exposure settles, photographs it through the camera, clears the projector back to
 normal, and returns the camera PNG. Concurrent requests are queued one at a time so multiple
 clients never collide on the wall.</li>
-<li><code>POST /lab/preview/schedule</code> queues a dark-hour preview (<code>{&quot;projector&quot;: &quot;&lt;id&gt;&quot;, &quot;hour&quot;: 21, &quot;lock_exposure&quot;: true, &quot;seconds&quot;: 1.2}</code>) shown in <code>/lab/state.scheduled_previews</code> and ready to
-run once the local hour enters the dark-hour window.</li>
+<li><code>POST /lab/preview/schedule</code> (<code>{&quot;projector&quot;: &quot;&lt;id&gt;&quot;, &quot;hour&quot;: 21, &quot;lock_exposure&quot;: true, &quot;seconds&quot;: 1.2}</code>) is not run yet: it checks its body and answers <code>501</code>. Call <code>POST /lab/preview</code>
+once the room is dark.</li>
 <li>Editor-only surface &amp; scan actions let lab scripts act without raw clicks:
 <code>{&quot;do&quot;: &quot;delete&quot;}</code> (<code>surface</code>, <code>cue</code>, <code>source</code>, or selection), <code>{&quot;do&quot;: &quot;duplicate&quot;}</code> (<code>surface</code>
 or <code>cue</code>), <code>{&quot;do&quot;: &quot;lock&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;locked&quot;: true}</code>, <code>{&quot;do&quot;: &quot;align&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;op&quot;: &quot;flip_h&quot;}</code> (<code>flip_h</code>, <code>flip_v</code>, <code>rotate</code>, <code>fit</code>, <code>center</code>, <code>match_aspect</code>),

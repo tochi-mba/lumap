@@ -368,7 +368,12 @@ files, rights, <a class="term" data-term="blackout" href="../perform/cues.html">
 time), the time, who asked and a sentence. <code>Editor::undo_what_companion_did_tonight</code> reverses the
 ticked ones, newest first, by making the opposite change: a three-way merge of the project before
 and after each step, so a value the owner changed since is kept and named in
-<code>TonightUndoReport::kept</code>, never rolled back.</p>
+<code>TonightUndoReport::kept</code>, never rolled back. The list holds one evening: <code>push_tonight</code> drops
+other evenings' lines, lets an undone line or one older than the newest <code>TONIGHT_UNDOABLE</code> (200)
+go of its two copies of the show (<code>TonightRevert::LetGo</code>: listed as too old to undo, never ticked,
+never reversed, counted in <code>TonightUndoReport::too_old</code>), and keeps at most <code>TONIGHT_LINES</code>
+(1,000). Each step's reversal is its own three-way merge, so a let-go older step never makes undo
+touch the wrong value: the show is undone back to just after it.</p>
 <h2 id="drop-in-sdk-export">Drop-in SDK Export <a class="heading-link" href="#drop-in-sdk-export" aria-label="Link to: Drop-in SDK Export"><span aria-hidden="true">#</span></a></h2>
 <p>Click <strong>Export Companion SDK…</strong> in the studio's Connect AI tab (or <code>{&quot;do&quot;: &quot;companion&quot;, &quot;export_sdk&quot;: &quot;&lt;dir&gt;&quot;}</code>) to write:</p>
 <ul>
