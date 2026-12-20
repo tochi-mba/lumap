@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: lab
 files: [crates/lumap-control/src/mcp.rs, crates/lumap-control/src/mcp_tools.rs, crates/lumap-control/src/lab/server.rs, crates/lumap-session/src/state/command_bus.rs, crates/lumap-app/src/editor/panels/steps/companion_connect.rs]
-depends: [make-my-room-a-show, proof-sheet, errors-say-the-next-step]
+depends: [make-my-room-a-show, errors-say-the-next-step]
 added: 2026-12-15
 ---
 

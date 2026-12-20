@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [presence.md, notifications.md]
 ---
 # Automations
@@ -111,7 +111,7 @@ rule cannot change what the live show refuses, flashes and notices stay dark dur
 and an Atmosphere is sent as the `apply_atmosphere` command, so it is refused while a show has
 the room (a show running by itself, music playing, a cue fading or a list part way through)
 exactly as the companion's changes to the ambient scene are, and refused too while the room is
-taken over by hand until *Resume Auto*. The refusal is in the rule's trace and the command
+taken over by hand, until that change ends by itself or you press *Resume Auto*. The refusal is in the rule's trace and the command
 log. A rule's Atmosphere never takes the room over itself, and a rule with an Atmosphere counts
 as automation, so a person's change by hand holds it off. OSC, MCP and the phone can send the
 same command (`{"cmd": "apply_atmosphere", "preset": "Calm night"}`). A rule edited, added or switched while

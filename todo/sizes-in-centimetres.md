@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/game/mod.rs, crates/lumap-sources/src/shape.rs, crates/lumap-app/src/editor/panels/inspectors.rs]
-depends: [straight-on-by-the-rooms-own-edges, know-what-kind-of-room-it-is]
+depends: [know-what-kind-of-room-it-is]
 added: 2026-12-15
 ---
 

@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: library
 files: [crates/lumap-core/src/game/stage_v2.rs, crates/lumap-session/src/state/stage.rs, crates/lumap-app/src/editor/stage.rs]
-depends: [creator-film-kit-export-for-blender-and-nle]
+depends: []
 added: 2026-12-18
 ---
 

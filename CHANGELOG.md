@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Looks can have one setting of their own under a plain name (Starfield: **How many stars**, `/source/<id>/dial`), Tetris has **Start again** (`/source/<id>/restart`), and Sun shafts follows the real sun through the day.
+- Two people can play a built-in race against each other with the keyboard and one controller: each steers their own cursor at the same speed and keeps their own score.
 - **Export Film & Story Kit...** and **Import Creator Film / Folder...** beside the game kit: a folder for Blender, After Effects, DaVinci Resolve or Premiere with `film-kit.json` (every surface's corners, curve grid, flat texture size and role, the scan's room features, readable spots, and the songs' beats, cues and lyric lines), a white-on-black matte per surface, a numbered corner guide, a darkened room backdrop, a Blender 4/5 startup script and a README. Camera names never go in the kit. Renders named after their surfaces, or one master file, come back onto the surfaces in one undo step, and a `markers.json` becomes cues. See [The film kit](docs/developers/film-kit.md).
 - **Show me how it looks** in Perform (and `POST /lab/proof`): steps through the cues, waits out each fade and for anybody in the camera's view to move away (up to 20 s), photographs the wall and lists every surface worst first (off its edge, too bright, too dim, cut off, nothing arrived), each with a fix. The sheet stays on the computer unless the Co-Pilot may see photos.
 - **It looks wrong** beside the wall line: it first runs the checks that need no camera (Master at 0, a missing file, a scan that did not load, and more) and names one cause with one button; otherwise you pick what you see from six drawings (*Nothing there*, *Slid off*, *Too dark*, *Blurred*, *A bright spot*, *Frozen*), and **That did not help** offers the next cause.
@@ -27,6 +29,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- While a file box is open the projectors keep drawing; asking for another says *Choose a file in the box* instead of opening a second.
+- The lab's type action finds a text field by the caption beside it, and answers an error when no field takes text there.
 - Changing the list of songs while a show plays in the editor no longer leaves the room silent until the next GO. A change that leaves the song you hear where it is keeps it playing; one that moves it goes on from the same moment of the show, and the status bar says so.
 
 ## [0.16.0] - 2026-12-17

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-app/src/editor/stage.rs, crates/lumap-session/src/state/stage.rs]
-depends: [creator-film-kit-export-for-blender-and-nle]
+depends: []
 added: 2026-12-18
 ---
 

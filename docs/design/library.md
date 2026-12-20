@@ -21,6 +21,8 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   ([Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light)), and **Borrow a
   Colour** samples colours from a real object or photo into a spilled-paint room flood (also
   drivable from the phone remote's *Match object* camera sampler).
+  **Hidden Strip Lights** spills a soft glow out from behind one mapped shelf or picture while
+  the object itself stays dark ([Room effects](room-effects.md#hidden-strip-lights)).
 - **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* open on the non-destructive **Tool
   stage** overlay above your running show, leaving what they aligned or measured intact when you
   click away or press `Esc`.

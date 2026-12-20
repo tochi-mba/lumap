@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-session/src/outline_surface.rs, .claude/skills/lumap-show/scripts/showtools.py, crates/lumap-vision/src/features/shapes.rs, crates/lumap-vision/src/find/mod.rs]
-depends: [straight-on-by-the-rooms-own-edges]
+depends: []
 added: 2026-12-15
 ---
 

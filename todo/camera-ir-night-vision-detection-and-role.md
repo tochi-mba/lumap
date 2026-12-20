@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: camera
 files: [crates/lumap-core/src/project/camera_slot.rs, crates/lumap-sources/src/camera_hub/health.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs, crates/lumap-app/src/editor/panels/steps/camera_light.rs]
-depends: [wifi-camera-ui-rename-and-guided-setup]
+depends: []
 added: 2026-12-18
 ---
 

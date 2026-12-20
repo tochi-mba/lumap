@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [atmospheres.md, pieces.md, presence.md]
 ---
 # The ambient scene
@@ -68,7 +68,7 @@ there** leaves them and stops the checks of that projector until its next scan.
 
 *Presence* (*Wake on camera motion*) rests the scene to a dim clock,
 darkens an empty room and greets whoever walks in; a change by hand is a *Manual override*
-until *Resume Auto*. See [Presence and the manual override](presence.md).
+that ends by itself (at the next part of the day, after 2 hours, or when you press *Resume Auto*). See [Presence and the manual override](presence.md).
 
 ## Kept in the room
 

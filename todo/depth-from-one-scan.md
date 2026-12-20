@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/depth.rs, crates/lumap-session/src/scan/data.rs]
-depends: [depth-for-every-reading, planes-that-count-themselves, straight-on-by-the-rooms-own-edges, know-what-kind-of-room-it-is]
+depends: [depth-for-every-reading, planes-that-count-themselves, know-what-kind-of-room-it-is]
 added: 2026-12-15
 ---
 

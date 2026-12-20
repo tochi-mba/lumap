@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/command/mod.rs, crates/lumap-session/src/state/com
 depends: []
 added: 2026-12-15
 ---
-
 One table of rights for every way in. todo/one-door-for-assistants.md needs the same table for
 outside assistants: whichever is built first makes it, the other uses it.
 
@@ -64,3 +63,5 @@ and so on; `mod.rs` alone is crates/lumap-core/src/companion/mod.rs. Read from t
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-20, claude/lumap-todos-1f7576): lumap-todos: the table, the five commands, Undo tonight and its list are built and tested, and docs plus ADR 0007 are written. Not met: nothing in production builds Actor::Companion, so the Never and AsksFirst refusals never run in the app; companion_command_right (HTTP /api/companion) and local_intent_right (offline phrases) have no callers; the guest limit of one change per 20 s is not enforced (GuestChangeGate in roles.rs is unused, RemoteCommand::CompanionTell carries no guest identity); estimated_cost_cents is always 0 (command_bus_tonight.rs:245) so 'over a cent asks first' never fires; a Never command in a Claude run only gets an approval card.

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: docs
 files: [docs/rig/action-camera.md, docs/rig/several-cameras.md, docs/reference/troubleshooting.md, docs/terms.json, docs/ordinary-names.txt]
-depends: [wifi-camera-ui-rename-and-guided-setup]
+depends: []
 added: 2026-12-18
 ---
 
