@@ -104,6 +104,10 @@ path = "clip.mp4"
 id = "look"
 kind = "generator"
 pattern = "plasma"
+[[sources]]
+id = "sky"
+kind = "generator"
+pattern = "stars"
 [[outputs]]
 id = "left"
 width = 1920
@@ -128,6 +132,8 @@ source = "look"
 fn concrete(pattern: &str) -> anyhow::Result<ParamAddress> {
     let source = if pattern.ends_with("audio_reactive") || pattern.ends_with("beats_per_cycle") {
         "look"
+    } else if pattern.ends_with("/dial") {
+        "sky"
     } else {
         "clip"
     };

@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-sources/src/banner/layout.rs, crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators.rs]
-depends: [looks-know-hour-beat-and-dial]
+depends: []
 added: 2026-12-15
 ---
 

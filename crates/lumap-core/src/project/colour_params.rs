@@ -189,6 +189,8 @@ mod tests {
                     color: [0.5; 4],
                     audio_reactive: false,
                     beats_per_cycle: None,
+                    dial: None,
+                    restart_token: 0,
                 },
             ),
             (

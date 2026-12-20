@@ -10,7 +10,8 @@ use crate::source_set::{camera_shown, SourceCore};
 #[path = "content_thread_meta.rs"]
 mod meta;
 use crate::{
-    ambient_post, room_light, AudioPulse, Frame, FrameSource, SongPlace, SourceError, Standby,
+    ambient_post, room_light, AudioPulse, Frame, FrameSource, ShowHour, SongPlace, SourceError,
+    Standby,
 };
 use lumap_core::illusion::IllusionViewpoint;
 use lumap_core::project::{Output, Project, Source, SourceKind, Surface};
@@ -66,6 +67,7 @@ pub(crate) struct TickRequest {
     pub shown: Option<HashSet<String>>,
     pub pulse: AudioPulse,
     pub song_place: Option<SongPlace>,
+    pub hour: Option<ShowHour>,
     pub bands: Option<crate::bands::Bands>,
     pub room_light: Option<room_light::LightAdaptation>,
     pub style_pack: Option<lumap_core::style_pack::PackStyle>,
@@ -536,6 +538,7 @@ impl WorkerState {
             src.set_room_light(self.core.room_light);
             src.set_audio_pulse(self.core.pulse);
             src.set_song_place(self.core.song_place);
+            src.set_hour(self.core.hour);
             src.set_audio_bands(self.core.bands);
             if let Some(secs) = meta.as_ref().and_then(|m| m.pending_seek) {
                 src.seek(secs);
@@ -570,19 +573,24 @@ impl WorkerState {
         self.core.time = req.time;
         let pulse_changed = self.core.pulse != req.pulse;
         let song_changed = self.core.song_place != req.song_place;
+        let hour_changed = self.core.hour != req.hour;
         let bands_changed = self.core.bands != req.bands;
         let light_changed = self.core.room_light != req.room_light;
         self.core.pulse = req.pulse;
         self.core.song_place = req.song_place;
+        self.core.hour = req.hour;
         self.core.bands = req.bands;
         self.core.room_light = req.room_light;
-        if pulse_changed || song_changed || bands_changed || light_changed {
+        if pulse_changed || song_changed || hour_changed || bands_changed || light_changed {
             for src in self.core.sources.values_mut() {
                 if pulse_changed {
                     src.set_audio_pulse(req.pulse);
                 }
                 if song_changed {
                     src.set_song_place(req.song_place);
+                }
+                if hour_changed {
+                    src.set_hour(req.hour);
                 }
                 if bands_changed {
                     src.set_audio_bands(req.bands);
@@ -659,6 +667,7 @@ impl WorkerState {
                 source.set_room_light(self.core.room_light);
                 source.set_audio_pulse(self.core.pulse);
                 source.set_song_place(self.core.song_place);
+                source.set_hour(self.core.hour);
                 source.set_audio_bands(self.core.bands);
                 self.core.sources.insert(id, source);
                 ControlFlow::Dirty

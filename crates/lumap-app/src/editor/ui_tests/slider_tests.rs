@@ -25,6 +25,8 @@ fn generator_speed_slider_retains_dragged_value_with_one_undo_step() {
         color: [1.0; 4],
         audio_reactive: false,
         beats_per_cycle: None,
+        dial: None,
+        restart_token: 0,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);
@@ -522,6 +524,8 @@ fn a_look_with_a_pulse_can_keep_the_songs_beat_and_one_without_is_not_asked() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         });
         h.state_mut().editor.selection = Selection::Source(id.clone());
         settle(h);
@@ -559,6 +563,8 @@ fn a_generators_move_with_the_music_box_flips_its_flag_in_one_undo_step() {
         color: [1.0; 4],
         audio_reactive: false,
         beats_per_cycle: None,
+        dial: None,
+        restart_token: 0,
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);

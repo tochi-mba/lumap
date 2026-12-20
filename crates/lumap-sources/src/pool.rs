@@ -335,6 +335,8 @@ mod tests {
                     color: [1.0, 0.8, 0.6, 1.0],
                     audio_reactive: false,
                     beats_per_cycle: None,
+                    dial: None,
+                    restart_token: 0,
                 },
             });
         }

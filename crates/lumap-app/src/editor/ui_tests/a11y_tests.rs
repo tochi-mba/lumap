@@ -48,6 +48,8 @@ fn every_control_has_a_name() {
             color: [1.0, 1.0, 1.0, 1.0],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     });
     project.sources.push(lumap_core::project::Source {
@@ -231,6 +233,8 @@ pub(super) fn one_of_each_kind() -> Vec<SourceKind> {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
         SourceKind::Clock {
             face: ClockFace::default(),

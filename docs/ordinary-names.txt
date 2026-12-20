@@ -26,7 +26,6 @@
 + Someone comes in
 A colour for each app
 A desk
-A film from its start
 A film plays or is held
 A film starts again at its end
 A light you changed
@@ -867,6 +866,7 @@ How bright the resting room is
 How deep
 How loud its sounds are
 How loud the songs are
+How many stars
 How much blue it shows
 How much green it shows
 How much red it shows
@@ -1909,6 +1909,7 @@ Standing by
 Stands outside every projector's light
 Stars
 Start
+Start again
 Start again (R)
 Start Evening wind-down
 Start from

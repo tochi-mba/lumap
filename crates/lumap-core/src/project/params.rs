@@ -113,6 +113,10 @@ impl Project {
                             beats_per_cycle, ..
                         },
                     ) => Some(Number(beats_per_cycle.unwrap_or(0.0))),
+                    (["dial"], SourceKind::Generator { pattern, dial, .. }) => pattern
+                        .dial()
+                        .map(|d| Number(f64::from(dial.unwrap_or(d.default)))),
+                    (["restart"], SourceKind::Generator { .. }) => Some(Bool(false)),
                     (["text"], SourceKind::Room { text, .. }) => {
                         Some(ParamValue::Text(text.clone()))
                     }
@@ -377,6 +381,20 @@ impl Project {
                 {
                     let beats = num()?;
                     *beats_per_cycle = (beats > 0.0).then(|| beats.clamp(0.25, 64.0));
+                    return Ok(());
+                }
+                if let (["dial"], SourceKind::Generator { pattern, dial, .. }) = (rest, &mut s.kind)
+                {
+                    if pattern.dial().is_none() {
+                        return Err(unknown());
+                    }
+                    *dial = Some(num()?.clamp(0.0, 1.0) as f32);
+                    return Ok(());
+                }
+                if let (["restart"], SourceKind::Generator { restart_token, .. }) =
+                    (rest, &mut s.kind)
+                {
+                    *restart_token = restart_token.wrapping_add(1);
                     return Ok(());
                 }
                 if let (["text"], SourceKind::Room { text, .. }) = (rest, &mut s.kind) {

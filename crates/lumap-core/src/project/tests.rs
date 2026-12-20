@@ -370,6 +370,8 @@ fn a_generator_and_a_solid_colour_have_live_colour_parts() {
             color: [1.0, 0.5, 0.25, 1.0],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     });
     p.sources.push(Source {
@@ -437,6 +439,8 @@ fn source_transport_params() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     });
     let set = |p: &mut Project, a: &str, v: ParamValue| {
@@ -507,6 +511,8 @@ fn source_transport_params() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
         SourceKind::Image { path: "i".into() },
         SourceKind::Spout {
@@ -539,6 +545,8 @@ fn source_transport_params() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         }
     );
     assert_eq!(GeneratorKind::ALL.len(), 61);
@@ -604,6 +612,8 @@ audio_reactive = true
             color: [1.0; 4],
             audio_reactive: true,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         }
     );
     let quiet: Source = toml::from_str(
@@ -711,6 +721,8 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     };
     p.sources.push(strobe_at(1.0));

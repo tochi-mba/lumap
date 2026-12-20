@@ -35,6 +35,8 @@ mod pool;
 mod pulse;
 pub use pulse::AudioPulse;
 pub use song_lock::SongPlace;
+mod hour;
+pub use hour::ShowHour;
 pub mod record;
 pub mod recorder;
 pub mod room_edges;
@@ -279,6 +281,9 @@ pub trait FrameSource: Send {
     /// A generator with `beats_per_cycle` takes its place from it; every other source ignores
     /// it.
     fn set_song_place(&mut self, _place: Option<SongPlace>) {}
+    /// Told what time it is in the show (`None` while nothing has said: a render, a
+    /// preview). A look that knows the hour draws for it; every other source ignores it.
+    fn set_hour(&mut self, _hour: Option<ShowHour>) {}
     /// How loud the computer's own sound output is (`0..=1`) as the operating system meters
     /// it, for a source that already reads that meter (the Now Playing widget) while it is
     /// being drawn; `None` for every other source and while it rests. It lets music played
@@ -441,10 +446,13 @@ pub fn open_source_with(
             color,
             audio_reactive,
             beats_per_cycle,
+            dial,
+            restart_token,
         } => Ok(Box::new(
             generator::GeneratorSource::new(*pattern, *speed, *color)
                 .with_audio_reactive(*audio_reactive)
-                .with_beats_per_cycle(*beats_per_cycle),
+                .with_beats_per_cycle(*beats_per_cycle)
+                .with_dial(*dial, *restart_token),
         )),
         SourceKind::Clock {
             face,

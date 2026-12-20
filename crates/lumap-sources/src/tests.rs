@@ -151,6 +151,8 @@ fn new_kinds_open_and_playback_syncs() {
             color: [1.0; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     });
     p.sources.push(Source {
@@ -283,6 +285,8 @@ fn a_look_nobody_shows_rests_and_one_with_no_picture_is_polled_once() {
                 color: [1.0; 4],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
     }
@@ -460,6 +464,8 @@ fn the_set_tells_every_source_what_the_music_does_and_only_a_reactive_one_answer
             color: [1.0; 4],
             audio_reactive,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
     };
     let mut p = Project::default();
@@ -508,5 +514,49 @@ fn the_set_tells_every_source_what_the_music_does_and_only_a_reactive_one_answer
         set.frame("late").unwrap(),
         set.frame("hears").unwrap(),
         "the same picture"
+    );
+}
+
+#[test]
+fn the_set_tells_every_source_the_hour_and_a_source_put_in_later_hears_it_too() {
+    use lumap_core::project::GeneratorKind;
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "sun".into(),
+        kind: SourceKind::Generator {
+            pattern: GeneratorKind::SunShafts,
+            speed: 1.0,
+            color: [1.0; 4],
+            audio_reactive: false,
+            beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
+        },
+    });
+    let (mut set, errors) = SourceSet::open(&p, Path::new("."));
+    assert!(errors.is_empty());
+    set.poll_at(2.0);
+    let shafts = |t| generator::render_sized(GeneratorKind::SunShafts, t, [1.0; 4], 256, 256);
+    assert_eq!(**set.frame("sun").unwrap(), shafts(2.0), "told nothing");
+    set.set_hour(Some(ShowHour {
+        seconds: 7.0 * 3600.0,
+        date: (2026, 3, 20),
+        sun: timepiece::DEFAULT_SUN,
+    }));
+    set.poll_at(2.5);
+    assert_ne!(**set.frame("sun").unwrap(), shafts(2.5), "the morning sun");
+    set.insert(
+        "late".into(),
+        Box::new(generator::GeneratorSource::new(
+            GeneratorKind::SunShafts,
+            1.0,
+            [1.0; 4],
+        )),
+    );
+    set.poll_at(2.5);
+    assert_eq!(
+        set.frame("late").unwrap(),
+        set.frame("sun").unwrap(),
+        "the same morning"
     );
 }

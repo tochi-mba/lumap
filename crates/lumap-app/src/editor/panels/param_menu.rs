@@ -210,6 +210,9 @@ fn source_default(kind: &SourceKind, rest: &[&str]) -> Option<ParamValue> {
         (["speed"], k) if k.playback().is_some() => Some(ParamValue::Number(1.0)),
         (["audio_reactive"], SourceKind::Generator { .. }) => Some(ParamValue::Bool(false)),
         (["beats_per_cycle"], SourceKind::Generator { .. }) => Some(ParamValue::Number(0.0)),
+        (["dial"], SourceKind::Generator { pattern, .. }) => pattern
+            .dial()
+            .map(|d| ParamValue::Number(f64::from(d.default))),
         ([name], SourceKind::Room { .. }) => RoomTuning::default().param(name),
         _ => None,
     }
@@ -665,6 +668,8 @@ mod tests {
                 color: [0.2, 0.3, 0.4, 1.0],
                 audio_reactive: true,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         assert!((num(param_default(&p, "/source/gen/speed")) - 1.0).abs() < 1e-9);

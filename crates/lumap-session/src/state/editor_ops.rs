@@ -67,6 +67,7 @@ impl Editor {
 
     fn poll_sources_with(&mut self, everything: bool, wait: bool) {
         self.hear_music(std::time::Instant::now());
+        self.sources.set_hour(Some(self.show_hour()));
         if everything {
             if wait {
                 self.sources.poll_now();

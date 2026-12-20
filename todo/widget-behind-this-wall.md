@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-vision/src/paint/light.rs, crates/lumap-core/src/project/widget.rs, docs/design/widgets.md]
-depends: [looks-know-hour-beat-and-dial]
+depends: []
 added: 2026-12-15
 ---
 

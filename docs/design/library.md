@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [looks.md, widgets.md, media.md]
 ---
 # The content library
@@ -34,3 +34,23 @@ illusion, a pattern, the camera, content in the show) offers *Apply to selected 
 across the whole room*) and *Inspect settings...*; content from a file adds *Make unique* (a
 copy with its own settings for the selected surfaces), *Relink file...* and *Open containing
 folder*, and content nothing shows can be taken out with *Remove from show*.
+
+## A look's own settings
+
+Pick a look on a surface and its settings show *Animation speed*, *Tint* and *Move with the
+music*. Some looks have a little more, and only those show it:
+
+- One setting of its own, under its own name: *Starfield* has *How many stars*, from none to
+  twice the usual sky. It starts where the look always was, so a show made before it looks the
+  same. Its OSC address is `/source/<id>/dial`, a number from 0 to 1 over the whole range, and
+  right-clicking it offers a reset, MIDI learn and its OSC path like any other setting.
+- *Start again*, on a look with a beginning: *Tetris* builds its stack from the first few
+  blocks. A look like that starts wherever the show's clock happens to be, so *Start again* runs
+  it from its beginning, on the wall too. From another app it is `/source/<id>/restart`, the same
+  message that starts a film again.
+- The hour of the show: a look that knows the hour draws for it by itself, with nothing to
+  set. *Sun shafts* leans the way the real sun does: low on the left in the morning, high at
+  noon, low and redder on the right in the evening, from the sunrise and sunset of the place
+  the [Ambient scene](../ambient/room-switch.md) is set to (guessed from the time zone until one
+  is set). An hour held on the wall for a photograph is the hour it draws for. A render or a
+  preview has no hour, and shows the look as it always was.

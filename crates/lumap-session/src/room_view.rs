@@ -129,6 +129,9 @@ impl FrameSource for Held {
     fn set_audio_pulse(&mut self, pulse: AudioPulse) {
         self.inner.set_audio_pulse(pulse);
     }
+    fn set_hour(&mut self, hour: Option<lumap_sources::ShowHour>) {
+        self.inner.set_hour(hour);
+    }
     fn configure(&mut self, kind: &SourceKind) {
         self.inner.configure(kind);
     }

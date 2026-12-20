@@ -125,6 +125,8 @@ mod tests {
             color: [0.3; 4],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         };
         assert_eq!(fresh_colour(&generator), Some(SourceColour::Rgba([1.0; 4])));
         // A room effect, paint and room edges all start white.

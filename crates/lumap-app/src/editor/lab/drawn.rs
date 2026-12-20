@@ -131,6 +131,8 @@ mod tests {
                 color: [0.0, 0.9, 1.0, 1.0],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         proj.surfaces[0].source = "priv".into();
@@ -205,6 +207,8 @@ mod tests {
                 color: [1.0, 0.0, 0.0, 1.0],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         proj.surfaces[0].source = "film-screen".into();

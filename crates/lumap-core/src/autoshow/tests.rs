@@ -340,6 +340,8 @@ fn looks_keep_time_and_every_room_effect_has_a_name() {
         SourceKind::Generator {
             audio_reactive: true,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
             ..
         }
     ));

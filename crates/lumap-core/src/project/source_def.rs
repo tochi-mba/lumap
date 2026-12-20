@@ -136,6 +136,15 @@ pub enum SourceKind {
         /// everything while no song with known beats is heard.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         beats_per_cycle: Option<f64>,
+        /// For a look with a dial of its own ([`GeneratorKind::dial`]): where it is set, 0 to
+        /// 1 (`/source/<id>/dial`). `None` is the look's own default, which draws the picture
+        /// the look always drew; a look without a dial ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dial: Option<f32>,
+        /// Bumped by Start again (`/source/<id>/restart`) to run a look with a beginning from
+        /// that beginning; never saved.
+        #[serde(skip)]
+        restart_token: u32,
     },
     /// The time of day, drawn as a clock. Clear where nothing is drawn.
     Clock {

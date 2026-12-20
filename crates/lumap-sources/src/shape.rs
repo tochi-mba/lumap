@@ -183,6 +183,8 @@ mod tests {
                 color: [1.0; 4],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         let mut dish = p.surfaces[0].clone();

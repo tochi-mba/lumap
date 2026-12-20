@@ -63,6 +63,45 @@ impl GeneratorCategory {
     }
 }
 
+/// What a look's one dial means to a person ([`GeneratorKind::dial`]). It is kept as a number
+/// from 0 to 1 (`/source/<id>/dial`), and shown under its own name, over its own range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dial {
+    /// What it is called where it is set ("How many stars"); never the word "dial".
+    pub label: &'static str,
+    /// What 0 and 1 stand for, in the label's own measure (stars, seconds).
+    pub range: (f64, f64),
+    /// Where it is set until someone moves it, 0 to 1: the picture the look always drew.
+    pub default: f32,
+    /// Whether the measure counts whole things (stars), shown without decimals.
+    pub whole: bool,
+}
+
+impl Dial {
+    /// The dial set at `dial` (0 to 1; `None` is the default), in the label's own measure.
+    #[must_use]
+    pub fn value(self, dial: Option<f32>) -> f64 {
+        let at = f64::from(dial.unwrap_or(self.default).clamp(0.0, 1.0));
+        let (low, high) = self.range;
+        let v = low + (high - low) * at;
+        if self.whole {
+            v.round()
+        } else {
+            v
+        }
+    }
+
+    /// Where the dial sits (0 to 1) for `value` in the label's own measure.
+    #[must_use]
+    pub fn at(self, value: f64) -> f32 {
+        let (low, high) = self.range;
+        if (high - low).abs() < f64::EPSILON {
+            return self.default;
+        }
+        ((value - low) / (high - low)).clamp(0.0, 1.0) as f32
+    }
+}
+
 impl GeneratorKind {
     /// For a look with a pulse: how many seconds one cycle lasts at speed 1, and how many beats
     /// of a song one cycle suits. `None` for a look that does not repeat in time.
@@ -77,6 +116,38 @@ impl GeneratorKind {
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
             _ => None,
         }
+    }
+
+    /// The one dial of a look that has one (`/source/<id>/dial`): what it is called where a
+    /// person sets it, what it runs over and where it starts. `None` for a look without a dial,
+    /// which shows nothing for it. The default draws exactly the picture the look drew before
+    /// it had a dial.
+    #[must_use]
+    pub fn dial(self) -> Option<Dial> {
+        match self {
+            Self::Stars => Some(Dial {
+                label: "How many stars",
+                range: (0.0, 240.0),
+                default: 0.5,
+                whole: true,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Whether the look has a beginning worth seeing again: Start again
+    /// (`/source/<id>/restart`) runs it from there. Every other look is the same wherever it
+    /// starts, and shows no Start again.
+    #[must_use]
+    pub fn has_beginning(self) -> bool {
+        matches!(self, Self::Blocks)
+    }
+
+    /// Whether the look draws for the hour of the show (seconds since midnight, the date,
+    /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
+    #[must_use]
+    pub fn knows_the_hour(self) -> bool {
+        matches!(self, Self::SunShafts)
     }
 
     /// Every kind, for menus.
@@ -297,3 +368,8 @@ impl GeneratorKind {
         })
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+#[path = "dial_tests.rs"]
+mod dial_tests;

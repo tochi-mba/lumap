@@ -78,6 +78,8 @@ pub fn generator_menu(ui: &mut egui::Ui, editor: &mut Editor) {
                         color: [1.0; 4],
                         audio_reactive: false,
                         beats_per_cycle: None,
+                        dial: None,
+                        restart_token: 0,
                     });
                     ui.close();
                 }

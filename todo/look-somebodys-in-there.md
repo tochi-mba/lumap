@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: library
 files: [crates/lumap-core/src/project/ambient_sound.rs, crates/lumap-sources/src/audio/mixer.rs, crates/lumap-sources/src/soundscape.rs, crates/lumap-sources/src/generator/architectural.rs, crates/lumap-vision/src/motion.rs, crates/lumap-session/src/square.rs, crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators.rs]
-depends: [looks-know-hour-beat-and-dial]
+depends: []
 added: 2026-12-15
 ---
 

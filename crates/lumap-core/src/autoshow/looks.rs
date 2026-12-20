@@ -83,6 +83,8 @@ impl Ink {
                 color: self.color,
                 audio_reactive: self.dances(),
                 beats_per_cycle: self.cycle.map(|(_, beats)| beats),
+                dial: None,
+                restart_token: 0,
             },
             Draw::Flat => SourceKind::Solid { color: self.color },
         };

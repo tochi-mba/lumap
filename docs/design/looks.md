@@ -51,17 +51,17 @@ bringing fifty-seven ready-to-use looks out of the box alongside click-or-drag *
 | Scanner | A bar of light that sweeps across, then down | The front of a building |
 | Breathing bricks | A brick wall that moves in waves | A brick wall, with the courses lined up |
 | Night windows | Windows that light up and go dark | A building at night |
-| Tetris | Blocks that fall and stack up | A wall |
+| Tetris | Blocks that fall and stack up; *Start again* runs it from its first blocks | A wall |
 | Wire cube | A turning cube of lines | A flat, square surface |
 | Topo contours | The height lines of a map, slowly moving | A wall, a floor |
 | Bauhaus grid | Coloured circles and quarter discs that turn in a grid | Tiles, panels |
-| Sun shafts | Warm light from above with dust in it | A tall wall, a stairwell |
+| Sun shafts | Warm light from above with dust in it, leaning the way the real sun does at that hour | A tall wall, a stairwell |
 | CRT phosphor | An old green screen with lines | A box, a frame |
 | Kinetic moire | Two sets of fine rings that slide past each other | A flat surface in sharp focus |
 | Rain on glass | Rings that spread where drops land | A window, a table |
 | Campfire | Flames that rise | A wall, a column |
 | Northern lights | Slow curtains of light | A ceiling, a dome |
-| Starfield | Stars that twinkle and drift | Any dark surface |
+| Starfield | Stars that twinkle and drift; *How many stars* fills or empties the sky | Any dark surface |
 | Hearth embers | Glowing coals and sparks | A fireplace, a low wall |
 | Solar nebula | A cloud of gas round a bright star | A ceiling, a round surface |
 | Ink flow | Glowing ink that sinks through black water | A wall |

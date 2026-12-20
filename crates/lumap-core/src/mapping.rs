@@ -425,6 +425,8 @@ mod tests {
                 color: [1.0, 1.0, 1.0, 1.0],
                 audio_reactive: false,
                 beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
             },
         });
         target.surface_mut(&first_id).unwrap().source = "custom-look".into();

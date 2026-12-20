@@ -4,7 +4,7 @@ use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};
 use crate::live_input::camera::CameraBackend;
 use crate::{
     ambient_post, instep, live_input, open_source_with, pool, room_light, AudioPulse, Frame,
-    FrameSource, SongPlace, SourceError, Standby, StaticSource,
+    FrameSource, ShowHour, SongPlace, SourceError, Standby, StaticSource,
 };
 use lumap_core::project::{Project, SourceKind};
 use std::collections::{HashMap, HashSet};
@@ -25,6 +25,7 @@ pub(crate) struct SourceCore {
     pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
     pub pulse: AudioPulse,
     pub song_place: Option<SongPlace>,
+    pub hour: Option<ShowHour>,
     pub bands: Option<crate::bands::Bands>,
     pub post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
 }
@@ -94,6 +95,7 @@ impl SourceCore {
             source_style_overrides: HashMap::new(),
             pulse: AudioPulse::QUIET,
             song_place: None,
+            hour: None,
             bands: None,
             post_memo: HashMap::new(),
         }
@@ -103,6 +105,7 @@ impl SourceCore {
         let mut s = Self::new_core(Arc::clone(&self.backend), Arc::clone(&self.screens));
         (s.time, s.room_light, s.style_pack) = (self.time, self.room_light, self.style_pack);
         (s.pulse, s.song_place, s.bands) = (self.pulse, self.song_place, self.bands);
+        s.hour = self.hour;
         s.cameras.clone_from(&self.cameras);
         s.opened_kinds.clone_from(&self.opened_kinds);
         s.source_ms.clone_from(&self.source_ms);
@@ -490,6 +493,7 @@ impl SourceSet {
             shown,
             pulse: self.core.pulse,
             song_place: self.core.song_place,
+            hour: self.core.hour,
             bands: self.core.bands,
             room_light: self.core.room_light,
             style_pack: self.core.style_pack,
@@ -836,6 +840,7 @@ impl SourceSet {
         source.set_room_light(self.core.room_light);
         source.set_audio_pulse(self.core.pulse);
         source.set_song_place(self.core.song_place);
+        source.set_hour(self.core.hour);
         source.set_audio_bands(self.core.bands);
         if let Some(c) = &mut self.content {
             c.forget_source(&id);
@@ -865,6 +870,14 @@ impl SourceSet {
         self.core.song_place = place;
         for src in self.core.sources.values_mut() {
             src.set_song_place(place);
+        }
+    }
+
+    /// Tells every source what time it is in the show, before it is polled.
+    pub fn set_hour(&mut self, hour: Option<ShowHour>) {
+        self.core.hour = hour;
+        for src in self.core.sources.values_mut() {
+            src.set_hour(hour);
         }
     }
 

@@ -334,7 +334,7 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/source/<id>/restart",
-        "A film from its start",
+        "A film from its start; a look with a beginning starts again",
         "nothing, or any value",
         "/source/clip/restart",
     ),
@@ -347,6 +347,11 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/source/<id>/beats_per_cycle",
         "A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed",
         "/source/look/beats_per_cycle 4",
+    ),
+    value(
+        "/source/<id>/dial",
+        "A look with a dial of its own sets it, such as how many stars the night sky has",
+        "/source/sky/dial 0.75",
     ),
     command(
         "/paint/<id>/clear",

@@ -1,0 +1,152 @@
+//! A look's dial, its Start again, and what knows the hour.
+
+use crate::params::{ParamAddress, ParamPatch, ParamValue};
+use crate::project::{
+    demo_project, Dial, GeneratorKind, Project, ProjectError, Source, SourceKind,
+};
+
+/// The demo show with a look of `pattern` called `look`.
+fn with_look(pattern: &str) -> Project {
+    let mut p = demo_project();
+    let look: Source = toml::from_str(&format!(
+        "id = \"look\"\nkind = \"generator\"\npattern = \"{pattern}\"\n"
+    ))
+    .unwrap();
+    p.sources.push(look);
+    p
+}
+
+fn get(p: &Project, at: &str) -> Option<ParamValue> {
+    p.get_param(&ParamAddress::parse(at).unwrap())
+}
+
+fn set(p: &mut Project, at: &str, value: ParamValue) -> Result<(), ProjectError> {
+    p.apply_patch(&ParamPatch {
+        address: ParamAddress::parse(at).unwrap(),
+        value,
+    })
+}
+
+fn kind(p: &Project) -> &SourceKind {
+    &p.source("look").unwrap().kind
+}
+
+#[test]
+fn the_stars_dial_counts_stars_and_starts_where_the_sky_always_was() {
+    let dial = GeneratorKind::Stars.dial().unwrap();
+    assert_eq!(dial.label, "How many stars");
+    assert!(!dial.label.to_lowercase().contains("dial"));
+    // The default is the hundred and twenty stars the sky always had.
+    assert_eq!(dial.value(None), 120.0);
+    assert_eq!(dial.value(Some(0.5)), 120.0);
+    assert_eq!(dial.value(Some(0.0)), 0.0);
+    assert_eq!(dial.value(Some(1.0)), 240.0);
+    // Past either end is the end; a count is a whole number.
+    assert_eq!(dial.value(Some(7.0)), 240.0);
+    assert_eq!(dial.value(Some(-1.0)), 0.0);
+    assert_eq!(dial.value(Some(0.501)), 120.0);
+    // And back: where the dial sits for a count.
+    assert_eq!(dial.at(60.0), 0.25);
+    assert_eq!(dial.at(999.0), 1.0);
+    assert_eq!(dial.at(-5.0), 0.0);
+}
+
+#[test]
+fn a_dial_that_is_not_whole_keeps_its_fraction_and_one_with_no_span_stays_put() {
+    let seconds = Dial {
+        label: "Seconds to burn",
+        range: (10.0, 20.0),
+        default: 0.25,
+        whole: false,
+    };
+    assert_eq!(seconds.value(None), 12.5);
+    assert_eq!(seconds.value(Some(0.75)), 17.5);
+    let flat = Dial {
+        range: (3.0, 3.0),
+        ..seconds
+    };
+    assert_eq!(flat.at(3.0), 0.25, "no span: the default");
+}
+
+#[test]
+fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
+    let dials: Vec<_> = GeneratorKind::ALL
+        .into_iter()
+        .filter(|k| k.dial().is_some())
+        .collect();
+    assert_eq!(dials, [GeneratorKind::Stars]);
+    for kind in dials {
+        let d = kind.dial().unwrap();
+        assert!((0.0..=1.0).contains(&d.default), "{kind:?}");
+        assert!(d.label.is_ascii(), "{kind:?}");
+    }
+    assert!(GeneratorKind::Blocks.has_beginning());
+    assert!(!GeneratorKind::Plasma.has_beginning());
+    assert!(GeneratorKind::SunShafts.knows_the_hour());
+    assert!(!GeneratorKind::Stars.knows_the_hour());
+}
+
+#[test]
+fn the_dial_is_a_live_number_from_0_to_1_and_unchanged_files_do_not_change() {
+    let mut p = with_look("stars");
+    // Old files load: no dial is the look's default.
+    assert!(matches!(kind(&p), SourceKind::Generator { dial: None, .. }));
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.5)));
+    let text = toml::to_string(p.source("look").unwrap()).unwrap();
+    assert!(!text.contains("dial"), "{text}");
+    assert!(!text.contains("restart"), "{text}");
+    for (asked, kept) in [(0.75, 0.75), (9.0, 1.0), (-2.0, 0.0)] {
+        set(&mut p, "/source/look/dial", ParamValue::Number(asked)).unwrap();
+        assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(kept)));
+    }
+    assert!(set(&mut p, "/source/look/dial", ParamValue::Number(f64::NAN)).is_err());
+    // A dial that was set is written, and read back.
+    set(&mut p, "/source/look/dial", ParamValue::Number(0.25)).unwrap();
+    let text = toml::to_string(p.source("look").unwrap()).unwrap();
+    assert!(text.contains("dial = 0.25"), "{text}");
+    let back: Source = toml::from_str(&text).unwrap();
+    assert_eq!(back, *p.source("look").unwrap());
+}
+
+#[test]
+fn a_look_without_a_dial_has_no_dial_address() {
+    let mut p = with_look("plasma");
+    assert_eq!(get(&p, "/source/look/dial"), None);
+    assert!(set(&mut p, "/source/look/dial", ParamValue::Number(0.5)).is_err());
+    assert!(matches!(kind(&p), SourceKind::Generator { dial: None, .. }));
+    // A source that is not a look has none either.
+    assert_eq!(get(&p, "/source/grid/dial"), None);
+}
+
+#[test]
+fn start_again_is_a_momentary_address_that_is_never_saved() {
+    let mut p = with_look("blocks");
+    assert_eq!(
+        get(&p, "/source/look/restart"),
+        Some(ParamValue::Bool(false))
+    );
+    set(&mut p, "/source/look/restart", ParamValue::Bool(true)).unwrap();
+    set(&mut p, "/source/look/restart", ParamValue::Number(1.0)).unwrap();
+    assert!(matches!(
+        kind(&p),
+        SourceKind::Generator {
+            restart_token: 2,
+            ..
+        }
+    ));
+    // It reads as a button that is not held, and the press is not written to the file.
+    assert_eq!(
+        get(&p, "/source/look/restart"),
+        Some(ParamValue::Bool(false))
+    );
+    let text = toml::to_string(p.source("look").unwrap()).unwrap();
+    assert!(!text.contains("restart"), "{text}");
+    let back: Source = toml::from_str(&text).unwrap();
+    assert!(matches!(
+        back.kind,
+        SourceKind::Generator {
+            restart_token: 0,
+            ..
+        }
+    ));
+}

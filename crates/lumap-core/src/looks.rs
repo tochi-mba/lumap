@@ -42,6 +42,8 @@ impl Look {
             color: self.color,
             audio_reactive: self.audio_reactive,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         }
     }
 

@@ -6,7 +6,7 @@
 
 use super::canvas::{cover, smoothstep, Canvas};
 use super::{hash, Lattice};
-use crate::{AudioPulse, Frame};
+use crate::{AudioPulse, Frame, ShowHour};
 use lumap_core::project::GeneratorKind;
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
@@ -49,7 +49,7 @@ pub(super) fn render(
     Some(match kind {
         GeneratorKind::TopoContour => topo(t, c, color, pulse),
         GeneratorKind::BauhausGrid => bauhaus(t, c, color, pulse),
-        GeneratorKind::SunShafts => shafts(t, c, color, pulse),
+        GeneratorKind::SunShafts => shafts(t, c, color, pulse, None),
         GeneratorKind::CrtPhosphor => crt(t, c, color, pulse),
         GeneratorKind::KineticMoire => moire(t, c, color, pulse),
         GeneratorKind::LissajousLaser => laser(t, c, color, pulse),
@@ -149,11 +149,42 @@ fn bauhaus(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
 /// How many dust motes drift in the sun shafts.
 const MOTES: usize = 24;
 
+/// Where the real sun is at `hour`, for the sun shafts: how far across the sky (-1 rising on
+/// the left, 0 at its highest, 1 setting on the right) and how high (0 on the horizon, 1 at
+/// its highest). Through the night it goes back under the horizon from right to left, so it
+/// never jumps.
+pub(super) fn sun_across(hour: ShowHour) -> (f64, f64) {
+    if let Some(day) = hour.daylight() {
+        return (2.0 * day - 1.0, (PI * day).sin());
+    }
+    let night = 24.0 - hour.sun.daylight_hours();
+    let into = (hour.hour() - hour.sun.sunset).rem_euclid(24.0) / night;
+    (1.0 - 2.0 * into.clamp(0.0, 1.0), 0.0)
+}
+
 /// Warm shafts of light fanning down from a sun above the picture and swaying slowly, with
 /// dust drifting through them. The bar's swell widens the shafts and a beat brightens them.
-fn shafts(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
+/// Told the `hour`, the sun stands where the real one does (low on the left at sunrise, high
+/// at noon, low on the right at sunset) and its light reddens as it gets low; told nothing, it
+/// sways as it always has.
+pub(super) fn shafts(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    hour: Option<ShowHour>,
+) -> Frame {
     let (_, bass, _, hit) = parts(pulse);
-    let sun = (0.18 * (t * 0.07).sin(), -0.5 * c.ay - 0.35);
+    let (sun, warm) = match hour.map(sun_across) {
+        None => ((0.18 * (t * 0.07).sin(), -0.5 * c.ay - 0.35), (1.0, 1.0)),
+        Some((across, high)) => (
+            (
+                0.4 * across + 0.04 * (t * 0.07).sin(),
+                -0.5 * c.ay - 0.35 - 0.25 * high,
+            ),
+            (0.8 + 0.2 * high, 0.55 + 0.45 * high),
+        ),
+    };
     let mut dust = c.layer();
     for k in 0..MOTES as i64 {
         let u = (hash(k, 3, 1) + t * 0.004 * (1.0 + hash(k, 5, 2))).rem_euclid(1.0);
@@ -183,7 +214,11 @@ fn shafts(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
                 + dust[y as usize * wide + x as usize] * (0.25 + shaft))
                 * gain
                 * c.vignette(u, v);
-            [lum, (0.82 + 0.12 * near) * lum, (0.55 + 0.25 * near) * lum]
+            [
+                lum,
+                (0.82 + 0.12 * near) * lum * warm.0,
+                (0.55 + 0.25 * near) * lum * warm.1,
+            ]
         })
     };
     super::scratch::give_layer(dust);

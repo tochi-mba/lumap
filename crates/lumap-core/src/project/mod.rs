@@ -13,7 +13,9 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::Path;
 
-pub use generators::{GeneratorCategory, PHOTOSAFE_FLASHES_PER_SECOND, STROBE_FLASHES_PER_SECOND};
+pub use generators::{
+    Dial, GeneratorCategory, PHOTOSAFE_FLASHES_PER_SECOND, STROBE_FLASHES_PER_SECOND,
+};
 
 /// The schema version written by this build.
 pub const SCHEMA_VERSION: u32 = 2;

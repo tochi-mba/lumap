@@ -132,6 +132,8 @@ pub(in crate::editor::panels) fn source_settings(
             color,
             audio_reactive,
             beats_per_cycle,
+            dial,
+            ..
         } => {
             generator_controls(
                 ui,
@@ -141,6 +143,8 @@ pub(in crate::editor::panels) fn source_settings(
                 state.ui_mode.is_studio(),
             );
             beat_toggle(ui, editor, id, *pattern, *beats_per_cycle);
+            look_dial(ui, editor, id, *pattern, *dial);
+            start_again(ui, editor, id, *pattern);
         }
         SourceKind::Sequence { fps, path, .. } => {
             sequence_controls(ui, editor, id, actions, *fps, path);
@@ -302,6 +306,62 @@ fn beat_toggle(
         });
     }
     param_menu(&r, editor, &address, None, plain);
+}
+
+/// A look's one dial, under its own name and over its own measure ("How many stars", 0 to
+/// 240), kept as 0 to 1 at `/source/<id>/dial`; nothing for a look without one.
+fn look_dial(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    pattern: GeneratorKind,
+    dial: Option<f32>,
+) {
+    let Some(d) = pattern.dial() else {
+        return;
+    };
+    let address = format!("/source/{id}/dial");
+    let mut value = d.value(dial);
+    let (low, high) = d.range;
+    ui.horizontal(|ui| {
+        let mut slider = egui::Slider::new(&mut value, low..=high).text(d.label);
+        if d.whole {
+            slider = slider.integer();
+        }
+        let r = ui
+            .add(slider)
+            .on_hover_text(format!("OSC: {address} (0 to 1)"));
+        param_menu(&r, editor, &address, Some((0.0, 1.0)), plain);
+        apply_source_drag(editor, id, &r, |k| {
+            if let SourceKind::Generator { dial, .. } = k {
+                *dial = Some(d.at(value));
+            }
+        });
+    });
+}
+
+/// The button that runs a look with a beginning from that beginning.
+pub const START_AGAIN: &str = "Start again";
+
+/// Start again, for a look with a beginning (`/source/<id>/restart`); nothing for any other.
+fn start_again(ui: &mut egui::Ui, editor: &mut Editor, id: &str, pattern: GeneratorKind) {
+    if !pattern.has_beginning() {
+        return;
+    }
+    if ui
+        .button(START_AGAIN)
+        .on_hover_text(format!(
+            "Runs the look from its beginning, here and on the wall. OSC: /source/{id}/restart"
+        ))
+        .clicked()
+    {
+        editor.edit_source(id, |k| {
+            if let SourceKind::Generator { restart_token, .. } = k {
+                *restart_token = restart_token.wrapping_add(1);
+            }
+        });
+        editor.sources.sync(&editor.project);
+    }
 }
 
 /// The label of a generator's `audio_reactive` switch.

@@ -205,6 +205,8 @@ fn look_source(name: &str, speed: f32) -> SourceKind {
             color: [0.5, 0.8, 1.0, 1.0],
             audio_reactive: false,
             beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
         },
         Look::source_kind,
     )
