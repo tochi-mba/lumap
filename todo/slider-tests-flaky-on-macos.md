@@ -1,0 +1,15 @@
+---
+id: slider-tests-flaky-on-macos
+title: The slider drag tests still fail now and then on macOS
+status: open
+priority: 2
+area: app
+files: [crates/lumap-app/src/editor/ui_tests/slider_tests.rs]
+depends: []
+added: 2026-12-20
+---
+After PR 64 the drag tests in slider_tests.rs still fail on Tests (macos-latest): main at ef73efb7 failed in solid_pet_and_widget_edits_commit_single_undo_steps (slider_tests.rs:318), and PR 65 at 1d7299b8 failed in generator_speed_slider_retains_dragged_value_with_one_undo_step (:45, 'expected speed > 1.5 after drag, got 1'), a Plasma look that the PR does not change. The drag does not reach the slider: find out why on macOS (the rect read before the layout settled, or the drag's frames) and make the helper certain, instead of settling once more. Done when the macOS job passes ten runs in a row.
+
+## Docs & ADRs to update
+
+- None for people; CONTRIBUTING.md if the way to write a drag test changes.
