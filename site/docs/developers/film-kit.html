@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="The film kit - lumap docs - REX Technologies">
+  <meta property="og:description" content="Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/developers/film-kit.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/developers/film-kit.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>The film kit - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details open><summary>Developers</summary><ul>
+            <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="film-kit.html" aria-current="page">The film kit</a></li>
+            <li><a href="unity.html">Unity, step by step</a></li>
+            <li><a href="companion.html">The companion API</a></li>
+            <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="mcp.html">MCP</a></li>
+            <li><a href="lab.html">The lab</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#export-film--story-kit">Export Film &amp; Story Kit...</a></li>
+          <li class="level-2"><a href="#what-film-kitjson-holds">What film-kit.json holds</a></li>
+          <li class="level-2"><a href="#open-it-in-blender">Open it in Blender</a></li>
+          <li class="level-2"><a href="#bring-the-film-back">Bring the film back</a></li>
+          <li class="level-2"><a href="#what-stays-on-the-computer">What stays on the computer</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">The film kit</li></ol></nav>
+<h1 id="the-film-kit">The film kit</h1>
+<p>Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back.</p>
+<p>For people who animate or edit a film for the room's mapped surfaces in another program. The
+two buttons sit beside <strong>Export Complete Game Kit...</strong>, under <strong>Interactive -&gt; Game Mode -&gt; For
+game developers</strong>: <strong>Export Film &amp; Story Kit...</strong> writes a folder to work from, and <strong>Import
+Creator Film / Folder...</strong> puts the finished renders back on the surfaces.</p>
+<h2 id="export-film--story-kit">Export Film &amp; Story Kit... <a class="heading-link" href="#export-film--story-kit" aria-label="Link to: Export Film &amp; Story Kit..."><span aria-hidden="true">#</span></a></h2>
+<p>The button opens the <strong>Film &amp; Story Kit</strong> dialog. Type or paste an <em>Export folder</em>, or press
+<strong>Browse export folder...</strong>, then <strong>Export Film &amp; Story Kit</strong>. The dialog lists each surface's
+<em>Rectified surface texture sizes</em> and says how many <a class="term" data-term="room-features" href="../design/room-effects.html">room features</a>, beats and markers went in.</p>
+<p>The folder holds:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Export Film &amp; Story Kit..."><table class="api-table">
+<thead><tr><th scope="col">File</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>film-kit.json</code></td><td>The room for a film: projectors, surfaces, room features and the music's timing (below).</td></tr>
+<tr><td><code>masks/&lt;surface&gt;.png</code></td><td>One white-on-black matte per surface at its projector's size, with the surface's <a class="term" data-term="cut-out" href="../design/masks-and-pins.html">cut-outs</a> and windows, to use as a track matte.</td></tr>
+<tr><td><code>uv-guide.png</code></td><td>Every surface on the whole stage with its corners numbered <code>0:TL 1:TR 2:BR 3:BL</code>, a perspective grid inside, and its flat size, to spot a stretched or turned picture.</td></tr>
+<tr><td><code>room-backdrop.png</code></td><td>A darkened picture of the room from each projector's scan on the whole stage, with the outlines of the <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a>, corners and clutter the scan found, so you can see where the real door, ledge and switches are behind your timeline. A projector without a scan stays plain dark.</td></tr>
+<tr><td><code>open_in_blender.py</code></td><td>A startup script for Blender 4 and 5 (below).</td></tr>
+<tr><td><code>README.txt</code></td><td>A short guide to the kit for this room.</td></tr>
+</tbody></table></div>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> pure black, <code>#000000</code>, is wall that stays unlit. Paint each surface as a flat rectangle at
+its <code>recommended_tex_size</code>; lumap bends it onto the wall.</p>
+</div>
+<h2 id="what-film-kitjson-holds">What film-kit.json holds <a class="heading-link" href="#what-film-kitjson-holds" aria-label="Link to: What film-kit.json holds"><span aria-hidden="true">#</span></a></h2>
+<p>The top level:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What film-kit.json holds"><table class="api-table">
+<thead><tr><th scope="col">Field</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>version</code></td><td>The format's version, <code>1</code>.</td></tr>
+<tr><td><code>project_name</code></td><td>The show's name, <code>Untitled show</code> when it has none.</td></tr>
+<tr><td><code>fps</code></td><td>The timeline's frame rate, <code>30</code>.</td></tr>
+<tr><td><code>canvas_width</code>, <code>canvas_height</code></td><td>The whole stage, every projector side by side, in pixels.</td></tr>
+<tr><td><code>outputs</code></td><td>One per projector: <code>id</code>, <code>width</code>, <code>height</code>, <code>enabled</code>, and <code>stage_rect</code>, its place on the stage as <code>[x, y, width, height]</code> from 0 to 1.</td></tr>
+<tr><td><code>surfaces</code></td><td>One per surface (below).</td></tr>
+<tr><td><code>room_features</code></td><td>What the scan found, as in the game kit's <code>stage.json</code>: <code>id</code>, <code>kind</code> (<code>ledge</code>, <code>lip</code>, <code>upright</code>, <code>corner</code>, <code>clutter</code>), <code>output_id</code>, <code>outline_flat</code>, <code>keep_dark</code>, <code>score</code>. Left out when there are none.</td></tr>
+<tr><td><code>safe_map</code></td><td>Where text stays readable on one projector: <code>output_id</code>, the grid's <code>width</code> and <code>height</code>, and <code>spots</code> (<code>stage_x</code>, <code>stage_y</code>, <code>surface</code>, <code>legibility</code>). Left out when there is none.</td></tr>
+<tr><td><code>soundtrack</code></td><td>The music's timing (below). Left out when the show has no songs, no <a class="term" data-term="cue" href="../perform/cues.html">cues</a> and no lyrics.</td></tr>
+<tr><td><code>files</code></td><td>The names of the other files: <code>uv_guide</code>, <code>room_backdrop</code>, <code>blender_script</code>, <code>readme</code>, <code>masks</code>.</td></tr>
+</tbody></table></div>
+<p>Each surface:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What film-kit.json holds"><table class="api-table">
+<thead><tr><th scope="col">Field</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>id</code>, <code>name</code>, <code>nicknames</code></td><td>The surface's id (also used as its name) and any nicknames you gave it.</td></tr>
+<tr><td><code>output_id</code></td><td>The projector it is on.</td></tr>
+<tr><td><code>role</code></td><td>What it is for a game or a film, as in the game kit (<code>wall</code>, <code>door</code>, <code>floor</code> and so on).</td></tr>
+<tr><td><code>blend_mode</code></td><td><code>normal</code>, <code>add</code>, <code>multiply</code> or <code>screen</code>.</td></tr>
+<tr><td><code>z</code>, <code>visible</code>, <code>opacity</code></td><td>Its drawing order on the projector, whether it shows, and how strongly (0 to 1).</td></tr>
+<tr><td><code>corners_norm</code>, <code>corners_px</code>, <code>stage_corners_norm</code></td><td>The four corners, top left, top right, bottom right, bottom left: on the projector from 0 to 1, on the projector in pixels, and on the whole stage from 0 to 1.</td></tr>
+<tr><td><code>bezier</code></td><td>For a curved surface only: <code>cols</code>, <code>rows</code>, and its control points in the same three ways (<code>control_points_norm</code>, <code>control_points_px</code>, <code>stage_control_points_norm</code>).</td></tr>
+<tr><td><code>aspect_ratio</code></td><td>Width over height of the surface as it is on the wall.</td></tr>
+<tr><td><code>recommended_tex_size</code></td><td>The <code>[width, height]</code> in pixels to paint it at: its long side between 512 and 2048, both even.</td></tr>
+<tr><td><code>masks</code></td><td>Its <a class="term" data-term="cut-out" href="../design/masks-and-pins.html">cut-outs</a> and windows on the stage, as in <code>stage.json</code>.</td></tr>
+<tr><td><code>mask_file</code></td><td>Its matte, <code>masks/&lt;surface&gt;.png</code>.</td></tr>
+</tbody></table></div>
+<p>The soundtrack:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What film-kit.json holds"><table class="api-table">
+<thead><tr><th scope="col">Field</th><th scope="col">What it is</th></tr></thead>
+<tbody>
+<tr><td><code>tracks</code></td><td>Each song in playing order: <code>filename</code> (the file's name only, never its folder), <code>title</code>, <code>start_seconds</code>, <code>duration_seconds</code>.</td></tr>
+<tr><td><code>total_duration_seconds</code></td><td>The songs' length, or the cues' if they run longer.</td></tr>
+<tr><td><code>bpm</code></td><td>The first song's <a class="term" data-term="tempo" href="../perform/show-maker.html">tempo</a>, when lumap heard one.</td></tr>
+<tr><td><code>beats_seconds</code></td><td>Every beat on the show's timeline, from the bars lumap heard.</td></tr>
+<tr><td><code>sections</code></td><td>One per cue: <code>id</code>, <code>name</code>, <code>start_seconds</code>, <code>end_seconds</code>, and <code>role</code>, <code>part</code> or <code>hit</code>.</td></tr>
+<tr><td><code>markers</code></td><td>Points on the timeline: <code>time_seconds</code>, <code>label</code> and <code>kind</code>: <code>cue</code>, <code>hit</code>, or <code>lyric</code> for each timed line of a <a class="term" data-term="kinetic-lyrics" href="../design/room-widgets.html">Kinetic lyrics</a> widget's words (<code>[mm:ss] words</code>, typed in or from its file).</td></tr>
+</tbody></table></div>
+<h2 id="open-it-in-blender">Open it in Blender <a class="heading-link" href="#open-it-in-blender" aria-label="Link to: Open it in Blender"><span aria-hidden="true">#</span></a></h2>
+<p>Run <code>blender --python open_in_blender.py</code> in the kit's folder. The script needs nothing else
+installed. It clears the default scene, sets a black world, sets the render size to the stage and
+the frame rate to <code>fps</code>, and makes:</p>
+<ul>
+<li>one flat mesh per surface, named by its id, at its place on the stage with its corners in the
+right order, showing <code>uv-guide.png</code> until you give it your own picture;</li>
+<li><code>lumap_room_backdrop</code>, a plane behind them with <code>room-backdrop.png</code>, seen in the viewport and
+left out of the render;</li>
+<li><code>LumapProjectorCamera</code>, an orthographic camera that sees the whole stage;</li>
+<li>a timeline marker for every marker in the soundtrack, and one at the start of each bar
+(<code>Bar_1</code>, <code>Bar_2</code>, ... for the first 256 beats).</li>
+</ul>
+<h2 id="bring-the-film-back">Bring the film back <a class="heading-link" href="#bring-the-film-back" aria-label="Link to: Bring the film back"><span aria-hidden="true">#</span></a></h2>
+<p>Press <strong>Import Creator Film / Folder...</strong>. In <strong>Import Creator Film / Folder</strong>, type a <em>Film path</em>
+or press <strong>Choose render folder...</strong> or <strong>Choose master video or image...</strong>, then <strong>Import onto
+surfaces</strong>. It is one undo step.</p>
+<ul>
+<li><strong>A folder with a file per surface.</strong> Name each render after its surface: <code>door_upper.mp4</code>,
+<code>left_wall.png</code>, or a folder of numbered frames called <code>door_upper</code>. lumap matches a name that is
+the surface's id, then the same letters without spaces and marks, then the id followed by <code>_</code> or
+<code>-</code> and more. A file ending <code>_add</code>, <code>_screen</code> or <code>_multiply</code> gets that blend. Files the kit wrote
+(<code>masks</code>, <code>uv-guide</code>, <code>room-backdrop</code>) are passed over, and when the folder has no media lumap
+looks in a <code>renders</code> folder inside it.</li>
+<li><strong>One master file.</strong> Pick one video or picture made at the stage's size. Every surface shows its
+own part of it.</li>
+<li><strong><code>markers.json</code></strong>, beside the files or picked by itself, becomes <a class="term" data-term="cue" href="../perform/cues.html">cues</a>: one per marker, each with a
+quarter-second fade that runs on to the next marker without waiting for <a class="term" data-term="go" href="../perform/cues.html">GO</a>. It is a list of
+<code>{&quot;time&quot;: 12.5, &quot;label&quot;: &quot;Door opens&quot;, &quot;kind&quot;: &quot;hit&quot;}</code> (or <code>time_seconds</code>, <code>t</code> or <code>at</code> for the
+time, <code>text</code> or <code>name</code> for the label), bare or under <code>&quot;markers&quot;</code>. <code>hit</code> makes a hit cue; any other
+kind a part.</li>
+</ul>
+<p>The dialog then shows the mode it used, a line for each surface and the file it got, how many
+markers became cues, and the surfaces it left untouched. The status bar says the same in one line,
+<code>Matched 7 surfaces: door_upper.mp4, ...</code>.</p>
+<h2 id="what-stays-on-the-computer">What stays on the computer <a class="heading-link" href="#what-stays-on-the-computer" aria-label="Link to: What stays on the computer"><span aria-hidden="true">#</span></a></h2>
+<p>Camera names never go in the kit: the camera the show uses, its extra cameras and the camera each
+scan was made with are replaced by <code>[redacted-camera]</code> in <code>film-kit.json</code>, <code>open_in_blender.py</code> and
+<code>README.txt</code>, and <code>room-backdrop.png</code> carries no camera details. Songs are named by their file's
+name alone, without the folder they are in.</p>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><a href="game-kit.html">The game kit</a>, the same room for a game engine.</li>
+<li><a href="../perform/go-live.html">Go live</a>, to play the film on the wall.</li>
+</ul>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="game-kit.html">The game kit</a><span>Make a game in Unity, Godot or another engine that plays on the room.</span></li>
+            <li><a href="../perform/go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="game-kit.html"><span>Previous</span>The game kit</a>
+            <a class="next" rel="next" href="unity.html"><span>Next</span>Unity, step by step</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/film-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20film%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Ffilm-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

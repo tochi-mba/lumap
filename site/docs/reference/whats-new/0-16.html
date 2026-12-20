@@ -164,6 +164,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../../developers/film-kit.html">The film kit</a></li>
             <li><a href="../../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../../developers/companion.html">The companion API</a></li>
             <li><a href="../../developers/companion-clients.html">Companion clients for Python and Node</a></li>
@@ -185,6 +186,11 @@
           <li class="level-2"><a href="#light--set-up-last-light-borrow-a-colour--phones-as-players">Light &amp; Set up, Last Light, Borrow a Colour &amp; Phones as Players</a></li>
           <li class="level-2"><a href="#screen-sharing-phone-trackpad-known-phones--crowd-voting">Screen sharing, Phone Trackpad, Known Phones &amp; Crowd Voting</a></li>
           <li class="level-2"><a href="#hidden-strip-lights-unified-top-bar--snappier-companion">Hidden Strip Lights, unified top bar &amp; snappier Companion</a></li>
+          <li class="level-2"><a href="#make-a-film-for-the-room-and-bring-it-back">Make a film for the room, and bring it back</a></li>
+          <li class="level-2"><a href="#find-out-what-is-wrong-with-the-wall">Find out what is wrong with the wall</a></li>
+          <li class="level-2"><a href="#a-companion-you-can-lend-to-friends">A companion you can lend to friends</a></li>
+          <li class="level-2"><a href="#changes-by-hand-that-end-by-themselves">Changes by hand that end by themselves</a></li>
+          <li class="level-2"><a href="#also-new">Also new</a></li>
           <li class="level-2"><a href="#everything-else">Everything else</a></li>
         </ul>
       </nav>
@@ -219,6 +225,39 @@
 <h2 id="hidden-strip-lights-unified-top-bar--snappier-companion">Hidden Strip Lights, unified top bar &amp; snappier Companion <a class="heading-link" href="#hidden-strip-lights-unified-top-bar--snappier-companion" aria-label="Link to: Hidden Strip Lights, unified top bar &amp; snappier Companion"><span aria-hidden="true">#</span></a></h2>
 <p><strong><a class="term" data-term="hidden-strip-lights" href="../../design/room-effects.html#hidden-strip-lights">Hidden Strip Lights</a></strong> casts a soft wall glow around any mapped shelf or picture (<em>Where</em>, <em>Reach</em>, <em>Colour</em>, <em>Gap</em>, <em>Swell with music</em>, and unreached-shadow balancing). Every top-bar, <a class="term" data-term="practice-wall" href="../../get-started/wall-sim.html">Practice wall</a>, command palette, and library control now shares live hover/focus canvas press previews, unified <em><a class="term" data-term="hold-the-wall" href="../../get-started/top-bar.html#hold-wall">Hold the wall</a></em> / <em><a class="term" data-term="let-it-follow-again" href="../../get-started/top-bar.html#hold-wall">Let it follow again</a></em> / <em>Send to the wall</em> / <em>Blackout</em> / <em>End blackout</em> wording, non-destructive scan try-outs (<em>Keep it in my show</em>), and one-press tile toggles. The AI Companion adds instant wall turn cues, offline room commands, and an interruptible OS voice helper, while the Phone Remote stays responsive even if a phone drops mid-request.
 <a class="term" data-term="room-effect" href="../../design/room-effects.html#hidden-strip-lights">Room effects</a></p>
+<h2 id="make-a-film-for-the-room-and-bring-it-back">Make a film for the room, and bring it back <a class="heading-link" href="#make-a-film-for-the-room-and-bring-it-back" aria-label="Link to: Make a film for the room, and bring it back"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Export Film &amp; Story Kit...</strong> writes a folder for Blender, After Effects, DaVinci Resolve or
+Premiere: every surface with its corners and flat size, a matte for each, a numbered corner guide,
+a darkened picture of the room, the songs' beats and <a class="term" data-term="cue" href="../../perform/cues.html">cues</a>, and a script that sets the scene up in
+Blender. <strong>Import Creator Film / Folder...</strong> puts the renders back on their surfaces in one undo
+step.
+<a href="../../developers/film-kit.html">The film kit</a></p>
+<h2 id="find-out-what-is-wrong-with-the-wall">Find out what is wrong with the wall <a class="heading-link" href="#find-out-what-is-wrong-with-the-wall" aria-label="Link to: Find out what is wrong with the wall"><span aria-hidden="true">#</span></a></h2>
+<p><strong><a class="term" data-term="it-looks-wrong" href="../../rig/scan.html#it-looks-wrong">It looks wrong</a></strong> names the cause it can find without the camera, such as Master at 0 or a missing
+film, with one button to fix it; otherwise you pick what you see from six small drawings and it
+walks through the likely causes. In Perform, <strong><a class="term" data-term="proof-sheet" href="../../developers/lab.html#post-labproof-proof-sheet">Show me how it looks</a></strong> photographs each cue and
+lists the surfaces worst first, each with a fix.
+<a href="../../rig/scan.html#it-looks-wrong">Scan</a></p>
+<h2 id="a-companion-you-can-lend-to-friends">A companion you can lend to friends <a class="heading-link" href="#a-companion-you-can-lend-to-friends" aria-label="Link to: A companion you can lend to friends"><span aria-hidden="true">#</span></a></h2>
+<p>When Claude answers the companion it is quicker and cheaper, remembers the last few minutes of
+talk, and does everyday things (the <a class="term" data-term="ambient-scene" href="../../ambient/room-switch.html">ambient scene</a>, its own place and mood, timers) without an
+approval card. <strong>Undo what it did tonight</strong> lists everything it changed this evening, in words, and
+takes back what you tick without touching your own edits.
+<a class="term" data-term="companion" href="../../interactive/companion.html">AI Companion</a></p>
+<h2 id="changes-by-hand-that-end-by-themselves">Changes by hand that end by themselves <a class="heading-link" href="#changes-by-hand-that-end-by-themselves" aria-label="Link to: Changes by hand that end by themselves"><span aria-hidden="true">#</span></a></h2>
+<p>Dimming the room or picking a scene by hand now lasts <em>Until Evening</em>, <em>For 2 hours</em> or <em>Until I
+say</em>, and the room's day keeps moving underneath. <a class="term" data-term="automation" href="../../ambient/automations.html">Automations</a> start from plain sentences you can
+<strong>Try it</strong> for 10 seconds before you <strong>Keep it</strong>.
+<a href="../../ambient/presence.html#the-manual-override">Presence and the manual override</a></p>
+<h2 id="also-new">Also new <a class="heading-link" href="#also-new" aria-label="Link to: Also new"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Dome over Your Mug</strong>: a glass snow dome round a real object on the shelf; shake the controller and
+the snow flies up.</li>
+<li><strong><a class="term" data-term="fit-to-scan" href="../../design/whole-room.html#map-with-the-wall">Square to the object</a></strong> squares a surface on the wall itself, from the room's own edges.</li>
+<li><em>Wi-Fi cameras</em> in <a class="term" data-term="rig" href="../../get-started/window.html#rig">Rig</a> join any camera's own Wi-Fi or a camera on your network, with a guided setup.</li>
+<li>Closing lumap during a live show asks first, unless <strong>Allow closing while a show is running</strong> is on.</li>
+<li>Changing the song list while the show plays keeps the music going.</li>
+</ul>
 <h2 id="everything-else">Everything else <a class="heading-link" href="#everything-else" aria-label="Link to: Everything else"><span aria-hidden="true">#</span></a></h2>
 <p>The full list, with every fix, is in the
 <a href="https://github.com/tochi-mba/lumap/blob/main/CHANGELOG.md#0160---2026-12-17">changelog</a>.</p>
@@ -233,7 +272,7 @@
             <a class="prev" rel="prev" href="../troubleshooting.html"><span>Previous</span>Troubleshooting</a>
             <a class="next" rel="next" href="0-15.html"><span>Next</span>What's new in lumap 0.15</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-17">17 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/whats-new/0-16.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20What%27s%20new%20in%20lumap%200.16&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fwhats-new%2F0-16.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/whats-new/0-16.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20What%27s%20new%20in%20lumap%200.16&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fwhats-new%2F0-16.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

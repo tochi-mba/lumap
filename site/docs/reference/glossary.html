@@ -164,6 +164,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
@@ -580,6 +581,7 @@
           <li class="level-3"><a href="#stage-kit">Stage Kit</a></li>
           <li class="level-3"><a href="#stagejson">stage.json</a></li>
           <li class="level-3"><a href="#surface-role">surface role</a></li>
+          <li class="level-3"><a href="#film--story-kit">Film &amp; Story Kit</a></li>
           <li class="level-3"><a href="#baked-warp">baked warp</a></li>
           <li class="level-3"><a href="#rendertexture">RenderTexture</a></li>
           <li class="level-3"><a href="#vision-osc">Vision OSC</a></li>
@@ -888,8 +890,8 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>More about it: <a href="../rig/controllers.html">Controllers</a>.</p>
 <p class="used-on">Used on: <a href="../ambient/controller-lamps.html">Controllers as lamps</a>, <a href="../ambient/power.html">Power and battery</a>, <a href="../interactive/game-mode.html">Game Mode and Room Breaker</a>, <a href="../interactive/players.html">Players and their controllers</a>, <a href="../interactive/each-game.html">The room games, one by one</a>, <a href="osc.html">OSC addresses</a>.</p>
 <details>
-<summary>and 4 more</summary>
-<p><a href="whats-new/0-14.html">What's new in lumap 0.14</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/lab.html">The lab</a>.</p>
+<summary>and 5 more</summary>
+<p><a href="whats-new/0-14.html">What's new in lumap 0.14</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/lab.html">The lab</a>.</p>
 </details>
 <h3 id="locate-controller">Locate controller <a class="heading-link" href="#locate-controller" aria-label="Link to: Locate controller"><span aria-hidden="true">#</span></a></h3>
 <p>Finds a PlayStation controller in the room: its light turns white for about a second while the camera watches.</p>
@@ -953,7 +955,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="cut-out">cut-out <a class="heading-link" href="#cut-out" aria-label="Link to: cut-out"><span aria-hidden="true">#</span></a></h3>
 <p>A <a class="term" data-term="mask" href="../design/masks-and-pins.html">mask</a> that hides what is inside it, for a door or a picture frame on the wall.</p>
 <p>More about it: <a href="../design/masks-and-pins.html">Masks and pins</a>.</p>
-<p class="used-on">Used on: <a href="../design/canvas.html">The canvas</a>, <a href="../design/whole-room.html">The whole room</a>, <a href="../ambient/pieces.html">Pieces and the room canvas</a>, <a href="shortcuts.html">Keyboard shortcuts</a>.</p>
+<p class="used-on">Used on: <a href="../design/canvas.html">The canvas</a>, <a href="../design/whole-room.html">The whole room</a>, <a href="../ambient/pieces.html">Pieces and the room canvas</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="../developers/film-kit.html">The film kit</a>.</p>
 <h3 id="window">window <a class="heading-link" href="#window" aria-label="Link to: window"><span aria-hidden="true">#</span></a></h3>
 <p>A mask that shows only what is inside it. (A window of the computer is called a projector window in these pages.)</p>
 <p>More about it: <a href="../design/masks-and-pins.html">Masks and pins</a>.</p>
@@ -990,7 +992,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>Puts a surface in place from the scan: pulls its sides onto real edges, makes it level, squares it on the wall, or squares it in the camera's view.</p>
 <p>Also: Snap to edges, Make level, Square to the object, Square as I see it.</p>
 <p>More about it: <a href="../design/whole-room.html#map-with-the-wall">The whole room</a>.</p>
-<p class="used-on">Used on: <a href="../rig/scan.html">Scan the room</a>, <a href="../rig/scan-details.html">How a scan works</a>, <a href="../developers/lab.html">The lab</a>.</p>
+<p class="used-on">Used on: <a href="../rig/scan.html">Scan the room</a>, <a href="../rig/scan-details.html">How a scan works</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="../developers/lab.html">The lab</a>.</p>
 <h3 id="balance-levels">Balance levels <a class="heading-link" href="#balance-levels" aria-label="Link to: Balance levels"><span aria-hidden="true">#</span></a></h3>
 <p>Brings pale surfaces down so they do not <a class="term" data-term="glare" href="../rig/calibration-studio.html">glare</a> beside dark ones.</p>
 <p>More about it: <a href="../design/picking-surfaces.html">Pick surfaces from the scan</a>.</p>
@@ -1052,8 +1054,8 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>More about it: <a href="../design/widgets.html">Widgets</a>.</p>
 <p class="used-on">Used on: <a href="../get-started/window.html">The window</a>, <a href="../design/focus-map.html">Focus map and room realism</a>, <a href="../design/library.html">The content library</a>, <a href="../design/media.html">Images, video and other content</a>, <a href="../design/looks.html">Looks</a>, <a href="../design/room-widgets.html">Room and studio widgets</a>.</p>
 <details>
-<summary>and 13 more</summary>
-<p><a href="../design/status-and-now-playing.html">Device status and now playing</a>, <a href="../design/style-packs.html">Style packs</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="osc.html">OSC addresses</a>, <a href="platforms.html">Platforms</a>, <a href="requirements.html">System requirements</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-13.html">What's new in lumap 0.13</a>, <a href="whats-new/0-12.html">What's new in lumap 0.12</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/lab.html">The lab</a>.</p>
+<summary>and 14 more</summary>
+<p><a href="../design/status-and-now-playing.html">Device status and now playing</a>, <a href="../design/style-packs.html">Style packs</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="osc.html">OSC addresses</a>, <a href="platforms.html">Platforms</a>, <a href="requirements.html">System requirements</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-13.html">What's new in lumap 0.13</a>, <a href="whats-new/0-12.html">What's new in lumap 0.12</a>, <a href="../developers/film-kit.html">The film kit</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/lab.html">The lab</a>.</p>
 </details>
 <h3 id="room-effect">room effect <a class="heading-link" href="#room-effect" aria-label="Link to: room effect"><span aria-hidden="true">#</span></a></h3>
 <p>Content that follows the real shape of your room, such as snow that settles on the shelves the scan found.</p>
@@ -1142,7 +1144,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="kinetic-lyrics">Kinetic lyrics <a class="heading-link" href="#kinetic-lyrics" aria-label="Link to: Kinetic lyrics"><span aria-hidden="true">#</span></a></h3>
 <p>A widget that shows the words of the song that plays, line by line.</p>
 <p>More about it: <a href="../design/room-widgets.html">Room and studio widgets</a>.</p>
-<p class="used-on">Used on: <a href="../design/widgets.html">Widgets</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>.</p>
+<p class="used-on">Used on: <a href="../design/widgets.html">Widgets</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>, <a href="../developers/film-kit.html">The film kit</a>.</p>
 <h3 id="split-flap">Split flap <a class="heading-link" href="#split-flap" aria-label="Link to: Split flap"><span aria-hidden="true">#</span></a></h3>
 <p>A <a class="term" data-term="clock-face" href="../design/clocks.html">clock face</a> like an old station board: a tile flips over when its number changes.</p>
 <p>More about it: <a href="../design/clocks.html#more-on-each-face">Clocks</a>.</p>
@@ -1435,11 +1437,16 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="room-features">room features <a class="heading-link" href="#room-features" aria-label="Link to: room features"><span aria-hidden="true">#</span></a></h3>
 <p>The <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a>, corners and cluttered places the scan found, which effects and pieces can use.</p>
 <p>More about it: <a href="../design/room-effects.html">Room effects</a>.</p>
+<p class="used-on">Used on: <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/film-kit.html">The film kit</a>.</p>
 <h3 id="ledge">ledge <a class="heading-link" href="#ledge" aria-label="Link to: ledge"><span aria-hidden="true">#</span></a></h3>
 <p>The top edge of something that stands out from the wall, such as a shelf or a door frame. Snow settles on it, and <a class="term" data-term="mote" href="../design/creatures-and-illusions.html#mote-the-pet">Mote</a> walks along it.</p>
 <p>Also: lip.</p>
 <p>More about it: <a href="../design/room-effects.html">Room effects</a>.</p>
-<p class="used-on">Used on: <a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a>, <a href="../ambient/pieces.html">Pieces and the room canvas</a>, <a href="../interactive/each-game.html">The room games, one by one</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/companion.html">The companion API</a>.</p>
+<p class="used-on">Used on: <a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a>, <a href="../ambient/pieces.html">Pieces and the room canvas</a>, <a href="../interactive/each-game.html">The room games, one by one</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/film-kit.html">The film kit</a>.</p>
+<details>
+<summary>and 1 more</summary>
+<p><a href="../developers/companion.html">The companion API</a>.</p>
+</details>
 <h3 id="depth-step">depth step <a class="heading-link" href="#depth-step" aria-label="Link to: depth step"><span aria-hidden="true">#</span></a></h3>
 <p>A place where the wall suddenly goes back or comes forward, such as the side of a cupboard.</p>
 <p>Also: depth edge.</p>
@@ -1482,7 +1489,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="hidden-strip-lights">Hidden Strip Lights <a class="heading-link" href="#hidden-strip-lights" aria-label="Link to: Hidden Strip Lights"><span aria-hidden="true">#</span></a></h3>
 <p>A scenery glow that spills out onto the wall around a mapped shelf or picture while keeping the object dark.</p>
 <p>More about it: <a href="../design/room-effects.html#hidden-strip-lights">Room effects</a>.</p>
-<p class="used-on">Used on: <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
+<p class="used-on">Used on: <a href="../design/library.html">The content library</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
 <h3 id="perching-fireflies">Perching fireflies <a class="heading-link" href="#perching-fireflies" aria-label="Link to: Perching fireflies"><span aria-hidden="true">#</span></a></h3>
 <p>A room effect: fireflies settle on the shelves and in the corners, and come to flash together.</p>
 <p>More about it: <a href="../design/room-effects.html#settings-and-the-physics-effects">Room effects</a>.</p>
@@ -1701,8 +1708,8 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>More about it: <a href="../ambient/room-switch.html">The ambient scene</a>.</p>
 <p class="used-on">Used on: <a href="../get-started/window.html">The window</a>, <a href="../rig/beam-dimming.html">When somebody stands in the beam</a>, <a href="../rig/alignment.html">Check the alignment</a>, <a href="../design/library.html">The content library</a>, <a href="../design/looks.html">Looks</a>, <a href="../design/widgets.html">Widgets</a>.</p>
 <details>
-<summary>and 23 more</summary>
-<p><a href="../design/room-widgets.html">Room and studio widgets</a>, <a href="../design/clocks.html">Clocks</a>, <a href="../design/status-and-now-playing.html">Device status and now playing</a>, <a href="../design/room-effects.html">Room effects</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>, <a href="../ambient/pieces.html">Pieces and the room canvas</a>, <a href="../ambient/room-lamp.html">The room lamp</a>, <a href="../ambient/automations.html">Automations</a>, <a href="../ambient/presence.html">Presence and the manual override</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../ambient/power.html">Power and battery</a>, <a href="../interactive/game-mode.html">Game Mode and Room Breaker</a>, <a href="../perform/setlists.html">Setlists</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="osc.html">OSC addresses</a>, <a href="cli.html">Command line</a>, <a href="platforms.html">Platforms</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-14.html">What's new in lumap 0.14</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/lab.html">The lab</a>.</p>
+<summary>and 24 more</summary>
+<p><a href="../design/room-widgets.html">Room and studio widgets</a>, <a href="../design/clocks.html">Clocks</a>, <a href="../design/status-and-now-playing.html">Device status and now playing</a>, <a href="../design/room-effects.html">Room effects</a>, <a href="../ambient/atmospheres.html">Atmospheres</a>, <a href="../ambient/pieces.html">Pieces and the room canvas</a>, <a href="../ambient/room-lamp.html">The room lamp</a>, <a href="../ambient/automations.html">Automations</a>, <a href="../ambient/presence.html">Presence and the manual override</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../ambient/power.html">Power and battery</a>, <a href="../interactive/game-mode.html">Game Mode and Room Breaker</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../perform/setlists.html">Setlists</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="osc.html">OSC addresses</a>, <a href="cli.html">Command line</a>, <a href="platforms.html">Platforms</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-14.html">What's new in lumap 0.14</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/lab.html">The lab</a>.</p>
 </details>
 <h3 id="auto-between-shows">Auto Between Shows <a class="heading-link" href="#auto-between-shows" aria-label="Link to: Auto Between Shows"><span aria-hidden="true">#</span></a></h3>
 <p>The setting of the room's switch with which the ambient scene comes by itself when the room is quiet, and goes when a show starts.</p>
@@ -1785,10 +1792,10 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>lumap watching the camera for movement, to wake or dim the ambient scene when people come and go.</p>
 <p>More about it: <a href="../ambient/presence.html">Presence and the manual override</a>.</p>
 <h3 id="manual-override">manual override <a class="heading-link" href="#manual-override" aria-label="Link to: manual override"><span aria-hidden="true">#</span></a></h3>
-<p>You changed the room by hand, so lumap stops changing it by itself until you press Resume Auto.</p>
+<p>You changed the room by hand, so lumap holds your change until the next part of the day, for 2 hours or until you say. Resume Auto ends it sooner.</p>
 <p>Also: Resume Auto.</p>
 <p>More about it: <a href="../ambient/presence.html#the-manual-override">Presence and the manual override</a>.</p>
-<p class="used-on">Used on: <a href="../ambient/room-switch.html">The ambient scene</a>, <a href="../ambient/automations.html">Automations</a>, <a href="../interactive/phone-remote.html">Phone remote</a>.</p>
+<p class="used-on">Used on: <a href="../ambient/room-switch.html">The ambient scene</a>, <a href="../ambient/automations.html">Automations</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
 <h3 id="automation">automation <a class="heading-link" href="#automation" aria-label="Link to: automation"><span aria-hidden="true">#</span></a></h3>
 <p>A rule that does something by itself when something else happens: the doorbell rings, and the wall says so.</p>
 <p>Also: IFTTT.</p>
@@ -1929,8 +1936,8 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>More about it: <a href="../interactive/game-mode.html">Game Mode and Room Breaker</a>.</p>
 <p class="used-on">Used on: <a href="../get-started/window.html">The window</a>, <a href="../rig/controllers.html">Controllers</a>, <a href="../interactive/room-games.html">The built-in room games</a>, <a href="../interactive/each-game.html">The room games, one by one</a>, <a href="../interactive/game-night.html">A game night</a>, <a href="../interactive/own-game.html">Make your own game</a>.</p>
 <details>
-<summary>and 7 more</summary>
-<p><a href="osc.html">OSC addresses</a>, <a href="cli.html">Command line</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/lab.html">The lab</a>.</p>
+<summary>and 8 more</summary>
+<p><a href="osc.html">OSC addresses</a>, <a href="cli.html">Command line</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/film-kit.html">The film kit</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/lab.html">The lab</a>.</p>
 </details>
 <h3 id="room-breaker">Room Breaker <a class="heading-link" href="#room-breaker" aria-label="Link to: Room Breaker"><span aria-hidden="true">#</span></a></h3>
 <p>A built-in game: break the bricks on your walls with a ball, then get through the locked door.</p>
@@ -2060,8 +2067,8 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>More about it: <a href="../perform/cues.html">Cues and GO</a>.</p>
 <p class="used-on">Used on: <a href="../get-started/top-bar.html">The top bar and the command palette</a>, <a href="../design/media.html">Images, video and other content</a>, <a href="../design/clocks.html">Clocks</a>, <a href="../ambient/room-switch.html">The ambient scene</a>, <a href="../ambient/sound.html">Ambient sound</a>, <a href="../ambient/room-lamp.html">The room lamp</a>.</p>
 <details>
-<summary>and 22 more</summary>
-<p><a href="../ambient/automations.html">Automations</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../interactive/co-pilot.html">Co-Pilot</a>, <a href="../perform/console.html">The Perform console</a>, <a href="../perform/self-running-list.html">A list that runs itself</a>, <a href="../perform/music.html">Music</a>, <a href="../perform/show-maker.html">The show maker</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="../perform/go-live.html">Go live</a>, <a href="../perform/setlists.html">Setlists</a>, <a href="../perform/when-something-fails.html">When something fails in a show</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="osc.html">OSC addresses</a>, <a href="platforms.html">Platforms</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-15.html">What's new in lumap 0.15</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/lab.html">The lab</a>.</p>
+<summary>and 23 more</summary>
+<p><a href="../ambient/automations.html">Automations</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../interactive/co-pilot.html">Co-Pilot</a>, <a href="../perform/console.html">The Perform console</a>, <a href="../perform/self-running-list.html">A list that runs itself</a>, <a href="../perform/music.html">Music</a>, <a href="../perform/show-maker.html">The show maker</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="../perform/go-live.html">Go live</a>, <a href="../perform/setlists.html">Setlists</a>, <a href="../perform/when-something-fails.html">When something fails in a show</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="osc.html">OSC addresses</a>, <a href="platforms.html">Platforms</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-15.html">What's new in lumap 0.15</a>, <a href="../developers/film-kit.html">The film kit</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/companion.html">The companion API</a>, <a href="../developers/lab.html">The lab</a>.</p>
 </details>
 <h3 id="fade">fade <a class="heading-link" href="#fade" aria-label="Link to: fade"><span aria-hidden="true">#</span></a></h3>
 <p>The seconds a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> takes to arrive from the one before.</p>
@@ -2071,8 +2078,8 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>More about it: <a href="../perform/cues.html">Cues and GO</a>.</p>
 <p class="used-on">Used on: <a href="../get-started/top-bar.html">The top bar and the command palette</a>, <a href="../ambient/room-switch.html">The ambient scene</a>, <a href="../ambient/automations.html">Automations</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../perform/console.html">The Perform console</a>.</p>
 <details>
-<summary>and 12 more</summary>
-<p><a href="../perform/self-running-list.html">A list that runs itself</a>, <a href="../perform/music.html">Music</a>, <a href="../perform/show-maker.html">The show maker</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="../perform/go-live.html">Go live</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="osc.html">OSC addresses</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-15.html">What's new in lumap 0.15</a>, <a href="whats-new/0-13.html">What's new in lumap 0.13</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/lab.html">The lab</a>.</p>
+<summary>and 13 more</summary>
+<p><a href="../perform/self-running-list.html">A list that runs itself</a>, <a href="../perform/music.html">Music</a>, <a href="../perform/show-maker.html">The show maker</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="../perform/go-live.html">Go live</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="osc.html">OSC addresses</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-15.html">What's new in lumap 0.15</a>, <a href="whats-new/0-13.html">What's new in lumap 0.13</a>, <a href="../developers/film-kit.html">The film kit</a>, <a href="../developers/unity.html">Unity, step by step</a>, <a href="../developers/lab.html">The lab</a>.</p>
 </details>
 <h3 id="follow-on">follow-on <a class="heading-link" href="#follow-on" aria-label="Link to: follow-on"><span aria-hidden="true">#</span></a></h3>
 <p>A cue that starts by itself when the one before has finished, so the list of cues runs itself.</p>
@@ -2104,8 +2111,8 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>More about it: <a href="../perform/cues.html">Cues and GO</a>.</p>
 <p class="used-on">Used on: <a href="../get-started/top-bar.html">The top bar and the command palette</a>, <a href="../rig/beam-dimming.html">When somebody stands in the beam</a>, <a href="../rig/scan.html">Scan the room</a>, <a href="../rig/controllers.html">Controllers</a>, <a href="../ambient/room-switch.html">The ambient scene</a>, <a href="../ambient/room-lamp.html">The room lamp</a>.</p>
 <details>
-<summary>and 14 more</summary>
-<p><a href="../ambient/automations.html">Automations</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../interactive/game-mode.html">Game Mode and Room Breaker</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../interactive/zones-and-gestures.html">Zones and gestures</a>, <a href="../perform/console.html">The Perform console</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="../perform/go-live.html">Go live</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-13.html">What's new in lumap 0.13</a>, <a href="../developers/game-kit.html">The game kit</a>.</p>
+<summary>and 15 more</summary>
+<p><a href="../ambient/automations.html">Automations</a>, <a href="../ambient/after-a-restart.html">Keep the room running</a>, <a href="../interactive/phone-remote.html">Phone remote</a>, <a href="../interactive/game-mode.html">Game Mode and Room Breaker</a>, <a href="../interactive/companion.html">AI Companion</a>, <a href="../interactive/zones-and-gestures.html">Zones and gestures</a>, <a href="../perform/console.html">The Perform console</a>, <a href="../perform/control.html">OSC and MIDI</a>, <a href="../perform/go-live.html">Go live</a>, <a href="shortcuts.html">Keyboard shortcuts</a>, <a href="troubleshooting.html">Troubleshooting</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="whats-new/0-13.html">What's new in lumap 0.13</a>, <a href="../developers/game-kit.html">The game kit</a>, <a href="../developers/companion.html">The companion API</a>.</p>
 </details>
 <h3 id="show-mode">show mode <a class="heading-link" href="#show-mode" aria-label="Link to: show mode"><span aria-hidden="true">#</span></a></h3>
 <p>The locked state you run a show in: every projector is open, nothing can be edited by accident, and the controllers work.</p>
@@ -2141,7 +2148,7 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="tempo">tempo <a class="heading-link" href="#tempo" aria-label="Link to: tempo"><span aria-hidden="true">#</span></a></h3>
 <p>How fast the music is, counted in beats per minute.</p>
 <p>More about it: <a href="../perform/show-maker.html">The show maker</a>.</p>
-<p class="used-on">Used on: <a href="../interactive/each-game.html">The room games, one by one</a>, <a href="../perform/music.html">Music</a>.</p>
+<p class="used-on">Used on: <a href="../interactive/each-game.html">The room games, one by one</a>, <a href="../perform/music.html">Music</a>, <a href="../developers/film-kit.html">The film kit</a>.</p>
 <h3 id="bar">bar <a class="heading-link" href="#bar" aria-label="Link to: bar"><span aria-hidden="true">#</span></a></h3>
 <p>A group of beats, four in most songs: the place where you would start counting one again.</p>
 <p>More about it: <a href="../perform/show-maker.html">The show maker</a>.</p>
@@ -2298,6 +2305,11 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <h3 id="surface-role">surface role <a class="heading-link" href="#surface-role" aria-label="Link to: surface role"><span aria-hidden="true">#</span></a></h3>
 <p>What a surface is for in a game: a wall, a door, a portal. lumap guesses it from the surface's name.</p>
 <p>More about it: <a href="../developers/game-kit.html">The game kit</a>.</p>
+<h3 id="film--story-kit">Film &amp; Story Kit <a class="heading-link" href="#film--story-kit" aria-label="Link to: Film &amp; Story Kit"><span aria-hidden="true">#</span></a></h3>
+<p>The folder lumap writes for somebody who animates or edits a film for your room: every surface, a matte for each, a room backdrop and a Blender script.</p>
+<p>Also: film kit, film-kit.json.</p>
+<p>More about it: <a href="../developers/film-kit.html">The film kit</a>.</p>
+<p class="used-on">Used on: <a href="../perform/go-live.html">Go live</a>, <a href="whats-new/0-16.html">What's new in lumap 0.16</a>, <a href="../developers/game-kit.html">The game kit</a>.</p>
 <h3 id="baked-warp">baked warp <a class="heading-link" href="#baked-warp" aria-label="Link to: baked warp"><span aria-hidden="true">#</span></a></h3>
 <p>A projector's shape saved as a picture, so that a game can fit your wall without lumap running.</p>
 <p>More about it: <a href="../developers/game-kit.html">The game kit</a>.</p>
@@ -2534,10 +2546,12 @@ other names for the same thing, in the app or in a show file. Each entry says wh
 <p>Steps through your <a class="term" data-term="cue" href="../perform/cues.html">cues</a>, waits out fades, photographs the wall through the camera, and scores every surface worst-first against what was meant with one-click fixes.</p>
 <p>Also: Show me how it looks.</p>
 <p>More about it: <a href="../developers/lab.html#post-labproof-proof-sheet">The lab</a>.</p>
+<p class="used-on">Used on: <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
 <h2 id="the-rig-2">The rig <a class="heading-link" href="#the-rig-2" aria-label="Link to: The rig"><span aria-hidden="true">#</span></a></h2>
 <h3 id="it-looks-wrong">It looks wrong <a class="heading-link" href="#it-looks-wrong" aria-label="Link to: It looks wrong"><span aria-hidden="true">#</span></a></h3>
 <p>Checks what is stopping the picture without a camera, or lets you pick what you see from six small drawings with one-click fixes.</p>
 <p>More about it: <a href="../rig/scan.html#it-looks-wrong">Scan the room</a>.</p>
+<p class="used-on">Used on: <a href="whats-new/0-16.html">What's new in lumap 0.16</a>.</p>
 <h2 id="perform-2">Perform <a class="heading-link" href="#perform-2" aria-label="Link to: Perform"><span aria-hidden="true">#</span></a></h2>
 <h3 id="keep-audio-and-video-locked-wait-on-buffer">Keep audio and video locked (wait on buffer) <a class="heading-link" href="#keep-audio-and-video-locked-wait-on-buffer" aria-label="Link to: Keep audio and video locked (wait on buffer)"><span aria-hidden="true">#</span></a></h3>
 <p>Show sync mode that keeps soundtrack audio, <a class="term" data-term="cue" href="../perform/cues.html">cues</a>, and surface videos locked together within 20 ms, with a 2 s pre-roll barrier and two-way buffer hold (or live DJ mode to keep audio running).</p>

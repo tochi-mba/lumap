@@ -164,6 +164,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
@@ -179,6 +180,7 @@
           <li class="level-2"><a href="#set-it-up">Set it up</a></li>
           <li class="level-2"><a href="#keep-it-out-of-the-way">Keep it out of the way</a></li>
           <li class="level-3"><a href="#room-attention-mood--quiet-restraint">Room attention, mood &amp; quiet restraint</a></li>
+          <li class="level-2"><a href="#what-it-does-by-itself-and-undo-tonight">What it does by itself, and Undo tonight</a></li>
           <li class="level-2"><a href="#what-your-ai-may-see">What your AI may see</a></li>
           <li class="level-2"><a href="#room-knowledge--wall-notes-memory-pins">Room knowledge &amp; Wall notes (Memory Pins)</a></li>
         </ul>
@@ -232,6 +234,21 @@ The persistent speech helper starts when AI Companion turns on, says curly apost
 cleanly without popping a window, ducks songs and <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sounds</a> underneath it, and stops the
 moment you mute, clear speech, switch AI Companion off, or <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> the room. If the speech helper
 cannot run, the card warns <em>Voice is not working</em> and keeps speaking via bubbles.</p>
+<h2 id="what-it-does-by-itself-and-undo-tonight">What it does by itself, and Undo tonight <a class="heading-link" href="#what-it-does-by-itself-and-undo-tonight" aria-label="Link to: What it does by itself, and Undo tonight"><span aria-hidden="true">#</span></a></h2>
+<p>When Claude answers the companion, everyday changes happen at once: the ambient pieces and
+brightness, the companion itself (where it stands, its mood, where it looks, being quiet, its
+card), timers, wall notes and turning the sound down. An ambient change also needs <em>Let the AI
+change the ambient scene</em> and no show holding the room. Anything else, such as saving, deleting,
+starting or stopping a show, moving a surface or making the sound much louder, waits on an approval
+card for your yes.</p>
+<p>Everything it changed this evening is listed under <em>What it did tonight</em> on the card, newest
+first, each line in words with the time and who asked (&quot;Put the globe on the shelf, 21:14, asked
+from a phone&quot;), with a tick box beside it. <strong>Undo what it did tonight</strong> takes back every ticked
+line, newest first. It never rolls back your own work: a piece or setting you changed yourself
+afterwards is left alone, and its line says so (<em>kept your edit to ...</em>). An evening runs until
+6 in the morning.</p>
+<p>A message from a guest's phone with words such as &quot;save&quot;, &quot;delete&quot;, &quot;scan&quot;, &quot;camera&quot;, &quot;<a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>&quot;,
+&quot;go live&quot; or &quot;undo&quot; in it is refused before the companion sees it.</p>
 <h2 id="what-your-ai-may-see">What your AI may see <a class="heading-link" href="#what-your-ai-may-see" aria-label="Link to: What your AI may see"><span aria-hidden="true">#</span></a></h2>
 <p>Nothing reaches your assistant from the wall unless <em>Enable AI vision feed</em> is ticked. These shape
 the picture it gets:</p>
@@ -281,7 +298,7 @@ to connect an assistant.</p>
             <a class="prev" rel="prev" href="own-game.html"><span>Previous</span>Make your own game</a>
             <a class="next" rel="next" href="co-pilot.html"><span>Next</span>Co-Pilot</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -164,6 +164,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
@@ -280,8 +281,8 @@ service call or <a class="term" data-term="json" href="../developers/lab.html">J
 rule cannot change what the live show refuses, flashes and notices stay dark during a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>,
 and an <a class="term" data-term="atmosphere" href="atmospheres.html">Atmosphere</a> is sent as the <code>apply_atmosphere</code> command, so it is refused while a show has
 the room (a show running by itself, music playing, a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> fading or a list part way through)
-exactly as the companion's changes to the ambient scene are, and refused too while the room is
-taken over by hand until <em>Resume Auto</em>. The refusal is in the rule's trace and the command
+exactly as the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s changes to the ambient scene are, and refused too while the room is
+taken over by hand, until that change ends by itself or you press <em>Resume Auto</em>. The refusal is in the rule's trace and the command
 log. A rule's Atmosphere never takes the room over itself, and a rule with an Atmosphere counts
 as automation, so a person's change by hand holds it off. <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="mcp" href="../developers/mcp.html">MCP</a> and the phone can send the
 same command (<code>{&quot;cmd&quot;: &quot;apply_atmosphere&quot;, &quot;preset&quot;: &quot;Calm night&quot;}</code>). A rule edited, added or switched while
@@ -317,7 +318,7 @@ unlit webcam cannot see in pitch darkness).</li>
             <a class="prev" rel="prev" href="controller-lamps.html"><span>Previous</span>Controllers as lamps</a>
             <a class="next" rel="next" href="presence.html"><span>Next</span>Presence and the manual override</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/automations.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Automations&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fautomations.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/automations.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Automations&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fautomations.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

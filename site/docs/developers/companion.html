@@ -164,6 +164,7 @@
           </ul></details>
           <details open><summary>Developers</summary><ul>
             <li><a href="game-kit.html">The game kit</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="companion.html" aria-current="page">The companion API</a></li>
             <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
@@ -184,6 +185,7 @@
           <li class="level-3"><a href="#mcp">MCP</a></li>
           <li class="level-3"><a href="#lab-api-post-labact--get-lab">Lab API (POST /lab/act &amp; GET /lab/*)</a></li>
           <li class="level-3"><a href="#osc-udp">OSC (UDP)</a></li>
+          <li class="level-2"><a href="#rights-and-undo-tonight">Rights and Undo tonight</a></li>
           <li class="level-2"><a href="#drop-in-sdk-export">Drop-in SDK Export</a></li>
         </ul>
       </nav>
@@ -198,7 +200,7 @@
 <li><p><strong><code>lumap-core::companion</code></strong> (<code>mod.rs</code>, <code>attention.rs</code>, <code>mood.rs</code>, <code>safe_map.rs</code>, <code>sdk.rs</code>):</p>
 <ul>
 <li>Standardized config (<code>[companion]</code> in <code>.lumap.toml</code>): <code>enabled</code>, <code>name</code>, <code>projector</code>, <code>avatar_path</code>, <code>avatar_style</code>, <code>accent</code>, <code>screen_size</code>, <code>home</code>, <code>move_speed</code>, <code>auto_avoid_blur</code>, <code>max_blur_px</code>, <code>auto_avoid_shadows</code>, <code>min_light</code>, <code>auto_avoid_clutter</code>, <code>stay_on_mapped_surfaces</code>, <code>pause_during_show</code>, <code>idle_sleep_seconds</code>, <code>adaptive_text_scale</code>, <code>follow_camera</code>, <code>speak_audio</code>, <code>dead_zones</code>, <code>allowed_surfaces</code>, <code>blocked_surfaces</code>, <code>allow_camera_view</code>, <code>allow_ai_vision_override</code>, <code>allow_ambient_edits</code>, and granular <code>vision</code> (<code>CompanionVisionConfig</code>: <code>mode</code>, <code>simulate_blur</code>, <code>simulate_shadows</code>, <code>simulate_washout</code>, <code>mask_blurry_zones</code>, <code>mask_shadow_zones</code>, <code>mask_user_dead_zones</code>, <code>mask_unmapped_areas</code>, <code>mask_fill</code>, <code>include_self</code>, <code>annotate_*</code>, resolution).</li>
-<li><strong>Shared room attention &amp; mood (<code>attention.rs</code>, <code>mood.rs</code>):</strong> Pure, hardware-free <code>AttentionState</code>, <code>BlinkClock</code>, <code>PieceWatcher</code>, <code>MoodState</code>, and <code>CreatureLife</code> shared by <a class="term" data-term="companion" href="../interactive/companion.html">Companion</a>, <a class="term" data-term="mote" href="../design/creatures-and-illusions.html#mote-the-pet">Mote</a> (<code>PetMood</code> / <code>PetPose</code> suggestions), and future room <a class="term" data-term="creature" href="../design/creatures-and-illusions.html">creatures</a>. Scores speakers, hands, changed pieces/pins (<code>&lt; 0.5 s</code> interrupt), game balls, room viewers, own words, and an <strong>out-into-room</strong> gaze when nobody is visible; holds locks <code>1..=6 s</code> with saccade jumps and <code>&lt; 4 s</code> max stare; varies blink gaps unevenly; feeds slow <code>energy</code> and <code>cheer</code> from <code>PresenceState</code>, room hour, audio loudness/beat certainty, conversation, and hushes; wakes with a stretch on <code>Greeting</code> or speech and restores mood cleanly after <code>Say</code>; caps non-talking vertical motion <code>&lt; 2%</code> of picture height, halves movement in <em>Calm</em> (Focus / Night / quiet), and freezes idle flicker during film playback (<code>project_film_playing</code>).</li>
+<li><strong>Shared room attention &amp; mood (<code>attention.rs</code>, <code>mood.rs</code>):</strong> Pure, hardware-free <code>AttentionState</code>, <code>BlinkClock</code>, <code>PieceWatcher</code>, <code>MoodState</code>, and <code>CreatureLife</code>, used by the <a class="term" data-term="companion" href="../interactive/companion.html">Companion</a> and kept free of the editor so other room <a class="term" data-term="creature" href="../design/creatures-and-illusions.html">creatures</a> can share them. <code>MoodState</code> also offers <code>suggested_pet_mood</code> / <code>suggested_pet_pose</code> for <a class="term" data-term="mote" href="../design/creatures-and-illusions.html#mote-the-pet">Mote</a>, but Mote does not read them yet: its mood and pose are still set by hand. Scores speakers, hands, changed pieces/pins (<code>&lt; 0.5 s</code> interrupt), game balls, room viewers, own words, and an <strong>out-into-room</strong> gaze when nobody is visible; holds locks <code>1..=6 s</code> with saccade jumps and <code>&lt; 4 s</code> max stare; varies blink gaps unevenly; feeds slow <code>energy</code> and <code>cheer</code> from <code>PresenceState</code>, room hour, audio loudness/beat certainty, conversation, and hushes; wakes with a stretch on <code>Greeting</code> or speech and restores mood cleanly after <code>Say</code>; caps non-talking vertical motion <code>&lt; 2%</code> of picture height, halves movement in <em>Calm</em> (Focus / Night / quiet), and freezes idle flicker during film playback (<code>project_film_playing</code>).</li>
 <li><strong><code>SafeMap</code></strong> (<code>48 × 27</code> spatial legibility solver): combines scan focus blur (<code>room_optics</code>), scan cast-shadow/light transmission, scanned high-clutter keep-dark regions (<code>AutoClutter</code>), mapped surface outlines (a quad's corners or a <a class="term" data-term="bezier-mesh" href="../design/bezier-mesh.html">Bezier mesh</a>'s edge, not its bounding box, so the bare wall round a tilted or curved surface stays unmapped), per-surface allow/block policies, and user <code>DeadZone</code>s so every <code>move</code> command automatically clamps out of blurry, dark, cluttered, or keep-out regions to the nearest sharp, bright spot (<code>PlacementResult { position, clamped, blocked_by, legibility, surface }</code>), and exposes per-surface <code>surface_stats</code> plus merged <code>excluded_rects</code>.</li>
 <li><strong><code>SafeSpot</code> hints</strong>: computes up to 6 legible anchor positions across mapped surfaces so agents know immediately where text is crispest.</li>
 </ul>
@@ -300,6 +302,39 @@
 <li><code>/companion/mood</code> (mood string)</li>
 </ul>
 <hr>
+<h2 id="rights-and-undo-tonight">Rights and Undo tonight <a class="heading-link" href="#rights-and-undo-tonight" aria-label="Link to: Rights and Undo tonight"><span aria-hidden="true">#</span></a></h2>
+<p><code>lumap-core::companion::rights</code> is one table that sorts every bus command into one of three
+groups, <code>CompanionRight::DoesIt</code>, <code>AsksFirst</code> and <code>Never</code>. <code>command_right</code> matches every
+<code>Command</code> variant with no wildcard arm, so a new command does not compile until it has a group, and
+the test <code>every_command_is_in_exactly_one_right_group</code> checks the table.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Rights and Undo tonight"><table class="api-table">
+<thead><tr><th scope="col">Group</th><th scope="col">Commands and parameters</th></tr></thead>
+<tbody>
+<tr><td><code>DoesIt</code></td><td>the ambient pieces and scene (<code>ambient_add_piece</code> ... <code>ambient_set_piece</code>, <code>apply_atmosphere</code>, showing or hiding the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a>), the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> itself (<code>companion_move</code>, <code>companion_mood</code>, <code>companion_look_at</code>, <code>companion_quiet</code>, <code>companion_card</code>, and <code>set_param</code> on <code>/companion/x</code>, <code>/y</code>, <code>/surface</code>, <code>/mood</code>, <code>/say</code>, <code>/card</code>, <code>/quiet</code>, <code>/look</code>, <code>/page</code>), ambient brightness, style and night, the controller light bar, timers and pins, and a sound level that goes down or up by at most <code>0.15</code></td></tr>
+<tr><td><code>AsksFirst</code></td><td><a class="term" data-term="cue" href="../perform/cues.html">cues</a>, starting and stopping a show, blackout, going live, games, surfaces, looks, windows, undo and redo, saving, a sound level more than <code>0.15</code> louder, any <code>set_param</code> that names a person or a spotlight, and every parameter not listed in the other two groups</td></tr>
+<tr><td><code>Never</code></td><td><code>scan_all</code>, <code>align_check</code>, <code>rescan_displays</code>, and <code>set_param</code> under <code>/camera</code>, <code>/scan</code>, <code>/record</code>, <code>/network</code>, <code>/remote</code>, <code>/share</code>, <code>/web</code>, <code>/tls</code>, <code>/auth</code>, <code>/key</code>, <code>/file</code>, <code>/rights</code>, any <code>/companion/allow_*</code>, the companion's vision and its allowed and blocked surfaces</td></tr>
+</tbody></table></div>
+<p><code>RightContext</code> can move a <code>DoesIt</code> command up to <code>AsksFirst</code>: <code>target_is_person</code>, or an
+<code>estimated_cost_cents</code> over 1. <code>Actor::Companion(CompanionAsker)</code> records who asked (<code>owner</code>,
+<code>phone</code>, <code>guest_phone</code>, <code>voice</code>, <code>outside_ai</code>, <code>co_pilot</code>). A bus dispatch with that actor refuses
+<code>Never</code>, holds <code>AsksFirst</code> until <code>dispatch_approved</code>, refuses <code>AsksFirst</code> from a guest's phone,
+and lets each guest make one <code>DoesIt</code> change every 20 seconds (<code>GuestCooldown</code>).</p>
+<p>What uses the table today: when Claude answers the companion, a tool call in the <code>DoesIt</code> group
+runs without an approval card (an ambient change also needs <em>Let the AI change the ambient scene</em> and no
+show holding the room); every other call shows a card. A guest phone's companion message that
+mentions saving, deleting, the scan, the camera, keys, files, rights, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, going live, the
+show or undo is refused at the web boundary (<code>guest_phrase_permitted</code>).</p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> nothing in the app dispatches as <code>Actor::Companion</code> yet, so the bus refusals, the guest's
+20-second limit and the cost rule only run in tests; <code>companion_command_right</code> (the <a class="term" data-term="http" href="lab.html">HTTP</a> companion
+API) and <code>local_intent_right</code> (offline phrases) are defined but not called, and no caller fills in
+<code>estimated_cost_cents</code>.</p>
+</div>
+<p><strong>Undo tonight.</strong> Each companion change, from a Claude run or an offline phrase, is kept in
+<code>bus.tonight</code> with its evening (<code>lumap_core::undo::evening_key</code>, which rolls over at 06:00 local
+time), the time, who asked and a sentence. <code>Editor::undo_what_companion_did_tonight</code> reverses the
+ticked ones, newest first, by making the opposite change: a three-way merge of the project before
+and after each step, so a value the owner changed since is kept and named in
+<code>TonightUndoReport::kept</code>, never rolled back.</p>
 <h2 id="drop-in-sdk-export">Drop-in SDK Export <a class="heading-link" href="#drop-in-sdk-export" aria-label="Link to: Drop-in SDK Export"><span aria-hidden="true">#</span></a></h2>
 <p>Click <strong>Export Companion SDK…</strong> in the studio's Connect AI tab (or <code>{&quot;do&quot;: &quot;companion&quot;, &quot;export_sdk&quot;: &quot;&lt;dir&gt;&quot;}</code>) to write:</p>
 <ul>
@@ -322,7 +357,7 @@
             <a class="prev" rel="prev" href="unity.html"><span>Previous</span>Unity, step by step</a>
             <a class="next" rel="next" href="companion-clients.html"><span>Next</span>Companion clients for Python and Node</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20companion%20API&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20companion%20API&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

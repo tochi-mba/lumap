@@ -164,6 +164,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
@@ -184,6 +185,12 @@ the cues, to hear the order and the fades. <a class="term" data-term="go" href="
 cue of a list that runs itself moves the music to that cue's place, so the two stay together.
 lumap listens for where the sound really is and makes the cues wait when a song starts late, so
 pictures land on the beat they were made for.</p>
+<p>You can change the list while the show plays in the editor. A change that leaves the song you
+hear where it is (moving or removing a later song, the crossfade) keeps it playing without a
+break. A change that moves it goes on from the same moment of the show, as a seek does, with the
+song that now falls there, and the status bar says so (&quot;Music changed. Continuing with Intro from
+0:03 in the show.&quot;). When the list now ends before that moment, the music stops and the status bar
+says why. A paused show stays paused, and with nothing playing an edit starts nothing.</p>
 <p>Tick <strong>React to any music this computer plays</strong> to let audio-reactive looks, locked looks, the
 <a class="term" data-term="audio-scope" href="../design/room-widgets.html">Audio scope</a>, and the Now Playing panel follow whatever Spotify, a browser, or another app plays
 through your speakers on Windows (lumap listens only while this is on, and the sound is never
@@ -221,7 +228,7 @@ song and choose <em>Halve its tempo</em> or <em>Double its tempo</em>.</p>
             <a class="prev" rel="prev" href="self-running-list.html"><span>Previous</span>A list that runs itself</a>
             <a class="next" rel="next" href="show-maker.html"><span>Next</span>The show maker</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/music.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Music&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fmusic.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/music.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Music&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fmusic.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -164,6 +164,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
@@ -178,6 +179,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#the-check-and-show-mode">The check and show mode</a></li>
           <li class="level-2"><a href="#in-short">In short</a></li>
+          <li class="level-2"><a href="#a-film-made-in-another-program">A film made in another program</a></li>
           <li class="level-2"><a href="#the-displays-stay-on">The displays stay on</a></li>
           <li class="level-2"><a href="#show-clock-and-buffer-wait">Show clock and buffer wait</a></li>
         </ul>
@@ -213,6 +215,12 @@ of the screen shows every projector's picture, large; if none is on it says <em>
 within 2s to unlock the editor</em> after the first), or tap <em>Unlock editor</em> and then <em>Tap again to
 unlock editor</em>. The projectors stay open and the show keeps playing; you are back in the
 workspace you went live from.</p>
+<h2 id="a-film-made-in-another-program">A film made in another program <a class="heading-link" href="#a-film-made-in-another-program" aria-label="Link to: A film made in another program"><span aria-hidden="true">#</span></a></h2>
+<p>A film animated in Blender or cut in a video editor for this room goes live like any other
+content. Export the room with <strong>Export Film &amp; Story Kit...</strong>, make the film against its mattes and
+backdrop, then bring it back with <strong>Import Creator Film / Folder...</strong>: each surface gets its own
+render, or its part of one master file, in one undo step, and a <code>markers.json</code> becomes <a class="term" data-term="cue" href="cues.html">cues</a>. The
+check above then finds the films like any other. See <a href="../developers/film-kit.html">The film kit</a>.</p>
 <h2 id="the-displays-stay-on">The displays stay on <a class="heading-link" href="#the-displays-stay-on" aria-label="Link to: The displays stay on"><span aria-hidden="true">#</span></a></h2>
 <p>While a projector window is open, in show mode or not, lumap holds the computer's displays on:
 a show that runs on <a class="term" data-term="cue" href="cues.html">cues</a>, <a class="term" data-term="osc" href="control.html#osc">OSC</a>, <a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a> or the phone remote is not blacked out when the system's
@@ -233,12 +241,13 @@ up and re-seeks.</p>
             <li><a href="console.html">The Perform console</a><span>Every button you run the show with, and why one is greyed out.</span></li>
             <li><a href="music.html">Music</a><span>Add songs, and let the cues keep time with them.</span></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
+            <li><a href="../developers/film-kit.html">The film kit</a><span>Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="control.html"><span>Previous</span>OSC and MIDI</a>
             <a class="next" rel="next" href="setlists.html"><span>Next</span>Setlists</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/go-live.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Go%20live&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fgo-live.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/go-live.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Go%20live&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fgo-live.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
