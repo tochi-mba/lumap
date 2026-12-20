@@ -1916,7 +1916,7 @@ A look. Warm shafts of light fanning down from above, dust drifting in them. For
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
-Used on: [Atmospheres](../ambient/atmospheres.md).
+Used on: [The content library](../design/library.md), [Atmospheres](../ambient/atmospheres.md).
 
 ### CRT phosphor
 
@@ -3133,12 +3133,12 @@ Small messages that show programs send each other over the network, such as "mas
 
 More about it: [OSC and MIDI](../perform/control.md#osc).
 
-Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [Images, video and other content](../design/media.md).
+Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [The content library](../design/library.md).
 
 <details>
-<summary>and 22 more</summary>
+<summary>and 23 more</summary>
 
-[Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Screens and windows](../design/screens.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Images, video and other content](../design/media.md), [Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Screens and windows](../design/screens.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -3158,7 +3158,7 @@ Also: parameter address.
 
 More about it: [OSC addresses](osc.md).
 
-Used on: [OSC and MIDI](../perform/control.md).
+Used on: [The content library](../design/library.md), [OSC and MIDI](../perform/control.md).
 
 ### port
 
@@ -3225,7 +3225,7 @@ Ties a real fader or button to a control in lumap: pick the control, then move t
 
 More about it: [OSC and MIDI](../perform/control.md#midi-learn).
 
-Used on: [The window](../get-started/window.md), [Room effects](../design/room-effects.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
+Used on: [The window](../get-started/window.md), [The content library](../design/library.md), [Room effects](../design/room-effects.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
 
 ## For developers
 

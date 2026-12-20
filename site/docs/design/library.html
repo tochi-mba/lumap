@@ -172,6 +172,14 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#light-and-set-up">Light and Set up</a></li>
+          <li class="level-2"><a href="#a-looks-own-settings">A look's own settings</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">The content library</li></ol></nav>
 <h1 id="the-content-library">The content library</h1>
@@ -202,6 +210,25 @@ illusion</a>, a pattern, the camera, content in the show) offers <em>Apply to se
 across the whole room</em>) and <em>Inspect settings...</em>; content from a file adds <em>Make unique</em> (a
 copy with its own settings for the selected surfaces), <em>Relink file...</em> and <em>Open containing
 folder</em>, and content nothing shows can be taken out with <em>Remove from show</em>.</p>
+<h2 id="a-looks-own-settings">A look's own settings <a class="heading-link" href="#a-looks-own-settings" aria-label="Link to: A look's own settings"><span aria-hidden="true">#</span></a></h2>
+<p>Pick a look on a surface and its settings show <em>Animation speed</em>, <em>Tint</em> and <em>Move with the
+music</em>. Some looks have a little more, and only those show it:</p>
+<ul>
+<li>One setting of its own, under its own name: <em>Starfield</em> has <em>How many stars</em>, from none to
+twice the usual sky. It starts where the look always was, so a show made before it looks the
+same. Its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> is <code>/source/&lt;id&gt;/dial</code>, a number from 0 to 1 over the whole range, and
+right-clicking it offers a reset, MIDI learn and its <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> path like any other setting.</li>
+<li><em>Start again</em>, on a look with a beginning: <em>Tetris</em> builds its stack from the first few
+blocks. A look like that starts wherever the show's clock happens to be, so <em>Start again</em> runs
+it from its beginning, on the wall too. From another app it is <code>/source/&lt;id&gt;/restart</code>, the same
+message that starts a film again.</li>
+<li>The hour of the show: a look that knows the hour draws for it by itself, with nothing to
+set. <em><a class="term" data-term="sun-shafts" href="looks.html#edges-walls-nature-and-the-rest">Sun shafts</a></em> leans the way the real sun does: low on the left in the morning, high at
+noon, low and redder on the right in the evening, from the sunrise and sunset of the place
+the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a> is set to (guessed from the time zone until one
+is set). An hour held on the wall for a photograph is the hour it draws for. A render or a
+preview has no hour, and shows the look as it always was.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -213,7 +240,7 @@ folder</em>, and content nothing shows can be taken out with <em>Remove from sho
             <a class="prev" rel="prev" href="focus-map.html"><span>Previous</span>Focus map and room realism</a>
             <a class="next" rel="next" href="media.html"><span>Next</span>Images, video and other content</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
