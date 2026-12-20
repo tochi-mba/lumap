@@ -4,7 +4,7 @@ title: Helper programs back off, stay hidden and keep passwords out of sight
 status: open
 priority: 3
 area: sources
-files: [crates/lumap-sources/src/system_sound.rs]
+files: [crates/lumap-sources/src/live_input/system_sound.rs]
 depends: []
 added: 2026-12-20
 ---
