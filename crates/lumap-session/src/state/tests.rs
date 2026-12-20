@@ -605,9 +605,9 @@ fn files_become_sources_and_pending_actions() {
     );
     assert_eq!(e.project.surface("photo-surface").unwrap().output, "right");
     // The photo decodes on a thread of its own: its picture arrives a few frames later.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while e.sources.frame("photo").is_none() && std::time::Instant::now() < deadline {
-        std::thread::sleep(std::time::Duration::from_millis(2));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while e.sources.frame("photo").is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
         e.sources.poll_now();
     }
     assert!(e.sources.frame("photo").is_some());
