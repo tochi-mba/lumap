@@ -815,6 +815,7 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         &read(root, "docs/platforms.json")?,
         &rules,
     )?);
+    problems.extend(crate::adrs::check(root)?);
     Ok(problems)
 }
 

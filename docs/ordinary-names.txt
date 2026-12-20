@@ -2542,4 +2542,4 @@ The camera was moved, not P1
 The projector
 It never does it
 Read more
-Save to keep it.
+Projector Follow is checking the projector

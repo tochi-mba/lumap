@@ -11,12 +11,14 @@ use anyhow::{bail, Context};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod adrs;
 mod coverage;
 mod docs;
 mod em_dashes;
 mod licences;
 mod prints;
 mod scripts;
+mod secrets;
 mod site_docs;
 
 /// Longest a source file may be; longer ones get split into modules.
@@ -129,6 +131,7 @@ fn ci() -> anyhow::Result<()> {
     site_docs::run(&root(), false)?;
     run_platforms_isolation()?;
     prints::run(&root())?;
+    secrets::run(&root())?;
     run("fmt", cargo(&["fmt", "--all", "--check"]))?;
     run(
         "clippy",
@@ -622,6 +625,7 @@ fn main() -> anyhow::Result<()> {
         "check-em-dashes" => em_dashes::run(&root()),
         "check-platforms-isolation" => run_platforms_isolation(),
         "check-prints" => prints::run(&root()),
+        "check-secrets" => secrets::run(&root()),
         "icon" => run(
             "icon",
             cargo(&[
@@ -655,7 +659,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|icon|licences|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|coverage|check-coverage FILE>"),
     }
 }
 

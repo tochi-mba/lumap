@@ -1,4 +1,4 @@
-# 0001: Universal Wi-Fi Camera UI, Guided Probing, Adapter Binding, and Credential Redaction
+# 0002: Universal Wi-Fi Camera UI, Guided Probing, Adapter Binding, and Credential Redaction
 
 - **Status:** Accepted
 - **Date:** 2026-12-18

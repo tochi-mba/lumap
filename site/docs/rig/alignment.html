@@ -221,7 +221,7 @@ what moved:</p>
 <ul>
 <li><strong>The projector</strong> (turned, zoomed or pushed a little): every surface of it moves by that much,
 every corner and every point of a <a class="term" data-term="bezier-mesh" href="../design/bezier-mesh.html">curved mesh</a>, so curves stay curved. It is one step:
-<strong>Undo</strong> takes it back, scan included.</li>
+<strong>Undo</strong> takes it back, scan included, and <strong>Redo</strong> brings both again.</li>
 <li><strong>The camera</strong>: the surfaces stay; the scan is moved to where the camera is now.</li>
 <li><strong>One object</strong> (only its dots disagree): nothing changes, and the message names the surface to
 fit again.</li>
@@ -235,8 +235,15 @@ photos at the moment of the check, which works the same.</p>
 sentence of the position check when it found the projector moved, behind <strong><a class="term" data-term="re-align" href="#before-going-live">Re-align</a></strong> in the
 go-live check, at the top of the live screen, and on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> (<em>Projector bumped?</em>, for
 the full and show links). It runs only when you press it, never under <strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> (the dots are
-light) and never while a show is running (stop the show first). The repaired scan is saved with
-the show.</p>
+light) and never while a show is running (stop the show first). While something else has the
+wall (a scan, its <em>Review surface positions</em> sheet, <a class="term" data-term="place-by-light" href="several-cameras.html#place-by-light">Place by light</a>), the status line says what
+<em>Put it back</em> waits for, and the bar stays up until it starts; nothing else lights the wall
+meanwhile. When the photos could not tell, the go-live check's <strong>Re-align</strong> line offers <em>Scan
+again</em> instead.</p>
+<p>A show that was saved before the repair is saved with it. If it had other changes nobody saved,
+lumap saves nothing by itself: the message ends <em>Save to keep it.</em>, and the repaired scan is
+kept in its folder when you save. Close without saving and the show and its scan are both as
+you last saved them.</p>
 <h2 id="when-the-projector-moves-later">When the projector moves later <a class="heading-link" href="#when-the-projector-moves-later" aria-label="Link to: When the projector moves later"><span aria-hidden="true">#</span></a></h2>
 <p>While the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> is up and a camera is set, lumap checks one
 scanned projector every three minutes, with a short white and black picture. A slip of a few pixels

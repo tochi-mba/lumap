@@ -1336,6 +1336,8 @@ A helper for putting up a second camera: the projector lights what the first one
 
 More about it: [Several cameras](../rig/several-cameras.md#place-by-light).
 
+Used on: [Check the alignment](../rig/alignment.md).
+
 ### blind spot
 
 A part of the wall the camera cannot see, because something stands in front of it.

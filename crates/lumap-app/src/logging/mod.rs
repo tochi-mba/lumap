@@ -1,7 +1,7 @@
 //! Where lumap's log lines go: stderr (as a terminal shows them), two files per run under the
 //! app's local data folder (`%LOCALAPPDATA%\lumap\logs` on Windows), and a ring of recent lines
 //! that the lab harness serves at `GET /lab/logs`. This is lumap's flight recorder: see
-//! `docs/developers/logs.md` and `docs/adr/0005-flight-recorder.md`.
+//! `docs/developers/logs.md` and `docs/adr/0014-flight-recorder.md`.
 //!
 //! Each run writes `lumap-<run>.log`, text for a person, and `lumap-<run>.jsonl`, the same
 //! events as one JSON object a line with fixed fields ([`mod@line`]). An event is a `log::` call
