@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The phone remote's cards now have a small **?** that shows the guide's own sentence for GO, blackout, the room lamp, the game pad, the game being played and the other names on them, with a link to the page. It works on a show network with no internet and never touches the wall.
 - A bumped projector is put back from two photos: press *Put it back* on the moved-projector bar, beside last night's note, in the go-live check, on the live screen or on the phone (show links), and every surface, curved meshes included, moves back onto its object in one undo step. Nothing moves when the photos cannot tell, under Blackout or while a show runs, and scans now keep the guard spots this uses.
 - Scan results now have **Grey by depth**: every reading's depth by the room's own two-view rule, so boxes, frames and doors stand out from the wall by shape.
 - Every run now leaves a JSON log beside the text one, with the same fields on every line; a run that crashed, hung or was killed is kept and the next run says so. `lumap logs why` reads a run and says how it ended, the first error, what was slow, how many pictures the projectors missed and whether other programs had the processor; `lumap logs list` shows the kept runs, and `GET /lab/why` gives the verdict to a script ([Logs](docs/developers/logs.md)).
