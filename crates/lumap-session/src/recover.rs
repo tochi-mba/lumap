@@ -191,7 +191,13 @@ fn start_again(resume: &Resume, quiet: u64, why: &str) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    log::error!("{why}; starting lumap again");
+    // Written and flushed here: this process ends a few lines on.
+    log::error!(
+        event = lumap_core::flight::RUN_RESTARTING,
+        why = why,
+        stuck_in = resume.stuck.as_deref().unwrap_or("");
+        "{why}; starting lumap again"
+    );
     log::logger().flush();
     match std::process::Command::new(exe)
         .args(args(&original, resume, now))
