@@ -13,15 +13,15 @@ last_tested: ""
 
 ## Setup
 
-- Power on the Wi-Fi body camera (`ZC_M11_10651999fd36` or another Wi-Fi body/action cam) and turn on its Wi-Fi mode so the SSID + `WPA2: 12345678` screen is visible.
+- Power on the Wi-Fi body camera (`ZC_M11_0123456789ab` or another Wi-Fi body/action cam) and turn on its Wi-Fi mode so the SSID + `WPA2: 12345678` screen is visible.
 - Ideally plug in a second USB Wi-Fi adapter so your main Wi-Fi adapter stays on your home router (keeping phone remote + internet alive), OR test single-adapter joining while no projector windows are open.
 - Optional: also have an Android phone running **IP Webcam** or an RTSP/ONVIF camera on your LAN to verify **Network camera / URL** mode.
 
 ## Steps to try
 
 1. Open lumap **Rig -> Camera -> Wi-Fi cameras (Rig)** and click **Scan nearby Wi-Fi**.
-2. Confirm `ZC_M11_10651999fd36` appears under **Likely cameras** with a **Body / Action cam** badge and signal percentage (and other router SSIDs remain reachable under **Other nearby Wi-Fi**).
-3. Click **Join ZC_M11_10651999fd36**, tap the **Use 12345678** chip (or type the WPA2 password shown on the camera), accept any adapter confirmation if shown, and wait for the gateway & auto-probe step.
+2. Confirm `ZC_M11_0123456789ab` appears under **Likely cameras** with a **Body / Action cam** badge and signal percentage (and other router SSIDs remain reachable under **Other nearby Wi-Fi**).
+3. Click **Join ZC_M11_0123456789ab**, tap the **Use 12345678** chip (or type the WPA2 password shown on the camera), accept any adapter confirmation if shown, and wait for the gateway & auto-probe step.
 4. Inspect the probe result: either click **Add Wi-Fi camera** if a live 1-frame preview appears, OR press **Copy probe report** if that firmware uses a locked proprietary protocol.
 5. Switch to the **Network camera / URL** tab, run **Find cameras on this network** (ONVIF) or enter a direct `rtsp://` / `http://` MJPEG URL (e.g. phone IP Webcam `http://<phone-ip>:8080/video`), click **Test stream**, and add it as a camera slot.
 6. Confirm **Look through it**, **Rotate left/right**, **Mirror**, and **Remove** work on the new `Wi-Fi camera` slot, and check there is NO false `"take its battery out"` warning on a standard RTSP/HTTP camera.

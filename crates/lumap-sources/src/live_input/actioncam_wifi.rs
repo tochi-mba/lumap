@@ -46,7 +46,7 @@ pub struct ActionCamNetwork {
 /// Any visible Wi-Fi access point parsed from `netsh wlan show networks mode=bssid`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WifiNetwork {
-    /// Broadcast SSID (for example `"ZC_M11_10651999fd36"` or `"ActionCam_4F1A"`).
+    /// Broadcast SSID (for example `"ZC_M11_0123456789ab"` or `"ActionCam_4F1A"`).
     pub ssid: String,
     /// Strongest reported signal percentage across visible BSSIDs (`0..=100`).
     pub signal_percent: u8,

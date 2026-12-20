@@ -12,7 +12,7 @@ Open **Wi-Fi cameras** on Rig's Camera card or in the Calibration Studio. It has
 
 ## Camera hotspot (Wi-Fi)
 
-- **Already connected in Windows:** If a Wi-Fi adapter is already on a camera hotspot (such as `ZC_M11_10651999fd36` on gateway `192.168.169.1`), a green banner offers **Detect & connect stream** to probe the camera right away.
+- **Already connected in Windows:** If a Wi-Fi adapter is already on a camera hotspot (such as `ZC_M11_0123456789ab` on gateway `192.168.169.1`), a green banner offers **Detect & connect stream** to probe the camera right away.
 - **Scan nearby Wi-Fi:** Lists **Likely cameras** first (with signal strength and a category badge) and puts everything else in a collapsible **Other nearby Wi-Fi** list with a **Filter Wi-Fi** box so obscure camera names are easy to find.
 - **Wi-Fi adapter safety:** With a spare adapter, lumap uses it cleanly; if joining would disconnect internet or another camera, lumap warns you first. When two or more Wi-Fi adapters exist, pick which one to use from **Wi-Fi adapter**. Joining is never offered while a show is live or a projector window is open.
 - **WPA2 password drawer:** Clicking **Join (network)** opens an inline password box with **Show**/**Hide**, a 1-click **Use 12345678** button for common white-label cameras, **Connect**, and **Cancel**. If joining without a password fails, the drawer stays open so you can enter the password printed on the camera. Passwords are never saved to `.lumap.toml` or logs.

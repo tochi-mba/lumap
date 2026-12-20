@@ -25,10 +25,10 @@ use std::sync::Mutex;
 static LAST_JOIN_PASS: Mutex<Option<String>> = Mutex::new(None);
 
 const HOTSPOT_NETS: &str = "\
-SSID 1 : ZC_M11_10651999fd36
+SSID 1 : ZC_M11_0123456789ab
     Authentication         : WPA2-Personal
     Encryption             : CCMP
-    BSSID 1                : 10:65:19:99:fd:36
+    BSSID 1                : 02:00:00:00:00:01
          Signal            : 94%
 
 SSID 2 : CafeGuestWiFi
@@ -61,7 +61,7 @@ fn adapters_already_on_zc() -> Result<Vec<WifiAdapter>, String> {
         name: "Wi-Fi 2".into(),
         description: "USB Wi-Fi".into(),
         state: "connected".into(),
-        ssid: Some("ZC_M11_10651999fd36".into()),
+        ssid: Some("ZC_M11_0123456789ab".into()),
         ipv4: Some(Ipv4Addr::new(192, 168, 169, 2)),
         gateway: Some(Ipv4Addr::new(192, 168, 169, 1)),
     }])
@@ -216,7 +216,7 @@ fn wifi_cameras_tabs_likely_grouping_filter_and_wpa2_12345678_flow() {
     }));
     settle(&mut h);
     assert!(h
-        .query_by_label("ZC_M11_10651999fd36 (94% signal)")
+        .query_by_label("ZC_M11_0123456789ab (94% signal)")
         .is_some());
     assert!(h.query_by_label("Body / Action cam").is_some());
     assert!(h.query_by_label("Other nearby Wi-Fi (2)").is_some());
@@ -234,7 +234,7 @@ fn wifi_cameras_tabs_likely_grouping_filter_and_wpa2_12345678_flow() {
     assert!(h.query_by_label("NeighborRouter (45% signal)").is_none());
 
     // Joining without a password fails -> keeps drawer open with friendly password prompt.
-    click(&mut h, "Join ZC_M11_10651999fd36");
+    click(&mut h, "Join ZC_M11_0123456789ab");
     click(&mut h, "Connect");
     assert!(eventually(|| {
         h.run_steps(1);
@@ -265,7 +265,7 @@ fn wifi_cameras_tabs_likely_grouping_filter_and_wpa2_12345678_flow() {
     settle(&mut h);
     let views = &h.state().editor.project.camera.views;
     assert_eq!(views.len(), 1);
-    assert_eq!(views[0].name, "ZC_M11_10651999fd36");
+    assert_eq!(views[0].name, "ZC_M11_0123456789ab");
     assert_eq!(views[0].role, CameraRole::Main);
     assert!(matches!(
         &views[0].kind,
@@ -296,7 +296,7 @@ fn fast_path_connected_hotspot_and_proprietary_8899_failure_card() {
     }));
     settle(&mut h);
     assert!(h
-        .query_by_label("Connected to ZC_M11_10651999fd36 on Wi-Fi 2 (gateway 192.168.169.1)")
+        .query_by_label("Connected to ZC_M11_0123456789ab on Wi-Fi 2 (gateway 192.168.169.1)")
         .is_some());
 
     click(&mut h, "Detect & connect stream");

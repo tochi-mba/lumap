@@ -35,13 +35,13 @@ SSID 3 : Sightline_02
     BSSID 1                 : aa:bb:cc:dd:ee:02
          Signal             : 64%
 
-SSID 4 : ZC_M11_10651999fd36
+SSID 4 : ZC_M11_0123456789ab
     Network type            : Infrastructure
     Authentication          : WPA2-Personal
     Encryption              : CCMP
-    BSSID 1                 : 10:65:19:99:fd:36
+    BSSID 1                 : 02:00:00:00:00:01
          Signal             : 45%
-    BSSID 2                 : 10:65:19:99:fd:37
+    BSSID 2                 : 02:00:00:00:00:02
          Signal             : 94%
 ";
 
@@ -77,11 +77,11 @@ fn parses_all_networks_with_hints_auth_and_strongest_bssid_dedup() {
     assert_eq!(all[1].hint, CameraSsidHint::Generalplus);
     assert_eq!(all[1].auth, WifiAuth::Open);
 
-    assert_eq!(all[3].ssid, "ZC_M11_10651999fd36");
+    assert_eq!(all[3].ssid, "ZC_M11_0123456789ab");
     assert_eq!(all[3].hint, CameraSsidHint::BodyOrActionCam);
     assert_eq!(all[3].auth, WifiAuth::Wpa2);
     assert_eq!(all[3].signal_percent, 94);
-    assert_eq!(all[3].bssid.as_deref(), Some("10:65:19:99:fd:37"));
+    assert_eq!(all[3].bssid.as_deref(), Some("02:00:00:00:00:02"));
 }
 
 #[test]
@@ -92,13 +92,13 @@ SSID 1 :
     Authentication          : Open
     Signal                  : 50%
 
-SSID 2 : ZC_M11_10651999fd36
+SSID 2 : ZC_M11_0123456789ab
     Authentifizierung       : WPA2-Personal
     BSSID 1                 : aa:bb:cc:dd:ee:11
          Signal             : 52%
 
 Interface name : Wi-Fi 2
-SSID 1 : ZC_M11_10651999fd36
+SSID 1 : ZC_M11_0123456789ab
     BSSID 1                 : aa:bb:cc:dd:ee:11
          Signal             : 87%
 
@@ -109,7 +109,7 @@ SSID 2 : Tapo_Cam_Living
 ";
     let nets = parse_all_netsh_networks(multi_iface);
     assert_eq!(nets.len(), 2);
-    assert_eq!(nets[0].ssid, "ZC_M11_10651999fd36");
+    assert_eq!(nets[0].ssid, "ZC_M11_0123456789ab");
     assert_eq!(nets[0].signal_percent, 87);
     assert_eq!(nets[0].auth, WifiAuth::Wpa2);
     assert_eq!(nets[1].ssid, "Tapo_Cam_Living");
@@ -128,7 +128,7 @@ fn classifies_camera_ssids_across_brands() {
         CameraSsidHint::Generalplus
     );
     assert_eq!(
-        classify_camera_ssid("ZC_M11_10651999fd36"),
+        classify_camera_ssid("ZC_M11_0123456789ab"),
         CameraSsidHint::BodyOrActionCam
     );
     assert_eq!(
@@ -217,10 +217,10 @@ fn a_join_says_what_it_cuts_off_and_never_takes_the_only_adapter() {
 #[test]
 fn an_adapter_already_on_the_camera_s_network_is_not_offered_a_join() {
     let on_camera = parse_netsh_interfaces(
-        "    Name                   : WiFi\n    State                  : connected\n    SSID                   : ActionCam_f8160c220c72\n",
+        "    Name                   : WiFi\n    State                  : connected\n    SSID                   : ActionCam_ba9876543210\n",
     );
     let plan = plan_join(&on_camera, &[]);
-    assert_eq!(plan.joined.as_deref(), Some("ActionCam_f8160c220c72"));
+    assert_eq!(plan.joined.as_deref(), Some("ActionCam_ba9876543210"));
     assert_eq!(plan.adapter, None, "nothing to join");
     assert_eq!(plan.cuts_off, None);
     assert!(plan.advice.contains("already"), "{}", plan.advice);
@@ -247,12 +247,12 @@ fn an_adapter_already_on_the_camera_s_network_is_not_offered_a_join() {
 fn generalized_plan_recognizes_bodycam_and_selected_ssid_with_gateway() {
     let mut adapters = parse_netsh_interfaces(SAMPLE_INTERFACES);
     adapters[1].state = "connected".into();
-    adapters[1].ssid = Some("ZC_M11_10651999fd36".into());
+    adapters[1].ssid = Some("ZC_M11_0123456789ab".into());
     adapters[1].ipv4 = Some(Ipv4Addr::new(192, 168, 169, 2));
     adapters[1].gateway = Some(Ipv4Addr::new(192, 168, 169, 1));
 
     let plan = plan_wifi_join(&adapters, &[], None, is_camera_like_ssid);
-    assert_eq!(plan.joined.as_deref(), Some("ZC_M11_10651999fd36"));
+    assert_eq!(plan.joined.as_deref(), Some("ZC_M11_0123456789ab"));
     assert_eq!(plan.adapter, None);
     assert!(!plan.second_adapter);
     assert!(
