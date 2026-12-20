@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/graycode.rs, crates/lumap-vision/src/correspondence.rs, crates/lumap-vision/src/depth.rs, crates/lumap-vision/src/merge.rs, crates/lumap-vision/src/doubt.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/store.rs, crates/lumap-session/src/camera.rs, crates/lumap-vision/src/image.rs, crates/lumap-session/src/scan/session_tick.rs]
-depends: [read-the-greys]
+depends: []
 added: 2026-12-15
 ---
 

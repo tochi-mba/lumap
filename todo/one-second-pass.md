@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: [crates/lumap-vision/src/doubt.rs, crates/lumap-vision/src/closeup/mod.rs, crates/lumap-session/src/scan/session.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/detail.rs]
-depends: [direct-light-decides, honest-error-on-every-reading]
+depends: [honest-error-on-every-reading]
 added: 2026-12-15
 ---
 

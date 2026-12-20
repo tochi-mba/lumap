@@ -26,6 +26,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- A scan now names the places lit by bounced light (*lit by bounced light*) in its trouble list, where light off a bright wall flipped the stripes, instead of silently leaving them unread.
 - The show maker now keeps every beat it hears, how many make a bar and how sure it was: a waltz is counted in three, x2, x0.5, tapping and *Bar starts here* stay on the heard beats so a song that slows down keeps its bars, and a song with no clear beat no longer gets a made-up pulse.
 - Phone photos stand upright and are shrunk to 4096 pixels on their longest side, and a photo added or changed during a show opens in the background: the surface keeps what it showed until it is ready, and a file that will not open shows magenta.
 - Shadow fill and Shadow monsters light a soft pool that fades to black well before the edges of the picture, instead of a lit rectangle over the whole frame, and an effect that takes a person's shadow now waits until it has held still for about a second, so a moving show and a camera up to 1.5 s late make no false shadows.

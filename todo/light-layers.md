@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-vision/src/unreached.rs, crates/lumap-vision/src/graycode.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-session/src/scan/data.rs]
-depends: [direct-light-decides]
+depends: []
 added: 2026-12-15
 ---
 

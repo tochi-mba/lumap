@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [.claude/skills/lumap-show/references/fitting.md, crates/lumap-vision/src/unreached.rs, crates/lumap-session/src/scan/surface/mod.rs]
-depends: [direct-light-decides, one-line-for-each-side]
+depends: [one-line-for-each-side]
 added: 2026-12-15
 ---
 
