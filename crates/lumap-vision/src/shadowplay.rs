@@ -6,8 +6,10 @@
 //! and the room strobes. So the pictures made here keep two promises.
 //!
 //! * Where there is no shadow they show the backlight and nothing else: a faint wash over
-//!   whatever part of the backdrop is too dark to throw a shadow at all ([`wash`]), which
-//!   depends on the backdrop alone and is what the camera is told to expect.
+//!   whatever part of the backdrop is too dark to throw a shadow at all ([`wash`]), or that
+//!   wash in a pool that fades to pure black well before every edge of the frame ([`pool`],
+//!   for a [`ShadowPlay::pooled`] one), which depends on the backdrop alone and is what the
+//!   camera is told to expect.
 //! * Inside a shadow nothing is ever darker than that lit wall, so light that spills past a
 //!   shadow's edge, or stays behind when somebody moves, never reads as a shadow itself.
 //!
@@ -77,6 +79,17 @@ pub fn pool_falloff(x: u32, y: u32, w: u32, h: u32) -> f32 {
     let dy = ((f64::from(y) + 0.5) / f64::from(h) - 0.5) * 2.0;
     let r = dx.hypot(dy);
     (1.0 - light::smoothstep(POOL_INNER, POOL_OUTER, r)) as f32
+}
+
+/// How bright (0 to 1) a wall of brightness `b` is under a backlight laid `share` as strong
+/// as the full wash: `b` brought up toward [`WASH`], all the way at a share of 1.
+fn lit_wall(b: f32, share: f32) -> f32 {
+    if share >= 1.0 {
+        b.max(WASH)
+    } else {
+        let b0 = if b.is_nan() { 0.0 } else { b.max(0.0) };
+        b0 + (1.0 - b0) * wash_over(b) * share.max(0.0)
+    }
 }
 
 /// Backlight pool opacity (`0.0..=1.0`) over a backdrop luma `backdrop` at `(x, y)` in `size`.
@@ -186,6 +199,9 @@ pub struct ShadowPlay {
     any: bool,
     monsters: Vec<Monster>,
     born: u64,
+    /// Whether the backlight is a pool that fades to pure black before every edge, rather
+    /// than a wash over the whole frame.
+    pooled: bool,
 }
 
 impl ShadowPlay {
@@ -198,6 +214,25 @@ impl ShadowPlay {
             any: false,
             monsters: Vec::new(),
             born: 0,
+            pooled: false,
+        }
+    }
+
+    /// The same, with the backlight laid as a pool ([`pool_falloff`]) that is pure black at
+    /// every edge of the frame, so a dark wall shows no lit rectangle round the picture.
+    #[must_use]
+    pub fn pooled(mut self) -> Self {
+        self.pooled = true;
+        self
+    }
+
+    /// How strong (0 to 1) the backlight is at pixel `(x, y)`: everywhere whole for a wash,
+    /// fading to nothing before the edges for a pool.
+    fn reach(&self, x: u32, y: u32) -> f32 {
+        if self.pooled {
+            pool_falloff(x, y, self.w, self.h)
+        } else {
+            1.0
         }
     }
 
@@ -305,14 +340,15 @@ impl ShadowPlay {
             for x in 0..self.w {
                 let i = y as usize * self.w as usize + x as usize;
                 let wall = look.backdrop.map(|b| behind(b, (x, y), size));
-                let back = wall.map_or(0.0, wash_over);
+                let share = self.reach(x, y);
+                let back = wall.map_or(0.0, |b| wash_over(b) * share);
                 let front = edge(self.cover[i]) * alpha;
                 let a = front + back * (1.0 - front);
                 if a <= 0.0 {
                     continue;
                 }
                 // Never darker than the wall the backlight has lit.
-                let least = wall.map_or(0.0, |b| b.max(WASH));
+                let least = wall.map_or(0.0, |b| lit_wall(b, share));
                 let wave = if front > 0.0 {
                     let swell = (f64::from(x) * 0.045 + t * 1.7).sin()
                         * (f64::from(y) * 0.05 - t * 1.3).cos();
@@ -343,7 +379,7 @@ impl ShadowPlay {
             let size = (self.w, self.h);
             for y in 0..self.h {
                 for x in 0..self.w {
-                    let a = wash_over(behind(backdrop, (x, y), size));
+                    let a = wash_over(behind(backdrop, (x, y), size)) * self.reach(x, y);
                     if a > 0.0 {
                         let i = (y as usize * self.w as usize + x as usize) * 4;
                         out.data[i..i + 4].fill((a * 255.0).round() as u8);

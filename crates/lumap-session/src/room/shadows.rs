@@ -5,12 +5,50 @@
 //! sum changes what its own shadow is expected to look like, the shadow is lost, the fill
 //! goes, the shadow is found again, and the room strobes at the pace the picture is
 //! refreshed. What is expected instead is the show behind those effects plus the one thing
-//! they draw whatever the shadows do: the backlight that gives a dark wall light to stand in.
+//! they draw whatever the shadows do: the backlight that gives a dark wall light to stand in,
+//! a pool that fades to pure black well before every edge of the frame.
 
+use super::Inputs;
+use crate::vision::Seen;
+use lumap_core::geom::Vec2;
 use lumap_render::Scene;
 use lumap_sources::Frame;
-use lumap_vision::{shadowplay, Gray, Rgba};
-use std::sync::Arc;
+use lumap_vision::{shadow, shadowplay, Gray, Rgba};
+use std::collections::HashMap;
+use std::sync::{Arc, PoisonError};
+
+/// One of the camera's shadow masks for the projector of `inputs.scan` (`which` picks it from
+/// the camera's report), carried from camera pixels to source pixels `size` big through the
+/// scan. `None` without a scan, a camera, a mask for that projector or a map for that camera.
+pub(super) fn from_camera(
+    inputs: &Inputs,
+    (w, h): (u32, u32),
+    which: impl Fn(&Seen) -> &HashMap<String, Arc<Gray>>,
+) -> Option<Gray> {
+    let (scan, vision) = (inputs.scan.as_ref()?, inputs.vision.as_ref()?);
+    let (mask, eye) = {
+        let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let mask = which(&seen).get(&scan.projector).cloned();
+        (mask, scan.eye(&seen.camera))
+    };
+    let (mask, eye) = (mask?, eye?);
+    let (sx, sy) = (
+        f64::from(scan.corr.proj_w) / f64::from(w),
+        f64::from(scan.corr.proj_h) / f64::from(h),
+    );
+    Some(shadow::to_projector(&mask, w, h, &|p: Vec2| {
+        eye.map.sample(Vec2::new(p.x * sx, p.y * sy))
+    }))
+}
+
+/// The shadow somebody has held still for about a second on the projector of `inputs.scan`,
+/// in source pixels `size` big: what an effect that takes a person's shadow takes. A moving
+/// picture or somebody walking past never makes one, however late the camera runs (see
+/// `vision::Seen::caught`). `None` while nobody stands still.
+#[must_use]
+pub fn caught_shadow(inputs: &Inputs, size: (u32, u32)) -> Option<Gray> {
+    from_camera(inputs, size, |seen| &seen.caught)
+}
 
 /// The luma of `scene` drawn `w` by `h` pixels.
 pub(crate) fn luma(scene: &Scene, (w, h): (u32, u32)) -> Gray {
@@ -62,8 +100,8 @@ pub struct Expectation {
     /// those effects lay their backlight over (see `Runtime::set_backdrop`).
     pub backdrop: Gray,
     /// The luma of what reaches the wall whatever the shadows do: the backdrop under the
-    /// backlight of the effects that have one. This is what the camera should see where
-    /// nobody stands.
+    /// backlight of the effects that have one, a pool that is pure black at every edge of the
+    /// frame. This is what the camera should see where nobody stands.
     pub steady: Gray,
 }
 
@@ -87,7 +125,7 @@ pub fn expectation(scene: &Scene, watchers: &[(String, bool)], size: (u32, u32))
         };
     }
     let mut light = Rgba::default();
-    shadowplay::wash(&mut light, &backdrop);
+    shadowplay::pool(&mut light, &backdrop);
     let light = Arc::new(Frame {
         width: light.width,
         height: light.height,
@@ -212,6 +250,30 @@ mod tests {
         // A source that is not in the scene changes nothing.
         let other = expectation(&scene, &[("ghost".into(), true)], size);
         assert_eq!(other.steady, all.steady);
+    }
+
+    #[test]
+    fn the_backlight_the_camera_expects_is_a_pool_that_is_black_at_every_edge() {
+        let scene = scene(0.0);
+        let (w, h) = (64, 36);
+        let lit = expectation(&scene, &[("fx".into(), true)], (w, h));
+        // A black wall stays black at every edge of the frame: no light is expected there.
+        for x in 0..w {
+            for y in [0, h - 1] {
+                assert_eq!(lit.steady.get(x, y), 0, "light expected at ({x}, {y})");
+            }
+        }
+        for y in 0..h {
+            for x in [0, w - 1] {
+                assert_eq!(lit.steady.get(x, y), 0, "light expected at ({x}, {y})");
+            }
+        }
+        // In the middle the pool brings it up to the backlight.
+        assert!(
+            (73..=80).contains(&lit.steady.get(24, 18)),
+            "{}",
+            lit.steady.get(24, 18)
+        );
     }
 
     #[test]

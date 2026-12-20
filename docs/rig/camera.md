@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [phone-camera.md, scan.md, several-cameras.md]
 ---
 # The camera
@@ -69,6 +69,14 @@ Each camera has a purpose, and the app says in a few words what it is:
 | *Film only* | *Record another angle of the show* |
 
 [Which camera does what](several-cameras.md#which-camera-does-what) says which jobs each one gets.
+
+## Shadows from a camera that runs late
+
+A phone camera often shows the room a second or more after it happened. lumap judges each
+picture against what the projector showed when that picture was taken, so a moving show does
+not read as somebody's shadow, even with a camera 1.5 seconds late. An effect that takes a
+person's shadow waits until it has kept its shape for about a second: stand still a moment
+longer than the camera lags, and somebody walking past is never taken.
 
 ## When the camera is on
 

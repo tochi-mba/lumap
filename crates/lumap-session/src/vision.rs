@@ -5,6 +5,8 @@
 //! The worker only runs while something wants it (a paint or room source, a zone or gesture
 //! mapping, the lab), so an ordinary show pays nothing for the camera.
 
+#[path = "vision_catch.rs"]
+mod catch;
 #[path = "vision_clock.rs"]
 pub mod clock;
 
@@ -184,6 +186,9 @@ pub struct Seen {
     pub presence: Option<RoomMotion>,
     /// People's shadows in camera space (255 = shadow), per projector.
     pub shadows: HashMap<String, Arc<Gray>>,
+    /// Shadows that have kept their shape for about a second, in camera space, per projector:
+    /// what an effect that takes somebody's shadow takes. Nothing moving is ever in it.
+    pub caught: HashMap<String, Arc<Gray>>,
     /// Hands, in camera pixels.
     pub hands: Vec<HandPose>,
     /// Gesture readings for the first hand.
@@ -545,6 +550,7 @@ struct VisionDetectors<'a> {
     stays: HashMap<String, Stay>,
     expect: Expect,
     expect_projectors: Vec<String>,
+    catch: catch::Shadows,
     changed: Instant,
     has_frame: bool,
     last_wants_key: WantsKey,
@@ -629,6 +635,7 @@ fn run(
         stays: HashMap::new(),
         expect: Expect::new(),
         expect_projectors: Vec::new(),
+        catch: catch::Shadows::default(),
         changed: Instant::now(),
         has_frame: false,
         last_wants_key: WantsKey::default(),
@@ -816,21 +823,9 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
             report.presence = Some(RoomMotion { energy, centre });
         }
     }
-    for s in &wants.shadows {
-        if s.white.width != det.grey.width || s.white.height != det.grey.height {
-            continue;
-        }
-        let mask = match expected_range.as_ref() {
-            Some(exp) if det.expect.has_projector(&s.projector) => {
-                shadow::mask_expected(&det.grey, exp, &shadow::ShadowSettings::default())
-            }
-            _ => {
-                let expected = shadow::expected(&s.white, &s.black, &s.projected);
-                shadow::mask(&det.grey, &expected, &shadow::ShadowSettings::default())
-            }
-        };
-        report.shadows.insert(s.projector.clone(), Arc::new(mask));
-    }
+    let judged = (&det.expect, expected_range.as_ref());
+    det.catch
+        .judge(&det.grey, judged, &wants.shadows, t_det, &mut report);
     if wants.hands {
         if let Some(why) = det.handless.take() {
             // Said once: something asked for hands, and none will ever be seen.

@@ -14,7 +14,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
 use lumap_vision::room_fx::Lamp;
-use lumap_vision::{letters, paint, physics, shadow, shadowplay, trace, Gray, Rgba};
+use lumap_vision::{letters, paint, physics, shadowplay, trace, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -32,7 +32,7 @@ mod solids;
 mod tests;
 pub mod whole;
 
-pub use shadows::{brightest, expectation, Expectation};
+pub use shadows::{brightest, caught_shadow, expectation, Expectation};
 pub use signals::LiveSignals;
 
 /// Frame rate room content renders at.
@@ -471,7 +471,7 @@ fn render_room_effect(
         RoomEffect::ShadowFill | RoomEffect::ShadowMonsters => {
             let play = state
                 .shadows
-                .get_or_insert_with(|| shadowplay::ShadowPlay::new(w, h));
+                .get_or_insert_with(|| shadowplay::ShadowPlay::new(w, h).pooled());
             let look = shadowplay::Look {
                 color,
                 backdrop: inputs.backdrop.as_deref(),
@@ -630,24 +630,7 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
             return shadows::sim_shadow_blob(w, h, u, v);
         }
     }
-    let (Some(scan), Some(vision)) = (&inputs.scan, &inputs.vision) else {
-        return Gray::new(w, h);
-    };
-    let (mask, eye) = {
-        let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        let mask = seen.shadows.get(&scan.projector).cloned();
-        (mask, scan.eye(&seen.camera))
-    };
-    let (Some(mask), Some(eye)) = (mask, eye) else {
-        return Gray::new(w, h);
-    };
-    let (sx, sy) = (
-        f64::from(scan.corr.proj_w) / f64::from(w),
-        f64::from(scan.corr.proj_h) / f64::from(h),
-    );
-    shadow::to_projector(&mask, w, h, &|p: Vec2| {
-        eye.map.sample(Vec2::new(p.x * sx, p.y * sy))
-    })
+    shadows::from_camera(inputs, size, |seen| &seen.shadows).unwrap_or_else(|| Gray::new(w, h))
 }
 
 /// How long a backdrop stands after the app last gave one. While a camera watches for

@@ -92,16 +92,36 @@ fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
         }
     }
     assert!(white > 4, "{white}");
-    // With a camera watching, the backlight comes up on a dark backdrop, under the fill.
+    // With a camera watching, the backlight comes up on a dark backdrop, under the fill. It
+    // is a pool: whole beside the shadow, and pure black at every edge of the frame, so no
+    // lit rectangle shows round the picture on a dark wall.
     let watched = Inputs {
         backdrop: Some(Arc::new(Gray::new(16, 9))),
         ..pointer.clone()
     };
     let lit = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
-    let wall = pixel(&lit, 10, 10);
+    let wall = pixel(&lit, 200, 180);
     assert_eq!(wall[..3], [255, 255, 255]);
     assert!((76..=77).contains(&wall[3]), "{wall:?}");
     assert_eq!(pixel(&lit, 320, 180)[3], 255);
+    assert_eq!(pixel(&lit, 10, 10), [0; 4], "the corner is left dark");
+    for x in 0..640 {
+        for y in [0, 359] {
+            assert_eq!(pixel(&lit, x, y), [0; 4], "light at the edge ({x}, {y})");
+        }
+    }
+    for y in 0..360 {
+        for x in [0, 639] {
+            assert_eq!(pixel(&lit, x, y), [0; 4], "light at the edge ({x}, {y})");
+        }
+    }
+    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &watched);
+    assert!((76..=77).contains(&pixel(&eyes, 200, 180)[3]));
+    assert_eq!(
+        pixel(&eyes, 10, 10),
+        [0; 4],
+        "the monsters' corner is dark too"
+    );
     // The physics effects have no use for a backdrop.
     let snow = second(RoomEffect::Snow, [1.0; 4], &watched);
     assert_eq!((snow.width, snow.height), (640, 360));

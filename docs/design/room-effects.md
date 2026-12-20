@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [../rig/scan.md, design-on-the-room.md, looks.md]
 ---
 # Room effects
@@ -23,8 +23,10 @@ clear) and the Camera itself. Eight more draw from the scan alone and answer to 
 width and fade; *Clear the paint* (or `/paint/<id>/clear`).
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's *Show on* list puts a room or paint source on one projector or the *Whole room*
-(every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft
-backlight where the wall is dark, so a shadow has light to stand in. Paint with your hand
+(every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft pool
+of light where the wall is dark, so a shadow has light to stand in. The pool fades to black
+well before the edges of the picture, so no lit rectangle shows on a dark wall; stand near
+the middle of the projector's light to throw a shadow. Paint with your hand
 needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
 
 *Letters* lets words fall and settle on the ledges. Type your own in *Letters text*; left empty, it
