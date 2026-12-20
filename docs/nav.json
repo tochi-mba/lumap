@@ -536,6 +536,11 @@
           "anchor": "games"
         },
         {
+          "file": "developers/film-kit.md",
+          "title": "The film kit",
+          "description": "Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back."
+        },
+        {
           "file": "developers/unity.md",
           "title": "Unity, step by step",
           "description": "Send your Unity game to lumap and draw on the real walls."

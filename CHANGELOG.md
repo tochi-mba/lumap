@@ -6,6 +6,29 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Added
+
+- **Export Film & Story Kit...** and **Import Creator Film / Folder...** beside the game kit: a folder for Blender, After Effects, DaVinci Resolve or Premiere with `film-kit.json` (every surface's corners, curve grid, flat texture size and role, the scan's room features, readable spots, and the songs' beats, cues and lyric lines), a white-on-black matte per surface, a numbered corner guide, a darkened room backdrop, a Blender 4/5 startup script and a README. Camera names never go in the kit. Renders named after their surfaces, or one master file, come back onto the surfaces in one undo step, and a `markers.json` becomes cues. See [The film kit](docs/developers/film-kit.md).
+- **Show me how it looks** in Perform (and `POST /lab/proof`): steps through the cues, waits out each fade and for anybody in the camera's view to move away (up to 20 s), photographs the wall and lists every surface worst first (off its edge, too bright, too dim, cut off, nothing arrived), each with a fix. The sheet stays on the computer unless the Co-Pilot may see photos.
+- **It looks wrong** beside the wall line: it first runs the checks that need no camera (Master at 0, a missing file, a scan that did not load, and more) and names one cause with one button; otherwise you pick what you see from six drawings (*Nothing there*, *Slid off*, *Too dark*, *Blurred*, *A bright spot*, *Frozen*), and **That did not help** offers the next cause.
+- **Dome over Your Mug** in the Library's Creatures & 3D: a glass dome round a mapped object with snow, gold, petals or ash (or by the hour) that settles on its real top edge; a controller shake, **Shake dome**, a rule or a hand throws it back up.
+- **Undo what it did tonight** on the companion's card: everything the companion changed this evening, in words with the time and who asked, a tick beside each; it takes back the ticked ones newest first and leaves alone anything you changed yourself since. When Claude answers the companion, everyday changes (the ambient pieces and brightness, the companion's own place, mood, look, quiet and card, timers, sound down) no longer need an approval card.
+- The companion's small talk through Claude runs on a small, quick model (*Haiku 5.5 (fast, low cost)* at low effort, 4 turns, 400 tokens), remembers the last 6 exchanges while the newest is under 10 minutes old, never sends file paths or the show checklist, keeps the key in the computer's password store (*Claude key* with *Test* and *Forget* under *Settings... > Companion / AI*), stops with a plain sentence at *Companion day limit*, and shows today's cost on the card. A message to an outside AI that does not answer within 15 s goes to the companion instead, and messages wait in a visible queue while another answer runs. Re-read (cached) input is counted at its own, lower price.
+- **Settings -> Live shows -> Allow closing while a show is running**. With it off (the default), the window's close button during a live show opens *A show is running* with **Stop show & close**, **Keep running** and *Don't ask again while a show is running*; a second close within 3 seconds still exits at once, and unsaved changes are asked about afterwards.
+- The installer and the portable zip carry `THIRD-PARTY-LICENCES.txt`: the copyright lines and licence texts of every crate built into lumap on Windows, linked from `NOTICE.md`. A crate with neither a licence file nor a licence the build knows stops the installer build with its name.
+
+### Changed
+
+- Closing the window during a live show now asks in a dialog (see above) instead of only a status-bar line asking for a second press.
+- A change by hand to the ambient scene (the brightness, *On Now*, an atmosphere) ends by itself: *Yours until Evening* (the next part of the day, skipping one under 30 minutes away, the default), *For 2 hours* or *Until I say*. The room clock never stops: a bare touch of the brightness changes only the brightness, so dimming at noon still gives the evening scene at 8 with no camera. An empty room still ends it early, *Resume Auto* ends it at once, and it is kept over a restart. It used to hold the room until *Resume Auto* or an empty room seen by the camera.
+- Automations start from at most four plain sentences chosen by what this room can do, each with **Try it** (does it for real for 10 seconds, then puts everything back) and **Keep it**; the rest are under *More ideas*, saying what each lacks, and the editor is behind *Change*. *Try it* is refused while a show runs.
+- **Square to the object** squares a surface on the wall itself, from the room's own straight edges (the up direction and each face's level direction, worked out as rays so a face seen straight on works too), instead of on the camera's picture; **Square as I see it** is still there. A face with too few level lines (under 3, and under a quarter of its width) is not levelled.
+- Rig's camera section says *Wi-Fi camera* and *Wi-Fi cameras*: *Camera hotspot (Wi-Fi)* scans every nearby network (likely cameras first, the rest under *Other nearby Wi-Fi*), joins with the password (**Use 12345678** for the usual one), finds the stream and shows one frame before **Add Wi-Fi camera**, or says which ports answered (**Copy probe report**); *Network camera / URL* finds ONVIF cameras or tests a stream address, with the password kept for the session only. The battery warning shows only for the action camera that needs it.
+
+### Fixed
+
+- Changing the list of songs while a show plays in the editor no longer leaves the room silent until the next GO. A change that leaves the song you hear where it is keeps it playing; one that moves it goes on from the same moment of the show, and the status bar says so.
+
 ## [0.16.0] - 2026-12-17
 
 ### Added

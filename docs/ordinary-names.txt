@@ -2443,7 +2443,6 @@ Edit Dome over Your Mug
 Equalizer Towers
 Export Film & Story Kit...
 Export folder
-Film & Story Kit
 Film path
 For 2 hours
 Good enough
@@ -2504,6 +2503,7 @@ The room's light changed
 Try another look on just this moment
 Try the next most likely explanation
 Turn up Master
+Undo what it did tonight
 Unlock the editor to change the metre
 Unlock the editor to move bar 1
 Unlock the editor to set bar 1

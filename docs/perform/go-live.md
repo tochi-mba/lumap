@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-18
-related: [when-something-fails.md, console.md, music.md, ../reference/troubleshooting.md]
+updated: 2026-12-20
+related: [when-something-fails.md, console.md, music.md, ../reference/troubleshooting.md, ../developers/film-kit.md]
 ---
 # Go live
 
@@ -39,6 +39,14 @@ of the screen shows every projector's picture, large; if none is on it says *No 
 within 2s to unlock the editor* after the first), or tap *Unlock editor* and then *Tap again to
 unlock editor*. The projectors stay open and the show keeps playing; you are back in the
 workspace you went live from.
+
+## A film made in another program
+
+A film animated in Blender or cut in a video editor for this room goes live like any other
+content. Export the room with **Export Film & Story Kit...**, make the film against its mattes and
+backdrop, then bring it back with **Import Creator Film / Folder...**: each surface gets its own
+render, or its part of one master file, in one undo step, and a `markers.json` becomes cues. The
+check above then finds the films like any other. See [The film kit](../developers/film-kit.md).
 
 ## The displays stay on
 

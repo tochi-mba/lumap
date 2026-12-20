@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-20
 related: [co-pilot.md, ../developers/companion.md]
 ---
 # AI Companion
@@ -55,6 +55,25 @@ The persistent speech helper starts when AI Companion turns on, says curly apost
 cleanly without popping a window, ducks songs and ambient sounds underneath it, and stops the
 moment you mute, clear speech, switch AI Companion off, or blackout the room. If the speech helper
 cannot run, the card warns *Voice is not working* and keeps speaking via bubbles.
+
+## What it does by itself, and Undo tonight
+
+When Claude answers the companion, everyday changes happen at once: the ambient pieces and
+brightness, the companion itself (where it stands, its mood, where it looks, being quiet, its
+card), timers, wall notes and turning the sound down. An ambient change also needs *Let the AI
+change the ambient scene* and no show holding the room. Anything else, such as saving, deleting,
+starting or stopping a show, moving a surface or making the sound much louder, waits on an approval
+card for your yes.
+
+Everything it changed this evening is listed under *What it did tonight* on the card, newest
+first, each line in words with the time and who asked ("Put the globe on the shelf, 21:14, asked
+from a phone"), with a tick box beside it. **Undo what it did tonight** takes back every ticked
+line, newest first. It never rolls back your own work: a piece or setting you changed yourself
+afterwards is left alone, and its line says so (*kept your edit to ...*). An evening runs until
+6 in the morning.
+
+A message from a guest's phone with words such as "save", "delete", "scan", "camera", "blackout",
+"go live" or "undo" in it is refused before the companion sees it.
 
 ## What your AI may see
 

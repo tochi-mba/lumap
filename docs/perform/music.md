@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-20
 related: [show-maker.md, self-running-list.md, go-live.md]
 ---
 # Music
@@ -14,6 +14,13 @@ the cues, to hear the order and the fades. GO on the first cue starts the music;
 cue of a list that runs itself moves the music to that cue's place, so the two stay together.
 lumap listens for where the sound really is and makes the cues wait when a song starts late, so
 pictures land on the beat they were made for.
+
+You can change the list while the show plays in the editor. A change that leaves the song you
+hear where it is (moving or removing a later song, the crossfade) keeps it playing without a
+break. A change that moves it goes on from the same moment of the show, as a seek does, with the
+song that now falls there, and the status bar says so ("Music changed. Continuing with Intro from
+0:03 in the show."). When the list now ends before that moment, the music stops and the status bar
+says why. A paused show stays paused, and with nothing playing an edit starts nothing.
 
 Tick **React to any music this computer plays** to let audio-reactive looks, locked looks, the
 Audio scope, and the Now Playing panel follow whatever Spotify, a browser, or another app plays

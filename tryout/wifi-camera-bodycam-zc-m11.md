@@ -22,7 +22,7 @@ last_tested: ""
 1. Open lumap **Rig -> Camera -> Wi-Fi cameras (Rig)** and click **Scan nearby Wi-Fi**.
 2. Confirm `ZC_M11_10651999fd36` appears under **Likely cameras** with a **Body / Action cam** badge and signal percentage (and other router SSIDs remain reachable under **Other nearby Wi-Fi**).
 3. Click **Join ZC_M11_10651999fd36**, tap the **Use 12345678** chip (or type the WPA2 password shown on the camera), accept any adapter confirmation if shown, and wait for the gateway & auto-probe step.
-4. Inspect the probe result: either click **Add Wi-Fi camera** if a live 1-frame preview appears, OR copy/check the **Camera probe report** if that firmware uses a locked proprietary protocol.
+4. Inspect the probe result: either click **Add Wi-Fi camera** if a live 1-frame preview appears, OR press **Copy probe report** if that firmware uses a locked proprietary protocol.
 5. Switch to the **Network camera / URL** tab, run **Find cameras on this network** (ONVIF) or enter a direct `rtsp://` / `http://` MJPEG URL (e.g. phone IP Webcam `http://<phone-ip>:8080/video`), click **Test stream**, and add it as a camera slot.
 6. Confirm **Look through it**, **Rotate left/right**, **Mirror**, and **Remove** work on the new `Wi-Fi camera` slot, and check there is NO false `"take its battery out"` warning on a standard RTSP/HTTP camera.
 7. Regression check (when you also have the `ActionCam_*` camera handy): verify `ActionCam_*` still shows the Generalplus keep-alive/exposure UI and connects normally.
@@ -31,7 +31,7 @@ last_tested: ""
 
 - `ZC_M11_*` shows up immediately without hiding non-`ActionCam_` SSIDs, joins cleanly using the WPA2 password (with adapter safety warning honored), and never hardcodes `192.168.100.1`.
 - If the bodycam speaks standard RTSP/HTTP/Viidure/Novatek, lumap detects the stream, shows a crisp 1-frame preview, and streams continuously in **Look through** and scans.
-- If the bodycam firmware locks video to a proprietary mobile-app UDP protocol, lumap clearly reports which ports answered in the **Camera probe report** instead of timing out silently on `192.168.100.1`.
+- If the bodycam firmware locks video to a proprietary mobile-app UDP protocol, lumap clearly reports which ports answered (**Copy probe report** copies the report) instead of timing out silently on `192.168.100.1`.
 - LAN RTSP / HTTP MJPEG URLs stream smoothly with low latency, reconnect after temporary dropouts, and never leak passwords into `.lumap.toml` or logs.
 
 ## Edge cases to poke
