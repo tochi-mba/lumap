@@ -271,12 +271,6 @@ impl<M> History<M> {
         Some(id)
     }
 
-    /// Evening marker of the most recent undo step, if any.
-    #[must_use]
-    pub fn top_mark(&self) -> Option<&StepMark> {
-        self.undo.back().and_then(|e| e.mark.as_ref())
-    }
-
     /// Marked undo steps belonging to `evening`, newest first.
     #[must_use]
     pub fn marked_steps_for_evening(&self, evening: i64) -> Vec<MarkedStep> {

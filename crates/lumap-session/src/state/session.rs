@@ -175,6 +175,8 @@ impl Editor {
             None
         };
         self.show_mode = true;
+        // A question asked before the show was about the room as it was; it does not carry over.
+        self.forget_companion_ask();
         self.preview_hour = None;
         self.escape_armed = None;
         self.open_outputs = self
@@ -199,6 +201,7 @@ impl Editor {
     pub fn exit_show_mode(&mut self) {
         self.write_kept(f64::INFINITY);
         self.show_mode = false;
+        self.forget_companion_ask();
         self.escape_armed = None;
         self.status = "editing".into();
     }

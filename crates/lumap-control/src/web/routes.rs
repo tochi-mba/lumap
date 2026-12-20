@@ -112,7 +112,8 @@ pub(super) fn parse_request_with_context(
         return reply(403, "application/json", FORBIDDEN.into());
     }
     // Who asked travels with every companion request, so its rights treat a guest as a guest.
-    let who = phone_id.or(seat_id).map(str::to_string);
+    // Only a remembered phone names who; a seat code is new in every tab, so it never does.
+    let who = phone_id.map(str::to_string);
     ParsedWebRequest {
         commands: parsed
             .commands

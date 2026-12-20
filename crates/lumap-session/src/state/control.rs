@@ -699,23 +699,13 @@ impl Editor {
                     .map(|o| o.changed)
                 }
             }
-            // The phone wraps its companion requests in `Asked`; one without it is from MCP.
+            // The web remote wraps its companion requests in `Asked`; one without it is an
+            // outside AI's (MCP, or a token with no paired phone).
             RemoteCommand::Asked {
                 asker,
                 who,
                 command,
-            } => match *command {
-                RemoteCommand::Companion(cmd) => {
-                    self.companion_command_as(cmd, asker, who, now, false)
-                }
-                RemoteCommand::CompanionTell(text) => {
-                    let from = super::companion_tell::TellFrom::Phone;
-                    self.tell_companion_as(&text, from, asker, who.as_deref(), now);
-                    self.remote_dirty = true;
-                    Ok(true)
-                }
-                other => self.run_remote_command(other, now),
-            },
+            } => self.run_asked_command(*command, asker, who, now),
             RemoteCommand::Companion(cmd) => {
                 let asker = lumap_core::companion::rights::CompanionAsker::OutsideAi;
                 self.companion_command_as(cmd, asker, None, now, false)

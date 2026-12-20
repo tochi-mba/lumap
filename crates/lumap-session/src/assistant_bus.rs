@@ -637,7 +637,13 @@ impl BusTools<'_> {
         }
     }
 
-    fn run_command(&mut self, call: &ToolCall, actor: Actor, who: Option<&str>) -> (String, bool) {
+    fn run_command(
+        &mut self,
+        call: &ToolCall,
+        actor: Actor,
+        who: Option<&str>,
+        approved: bool,
+    ) -> (String, bool) {
         let cmd = match parse_command(call) {
             Ok(c) => c,
             Err(e) => return (e, true),
@@ -647,9 +653,14 @@ impl BusTools<'_> {
         let undo_len = self.editor.history.undo_len();
         let mut env = CommandEnvelope::new(actor, cmd);
         let out = if matches!(actor, Actor::Companion(_)) {
-            // A companion step only gets here once its card was approved (or it needed none).
+            // The owner's yes rides along only when they approved this step's card; a step that
+            // showed no card meets the gate as it is (asks-first is then held, not run).
             env.batch_id = who.map(str::to_string);
-            self.editor.dispatch_approved(env, self.now)
+            if approved {
+                self.editor.dispatch_approved(env, self.now)
+            } else {
+                self.editor.dispatch(env, self.now)
+            }
         } else {
             self.editor.dispatch(env, self.now)
         };
@@ -776,6 +787,19 @@ impl BusTools<'_> {
         actor: Actor,
         who: Option<&str>,
     ) -> ToolResult {
+        self.execute_approved_as(call, companion_only, actor, who, false)
+    }
+
+    /// [`Self::execute_as`], where `approved` says the owner said yes to this step's approval
+    /// card (only then does an asks-first companion step run).
+    pub fn execute_approved_as(
+        &mut self,
+        call: &ToolCall,
+        companion_only: bool,
+        actor: Actor,
+        who: Option<&str>,
+        approved: bool,
+    ) -> ToolResult {
         let never = self.companion_never(call, actor);
         let (mut content, is_error) = match call.name.as_str() {
             COMMAND_TOOL if never.is_some() => (never.unwrap_or_default(), true),
@@ -784,7 +808,7 @@ impl BusTools<'_> {
                     "That command needs the full Co-Pilot; call hand_over(reason).".into(),
                     true,
                 ),
-                _ => self.run_command(call, actor, who),
+                _ => self.run_command(call, actor, who, approved),
             },
             QUERY_TOOL => match parse_query(call) {
                 Ok(ref q) if companion_only && !is_companion_query(q) => (

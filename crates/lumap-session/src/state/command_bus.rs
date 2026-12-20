@@ -57,6 +57,8 @@ pub struct CommandBus {
     pub clock_override_local_secs: Option<i64>,
     /// What the companion asked first and is waiting for a yes on (see `companion_rights`).
     pub companion_ask: Option<super::companion_rights::CompanionAsk>,
+    /// The id the last question was given (`CompanionAsk::id`).
+    pub(super) next_ask_id: u64,
     /// Who sent each message waiting in `companion.tell.for_copilot`, oldest first.
     pub(super) copilot_askers: VecDeque<super::companion_rights::CopilotAsk>,
     pub(super) approved_once: Option<String>,

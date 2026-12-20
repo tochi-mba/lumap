@@ -472,10 +472,19 @@ impl GuestCooldown {
         }
     }
 
-    /// Records a completed change for `guest_id` at `now_secs`.
+    /// Records a completed change for `guest_id` at `now_secs`. Guests whose 20 seconds are
+    /// over are forgotten first, so the list only ever holds the guests still waiting.
     pub fn record(&mut self, guest_id: &str, now_secs: f64) {
         self.last_change_by_guest
+            .retain(|_, prev| now_secs - *prev < GUEST_CHANGE_COOLDOWN_SECS);
+        self.last_change_by_guest
             .insert(guest_id.to_string(), now_secs);
+    }
+
+    /// How many guests are still inside their 20 seconds (or were, at the last change).
+    #[must_use]
+    pub fn waiting_guests(&self) -> usize {
+        self.last_change_by_guest.len()
     }
 
     /// Atomically checks the 20 s cooldown for `guest_id` and records `now_secs` if allowed.
@@ -786,5 +795,21 @@ mod tests {
         let wait = cd.check_and_record("guest-1", 25.0).unwrap_err();
         assert!((wait - 5.0).abs() < 1e-6);
         assert!(cd.check_and_record("guest-1", 30.0).is_ok());
+    }
+
+    #[test]
+    fn guest_cooldown_forgets_guests_whose_twenty_seconds_are_over() {
+        let mut cd = GuestCooldown::default();
+        for i in 0..500 {
+            assert!(cd.check_and_record(&format!("seat-{i}"), 1.0).is_ok());
+        }
+        assert_eq!(cd.waiting_guests(), 500);
+        assert!(cd.check_and_record("guest", 21.0).is_ok());
+        assert_eq!(
+            cd.waiting_guests(),
+            1,
+            "only the guest still waiting is kept"
+        );
+        assert!(cd.check("guest", 30.0).is_err());
     }
 }

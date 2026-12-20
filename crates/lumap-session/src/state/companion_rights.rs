@@ -4,20 +4,25 @@
 //!
 //! The groups come from `lumap_core::companion::rights`: what it just does, what it asks first
 //! (said aloud, and approved by a yes typed or spoken, or tapped in lumap), and what it never does.
-//! A guest's phone may ask for the first group only, at most one room change in 20 seconds each.
-//! Nothing here waits: a refusal or a question is said at once and the frame goes on.
+//! A guest's phone may ask for the first group only, at most one room change in 20 seconds each,
+//! and never starts a Claude run. Nothing here waits: a refusal or a question is said at once and
+//! the frame goes on. A question nobody answers lapses after [`ASK_LAPSES_AFTER_SECS`].
 
 use super::companion_tell::{Listener, TellFrom};
 use super::Editor;
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::companion::ambient::AmbientOp;
 use lumap_core::companion::rights::{
-    command_right_with, companion_command_right, local_intent_changes_room, local_intent_right,
-    may_say_yes, spend_right, CompanionAsker, CompanionRight, GUEST_CHANGE_COOLDOWN_SECS,
+    command_right, command_right_with, companion_command_right, local_intent_changes_room,
+    local_intent_right, may_say_yes, spend_right, CompanionAsker, CompanionRight,
+    GUEST_CHANGE_COOLDOWN_SECS,
 };
 use lumap_core::companion::understand::LocalIntent;
 use lumap_core::companion::{CompanionCommand, CompanionMood};
 use std::sync::Arc;
+
+/// How long a question waits for a yes before it lapses and nothing is done.
+pub const ASK_LAPSES_AFTER_SECS: f64 = 60.0;
 
 /// What the rights table says about one request from one asker.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +59,12 @@ pub enum AskedAction {
 /// The one request the companion asked first about, waiting for a yes or a no.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionAsk {
+    /// Which question this is: Yes and No drawn for one question answer only that one.
+    /// [`Editor::ask_companion_first`] gives it.
+    pub id: u64,
+    /// Show time the question was asked; it lapses [`ASK_LAPSES_AFTER_SECS`] later.
+    /// [`Editor::ask_companion_first`] sets it.
+    pub asked_at: f64,
     /// What it would do, in words that follow "Shall I" ("turn myself off").
     pub says: String,
     /// Who asked for it.
@@ -111,6 +122,27 @@ pub fn never_sentence(says: &str) -> String {
 pub fn guest_group_sentence(says: &str) -> String {
     format!("Guests may only ask for everyday room and companion changes, not to {says}.")
 }
+
+/// The sentence when the owner changes a companion setting in lumap, not over the network.
+#[must_use]
+pub fn owner_setting_sentence(refusal: &str) -> String {
+    format!("{refusal} The owner changes this in lumap, on the AI Companion card.")
+}
+
+/// The sentence for a new question while another waits for its answer.
+#[must_use]
+pub fn ask_busy_sentence(waiting: &str) -> String {
+    format!("I am still waiting for an answer on whether to {waiting}. Ask again after that.")
+}
+
+/// The sentence when a question nobody answered lapses.
+#[must_use]
+pub fn ask_lapsed_sentence(says: &str) -> String {
+    format!("Nobody said yes in time, so I did not {says}.")
+}
+
+/// What a Yes or No tapped for a question that has since changed is told.
+const STALE_ANSWER: &str = "The question changed before you answered; look again.";
 
 /// The sentence for a guest's second change inside 20 seconds, with how long is left.
 #[must_use]
@@ -268,12 +300,65 @@ impl Editor {
         self.remote_dirty = true;
     }
 
-    /// Holds `ask` until someone in charge of the room says yes or no, and says the question.
-    /// A newer question replaces an older one.
-    pub fn ask_companion_first(&mut self, ask: CompanionAsk, from: TellFrom) {
-        let question = ask.question();
+    /// Holds `ask` until someone in charge of the room says yes or no, and says the question;
+    /// it lapses [`ASK_LAPSES_AFTER_SECS`] after `now`. While another question waits, only the
+    /// owner, a phone or a voice in the room may ask a new one, and the companion says which
+    /// question is now waiting; an outside AI or the Co-Pilot is told to ask again later, and a
+    /// guest never asks. `Err` is the sentence the companion said instead.
+    pub fn ask_companion_first(
+        &mut self,
+        mut ask: CompanionAsk,
+        from: TellFrom,
+        now: f64,
+    ) -> Result<(), String> {
+        self.expire_companion_ask(now);
+        let refusal = if ask.asker.is_guest() {
+            Some(guest_group_sentence(&ask.says))
+        } else {
+            self.bus
+                .companion_ask
+                .as_ref()
+                .filter(|_| !may_say_yes(ask.asker))
+                .map(|waiting| ask_busy_sentence(&waiting.says))
+        };
+        if let Some(why) = refusal {
+            self.companion_answers(from, &why);
+            return Err(why);
+        }
+        self.bus.next_ask_id = self.bus.next_ask_id.saturating_add(1);
+        ask.id = self.bus.next_ask_id;
+        ask.asked_at = now;
+        let question = match self.bus.companion_ask.take() {
+            Some(old) => format!("No longer asking to {}. {}", old.says, ask.question()),
+            None => ask.question(),
+        };
         self.bus.companion_ask = Some(ask);
         self.companion_answers(from, &question);
+        Ok(())
+    }
+
+    /// When the question waiting for a yes is older than [`ASK_LAPSES_AFTER_SECS`] at show time
+    /// `now`, drops it and says so: `true` when it lapsed.
+    pub fn expire_companion_ask(&mut self, now: f64) -> bool {
+        let lapsed = self.bus.companion_ask.as_ref().is_some_and(|ask| {
+            let age = now - ask.asked_at;
+            !age.is_finite() || age > ASK_LAPSES_AFTER_SECS
+        });
+        if !lapsed {
+            return false;
+        }
+        if let Some(ask) = self.bus.companion_ask.take() {
+            self.companion_answers(TellFrom::Lumap, &ask_lapsed_sentence(&ask.says));
+        }
+        true
+    }
+
+    /// Drops the question waiting for a yes without a word: the room changed under it (show
+    /// mode started or stopped).
+    pub fn forget_companion_ask(&mut self) {
+        if self.bus.companion_ask.take().is_some() {
+            self.remote_dirty = true;
+        }
     }
 
     /// Runs the offline phrase `intent` through the gate: `true` when it may run now. When it
@@ -302,8 +387,10 @@ impl Editor {
             Verdict::Go => true,
             Verdict::NeedsYes => {
                 self.emit_tell_event(text, from, Listener::Local);
-                self.ask_companion_first(
+                let _ = self.ask_companion_first(
                     CompanionAsk {
+                        id: 0,
+                        asked_at: now,
                         says,
                         asker,
                         who: who.map(str::to_string),
@@ -314,6 +401,7 @@ impl Editor {
                         },
                     },
                     from,
+                    now,
                 );
                 false
             }
@@ -334,8 +422,10 @@ impl Editor {
         asker: CompanionAsker,
         now: f64,
     ) -> bool {
+        let lapsed = self.expire_companion_ask(now);
         if self.bus.companion_ask.is_none() {
-            return false;
+            // A yes or no to a question that just lapsed was answered by saying so.
+            return lapsed && (says_yes(text) || says_no(text));
         }
         if says_yes(text) {
             if let Err(why) = self.approve_companion_ask(asker, now) {
@@ -356,8 +446,25 @@ impl Editor {
 
     /// The owner (or `by`) says yes to what the companion asked first: it runs now.
     pub fn approve_companion_ask(&mut self, by: CompanionAsker, now: f64) -> Result<(), String> {
+        self.approve_companion_ask_for(by, None, now)
+    }
+
+    /// [`Self::approve_companion_ask`] for the question `id` (a Yes drawn beside it): a yes for
+    /// a question that has since changed or lapsed runs nothing.
+    pub fn approve_companion_ask_for(
+        &mut self,
+        by: CompanionAsker,
+        id: Option<u64>,
+        now: f64,
+    ) -> Result<(), String> {
         if !may_say_yes(by) {
             return Err("Only the owner can say yes to that.".into());
+        }
+        if self.expire_companion_ask(now) {
+            return Err("That question lapsed; nothing was done.".into());
+        }
+        if id.is_some() && self.bus.companion_ask.as_ref().map(|a| a.id) != id {
+            return Err(STALE_ANSWER.into());
         }
         let Some(ask) = self.bus.companion_ask.take() else {
             return Err("Nothing is waiting for a yes.".into());
@@ -381,6 +488,16 @@ impl Editor {
 
     /// The owner says no to what the companion asked first: nothing changes.
     pub fn decline_companion_ask(&mut self) {
+        self.decline_companion_ask_for(None);
+    }
+
+    /// [`Self::decline_companion_ask`] for the question `id` (a No drawn beside it): a no for a
+    /// question that has since changed leaves the new one waiting.
+    pub fn decline_companion_ask_for(&mut self, id: Option<u64>) {
+        if id.is_some() && self.bus.companion_ask.as_ref().map(|a| a.id) != id {
+            self.status = STALE_ANSWER.into();
+            return;
+        }
         if self.bus.companion_ask.take().is_some() {
             self.status = "Left it as it is.".into();
             self.remote_dirty = true;
@@ -402,16 +519,20 @@ impl Editor {
         let right = companion_command_right(&cmd);
         let says = companion_command_says(&cmd);
         if right == CompanionRight::AsksFirst && !approved && !asker.is_guest() {
-            self.ask_companion_first(
-                CompanionAsk {
-                    says,
-                    asker,
-                    who,
-                    action: AskedAction::Companion(cmd),
-                },
-                TellFrom::Phone,
-            );
-            return Ok(false);
+            return self
+                .ask_companion_first(
+                    CompanionAsk {
+                        id: 0,
+                        asked_at: now,
+                        says,
+                        asker,
+                        who,
+                        action: AskedAction::Companion(cmd),
+                    },
+                    TellFrom::Phone,
+                    now,
+                )
+                .map(|()| false);
         }
         if let Some(command) = bus_form(&cmd) {
             let mut env = CommandEnvelope::new(Actor::Companion(asker), command);
@@ -438,6 +559,12 @@ impl Editor {
             Verdict::Go => {}
             Verdict::NeedsYes => return Err(format!("Needs your OK first: {says}.")),
             Verdict::Refused(why) => {
+                // Over the network, the companion's own settings are the owner's, in lumap.
+                let why = if right == CompanionRight::Never && asker == CompanionAsker::OutsideAi {
+                    owner_setting_sentence(&why)
+                } else {
+                    why
+                };
                 self.status.clone_from(&why);
                 return Err(why);
             }
@@ -453,24 +580,66 @@ impl Editor {
         Ok(true)
     }
 
+    /// A companion request the web remote sent with who asked (`RemoteCommand::Asked`).
+    pub(super) fn run_asked_command(
+        &mut self,
+        command: lumap_control::web::RemoteCommand,
+        asker: CompanionAsker,
+        who: Option<String>,
+        now: f64,
+    ) -> Result<bool, String> {
+        use lumap_control::web::RemoteCommand;
+        match command {
+            RemoteCommand::Companion(cmd) => self.companion_command_as(cmd, asker, who, now, false),
+            RemoteCommand::CompanionAmbient(op) => {
+                self.companion_ambient_as(&op, asker, who.as_deref(), now)
+            }
+            RemoteCommand::CompanionTell(text) => {
+                self.tell_companion_as(&text, TellFrom::Phone, asker, who.as_deref(), now);
+                self.remote_dirty = true;
+                Ok(true)
+            }
+            other => self.run_remote_command(other, now),
+        }
+    }
+
     /// An ambient change on the HTTP companion API or from an outside AI over MCP (the phone
-    /// page has its own ambient panel and does not use this road). Ambient pieces are in the
-    /// first group, so it runs; it is kept for *Undo what it did tonight* as asked by an outside
-    /// AI.
+    /// page has its own ambient panel and does not use this road), as asked by an outside AI.
     pub fn companion_ambient_from_api(&mut self, op: &AmbientOp) -> Result<bool, String> {
+        let now = self.sources.time();
+        self.companion_ambient_as(op, CompanionAsker::OutsideAi, None, now)
+    }
+
+    /// An ambient change asked by `asker` (and the remembered phone `who`) at show time `now`.
+    /// It passes the same gate as every other road: ambient pieces are in the first group, so it
+    /// runs, and a guest's counts as their one change in 20 seconds. An ambient change carries
+    /// no sound level, so the louder-sound rule has nothing to weigh. It is kept for *Undo what it
+    /// did tonight* with who asked.
+    pub fn companion_ambient_as(
+        &mut self,
+        op: &AmbientOp,
+        asker: CompanionAsker,
+        who: Option<&str>,
+        now: f64,
+    ) -> Result<bool, String> {
+        let says = op.says();
+        // The ambient scene's group in the one table (every ambient command shares it).
+        let right = command_right(&Command::ToggleAmbient);
+        match self.companion_verdict(asker, who, right, &says, now, false, false, true) {
+            Verdict::Go => {}
+            Verdict::NeedsYes => return Err(format!("Needs your OK first: {says}.")),
+            Verdict::Refused(why) => {
+                self.status.clone_from(&why);
+                return Err(why);
+            }
+        }
         let before = Arc::new(self.project.clone());
         if !self.apply_companion_ambient(op) {
             return Err("Could not change the ambient scene.".into());
         }
         if self.project != *before {
             let after = Arc::new(self.project.clone());
-            self.record_tonight_project_edit(
-                op.says(),
-                CompanionAsker::OutsideAi,
-                before,
-                after,
-                None,
-            );
+            self.record_tonight_project_edit(says, asker, before, after, None);
         }
         Ok(true)
     }
@@ -532,10 +701,14 @@ impl Editor {
     }
 
     /// Whether a Claude run for `msg` that is estimated to cost `cents` US cents may start now.
-    /// Over a cent asks first (a guest's phone is told it may not); a cent or less just runs.
-    /// A run does not use up a guest's one change: what it changes does.
+    /// Over a cent asks first; a cent or less just runs. A guest's phone never starts one, at
+    /// any price: it is told so (and the queue should never have held its message).
     pub fn companion_may_spend(&mut self, msg: &CopilotMessage, cents: u32, now: f64) -> bool {
         let says = format!("spend about {cents} cents on Claude to answer");
+        if msg.asker.is_guest() {
+            self.companion_answers(TellFrom::Lumap, &guest_group_sentence(&says));
+            return false;
+        }
         match self.companion_verdict(
             msg.asker,
             msg.who.as_deref(),
@@ -548,8 +721,10 @@ impl Editor {
         ) {
             Verdict::Go => true,
             Verdict::NeedsYes => {
-                self.ask_companion_first(
+                let _ = self.ask_companion_first(
                     CompanionAsk {
+                        id: 0,
+                        asked_at: now,
                         says,
                         asker: msg.asker,
                         who: msg.who.clone(),
@@ -558,6 +733,7 @@ impl Editor {
                         },
                     },
                     TellFrom::Lumap,
+                    now,
                 );
                 false
             }

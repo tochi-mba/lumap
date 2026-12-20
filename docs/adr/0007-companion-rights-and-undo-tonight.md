@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-20
+- **Updated:** 2026-12-20
 - **Related todo / PR:** `companion-rights-and-undo-tonight`
 
 ## Context
@@ -59,4 +60,14 @@ it did tonight without losing their own edits made in between.
 - Keep-out places (`AvoidPin`, `AddDeadZone`) and "stay here" (`PinHere`) moved from `AsksFirst`
   to `DoesIt`: they are the companion itself. Deleting keep-out places still asks first.
 - A road that cannot say who asked is treated as a guest's phone, never as the owner.
+- Closing the holes a review found (2026-12-20): a full or room token is an owner or room phone
+  only when it comes from a paired phone; without one it is an outside AI, which may ask but never
+  say yes, and the companion's own settings (vision, surfaces, face, keep-out deletions) stay with
+  the owner in lumap. Guests are told apart by a paired phone only, never a seat code, and
+  unpaired guests share one 20 seconds. A guest never starts a Claude run, and a guest's "stop"
+  leaves the owner's run alone. A question lapses after 60 seconds, is never replaced by an
+  outside AI or the Co-Pilot, and the Yes and No buttons answer the question they were drawn for.
+  A Claude-run step skips its card only when the table, weighed with the room (a light on a
+  person, the sound level), says it may, and runs with the owner's yes only when the owner
+  approved its card. Ambient changes over HTTP pass the same gate with who asked.
 - The tonight list is kept in memory for the session; it is not saved with the show.

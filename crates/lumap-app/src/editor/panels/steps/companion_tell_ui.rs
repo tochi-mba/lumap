@@ -239,11 +239,12 @@ fn render_quick_actions(ui: &mut egui::Ui, editor: &mut Editor) {
 
 /// What the companion asked first, with a Yes and a No the owner can tap.
 fn render_pending_ask(ui: &mut egui::Ui, editor: &mut Editor) {
-    let Some(question) = editor
+    // Yes and No answer the question they were drawn for, never one that replaced it since.
+    let Some((id, question)) = editor
         .bus
         .companion_ask
         .as_ref()
-        .map(lumap_session::state::companion_rights::CompanionAsk::question)
+        .map(|ask| (ask.id, ask.question()))
     else {
         return;
     };
@@ -251,12 +252,13 @@ fn render_pending_ask(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.horizontal(|ui| {
         if ui.button(ASK_YES_BUTTON).clicked() {
             let now = editor.sources.time();
-            if let Err(why) = editor.approve_companion_ask(CompanionAsker::Owner, now) {
+            if let Err(why) = editor.approve_companion_ask_for(CompanionAsker::Owner, Some(id), now)
+            {
                 editor.status = why;
             }
         }
         if ui.button(ASK_NO_BUTTON).clicked() {
-            editor.decline_companion_ask();
+            editor.decline_companion_ask_for(Some(id));
         }
     });
 }

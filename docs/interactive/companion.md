@@ -71,14 +71,23 @@ answering for it), the companion follows one set of rights:
   companion model it costs under a cent and just runs). It says what it would do, such as "Shall I
   turn the companion off (asked by an outside AI)?", and waits. Say or type "yes", or tap
   **Yes, do it** under the talk box; "no", or **No, leave it**, leaves things as they are. When
-  Claude is answering, the step waits on its approval card instead.
+  Claude is answering, the step waits on its approval card instead. A question nobody answers
+  within a minute lapses: the companion says nothing was done, and a late "yes" changes nothing.
+  It waits on one question at a time: an outside AI or Claude cannot ask another while one waits,
+  and when you or a phone ask something new instead, it says which question it is now asking.
+  Starting or stopping show mode, or opening another show, drops a waiting question.
 - **It never does it,** and says so in a sentence ("The companion is never allowed to scan every
   projector."): the scan and camera settings, what the camera lets it see, sharing and network
   settings, files, keys, and its own rights.
 
-Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone. A
-guest's phone and an outside AI cannot. A guest's phone may ask for the first group only, at most
-one change every 20 seconds for each phone; your own phone is never held back.
+Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
+you paired (with an invite link or a PIN). A guest's phone and an outside AI cannot. A program or
+script that uses the full or room link without a paired phone counts as an outside AI. A guest's
+phone may ask for the first group only, at most one change every 20 seconds for each paired phone
+(guests on a link with no paired phone share one 20 seconds); your own phone is never held back.
+A guest never starts a Claude answer, which would be paid for on your key: what the companion
+cannot do by itself, it tells a guest it cannot do. A guest's "stop" only stops it talking; it
+does not stop what Claude is doing for you.
 
 Everything it changed this evening is listed under *What it did tonight* on the card, newest
 first, each line in words with the time and who asked ("Put the globe on the shelf, 21:14, asked

@@ -4,6 +4,7 @@
 use super::*;
 use crate::assistant::{AssistantEvent, FakeSidecar, ToolJob};
 use crate::assistant_bus::COMMAND_TOOL;
+use crate::assistant_loop::ToolResult;
 use lumap_core::project::demo_project;
 use std::sync::mpsc::channel;
 
@@ -33,6 +34,20 @@ fn companion_room() -> Editor {
     let mut e = Editor::new(demo_project(), None);
     e.project.companion.enabled = true;
     e
+}
+
+/// Runs `call` the way a run's step runs: through `service_tools`, as the companion for
+/// whoever asked.
+fn run_step(
+    state: &mut AssistantState,
+    editor: &mut Editor,
+    call: ToolCall,
+    now: f64,
+) -> ToolResult {
+    let (reply, rx) = channel();
+    state.waiting.push_back(ToolJob::Execute { call, reply });
+    let _ = state.service_tools(editor, &AssistantSettings::default(), now, None);
+    rx.recv().unwrap()
 }
 
 /// Whether the UI thread's preview of `call` asks for the person's OK.
@@ -262,14 +277,10 @@ fn companion_own_commands_skip_approval_via_rights_table_and_persist_tonight_acr
 
     // Multi-run persistence: Run 1 puts a globe on the shelf; Run 2 dims ambient level;
     // owner edits surface opacity in between. `start_companion_run` clears `s.ledger`,
-    // yet `undo_companion_tonight` reverses BOTH runs and preserves the owner's edit!
-    let res1 = s.execute_companion_tool(
-        &mut e,
-        &settings,
-        &globe_on_surface_2(),
-        CompanionAsker::Phone,
-        1.0,
-    );
+    // yet *Undo what it did tonight* reverses BOTH runs and preserves the owner's edit, because
+    // each step is kept for tonight by the bus as it runs.
+    s.companion.asker = CompanionAsker::Phone;
+    let res1 = run_step(&mut s, &mut e, globe_on_surface_2(), 1.0);
     assert!(!res1.is_error, "{}", res1.content);
     assert!(e.project.ambient.piece("globe").is_some());
 
@@ -291,15 +302,15 @@ fn companion_own_commands_skip_approval_via_rights_table_and_persist_tonight_acr
         "address": "/ambient/level",
         "value": 0.45
     }));
-    let res2 =
-        s.execute_companion_tool(&mut e, &settings, &dim_ambient, CompanionAsker::Voice, 2.0);
+    s.companion.asker = CompanionAsker::Voice;
+    let res2 = run_step(&mut s, &mut e, dim_ambient, 2.0);
     assert!(!res2.is_error, "{}", res2.content);
     assert!((e.project.ambient.level - 0.45).abs() < 1e-6);
 
     let entries = e.tonight_entries_newest_first();
     assert_eq!(entries.len(), 2);
 
-    let report = s.undo_companion_tonight(&mut e);
+    let report = e.undo_what_companion_did_tonight();
     assert_eq!(report.reverted, 2, "{report:?}");
     assert!(e.project.ambient.piece("globe").is_none());
     assert!((e.project.ambient.level - 1.0).abs() < 1e-6);

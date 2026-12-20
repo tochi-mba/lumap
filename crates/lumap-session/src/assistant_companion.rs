@@ -15,14 +15,14 @@ use super::assistant::AssistantState;
 use super::assistant_anthropic::{COMPANION_MAX_TOKENS, COMPANION_MODEL};
 use super::assistant_bus::parse_command;
 use super::assistant_loop::estimate_cost_usd;
-use super::assistant_loop::{ToolCall, ToolResult};
-use super::state::command_bus::TonightUndoReport;
+use super::assistant_loop::ToolCall;
 use super::Editor;
 use crate::settings::AssistantSettings;
 use lumap_core::command::Command;
 use lumap_core::companion::rights::{
-    cents_rounded_up, command_right_with, CompanionAsker, CompanionRight, RightContext,
+    cents_rounded_up, command_right_with, CompanionAsker, CompanionRight,
 };
+use std::collections::BTreeSet;
 
 /// Maximum turns allowed for one lightweight companion small-talk run.
 pub const COMPANION_MAX_TURNS: usize = 4;
@@ -54,8 +54,10 @@ pub struct CompanionRun {
     pub spoken_bytes: usize,
     /// Index into `AssistantState::steps` already forwarded into the turn state.
     pub step_cursor: usize,
-    /// Index into `AssistantState::ledger` already mirrored into `Editor::bus.tonight`.
-    pub recorded_ledger: usize,
+    /// Tool calls (by id) whose preview showed the owner an approval card.
+    pub carded: BTreeSet<String>,
+    /// Carded tool calls the owner said yes to: only these run with the owner's approval.
+    pub approved: BTreeSet<String>,
     /// Who sent the message this run answers; its steps run as `Actor::Companion(asker)`.
     pub asker: CompanionAsker,
     /// Which phone sent it, for a guest's one change in 20 seconds.
@@ -97,11 +99,10 @@ impl CompanionRun {
     #[must_use]
     pub fn call_right(&self, editor: &Editor, call: &ToolCall) -> Option<CompanionRight> {
         let cmd = parse_command(call).ok()?;
-        let ctx = RightContext {
-            current_sound_level: Some(editor.project.ambient.sound_level),
-            ..RightContext::default()
-        };
-        Some(command_right_with(&cmd, &ctx))
+        Some(command_right_with(
+            &cmd,
+            &editor.companion_right_context(&cmd),
+        ))
     }
 
     /// True when `call` may run without an approval card under [`lumap_core::companion::rights`]:
@@ -115,11 +116,10 @@ impl CompanionRun {
         let Ok(cmd) = parse_command(call) else {
             return false;
         };
-        let ctx = RightContext {
-            current_sound_level: Some(editor.project.ambient.sound_level),
-            ..RightContext::default()
-        };
-        if command_right_with(&cmd, &ctx) != CompanionRight::DoesIt {
+        // The same room signals the bus weighs (a light on a person, the sound level), so a
+        // step the gate would hold for a yes never loses its card here.
+        if command_right_with(&cmd, &editor.companion_right_context(&cmd)) != CompanionRight::DoesIt
+        {
             return false;
         }
         let touches_ambient_scene = cmd.ambient_request().is_some()
@@ -136,6 +136,25 @@ impl CompanionRun {
         } else {
             true
         }
+    }
+
+    /// Notes that the preview of the call `id` showed the owner a card.
+    pub(crate) fn note_card(&mut self, id: &str) {
+        self.carded.insert(id.to_string());
+    }
+
+    /// The owner answered the card for the call `id`: a yes is kept for that call only.
+    pub(crate) fn note_answer(&mut self, id: &str, allow: bool) {
+        if self.carded.remove(id) && allow {
+            self.approved.insert(id.to_string());
+        }
+    }
+
+    /// Whether the call `id` runs with the owner's yes (taken once): only a call whose card the
+    /// owner approved does; any other runs through the gate as it is.
+    pub(crate) fn take_approval(&mut self, id: &str) -> bool {
+        self.carded.remove(id);
+        self.approved.remove(id)
     }
 }
 
@@ -521,51 +540,6 @@ impl AssistantState {
     /// OK, then how the run ended (its answer, or why it stopped).
     pub fn take_companion_reply(&mut self) -> Option<String> {
         self.take_companion_reply_full().map(|r| r.text)
-    }
-
-    /// Mirrors any new edits from `self.ledger` into `editor.bus.tonight` so they persist across
-    /// subsequent companion runs even when `self.ledger` is cleared for a new message.
-    pub fn sync_companion_tonight(&mut self, editor: &mut Editor, asker: CompanionAsker) -> usize {
-        if self.companion.recorded_ledger > self.ledger.len() {
-            self.companion.recorded_ledger = 0;
-        }
-        let mut added = 0usize;
-        for edit in self.ledger.iter().skip(self.companion.recorded_ledger) {
-            let mark_id = editor.history.top_mark().map(|m| m.id);
-            editor.record_tonight_project_edit(
-                edit.label.clone(),
-                asker,
-                std::sync::Arc::clone(&edit.before),
-                std::sync::Arc::clone(&edit.after),
-                mark_id,
-            );
-            added += 1;
-        }
-        self.companion.recorded_ledger = self.ledger.len();
-        added
-    }
-
-    /// Executes a companion tool call and immediately persists any edit into `editor.bus.tonight`.
-    pub fn execute_companion_tool(
-        &mut self,
-        editor: &mut Editor,
-        settings: &AssistantSettings,
-        call: &ToolCall,
-        asker: CompanionAsker,
-        now: f64,
-    ) -> ToolResult {
-        let res = self.execute_tool(editor, settings, call, now);
-        self.sync_companion_tonight(editor, asker);
-        res
-    }
-
-    /// Syncs any active companion ledger edits and reverses everything ticked from tonight,
-    /// newest first, preserving any owner edits made in between.
-    pub fn undo_companion_tonight(&mut self, editor: &mut Editor) -> TonightUndoReport {
-        if self.companion.active {
-            self.sync_companion_tonight(editor, CompanionAsker::CoPilot);
-        }
-        editor.undo_what_companion_did_tonight()
     }
 }
 

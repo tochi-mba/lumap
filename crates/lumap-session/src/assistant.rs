@@ -607,6 +607,7 @@ impl AssistantState {
         }
         self.pending_approval = None;
         self.companion.told_waiting = false;
+        self.companion.note_answer(&pending.id, allow);
         if let Err(why) = self.sidecar.send(SidecarRequest::Approve {
             id: pending.id,
             allow,
@@ -739,6 +740,10 @@ impl AssistantState {
                     if self.companion.may_skip_approval(editor, &call) {
                         preview.needs_approval = false;
                     }
+                    if self.companion.active && preview.needs_approval && preview.refused.is_none()
+                    {
+                        self.companion.note_card(&call.id);
+                    }
                     let _ = reply.send(preview);
                 }
                 ToolJob::Execute { call, reply } => {
@@ -754,12 +759,16 @@ impl AssistantState {
                         auto_approve_read_only: settings.auto_approve_read_only,
                         now,
                     };
-                    let result =
-                        tools.execute_as(&call, self.companion.lightweight, actor, who.as_deref());
-                    if self.companion.active {
-                        // The bus kept it for tonight already; do not mirror the ledger again.
-                        self.companion.recorded_ledger = self.ledger.len();
-                    }
+                    // Only a step whose card the owner approved runs with that yes; any other
+                    // companion step meets the gate as it is.
+                    let approved = self.companion.take_approval(&call.id);
+                    let result = tools.execute_approved_as(
+                        &call,
+                        self.companion.lightweight,
+                        actor,
+                        who.as_deref(),
+                        approved,
+                    );
                     let command = super::assistant_bus::parse_command(&call).ok();
                     let summary = command
                         .as_ref()

@@ -366,13 +366,14 @@ pub enum RemoteCommand {
     CompanionTell(String),
     /// A companion request with who asked it, so the companion's rights
     /// (`lumap_core::companion::rights`) treat it as that person: the phone remote wraps every
-    /// `Companion` and `CompanionTell` it accepts in this (see `RemoteRole::asked`). A companion
-    /// request without it comes from the MCP endpoint.
+    /// `Companion` and `CompanionTell` it accepts in this, and a paired phone's ambient change
+    /// (see `RemoteRole::asked`). A companion request without it is an outside AI's.
     Asked {
-        /// Who asked: an owner or room phone, or a guest's phone.
+        /// Who asked: an owner or room phone, a guest's phone, or an outside AI (a full or room
+        /// token with no paired phone).
         asker: lumap_core::companion::rights::CompanionAsker,
-        /// Which phone asked (its remembered id, else its seat code), so each guest has their own
-        /// one change in 20 seconds; `None` when the phone cannot be told apart.
+        /// Which remembered phone asked, so each paired guest has their own one change in 20
+        /// seconds; `None` for a link no phone was paired with (such guests share one 20 s).
         who: Option<String>,
         /// The companion request.
         command: Box<RemoteCommand>,

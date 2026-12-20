@@ -37,7 +37,16 @@ Plug any external AI agent (a local **LLM**, which is an AI that reads and write
 
 ### Phone Remote / Local HTTP API (`lumap.companion.v1`)
 
-Start the phone remote with *Start remote* on the **Phone remote** card (Perform, **Control** tab) (`http://<host>:<port>`):
+Start the phone remote with *Start remote* on the **Phone remote** card (Perform, **Control** tab) (`http://<host>:<port>`).
+
+**Who a request is from.** A request with the full or room token from a phone that was paired
+(an invite link or a PIN, so it carries its own phone token) is an owner or room phone. A request
+with the full or room token and no paired phone, which is what a script, an SDK client or an AI
+sends, is an **outside AI**: it gets the companion's first group, its asks-first requests wait for
+the owner's yes, and its own "yes" on `/api/companion/tell` counts for nothing. The companion's
+own settings stay with the owner in lumap, so over HTTP `vision` and `surfaces` are refused, and
+`avatar`, `avatar_rig` and deleting keep-out places wait for the owner's yes:
+
 
 | Method & Path | Payload | Purpose |
 |---|---|---|
@@ -45,15 +54,15 @@ Start the phone remote with *Start remote* on the **Phone remote** card (Perform
 | `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). |
 | `GET /api/companion/zones` | - | Returns per-surface legibility stats (`SurfaceZoneStats`), blurry/shadow/clutter/unmapped rect clusters, scanned `room_features`, and active policies. |
 | `GET /api/companion/events` | `?since=<seq>` | Returns incremental room/companion events (`person_entered`, `person_left`, `placement_clamped`, `notification`, `speech_finished`, `vision_changed`, `ambient_changed`, `user_message`). |
-| `POST /api/companion/vision` | `{"mode"?: "simulated_wall", "mask_blurry_zones"?: true, "mask_fill"?: "transparent", ...}` | Updates granular vision simulation, zone masking, annotations, and resolution. |
-| `POST /api/companion/surfaces` | `{"allow"?: ["wall"], "block"?: ["lamp"], "clear"?: false}` | Sets allow/block surface policy for the AI companion. |
+| `POST /api/companion/vision` | `{"mode"?: "simulated_wall", "mask_blurry_zones"?: true, "mask_fill"?: "transparent", ...}` | Refused to an outside AI ("... The owner changes this in lumap, on the AI Companion card."): the owner sets what the AI sees in lumap. |
+| `POST /api/companion/surfaces` | `{"allow"?: ["wall"], "block"?: ["lamp"], "clear"?: false}` | Refused to an outside AI, like `vision`: the owner sets which surfaces it may use in lumap. |
 | `POST /api/companion/move` | `{"x": 0.4, "y": 0.5, "surface"?: "...", "size"?: [0.24, 0.24], "instant"?: false}` | Move safely (automatically clamped out of blurry/shadowed/user dead zones). |
 | `POST /api/companion/say` | `{"text": "Hello!", "mood"?: "happy", "duration"?: 6.0, "speak"?: true}` | Show a speech bubble and optionally speak aloud via OS TTS. |
 | `POST /api/companion/card` | `{"title": "Build", "body": "...", "bullets": [...], "progress": 0.8, "clear"?: false}` | Display or clear a structured card beneath the avatar. |
 | `POST /api/companion/mood` | `{"mood": "thinking"}` | Change expression (`neutral`, `happy`, `thinking`, `listening`, `speaking`, `alert`, `sleepy`). |
-| `POST /api/companion/avatar` | `{"path": "C:/path/to/face.png"}` | Load a custom face portrait (empty restores procedural face). |
-| `POST /api/companion/avatar_rig` | `{"rig": {"kind": "sprite_sheet", "path": "...", "cols": 4, "rows": 7}}` or `{"clear": true}` | Animate the face with a sprite sheet or layered parts. |
-| `POST /api/companion/dead_zones` | `{"label": "Window", "rect": [0, 0, 0.25, 0.3], "reason": "window"}` | Add, `{"remove": "<id>"}`, or `{"clear": true}` user dead zones. A zone added here is a rectangle; one made by *Block surface* also carries the surface's `outline` (points round its edge inside `rect`), and only the outline is kept out, so the bare wall round a tilted or curved surface stays usable. |
+| `POST /api/companion/avatar` | `{"path": "C:/path/to/face.png"}` | Load a custom face portrait (empty restores procedural face). Asks first: waits for the owner's yes. |
+| `POST /api/companion/avatar_rig` | `{"rig": {"kind": "sprite_sheet", "path": "...", "cols": 4, "rows": 7}}` or `{"clear": true}` | Animate the face with a sprite sheet or layered parts. Asks first: waits for the owner's yes. |
+| `POST /api/companion/dead_zones` | `{"label": "Window", "rect": [0, 0, 0.25, 0.3], "reason": "window"}` | Add, `{"remove": "<id>"}`, or `{"clear": true}` user dead zones (adding just runs; removing and clearing wait for the owner's yes). A zone added here is a rectangle; one made by *Block surface* also carries the surface's `outline` (points round its edge inside `rect`), and only the outline is kept out, so the bare wall round a tilted or curved surface stays usable. |
 | `GET /api/companion/ambient` | - | The ambient scene in plain words: `pieces` (id, surface, `shows` such as `"clock"` or `"globe"`, zone, visible, `drawn_now`), the room's `surfaces` (id, name, `nicknames`, scanned `features`, `number`, `projector`, `center`, `size`, `area`, `across`), `can_put` (widgets, looks, 3D illusions, soundscapes), and `may_change` / `why_not`. |
 | `POST /api/companion/ambient` | `{"op": "remove", "shows": "the clock"}` | Change the ambient scene by name (see below). `200 {"ok": true, "will": "..."}`; `409 {"error", "candidates"}` when a place or piece is unclear; `403` while a show has the room or when the person has not allowed it; `503` while the companion is off. |
 | `GET /api/companion/events` (`ambient_changed`) | - | Each ambient change (or a refusal when it was applied) is told back as an `ambient_changed` event. |
@@ -143,23 +152,30 @@ asks first.
 **One gate.** `Editor::companion_verdict` (`state/companion_rights.rs`) is the only place the
 groups become a decision, and every road calls it: it refuses `Never` with "The companion is never
 allowed to ...", refuses `AsksFirst` from a guest's phone, holds `AsksFirst` for a yes, and gives
-each guest one change every 20 seconds (`GuestCooldown`, keyed by the phone; phones that cannot be
-told apart share one). A bus dispatch as `Actor::Companion` goes through it
+each guest one change every 20 seconds (`GuestCooldown`, keyed by the remembered phone; guests on a
+link no phone was paired with share one, and a seat code never names a guest; the list forgets a
+guest once their 20 seconds are over). A bus dispatch as `Actor::Companion` goes through it
 (`check_companion_dispatch_rights`; `dispatch_approved` is the yes, and the guest's phone id rides
 in `batch_id`). Nothing waits: a refusal or a question is said at once.
 
 | Road | Who asked | How it reaches the gate |
 | --- | --- | --- |
-| Offline phrase (`tell_companion_as`) | typed in lumap: `owner`; spoken: `voice`; a phone: from its link | `local_intent_right`; a question or *stop* is not a guest's change |
-| Claude answering the companion | whoever sent the message (`CompanionRun::asker`) | every tool call is tried and run on the bus as `Actor::Companion(asker)`; `Never` is refused before any card, `AsksFirst` always gets a card |
-| Owner or room phone, guest phone (`/api/companion/*`, `/api/companion/tell`) | `RemoteRole::asked` wraps the request in `RemoteCommand::Asked` with the link's asker and the phone's id | move, mood, card and on or off go through the bus; the rest through the gate with `companion_command_right` |
-| Outside AI over MCP or the HTTP companion API | `outside_ai` (a companion request without `Asked`) | the same as a phone; `/api/companion/ambient` changes are `DoesIt` and kept for tonight |
-| Start of a Claude run | whoever sent the message | `AssistantState::companion_run_estimate_cents` prices the run with `price_per_million` over its prompt, tools, history and output for every turn, capped at its budget; `Editor::companion_may_spend` asks first over a cent |
+| Offline phrase (`tell_companion_as`) | typed in lumap: `owner`; spoken: `voice`; a phone: from its link | `local_intent_right`; a question or *stop* is not a guest's change, and a guest's *stop* only hushes the companion (the owner's Claude run and its queue go on); what the phrases cannot do goes to Claude or an outside AI, never for a guest, who gets the offline answer |
+| Claude answering the companion | whoever sent the message (`CompanionRun::asker`) | every tool call is tried and run on the bus as `Actor::Companion(asker)`; `Never` is refused before any card, and a step skips its card only when the table, weighed with `companion_right_context` (a light on a person, the sound level), says `DoesIt`; only a step whose card the owner approved runs with `dispatch_approved`, any other meets the gate as it is |
+| Paired owner or room phone, guest phone (`/api/companion/*`, `/api/companion/tell`, `/api/companion/ambient`) | `RemoteRole::asked` wraps the request in `RemoteCommand::Asked` with `companion_asker_for` and the remembered phone's id (never a seat code) | move, mood, card and on or off go through the bus; the rest, ambient changes included, through the gate with `companion_command_right` |
+| Outside AI: MCP, or the HTTP companion API with the full or room token and no paired phone | `outside_ai` (`Asked` with `outside_ai`, or a bare companion request) | the same gate as a phone, but it may never say yes, and a refused companion setting says the owner changes it in lumap; `/api/companion/ambient` changes are `DoesIt` and kept for tonight |
+| Start of a Claude run | whoever sent the message (never a guest: `companion_may_spend` refuses a guest at any price) | `AssistantState::companion_run_estimate_cents` prices the run with `price_per_million` over its prompt, tools, history and output for every turn, capped at its budget; `Editor::companion_may_spend` asks first over a cent |
 
 A bus command costs nothing (it runs on this computer), so the bus passes 0 cents; only a Claude
 run spends money. `CompanionAsk` holds the one request waiting for a yes; "yes" or "no" typed or
 spoken, **Yes, do it** under the talk box, or `Editor::approve_companion_ask` answers it, and
-`may_say_yes` lets only `owner`, `phone` and `voice` approve. A phone message that does not say who
+`may_say_yes` lets only `owner`, `phone` and `voice` approve. A question lapses after
+`ASK_LAPSES_AFTER_SECS` (60 s) and the companion says nothing was done; a late yes runs nothing.
+While one waits, a new question from an outside AI or the Co-Pilot is refused with a sentence, and
+one from the owner, a phone or a voice replaces it by saying which question now waits. Each
+question has an `id`: **Yes, do it** and **No, leave it** answer the question they were drawn for
+(`approve_companion_ask_for`, `decline_companion_ask_for`). Starting or stopping show mode drops a
+waiting question, and a new or opened show starts with none. A phone message that does not say who
 sent it is a guest's, and a Co-Pilot queue that lost track of its senders treats each message as a
 guest's. The owner's own clicks, keys, OSC, MIDI and the show and studio MCP profiles are not the
 companion and do not pass the gate.

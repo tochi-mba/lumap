@@ -483,7 +483,12 @@ impl Editor {
         if !matches!(intent, LocalIntent::Stop) {
             self.nod_companion_briefly();
         }
-        let (reply, speak_reply, mood) = self.execute_local_intent(intent, listing);
+        let (reply, speak_reply, mood) = if asker.is_guest() && matches!(intent, LocalIntent::Stop)
+        {
+            self.hush_for_guest()
+        } else {
+            self.execute_local_intent(intent, listing)
+        };
         self.history.commit();
         let can_undo = self.history.undo_len() > before_undo;
         let undo_label = can_undo
@@ -545,7 +550,13 @@ impl Editor {
         asker: CompanionAsker,
         phone: Option<&str>,
     ) -> Listener {
-        let who = self.companion_listener();
+        // A guest never reaches Claude or an outside AI (each would answer on the owner's key):
+        // they get the answer the companion gives when no AI is there.
+        let who = if asker.is_guest() {
+            Listener::Nobody
+        } else {
+            self.companion_listener()
+        };
         self.emit_tell_event(text, from, who);
         let now = Instant::now();
         if who == Listener::CoPilot {
@@ -559,7 +570,8 @@ impl Editor {
                 who: phone.map(str::to_string),
                 sent_at: now,
             });
-        } else {
+        } else if !asker.is_guest() {
+            // A guest's message leaves the owner's, still waiting for an outside AI, alone.
             self.companion.tell.pending_outside_ai = None;
         }
         self.companion.tell.last_sent_to = Some(who);
@@ -730,6 +742,14 @@ impl Editor {
         }
     }
 
+    /// A guest's "stop": the companion stops talking, and the owner's Claude run and the
+    /// messages waiting for it are left alone.
+    fn hush_for_guest(&mut self) -> (String, bool, Option<CompanionMood>) {
+        self.companion.voice.stop();
+        self.companion.speech = None;
+        ("Stopped talking.".into(), false, None)
+    }
+
     fn undo_since(&mut self, target_len: usize) -> usize {
         if self.show_mode {
             self.status = "Leave show mode to undo.".into();
@@ -845,7 +865,7 @@ impl Editor {
             return false;
         };
         self.companion.tell.waiting = None;
-        if self.companion.tell.claude_ready() {
+        if self.companion.tell.claude_ready() && !pending.asker.is_guest() {
             self.queue_for_copilot(&pending.text, pending.asker, pending.who, false);
             self.companion.tell.last_sent_to = Some(Listener::CoPilot);
             self.status = format!(

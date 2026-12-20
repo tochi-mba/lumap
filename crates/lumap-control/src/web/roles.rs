@@ -200,18 +200,47 @@ impl RemoteRole {
     }
 
     /// Wraps a companion request this role sent in [`RemoteCommand::Asked`], naming who asked so
-    /// the companion's rights apply to them; anything else is returned as it is. A role that
-    /// cannot ask the companion is named as a guest's phone, the least trusted asker.
+    /// the companion's rights apply to them; anything else is returned as it is. `phone` is the
+    /// remembered (paired) phone the request came from, and only that: never a seat code, which
+    /// anyone can get again by opening a new tab. A full or room link with no paired phone is
+    /// read as an outside AI, which may never say yes; a role that cannot ask the companion is
+    /// named as a guest's phone ([`Self::companion_asker_for`]).
     #[must_use]
-    pub fn asked(self, who: Option<String>, command: RemoteCommand) -> RemoteCommand {
+    pub fn asked(self, phone: Option<String>, command: RemoteCommand) -> RemoteCommand {
+        let asker = self.companion_asker_for(phone.is_some());
         match command {
             RemoteCommand::Companion(_) | RemoteCommand::CompanionTell(_) => RemoteCommand::Asked {
-                asker: self.companion_asker().unwrap_or(CompanionAsker::GuestPhone),
-                who,
+                asker,
+                who: phone,
                 command: Box::new(command),
             },
+            // An ambient change left bare is an outside AI's, so only a phone's is wrapped.
+            RemoteCommand::CompanionAmbient(_) if asker != CompanionAsker::OutsideAi => {
+                RemoteCommand::Asked {
+                    asker,
+                    who: phone,
+                    command: Box::new(command),
+                }
+            }
             other => other,
         }
+    }
+
+    /// Parses a request this role's token sent, from the remembered phone `phone_id` when there
+    /// is one: what the server does with every request, and what tests drive to see who a
+    /// companion request is said to come from.
+    #[must_use]
+    pub fn parse_request_from(
+        self,
+        phone_id: Option<&str>,
+        method: &str,
+        url: &str,
+        body: &str,
+        state: &super::RemoteState,
+    ) -> super::ParsedWebRequest {
+        super::routes::parse_request_with_context(
+            self, None, None, phone_id, None, method, url, body, state,
+        )
     }
 
     /// Whether this role may `GET` `path`. Anything not listed is refused to scoped roles, so
@@ -259,13 +288,16 @@ impl RemoteRole {
         matches!(self, Self::Full | Self::Guest | Self::Game)
     }
 
-    /// Attribution used when this phone role sends a request to the companion.
+    /// Who a companion request sent with this role's token is from. A full or room link is an
+    /// owner or room phone only when it is a remembered (paired) phone; without one it may be
+    /// any program holding the token, so it is an outside AI. A guest's link, and a role that
+    /// may not ask the companion at all, is a guest's phone, the least trusted.
     #[must_use]
-    pub const fn companion_asker(self) -> Option<CompanionAsker> {
+    pub const fn companion_asker_for(self, remembered_phone: bool) -> CompanionAsker {
         match self {
-            Self::Full | Self::Room => Some(CompanionAsker::Phone),
-            Self::Guest => Some(CompanionAsker::GuestPhone),
-            Self::Show | Self::Game => None,
+            Self::Full | Self::Room if remembered_phone => CompanionAsker::Phone,
+            Self::Full | Self::Room => CompanionAsker::OutsideAi,
+            Self::Guest | Self::Show | Self::Game => CompanionAsker::GuestPhone,
         }
     }
 
@@ -590,6 +622,22 @@ mod tests {
             RemoteRole::Full.asked(None, RemoteCommand::CueStop),
             RemoteCommand::CueStop
         );
+        // Without a paired phone a full or room token is an outside AI; a guest stays a guest.
+        for (role, asker) in [
+            (RemoteRole::Full, CompanionAsker::OutsideAi),
+            (RemoteRole::Room, CompanionAsker::OutsideAi),
+            (RemoteRole::Guest, CompanionAsker::GuestPhone),
+        ] {
+            assert_eq!(
+                role.asked(None, tell.clone()),
+                RemoteCommand::Asked {
+                    asker,
+                    who: None,
+                    command: Box::new(tell.clone()),
+                },
+                "{role:?}"
+            );
+        }
 
         let mut gate = GuestChangeGate::default();
         assert!(gate
@@ -604,5 +652,50 @@ mod tests {
         assert!(gate
             .allow_command(RemoteRole::Guest, "guest-a", &mood_cmd, 120.0)
             .is_ok());
+    }
+
+    #[test]
+    fn a_guest_is_known_by_a_paired_phone_never_by_a_seat_code() {
+        let tell = RemoteCommand::CompanionTell("dimmer".into());
+        // Through the real route: a guest is known by a paired phone, never by a seat code
+        // (a new tab gets a new one), so unpaired guests share one 20 seconds.
+        let state = super::super::RemoteState::default();
+        let body = r#"{"text":"dimmer"}"#;
+        for seat in ["seat-a", "seat-b"] {
+            let got = super::super::routes::parse_request_with_seat(
+                RemoteRole::Guest,
+                Some(seat),
+                None,
+                "POST",
+                "/api/companion/tell",
+                body,
+                &state,
+            );
+            assert_eq!(got.status, 200, "{}", got.body);
+            assert_eq!(
+                got.commands,
+                vec![RemoteCommand::Asked {
+                    asker: CompanionAsker::GuestPhone,
+                    who: None,
+                    command: Box::new(tell.clone()),
+                }],
+                "{seat}"
+            );
+        }
+        let paired = RemoteRole::Guest.parse_request_from(
+            Some("phone-g"),
+            "POST",
+            "/api/companion/tell",
+            body,
+            &state,
+        );
+        assert_eq!(
+            paired.commands,
+            vec![RemoteCommand::Asked {
+                asker: CompanionAsker::GuestPhone,
+                who: Some("phone-g".into()),
+                command: Box::new(tell.clone()),
+            }]
+        );
     }
 }

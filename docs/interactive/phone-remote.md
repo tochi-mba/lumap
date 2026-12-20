@@ -21,12 +21,16 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 | *Game pad* (`?role=game`) | the game pad and its difficulty | everything else |
 
 A *Guest remote* may also send the companion a message for everyday room changes, at most one
-change every 20 seconds for each phone; for a second change sooner the companion says on the wall
+change every 20 seconds for each paired phone (guests on the link without pairing share one 20
+seconds, however many tabs they open); for a second change sooner the companion says on the wall
 that guests may ask for one change every 20 seconds, and how long is left. A question such as the time is not a change.
 A message with words such as "save", "delete", "scan", "camera", "key", "file", "blackout",
 "go live", "stop show" or "undo" in it is refused before the companion sees it, and anything the
-companion would ask first about is refused for a guest outright. A guest cannot say yes to what the
-companion asks; your own phone and lumap can.
+companion would ask first about is refused for a guest outright. A guest never starts a Claude
+answer (it would be paid for on your key), and a guest's "stop" only stops the companion talking.
+A guest cannot say yes to what the companion asks; lumap and your own phone can, once it is paired
+(an invite link or a PIN). The full or room link opened without pairing counts as an outside AI
+for the companion: it may ask, but its "yes" does nothing.
 
 *Copy remote URL* puts the link on the clipboard for a message. For full access, select *Full remote* and hold **Hold to show PIN** in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.
 
