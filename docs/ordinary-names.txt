@@ -1254,6 +1254,7 @@ Not live: the picture is frozen
 Not located yet
 Not made yet
 Not now
+Not put back
 Not seen by the camera
 Not shown: the gauges read this computer
 Not used

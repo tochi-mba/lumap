@@ -39,7 +39,12 @@ Under it, the **Live trace** says what the rule did the last time its trigger ca
 when an action could not do what it asked. *Waiting: not triggered yet* means the trigger has
 not come. The **Cooldown** chips set how often the rule may fire at most. *Try it* does
 what the rule does now, for real, without waiting for its moment. For ten seconds the button is *Put it
-back*: the room is as it was before. While a show runs nothing can be tried. *Change* opens the three lane editors; in **AND IF** each check
+back*: the room is as it was before. While a show runs nothing can be tried. A try is one step in
+Undo, however many things it changed, and putting it back takes that step away again. If you
+change the show during those ten seconds, lumap leaves everything as it is rather than throw your
+change away, and the status line says *Not put back*; one Undo after yours takes the try away.
+What a try sent to your smart home or a webhook cannot be called back, and the status line says
+that too. A camera zone's *Try it for real* does the same. *Change* opens the three lane editors; in **AND IF** each check
 shows `[ok]` or `[no]` for the room as it is right now. Right-click a rule's name or its live
 trace for *Try it for real*, *Turn rule off* (or on), *Duplicate rule*, *Copy trace line* and
 *Delete this rule*; undo brings a deleted rule back.

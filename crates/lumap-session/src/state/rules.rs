@@ -100,6 +100,8 @@ pub struct RuleRuntime {
     webhook: Option<lumap_control::webhook::WebhookDispatcher>,
     /// Latest outbound webhook delivery status per target id `(ok, message, when)`.
     pub webhook_status: HashMap<String, (bool, String, Instant)>,
+    /// Calls handed to the webhook worker, which nothing can take back: a tried rule says so.
+    pub(super) sent_out: u64,
     /// Active rule-owned override snapshots (restored cleanly when rules end).
     pub held: lumap_core::rules::held::HeldRegistry,
     /// True once `held` has been hydrated from `project.extra`.
@@ -884,6 +886,8 @@ impl Editor {
                 .webhook_status
                 .insert(tid.to_string(), (false, err.clone(), Instant::now()));
             notes.push(err);
+        } else {
+            self.rules.sent_out = self.rules.sent_out.wrapping_add(1);
         }
     }
 }

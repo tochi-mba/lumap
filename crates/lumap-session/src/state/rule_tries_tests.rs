@@ -1,0 +1,269 @@
+//! Tests for trying an automation by hand and putting the room back.
+
+use super::*;
+use lumap_core::project::demo_project;
+use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
+
+/// An editor whose one rule, "r", does `actions`.
+fn with_rule(actions: Vec<RuleAction>) -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    e.add_rule(Rule {
+        id: "r".into(),
+        name: "r".into(),
+        enabled: true,
+        trigger: RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: false,
+        actions,
+        cooldown_seconds: 0.0,
+    });
+    e
+}
+
+#[test]
+fn a_tried_rule_works_for_real_and_is_put_back() {
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    let (show, now) = (e.project.clone(), Instant::now());
+    assert!(!e.can_put_back("r", now));
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.project.blackout && e.can_put_back("r", now));
+    assert!(e.put_back_rule("r", now));
+    assert_eq!(e.project, show);
+    assert!(!e.can_put_back("r", now), "once is enough");
+    // And again: the second time is like the first.
+    e.try_rule("r", 2.0, now).unwrap();
+    assert!(e.project.blackout);
+    assert!(e.put_back_rule("r", now));
+    assert!(!e.project.blackout);
+}
+
+#[test]
+fn a_cue_and_the_ambient_scene_are_put_back_too() {
+    let mut e = with_rule(vec![
+        RuleAction::CueGo { cue: String::new() },
+        RuleAction::Ambient { on: true },
+    ]);
+    e.store_cue("A look", 0.0);
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.put_back_rule("r", now));
+    assert!(!e.ambient.asked_for());
+    assert!(e.cues.since.is_none(), "no cue is left running");
+}
+
+#[test]
+fn what_a_zone_did_is_put_back() {
+    let mut e = with_rule(Vec::new());
+    let map = &mut e.project.camera.map;
+    let key = lumap_core::cammap::CamKey::Zone {
+        zone: "door".into(),
+    };
+    map.learn(key, "/show/blackout", lumap_core::midimap::MidiMode::Switch);
+    let now = Instant::now();
+    e.try_zone("door", 1.0, now).unwrap();
+    assert!(e.project.blackout);
+    assert!(e.put_back_rule(&zone_key("door"), now));
+    assert!(!e.project.blackout);
+}
+
+#[test]
+fn a_running_show_is_not_for_trying_things() {
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    e.enter_show_mode();
+    let refused = e.try_rule("r", 1.0, Instant::now());
+    assert_eq!(refused, Err(NOT_IN_A_SHOW.into()));
+    assert!(!e.project.blackout);
+}
+
+#[test]
+fn the_way_back_ends_with_time_and_with_the_next_edit() {
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(!e.can_put_back("r", now + PUT_BACK_FOR));
+    e.edit(|p| p.surfaces[0].visible = false);
+    assert!(!e.can_put_back("r", now), "it would take that edit away");
+}
+
+#[test]
+fn trying_a_suggestion_for_ten_seconds_restores_project_byte_for_byte() {
+    use lumap_core::rules::remap::RuleTargets;
+    use lumap_core::rules::suggest::{suggest_for_room, RoomCapabilities};
+
+    let mut e = Editor::new(demo_project(), None);
+    let before_toml = toml::to_string(&e.project).unwrap();
+    let before_dirty = e.dirty;
+    let sug = suggest_for_room(&e.project, &RoomCapabilities::from_project(&e.project));
+    let sunset = sug.featured[0].build_rule(&[0, 0], 0, &RuleTargets::of(&e.project));
+    let now = Instant::now();
+
+    e.try_preview_rule("suggest:sun_evening", &sunset, 1.0, now)
+        .unwrap();
+    assert!(e.ambient.asked_for(), "ambient scene turned on for real");
+    assert!(
+        e.project.rules.is_empty(),
+        "preview must not add the rule yet"
+    );
+    assert!(e.can_put_back("suggest:sun_evening", now + Duration::from_secs(5)));
+    assert!(!e.tick_rule_tries(now + Duration::from_secs(5)));
+
+    assert!(e.tick_rule_tries(now + PUT_BACK_FOR));
+    assert!(!e.ambient.asked_for());
+    assert!(!e.dirty || e.dirty == before_dirty);
+    assert_eq!(toml::to_string(&e.project).unwrap(), before_toml);
+
+    // Blackout preview also restores byte-for-byte after 10 seconds.
+    let blackout = sug
+        .featured
+        .iter()
+        .find(|c| c.id == "night_schedule")
+        .unwrap()
+        .build_rule(&[0, 0], 0, &RuleTargets::of(&e.project));
+    e.try_preview_rule("suggest:night_schedule", &blackout, 2.0, now)
+        .unwrap();
+    assert!(e.project.blackout);
+    assert!(e.tick_rule_tries(now + PUT_BACK_FOR));
+    assert!(!e.project.blackout);
+    assert_eq!(toml::to_string(&e.project).unwrap(), before_toml);
+
+    // Refused in show mode with a plain sentence.
+    e.enter_show_mode();
+    assert_eq!(
+        e.try_preview_rule("suggest:sun_evening", &sunset, 3.0, now),
+        Err(NOT_IN_A_SHOW.into())
+    );
+    assert!(!e.ambient.asked_for());
+}
+
+/// A rule that changes two things in the show file, each its own step on its own.
+fn two_changes() -> Editor {
+    with_rule(vec![
+        RuleAction::Blackout { on: true },
+        RuleAction::ShowSurface {
+            surface: "wall-left".into(),
+            visible: false,
+        },
+    ])
+}
+
+fn wall_left_visible(e: &Editor) -> bool {
+    e.project
+        .surfaces
+        .iter()
+        .find(|s| s.id == "wall-left")
+        .unwrap()
+        .visible
+}
+
+#[test]
+fn a_try_is_one_undo_step_and_putting_it_back_takes_it_away() {
+    let mut e = two_changes();
+    let (show, dirty, steps) = (e.project.clone(), e.dirty, e.history.undo_len());
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.project.blackout && !wall_left_visible(&e));
+    assert_eq!(e.history.undo_len(), steps + 1, "two changes, one step");
+    assert_eq!(e.history.undo_label(), Some(try_step_name("r").as_str()));
+    assert!(e.tick_rule_tries(now + PUT_BACK_FOR));
+    assert_eq!(e.project, show);
+    assert_eq!(e.history.undo_len(), steps, "nothing left in Undo");
+    assert_eq!(e.history.redo_len(), 0, "nor in Redo");
+    assert_eq!(e.dirty, dirty);
+    assert_eq!(e.status, PUT_BACK_DONE);
+}
+
+#[test]
+fn an_edit_during_a_try_is_kept_and_the_try_says_so() {
+    let mut e = two_changes();
+    let steps = e.history.undo_len();
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    e.edit(|p| p.surfaces[0].opacity = 0.25);
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR));
+    assert_eq!(e.status, NOT_PUT_BACK_CHANGED);
+    assert!(
+        e.project.blackout && !wall_left_visible(&e),
+        "left as it is"
+    );
+    assert!(
+        (e.project.surfaces[0].opacity - 0.25).abs() < 1e-9,
+        "the edit stays"
+    );
+    assert_eq!(
+        e.history.undo_len(),
+        steps + 2,
+        "the try is one step, the edit one"
+    );
+    assert!(e.undo());
+    assert_eq!(e.history.undo_label(), Some(try_step_name("r").as_str()));
+    assert!(e.undo());
+    assert!(
+        !e.project.blackout && wall_left_visible(&e),
+        "one Undo takes the try away"
+    );
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR * 2), "said once");
+}
+
+#[test]
+fn starting_another_try_after_an_edit_says_so_too() {
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    e.edit(|p| p.surfaces[0].opacity = 0.25);
+    assert!(!e.restore_any_rule_try());
+    assert_eq!(e.status, NOT_PUT_BACK_CHANGED);
+    assert!(e.project.blackout);
+}
+
+#[test]
+fn a_show_started_during_a_try_is_left_alone_and_said() {
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    e.enter_show_mode();
+    assert!(
+        !e.tick_rule_tries(now + PUT_BACK_FOR),
+        "never during a show"
+    );
+    assert!(!e.restore_any_rule_try());
+    assert_eq!(e.status, NOT_PUT_BACK_SHOW);
+}
+
+#[test]
+fn a_try_undone_by_hand_needs_no_word() {
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.undo());
+    assert!(!e.project.blackout);
+    let said = e.status.clone();
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR));
+    assert_eq!(e.status, said);
+}
+
+#[test]
+fn what_was_sent_out_is_said_when_putting_back() {
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    // As a Call webhook action does once its call is handed to the worker.
+    e.rules.sent_out += 1;
+    assert!(e.put_back_rule("r", now));
+    assert_eq!(e.status, format!("{PUT_BACK_DONE}{SENT_OUT}"));
+    assert!(!e.project.blackout);
+}
+
+#[test]
+fn a_zone_try_is_one_step_named_like_try_it() {
+    let mut e = with_rule(Vec::new());
+    let key = lumap_core::cammap::CamKey::Zone {
+        zone: "door".into(),
+    };
+    let map = &mut e.project.camera.map;
+    map.learn(key, "/show/blackout", lumap_core::midimap::MidiMode::Switch);
+    let steps = e.history.undo_len();
+    e.try_zone("door", 1.0, Instant::now()).unwrap();
+    assert_eq!(e.history.undo_len(), steps + 1);
+    let name = try_step_name(&zone_key("door"));
+    assert_eq!(e.history.undo_label(), Some(name.as_str()));
+}

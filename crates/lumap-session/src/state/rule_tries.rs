@@ -1,12 +1,14 @@
 //! Trying an automation by hand: it does for real what it would do by itself, never while a
-//! show runs, and what it changed can be put back.
+//! show runs, and what it changed can be put back. A try is one undo step; putting it back
+//! takes that step away again, and when the try cannot put things back it says why.
 
-use super::Editor;
+use super::{Editor, Snapshot};
 use lumap_core::cues::CueRunner;
 use lumap_core::project::Project;
 use lumap_core::rules::held::HeldRegistry;
 use lumap_core::rules::Rule;
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Why a rule is not tried while the show runs.
@@ -16,9 +18,32 @@ pub const NOT_IN_A_SHOW: &str =
 /// How long the way back is offered, as the length of most flashes and fades.
 pub const PUT_BACK_FOR: Duration = Duration::from_secs(10);
 
+/// What the status line says once a try is put back.
+pub const PUT_BACK_DONE: &str = "Put back as it was before you tried it.";
+
+/// What the status line says when the show changed during a try, so it was left as it is.
+pub const NOT_PUT_BACK_CHANGED: &str = "Not put back: the show changed while it was being \
+     tried, and putting it back would throw that change away. What the try did is one step in \
+     Undo.";
+
+/// What the status line says when a show started during a try, so it was left as it is.
+pub const NOT_PUT_BACK_SHOW: &str = "Not put back: a show started while it was being tried, \
+     and lumap does not change a running show. What the try did is one step in Undo.";
+
+/// What the status line adds when the try sent something out that cannot be called back.
+pub const SENT_OUT: &str =
+    " What it sent to your smart home or webhooks cannot be taken back from here.";
+
 /// What [`Editor::can_put_back`] and [`Editor::put_back_rule`] call camera zone `zone`.
 pub fn zone_key(zone: &str) -> String {
     format!("zone {zone}")
+}
+
+/// The name of the undo step a try leaves, for the automation or zone called `what` (not
+/// "Try it: ...", which names the buttons).
+#[must_use]
+pub fn try_step_name(what: &str) -> String {
+    format!("Tried {what}")
 }
 
 /// What a tried rule or zone found, to put back.
@@ -31,8 +56,11 @@ pub struct RuleTry {
     held: HeldRegistry,
     active_spells: HashSet<String>,
     dirty: bool,
-    before_steps: usize,
+    /// Whether the try left its one undo step (it changed the show).
+    step: bool,
     steps: usize,
+    recorded: u64,
+    sent_out: u64,
     at: Instant,
 }
 
@@ -42,10 +70,16 @@ impl Editor {
     /// # Errors
     /// While the show runs, and when there is no such rule.
     pub fn try_rule(&mut self, id: &str, now_s: f64, now: Instant) -> Result<(), String> {
-        if !self.project.rules.iter().any(|r| r.id == id) {
+        let Some(name) = self
+            .project
+            .rules
+            .iter()
+            .find(|r| r.id == id)
+            .map(|r| r.name.clone())
+        else {
             return Err("That automation is not in the show any more.".into());
-        }
-        self.try_for_real(id, now, |e| {
+        };
+        self.try_for_real(id, &name, now, |e| {
             e.test_rule(id, now_s);
         })
     }
@@ -63,7 +97,7 @@ impl Editor {
         now: Instant,
     ) -> Result<(), String> {
         let preview = rule.clone();
-        self.try_for_real(key, now, |e| {
+        self.try_for_real(key, &rule.name, now, |e| {
             e.execute_preview_rule(&preview, now_s);
         })
     }
@@ -74,7 +108,8 @@ impl Editor {
     /// # Errors
     /// While the show runs.
     pub fn try_zone(&mut self, zone: &str, now_s: f64, now: Instant) -> Result<(), String> {
-        self.try_for_real(&zone_key(zone), now, |e| {
+        let key = zone_key(zone);
+        self.try_for_real(&key, &key, now, |e| {
             e.test_fire_zone(zone, now_s);
         })
     }
@@ -82,6 +117,7 @@ impl Editor {
     fn try_for_real(
         &mut self,
         key: &str,
+        name: &str,
         now: Instant,
         run: impl FnOnce(&mut Self),
     ) -> Result<(), String> {
@@ -96,9 +132,28 @@ impl Editor {
         let held = self.rules.held.clone();
         let active_spells = self.rules.active_spells.clone();
         let dirty = self.dirty;
-        let before_steps = self.history.undo_len();
+        let sent_out = self.rules.sent_out;
         self.history.commit();
+        let recorded = self.history.recorded();
         run(self);
+        // However many steps the actions left (a rule's own changes, as a controller's, leave
+        // none), the try is one step in Undo when it changed the show, and none when it did not.
+        let made =
+            usize::try_from(self.history.recorded().wrapping_sub(recorded)).unwrap_or(usize::MAX);
+        let step = self.project != *project;
+        if step {
+            let before = Arc::new((*project).clone());
+            let after = Arc::new(self.project.clone());
+            self.history.squash_top(
+                made,
+                Some(try_step_name(name)),
+                Box::new(Snapshot { before, after }),
+            );
+        } else {
+            for _ in 0..made {
+                self.history.forget_top();
+            }
+        }
         self.history.commit();
         self.rules.tried = Some(RuleTry {
             rule: key.to_string(),
@@ -108,18 +163,25 @@ impl Editor {
             held,
             active_spells,
             dirty,
-            before_steps,
+            step,
             steps: self.history.undo_len(),
+            recorded: self.history.recorded(),
+            sent_out,
             at: now,
         });
         Ok(())
+    }
+
+    /// Whether the show was changed (or undone) since `t` was tried.
+    fn changed_since(&self, t: &RuleTry) -> bool {
+        self.history.undo_len() != t.steps || self.history.recorded() != t.recorded
     }
 
     /// Remaining duration for an active *Try it* on `key`, or `None` when none is active.
     #[must_use]
     pub fn active_try_remaining(&self, key: &str, now: Instant) -> Option<Duration> {
         let t = self.rules.tried.as_ref()?;
-        if t.rule != key || self.show_mode || self.history.undo_len() != t.steps {
+        if t.rule != key || self.show_mode || self.changed_since(t) {
             return None;
         }
         let elapsed = now.saturating_duration_since(t.at);
@@ -136,7 +198,8 @@ impl Editor {
         self.active_try_remaining(id, now).is_some()
     }
 
-    /// Automatically puts the room back when the 10-second trial window expires.
+    /// Automatically puts the room back when the 10-second trial window expires. When the show
+    /// changed meanwhile it leaves everything as it is and says so on the status line.
     pub fn tick_rule_tries(&mut self, now: Instant) -> bool {
         let expired = self.rules.tried.as_ref().is_some_and(|t| {
             !self.show_mode && now.saturating_duration_since(t.at) >= PUT_BACK_FOR
@@ -147,18 +210,25 @@ impl Editor {
         let Some(tried) = self.rules.tried.take() else {
             return false;
         };
-        if self.history.undo_len() != tried.steps {
+        if self.changed_since(&tried) {
+            self.left_as_it_is(&tried, NOT_PUT_BACK_CHANGED);
             return false;
         }
         self.restore_tried(tried)
     }
 
-    /// Puts back any active trial regardless of key (e.g. before keeping or starting another try).
+    /// Puts back any active trial regardless of key (e.g. before keeping or starting another
+    /// try). When it cannot, it says why on the status line.
     pub fn restore_any_rule_try(&mut self) -> bool {
         let Some(tried) = self.rules.tried.take() else {
             return false;
         };
-        if self.show_mode || self.history.undo_len() != tried.steps {
+        if self.show_mode {
+            self.left_as_it_is(&tried, NOT_PUT_BACK_SHOW);
+            return false;
+        }
+        if self.changed_since(&tried) {
+            self.left_as_it_is(&tried, NOT_PUT_BACK_CHANGED);
             return false;
         }
         self.restore_tried(tried)
@@ -176,19 +246,41 @@ impl Editor {
         self.restore_tried(tried)
     }
 
+    /// Says that `tried` was left as it is, `why`, and what it sent out. Not when the person
+    /// already took the try away with Undo: then there is nothing left to say.
+    fn left_as_it_is(&mut self, tried: &RuleTry, why: &str) {
+        let undone_by_hand = tried.step
+            && self.history.recorded() == tried.recorded
+            && self.history.undo_len() < tried.steps;
+        if !undone_by_hand {
+            self.status = format!("{why}{}", self.sent_out_since(tried));
+        }
+    }
+
+    /// [`SENT_OUT`] when `tried` handed calls to the webhook worker, else nothing.
+    fn sent_out_since(&self, tried: &RuleTry) -> &'static str {
+        if self.rules.sent_out == tried.sent_out {
+            ""
+        } else {
+            SENT_OUT
+        }
+    }
+
     fn restore_tried(&mut self, tried: RuleTry) -> bool {
+        // The try's one step goes first, before anything else here can touch the history:
+        // put back, the show is as it was and Undo is as it was.
+        if tried.step {
+            self.history.forget_top();
+        }
         self.cancel_master_fade();
         if tried.cues.since != self.cues.since {
             self.cue_stop();
         }
         let ambient = self.project.ambient != tried.project.ambient;
-        if tried.steps == tried.before_steps {
-            let prev = std::mem::replace(&mut self.project, *tried.project);
-            self.reconcile_after_project_change(&prev);
-            self.dirty = tried.dirty;
-        } else {
-            self.edit_named("Put back what the automation did", |p| *p = *tried.project);
-        }
+        let sent = self.sent_out_since(&tried);
+        let prev = std::mem::replace(&mut self.project, *tried.project);
+        self.reconcile_after_project_change(&prev);
+        self.dirty = tried.dirty;
         if ambient {
             self.keep_room_ambient();
         }
@@ -203,146 +295,12 @@ impl Editor {
         self.rules.wall_toast = None;
         self.rules.notice_lightbar = None;
         self.rules.flashes.clear();
-        self.status = "Put back as it was before you tried it.".into();
+        self.status = format!("{PUT_BACK_DONE}{sent}");
         true
     }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::demo_project;
-    use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
-
-    /// An editor whose one rule, "r", does `actions`.
-    fn with_rule(actions: Vec<RuleAction>) -> Editor {
-        let mut e = Editor::new(demo_project(), None);
-        e.add_rule(Rule {
-            id: "r".into(),
-            name: "r".into(),
-            enabled: true,
-            trigger: RuleTrigger::Notification { topic: "*".into() },
-            conditions: Vec::new(),
-            run_during_show: false,
-            actions,
-            cooldown_seconds: 0.0,
-        });
-        e
-    }
-
-    #[test]
-    fn a_tried_rule_works_for_real_and_is_put_back() {
-        let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
-        let (show, now) = (e.project.clone(), Instant::now());
-        assert!(!e.can_put_back("r", now));
-        e.try_rule("r", 1.0, now).unwrap();
-        assert!(e.project.blackout && e.can_put_back("r", now));
-        assert!(e.put_back_rule("r", now));
-        assert_eq!(e.project, show);
-        assert!(!e.can_put_back("r", now), "once is enough");
-        // And again: the second time is like the first.
-        e.try_rule("r", 2.0, now).unwrap();
-        assert!(e.project.blackout);
-        assert!(e.put_back_rule("r", now));
-        assert!(!e.project.blackout);
-    }
-
-    #[test]
-    fn a_cue_and_the_ambient_scene_are_put_back_too() {
-        let mut e = with_rule(vec![
-            RuleAction::CueGo { cue: String::new() },
-            RuleAction::Ambient { on: true },
-        ]);
-        e.store_cue("A look", 0.0);
-        let now = Instant::now();
-        e.try_rule("r", 1.0, now).unwrap();
-        assert!(e.put_back_rule("r", now));
-        assert!(!e.ambient.asked_for());
-        assert!(e.cues.since.is_none(), "no cue is left running");
-    }
-
-    #[test]
-    fn what_a_zone_did_is_put_back() {
-        let mut e = with_rule(Vec::new());
-        let map = &mut e.project.camera.map;
-        let key = lumap_core::cammap::CamKey::Zone {
-            zone: "door".into(),
-        };
-        map.learn(key, "/show/blackout", lumap_core::midimap::MidiMode::Switch);
-        let now = Instant::now();
-        e.try_zone("door", 1.0, now).unwrap();
-        assert!(e.project.blackout);
-        assert!(e.put_back_rule(&zone_key("door"), now));
-        assert!(!e.project.blackout);
-    }
-
-    #[test]
-    fn a_running_show_is_not_for_trying_things() {
-        let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
-        e.enter_show_mode();
-        let refused = e.try_rule("r", 1.0, Instant::now());
-        assert_eq!(refused, Err(NOT_IN_A_SHOW.into()));
-        assert!(!e.project.blackout);
-    }
-
-    #[test]
-    fn the_way_back_ends_with_time_and_with_the_next_edit() {
-        let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
-        let now = Instant::now();
-        e.try_rule("r", 1.0, now).unwrap();
-        assert!(!e.can_put_back("r", now + PUT_BACK_FOR));
-        e.edit(|p| p.surfaces[0].visible = false);
-        assert!(!e.can_put_back("r", now), "it would take that edit away");
-    }
-
-    #[test]
-    fn trying_a_suggestion_for_ten_seconds_restores_project_byte_for_byte() {
-        use lumap_core::rules::remap::RuleTargets;
-        use lumap_core::rules::suggest::{suggest_for_room, RoomCapabilities};
-
-        let mut e = Editor::new(demo_project(), None);
-        let before_toml = toml::to_string(&e.project).unwrap();
-        let before_dirty = e.dirty;
-        let sug = suggest_for_room(&e.project, &RoomCapabilities::from_project(&e.project));
-        let sunset = sug.featured[0].build_rule(&[0, 0], 0, &RuleTargets::of(&e.project));
-        let now = Instant::now();
-
-        e.try_preview_rule("suggest:sun_evening", &sunset, 1.0, now)
-            .unwrap();
-        assert!(e.ambient.asked_for(), "ambient scene turned on for real");
-        assert!(
-            e.project.rules.is_empty(),
-            "preview must not add the rule yet"
-        );
-        assert!(e.can_put_back("suggest:sun_evening", now + Duration::from_secs(5)));
-        assert!(!e.tick_rule_tries(now + Duration::from_secs(5)));
-
-        assert!(e.tick_rule_tries(now + PUT_BACK_FOR));
-        assert!(!e.ambient.asked_for());
-        assert!(!e.dirty || e.dirty == before_dirty);
-        assert_eq!(toml::to_string(&e.project).unwrap(), before_toml);
-
-        // Blackout preview also restores byte-for-byte after 10 seconds.
-        let blackout = sug
-            .featured
-            .iter()
-            .find(|c| c.id == "night_schedule")
-            .unwrap()
-            .build_rule(&[0, 0], 0, &RuleTargets::of(&e.project));
-        e.try_preview_rule("suggest:night_schedule", &blackout, 2.0, now)
-            .unwrap();
-        assert!(e.project.blackout);
-        assert!(e.tick_rule_tries(now + PUT_BACK_FOR));
-        assert!(!e.project.blackout);
-        assert_eq!(toml::to_string(&e.project).unwrap(), before_toml);
-
-        // Refused in show mode with a plain sentence.
-        e.enter_show_mode();
-        assert_eq!(
-            e.try_preview_rule("suggest:sun_evening", &sunset, 3.0, now),
-            Err(NOT_IN_A_SHOW.into())
-        );
-        assert!(!e.ambient.asked_for());
-    }
-}
+#[path = "rule_tries_tests.rs"]
+mod tests;

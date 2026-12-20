@@ -121,6 +121,8 @@ pub struct History<M> {
     next_tag: u64,
     /// Tagged steps no longer in the history, newest last, and whether their change stays.
     forgotten: VecDeque<(u64, bool)>,
+    /// Steps ever recorded: see [`History::recorded`].
+    recorded: u64,
 }
 
 impl<M> Default for History<M> {
@@ -140,6 +142,7 @@ impl<M> History<M> {
             next_mark_id: 1,
             next_tag: 1,
             forgotten: VecDeque::new(),
+            recorded: 0,
         }
     }
 
@@ -193,6 +196,7 @@ impl<M> History<M> {
             mark: None,
             tag: None,
         });
+        self.recorded = self.recorded.wrapping_add(1);
         self.coalescing_open = true;
         if self.undo.len() > self.limit {
             if let Some(oldest) = self.undo.pop_front() {
@@ -236,6 +240,41 @@ impl<M> History<M> {
         } else {
             Tagged::Unknown
         }
+    }
+
+    /// How many new steps were ever recorded (a change merged into the open step is not one).
+    /// Two moments with the same count saw no new edit between them, even when the limit kept
+    /// [`Self::undo_len`] the same.
+    #[must_use]
+    pub fn recorded(&self) -> u64 {
+        self.recorded
+    }
+
+    /// Folds the newest `n` steps into one: drops them without reverting (the model already
+    /// shows what they did) and records `cmd`, already applied, in their place as one step
+    /// named `label`. With `n` 0 it only records `cmd`.
+    pub fn squash_top(&mut self, n: usize, label: Option<String>, cmd: Box<dyn Command<M>>) {
+        for _ in 0..n.min(self.undo.len()) {
+            // A folded step's change stays in the model, so a tag on it reads as done.
+            if let Some(entry) = self.undo.pop_back() {
+                self.forget(entry.tag, true);
+            }
+        }
+        self.coalescing_open = false;
+        self.record(cmd, label);
+        self.coalescing_open = false;
+    }
+
+    /// Drops the newest step without reverting it, for a change the model was already put back
+    /// from some other way. Returns `false` when there is nothing to drop.
+    pub fn forget_top(&mut self) -> bool {
+        self.coalescing_open = false;
+        // The caller put the model back itself, so a tag on the step reads as not done.
+        let Some(entry) = self.undo.pop_back() else {
+            return false;
+        };
+        self.forget(entry.tag, false);
+        true
     }
 
     /// Attaches or replaces the human-readable name of the most recent undo step.
@@ -525,6 +564,39 @@ mod tests {
             h.clear();
         }
         assert_eq!(h.tagged(top), Tagged::Unknown);
+    }
+
+    #[test]
+    fn steps_fold_into_one_and_can_be_forgotten() {
+        let mut m = Model::default();
+        let mut h = History::default();
+        h.push(&mut m, set("a", 0.0, 1.0));
+        h.commit();
+        let before = h.recorded();
+        h.push(&mut m, set("x", 0.0, 1.0));
+        h.commit();
+        h.push(&mut m, set("y", 0.0, 2.0));
+        assert_eq!(h.recorded() - before, 2);
+        h.squash_top(2, Some("Both".into()), set("x", 0.0, 1.0));
+        assert_eq!(h.undo_len(), 2);
+        assert_eq!(h.undo_label(), Some("Both"));
+        assert_eq!(m.0["y"], 2.0, "folding does not revert");
+        assert!(h.forget_top());
+        assert_eq!((h.undo_len(), h.redo_len()), (1, 0));
+        assert_eq!(m.0["x"], 1.0, "forgetting does not revert");
+        assert!(h.forget_top() && !h.forget_top());
+        // A merged change is not a new step.
+        h.push(&mut m, set("z", 0.0, 1.0));
+        let n = h.recorded();
+        h.push(&mut m, set("z", 1.0, 2.0));
+        assert_eq!(h.recorded(), n);
+        // At the limit the length stays the same, the count does not.
+        let mut small = History::new(1);
+        small.push(&mut m, set("p", 0.0, 1.0));
+        small.commit();
+        let n = small.recorded();
+        small.push(&mut m, set("q", 0.0, 1.0));
+        assert_eq!((small.undo_len(), small.recorded()), (1, n + 1));
     }
 
     #[test]
