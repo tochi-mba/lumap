@@ -58,6 +58,12 @@ Several studies found the same thing from different sides. Each is built once:
   wall, the brightness rule read the whole side wall 128 px out and this rule reads none of it wrong, while the white
   wall reads as before. Still to do: save the direct and bounced pictures with the scan so `unreached` and the
   close-up chooser use them after a reload (today they read only the white and black photos).
+- **Read the greys** (`graycode_softread.rs`, `focus.rs`): the rough bits place a pixel inside its band, then the
+  grey of every pair, matched against the stripes smoothed by the tile's blur and slope, places it to a fraction of a
+  projector pixel; a band's middle no longer carries an extra half pixel. Close-ups and careful scans use the same
+  reader. On a synthetic wall with blur 2 px, exposure 1 % off and fresh noise per photo, at least 68 % of readings lie
+  within 0.15 px with a mean shift under 0.05 px. Still to check: saved `room.scan` photos (under 0.8 px from their
+  smooth patch) and a fine grid on a real wall, which need the rig.
 
 ## Build order
 
