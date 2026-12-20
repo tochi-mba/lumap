@@ -659,4 +659,106 @@ mod tests {
         assert_eq!(scan.glow.get(16, 32), 0);
         assert!(scan.correspondence.get(16, 32).is_some());
     }
+
+    /// The bench of `direct-light-decides`: a white wall lights a side wall. Wrong readings
+    /// fall to a quarter of the brightness rule's (in fact to none) and correct ones do not fall.
+    #[test]
+    fn a_white_wall_lighting_a_side_wall_gives_a_quarter_of_the_wrong_readings() {
+        // A 256 x 64 projector seen one to one. Left half (x < 128): the white wall, lit only
+        // directly (black 15, stripes 120). Right half: the side wall, lit weakly (30) by the
+        // projector and strongly (60) by light bounced off the whole white wall. Bounced light
+        // is the white wall's mean brightness in each photo: half lit for every stripe except
+        // the widest across, which the white wall never shows and its inverse always shows, so
+        // the bounce flips that stripe on the side wall.
+        let (w, h) = (256u32, 64u32);
+        let code = GrayCode::new(w, h);
+        let photos: Vec<Gray> = code
+            .frames()
+            .iter()
+            .map(|frame| {
+                let pat = code.render(frame);
+                let lit_share = (0..h)
+                    .flat_map(|y| (0..128).map(move |x| (x, y)))
+                    .map(|(x, y)| f64::from(pat.get(x, y)) / 255.0)
+                    .sum::<f64>()
+                    / f64::from(128 * h);
+                let bounce = (60.0 * lit_share).round();
+                Gray::from_fn(w, h, |x, y| {
+                    let on = f64::from(pat.get(x, y)) / 255.0;
+                    let v = if x < 128 {
+                        15.0 + 120.0 * on
+                    } else {
+                        15.0 + 30.0 * on + bounce
+                    };
+                    v.round() as u8
+                })
+            })
+            .collect();
+        let mut dec = Decoder::new(&code, w, h);
+        for (k, p) in photos.iter().enumerate() {
+            dec.add(k, p);
+        }
+        let scan = dec.finish(&DecodeSettings::default());
+
+        // The brightness rule: white minus black over `min_contrast`, then each stripe read
+        // against its inverse with `need = min_bit_contrast + contrast * min_bit_ratio`.
+        let s = DecodeSettings::default();
+        let (bx, by) = code.bits();
+        let brightness_rule = |x: u32, y: u32| -> Option<(f32, f32)> {
+            let at = |k: usize| f32::from(photos[k].get(x, y));
+            let contrast = at(0) - at(1);
+            if contrast < f32::from(s.min_contrast) {
+                return None;
+            }
+            let need = f32::from(s.min_bit_contrast) + contrast * s.min_bit_ratio as f32;
+            let mut coords = [0.0f32; 2];
+            for (c, (base, n)) in [(2usize, bx), (2 + 2 * bx as usize, by)]
+                .into_iter()
+                .enumerate()
+            {
+                let r = crate::graycode::decode_axis_f32(0, n, need, |step| {
+                    (at(base + 2 * step), at(base + 2 * step + 1))
+                });
+                if r.unknown + s.min_bits.min(n) > n {
+                    return None;
+                }
+                coords[c] = r.coord();
+            }
+            Some((coords[0], coords[1]))
+        };
+
+        // A reading is correct within 2 projector pixels of the truth (the pixel's middle) on
+        // both axes, wrong beyond that.
+        let (mut old_ok, mut old_wrong, mut new_ok, mut new_wrong) = (0u32, 0u32, 0u32, 0u32);
+        for y in 0..h {
+            for x in 0..w {
+                let (tx, ty) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                if let Some((ox, oy)) = brightness_rule(x, y) {
+                    if (f64::from(ox) - tx).abs().max((f64::from(oy) - ty).abs()) <= 2.0 {
+                        old_ok += 1;
+                    } else {
+                        old_wrong += 1;
+                    }
+                }
+                if let Some(p) = scan.correspondence.get(x, y) {
+                    if (p.x - tx).abs().max((p.y - ty).abs()) <= 2.0 {
+                        new_ok += 1;
+                    } else {
+                        new_wrong += 1;
+                    }
+                }
+            }
+        }
+        // The bench shows the fault: the brightness rule reads the whole side wall 128 px out.
+        assert!(old_wrong >= 8000, "brightness rule wrong {old_wrong}");
+        assert!(
+            new_wrong * 4 <= old_wrong,
+            "wrong readings {new_wrong} against {old_wrong} before"
+        );
+        assert!(
+            new_ok >= old_ok,
+            "correct readings {new_ok} against {old_ok} before"
+        );
+        assert!(old_ok >= 8000, "the white wall reads: {old_ok}");
+    }
 }

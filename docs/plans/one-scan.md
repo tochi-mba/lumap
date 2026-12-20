@@ -49,6 +49,16 @@ Several studies found the same thing from different sides. Each is built once:
 | Is it right on the wall? | `the-proof-pass` | score, spill, margins |
 | A test room with known answers | `scan-bench`, the same room as `drawn-room-with-people` | every task here |
 
+## What is built
+
+- **Direct light decides** (`graycode_direct.rs`): a pixel counts as reached when the 8 to 64 px stripes switch it
+  by over 4 times the noise on both axes and 3 of the 5 widest pairs swing alike; each bit is judged against the
+  pixel's own direct and bounced light, and wide stripes flipped by bounced light are flagged as glow and left unread.
+  The scan's trouble list names glowing areas (*lit by bounced light*). On the bench of a white wall lighting a side
+  wall, the brightness rule read the whole side wall 128 px out and this rule reads none of it wrong, while the white
+  wall reads as before. Still to do: save the direct and bounced pictures with the scan so `unreached` and the
+  close-up chooser use them after a reload (today they read only the white and black photos).
+
 ## Build order
 
 1. **Repairs that need no new method:** `scan-planes-fitted-properly`, `scan-finder-first-aid`, `scan-check-first-aid`,

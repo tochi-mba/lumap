@@ -71,12 +71,15 @@ impl ScanSession {
                             scan.exposure.gains.first().copied().unwrap_or(1.0),
                             scan.exposure.gains.get(1).copied().unwrap_or(1.0),
                         ];
-                        let troubles = lumap_vision::trouble::troubles_with_gains(
+                        // Areas where bounced light flipped wide stripes are named too, so the
+                        // person learns why a glowing place was left unread.
+                        let troubles = lumap_vision::trouble::troubles_with_glow(
                             &scan.raw_white,
                             &scan.raw_black,
                             &scan.unread,
                             g_w,
                             g_b,
+                            &scan.glow.data,
                         );
                         let mut data = ScanData::build(
                             &id,
