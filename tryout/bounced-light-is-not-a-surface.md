@@ -40,3 +40,5 @@ last_tested: ""
 - Cover the pale wall with a dark cloth and scan again: the side wall should read normally and
   the bounced-light trouble spot should be gone.
 - Defocus the projector a little: soft focus alone should not be called bounced light.
+- Close the show and open it again: the shadow behind the chair is still shaded as out of the
+  projector's reach in the scan results, and the dark wood is not.

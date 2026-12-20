@@ -49,6 +49,14 @@ checked, why, with what settings and what it changed (`[[closeups]]`). Untick *C
 places close up after a scan* in Settings to turn it off. *Scan closer* in a surface's
 inspector checks that one surface close up whenever the room is not showing.
 
+What the projector cannot reach (the shaded shadows in the scan results and on the Map canvas)
+is decided by the light that comes straight from the projector, not by how bright a place
+looks: a shadow behind a chair that glows with light bounced off a pale wall is not reached,
+and dark wood the projector lights is. The scan keeps that direct light in `direct.png` and
+where bounced light flipped stripes in `glow.png`, beside its other files, so a reopened show
+answers the same way and the close-up checks know where the glow was. A scan made before
+these files were kept judges by brightness, as it did then; scan again to get the new answer.
+
 ## Relief and the lens bend
 
 A scan pairs every camera pixel with a projector pixel. The camera and the projector stand

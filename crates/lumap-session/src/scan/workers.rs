@@ -96,6 +96,12 @@ impl ScanSession {
                         data.stats.merged = merged;
                         data.stats.gains = scan.exposure.gains;
                         data.set_sharp(scan.sharp);
+                        // Direct light decides what the projector reaches: a shadow that only
+                        // glows with bounced light is not reached. Saved with the scan.
+                        data.set_light(crate::scan::ScanLight {
+                            direct: scan.direct,
+                            glow: scan.glow,
+                        });
                         data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
                         for t in &data.stats.troubles {
                             log::warn!("{id}'s scan: {}", t.text);

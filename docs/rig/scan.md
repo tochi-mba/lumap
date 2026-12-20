@@ -11,7 +11,8 @@ every projector's picture is inside the frame, then *Scan the room*. Each projec
 shows white, black and stripe patterns while the others stay black: about twenty seconds each.
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
-(`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`, `room.toml`) and the
+(`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `direct.png`,
+`glow.png`, `scan.toml`, `room.toml`) and the
 projector remembers its folder (`scan = "…"` in the project file). At its end the scan also picks
 about two dozen well-read, matte places on the wall and keeps them in `scan.toml`: after a bump,
 *Put it back* shows dots on them and puts the picture back from two photos (see

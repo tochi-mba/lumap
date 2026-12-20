@@ -324,7 +324,8 @@ fn input<'a>(scan: &'a ScanData, surfaces: &'a [(String, Vec<Vec2>)]) -> Input<'
         white: &scan.white,
         black: &scan.black,
         steps: Some(&scan.steps),
-        glow: None,
+        // Where bounced light switched stripes, as the scan saved it (none for older scans).
+        glow: scan.light.glow_for((scan.corr.cam_w, scan.corr.cam_h)),
         surfaces,
     }
 }

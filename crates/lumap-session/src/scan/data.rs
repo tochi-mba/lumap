@@ -3,7 +3,9 @@
 //!
 //! On disk, beside the show, each projector gets a folder with `photo.png` (the projector's-eye
 //! photo), `white.png` and `black.png` (the camera's view lit and dark), `cam2proj.png` (16-bit:
-//! for each camera pixel, the projector pixel it sees) and `scan.toml` (sizes, camera, quality).
+//! for each camera pixel, the projector pixel it sees), `direct.png` and `glow.png` (the light
+//! straight from the projector and where bounced light switched stripes, see `scan::light`) and
+//! `scan.toml` (sizes, camera, quality).
 //! Plain files, so a scan can be inspected and copied with the show.
 
 use super::store::{load_gray, load_rgba, room_model_io, save_gray, save_rgba, stretches};
@@ -57,12 +59,16 @@ pub struct ScanData {
     /// How sharp the projector's picture is at each camera pixel (`sharp.png`, see
     /// [`lumap_vision::focus`]); empty for a scan made before it was kept.
     pub sharp: Rgba,
+    /// The direct light and glow the decoder measured (`direct.png`, `glow.png`); what decides
+    /// [`Self::unreached`] when known. Empty for a scan made before they were kept.
+    pub light: super::light::ScanLight,
     /// The box the projector lights in the camera's picture (left, top, right, bottom, camera
     /// pixels), from the white and black photos; `None` when it lit nothing the camera saw.
     pub lit: Option<[u32; 4]>,
     /// The room's edges worth lighting, its corners and its clutter, in the projector's picture.
     pub features: Vec<room_features::RoomFeature>,
-    /// Camera pixels inside the projector beam that received no light, plus occluding edges.
+    /// Camera pixels inside the projector beam that received no direct light (no light at all
+    /// for a scan without [`Self::light`]), plus occluding edges.
     pub unreached: unreached::UnreachedReport,
     /// Auxiliary (`SecondView` and `AudienceView`) decodes saved under `<projector>/views/`.
     pub views: HashMap<String, super::multicam::AuxScanView>,
@@ -381,6 +387,7 @@ impl ScanData {
             steps,
             stats,
             sharp: Rgba::new(0, 0),
+            light: super::light::ScanLight::default(),
             lit,
             features: Vec::new(),
             unreached,
@@ -682,6 +689,7 @@ impl ScanData {
         if self.sharp.width > 0 {
             save_rgba(&self.folder.join("sharp.png"), &self.sharp)?;
         }
+        self.light.save(&self.folder)?;
         let (w, h) = (self.corr.cam_w, self.corr.cam_h);
         let data = self.corr.to_rgba16();
         let img: image::ImageBuffer<image::Rgba<u16>, Vec<u16>> =
@@ -728,6 +736,9 @@ impl ScanData {
         {
             data.set_sharp(sharp);
         }
+        // Older scans have none either: "reached" stays decided by brightness.
+        let light = super::light::ScanLight::load(folder, (data.corr.cam_w, data.corr.cam_h));
+        data.set_light(light);
         data.views = super::multicam::load_aux_views(folder);
         room_model_io::load_into_scan(&data, Some(&color));
         Ok(data)
@@ -752,14 +763,20 @@ impl ScanData {
             color: &color,
             stats,
         };
-        self.save_derived(raw, sharp)
+        self.save_derived(raw, sharp, self.light.clone())
     }
 
-    fn save_derived(&self, raw: RawScan<'_>, sharp: Rgba) -> Result<Self, String> {
+    fn save_derived(
+        &self,
+        raw: RawScan<'_>,
+        sharp: Rgba,
+        light: super::light::ScanLight,
+    ) -> Result<Self, String> {
         let color = raw.color;
         let mut data = Self::derive(raw);
         data.views.clone_from(&self.views);
         data.set_sharp(sharp);
+        data.set_light(light);
         data.save(color)?;
         Ok(data)
     }
@@ -866,6 +883,7 @@ impl ScanData {
         } else {
             self.sharp.clone()
         };
+        let light = self.light.remap((w, h), (w, h), from);
         let (map, mut stats) = (corr.invert(), self.stats.clone());
         stats.coverage = map.coverage();
         // The other cameras did not move with this one: their views stay as they were.
@@ -880,7 +898,7 @@ impl ScanData {
             color: &color,
             stats,
         };
-        self.save_derived(raw, sharp)
+        self.save_derived(raw, sharp, light)
     }
 
     pub(super) fn load_or_blank_camera_rgba(&self, w: u32, h: u32) -> Rgba {
@@ -891,10 +909,12 @@ impl ScanData {
     pub(super) fn rederive_after_transform(
         raw: RawScan<'_>,
         sharp: Rgba,
+        light: super::light::ScanLight,
         color: &Rgba,
     ) -> Result<Self, String> {
         let mut data = Self::derive(raw);
         data.set_sharp(sharp);
+        data.set_light(light);
         if !data.folder.as_os_str().is_empty() && data.folder.exists() {
             data.save(color)?;
         }

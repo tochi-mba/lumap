@@ -38,6 +38,8 @@ const SCAN_FILES: &[&str] = &[
     "black.png",
     "cam2proj.png",
     "sharp.png",
+    "direct.png",
+    "glow.png",
     "room.toml",
 ];
 

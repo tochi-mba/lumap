@@ -61,8 +61,10 @@ Several studies found the same thing from different sides. Each is built once:
   pixel's own direct and bounced light, and wide stripes flipped by bounced light are flagged as glow and left unread.
   The scan's trouble list names glowing areas (*lit by bounced light*). On the bench of a white wall lighting a side
   wall, the brightness rule read the whole side wall 128 px out and this rule reads none of it wrong, while the white
-  wall reads as before. Still to do: save the direct and bounced pictures with the scan so `unreached` and the
-  close-up chooser use them after a reload (today they read only the white and black photos).
+  wall reads as before. The direct light and the glow are saved with the scan (`direct.png`, `glow.png`,
+  `scan/light.rs`), so after a reload too "not reached" means no direct light (a shadow that only glows from a
+  bright wall is not reached, dark wood the projector lights is) and the close-up chooser sees the glow. A scan saved
+  before them keeps the brightness rule. The bounced rest is not saved: nothing reads it.
 - **Read the greys** (`graycode_softread.rs`, `focus.rs`): the rough bits place a pixel inside its band, then the
   grey of every pair, matched against the stripes smoothed by the tile's blur and slope, places it to a fraction of a
   projector pixel; a band's middle no longer carries an extra half pixel. Close-ups and careful scans use the same

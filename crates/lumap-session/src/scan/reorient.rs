@@ -168,6 +168,7 @@ pub fn reorient_scan_aux(
             stats: scan.stats.clone(),
         },
         scan.sharp.clone(),
+        scan.light.clone(),
         &color,
     )?;
     data.views.clone_from(&scan.views);
@@ -253,6 +254,7 @@ pub fn reorient_scan(scan: &ScanData, new_view: CameraView) -> Result<ScanData, 
     } else {
         Rgba::new(0, 0)
     };
+    let light = scan.light.remap((ow, oh), (nw, nh), src);
 
     let mut data = ScanData::rederive_after_transform(
         RawScan {
@@ -266,6 +268,7 @@ pub fn reorient_scan(scan: &ScanData, new_view: CameraView) -> Result<ScanData, 
             stats: base.stats,
         },
         sharp,
+        light,
         &color,
     )?;
     data.views.clone_from(&scan.views);
