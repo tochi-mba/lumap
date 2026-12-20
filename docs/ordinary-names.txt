@@ -2044,7 +2044,6 @@ The music has lost a file: ...
 The phone game pad's launch button
 The phone game pad's restart button
 The phone game pad's stick
-The projector moved
 The room notices whether somebody is there
 The room through this extra camera
 The same corner, down the picture
@@ -2531,3 +2530,11 @@ Yours until Evening
 Audio and video sync
 Stay for 10 s
 Stay for 20 s
+The wall is blacked out
+Nothing
+One object
+Put it back: every projector
+Put it back: last night
+Realignment fit did not improve accuracy
+The camera was moved, not P1
+The projector
