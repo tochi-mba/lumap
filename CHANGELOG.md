@@ -28,6 +28,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- The companion now follows one set of rights however it is asked (typed, spoken, a phone, an outside AI or Claude): it never touches the camera, scan, network, files, keys or its own rights; it asks first and waits for your yes before saving, deleting, show changes, undo or a Claude answer that costs over a cent; guests' phones get everyday changes only, one every 20 seconds; and everything it did lands in *Undo what it did tonight* with who asked.
+- A scan now keeps the light that came straight from the projector and where bounced light glowed (`direct.png`, `glow.png`), so after reopening a show a shadow that only glows from a bright wall still counts as out of the projector's reach; scans made before keep the old brightness rule.
 - When a scan has to take photos again (a late camera frame, someone walking through the light, a nudged camera or a change in the room's light), the scan sheet now says why and what to do, and each pair taken twice names what spoiled its first try.
 - A scan now names the places lit by bounced light (*lit by bounced light*) in its trouble list, where light off a bright wall flipped the stripes, instead of silently leaving them unread.
 - The show maker now keeps every beat it hears, how many make a bar and how sure it was: a waltz is counted in three, x2, x0.5, tapping and *Bar starts here* stay on the heard beats so a song that slows down keeps its bars, and a song with no clear beat no longer gets a made-up pulse.
