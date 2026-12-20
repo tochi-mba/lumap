@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 related: [scan-daylight.md, calibration-studio.md, alignment.md, ../design/picking-surfaces.md]
 ---
 # Scan the room
@@ -165,3 +165,7 @@ Any pair still off after its repeats is recorded as suspect for the next stage. 
 of checked pairs fail (after at least six pairs), lumap turns the check off for that scan, logs
 it, and finishes as usual. At the end of the projector's stripes, closing black and white photos
 are compared with the opening pair in the same way.
+
+While photos are being taken again, the line at the foot of the scan sheet says why and what to
+do, for example *Taking photos again: something moved in the light. Stay out of the light until
+the scan is done.* The rung of a pair taken twice names what spoiled its first try.

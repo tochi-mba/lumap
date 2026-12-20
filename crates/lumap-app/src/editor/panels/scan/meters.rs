@@ -145,8 +145,18 @@ fn rung_text(rung: Rung) -> String {
                      ones.",
                 );
             }
-            if pair.reshot {
-                text.push_str(" Photographed twice: a late camera frame spoiled the first try.");
+            match (pair.reshot, pair.repeat_reason) {
+                (true, Some(why)) => {
+                    text.push_str(" Photographed twice: the first try was spoiled (");
+                    text.push_str(why.words());
+                    text.push_str(").");
+                }
+                (true, None) => {
+                    text.push_str(
+                        " Photographed twice: a late camera frame spoiled the first try.",
+                    );
+                }
+                (false, _) => {}
             }
             text
         }
@@ -388,7 +398,11 @@ fn chips(ui: &mut egui::Ui, session: &ScanSession) {
                 &format!("{reshot} re-shot"),
                 crate::theme::PillTone::Warning,
             )
-            .on_hover_text("Stripe pairs photographed twice, because a camera frame arrived late.");
+            .on_hover_text(
+                "Stripe pairs photographed again at once, because a late camera frame, a \
+                 person in the light, a nudged camera or a change in the room's light spoiled \
+                 the first try.",
+            );
         }
     });
 }
@@ -418,6 +432,9 @@ fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
                 .into(),
         );
     }
+    if let Some(why) = session.retaking() {
+        return Some(why.retake_note());
+    }
     Some(if session.framing().is_some() {
         "Keep the camera still and stay out of the light.".into()
     } else if progress.frame == 0 {
@@ -433,6 +450,7 @@ fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumap_session::scan::RepeatReason;
 
     #[test]
     fn pixels_are_whole_when_they_are() {
@@ -466,6 +484,13 @@ mod tests {
         let text = rung_text(Rung::Stripes(Axis::X, Some(faint)));
         assert!(text.starts_with("Stripes 2 px wide"));
         assert!(text.contains("Too fine") && text.contains("twice"));
+        let walked_through = Pair {
+            reshot: true,
+            repeat_reason: Some(RepeatReason::MovedObject),
+            ..pair
+        };
+        let text = rung_text(Rung::Stripes(Axis::X, Some(walked_through)));
+        assert!(text.contains("twice") && text.contains("something moved in the light"));
     }
 
     #[test]

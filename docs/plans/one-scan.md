@@ -70,6 +70,16 @@ Several studies found the same thing from different sides. Each is built once:
   within 0.15 px with a mean shift under 0.05 px. Still to check: saved `room.scan` photos (under 0.8 px from their
   smooth patch) and a fine grid on a real wall, which need the rig.
 
+- **Check each pair and shoot it again** (`scan/verify.rs`, `verify_math.rs`): after every stripe pair the sum rule
+  `e = (P/g + Q/h) / S - 1` is checked on a thumbnail; at 15 % over at least 2 % of the lit view the shape of `e` names a
+  late photo (repeat, wait longer), a nudged camera (under 1 px carry on, up to 4 px correct the later photos, more start
+  the stripes over), a change in the room's light (black and white again, nearest in time kept) or something in the light
+  (repeat). Two repeats a pair, eight a scan; over a third failing turns the check off for the scan. The closing white
+  and black are compared with the first. Pairs still off are handed on as `suspect_pairs`, and the scan sheet tells the
+  person why it is taking photos again and what to do. In the studio a blob, a 2 px nudge at pair 12 and a late photo are
+  each found and named, with no alarm in 20 clean runs. Still to check: walking through the light on the wall leaves no
+  hole (try-out card `a-person-walks-through-a-scan`).
+
 ## Build order
 
 1. **Repairs that need no new method:** `scan-planes-fitted-properly`, `scan-finder-first-aid`, `scan-check-first-aid`,

@@ -317,6 +317,7 @@ impl ScanSession {
             can_restart,
             max_pair_repeats,
         });
+        self.story.retake = outcome.reason();
         match outcome {
             verify::Outcome::Accept => {
                 self.pair_contrast[usize::from(axis == Axis::Y)] = Some(contrast);

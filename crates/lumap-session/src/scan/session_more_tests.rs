@@ -411,3 +411,78 @@ fn straight_screen_on_a_saved_scan() {
         eprintln!("{cover:?}: {:?}", screen.map(|s| s.in_camera));
     }
 }
+
+#[test]
+fn a_pair_taken_again_tells_the_person_why_until_it_is_accepted() {
+    use super::story::RepeatReason;
+    let mut s = session(Instant::now());
+    let white = Gray::from_fn(CW, CH, |x, _| if x >= CW / 4 { 200 } else { 10 });
+    let black = Gray::from_fn(CW, CH, |_, _| 10);
+    s.framing = Some(lumap_vision::framing::check(&white, &black));
+    s.white_gray = Some(white);
+    s.black_gray = Some(black);
+    let stripes = |width: u32, inverted: bool| {
+        Gray::from_fn(CW, CH, |x, _| {
+            if x >= CW / 4 && (x / width).is_multiple_of(2) != inverted {
+                200
+            } else {
+                10
+            }
+        })
+    };
+    let inverse = |bit: u32| PatternFrame::Bit {
+        axis: Axis::X,
+        bit,
+        inverted: true,
+    };
+    assert_eq!(s.retaking(), None);
+    s.last_pattern = Some(stripes(16, false));
+    assert!(!s.late_pair("p", inverse(5), &stripes(16, true)));
+    assert_eq!(s.retaking(), None);
+    assert_eq!(s.pairs()[0].repeat_reason, None);
+    // The inverse came out the same as the pattern: a late frame. The sheet says so at once.
+    s.last_pattern = Some(stripes(8, false));
+    assert!(s.late_pair("p", inverse(4), &stripes(8, false)));
+    assert_eq!(s.retaking(), Some(RepeatReason::Late));
+    let note = RepeatReason::Late.retake_note();
+    assert!(
+        note.starts_with("Taking photos again: a late camera frame."),
+        "{note}"
+    );
+    assert!(note.is_ascii() && !note.contains("--"), "{note}");
+    // The retake is accepted: the note goes, and the pair remembers why it was taken twice.
+    assert!(!s.late_pair("p", inverse(4), &stripes(8, false)));
+    assert_eq!(s.retaking(), None);
+    let last = s.pairs().last().unwrap();
+    assert!(last.reshot);
+    assert_eq!(last.repeat_reason, Some(RepeatReason::Late));
+}
+
+#[test]
+fn every_reason_to_take_photos_again_says_what_to_do_in_plain_words() {
+    use super::story::RepeatReason;
+    for why in [
+        RepeatReason::Late,
+        RepeatReason::MovedObject,
+        RepeatReason::CameraMoved,
+        RepeatReason::Daylight,
+    ] {
+        let note = why.retake_note();
+        assert!(note.is_ascii(), "{note}");
+        assert!(note.contains(why.advice()), "{note}");
+        assert!(note.ends_with('.'), "{note}");
+        assert!(!note.contains('\u{2014}') && !note.contains("--"), "{note}");
+    }
+    // Starting the stripes over (the camera moved more than 4 px) keeps the reason on the
+    // sheet until the next pair is accepted; everything else about the projector starts over.
+    let mut s = session(Instant::now());
+    s.story.retake = Some(RepeatReason::CameraMoved);
+    s.story.reset();
+    assert_eq!(s.retaking(), Some(RepeatReason::CameraMoved));
+    assert!(s.pairs().is_empty());
+    assert_eq!(
+        RepeatReason::MovedObject.retake_note(),
+        "Taking photos again: something moved in the light. Stay out of the light until the \
+         scan is done."
+    );
+}

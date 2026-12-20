@@ -487,3 +487,28 @@ fn shift_back_aligns_shifted_image_without_black_borders() {
     assert!(restored.get(0, 10) >= 35, "left edge clamped, not zero");
     assert!(restored.get(39, 10) >= 150, "right edge clamped, not zero");
 }
+
+#[test]
+fn every_retake_outcome_names_its_reason_and_accept_names_none() {
+    assert_eq!(Outcome::Accept.reason(), None);
+    assert_eq!(
+        Outcome::Repeat {
+            reason: RepeatReason::MovedObject,
+            wait_longer: false
+        }
+        .reason(),
+        Some(RepeatReason::MovedObject)
+    );
+    assert_eq!(
+        Outcome::RepeatShifted { dx: 2.0, dy: 0.0 }.reason(),
+        Some(RepeatReason::CameraMoved)
+    );
+    assert_eq!(
+        Outcome::RestartStripes { dist: 7.0 }.reason(),
+        Some(RepeatReason::CameraMoved)
+    );
+    assert_eq!(
+        Outcome::RetakeWhiteBlack { resume_frame: 6 }.reason(),
+        Some(RepeatReason::Daylight)
+    );
+}

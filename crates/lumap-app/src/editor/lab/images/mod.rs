@@ -332,6 +332,7 @@ fn scan_story(scan: &crate::editor::scan::ScanSession) -> Value {
                 "bit": p.bit,
                 "contrast": p.contrast,
                 "reshot": p.reshot,
+                "reshot_because": p.repeat_reason.map(lumap_session::scan::RepeatReason::words),
             })
         })
         .collect();
@@ -341,6 +342,7 @@ fn scan_story(scan: &crate::editor::scan::ScanSession) -> Value {
         "precision": precision.map(|(across, down)| json!({ "across": across, "down": down })),
         "pairs": pairs,
         "reshoots": scan.reshoots(),
+        "retaking": scan.retaking().map(lumap_session::scan::RepeatReason::words),
         "lag_ms": scan.lag().map(|l| l.as_millis()),
         "aiming": scan.aim_view().map(|v| v.problems.is_empty()),
     })

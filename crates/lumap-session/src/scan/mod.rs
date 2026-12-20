@@ -33,7 +33,7 @@ pub use store::room_model_io::{load_room_model, save_room_model};
 
 pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
 pub use session::careful::Care;
-pub use session::story::{Pair, Stage, AIM_HOLD};
+pub use session::story::{Pair, RepeatReason, Stage, SuspectPair, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, Purpose, ScanSession, CAMERA_MOVED};
 
 /// Where the scans of the show saved at `project` live: `<show>.scan/` beside its file. A show
