@@ -381,3 +381,39 @@ fn the_music_card_switches_the_looks_to_music_from_other_apps() {
     assert!(!h.state().editor.project.outside_music);
     assert!(!h.state().editor.sources.listens_outside());
 }
+
+#[test]
+fn the_music_card_chooses_how_the_show_waits_for_a_film_or_the_music() {
+    use crate::editor::panels::steps::sync_mode_ui::SYNC_MODE;
+    use lumap_session::state::ShowAvSyncMode;
+    let (mut h, _out) = on_show();
+    assert!(
+        h.query_by_label(SYNC_MODE).is_none(),
+        "no songs: nothing to keep in step"
+    );
+    add_songs(&mut h, &["sunrise.flac"]);
+    assert_eq!(
+        h.state().editor.show_av_sync_mode(),
+        ShowAvSyncMode::StrictLock,
+        "the strict lock is the default"
+    );
+    click(&mut h, SYNC_MODE);
+    click(&mut h, ShowAvSyncMode::NeverPauseAudio.label());
+    assert_eq!(
+        h.state().editor.show_av_sync_mode(),
+        ShowAvSyncMode::NeverPauseAudio
+    );
+    click(&mut h, SYNC_MODE);
+    click(&mut h, ShowAvSyncMode::StrictLock.label());
+    assert_eq!(
+        h.state().editor.show_av_sync_mode(),
+        ShowAvSyncMode::StrictLock
+    );
+    // Each pick is one undo step.
+    h.state_mut().editor.undo();
+    assert_eq!(
+        h.state().editor.show_av_sync_mode(),
+        ShowAvSyncMode::NeverPauseAudio
+    );
+}
+

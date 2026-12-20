@@ -60,7 +60,7 @@ a fixed time is not lumap's to prevent.
 ## Show clock and buffer wait
 
 In live shows with a soundtrack, audio is the authoritative clock for cues and surface videos
-(see [Music](music.md)). Choose **Keep audio and video locked (wait on buffer)** (default) to
+(see [Music](music.md)). Under **Audio and video sync** on the Music card, choose **Keep audio and video locked (wait on buffer)** (default) to
 hold both sides smoothly if either stalls (with a `12 ms` micro-fade pause and an `8 s` safety
 timeout), or **Never pause audio (live DJ)** to keep music playing while a stalled video catches
 up and re-seeks.

@@ -36,7 +36,9 @@ beat-locked visuals (targeting `<= 20 ms` drift over long shows without accumula
 error). On `GO` or a cue jump, active cue videos pre-warm together behind a bounded `2.0 s`
 pre-roll barrier (*Syncing audio & video...*) so audio and surface films start together on frame 0.
 
-Two sync modes are available (stored per show with no file-format change):
+Two sync modes are available (stored per show with no file-format change). Choose one under
+**Audio and video sync** on the Music card, beside the crossfade, once the show has a song; it is
+one undo step, and while the show is locked live it waits for the unlock:
 
 - **Keep audio and video locked (wait on buffer)** (default): if audio buffers or stalls, the show
   clock, videos, cues, and beat-locked visuals wait (*Waiting for audio...*). If any active cue

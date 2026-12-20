@@ -319,6 +319,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                     editor.set_crossfade(crossfade);
                 }
             });
+            super::sync_mode_ui::sync_mode(ui, editor, locked);
         }
         let mut outside = editor.project.outside_music;
         if ui

@@ -92,5 +92,6 @@ pub mod surface_masks;
 pub mod surface_precise;
 pub mod surface_shape;
 pub mod surface_values;
+pub mod sync_mode_ui;
 pub mod turn;
 pub mod watch;

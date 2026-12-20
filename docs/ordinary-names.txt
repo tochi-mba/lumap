@@ -2522,3 +2522,5 @@ With another phone
 With this camera
 Yes, move it
 Yours until Evening
+# Perform: the show's music and moments
+Audio and video sync
