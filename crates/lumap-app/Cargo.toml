@@ -40,6 +40,7 @@ dirs.workspace = true
 fs4.workspace = true
 anyhow.workspace = true
 log.workspace = true
+sysinfo.workspace = true
 image.workspace = true
 
 [dev-dependencies]

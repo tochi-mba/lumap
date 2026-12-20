@@ -221,26 +221,39 @@ fn set_tile_aside() {
 }
 
 /// The log's first lines: which lumap this is, where it runs and how it was started.
-fn log_start(log_file: Option<&std::path::Path>) {
+fn log_start(log_file: Option<&std::path::Path>, kind: &str) {
+    let machine = logging::machine::Machine::new();
+    logging::started(&logging::Started {
+        kind,
+        cpus: machine.as_ref().map_or_else(
+            || std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
+            logging::machine::Machine::cpus,
+        ),
+        memory_mb: machine
+            .as_ref()
+            .map_or(0, logging::machine::Machine::memory_mb),
+        os_version: &logging::machine::Machine::os_version(),
+    });
+    // File names, not whole paths: a path names the person, and a log may be sent to someone.
     log::info!(
-        "lumap {} on {} {}, log file {}",
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        log_file.map_or_else(|| "none".into(), |p| p.display().to_string())
+        "log file {}",
+        log_file
+            .and_then(std::path::Path::file_name)
+            .map_or_else(|| "none".into(), |n| n.to_string_lossy().into_owned())
     );
     log::debug!(
         "arguments: {:?}",
-        std::env::args().skip(1).collect::<Vec<_>>()
+        logging::safe_args(std::env::args().skip(1))
     );
 }
 
 fn main() -> ExitCode {
     let log_file = logging::init();
     set_tile_aside();
-    let args = Args::from_arg_matches(&cli_help::command::<Args>().get_matches())
-        .unwrap_or_else(|e| e.exit());
-    log_start(log_file.as_deref());
+    let matches = cli_help::command::<Args>().get_matches();
+    let kind = matches.subcommand_name().unwrap_or("editor").to_string();
+    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    log_start(log_file.as_deref(), &kind);
     let resumed = args.resumed_at.map(|_| editor::Resumed {
         windows: args.resume_window.clone(),
         show: args.resume_show,
@@ -317,7 +330,16 @@ fn main() -> ExitCode {
         }) => cli::mcp_companion(&remote, token.as_deref(), &profile),
         Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
-    result.unwrap_or_else(|e| failed(&e))
+    match result {
+        Ok(code) => {
+            logging::ended(None);
+            code
+        }
+        Err(e) => {
+            logging::ended(Some(&format!("{e:#}")));
+            failed(&e)
+        }
+    }
 }
 
 /// Says on the console what went wrong, and what that means to whoever started lumap.

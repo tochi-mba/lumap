@@ -30,7 +30,10 @@ toml = "0.9"
 # Errors and logging
 thiserror = "2.0"
 anyhow = "1.0"
-log = "0.4"
+# `kv_std`: an event is a log line with an `event` key (see docs/adr/0005-flight-recorder.md).
+log = { version = "0.4", features = ["kv_std"] }
+# This process's and the whole machine's processor and memory, for the heartbeat in the logs.
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 # Graphics
 wgpu = "30.0"
