@@ -4,9 +4,11 @@ use std::path::{Path, PathBuf};
 
 /// Native file dialogs, behind a trait so tests can script them.
 pub trait FileDialogs {
-    /// Scripted dialogs answer synchronously, native ones have a worker.
-    fn background(&self) -> bool {
-        false
+    /// A box of the same kind to open on a thread of its own, so the projector windows keep
+    /// drawing while somebody picks a file; `None` opens it on the drawing thread (scripted
+    /// boxes answer at once, and some systems open boxes on that thread only).
+    fn worker(&self) -> Option<Box<dyn FileDialogs + Send>> {
+        None
     }
 
     /// Choose a project to open.
@@ -58,8 +60,9 @@ fn run_native<T>(open: impl FnOnce() -> T) -> T {
 pub struct NativeDialogs;
 
 impl FileDialogs for NativeDialogs {
-    fn background(&self) -> bool {
-        !lumap_sources::live_input::os::file_dialogs_require_main_thread()
+    fn worker(&self) -> Option<Box<dyn FileDialogs + Send>> {
+        let on_a_thread = !lumap_sources::live_input::os::file_dialogs_require_main_thread();
+        on_a_thread.then(|| Box::new(NativeDialogs) as Box<dyn FileDialogs + Send>)
     }
     fn pick_project(&mut self) -> Option<PathBuf> {
         run_native(|| {
