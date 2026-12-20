@@ -316,20 +316,39 @@ the test <code>every_command_is_in_exactly_one_right_group</code> checks the tab
 <tr><td><code>Never</code></td><td><code>scan_all</code>, <code>align_check</code>, <code>rescan_displays</code>, and <code>set_param</code> under <code>/camera</code>, <code>/scan</code>, <code>/record</code>, <code>/network</code>, <code>/remote</code>, <code>/share</code>, <code>/web</code>, <code>/tls</code>, <code>/auth</code>, <code>/key</code>, <code>/file</code>, <code>/rights</code>, any <code>/companion/allow_*</code>, the companion's vision and its allowed and blocked surfaces</td></tr>
 </tbody></table></div>
 <p><code>RightContext</code> can move a <code>DoesIt</code> command up to <code>AsksFirst</code>: <code>target_is_person</code>, or an
-<code>estimated_cost_cents</code> over 1. <code>Actor::Companion(CompanionAsker)</code> records who asked (<code>owner</code>,
-<code>phone</code>, <code>guest_phone</code>, <code>voice</code>, <code>outside_ai</code>, <code>co_pilot</code>). A bus dispatch with that actor refuses
-<code>Never</code>, holds <code>AsksFirst</code> until <code>dispatch_approved</code>, refuses <code>AsksFirst</code> from a guest's phone,
-and lets each guest make one <code>DoesIt</code> change every 20 seconds (<code>GuestCooldown</code>).</p>
-<p>What uses the table today: when Claude answers the companion, a tool call in the <code>DoesIt</code> group
-runs without an approval card (an ambient change also needs <em>Let the AI change the ambient scene</em> and no
-show holding the room); every other call shows a card. A guest phone's companion message that
-mentions saving, deleting, the scan, the camera, keys, files, rights, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, going live, the
-show or undo is refused at the web boundary (<code>guest_phrase_permitted</code>).</p>
-<div class="callout callout-note" role="note"><p><strong>Note:</strong> nothing in the app dispatches as <code>Actor::Companion</code> yet, so the bus refusals, the guest's
-20-second limit and the cost rule only run in tests; <code>companion_command_right</code> (the <a class="term" data-term="http" href="lab.html">HTTP</a> companion
-API) and <code>local_intent_right</code> (offline phrases) are defined but not called, and no caller fills in
-<code>estimated_cost_cents</code>.</p>
-</div>
+<code>estimated_cost_cents</code> over <code>COST_ASK_ABOVE_CENTS</code> (1; <code>spend_right</code> and <code>cents_rounded_up</code>).
+<code>Actor::Companion(CompanionAsker)</code> records who asked (<code>owner</code>, <code>phone</code>, <code>guest_phone</code>, <code>voice</code>,
+<code>outside_ai</code>, <code>co_pilot</code>). <code>companion_command_right</code> sorts the <a class="term" data-term="http" href="lab.html">HTTP</a> companion commands and
+<code>local_intent_right</code> the offline phrases into the same groups: moving, speaking, a card, a mood
+and a keep-out place it just does; turning it on or off, its face and deleting keep-out places it
+asks first; its vision and its surface policy it never does. Undo is the only offline phrase that
+asks first.</p>
+<p><strong>One gate.</strong> <code>Editor::companion_verdict</code> (<code>state/companion_rights.rs</code>) is the only place the
+groups become a decision, and every road calls it: it refuses <code>Never</code> with &quot;The companion is never
+allowed to ...&quot;, refuses <code>AsksFirst</code> from a guest's phone, holds <code>AsksFirst</code> for a yes, and gives
+each guest one change every 20 seconds (<code>GuestCooldown</code>, keyed by the phone; phones that cannot be
+told apart share one). A bus dispatch as <code>Actor::Companion</code> goes through it
+(<code>check_companion_dispatch_rights</code>; <code>dispatch_approved</code> is the yes, and the guest's phone id rides
+in <code>batch_id</code>). Nothing waits: a refusal or a question is said at once.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Rights and Undo tonight"><table class="api-table">
+<thead><tr><th scope="col">Road</th><th scope="col">Who asked</th><th scope="col">How it reaches the gate</th></tr></thead>
+<tbody>
+<tr><td>Offline phrase (<code>tell_companion_as</code>)</td><td>typed in lumap: <code>owner</code>; spoken: <code>voice</code>; a phone: from its link</td><td><code>local_intent_right</code>; a question or <em>stop</em> is not a guest's change</td></tr>
+<tr><td>Claude answering the companion</td><td>whoever sent the message (<code>CompanionRun::asker</code>)</td><td>every tool call is tried and run on the bus as <code>Actor::Companion(asker)</code>; <code>Never</code> is refused before any card, <code>AsksFirst</code> always gets a card</td></tr>
+<tr><td>Owner or room phone, guest phone (<code>/api/companion/*</code>, <code>/api/companion/tell</code>)</td><td><code>RemoteRole::asked</code> wraps the request in <code>RemoteCommand::Asked</code> with the link's asker and the phone's id</td><td>move, mood, card and on or off go through the bus; the rest through the gate with <code>companion_command_right</code></td></tr>
+<tr><td>Outside AI over <a class="term" data-term="mcp" href="mcp.html">MCP</a> or the HTTP companion API</td><td><code>outside_ai</code> (a companion request without <code>Asked</code>)</td><td>the same as a phone; <code>/api/companion/ambient</code> changes are <code>DoesIt</code> and kept for tonight</td></tr>
+<tr><td>Start of a Claude run</td><td>whoever sent the message</td><td><code>AssistantState::companion_run_estimate_cents</code> prices the run with <code>price_per_million</code> over its prompt, tools, history and output for every turn, capped at its budget; <code>Editor::companion_may_spend</code> asks first over a cent</td></tr>
+</tbody></table></div>
+<p>A bus command costs nothing (it runs on this computer), so the bus passes 0 cents; only a Claude
+run spends money. <code>CompanionAsk</code> holds the one request waiting for a yes; &quot;yes&quot; or &quot;no&quot; typed or
+spoken, <strong>Yes, do it</strong> under the talk box, or <code>Editor::approve_companion_ask</code> answers it, and
+<code>may_say_yes</code> lets only <code>owner</code>, <code>phone</code> and <code>voice</code> approve. A phone message that does not say who
+sent it is a guest's, and a <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> queue that lost track of its senders treats each message as a
+guest's. The owner's own clicks, keys, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> and the show and studio MCP profiles are not the
+companion and do not pass the gate.</p>
+<p>A guest phone's companion message that mentions saving, deleting, the scan, the camera, keys,
+files, rights, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, going live, the show or undo is also refused at the web boundary
+(<code>guest_phrase_permitted</code>).</p>
 <p><strong>Undo tonight.</strong> Each companion change, from a Claude run or an offline phrase, is kept in
 <code>bus.tonight</code> with its evening (<code>lumap_core::undo::evening_key</code>, which rolls over at 06:00 local
 time), the time, who asked and a sentence. <code>Editor::undo_what_companion_did_tonight</code> reverses the

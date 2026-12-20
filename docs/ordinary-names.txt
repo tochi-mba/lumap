@@ -1459,7 +1459,6 @@ Private
 Private area
 Project Media
 Projected
-Projector bumped?
 Projector light
 Projector moved
 Projector position not checked since opening
@@ -1481,7 +1480,6 @@ Put it back
 Put it over the whole room
 Put on a display
 Put on...
-Put the picture back
 Puts the pattern on the wall
 Puts this camera's picture away
 Quick fade
@@ -2540,3 +2538,4 @@ Put it back: last night
 Realignment fit did not improve accuracy
 The camera was moved, not P1
 The projector
+It never does it

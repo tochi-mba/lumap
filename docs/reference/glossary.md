@@ -3239,9 +3239,9 @@ More about it: [OSC and MIDI](../perform/control.md#midi-learn).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [Images, video and other content](../design/media.md), [Clocks](../design/clocks.md), [Keep the room running](../ambient/after-a-restart.md), [The Perform console](../perform/console.md).
 
 <details>
-<summary>and 4 more</summary>
+<summary>and 5 more</summary>
 
-[Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md).
+[Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
 
 </details>
 

@@ -201,9 +201,13 @@
 <tr><td><em>Guest remote</em> (<code>?role=guest</code>)</td><td>the room lamp, the game pad and its difficulty</td><td>everything else</td></tr>
 <tr><td><em>Game pad</em> (<code>?role=game</code>)</td><td>the game pad and its difficulty</td><td>everything else</td></tr>
 </tbody></table></div>
-<p>A <em>Guest remote</em> may also send the <a class="term" data-term="companion" href="companion.html">companion</a> a message for everyday room changes. A message with
-words such as &quot;save&quot;, &quot;delete&quot;, &quot;scan&quot;, &quot;camera&quot;, &quot;key&quot;, &quot;file&quot;, &quot;blackout&quot;, &quot;go live&quot;,
-&quot;stop show&quot; or &quot;undo&quot; in it is refused before the companion sees it.</p>
+<p>A <em>Guest remote</em> may also send the <a class="term" data-term="companion" href="companion.html">companion</a> a message for everyday room changes, at most one
+change every 20 seconds for each phone; for a second change sooner the companion says on the wall
+that guests may ask for one change every 20 seconds, and how long is left. A question such as the time is not a change.
+A message with words such as &quot;save&quot;, &quot;delete&quot;, &quot;scan&quot;, &quot;camera&quot;, &quot;key&quot;, &quot;file&quot;, &quot;<a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>&quot;,
+&quot;go live&quot;, &quot;stop show&quot; or &quot;undo&quot; in it is refused before the companion sees it, and anything the
+companion would ask first about is refused for a guest outright. A guest cannot say yes to what the
+companion asks; your own phone and lumap can.</p>
 <p><em>Copy remote URL</em> puts the link on the clipboard for a message. For full access, select <em>Full remote</em> and hold <strong>Hold to show PIN</strong> in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.</p>
 <p><strong>Which network.</strong> <em>Remote network</em> chooses the address the links point at. <em>Automatic</em> takes the network a phone is most likely on. It leaves out, unless there is nothing else, a <strong>VPN</strong> (a private tunnel over the internet, such as Tailscale) and the networks that programmers' tools make inside the computer (WSL, Hyper-V, Docker), because a phone cannot reach lumap through them. Pick another when the phone is on a different one, and <em>Rescan networks</em> after plugging in a cable or joining another Wi-Fi. The choice is remembered.</p>
 <p><strong>If the phone finds nothing.</strong> The <strong>firewall</strong> is the part of Windows that decides which devices may reach a program. It asks once, the first time you start the remote: allow lumap on private networks. More in <a href="../reference/troubleshooting.html#the-phone-remotes-page-will-not-open">Troubleshooting</a>.</p>
