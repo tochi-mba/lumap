@@ -696,6 +696,7 @@ impl LumapApp {
         if let Some((level, line)) = self.pace.begin(now, self.editor.show_mode) {
             log::log!(level, "{line}");
         }
+        self.flight_frame(now);
         let clock = self.tick(&ctx, now);
         self.pace.done(pace::Part::Show, Instant::now());
         self.part("the updater");
@@ -778,6 +779,7 @@ impl LumapApp {
         // Freed with the main window's own pass, once it has been painted.
         self.textures.release(&ctx);
         self.editor.frame_scenes = None;
+        self.flight_pictures(Instant::now());
         self.pace.done(pace::Part::Windows, Instant::now());
         self.part("saving the settings");
         self.persist_settings();

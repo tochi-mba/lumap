@@ -932,7 +932,9 @@ enum ControlFlow {
 
 fn run_worker(shared: &Arc<Shared>, core: SourceCore, cache: HashMap<String, Arc<Frame>>) {
     let mut state = WorkerState::new(core, cache);
+    let doing = lumap_core::flight::thread("content", "starting");
     loop {
+        doing.now("waiting for work");
         let (done, cmds, tick) = {
             let mut inbox = lock_unpoison(&shared.inbox);
             while inbox.done_q.is_empty() && inbox.cmds.is_empty() && inbox.pending_tick.is_none() {
@@ -944,7 +946,7 @@ fn run_worker(shared: &Arc<Shared>, core: SourceCore, cache: HashMap<String, Arc
                 inbox.pending_tick.take(),
             )
         };
-
+        doing.now("drawing sources");
         let mut dirty = state.drain_done(done, shared);
         for cmd in cmds {
             match state.apply_cmd(cmd, shared) {

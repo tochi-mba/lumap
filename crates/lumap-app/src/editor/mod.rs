@@ -15,6 +15,7 @@ pub mod docs_reference;
 #[cfg(test)]
 mod e2e_tests;
 mod event_loop;
+mod flight;
 mod focus_view;
 mod follow_run;
 mod frame;
@@ -238,6 +239,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             );
             app.editor_monitor = editor_monitor;
             app.guard(launch_for_app.restart_on_stall);
+            (app.flight).take_off(&render_state.adapter.get_info(), &app.heartbeat);
             *tell.borrow_mut() = Some(event_loop::Told {
                 heartbeat: app.heartbeat.clone(),
                 closing: Rc::clone(&app.closing),
@@ -273,9 +275,6 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// How long one frame may go on before the log says the app has frozen, and where.
-const FREEZE: Duration = Duration::from_secs(5);
-
 /// The eframe application.
 #[allow(clippy::struct_excessive_bools)]
 pub struct LumapApp {
@@ -294,10 +293,11 @@ pub struct LumapApp {
     /// This frame leaves lumap to be closed, as somebody asked.
     closing: Rc<Cell<bool>>,
     /// Writes to the log which part of a frame the app froze in.
-    _freeze_log: Watchdog,
+    _freeze_log: [Watchdog; 2],
     canvas: canvas::CanvasState,
     panels: panels::PanelState,
     pace: pace::Pace,
+    flight: flight::Flight,
     last_title: String,
     /// Per-output-window interaction state.
     wall: HashMap<String, outputs::OutputUiState>,
@@ -393,12 +393,7 @@ impl LumapApp {
             editor.enter_show_mode();
         }
         let heartbeat = Heartbeat::new();
-        let frozen = heartbeat.clone();
-        let freeze_log = Watchdog::spawn(heartbeat.clone(), FREEZE, move |since| {
-            if let Some(part) = frozen.stuck_in(FREEZE) {
-                log::error!("lumap has stopped answering: {since:?} in {part}");
-            }
-        });
+        let freeze_log = flight::freeze_log(&heartbeat);
         Self {
             editor,
             monitors,
@@ -413,6 +408,7 @@ impl LumapApp {
             canvas: canvas::CanvasState::default(),
             panels: panels::PanelState::default(),
             pace: pace::Pace::default(),
+            flight: flight::Flight::default(),
             last_title: String::new(),
             wall: HashMap::new(),
             textures: texture_hold::TextureHold::default(),

@@ -228,15 +228,88 @@ pub struct Pace {
     slow: bool,
     busy_streak: u32,
     busy: bool,
+    /// What the parts of the frame under way have taken so far.
+    this: [Duration; 5],
+    /// What the parts of the frame before it took, and how long after the one before that
+    /// it began.
+    last: ([Duration; 5], Duration),
+    /// Every projector's missed pictures.
+    pub missed: crate::missed::Ledger,
+}
+
+/// What weighs on a show that misses pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heavy<'a> {
+    /// A source, by its name.
+    Source(&'a str),
+    /// A part of the frame.
+    Part(Part),
+}
+
+/// A part or a source under this many milliseconds a frame is not what holds a show up.
+pub const HEAVY_MS: f32 = 4.0;
+
+/// The live line's words for how the show runs: "Smooth", or how many pictures the projectors
+/// missed in the last minute and what is heavy ("Missed 12 pictures in the last minute: Aurora
+/// is heavy"). The numbers behind it stay on hover and in `/lab/state`.
+#[must_use]
+pub fn said(missed_last_minute: u32, heavy: Option<Heavy<'_>>) -> String {
+    if missed_last_minute == 0 {
+        return "Smooth".to_string();
+    }
+    let missed = format!(
+        "Missed {} in the last minute",
+        lumap_core::words::count(missed_last_minute as usize, "picture")
+    );
+    match heavy {
+        None => missed,
+        Some(Heavy::Source(name)) => format!("{missed}: {name} is heavy"),
+        Some(Heavy::Part(part)) => {
+            let verb = match part {
+                Part::Panels | Part::Windows => "are",
+                Part::Show | Part::Camera | Part::Upkeep => "is",
+            };
+            format!("{missed}: {} {verb} heavy", part.name())
+        }
+    }
 }
 
 impl Pace {
+    /// What the parts of the last finished frame took, and the time from its start to the
+    /// start of the frame under way.
+    #[must_use]
+    pub fn last_frame(&self) -> ([Duration; 5], Duration) {
+        self.last
+    }
+
+    /// What weighs on the show: the heaviest source when one takes [`HEAVY_MS`] or more a
+    /// frame, otherwise the slowest part of the frame when that does.
+    #[must_use]
+    pub fn heavy<'a>(&self, sources: &'a lumap_sources::SourceSet) -> Option<Heavy<'a>> {
+        if let Some((name, _)) = sources
+            .heaviest_sources(1)
+            .into_iter()
+            .find(|(_, ms)| *ms >= HEAVY_MS)
+        {
+            return Some(Heavy::Source(name));
+        }
+        let (part, ms) = self.costs?.slowest_part();
+        (ms >= HEAVY_MS).then_some(Heavy::Part(part))
+    }
+
+    /// [`said`] for this show at `now`.
+    #[must_use]
+    pub fn said(&self, now: Instant, sources: &lumap_sources::SourceSet) -> String {
+        said(self.missed.last_minute(now), self.heavy(sources))
+    }
+
     /// A frame starts at `now`; `on_air` says whether a show is running, the only time a slow
     /// frame matters. Returns a line for the log when the show has turned slow (and every so
     /// often while it stays slow) and when it has recovered.
     pub fn begin(&mut self, now: Instant, on_air: bool) -> Option<(log::Level, String)> {
         if let Some(last) = self.starts.back() {
             let gap = now.saturating_duration_since(*last);
+            self.last = (std::mem::take(&mut self.this), gap);
             self.worst = self.worst.max(gap);
             self.times.push_back(gap.as_secs_f32() * 1000.0);
             while self.times.len() > TIMES {
@@ -288,7 +361,9 @@ impl Pace {
     /// The part of the frame that began at the last mark is done at `now`.
     pub fn done(&mut self, part: Part, now: Instant) {
         if let Some(mark) = &mut self.mark {
-            self.spent[part as usize] += now.saturating_duration_since(*mark);
+            let took = now.saturating_duration_since(*mark);
+            self.spent[part as usize] += took;
+            self.this[part as usize] += took;
             *mark = now;
         }
     }
@@ -628,5 +703,56 @@ mod tests {
         let p = pace.percentiles().unwrap();
         assert_eq!(p.frames, TIMES);
         assert!((p.p99_ms - 20.0).abs() < 0.01, "{p:?}");
+    }
+
+    #[test]
+    fn the_live_line_says_smooth_or_the_count_and_what_is_heavy() {
+        assert_eq!(said(0, None), "Smooth");
+        assert_eq!(said(0, Some(Heavy::Source("Aurora"))), "Smooth");
+        assert_eq!(
+            said(12, Some(Heavy::Source("Aurora"))),
+            "Missed 12 pictures in the last minute: Aurora is heavy"
+        );
+        assert_eq!(
+            said(1, Some(Heavy::Part(Part::Panels))),
+            "Missed 1 picture in the last minute: the panels are heavy"
+        );
+        assert_eq!(
+            said(3, Some(Heavy::Part(Part::Camera))),
+            "Missed 3 pictures in the last minute: the camera is heavy"
+        );
+        assert_eq!(said(2, None), "Missed 2 pictures in the last minute");
+    }
+
+    #[test]
+    fn the_pace_keeps_the_last_frame_s_parts_and_names_a_heavy_part() {
+        let sources = lumap_sources::SourceSet::open(
+            &lumap_core::project::Project::default(),
+            std::path::Path::new("."),
+        )
+        .0;
+        let mut pace = Pace::default();
+        let mut at = Instant::now();
+        assert_eq!(pace.heavy(&sources), None);
+        assert_eq!(pace.said(at, &sources), "Smooth");
+        // Frames 20 ms apart, every part working 2 ms: nothing is heavy.
+        run(&mut pace, &mut at, 2.1, 20, 2, true);
+        let (parts, gap) = pace.last_frame();
+        assert_eq!(parts, [Duration::from_millis(2); 5]);
+        assert_eq!(gap, Duration::from_millis(20));
+        assert_eq!(pace.heavy(&sources), None);
+        // Every part working 6 ms: the first of the slowest is named.
+        run(&mut pace, &mut at, 2.1, 40, 6, true);
+        assert!(matches!(pace.heavy(&sources), Some(Heavy::Part(_))));
+        let refresh = crate::missed::refresh_of(None);
+        pace.missed.drawn("left", at, refresh, true);
+        pace.missed
+            .drawn("left", at + Duration::from_millis(50), refresh, true);
+        let line = pace.said(at + Duration::from_millis(50), &sources);
+        assert!(
+            line.starts_with("Missed 2 pictures in the last minute: "),
+            "{line}"
+        );
+        assert!(line.ends_with(" heavy"), "{line}");
     }
 }

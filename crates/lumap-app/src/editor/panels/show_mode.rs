@@ -10,7 +10,6 @@ use super::super::Editor;
 use super::steps::bus::{self, BusCtx};
 use super::{param_slider, steps, Actions, PanelState};
 use eframe::egui::{self, RichText};
-use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
@@ -283,20 +282,18 @@ fn status(
             .filter_map(|id| editor.project.output(id))
             .filter(|o| !super::super::outputs::waiting_for_monitor(o, monitors))
             .count();
-        let mut fps_line = format!(
-            "{} · {fps:.0} fps · {}",
+        // "Smooth", or how many pictures the projectors missed and what is heavy; the numbers
+        // are on hover.
+        let now = Instant::now();
+        let fps_line = format!(
+            "{} · {} · {}",
             lumap_core::words::count(windows, "projector window"),
+            pace.said(now, &editor.sources),
             match &editor.osc {
                 Some(s) => format!("OSC {}", s.local_addr()),
                 None => "OSC off".into(),
             }
         );
-        if let Some(c) = pace.costs() {
-            if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
-                let (part, ms) = c.bottleneck();
-                let _ = write!(fps_line, " ({part} {ms:.0} ms)");
-            }
-        }
         let fps_color = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
             crate::theme::LIVE
         } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
@@ -305,7 +302,8 @@ fn status(
             crate::theme::MUTED
         };
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(fps_line).color(fps_color).small());
+            ui.label(RichText::new(fps_line).color(fps_color).small())
+                .on_hover_text(crate::editor::flight::numbers(pace, now));
             ui.label(
                 RichText::new("Escape twice unlocks the editor")
                     .small()

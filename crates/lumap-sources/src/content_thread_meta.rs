@@ -51,3 +51,23 @@ impl SourceMeta {
         }
     }
 }
+
+impl super::ContentMirror {
+    /// Jobs handed to the workers and not done yet.
+    pub(crate) fn in_flight(&self) -> usize {
+        self.shared
+            .in_flight_count
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl crate::SourceSet {
+    /// How many sources the content thread is drawing right now, off the frame loop: its
+    /// queue depth (0 when sources are drawn on the frame loop).
+    #[must_use]
+    pub fn content_in_flight(&self) -> usize {
+        self.content
+            .as_ref()
+            .map_or(0, super::ContentMirror::in_flight)
+    }
+}
