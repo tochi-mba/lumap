@@ -20,8 +20,12 @@ mod filter;
 pub mod line;
 pub mod machine;
 pub mod queue;
+pub mod read;
+pub mod report;
 pub mod runs;
-
+pub mod why;
+#[cfg(test)]
+pub mod why_tests;
 
 pub use filter::Filter;
 use filter::DEFAULT_FILTER;
@@ -62,8 +66,24 @@ static STATE: OnceLock<Arc<State>> = OnceLock::new();
 /// The frame the app is in.
 static FRAME: AtomicU64 = AtomicU64::new(0);
 
+/// A folder a test reads and writes its logs in, in place of the person's own.
+static TEST_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Points [`dir`] at `folder` for a test (none to end it).
+#[cfg(test)]
+pub fn use_dir(folder: Option<PathBuf>) {
+    *TEST_DIR.lock().unwrap_or_else(PoisonError::into_inner) = folder;
+}
+
 /// The folder log files go in: `LUMAP_LOG_DIR` when set, else the app's local data folder.
 pub fn dir() -> Option<PathBuf> {
+    if let Some(folder) = TEST_DIR
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+    {
+        return Some(folder);
+    }
     std::env::var_os("LUMAP_LOG_DIR")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
@@ -307,12 +327,8 @@ fn start(
 pub struct Started<'a> {
     /// `editor`, `show`, or the name of a command such as `render`.
     pub kind: &'a str,
-    /// Processors the system has.
+    /// Processors this run may use.
     pub cpus: usize,
-    /// Memory the system has, in megabytes (0 when unknown).
-    pub memory_mb: u64,
-    /// The system's own name and version.
-    pub os_version: &'a str,
 }
 
 /// The run has really started (its arguments made sense): marks it as running, says which
@@ -354,18 +370,15 @@ pub fn started(what: &Started<'_>) {
         kind = what.kind,
         os = std::env::consts::OS,
         arch = std::env::consts::ARCH,
-        os_version = what.os_version,
         cpus = what.cpus,
-        memory_mb = what.memory_mb,
         pid = std::process::id(),
         debug_build = cfg!(debug_assertions);
-        "lumap {} ({}) on {} {}, {} processors, {} MB of memory",
+        "lumap {} ({}) on {} {}, {} processors",
         env!("CARGO_PKG_VERSION"),
         what.kind,
         std::env::consts::OS,
         std::env::consts::ARCH,
-        what.cpus,
-        what.memory_mb
+        what.cpus
     );
 }
 
@@ -835,5 +848,16 @@ mod tests {
         );
         assert!(text.text().contains("panicked: boom"));
         assert!(json.flushes() >= 1 && text.flushes() >= 1);
+    }
+
+    #[test]
+    fn the_logs_page_lists_every_event() {
+        let page = include_str!("../../../../docs/developers/logs.md");
+        for (name, what) in flight::EVENTS {
+            assert!(
+                page.contains(&format!("`{name}`")),
+                "{name} ({what}) is not on the page"
+            );
+        }
     }
 }

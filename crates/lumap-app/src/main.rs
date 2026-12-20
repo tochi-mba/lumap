@@ -10,6 +10,7 @@
 mod cli;
 mod cli_assistant;
 mod cli_help;
+mod cli_logs;
 mod editor;
 mod logging;
 mod theme;
@@ -179,6 +180,12 @@ enum Command {
     },
     /// List saved room spots in the user library.
     Mappings,
+    /// Read lumap's own logs: why the last run failed, which runs are kept, a report to send.
+    Logs {
+        /// What to do with them.
+        #[command(subcommand)]
+        what: cli_logs::LogsCommand,
+    },
     /// Export a Game Mode Stage Kit (`stage.json` and `stage_template.png`) for Unity or other engines.
     ExportStage {
         /// Project file.
@@ -222,17 +229,11 @@ fn set_tile_aside() {
 
 /// The log's first lines: which lumap this is, where it runs and how it was started.
 fn log_start(log_file: Option<&std::path::Path>, kind: &str) {
-    let machine = logging::machine::Machine::new();
+    // Nothing here asks the system about itself: that takes half a second, and a command
+    // should not wait for it. The app says it from its heartbeat thread (`run.machine`).
     logging::started(&logging::Started {
         kind,
-        cpus: machine.as_ref().map_or_else(
-            || std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
-            logging::machine::Machine::cpus,
-        ),
-        memory_mb: machine
-            .as_ref()
-            .map_or(0, logging::machine::Machine::memory_mb),
-        os_version: &logging::machine::Machine::os_version(),
+        cpus: std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
     });
     // File names, not whole paths: a path names the person, and a log may be sent to someone.
     log::info!(
@@ -317,6 +318,7 @@ fn main() -> ExitCode {
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
+        Some(Command::Logs { what }) => cli_logs::run(&what),
         Some(Command::ExportStage {
             project,
             out,

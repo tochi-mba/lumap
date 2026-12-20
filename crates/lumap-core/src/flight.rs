@@ -20,6 +20,8 @@ pub const LOG: &str = "log";
 pub const LOG_DROPPED: &str = "log.dropped";
 /// The run began: version, system, processors, memory, what was asked of lumap.
 pub const RUN_STARTED: &str = "run.started";
+/// The computer this run is on: its system, processors and memory.
+pub const RUN_MACHINE: &str = "run.machine";
 /// The graphics card this run draws with: adapter, backend, driver.
 pub const RUN_GPU: &str = "run.gpu";
 /// The run ended the way it should: the last line of a clean run.
@@ -71,6 +73,7 @@ pub const EVENTS: &[(&str, &str)] = &[
         "lines were dropped because the writer could not keep up",
     ),
     (RUN_STARTED, "the run began"),
+    (RUN_MACHINE, "the computer this run is on"),
     (RUN_GPU, "the graphics card this run draws with"),
     (RUN_ENDED, "the run ended the way it should"),
     (

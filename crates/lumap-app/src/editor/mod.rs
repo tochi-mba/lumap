@@ -239,7 +239,11 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             );
             app.editor_monitor = editor_monitor;
             app.guard(launch_for_app.restart_on_stall);
-            (app.flight).take_off(&render_state.adapter.get_info(), &app.heartbeat);
+            (app.flight).take_off(
+                &render_state.adapter.get_info(),
+                &render_state.device,
+                &app.heartbeat,
+            );
             *tell.borrow_mut() = Some(event_loop::Told {
                 heartbeat: app.heartbeat.clone(),
                 closing: Rc::clone(&app.closing),

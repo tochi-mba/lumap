@@ -706,6 +706,17 @@ fn menu_help(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
         {
             ui.close();
         }
+        if ui
+            .button("Save a report")
+            .on_hover_text(
+                "Puts the logs of the last run before this one, and what they show, in one \
+                 folder on this computer, with your name and any token taken out. Nothing is sent.",
+            )
+            .clicked()
+        {
+            crate::editor::flight::save_report(&mut state.toasts, &mut state.error);
+            ui.close();
+        }
         if super::dialogs::help_topics::external_url_button(
             ui,
             "Report a problem",

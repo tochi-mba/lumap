@@ -15,6 +15,7 @@ use lumap_core::flight;
 use lumap_session::flight::{slow_budget, Idle, SlowFrames, Stats, HEARTBEAT_EVERY};
 use lumap_session::missed::refresh_of;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -93,8 +94,8 @@ pub(super) struct Flight {
     /// The shortest refresh of the displays the open projectors are on.
     refresh: Option<Duration>,
     was_live: bool,
-    /// The show file the log was last told is open.
-    told_show: Option<Option<PathBuf>>,
+    /// The log has been told which show file is open, and which it was.
+    told_show: (bool, Option<PathBuf>),
     /// Sources the content thread is drawing, for the heartbeat.
     q_content: Arc<AtomicUsize>,
     sampler: Option<Sampler>,
@@ -102,7 +103,24 @@ pub(super) struct Flight {
 
 impl Flight {
     /// The real app starts: says which graphics card it draws with, and starts the heartbeat.
-    pub(super) fn take_off(&mut self, gpu: &wgpu::AdapterInfo, heartbeat: &Heartbeat) {
+    pub(super) fn take_off(
+        &mut self,
+        gpu: &wgpu::AdapterInfo,
+        device: &wgpu::Device,
+        heartbeat: &Heartbeat,
+    ) {
+        // Nothing else says so when the graphics card goes: the picture just stops.
+        device.set_device_lost_callback(|reason, message| {
+            if !matches!(reason, wgpu::DeviceLostReason::Destroyed) {
+                log::error!(
+                    target: "lumap::flight",
+                    event = flight::GPU_DEVICE_LOST,
+                    reason:? = reason,
+                    said = message.as_str();
+                    "the graphics card stopped answering: {message}"
+                );
+            }
+        });
         log::info!(
             target: "lumap::flight",
             event = flight::RUN_GPU,
@@ -159,9 +177,47 @@ pub(super) fn numbers(pace: &pace::Pace, now: Instant) -> String {
     );
     if let Some(c) = pace.costs() {
         let (part, ms) = c.bottleneck();
-        text.push_str(&format!(" Most of a frame: {part} {ms:.0} ms."));
+        let _ = write!(text, " Most of a frame: {part} {ms:.0} ms.");
     }
     text
+}
+
+/// Help, Save a report: writes the report on the last run before this one (this one, when
+/// there is no other) beside the log folder, shows it in the file manager, and says so.
+pub(super) fn save_report(
+    toasts: &mut Vec<super::panels::shell::Toast>,
+    error: &mut Option<String>,
+) {
+    use crate::logging::report;
+    let saved = crate::logging::dir()
+        .ok_or_else(|| "lumap has no log folder on this system".to_string())
+        .and_then(|logs| {
+            let settings = crate::settings::settings_path()
+                .and_then(|path| std::fs::read_to_string(path).ok());
+            let own = crate::logging::current_run();
+            let who = report::Who::here();
+            let out = report::default_folder(&logs);
+            report::save_from(&logs, &out, own, None, settings.as_deref(), &who)
+                .or_else(|_| report::save_from(&logs, &out, None, own, settings.as_deref(), &who))
+        });
+    match saved {
+        Ok(folder) => {
+            toasts.push(super::panels::shell::Toast {
+                text: format!(
+                    "Report saved: {}",
+                    folder
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                ),
+                born: Instant::now(),
+            });
+            // A test has no file manager to show it in.
+            if !cfg!(test) {
+                lumap_sources::live_input::os::open_in_file_manager(&folder);
+            }
+        }
+        Err(e) => *error = Some(format!("Could not save a report: {e}")),
+    }
 }
 
 impl LumapApp {
@@ -210,8 +266,8 @@ impl LumapApp {
                 );
             }
         }
-        if self.flight.told_show.as_ref() != Some(&self.editor.path) {
-            self.flight.told_show = Some(self.editor.path.clone());
+        if !self.flight.told_show.0 || self.flight.told_show.1 != self.editor.path {
+            self.flight.told_show = (true, self.editor.path.clone());
             let project = &self.editor.project;
             // The file's name, not its path: a path names the person.
             let name = self
@@ -346,6 +402,19 @@ impl Sampler {
             .spawn(move || {
                 let _doing = flight::thread("heartbeat", "sampling once a second");
                 let mut machine = Machine::new();
+                if let Some(machine) = &machine {
+                    let os_version = Machine::os_version();
+                    log::info!(
+                        target: "lumap::flight",
+                        event = flight::RUN_MACHINE,
+                        os_version = os_version.as_str(),
+                        cpus = machine.cpus(),
+                        memory_mb = machine.memory_mb();
+                        "on {os_version}, {} processors, {} MB of memory",
+                        machine.cpus(),
+                        machine.memory_mb()
+                    );
+                }
                 let mut idle = Idle::default();
                 let (lock, cvar) = &*stopper;
                 loop {

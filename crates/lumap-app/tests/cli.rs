@@ -392,3 +392,221 @@ fn mapping_stage_ambient_and_icon_cli_subcommands_work_end_to_end() {
     let ico_bytes = std::fs::read(&ico_path).unwrap();
     assert!(ico_bytes.starts_with(&[0, 0, 1, 0]));
 }
+
+/// One JSON log line of a made-up run.
+fn log_line(ms: u64, level: &str, event: &str, msg: &str, more: &str) -> String {
+    format!(
+        "{{\"t\":\"2026-12-20T03:20:{:02}.{:03}Z\",\"run\":\"r\",\"ms\":{ms},\"frame\":{},\
+         \"level\":\"{level}\",\"part\":\"lumap::flight\",\"thread\":\"main\",\
+         \"event\":\"{event}\",\"msg\":\"{msg}\"{more}}}",
+        ms / 1000,
+        ms % 1000,
+        ms / 16
+    )
+}
+
+/// A made-up run of the app: its start, a heartbeat a second for `seconds`, then `tail`.
+fn write_run(dir: &Path, id: &str, seconds: u64, tail: &[String]) {
+    let mut lines = vec![log_line(
+        5,
+        "INFO",
+        "run.started",
+        "lumap 0.16.0 (editor)",
+        ",\"version\":\"0.16.0\",\"kind\":\"editor\",\"cpus\":8,\"memory_mb\":16000",
+    )];
+    for s in 1..=seconds {
+        lines.push(log_line(
+            s * 1000,
+            "INFO",
+            "heartbeat",
+            "60 frames",
+            ",\"frames\":60,\"frame_ms\":16.6,\"cpu\":6.0,\"others_cpu\":8.0,\"mem_mb\":400,\
+             \"free_mb\":9000,\"missed\":0,\"missed_by\":\"\",\"stuck_part\":\"\"",
+        ));
+    }
+    lines.extend_from_slice(tail);
+    std::fs::write(dir.join(format!("lumap-{id}.jsonl")), lines.join("\n")).unwrap();
+    std::fs::write(dir.join(format!("lumap-{id}.log")), "text\n").unwrap();
+}
+
+fn logs(dir: &Path) -> Command {
+    let mut c = lumap();
+    c.env("LUMAP_LOG_DIR", dir).arg("logs");
+    c
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn logs_why_says_how_each_kind_of_run_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    logs(dir)
+        .arg("why")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("no lumap logs in"));
+    write_run(
+        dir,
+        "20261220-010000-1",
+        5,
+        &[log_line(
+            5500,
+            "INFO",
+            "run.ended",
+            "lumap ended",
+            ",\"ok\":true",
+        )],
+    );
+    write_run(
+        dir,
+        "20261220-020000-2",
+        5,
+        &[log_line(
+            5300,
+            "ERROR",
+            "run.panic",
+            "thread 'main' panicked: boom",
+            ",\"panicked_thread\":\"main\",\"place\":\"frame.rs:9\"",
+        )],
+    );
+    write_run(
+        dir,
+        "20261220-030000-3",
+        5,
+        &[
+            log_line(
+                7000,
+                "ERROR",
+                "run.hang",
+                "lumap has stood still for 2.0 s in the panels",
+                ",\"for_ms\":2000,\"threads\":\"content: waiting for work (2.0 s)\"",
+            )
+            .replace("\"part\":\"lumap::flight\"", "\"part\":\"the panels\""),
+            log_line(
+                40_000,
+                "INFO",
+                "heartbeat",
+                "0 frames",
+                ",\"frames\":0,\"cpu\":0.2,\"others_cpu\":3.0,\"stuck_part\":\"the panels\"",
+            ),
+        ],
+    );
+    write_run(dir, "20261220-040000-4", 9, &[]);
+    let why = |run: &str| {
+        let out = logs(dir).args(["why", "--run", run]).assert().success();
+        String::from_utf8(out.get_output().stdout.clone()).unwrap()
+    };
+    let clean = why("20261220-010000-1");
+    assert!(
+        clean.starts_with("Run 20261220-010000-1: ended cleanly"),
+        "{clean}"
+    );
+    let panic = why("020000-2");
+    assert!(panic.contains("crashed (a panic)"), "{panic}");
+    assert!(
+        panic.contains("thread 'main' panicked at frame.rs:9"),
+        "{panic}"
+    );
+    let hang = why("030000-3");
+    assert!(hang.contains("hung, then was killed"), "{hang}");
+    assert!(hang.contains("stood still in the panels"), "{hang}");
+    assert!(hang.contains("it never came back"), "{hang}");
+    assert!(hang.contains("content: waiting for work"), "{hang}");
+    // The last run of the app is the default, with or without --last.
+    for args in [vec!["why"], vec!["why", "--last"]] {
+        logs(dir)
+            .args(args)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(
+                "Run 20261220-040000-4: was killed or lost power",
+            ))
+            .stdout(predicate::str::contains("What this file cannot tell"));
+    }
+    let json = logs(dir).args(["why", "--json"]).assert().success();
+    let verdict: serde_json::Value = serde_json::from_slice(&json.get_output().stdout).unwrap();
+    assert_eq!(verdict["ending"], "killed");
+    assert_eq!(verdict["run"], "20261220-040000-4");
+    assert_eq!(verdict["load_at_end"]["heartbeats"], 9);
+    logs(dir)
+        .arg("list")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "20261220-010000-1  editor   ended cleanly",
+        ))
+        .stdout(predicate::str::contains("crashed (a panic)"))
+        .stdout(predicate::str::contains("hung, then was killed"));
+    // Reading the logs leaves no run of its own behind.
+    let files = std::fs::read_dir(dir).unwrap().count();
+    assert_eq!(files, 8, "four runs, two files each");
+    logs(dir)
+        .args(["why", "--run", "nope"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("lumap logs list"));
+}
+
+#[test]
+fn a_run_writes_both_logs_and_a_report_is_saved_from_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs_dir = dir.path().join("logs");
+    let show = dir.path().join("demo.lumap.toml");
+    // Any command is a run: it leaves a text file and a JSON file, and no marker when it
+    // ended the way it should.
+    lumap()
+        .env("LUMAP_LOG_DIR", &logs_dir)
+        .args(["new", show.to_str().unwrap()])
+        .assert()
+        .success();
+    let mut names: Vec<String> = std::fs::read_dir(&logs_dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 2, "{names:?}");
+    let extension = |name: &str| {
+        Path::new(name)
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+    };
+    assert_eq!(extension(&names[0]).as_deref(), Some("jsonl"), "{names:?}");
+    assert_eq!(extension(&names[1]).as_deref(), Some("log"), "{names:?}");
+    let json = std::fs::read_to_string(logs_dir.join(&names[0])).unwrap();
+    let events: Vec<serde_json::Value> = json
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(events[0]["event"], "run.started");
+    assert_eq!(events[0]["kind"], "new");
+    assert_eq!(events[0]["version"], env!("CARGO_PKG_VERSION"));
+    let last = events.last().unwrap();
+    assert_eq!(last["event"], "run.ended");
+    assert_eq!(last["ok"], true);
+    for field in [
+        "t", "run", "ms", "frame", "level", "part", "thread", "event", "msg",
+    ] {
+        assert!(events.iter().all(|e| e.get(field).is_some()), "{field}");
+    }
+    assert!(
+        !json.contains(dir.path().to_str().unwrap()),
+        "no whole path in the log"
+    );
+    let out = dir.path().join("out");
+    logs(&logs_dir)
+        .args(["report", "--out", out.to_str().unwrap()])
+        .env("LUMAP_CONFIG_DIR", dir.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("lumap-report-"));
+    let report = std::fs::read_dir(&out)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert!(report.join("verdict.txt").exists());
+    assert!(report.join("READ-ME.txt").exists());
+    let verdict = std::fs::read_to_string(report.join("verdict.txt")).unwrap();
+    assert!(verdict.contains("ended cleanly"), "{verdict}");
+}

@@ -1649,6 +1649,7 @@ Same as the canvas
 Saturday
 Save
 Save / save as
+Save a report
 Save and create
 Save and install
 Save and open

@@ -240,6 +240,59 @@ Example: List the rooms you saved.
 lumap mappings
 ```
 
+## lumap logs why
+
+Say how a run ended and why, as far as its log shows: clean, a crash, a hang, a kill; what was slow; how busy the machine was; the last minute; what the log cannot tell.
+
+```text
+lumap logs why [OPTIONS]
+```
+
+| Option | What it does | If you leave it out |
+|---|---|---|
+| `--run <RUN>` | The run to read, by its id or the end of it (see `lumap logs list`) | - |
+| `--last` | The last run of the app (the default) | - |
+| `--json` | Print the verdict as JSON | - |
+
+Example: lumap failed: read what its last run left behind, and how it ended.
+
+```text
+lumap logs why
+```
+
+## lumap logs list
+
+List the runs whose logs are kept, oldest first, with how each one ended.
+
+```text
+lumap logs list
+```
+
+Example: See which runs still have their logs, and which of them died.
+
+```text
+lumap logs list
+```
+
+## lumap logs report
+
+Save a report on a run to a folder: its two log files, the verdict and the settings, with paths, tokens and file names of songs and films taken out. Nothing is sent.
+
+```text
+lumap logs report [OPTIONS]
+```
+
+| Option | What it does | If you leave it out |
+|---|---|---|
+| `--run <RUN>` | The run to report on (the last run of the app when left out) | - |
+| `-o, --out <OUT>` | The folder the report's folder is made in (a `reports` folder beside the logs when left out) | - |
+
+Example: Put the last run's logs and the verdict in one folder to send, your name taken out.
+
+```text
+lumap logs report --out Desktop
+```
+
 ## lumap export-stage
 
 Export a Game Mode Stage Kit (`stage.json` and `stage_template.png`) for Unity or other engines.
