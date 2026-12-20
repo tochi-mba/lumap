@@ -314,6 +314,7 @@ mod tests {
             bpm: heard.bpm,
             bars: heard.bars,
             energy: heard.energy,
+            ..Default::default()
         }
     }
 
@@ -365,6 +366,7 @@ mod tests {
             bpm: 240.0,
             bars: (0..10).map(f64::from).collect(),
             energy: Vec::new(),
+            ..Default::default()
         };
         let mut f = PulseFollower::default();
         let t0 = Instant::now();

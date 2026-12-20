@@ -100,6 +100,7 @@ mod film_kit_tests {
             bpm: 120.0,
             bars: vec![0.0, 2.0, 4.0, 6.0],
             energy: vec![0.4, 0.7, 0.9, 0.6],
+            ..Default::default()
         });
         p.cues = vec![
             Cue {

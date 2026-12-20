@@ -23,6 +23,7 @@ fn song(start: f64, bpm: f64, bars: usize) -> Song {
         bpm,
         bars: times,
         energy,
+        per_bar: 0,
     }
 }
 
@@ -270,6 +271,7 @@ fn songs_without_bars_or_with_odd_numbers_still_make_a_show() {
                 bpm: f64::NAN,
                 bars: Vec::new(),
                 energy: Vec::new(),
+                per_bar: 0,
             },
             Song {
                 start: 50.0,
@@ -277,6 +279,7 @@ fn songs_without_bars_or_with_odd_numbers_still_make_a_show() {
                 bpm: 0.0,
                 bars: (0..24).map(|i| 50.5 + f64::from(i) * 2.4).collect(),
                 energy: vec![f64::NAN; 3],
+                per_bar: 0,
             },
         ],
     };
@@ -301,6 +304,7 @@ fn an_evenly_loud_song_is_all_middle_and_islands_are_smoothed() {
         bpm: 100.0,
         bars: (0..32).map(|i| f64::from(i) * 2.4).collect(),
         energy: vec![0.9; 32],
+        per_bar: 0,
     };
     assert!(tiers(&flat).iter().all(|t| *t == Tier::Mid));
     let mut wavering = flat.clone();
@@ -517,6 +521,7 @@ fn beatless_songs_change_scenes_by_loudness_and_drops_and_waltz_stay_aligned() {
                 _ => 0.5,
             })
             .collect(),
+        per_bar: 0,
     };
     let made = build(
         &mut p,
@@ -547,6 +552,7 @@ fn beatless_songs_change_scenes_by_loudness_and_drops_and_waltz_stay_aligned() {
                 }
             })
             .collect(),
+        per_bar: 0,
     };
     assert_eq!(waltz.beats_per_bar(), 3.0);
     assert!((waltz.local_bpm(4) - 120.0).abs() < 1e-6);
@@ -557,4 +563,50 @@ fn beatless_songs_change_scenes_by_loudness_and_drops_and_waltz_stay_aligned() {
         starts.iter().any(|t| (*t - 15.0).abs() < 1e-6),
         "mid-phrase drop at bar 10 (15.0s) triggers a scene"
     );
+}
+
+#[test]
+fn a_kept_metre_counts_the_bar_and_a_waltz_comes_in_over_three_beats() {
+    // Bars two seconds apart at 120 are four beats, unless the bar was heard in three.
+    let spaced_in_four = Song {
+        start: 0.0,
+        end: 10.0,
+        bpm: 120.0,
+        bars: vec![0.0, 2.0, 4.0],
+        energy: vec![0.5; 3],
+        per_bar: 3,
+    };
+    assert_eq!(spaced_in_four.beats_per_bar(), 3.0, "the metre heard wins");
+    let odd = Song {
+        per_bar: 7,
+        ..spaced_in_four.clone()
+    };
+    assert_eq!(odd.beats_per_bar(), 4.0, "not a metre lumap hears");
+    let beatless = Song {
+        bpm: 0.0,
+        ..spaced_in_four.clone()
+    };
+    assert_eq!(beatless.beats_per_bar(), 4.0);
+    let one_bar = Song {
+        bars: vec![0.0],
+        per_bar: 0,
+        ..spaced_in_four
+    };
+    assert_eq!(one_bar.beats_per_bar(), 4.0);
+    // A waltz after a song in four fades in over one of its bars: three beats, 1.5 s at 120.
+    let waltz = Song {
+        start: 24.4,
+        end: 48.9,
+        bpm: 120.0,
+        bars: (0..16).map(|i| 24.9 + f64::from(i) * 1.5).collect(),
+        energy: vec![0.5; 16],
+        per_bar: 3,
+    };
+    let score = Score {
+        songs: vec![song(0.0, 120.0, 12), waltz],
+    };
+    let all = moments(&score, 60.0);
+    let comes_in = all.iter().find(|m| (m.at - 24.4).abs() < 1e-9).unwrap();
+    assert_eq!(comes_in.what, What::Scene(Tier::Mid), "{comes_in:?}");
+    assert!((comes_in.fade - 1.5).abs() < 1e-9, "{comes_in:?}");
 }

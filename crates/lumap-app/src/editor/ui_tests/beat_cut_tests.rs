@@ -38,6 +38,7 @@ fn studio() -> (
         bpm: 120.0,
         bars: vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0],
         energy: vec![0.1, 0.8, 0.9, 0.2, 0.7, 0.1],
+        ..Default::default()
     });
     let film = dir.path().join("Dream - take 01.mp4");
     std::fs::write(&film, b"film").unwrap();

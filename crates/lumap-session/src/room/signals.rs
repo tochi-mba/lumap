@@ -134,7 +134,8 @@ pub struct KnownBeat {
     pub beat_at: f64,
     /// The tempo there, in beats a minute.
     pub bpm: f32,
-    /// Which beat of its bar it was, 0 to 3.
+    /// Which beat of its bar it was, from 0 to one less than the beats in its bar (2 in a
+    /// waltz, 3 in four).
     pub in_bar: u8,
     /// Beats since the song's first bar, with the part of the beat that has passed.
     pub beats: f64,
@@ -146,18 +147,26 @@ pub struct KnownBeat {
 const KNOWN_BEAT_LEAST: f64 = 0.125;
 
 /// Where the beat of `song` is when it has played `into` seconds of its file at clock time
-/// `now`: four beats to each bar, evenly between one bar and the next (at the song's tempo
-/// after its last bar). `None` before its first bar, for a song with no bars, and for a
-/// place or tempo that is not a number, so the ear goes on guessing from the level.
+/// `now`. With its heard beats kept, on those beats (the tempo between two of them, so a song
+/// that drifts is followed; the song's tempo after its last one); else the song's beats to
+/// each bar (three in a waltz), evenly between one bar and the next (at the song's tempo
+/// after its last bar). `None` before its first bar, for a song with no bars or no clear beat
+/// (its bars are only loudness windows), and for a place or tempo that is not a number, so
+/// the ear goes on guessing from the level.
 #[must_use]
 pub fn known_beat(song: &SongBeat, into: f64, now: f64) -> Option<KnownBeat> {
-    if !into.is_finite() || !now.is_finite() {
+    if !into.is_finite() || !now.is_finite() || !song.has_clear_beat() {
         return None;
     }
     let i = song.bars.partition_point(|b| *b <= into);
     let bar = *song.bars.get(i.checked_sub(1)?)?;
+    let per_bar = song.beats_per_bar();
+    if !song.beats.is_empty() {
+        return on_kept_beats(song, into, now, bar, per_bar);
+    }
+    let per = f64::from(per_bar);
     let period = match song.bars.get(i) {
-        Some(next) => (next - bar) / 4.0,
+        Some(next) => (next - bar) / per,
         None => 60.0 / song.bpm,
     };
     if !period.is_finite() || period < KNOWN_BEAT_LEAST {
@@ -168,11 +177,42 @@ pub fn known_beat(song: &SongBeat, into: f64, now: f64) -> Option<KnownBeat> {
     Some(KnownBeat {
         beat_at: now - since,
         bpm: (60.0 / period) as f32,
-        in_bar: (beats % 4.0) as u8,
-        beats: (i - 1) as f64 * 4.0 + (into - bar) / period,
-        bar_energy: (!song.energy.is_empty())
-            .then(|| (song.energy_at(into) as f32).clamp(0.0, 1.0)),
+        in_bar: (beats % per) as u8,
+        beats: (i - 1) as f64 * per + (into - bar) / period,
+        bar_energy: bar_energy(song, into),
     })
+}
+
+/// [`known_beat`] on the heard beats of `song`, `into` seconds in, in the bar that began at
+/// `bar` seconds.
+fn on_kept_beats(song: &SongBeat, into: f64, now: f64, bar: f64, per_bar: u8) -> Option<KnownBeat> {
+    let kept = &song.beats;
+    let k = kept.partition_point(|b| *b <= into).checked_sub(1)?;
+    let (at, index, period) = if let Some(next) = kept.get(k + 1) {
+        (kept[k], k, next - kept[k])
+    } else {
+        let period = 60.0 / song.bpm;
+        let more = ((into - kept[k]) / period).floor().max(0.0);
+        (kept[k] + more * period, k + more as usize, period)
+    };
+    if !period.is_finite() || period < KNOWN_BEAT_LEAST {
+        return None;
+    }
+    let bar_beat = song.beat_near(bar)?;
+    let first_beat = song.beat_near(song.bars[0])?;
+    Some(KnownBeat {
+        beat_at: now - (into - at).max(0.0),
+        bpm: (60.0 / period) as f32,
+        in_bar: (index.saturating_sub(bar_beat) % usize::from(per_bar.max(1))) as u8,
+        beats: index as f64 - first_beat as f64 + (into - at) / period,
+        bar_energy: bar_energy(song, into),
+    })
+}
+
+/// How loud the bar of `song` that plays `into` seconds in is, 0 to 1; `None` when its bars
+/// carry no loudness.
+fn bar_energy(song: &SongBeat, into: f64) -> Option<f32> {
+    (!song.energy.is_empty()).then(|| (song.energy_at(into) as f32).clamp(0.0, 1.0))
 }
 
 /// Follows the room's sound level frame by frame and hears its beats, its tempo and how loud
@@ -493,6 +533,7 @@ mod tests {
             bpm: heard.bpm,
             bars: heard.bars,
             energy: heard.energy,
+            ..Default::default()
         }
     }
 
@@ -563,5 +604,67 @@ mod tests {
         ear.know(None);
         let bpm = ear.bpm().unwrap();
         assert!((119.0..121.0).contains(&bpm), "{bpm}");
+    }
+    /// A waltz at 100 that slows after its second bar: beats 0.6 s apart, then 0.62 s.
+    fn drifting_waltz() -> SongBeat {
+        SongBeat {
+            path: "waltz.flac".into(),
+            bpm: 100.0,
+            bars: vec![1.0, 2.8, 4.62],
+            energy: vec![0.1, 0.5, 0.9],
+            beats: vec![1.0, 1.6, 2.2, 2.8, 3.4, 4.0, 4.62, 5.24, 5.86],
+            per_bar: 3,
+            sure: Some(0.8),
+        }
+    }
+
+    #[test]
+    fn a_waltz_that_drifts_is_followed_on_its_heard_beats() {
+        let song = drifting_waltz();
+        let k = known_beat(&song, 3.5, 10.0).unwrap();
+        assert!((k.beat_at - 9.9).abs() < 1e-9, "{k:?}");
+        assert!((k.bpm - 100.0).abs() < 1e-3, "{k:?}");
+        assert_eq!(k.in_bar, 1, "the second beat of its bar");
+        assert!((k.beats - (4.0 + 1.0 / 6.0)).abs() < 1e-9, "{k:?}");
+        assert_eq!(k.bar_energy, Some(0.5));
+        // Three beats to the bar: the third, then the one again.
+        assert_eq!(known_beat(&song, 2.5, 0.0).unwrap().in_bar, 2);
+        assert_eq!(known_beat(&song, 2.9, 0.0).unwrap().in_bar, 0);
+        // Slower in its last bar, and the tempo there is the song's own.
+        let slow = known_beat(&song, 5.0, 0.0).unwrap();
+        assert!((slow.bpm - 60.0 / 0.62).abs() < 1e-3, "{slow:?}");
+        assert_eq!((slow.in_bar, slow.bar_energy), (0, Some(0.9)));
+        // After its last beat the song's tempo carries on: 5.86 + 0.6 is the next one.
+        let after = known_beat(&song, 6.5, 20.0).unwrap();
+        assert!((after.beat_at - 19.96).abs() < 1e-9, "{after:?}");
+        assert_eq!(after.in_bar, 0, "beat 9 begins a bar");
+        assert!((after.bpm - 100.0).abs() < 1e-3, "{after:?}");
+        // Before the first bar, and before the first heard beat, nothing is known.
+        assert_eq!(known_beat(&song, 0.5, 0.0), None);
+        let late = SongBeat {
+            beats: vec![1.6, 2.2],
+            ..song.clone()
+        };
+        assert_eq!(known_beat(&late, 1.2, 0.0), None);
+        // No clear beat: its bars are loudness windows, not beats.
+        let beatless = SongBeat {
+            bpm: 0.0,
+            beats: Vec::new(),
+            ..song.clone()
+        };
+        assert_eq!(known_beat(&beatless, 3.5, 0.0), None);
+    }
+
+    #[test]
+    fn without_heard_beats_a_waltz_is_counted_in_three_between_its_bars() {
+        let song = SongBeat {
+            beats: Vec::new(),
+            ..drifting_waltz()
+        };
+        // 1.82 s from 2.8 to 4.62 is three beats of 0.607 s.
+        let k = known_beat(&song, 4.5, 0.0).unwrap();
+        assert_eq!(k.in_bar, 2, "a fourth beat would be wrong in a waltz");
+        assert!((k.bpm - 180.0 / 1.82).abs() < 1e-2, "{k:?}");
+        assert_eq!(known_beat(&song, 3.5, 0.0).unwrap().in_bar, 1);
     }
 }

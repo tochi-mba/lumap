@@ -46,6 +46,9 @@ pub struct Song {
     pub bars: Vec<f64>,
     /// How loud and busy each bar is, `0..=1`; one per bar.
     pub energy: Vec<f64>,
+    /// How many beats make its bar as heard or set (`3` or `4`); `0` when not known, and then
+    /// told from the spacing of its bars.
+    pub per_bar: u8,
 }
 
 impl Song {
@@ -55,10 +58,17 @@ impl Song {
         self.bpm.is_finite() && self.bpm > 0.0
     }
 
-    /// Beats per bar inferred from bar spacing and tempo (`3.0` for 3/4, `4.0` for 4/4).
+    /// Beats per bar (`3.0` for 3/4, `4.0` for 4/4): the known [`Song::per_bar`], else told
+    /// from bar spacing and tempo. `4.0` for a song with no clear beat.
     #[must_use]
     pub fn beats_per_bar(&self) -> f64 {
-        if !self.has_clear_beat() || self.bars.len() < 2 {
+        if !self.has_clear_beat() {
+            return 4.0;
+        }
+        if matches!(self.per_bar, 3 | 4) {
+            return f64::from(self.per_bar);
+        }
+        if self.bars.len() < 2 {
             return 4.0;
         }
         let mut gaps: Vec<f64> = self
@@ -141,6 +151,7 @@ impl Score {
                 bpm: 96.0,
                 bars,
                 energy,
+                per_bar: 4,
             }],
         }
     }
@@ -274,10 +285,11 @@ fn song_moments(song: &Song, song_index: usize, out: &mut Vec<Moment>) {
     let has_beat = song.has_clear_beat();
     let tiers = tiers(song);
     let fallback_bpm = if has_beat { song.bpm } else { 100.0 };
+    // A song after the first comes in over one of its bars: three beats in a waltz.
     let opening_fade = if song_index == 0 {
         4.0
     } else {
-        (60.0 / fallback_bpm) * 4.0
+        (60.0 / fallback_bpm) * song.beats_per_bar()
     };
     if tiers.is_empty() {
         out.push(Moment {

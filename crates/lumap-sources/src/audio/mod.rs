@@ -149,8 +149,14 @@ pub fn decode(tools: &Tools, path: &Path, rate: u32) -> Result<Vec<f32>, SourceE
 pub trait Ear: Send + Sync {
     /// How long the song is and what it is called.
     fn probe(&self, path: &Path) -> Result<SongInfo, SourceError>;
+    /// Its tempo, beats, bars and how loud each bar is, how many beats make its bar and how
+    /// sure listening was.
+    fn hear_detail(&self, path: &Path) -> Result<listen::HeardDetail, SourceError>;
+
     /// Its tempo, beats, bars and how loud each bar is.
-    fn hear(&self, path: &Path) -> Result<listen::Heard, SourceError>;
+    fn hear(&self, path: &Path) -> Result<listen::Heard, SourceError> {
+        self.hear_detail(path).map(|d| d.heard)
+    }
 }
 
 /// The real ear: `ffprobe` and `ffmpeg`, found each time they are needed.
@@ -162,15 +168,15 @@ impl Ear for Ffmpeg {
         probe(&Tools::from_env(), path)
     }
 
-    fn hear(&self, path: &Path) -> Result<listen::Heard, SourceError> {
+    fn hear_detail(&self, path: &Path) -> Result<listen::HeardDetail, SourceError> {
         let pcm = decode(&Tools::from_env(), path, LISTEN_RATE)?;
-        Ok(listen::listen(&pcm, LISTEN_RATE))
+        Ok(listen::listen_detail(&pcm, LISTEN_RATE))
     }
 }
 
 /// An ear for tests: every file whose name ends in a song extension is a song of `seconds`
-/// with a steady beat at `bpm`, quiet in its first and last quarter and loud in between; any
-/// other file is not a song.
+/// with a steady beat at `bpm`, four to the bar and heard for sure, quiet in its first and last
+/// quarter and loud in between; any other file is not a song.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FakeEar {
     /// How long every song is.
@@ -200,7 +206,7 @@ impl Ear for FakeEar {
         })
     }
 
-    fn hear(&self, path: &Path) -> Result<listen::Heard, SourceError> {
+    fn hear_detail(&self, path: &Path) -> Result<listen::HeardDetail, SourceError> {
         if !is_song(path) {
             return Err(failed(path, "ffmpeg could not decode it"));
         }
@@ -214,11 +220,15 @@ impl Ear for FakeEar {
                 _ => 1.0,
             })
             .collect();
-        Ok(listen::Heard {
-            bpm: self.bpm,
-            beats,
-            bars,
-            energy,
+        Ok(listen::HeardDetail {
+            heard: listen::Heard {
+                bpm: self.bpm,
+                beats,
+                bars,
+                energy,
+            },
+            per_bar: 4,
+            sure: 1.0,
         })
     }
 }
@@ -310,9 +320,13 @@ mod tests {
         assert_eq!(heard.bars[1], 2.0);
         assert_eq!(heard.energy.len(), heard.bars.len());
         assert!(heard.energy[0] < heard.energy[15]);
+        let detail = ear.hear_detail(song).unwrap();
+        assert_eq!((detail.per_bar, detail.sure), (4, 1.0));
+        assert_eq!(detail.heard, heard);
         let notes = Path::new("notes.txt");
         assert!(ear.probe(notes).is_err());
         assert!(ear.hear(notes).is_err());
+        assert!(ear.hear_detail(notes).is_err());
         assert!(ear.probe(Path::new("no-extension")).is_err());
     }
 
@@ -362,8 +376,11 @@ mod tests {
     }
 
     /// Listens to a real song and prints what it hears: `LUMAP_LISTEN_SONG=<file> cargo test
-    /// -p lumap-sources -- --ignored listen_to_a_song --nocapture`. With `LUMAP_LISTEN_DUMP`
-    /// naming a file, every beat, bar and bar's loudness is written there too.
+    /// -p lumap-sources -- --ignored listen_to_a_song --nocapture`. The tempo, the metre, how
+    /// sure it was, where the first bars fall and how the tempo moves through the song, then
+    /// the loudness of every four bars. With `LUMAP_LISTEN_DUMP` naming a file, every beat,
+    /// bar and bar's loudness is written there too. (A learned beat model, when lumap has one,
+    /// prints its answer beside this one.)
     #[test]
     #[ignore = "needs LUMAP_LISTEN_SONG to name an audio file"]
     #[allow(clippy::print_stderr)]
@@ -374,19 +391,44 @@ mod tests {
         let started = std::time::Instant::now();
         let pcm = decode(&tools, &path, LISTEN_RATE).unwrap();
         let decoded = started.elapsed();
-        let heard = listen::listen(&pcm, LISTEN_RATE);
+        let detail = listen::listen_detail(&pcm, LISTEN_RATE);
+        let heard = &detail.heard;
         eprintln!(
-            "{} ({:.1} s): {:.2} bpm, {} beats, {} bars, first bar at {:.2} s; decoded in {:?}, \
-             heard in {:?}",
+            "{} ({:.1} s): {:.2} bpm in {}, sure {:.2}{}, {} beats, {} bars, first bar at {:.2} \
+             s; decoded in {:?}, heard in {:?}",
             info.label(),
             info.seconds,
             heard.bpm,
+            if detail.per_bar == 3 { "3/4" } else { "4/4" },
+            detail.sure,
+            if heard.bpm > 0.0 {
+                ""
+            } else {
+                " (no clear beat: scenes change by loudness)"
+            },
             heard.beats.len(),
             heard.bars.len(),
             heard.bars.first().copied().unwrap_or(0.0),
             decoded,
             started.elapsed().checked_sub(decoded).unwrap_or_default()
         );
+        let firsts: Vec<String> = heard
+            .bars
+            .iter()
+            .take(8)
+            .map(|b| format!("{b:.2}"))
+            .collect();
+        eprintln!("  first bars at {} s", firsts.join(", "));
+        // The tempo through the song, every eight beats: a song that drifts shows it here.
+        let tempos: Vec<String> = heard
+            .beats
+            .windows(9)
+            .step_by(8)
+            .map(|w| format!("{:.1}", 480.0 / (w[8] - w[0])))
+            .collect();
+        if !tempos.is_empty() {
+            eprintln!("  tempo every eight beats: {}", tempos.join(" "));
+        }
         for (group, chunk) in heard.energy.chunks(4).enumerate() {
             let level = chunk.iter().sum::<f64>() / chunk.len() as f64;
             eprintln!(

@@ -1,7 +1,10 @@
-//! What was heard in a show's songs, kept in the project: each song's tempo, where its bars
-//! begin and how loud each bar is, in the song's own seconds. Making the show again reads it
-//! instead of listening to every song once more, and the operator can put a tempo right by
-//! halving it, doubling it or tapping it in.
+//! What was heard in a show's songs, kept in the project: each song's tempo, where its beats
+//! and bars fall, how many beats make its bar, how loud each bar is and how sure listening
+//! was, in the song's own seconds. Making the show again reads it instead of listening to
+//! every song once more, and the operator can put a tempo right by halving it, doubling it or
+//! tapping it in; with the heard beats kept, those edits follow a song that drifts.
+//!
+//! These are measurements of a song, not controls: none has a parameter address.
 //!
 //! It also remembers the music and the tempo a made show was built from (a fingerprint), so the
 //! editor can say when the made show no longer matches them and wants making again.
@@ -32,7 +35,33 @@ pub struct SongBeat {
     /// How loud and busy each bar is, `0..=1`; one per bar.
     #[serde(default)]
     pub energy: Vec<f64>,
+    /// When every beat falls, in seconds, in order, as it was heard: the beat follows a song
+    /// that speeds up or slows down. Empty in a file saved before lumap kept its beats, and
+    /// for a song with no clear beat: then beats are laid evenly between the bars.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beats: Vec<f64>,
+    /// How many beats make a bar, as heard or set (`3` or `4`); `0` when not kept, and then
+    /// it is told from the spacing of the bars ([`SongBeat::beats_per_bar`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub per_bar: u8,
+    /// How sure listening was of the beat and the "one", `0..=1`: how far its best answer beat
+    /// the next best. `None` when it was not measured (a file saved before lumap kept it) or
+    /// the beat was put right by hand since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<f64>,
 }
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+fn is_zero(v: &u8) -> bool {
+    *v == 0
+}
+
+/// A beat laid by a tapped tempo moves to a heard beat this close to it, as a share of a beat,
+/// so the beat follows the song where it drifts and a tap a little off never piles up.
+const SNAP: f64 = 0.1;
+/// The most beats a tapped tempo lays (over eight hours at 200 a minute): a damaged file never
+/// keeps it laying for ever.
+const MAX_LAID: usize = 100_000;
 
 impl SongBeat {
     /// True when the song has a usable, positive finite tempo.
@@ -57,11 +86,15 @@ impl SongBeat {
         Some(gaps[gaps.len() / 2])
     }
 
-    /// Beats per bar inferred from bar spacing and tempo (`3` for 3/4, `4` for 4/4).
+    /// Beats per bar (`3` for 3/4, `4` for 4/4): the kept [`SongBeat::per_bar`] when there is
+    /// one, else told from bar spacing and tempo. `4` for a song with no clear beat.
     #[must_use]
     pub fn beats_per_bar(&self) -> u8 {
         if !self.has_clear_beat() {
             return 4;
+        }
+        if matches!(self.per_bar, 3 | 4) {
+            return self.per_bar;
         }
         let Some(bar_secs) = self.median_bar_seconds() else {
             return 4;
@@ -85,11 +118,32 @@ impl SongBeat {
             .unwrap_or(0.0)
     }
 
+    /// The kept beat nearest `t`, by its place in [`SongBeat::beats`] (the earlier of two as
+    /// near); `None` with no beats kept or for a time that is not a number.
+    #[must_use]
+    pub fn beat_near(&self, t: f64) -> Option<usize> {
+        if self.beats.is_empty() || !t.is_finite() {
+            return None;
+        }
+        let i = self.beats.partition_point(|b| *b < t);
+        [i.checked_sub(1), (i < self.beats.len()).then_some(i)]
+            .into_iter()
+            .flatten()
+            .min_by(|a, b| {
+                (self.beats[*a] - t)
+                    .abs()
+                    .total_cmp(&(self.beats[*b] - t).abs())
+            })
+    }
+
     /// The same song at `factor` times its tempo (`2` or `0.5`, the "x2" and "x0.5" buttons):
     /// twice as fast puts a bar half way between every two, as loud as the one it splits;
     /// half as fast pairs consecutive bars (starting on the stronger parity of energy), as loud
-    /// as the louder of the two it joins. A tempo outside [`MIN_BPM`]..=[`MAX_BPM`], a song
-    /// with no clear beat, or a factor that is neither, changes nothing.
+    /// as the louder of the two it joins. With beats kept, twice as fast puts a beat half way
+    /// between every two heard ones and half as fast keeps every other one, the one of the
+    /// first bar among them, so the bars stay on heard beats. A tempo outside
+    /// [`MIN_BPM`]..=[`MAX_BPM`], a song with no clear beat, or a factor that is neither,
+    /// changes nothing.
     #[must_use]
     pub fn scaled(&self, factor: f64) -> Self {
         if !self.has_clear_beat() {
@@ -99,8 +153,15 @@ impl SongBeat {
         if !(MIN_BPM..=MAX_BPM).contains(&bpm) {
             return self.clone();
         }
+        let doubling = (factor - 2.0).abs() < 1e-9;
+        if !doubling && (factor - 0.5).abs() >= 1e-9 {
+            return self.clone();
+        }
+        if !self.beats.is_empty() {
+            return self.scaled_beats(doubling, bpm);
+        }
         let (mut bars, mut energy) = (Vec::new(), Vec::new());
-        if (factor - 2.0).abs() < 1e-9 {
+        if doubling {
             let fallback = self
                 .median_bar_seconds()
                 .unwrap_or_else(|| f64::from(self.beats_per_bar()) * 60.0 / self.bpm);
@@ -109,7 +170,7 @@ impl SongBeat {
                 bars.extend([*at, (at + next) / 2.0]);
                 energy.extend([*e, *e]);
             }
-        } else if (factor - 0.5).abs() < 1e-9 {
+        } else {
             let start = stronger_parity(&self.energy);
             for (pair_bars, pair_energy) in self
                 .bars
@@ -121,20 +182,69 @@ impl SongBeat {
                 bars.push(pair_bars[0]);
                 energy.push(pair_energy.iter().copied().fold(0.0, f64::max));
             }
-        } else {
-            return self.clone();
         }
-        Self {
-            path: self.path.clone(),
-            bpm,
-            bars,
-            energy,
+        self.remade(bpm, bars, energy, Vec::new(), self.per_bar)
+    }
+
+    /// [`SongBeat::scaled`] for a song whose beats are kept (`beats` is not empty).
+    fn scaled_beats(&self, doubling: bool, bpm: f64) -> Self {
+        let per_bar = usize::from(self.beats_per_bar());
+        let first = self.bars.first().copied().unwrap_or(self.beats[0]);
+        if doubling {
+            let mut beats = Vec::with_capacity(self.beats.len() * 2);
+            for w in self.beats.windows(2) {
+                beats.extend([w[0], f64::midpoint(w[0], w[1])]);
+            }
+            beats.extend(self.beats.last());
+            let one = 2 * self.beat_near(first).unwrap_or(0);
+            let bars = bars_on(&beats, one, per_bar);
+            let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
+            return self.remade(bpm, bars, energy, beats, self.per_bar);
         }
+        let at = self
+            .bars
+            .get(stronger_parity(&self.energy))
+            .copied()
+            .unwrap_or(first);
+        let one = self.beat_near(at).unwrap_or(0);
+        let beats: Vec<f64> = self
+            .beats
+            .iter()
+            .skip(one % 2)
+            .step_by(2)
+            .copied()
+            .collect();
+        let bars = bars_on(&beats, one / 2, per_bar);
+        let energy = bars
+            .iter()
+            .enumerate()
+            .map(|(i, &from)| {
+                let to = bars.get(i + 1).copied().unwrap_or(f64::INFINITY);
+                self.loudest_between(from, to)
+            })
+            .collect();
+        self.remade(bpm, bars, energy, beats, self.per_bar)
+    }
+
+    /// The loudest of the bars that begin from `from` until `to`; the loudness at `from` when
+    /// none does.
+    fn loudest_between(&self, from: f64, to: f64) -> f64 {
+        let lo = self.bars.partition_point(|b| *b < from - 1e-6);
+        let hi = self.bars.partition_point(|b| *b < to - 1e-6);
+        self.energy
+            .get(lo..hi.min(self.energy.len()))
+            .filter(|e| !e.is_empty())
+            .map_or_else(
+                || self.energy_at(from),
+                |e| e.iter().copied().fold(0.0, f64::max),
+            )
     }
 
     /// The same song at a tempo the operator gave (tapped in): its bars laid out evenly at
-    /// that tempo from its first bar to its last, each as loud as the song was there. A tempo
-    /// that is not a number, or outside [`MIN_BPM`]..=[`MAX_BPM`], changes nothing.
+    /// that tempo from its first bar to its last, each as loud as the song was there. With
+    /// beats kept, each beat laid lands on a heard beat close to where it falls, so the bars
+    /// follow a song that drifts and a tap a little off does not pile up. A tempo that is not
+    /// a number, or outside [`MIN_BPM`]..=[`MAX_BPM`], changes nothing.
     #[must_use]
     pub fn at_bpm(&self, bpm: f64) -> Self {
         self.at_bpm_anchored(bpm, None)
@@ -148,8 +258,12 @@ impl SongBeat {
         }
         let first = self.bars.first().copied().unwrap_or(0.0);
         let last = self.bars.last().copied().unwrap_or(first);
+        let anchor = anchor.filter(|a| a.is_finite() && *a >= first && *a <= last);
+        if !self.beats.is_empty() && first.is_finite() && last.is_finite() {
+            return self.laid_at(bpm, anchor.unwrap_or(first), first, last);
+        }
         let bar = f64::from(self.beats_per_bar()) * 60.0 / bpm;
-        let phase_start = match anchor.filter(|a| a.is_finite() && *a >= first && *a <= last) {
+        let phase_start = match anchor {
             Some(a) => {
                 let steps_back = ((a - first) / bar).floor().max(0.0);
                 (a - steps_back * bar).max(0.0)
@@ -159,31 +273,78 @@ impl SongBeat {
         let count = ((last - phase_start) / bar).floor().max(0.0) as usize + 1;
         let bars: Vec<f64> = (0..count).map(|i| phase_start + i as f64 * bar).collect();
         let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
-        Self {
-            path: self.path.clone(),
-            bpm,
-            bars,
-            energy,
+        self.remade(bpm, bars, energy, Vec::new(), self.per_bar)
+    }
+
+    /// Beats laid at `bpm` both ways from a bar that starts at `anchor`, between the first bar
+    /// or beat and the last: each lands on the heard beat within [`SNAP`] of a beat of where
+    /// it falls, else where it falls.
+    fn laid_at(&self, bpm: f64, anchor: f64, first: f64, last: f64) -> Self {
+        let period = 60.0 / bpm;
+        let lo = first.min(self.beats[0]);
+        let hi = last.max(self.beats[self.beats.len() - 1]);
+        let snap = |guess: f64| {
+            self.beat_near(guess)
+                .map(|i| self.beats[i])
+                .filter(|b| (b - guess).abs() <= SNAP * period)
+                .unwrap_or(guess)
+        };
+        let mut beats = Vec::new();
+        let mut t = anchor;
+        while beats.len() < MAX_LAID {
+            let g = snap(t - period);
+            if g < lo - 1e-9 {
+                break;
+            }
+            beats.push(g);
+            t = g;
         }
+        beats.reverse();
+        let one = beats.len();
+        beats.push(anchor);
+        t = anchor;
+        while beats.len() < MAX_LAID {
+            let g = snap(t + period);
+            if g > hi + 1e-9 {
+                break;
+            }
+            beats.push(g);
+            t = g;
+        }
+        let bars = bars_on(&beats, one, usize::from(self.beats_per_bar()));
+        let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
+        self.remade(bpm, bars, energy, beats, self.per_bar)
     }
 
     /// Shifts every bar boundary by `delta_beats` beats (e.g. `-1` or `+1` to move "one"),
-    /// keeping the tempo and resampling each bar's loudness from the song.
+    /// keeping the tempo and resampling each bar's loudness from the song. With beats kept the
+    /// bars move along the heard beats.
     #[must_use]
     pub fn shift_bars(&self, delta_beats: i32) -> Self {
         if !self.has_clear_beat() || self.bars.is_empty() || delta_beats == 0 {
             return self.clone();
+        }
+        if let Some(one) = self.beat_near(self.bars[0]) {
+            let per_bar = i64::from(self.beats_per_bar());
+            let moved = (one as i64 + i64::from(delta_beats)).rem_euclid(per_bar);
+            return self.regrouped(moved as usize, self.per_bar);
         }
         let shift = f64::from(delta_beats) * 60.0 / self.bpm;
         self.shifted_by(shift)
     }
 
     /// Aligns the nearest bar boundary to `at_seconds` (e.g. where the playhead sits when the
-    /// operator clicks "Bar starts here").
+    /// operator clicks "Bar starts here"). With beats kept, a heard beat within a quarter of a
+    /// beat of `at_seconds` becomes the "one" instead.
     #[must_use]
     pub fn bar_starts_at(&self, at_seconds: f64) -> Self {
         if !self.has_clear_beat() || self.bars.is_empty() || !at_seconds.is_finite() {
             return self.clone();
+        }
+        if let Some(i) = self.beat_near(at_seconds) {
+            if (self.beats[i] - at_seconds).abs() <= 0.25 * 60.0 / self.bpm {
+                return self.regrouped(i, self.per_bar);
+            }
         }
         let bar = self
             .median_bar_seconds()
@@ -211,7 +372,8 @@ impl SongBeat {
         self.shifted_by(delta)
     }
 
-    /// Re-groups bars between `3` (3/4) and `4` (4/4) beats per bar at the current tempo.
+    /// Re-groups bars between `3` (3/4) and `4` (4/4) beats per bar at the current tempo, on
+    /// the heard beats when they are kept (the first bar keeps its "one").
     #[must_use]
     pub fn with_metre(&self, beats_per_bar: u8) -> Self {
         if !self.has_clear_beat()
@@ -220,43 +382,82 @@ impl SongBeat {
         {
             return self.clone();
         }
+        if let Some(one) = self.bars.first().and_then(|b| self.beat_near(*b)) {
+            return self.regrouped(one, beats_per_bar);
+        }
         let first = self.bars.first().copied().unwrap_or(0.0);
         let last = self.bars.last().copied().unwrap_or(first);
         let bar = f64::from(beats_per_bar) * 60.0 / self.bpm;
         let count = ((last - first) / bar).floor().max(0.0) as usize + 1;
         let bars: Vec<f64> = (0..count).map(|i| first + i as f64 * bar).collect();
         let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
-        Self {
-            path: self.path.clone(),
-            bpm: self.bpm,
-            bars,
-            energy,
-        }
+        self.remade(self.bpm, bars, energy, Vec::new(), beats_per_bar)
+    }
+
+    /// The bars made again from the kept beats, `per_bar` beats each (or as many as the song
+    /// has, for `0`), one of them on beat `one`; each as loud as the song was there.
+    fn regrouped(&self, one: usize, per_bar: u8) -> Self {
+        let step = if per_bar == 0 {
+            self.beats_per_bar()
+        } else {
+            per_bar
+        };
+        let bars = bars_on(&self.beats, one, usize::from(step));
+        let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
+        self.remade(self.bpm, bars, energy, self.beats.clone(), per_bar)
     }
 
     fn shifted_by(&self, delta: f64) -> Self {
         if !delta.is_finite() || delta.abs() < 1e-6 {
             return self.clone();
         }
-        let bars: Vec<f64> = self
-            .bars
-            .iter()
-            .filter_map(|&b| {
-                let shifted = b + delta;
-                (shifted >= -0.05).then(|| shifted.max(0.0))
-            })
-            .collect();
+        let shift = |v: &[f64]| -> Vec<f64> {
+            v.iter()
+                .filter_map(|&b| {
+                    let shifted = b + delta;
+                    (shifted >= -0.05).then(|| shifted.max(0.0))
+                })
+                .collect()
+        };
+        let bars = shift(&self.bars);
         if bars.is_empty() {
             return self.clone();
         }
         let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
+        self.remade(self.bpm, bars, energy, shift(&self.beats), self.per_bar)
+    }
+
+    /// This song with a new tempo, bars, loudness, beats and metre: changed by hand, so how
+    /// sure listening was no longer says anything.
+    fn remade(
+        &self,
+        bpm: f64,
+        bars: Vec<f64>,
+        energy: Vec<f64>,
+        beats: Vec<f64>,
+        per_bar: u8,
+    ) -> Self {
         Self {
             path: self.path.clone(),
-            bpm: self.bpm,
+            bpm,
             bars,
             energy,
+            beats,
+            per_bar,
+            sure: None,
         }
     }
+}
+
+/// Every `per_bar`th of `beats`, one of them beat `one`: where the bars begin.
+fn bars_on(beats: &[f64], one: usize, per_bar: usize) -> Vec<f64> {
+    let step = per_bar.max(1);
+    beats
+        .iter()
+        .skip(one % step)
+        .step_by(step)
+        .copied()
+        .collect()
 }
 
 /// Chooses `0` (even bars) or `1` (odd bars) when halving tempo, preferring the parity with
@@ -383,6 +584,7 @@ impl Beatmap {
                     .and_then(|t| self.song(&t.path));
                 if let Some(beat) = heard {
                     song.bpm = beat.bpm;
+                    song.per_bar = beat.per_bar;
                     for (bar, energy) in beat.bars.iter().zip(&beat.energy) {
                         let at = segment.start + bar;
                         if at < end {
@@ -413,6 +615,17 @@ impl Beatmap {
                 h.f64(beat.bpm);
                 for v in beat.bars.iter().chain(&beat.energy) {
                     h.f64(*v);
+                }
+                // Left out while not kept, so a show made before lumap kept them is not
+                // called out of date by opening it.
+                if !beat.beats.is_empty() {
+                    h.bytes(b"beats");
+                    for v in &beat.beats {
+                        h.f64(*v);
+                    }
+                }
+                if beat.per_bar != 0 {
+                    h.bytes(&[beat.per_bar]);
                 }
             }
         }

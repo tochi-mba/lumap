@@ -18,12 +18,17 @@ in red ("box is out of focus: no text or thin lines"), and also name a surface t
 badly over (clipped, washed out by daylight, or soft); hover for the whole story.
 
 With songs in the Music card the show is a choreography. lumap listens to each song for its
-**tempo** (how fast it is, in beats per minute or **BPM**), its **bars** (groups of beats, four in
-most songs) and how loud each stretch is. Scenes change on the first beat of a phrase;
+**tempo** (how fast it is, in beats per minute or **BPM**), its beats, its **bars** (groups of
+beats: four in most songs, three in a waltz) and how loud each stretch is. It follows a song that
+speeds up or slows down, and fast drum music is not halved. Scenes change on the first beat of a
+phrase;
 quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get
 fast cuts, busy looks and a hit of light on every bar; looks with a pulse (the disco floor, the
 edge chase) keep the song's own beat: the floor changes on the kick, after a GO, a scrub and a
 pause too. Any look with a pulse does when *Keep the song's beat* is ticked in its settings.
+A song with no clear beat (a drone, a slow piano piece, a speech) is not given one: the Beat &
+energy card says *No clear beat: scenes change by loudness*, and the show changes scene as the
+music swells and falls, with no hits.
 *As long as the music* ends the show with the last song;
 untick it for a length in minutes and the music fades out there. Without songs the show has the
 same shape: it starts quietly, builds in waves and comes down again.
@@ -48,7 +53,10 @@ one column a bar, as tall as the bar is loud; click or drag it to hear the music
 (on the [Storyboard](cues.md#the-storyboard) it puts the whole show there, cues and all).
 For the song selected in the Music card (or the one playing) it shows the tempo: **x0.5** and
 **x2** fix a tempo heard twice too fast or too slow, and **Tap BPM** takes it from four or more
-taps along with the beat. *Keep my surface content* makes the show put its looks on top of
+taps along with the beat. The beats lumap heard are kept too, so these keep the bars on them:
+a tap a little off does not drift away over a long song, and in a song that slows down the bars
+slow down with it. The 3/4 and 4/4 switches count the bars in three or four, and **Bar starts here**
+puts bar 1 on the heard beat nearest the playhead. *Keep my surface content* makes the show put its looks on top of
 what your own surfaces show instead of turning them off. When the music, a tempo or that
 choice has changed since the show was made, the card says *Out of date*: **Rebuild show**
 makes it again from what is kept, *Listen again* listens afresh.

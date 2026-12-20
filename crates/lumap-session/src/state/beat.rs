@@ -73,22 +73,26 @@ impl Editor {
         if self.show_mode || track >= self.project.soundtrack.tracks.len() {
             return false;
         }
-        let kept =
-            self.project
-                .soundtrack
-                .tracks
-                .iter()
-                .map(|t| {
-                    self.project.beatmap.song(&t.path).map(|b| {
-                        lumap_sources::audio::listen::Heard {
+        let kept = self
+            .project
+            .soundtrack
+            .tracks
+            .iter()
+            .map(|t| {
+                self.project.beatmap.song(&t.path).map(|b| {
+                    lumap_sources::audio::listen::HeardDetail {
+                        heard: lumap_sources::audio::listen::Heard {
                             bpm: b.bpm,
-                            beats: Vec::new(),
+                            beats: b.beats.clone(),
                             bars: b.bars.clone(),
                             energy: b.energy.clone(),
-                        }
-                    })
+                        },
+                        per_bar: b.per_bar,
+                        sure: b.sure.unwrap_or(0.0),
+                    }
                 })
-                .collect();
+            })
+            .collect();
         let base = self.base_dir();
         self.maker
             .listen_one(&self.project.soundtrack, &base, seconds, track, kept);

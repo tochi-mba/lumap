@@ -640,6 +640,7 @@ fn a_room_game_is_told_the_beat_of_a_listened_song_where_it_is_heard() {
         bpm: 120.0,
         bars: (0..30_u8).map(|i| f64::from(i) * 2.0).collect(),
         energy: Vec::new(),
+        ..Default::default()
     });
     let beat = e.beat_for_game().unwrap();
     assert!((beat.since - 0.25).abs() < 1e-4, "{beat:?}");
@@ -661,6 +662,7 @@ fn the_looks_are_told_the_place_of_the_song_in_beats_through_songs_scrubs_and_pa
             bpm,
             bars: (0..149_u8).map(|i| f64::from(i) * 240.0 / bpm).collect(),
             energy: Vec::new(),
+            ..Default::default()
         });
     }
     e.project.cues = vec![

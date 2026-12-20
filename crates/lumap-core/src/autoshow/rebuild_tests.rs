@@ -24,6 +24,7 @@ fn song(start: f64, bpm: f64, bars: usize) -> Song {
         bpm,
         bars: times,
         energy,
+        per_bar: 0,
     }
 }
 

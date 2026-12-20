@@ -61,3 +61,6 @@ song's file has gone. Song files are stored in the project as paths, like media.
 
 If the show moves at half or twice the speed you hear, the tempo was heard wrong. Right-click the
 song and choose *Halve its tempo* or *Double its tempo*.
+If the changes come on the wrong beat, the bar was counted wrong: the Beat & energy card counts it
+in three or four and moves bar 1 (see [the show maker](show-maker.md)). A song with no clear beat
+changes scene by how loud it is.
