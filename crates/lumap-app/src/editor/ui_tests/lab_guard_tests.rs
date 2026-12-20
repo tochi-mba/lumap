@@ -208,6 +208,69 @@ fn a_caret_is_typing_only_while_a_person_types() {
     assert!(lets_an_edit_through(&mut h, 0.7));
 }
 
+/// Asks the lab and gives the editor up to 40 frames to answer.
+fn ask_patiently(h: &mut Ui, request: LabRequest) -> Reply {
+    let answer = h.state_mut().lab.submit(request);
+    for _ in 0..40 {
+        h.run_steps(1);
+        if let Ok(reply) = answer.try_recv() {
+            return reply;
+        }
+    }
+    panic!("the lab gave no answer in 40 frames");
+}
+
+#[test]
+fn typing_at_a_caption_reaches_the_field_it_names_or_says_there_is_none() {
+    let mut h = lab(Editor::new(demo_project(), None));
+    cue_list(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Cue name")
+        .scroll_to_me();
+    h.run_steps(20);
+    person(&h, |p| {
+        p.person_at = ago(60);
+        p.pressed_at = ago(60);
+    });
+    assert!(matches!(
+        ask_patiently(&mut h, LabRequest::UiTree),
+        Reply::Json(_)
+    ));
+    // The field has no words of its own: it is named after the caption beside it.
+    let tree = person(&h, |p| p.tree.clone());
+    assert!(
+        tree.iter()
+            .any(|w| w.role == "TextInput" && w.label == "Cue name"),
+        "the field takes its caption's words"
+    );
+    let words = |w: &plugin::Widget| w.label == "New cue" || w.value.as_deref() == Some("New cue");
+    assert!(tree.iter().any(words), "the heading is on screen");
+
+    // Words on screen with no field beside them: an error that says so, and nothing typed.
+    let nowhere = UiEvent::Type {
+        label: Some("New cue".into()),
+        text: "Lost".into(),
+    };
+    match ask_patiently(&mut h, LabRequest::UiInput(nowhere)) {
+        Reply::Error(404, why) => assert!(
+            why.contains("No editable text field") && why.contains("New cue"),
+            "{why}"
+        ),
+        other => panic!("typing at a heading answered {other:?}"),
+    }
+    assert_eq!(h.state().panels.cue_name, "");
+
+    // By the caption's words the text goes into the field.
+    let typed = UiEvent::Type {
+        label: Some("Cue name".into()),
+        text: "Intro".into(),
+    };
+    match ask_patiently(&mut h, LabRequest::UiInput(typed)) {
+        Reply::Json(done) => assert_eq!(done["ok"], true, "{done}"),
+        other => panic!("typing into the cue name answered {other:?}"),
+    }
+    assert_eq!(h.state().panels.cue_name, "Intro");
+}
+
 #[test]
 fn a_dialog_the_lab_opened_is_its_own_until_a_person_takes_it_over() {
     let mut h = lab(Editor::new(demo_project(), None));

@@ -168,7 +168,9 @@ action list.
   `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects ONE event, a single
   object named by `kind` (not a list): `{"kind": "click", "label": "Scan the room"}` (with
   `"nth": 1` for the second of that label), `{"kind": "click_at", "x": 120, "y": 40}`,
-  `{"kind": "type", "label": "Name", "text": "Dream"}` (no `label`: the focused field),
+  `{"kind": "type", "label": "Name", "text": "Dream"}` (no `label`: the focused field; with
+  one, the text field named by those words or by the caption beside it, and an error that says
+  so when no field takes text there),
   `{"kind": "key", "key": "Enter", "modifiers": ["ctrl"]}`, `{"kind": "drag", "from": [x, y],
   "to": [x, y]}` or `{"kind": "scroll", "x": 600, "y": 400, "dy": -120}`, in editor points
   from the window's top-left.
