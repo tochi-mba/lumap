@@ -45,6 +45,7 @@ jobs:
       - run: cargo run -p xtask -- check-platforms
       - run: cargo run -p xtask -- check-docs
       - run: cargo run -p xtask -- check-platforms-isolation
+      - run: cargo run -p xtask -- check-prints
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
         env:

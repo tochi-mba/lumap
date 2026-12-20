@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: render
 files: [crates/lumap-render/src/software.rs]
-depends: [missed-pictures-counted]
+depends: []
 added: 2026-12-15
 ---
 

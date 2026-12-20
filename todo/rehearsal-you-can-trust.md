@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-session/src/state/readiness.rs, crates/lumap-app/src/editor/panels/golive.rs, crates/lumap-app/src/editor/displays.rs, crates/lumap-session/src/state/live_checks.rs, crates/lumap-session/src/state/objects_layout.rs, docs/perform/go-live.md]
-depends: [missed-pictures-counted]
+depends: []
 added: 2026-12-15
 ---
 

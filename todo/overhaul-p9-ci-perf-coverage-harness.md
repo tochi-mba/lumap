@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ci
 files: [.github/workflows/ci.yml, xtask/src/main.rs, xtask/src/coverage.rs, crates/lumap-app/src/editor/ui_tests/a11y_tests.rs, crates/lumap-session/src/pace.rs]
-depends: [missed-pictures-counted]
+depends: []
 added: 2026-12-12
 ---
 
