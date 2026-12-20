@@ -4,7 +4,7 @@ title: Extra cameras check their lens bend on straight edges too
 status: later
 priority: 3
 area: scan
-files: [crates/lumap-vision/src/multicam.rs]
+files: [crates/lumap-session/src/scan/multicam.rs]
 depends: []
 added: 2026-12-20
 ---
