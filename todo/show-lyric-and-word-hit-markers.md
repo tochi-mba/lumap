@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/cues.rs, crates/lumap-core/src/timeline.rs, crates/lumap-app/src/editor/panels/steps/beat_strip.rs, crates/lumap-app/src/editor/panels/steps/show.rs]
-depends: [show-simple-storyboard-and-song-timeline]
+depends: []
 added: 2026-12-18
 ---
 
