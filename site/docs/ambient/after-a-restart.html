@@ -173,10 +173,19 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#after-a-restart-keep-the-room-running">After a restart: keep the room running</a></li>
+          <li class="level-2"><a href="#the-next-evening">The next evening</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Keep the room running</li></ol></nav>
 <h1 id="keep-the-room-running">Keep the room running</h1>
-<p>Have the room come back by itself when the computer restarts.</p>
+<p>Have the room come back by itself when the computer restarts, or put last night's show back
+with one button the next evening.</p>
 <h2 id="after-a-restart-keep-the-room-running">After a restart: keep the room running <a class="heading-link" href="#after-a-restart-keep-the-room-running" aria-label="Link to: After a restart: keep the room running"><span aria-hidden="true">#</span></a></h2>
 <p>A room that is always on has to come back by itself when the computer restarts (an update, a
 power cut), with nobody at the keyboard. Open the show, save it, then tick <strong>Settings ▸ Keep the room running ▸ Keep the room running (start with Windows)</strong>. While active for the open show, the bottom status bar shows a subtle <strong>Keeping room</strong> pill. From then on, when you sign in to
@@ -209,17 +218,44 @@ to the show file by themselves two seconds after the last change, when show mode
 when lumap closes, so a restart does not lose them. Only those values are written: an edit
 made before going live and not saved stays unsaved, and the master, blackout, surfaces and
 cues as they stand live are not saved.</p>
+<h2 id="the-next-evening">The next evening <a class="heading-link" href="#the-next-evening" aria-label="Link to: The next evening"><span aria-hidden="true">#</span></a></h2>
+<p>lumap remembers the show you had open. When it closes, and every minute while it runs, it notes
+the show, its projector windows, the master, the <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, whether the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> was on and the
+workspace you were in. The next time it opens, the welcome page has a card, <em>Continue last
+night</em>, with one bright button: <strong>Put last night's show back on the wall</strong>.</p>
+<ul>
+<li><strong>The show and its projectors.</strong> The show opens, and so does the window of each projector
+whose display is there. A display that Windows named afresh is found by its size. When two
+displays have that size, lumap does not guess: the line asks you to press <em><a class="term" data-term="flash-the-names" href="../rig/projectors.html">Identify</a></em> in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>
+and pick where each projector goes.</li>
+<li><strong>A projector that is off waits.</strong> Its window waits for its own display and opens there, full
+screen, the moment you turn the projector on. It never opens on the laptop's screen. The line
+says <em>Turn on the projector. It starts by itself when it appears.</em></li>
+<li><strong>The rest as it was.</strong> The master, the cue, the ambient scene (on or off) and the <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>
+come back.</li>
+<li><strong>Never live by itself.</strong> <a class="term" data-term="show-mode" href="../perform/go-live.html">Show mode</a> stays off until you press <strong>Go live</strong>. A blackout stays
+on: under it the cue is chosen but not run.</li>
+<li><strong>A quiet check that the projector did not move.</strong> For each scanned projector it opened, lumap
+shows the same white and black as <strong><a class="term" data-term="check-position" href="../rig/calibration-studio.html">Check position</a></strong> and compares what the camera sees with
+the scan, and does the same for a projector that comes on later. It does not light the wall
+under a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> or without a camera, and says so.</li>
+</ul>
+<p>What it did stays in one sentence beside the line about the wall, above the canvas and in the
+live console: what came back, which projector to turn on, what the check found. It stays until
+you press <strong>Noted</strong> or open another show. <em>Start fresh instead</em> hides the card; the show file
+stays where it is.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="room-switch.html">The ambient scene</a><span>Leave something good on the wall when no show runs, and say when it plays.</span></li>
             <li><a href="power.html">Power and battery</a><span>Save power on a laptop without dimming the projectors.</span></li>
+            <li><a href="../rig/projectors.html">Projectors and displays</a><span>Tell lumap which projector is plugged into which display.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="presence.html"><span>Previous</span>Presence and the manual override</a>
             <a class="next" rel="next" href="power.html"><span>Next</span>Power and battery</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/after-a-restart.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keep%20the%20room%20running&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fafter-a-restart.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/after-a-restart.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keep%20the%20room%20running&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fafter-a-restart.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

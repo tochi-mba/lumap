@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- On the Music card, **Audio and video sync** chooses whether a film that stalls pauses the music (*Keep audio and video locked (wait on buffer)*) or never does (*Never pause audio (live DJ)*).
 - Looks can have one setting of their own under a plain name (Starfield: **How many stars**, `/source/<id>/dial`), Tetris has **Start again** (`/source/<id>/restart`), and Sun shafts follows the real sun through the day.
 - Two people can play a built-in race against each other with the keyboard and one controller: each steers their own cursor at the same speed and keeps their own score.
 - **Export Film & Story Kit...** and **Import Creator Film / Folder...** beside the game kit: a folder for Blender, After Effects, DaVinci Resolve or Premiere with `film-kit.json` (every surface's corners, curve grid, flat texture size and role, the scan's room features, readable spots, and the songs' beats, cues and lyric lines), a white-on-black matte per surface, a numbered corner guide, a darkened room backdrop, a Blender 4/5 startup script and a README. Camera names never go in the kit. Renders named after their surfaces, or one master file, come back onto the surfaces in one undo step, and a `markers.json` becomes cues. See [The film kit](docs/developers/film-kit.md).
@@ -21,6 +22,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- The show maker now keeps every beat it hears, how many make a bar and how sure it was: a waltz is counted in three, x2, x0.5, tapping and *Bar starts here* stay on the heard beats so a song that slows down keeps its bars, and a song with no clear beat no longer gets a made-up pulse.
+- Phone photos stand upright and are shrunk to 4096 pixels on their longest side, and a photo added or changed during a show opens in the background: the surface keeps what it showed until it is ready, and a file that will not open shows magenta.
+- Shadow fill and Shadow monsters light a soft pool that fades to black well before the edges of the picture, instead of a lit rectangle over the whole frame, and an effect that takes a person's shadow now waits until it has held still for about a second, so a moving show and a camera up to 1.5 s late make no false shadows.
+- On the Storyboard, clicking or dragging along the song strip moves the whole show to that point: the moment playing there becomes the current card, the Practice wall shows it, and a stopped show starts from there.
 - Closing the window during a live show now asks in a dialog (see above) instead of only a status-bar line asking for a second press.
 - A change by hand to the ambient scene (the brightness, *On Now*, an atmosphere) ends by itself: *Yours until Evening* (the next part of the day, skipping one under 30 minutes away, the default), *For 2 hours* or *Until I say*. The room clock never stops: a bare touch of the brightness changes only the brightness, so dimming at noon still gives the evening scene at 8 with no camera. An empty room still ends it early, *Resume Auto* ends it at once, and it is kept over a restart. It used to hold the room until *Resume Auto* or an empty room seen by the camera.
 - Automations start from at most four plain sentences chosen by what this room can do, each with **Try it** (does it for real for 10 seconds, then puts everything back) and **Keep it**; the rest are under *More ideas*, saying what each lacks, and the editor is behind *Change*. *Try it* is refused while a show runs.
@@ -29,6 +34,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- **Put last night's show back on the wall** now really puts it back: the show, its projector windows, master, cue, ambient scene and workspace come back without going live or lifting Blackout. A projector that is off starts by itself when it is turned on, lumap quietly checks that the projector has not moved, and what it found stays beside the line about the wall until you press **Noted**.
 - While a file box is open the projectors keep drawing; asking for another says *Choose a file in the box* instead of opening a second.
 - The lab's type action finds a text field by the caption beside it, and answers an error when no field takes text there.
 - Changing the list of songs while a show plays in the editor no longer leaves the room silent until the next GO. A change that leaves the song you hear where it is keeps it playing; one that moves it goes on from the same moment of the show, and the status bar says so.

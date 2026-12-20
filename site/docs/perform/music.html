@@ -173,6 +173,14 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#the-song-strip-and-the-storyboard">The song strip and the Storyboard</a></li>
+          <li class="level-2"><a href="#audio-and-video-sync">Audio and video sync</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Music</li></ol></nav>
 <h1 id="music">Music</h1>
@@ -197,12 +205,19 @@ through your speakers on Windows (lumap listens only while this is on, and the s
 saved or sent). lumap's own songs still take over whenever they play. If an app blocks its
 sound from being heard while the volume meter moves, lumap shows <em>This app does not let its
 sound be heard</em> and falls back to the level meter.</p>
+<h2 id="the-song-strip-and-the-storyboard">The song strip and the Storyboard <a class="heading-link" href="#the-song-strip-and-the-storyboard" aria-label="Link to: The song strip and the Storyboard"><span aria-hidden="true">#</span></a></h2>
+<p>On the <a href="cues.html#the-storyboard">Storyboard</a> the song strip of the <em><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></em> card and the
+moment cards stay in step: click or drag along the strip and the show goes to that point of the
+song, the moment that is on there becomes the current card, and the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a> shows it. In the
+cue list the strip only plays the music from there, so you can listen without moving the cues.</p>
 <h2 id="audio-and-video-sync">Audio and video sync <a class="heading-link" href="#audio-and-video-sync" aria-label="Link to: Audio and video sync"><span aria-hidden="true">#</span></a></h2>
 <p>While soundtrack audio plays and is healthy, its playback clock drives <a class="term" data-term="cue" href="cues.html">cues</a>, surface videos, and
 beat-locked visuals (targeting <code>&lt;= 20 ms</code> drift over long shows without accumulating frame-time
 error). On <code>GO</code> or a cue jump, active cue videos pre-warm together behind a bounded <code>2.0 s</code>
 pre-roll barrier (<em>Syncing audio &amp; video...</em>) so audio and surface films start together on frame 0.</p>
-<p>Two sync modes are available (stored per show with no file-format change):</p>
+<p>Two sync modes are available (stored per show with no file-format change). Choose one under
+<strong>Audio and video sync</strong> on the Music card, beside the crossfade, once the show has a song; it is
+one undo step, and while the show is locked live it waits for the unlock:</p>
 <ul>
 <li><strong>Keep audio and video locked (wait on buffer)</strong> (default): if audio buffers or stalls, the show
 clock, videos, cues, and beat-locked visuals wait (<em>Waiting for audio...</em>). If any active cue
@@ -216,7 +231,10 @@ re-seeks to the live audio position when it recovers.</li>
 uses (<code>LUMAP_FFPLAY</code> names another). The check before going live says when it is missing or a
 song's file has gone. Song files are stored in the project as paths, like media.</p>
 <p>If the show moves at half or twice the speed you hear, the <a class="term" data-term="tempo" href="show-maker.html">tempo</a> was heard wrong. Right-click the
-song and choose <em>Halve its tempo</em> or <em>Double its tempo</em>.</p>
+song and choose <em>Halve its tempo</em> or <em>Double its tempo</em>.
+If the changes come on the wrong beat, the bar was counted wrong: the <a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a> card counts it
+in three or four and moves bar 1 (see <a href="show-maker.html">the show maker</a>). A song with no clear beat
+changes scene by how loud it is.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

@@ -173,6 +173,14 @@
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#the-storyboard">The Storyboard</a></li>
+          <li class="level-2"><a href="#change-a-cue-quickly">Change a cue quickly</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Cues and GO</li></ol></nav>
 <h1 id="cues-and-go">Cues and GO</h1>
@@ -200,6 +208,41 @@ second GO of the next cue that comes that soon after one, wherever it comes from
 press does not skip a cue. A cue's own GO and Back are never held.</li>
 <li><strong>Blackout</strong> (<kbd>B</kbd>) and <strong>master</strong> are always live and are captured by cues too.</li>
 </ul>
+<h2 id="the-storyboard">The Storyboard <a class="heading-link" href="#the-storyboard" aria-label="Link to: The Storyboard"><span aria-hidden="true">#</span></a></h2>
+<p>Perform opens on the <strong>Storyboard</strong>: the same cues, drawn as a row of cards you can read at a
+glance. A moment is one cue that is a part of the show (the hits of a made show are not moments:
+they hide behind the moment they flash in). Each card has a small picture of the room with the
+surfaces this moment lights in its colours, the moment's name (double-click it to rename), and two pills.</p>
+<ul>
+<li>The timing pill says when the next moment begins: <em>Until next song part</em> (a made show on a
+song), <em>Stay for 10 s</em> or <em>Stay for 20 s</em>, any other length under <em>Custom seconds...</em>, or
+<em>Wait for my click</em> (pick <strong>Wait for my click (Next)</strong>: the show holds until GO). Point at the
+pill to see when the moment starts in the show.</li>
+<li>The transition pill says how the moment comes in: <strong>Snap on the beat</strong> (no fade), <strong>Smooth fade
+(1 s)</strong>, <strong>Slow melt (3 s)</strong> or <em>Flash blackout</em> (a fast 0.15 s fade). Another fade length shows
+as its seconds.</li>
+<li><em>Beat flashes: On</em> (or <em>Off</em>), on a moment of a made show, turns that moment's hits on or off
+in one click.</li>
+</ul>
+<p>Under the pills, <strong>Play</strong> goes to that moment now (the card of the moment that is on carries a
+<em>live</em> pill and scrolls into view as the show runs), <strong>Remix look</strong> tries another colour and speed on just
+this moment, leaving the rest of the show as it is (press it again for another; <kbd>Ctrl+Z</kbd> brings
+the last one back), <em>Copy</em> duplicates the moment, and the bin deletes it (one undo step). Drag a
+card by its dots to move it. With a card selected, the <kbd>Up</kbd> and <kbd>Down</kbd> arrows move between moments
+and <kbd>Enter</kbd> plays the selected one.</p>
+<p><strong>+ Save current room as moment</strong>, above the cards, keeps whatever is on the walls now as the next
+moment, named &quot;Moment 1&quot;, &quot;Moment 2&quot; and so on, with a smooth 1 s fade. With one moment or none
+the Storyboard shows <em>Start your show in 3 steps</em>: <strong>Add a song</strong> or <em>Quick-make from song</em>,
+paint a look on your walls and save it as a moment, then <em>Preview in Practice Wall</em>.</p>
+<p>Click or drag along the song strip on the right (the <em><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></em> card) to put the show
+there: the moment that is on at that point of the song becomes the current card, the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice
+wall</a> shows its look and the music plays from there. While you drag, the card under the strip
+comes into view; the show itself moves when you let go. With the show stopped, this starts it
+from that point.</p>
+<p><strong>Cue list</strong>, beside <strong>Storyboard</strong> at the top of Perform, shows every cue as a row with its exact
+times and hit toggles, for stage operators; <strong>Storyboard</strong> goes back. Either view works on the
+same cues. An older show opened from its file, whose cues wait for GO, opens on the cue list;
+lumap remembers the view you picked while the show is open, and the show file does not change.</p>
 <h2 id="change-a-cue-quickly">Change a cue quickly <a class="heading-link" href="#change-a-cue-quickly" aria-label="Link to: Change a cue quickly"><span aria-hidden="true">#</span></a></h2>
 <p>Right-click a cue for <em>Quick fade</em>: <em>Cut (0 s)</em> changes at once, the others take 1, 2 or 5 seconds.
 <em>Save what is on now into this cue</em> is there too: it overwrites the cue with what is on the
@@ -216,7 +259,7 @@ name. Click that to change the colour of the light in this cue.</p>
             <a class="prev" rel="prev" href="console.html"><span>Previous</span>The Perform console</a>
             <a class="next" rel="next" href="self-running-list.html"><span>Next</span>A list that runs itself</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/cues.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Cues%20and%20GO&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcues.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/cues.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Cues%20and%20GO&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcues.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -302,6 +302,7 @@
 "keeping-room":["Keeping room","What the status bar says while lumap will bring this room back by itself after a restart."],
 "room-ambient":["Room ambient","The folded part of Perform's right side that holds the switch of the ambient scene."],
 "keep-the-room-running":["Keep the room running","Makes the room come back by itself when the computer restarts, with the show and the ambient scene on the wall."],
+"put-last-nights-show-back-on-the-wall":["Put last night's show back on the wall","The welcome page's button that opens last night's show with its projector windows, master, cue and ambient scene, checks the projector did not move, and never goes live by itself."],
 "watchdog":["watchdog","A guard inside lumap that starts it again if the picture stops."],
 "eco":["Eco","Saves the laptop's battery by dimming the controller and slowing the editor. The projectors keep their full speed."],
 "energy-saver":["Energy Saver","The Windows switch that saves the battery. lumap can save power whenever it is on."],
