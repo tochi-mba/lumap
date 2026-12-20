@@ -52,10 +52,15 @@ impl CameraSource {
             // Without its name, which on a phone is often its owner's.
             match &problem {
                 Some(why) => log::warn!(
+                    event = lumap_core::flight::CAMERA_LOST,
+                    why = super::without_names(why).as_str();
                     "camera content: {}; trying again",
                     super::without_names(why)
                 ),
-                None => log::info!("camera content: the camera is back"),
+                None => log::info!(
+                    event = lumap_core::flight::CAMERA_FOUND;
+                    "camera content: the camera is back"
+                ),
             }
             self.logged = problem;
         }

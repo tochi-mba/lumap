@@ -199,7 +199,7 @@ impl SourceCore {
                 _ => match open_source_with(s, base_dir, cameras) {
                     Ok(src) => self.insert_configured(&s.id, src, project),
                     Err(e) => {
-                        log::warn!("source {:?}: {e}", s.id);
+                        log::warn!(event = lumap_core::flight::SOURCE_FAILED, source = s.id.as_str(); "source {:?}: {e}", s.id);
                         errors.push(e);
                         let fallback = Box::new(StaticSource(Arc::new(missing_frame())));
                         self.sources.insert(s.id.clone(), fallback);

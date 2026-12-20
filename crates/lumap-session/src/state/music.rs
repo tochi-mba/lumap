@@ -56,6 +56,15 @@ impl Editor {
             return false;
         };
         self.request_stage_owner(super::stage::StageTarget::Show, &cue.name);
+        // By its number: a cue's name is often a song's.
+        log::info!(
+            event = lumap_core::flight::CUE_GO,
+            cue = index + 1,
+            of = self.project.cues.len();
+            "GO: cue {} of {}",
+            index + 1,
+            self.project.cues.len()
+        );
         self.cues.go(&self.project, &cue, index, now);
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);
