@@ -9,7 +9,9 @@
 //! `scan.toml` (sizes, camera, quality).
 //! Plain files, so a scan can be inspected and copied with the show.
 
-use super::store::{load_gray, load_rgba, room_model_io, save_gray, save_rgba, stretches};
+use super::store::{
+    load_gray, load_rgba, room_model_io, same_size, sane_projector, save_gray, save_rgba, stretches,
+};
 use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
@@ -713,13 +715,19 @@ impl ScanData {
         let raw = image::open(folder.join("cam2proj.png"))
             .map_err(|e| e.to_string())?
             .into_rgba16();
-        let (pw, ph) = stats.projector_size;
+        let (pw, ph) = sane_projector(stats.projector_size)?;
         let corr = Correspondence::from_rgba16(raw.width(), raw.height(), pw, ph, raw.as_raw())
             .ok_or("the scan map does not match its sizes")?;
-        let map = corr.invert();
         let white = load_gray(&folder.join("white.png"))?;
         let black = load_gray(&folder.join("black.png"))?;
         let color = load_rgba(&folder.join("camera.png"))?;
+        // Every picture is read at the map's camera pixels: one of another size is refused here,
+        // not found out by a read past its end.
+        let size = (corr.cam_w, corr.cam_h);
+        same_size("white.png", (white.width, white.height), size)?;
+        same_size("black.png", (black.width, black.height), size)?;
+        same_size("camera.png", (color.width, color.height), size)?;
+        let map = corr.invert();
         let mut data = Self::derive(RawScan {
             projector,
             folder: folder.to_path_buf(),

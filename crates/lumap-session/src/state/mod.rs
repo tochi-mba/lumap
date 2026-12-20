@@ -675,6 +675,12 @@ impl Editor {
         if super::scan::home::waits(&editor.project) {
             editor.status = super::scan::home::WAITS.into();
         }
+        // A show someone sent may name a projector anything: it still opens, without a scan
+        // folder for that projector.
+        let mut ids = editor.project.outputs.iter().map(|o| o.id.as_str());
+        if let Some(id) = ids.find(|id| !super::scan::folders::is_plain_name(id)) {
+            editor.status = super::scan::folders::odd_id(id);
+        }
         Ok(editor)
     }
 }

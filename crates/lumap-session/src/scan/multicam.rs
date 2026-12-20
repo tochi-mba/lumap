@@ -354,7 +354,10 @@ pub fn load_aux_views(projector_folder: &Path) -> HashMap<String, AuxScanView> {
         else {
             continue;
         };
-        let (pw, ph) = meta.stats.projector_size;
+        let Ok((pw, ph)) = super::store::sane_projector(meta.stats.projector_size) else {
+            log::warn!("{camera_id}'s view of a scan is left out: its projector size is wrong");
+            continue;
+        };
         let Some(corr) = Correspondence::from_rgba16(
             map_img.width(),
             map_img.height(),
@@ -374,6 +377,13 @@ pub fn load_aux_views(projector_folder: &Path) -> HashMap<String, AuxScanView> {
         else {
             continue;
         };
+        let size = (corr.cam_w, corr.cam_h);
+        let sized = super::store::same_size("white.png", white_luma.dimensions(), size)
+            .and_then(|()| super::store::same_size("black.png", black_luma.dimensions(), size));
+        if let Err(e) = sized {
+            log::warn!("{camera_id}'s view of a scan is left out: {e}");
+            continue;
+        }
         let map = corr.invert();
         out.insert(
             camera_id.clone(),

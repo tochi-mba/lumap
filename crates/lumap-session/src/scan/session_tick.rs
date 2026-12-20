@@ -199,9 +199,10 @@ impl ScanSession {
             self.white_lively = lively >= 2.0 * lumap_vision::feed::BLANK;
             self.white_color = Some(photo.clone());
         }
-        if !aux_wb && std::env::var_os("LUMAP_SCAN_DEBUG").is_some() {
+        let debug = !aux_wb && std::env::var_os("LUMAP_SCAN_DEBUG").is_some();
+        let captures = debug.then(|| crate::scan::folders::folder_of(&self.root, &id));
+        if let Some(dir) = captures.flatten().map(|f| f.join("captures")) {
             // Every photographed pattern, for looking at what the camera really saw.
-            let dir = self.root.join(&id).join("captures");
             let path = dir.join(format!("{:02}.png", self.frame));
             let (w, h, data) = (photo.width, photo.height, photo.data.clone());
             std::thread::spawn(move || {
@@ -212,6 +213,13 @@ impl ScanSession {
             });
         }
         let mut gray = Gray::from_rgba(&photo);
+        if self.decoder.as_ref().is_some_and(|d| !d.fits(&gray)) {
+            // Its stripes could not be read with the photos before: this projector's scan ends.
+            log::warn!(target: "lumap::scan", "{id}: photo {} is {}x{}, unlike the ones before", self.frame, gray.width, gray.height);
+            self.problems.push(camera_resized(&id));
+            self.next_projector(editor);
+            return;
+        }
         if self.story.verify.has_shift() {
             let (dx, dy) = self.story.verify.camera_shift;
             gray = super::verify::shift_back(&gray, dx, dy);
@@ -591,6 +599,15 @@ impl ScanSession {
         self.detail = None;
         editor.scan_pattern = None;
     }
+}
+
+/// Said when the camera's picture changed size while `id` was being photographed.
+pub(super) fn camera_resized(id: &str) -> String {
+    format!(
+        "The camera changed its picture size while {id} was being photographed, so its stripes \
+         could not be read. Keep the camera at one resolution, then scan again. The previous \
+         calibration is unchanged."
+    )
 }
 
 /// A grey pattern as an opaque frame for a projector window.

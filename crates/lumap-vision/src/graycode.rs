@@ -222,9 +222,14 @@ impl Decoder {
             photos: vec![None; code.frames.len()],
         }
     }
-    /// Adds a frame in any order.
+    /// Whether `p` is the size every photo of this decoder must be: [`Decoder::add`] leaves
+    /// out one that is not, and the decode is then not [complete](Decoder::is_complete).
+    pub fn fits(&self, p: &Gray) -> bool {
+        (p.width, p.height) == (self.cw, self.ch)
+    }
+    /// Adds a frame in any order. A photo that does not [fit](Decoder::fits) is left out.
     pub fn add(&mut self, i: usize, p: &Gray) {
-        if i < self.photos.len() && p.width == self.cw && p.height == self.ch {
+        if i < self.photos.len() && self.fits(p) {
             self.photos[i] = Some(p.clone());
         }
     }

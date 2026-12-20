@@ -5,6 +5,7 @@
 //! `photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `room.toml`). Moving a
 //! projector to another room or desk, mapping there, and returning later is then a single click.
 
+use crate::scan::folders;
 use lumap_core::mapping::{ApplyReport, Mapping, MAPPING_EXTENSION};
 use lumap_core::Project;
 use std::path::{Path, PathBuf};
@@ -206,6 +207,10 @@ pub fn list_in(dir: &Path) -> Vec<SavedMapping> {
     out
 }
 
+/// Said when a room would be saved over the folder that holds the scans it saves.
+pub const SCANS_INSIDE: &str = "This room's scans are in the folder it would be saved over, so \
+     nothing was saved. Save it under another name, or save the show first.";
+
 /// Saves or exports `project`'s room mapping to `dest_toml`, optionally bundling scans beside it.
 pub fn export_to(
     project: &Project,
@@ -234,9 +239,22 @@ pub fn export_to(
         .unwrap_or(Path::new("."));
     let scan_root_rel = format!("{stem}.scan");
     let scan_root_abs = target_dir.join(&scan_root_rel);
-    if scan_root_abs.exists() {
-        let _ = std::fs::remove_dir_all(&scan_root_abs);
+    // The scans it is about to copy may be in the folder it replaces: a show started from this
+    // spot, or the show's own scans when the map is saved beside it. Then nothing is touched.
+    let holds = |s: &str| folders::holds(&scan_root_abs, &resolve_scan_dir(project_base, s));
+    if mapping
+        .outputs
+        .iter()
+        .filter_map(|o| o.scan.as_deref())
+        .any(holds)
+    {
+        return Err(SCANS_INSIDE.into());
     }
+    std::fs::create_dir_all(target_dir).map_err(|e| format!("{}: {e}", target_dir.display()))?;
+    // Built whole beside the old folder, then put in its place.
+    let coming = folders::beside(&scan_root_abs, ".coming");
+    let gone = |e: std::io::Error| format!("{}: {e}", scan_root_abs.display());
+    folders::remove_inside(&coming, target_dir).map_err(gone)?;
 
     let mut any_scan = false;
     for out in &mut mapping.outputs {
@@ -249,13 +267,21 @@ pub fn export_to(
         }
         let src_dir = resolve_scan_dir(project_base, &src_rel);
         let safe_id = slugify(&out.id);
-        let dst_dir = scan_root_abs.join(&safe_id);
-        if copy_scan_dir(&src_dir, &dst_dir)? {
+        let copied = copy_scan_dir(&src_dir, &coming.join(&safe_id)).inspect_err(|_| {
+            let _ = folders::remove_inside(&coming, target_dir);
+        })?;
+        if copied {
             out.scan = Some(format!("{scan_root_rel}/{safe_id}"));
             any_scan = true;
         } else {
             out.scan = None;
         }
+    }
+    if any_scan {
+        folders::swap_in(&coming, &scan_root_abs, target_dir).map_err(gone)?;
+    } else {
+        let _ = folders::remove_inside(&coming, target_dir);
+        folders::remove_inside(&scan_root_abs, target_dir).map_err(gone)?;
     }
 
     mapping.save(&target).map_err(|e| e.to_string())?;
@@ -446,6 +472,61 @@ pub fn apply_to_project(
 mod tests {
     use super::*;
     use lumap_core::project::demo_project;
+
+    /// A scan folder at `at` whose photo says `what`.
+    fn scan_at(at: &Path, what: &str) {
+        std::fs::create_dir_all(at).unwrap();
+        std::fs::write(at.join("scan.toml"), "camera = \"cam\"\n").unwrap();
+        std::fs::write(at.join("photo.png"), what).unwrap();
+    }
+
+    /// What the photo of each scan the saved room `map` names says.
+    fn photos_of(map: &Path) -> Vec<String> {
+        let (_, scans) = load_for_apply(map).unwrap();
+        let photo = |dir: &PathBuf| std::fs::read_to_string(dir.join("photo.png")).unwrap();
+        scans.iter().map(|(_, dir)| photo(dir)).collect()
+    }
+
+    #[test]
+    fn saving_a_room_again_never_deletes_the_scans_it_saves() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = tmp.path().join("mappings");
+        let show_dir = tmp.path().join("show");
+        let show = show_dir.join("gala.lumap.toml");
+        let mut p = demo_project();
+        p.outputs[0].scan = Some("gala.scan/left".into());
+        scan_at(&show_dir.join("gala.scan").join("left"), "first");
+        std::fs::write(show_dir.join("gala.scan").join("spots.txt"), "kept").unwrap();
+        let saved = save_in(&lib, &p, Some(&show), "Desk", "", true).unwrap();
+        assert_eq!(photos_of(&saved.path), ["first"]);
+
+        // Saved again from the show after a new scan: the room's copy is replaced whole.
+        scan_at(&show_dir.join("gala.scan").join("left"), "second");
+        let again = save_in(&lib, &p, Some(&show), "Desk", "", true).unwrap();
+        assert_eq!(photos_of(&again.path), ["second"]);
+        assert!(!lib.join("desk.scan.coming").exists() && !lib.join("desk.scan.going").exists());
+
+        // "Start from spot" on a new show points it at the room's own scans. Saving the room
+        // under its name again would replace the folder it copies from: refused, nothing lost.
+        let mut fresh = Project::default();
+        apply_to_project(&mut fresh, None, &saved.path).unwrap();
+        let in_lib = PathBuf::from(fresh.outputs[0].scan.clone().unwrap());
+        assert!(in_lib.starts_with(lib.join("desk.scan")));
+        let err = save_in(&lib, &fresh, None, "Desk", "", true).unwrap_err();
+        assert_eq!(err, SCANS_INSIDE);
+        assert_eq!(photos_of(&saved.path), ["second"]);
+        assert!(in_lib.join("scan.toml").is_file());
+
+        // The map exported beside the show, under the show's name, would replace the show's
+        // whole scan folder: refused, every projector's scan and the rest stay.
+        let beside = show_dir.join("gala.lumap-map.toml");
+        let err = export_to(&p, Some(&show), &beside, "Gala", "", true).unwrap_err();
+        assert_eq!(err, SCANS_INSIDE);
+        let kept = std::fs::read_to_string(show_dir.join("gala.scan").join("spots.txt"));
+        assert_eq!(kept.unwrap(), "kept");
+        assert!(show_dir.join("gala.scan/left/scan.toml").is_file());
+        assert!(!beside.exists());
+    }
 
     #[test]
     fn save_list_export_apply_and_delete_with_scans() {

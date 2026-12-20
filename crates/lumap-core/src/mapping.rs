@@ -268,6 +268,12 @@ impl Mapping {
                 issues.push("Output has an empty id".into());
             } else if !seen_outputs.insert(&o.id) {
                 issues.push(format!("Duplicate output id {}", o.id));
+            } else if !crate::project::is_valid_id(&o.id) {
+                // A projector's id names its scan folder: a map someone sent may hold any text.
+                issues.push(format!(
+                    "Output id {:?} may hold only letters, digits, - and _",
+                    o.id
+                ));
             }
             if o.width == 0 || o.height == 0 {
                 issues.push(format!("Output {} has zero dimensions", o.id));
@@ -461,5 +467,10 @@ mod tests {
             ..Mapping::default()
         };
         assert!(!bad.validate().is_empty());
+
+        // A projector id names a scan folder, so one that could name any folder is refused.
+        let mut odd = Mapping::from_project(&demo_project(), "Sent", "", 1);
+        odd.outputs[0].id = "..\\..\\Documents".into();
+        assert!(odd.validate().iter().any(|i| i.contains("only letters")));
     }
 }

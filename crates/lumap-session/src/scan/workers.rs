@@ -19,6 +19,14 @@ impl ScanSession {
         };
         let (tx, rx) = channel();
         self.workers.push(rx);
+        // A photo of another size was left out, or one never came: the stripes cannot be read.
+        if !decoder.is_complete() {
+            let _ = tx.send(Err(format!(
+                "Some photos of {id} are missing, so its stripes were not read. The previous \
+                 calibration is unchanged: scan again."
+            )));
+            return;
+        }
         let kind = self.kind;
         let spot_id = match &self.purpose {
             Purpose::Room => None,
@@ -32,7 +40,13 @@ impl ScanSession {
         let camera = self.camera.clone();
         let folder = match &spot_id {
             Some(spot_id) => crate::scan::walkaround_store::folder(&self.root).join(spot_id),
-            None => self.root.join(id),
+            None => match crate::scan::folders::folder_of(&self.root, id) {
+                Some(folder) => folder,
+                None => {
+                    let _ = tx.send(Err(crate::scan::folders::odd_id(id)));
+                    return;
+                }
+            },
         };
         let id = id.to_string();
         let old = editor.scans.get(&id);

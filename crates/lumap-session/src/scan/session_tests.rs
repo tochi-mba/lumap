@@ -357,9 +357,41 @@ pub(super) fn scan_through(
     before: u8,
     source: impl Fn(usize) -> usize + Send + Sync + 'static,
 ) -> (ScanSession, Editor, f64, f64) {
-    let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
     let room = Room::flat_wall(PW, PH, CW, CH);
     let to_camera = room.faces[0].to_camera;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut editor) = run_scan(name, before, source, usize::MAX, dir.path());
+    assert_eq!(session.phase(), &Phase::Done, "{:?}", session.problems());
+    assert_eq!(session.adopt(&mut editor), 1);
+    assert!(editor.scan_pattern.is_none(), "the projector is given back");
+    // Each decoded camera pixel says which projector pixel lights it; the wall says where
+    // that projector pixel really lands.
+    let corr = &editor.scans.get("p").unwrap().corr;
+    let (mut off, mut read) = (0.0, 0_u32);
+    for y in 0..CH {
+        for x in 0..CW {
+            let Some(lands) = corr.get(x, y).and_then(|p| to_camera.map(p)) else {
+                continue;
+            };
+            off += (lands.x - (f64::from(x) + 0.5)).hypot(lands.y - (f64::from(y) + 0.5));
+            read += 1;
+        }
+    }
+    let error = off / f64::from(read.max(1));
+    (session, editor, error, f64::from(read) / f64::from(CW * CH))
+}
+
+/// [`scan_through`]'s scan, kept under `dir`, run until it ends however it ends. From the
+/// `grow_after`th picture the projector showed, the camera photographs it half as big again.
+pub(super) fn run_scan(
+    name: &str,
+    before: u8,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+    grow_after: usize,
+    dir: &std::path::Path,
+) -> (ScanSession, Editor) {
+    let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
+    let room = Room::flat_wall(PW, PH, CW, CH);
     let cam = CameraModel {
         width: CW,
         height: CH,
@@ -376,6 +408,7 @@ pub(super) fn scan_through(
         };
         let key = up.as_ref().map_or(0, |f| Arc::as_ptr(f) as usize);
         let mut photos = photos.lock().unwrap();
+        let grown = photos.len() >= grow_after;
         let photo = photos.entry(key).or_insert_with(|| {
             let gray = up.as_ref().map_or_else(
                 || Gray::new(PW, PH),
@@ -388,6 +421,14 @@ pub(super) fn scan_through(
                 },
             );
             let img = studio::photograph_numbered(&room, &gray, &cam, n);
+            if grown {
+                // The camera switched to a bigger picture of the same view.
+                let (w, h) = (img.width * 3 / 2, img.height * 3 / 2);
+                return Frame::from_fn(w, h, |x, y| {
+                    let i = ((y * 2 / 3 * img.width + x * 2 / 3) * 4) as usize;
+                    [img.data[i], img.data[i + 1], img.data[i + 2], 255]
+                });
+            }
             Frame {
                 width: img.width,
                 height: img.height,
@@ -402,7 +443,6 @@ pub(super) fn scan_through(
     ));
     let mut hub = CameraHub::new(Arc::clone(&fake) as Arc<_>);
     let mut editor = editor_with("p");
-    let dir = tempfile::tempdir().unwrap();
     let start = Instant::now();
     // The camera opens on a thread of its own. Have it running before the clock starts, so
     // every run photographs the same frames.
@@ -412,7 +452,7 @@ pub(super) fn scan_through(
         &editor,
         &["p".into()],
         name,
-        dir.path().to_path_buf(),
+        dir.to_path_buf(),
         start,
     );
     let mut now = start;
@@ -434,24 +474,7 @@ pub(super) fn scan_through(
             std::thread::sleep(Duration::from_millis(5));
         }
     }
-    assert_eq!(session.phase(), &Phase::Done, "{:?}", session.problems());
-    assert_eq!(session.adopt(&mut editor), 1);
-    assert!(editor.scan_pattern.is_none(), "the projector is given back");
-    // Each decoded camera pixel says which projector pixel lights it; the wall says where
-    // that projector pixel really lands.
-    let corr = &editor.scans.get("p").unwrap().corr;
-    let (mut off, mut read) = (0.0, 0_u32);
-    for y in 0..CH {
-        for x in 0..CW {
-            let Some(lands) = corr.get(x, y).and_then(|p| to_camera.map(p)) else {
-                continue;
-            };
-            off += (lands.x - (f64::from(x) + 0.5)).hypot(lands.y - (f64::from(y) + 0.5));
-            read += 1;
-        }
-    }
-    let error = off / f64::from(read.max(1));
-    (session, editor, error, f64::from(read) / f64::from(CW * CH))
+    (session, editor)
 }
 
 #[test]

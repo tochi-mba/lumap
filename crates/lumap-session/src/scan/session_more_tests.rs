@@ -3,7 +3,7 @@
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss
 )]
-use super::tests::{editor_with, half, scan_through, session, CH, CW, STEADY_ERROR};
+use super::tests::{editor_with, half, run_scan, scan_through, session, CH, CW, STEADY_ERROR};
 use super::*;
 use crate::camera::fakes::{eventually, Slow};
 use lumap_sources::live_input::camera::{CameraInfo, FakeCamera, FrameFn};
@@ -44,6 +44,27 @@ fn a_scan_through_a_camera_that_freezes_and_runs_seconds_behind_reads_every_stri
         "error {error:.2} px over {read:.2} of the picture; {:?}",
         session.tally
     );
+}
+
+#[test]
+fn a_camera_that_changes_its_picture_size_mid_scan_ends_that_scan_and_says_so() {
+    // After white, black and a few stripes the camera's picture becomes half as big again:
+    // the photos after cannot be read with the ones before.
+    let dir = tempfile::tempdir().unwrap();
+    let (session, editor) = run_scan("resizing phone (scan test)", 0, |n| n, 8, dir.path());
+    let said = session_tick::camera_resized("p");
+    assert!(
+        session.problems().iter().any(|p| *p == said),
+        "{:?} {:?}",
+        session.phase(),
+        session.problems()
+    );
+    assert_eq!(session.phase(), &Phase::Failed(said));
+    assert!(
+        editor.scans.get("p").is_none(),
+        "no scan was made from half the photos"
+    );
+    assert!(!dir.path().join("p").join("scan.toml").exists());
 }
 
 #[test]

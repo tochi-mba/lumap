@@ -1,0 +1,184 @@
+//! Folders made from names in a show, and the only ways lumap replaces or removes one.
+//!
+//! A show file can come from anyone, so a projector's id is never trusted as a folder name:
+//! [`folder_of`] is the one place a scan folder is made from an id. A folder is replaced or
+//! removed only when it lies inside the folder it belongs to, once links and `..` are resolved.
+
+use lumap_core::project::is_valid_id;
+use std::path::{Path, PathBuf};
+
+/// Why a projector's id cannot name its scan folder, as part of a sentence.
+pub const NOT_A_FOLDER: &str = "a projector's name must be letters, digits, - and _ only, and \
+     not one Windows keeps such as CON or COM1";
+
+/// Said when a show is opened with a projector whose id cannot be a folder name.
+pub fn odd_id(id: &str) -> String {
+    format!("The projector named {id:?} has no scan folder: {NOT_A_FOLDER}. Rename it to scan it.")
+}
+
+/// Names Windows keeps for devices, refused everywhere so that a show moves between computers.
+const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+
+/// True when `id` can be a folder's name on every computer: letters, digits, `-` and `_` (the
+/// project's id rule), and not a name Windows keeps for a device.
+pub fn is_plain_name(id: &str) -> bool {
+    if !is_valid_id(id) {
+        return false;
+    }
+    let upper = id.to_ascii_uppercase();
+    let numbered = ["COM", "LPT"].iter().any(|p| {
+        upper
+            .strip_prefix(p)
+            .is_some_and(|n| n.len() == 1 && n.bytes().all(|b| b.is_ascii_digit()))
+    });
+    !numbered && !DEVICES.contains(&upper.as_str())
+}
+
+/// The folder of projector `id`'s scan under `root`, or `None` when `id` is not a plain name.
+pub fn folder_of(root: &Path, id: &str) -> Option<PathBuf> {
+    is_plain_name(id).then(|| root.join(id))
+}
+
+fn refused(what: &Path, within: &Path) -> std::io::Error {
+    std::io::Error::other(format!(
+        "{} is not inside {}, so lumap leaves it alone",
+        what.display(),
+        within.display()
+    ))
+}
+
+/// Ok when `path` lies strictly inside `within` once both are resolved. `within` must exist,
+/// and so must `path` or its parent.
+pub fn strictly_inside(path: &Path, within: &Path) -> std::io::Result<()> {
+    let base = within.canonicalize()?;
+    let at = if path.symlink_metadata().is_ok() {
+        path.canonicalize()?
+    } else {
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return Err(refused(path, within));
+        };
+        if Path::new(name).components().count() != 1 || name == ".." || name == "." {
+            return Err(refused(path, within));
+        }
+        parent.canonicalize()?.join(name)
+    };
+    if at != base && at.starts_with(&base) {
+        Ok(())
+    } else {
+        Err(refused(path, within))
+    }
+}
+
+/// True when `inner` is `outer` or lies inside it, once both are resolved. False when either
+/// is not there.
+pub fn holds(outer: &Path, inner: &Path) -> bool {
+    match (outer.canonicalize(), inner.canonicalize()) {
+        (Ok(outer), Ok(inner)) => inner.starts_with(outer),
+        _ => false,
+    }
+}
+
+/// Removes the folder `dir` and all in it, only when it lies strictly inside `within`. A
+/// folder that is not there is not an error.
+pub fn remove_inside(dir: &Path, within: &Path) -> std::io::Result<()> {
+    if dir.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    strictly_inside(dir, within)?;
+    std::fs::remove_dir_all(dir)
+}
+
+/// The folder beside `to` whose name is `to`'s with `suffix` added.
+pub fn beside(to: &Path, suffix: &str) -> PathBuf {
+    let mut name = to.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    to.with_file_name(name)
+}
+
+/// Puts the whole folder `coming` in the place of `to`, which must lie strictly inside
+/// `within`. The old `to` is moved aside first and removed only once `coming` is in its place;
+/// when that fails, everything is as it was (and `coming` is removed).
+pub fn swap_in(coming: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
+    let result = swap(coming, to, within);
+    if result.is_err() {
+        let _ = remove_inside(coming, within);
+    }
+    result
+}
+
+fn swap(coming: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
+    strictly_inside(to, within)?;
+    strictly_inside(coming, within)?;
+    if to.symlink_metadata().is_err() {
+        return std::fs::rename(coming, to);
+    }
+    let going = beside(to, ".going");
+    remove_inside(&going, within)?;
+    std::fs::rename(to, &going)?;
+    if let Err(e) = std::fs::rename(coming, to) {
+        let _ = std::fs::rename(&going, to);
+        return Err(e);
+    }
+    if let Err(e) = remove_inside(&going, within) {
+        log::warn!("an old scan folder stays at {}: {e}", going.display());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_names_become_folders() {
+        let root = Path::new("scans");
+        assert_eq!(folder_of(root, "left-1_a"), Some(root.join("left-1_a")));
+        for odd in [
+            "",
+            "..",
+            ".",
+            "a/b",
+            "a\\b",
+            "..\\..\\Documents",
+            "C:\\Users\\Public",
+            "C:",
+            "/etc",
+            "con",
+            "NUL",
+            "com1",
+            "Lpt9",
+            "a b",
+        ] {
+            assert_eq!(folder_of(root, odd), None, "{odd:?}");
+        }
+        // Names that only start like a device are plain.
+        assert!(is_plain_name("console") && is_plain_name("com10") && is_plain_name("aux-left"));
+    }
+
+    #[test]
+    fn nothing_outside_the_folder_is_replaced_or_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let canary = dir.path().join("canary");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&canary).unwrap();
+        std::fs::write(canary.join("keep.txt"), "x").unwrap();
+        assert!(remove_inside(&canary, &root).is_err());
+        assert!(remove_inside(&root.join("..").join("canary"), &root).is_err());
+        assert!(remove_inside(&root, &root).is_err());
+        let coming = root.join("new");
+        std::fs::create_dir_all(&coming).unwrap();
+        assert!(swap_in(&coming, &canary, &root).is_err());
+        assert!(canary.join("keep.txt").is_file());
+        // Inside, the old folder is replaced whole.
+        let to = root.join("left");
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(to.join("old.txt"), "old").unwrap();
+        std::fs::create_dir_all(&coming).unwrap();
+        std::fs::write(coming.join("new.txt"), "new").unwrap();
+        swap_in(&coming, &to, &root).unwrap();
+        assert!(to.join("new.txt").is_file() && !to.join("old.txt").exists());
+        assert!(!coming.exists() && !beside(&to, ".going").exists());
+    }
+}

@@ -2,7 +2,7 @@
 //! camera saw from each spot (`white.png`, `black.png`), its map of the wall when it has one
 //! (`cam2proj.png`) and the rest in `spot.toml`. Spots load back when the show opens again.
 
-use super::store::{load_gray, save_gray};
+use super::store::{load_gray, same_size, sane_projector, save_gray};
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::walkaround::WalkaroundSpot;
 use lumap_vision::Gray;
@@ -131,17 +131,30 @@ pub fn load(dir: &Path) -> Vec<WalkaroundSpot> {
         let Ok(meta) = toml::from_str::<Stored>(&text) else {
             continue;
         };
+        let Ok((pw, ph)) = sane_projector(meta.projector_size) else {
+            log::warn!("walkaround spot {id} is left out: its projector size is wrong");
+            continue;
+        };
         let picture = |name: &str| load_gray(&at.join(name)).unwrap_or_else(|_| Gray::new(0, 0));
         let (white, black) = (picture("white.png"), picture("black.png"));
         let mapped = image::open(at.join("cam2proj.png"))
             .ok()
             .map(image::DynamicImage::into_rgba16)
             .and_then(|img| {
-                let (pw, ph) = meta.projector_size;
                 Correspondence::from_rgba16(img.width(), img.height(), pw, ph, img.as_raw())
             });
-        let corr =
-            mapped.unwrap_or_else(|| blank((white.width, white.height), meta.projector_size));
+        let corr = mapped.unwrap_or_else(|| blank((white.width, white.height), (pw, ph)));
+        // A picture that is there is read at the map's camera pixels; one that is not stays
+        // empty, as a spot photographed without it does.
+        let size = (corr.cam_w, corr.cam_h);
+        let sized = [("white.png", &white), ("black.png", &black)]
+            .into_iter()
+            .filter(|(_, g)| g.width > 0 && g.height > 0)
+            .try_for_each(|(name, g)| same_size(name, (g.width, g.height), size));
+        if let Err(e) = sized {
+            log::warn!("walkaround spot {id} is left out: {e}");
+            continue;
+        }
         let coverage = if corr.proj.iter().any(|p| p[0].is_finite()) {
             meta.coverage
         } else {

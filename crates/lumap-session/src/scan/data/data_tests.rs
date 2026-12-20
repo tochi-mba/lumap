@@ -160,3 +160,42 @@ fn lens_and_two_view_rule_persist_and_flat_room_has_no_rule() {
     );
     assert!(loaded.relief_at(200, 90).is_some());
 }
+
+#[test]
+fn a_scan_folder_whose_pictures_are_of_another_size_is_refused_with_a_reason() {
+    let b = crate::scan::leaning_scan("wall");
+    let (cw, ch) = (b.corr.cam_w, b.corr.cam_h);
+    let color = Rgba::from_fn(cw, ch, |x, _| [(x % 200) as u8 + 40, 90, 90, 255]);
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().to_path_buf();
+    let def = ScanStats::default();
+    let scan = ScanData::build("wall", p, "cam", b.corr, b.white, b.black, &color, &def);
+    scan.save(&color).unwrap();
+    assert!(ScanData::load("wall", dir.path()).is_ok());
+    // A re-scan at another camera size that stopped part-way: each picture in turn is bigger
+    // than the map, and the folder is refused, naming it, instead of read past its end.
+    let (bw, bh) = (cw * 2, ch * 2);
+    for name in ["white.png", "black.png", "camera.png"] {
+        scan.save(&color).unwrap();
+        let path = dir.path().join(name);
+        if name == "camera.png" {
+            save_rgba(&path, &Rgba::new(bw, bh)).unwrap();
+        } else {
+            save_gray(&path, &Gray::new(bw, bh)).unwrap();
+        }
+        let err = ScanData::load("wall", dir.path()).err().unwrap();
+        assert!(
+            err.contains(name) && err.contains("scan this projector again"),
+            "{err}"
+        );
+    }
+    // A projector size no projector has is refused too.
+    scan.save(&color).unwrap();
+    let toml = dir.path().join("scan.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    let (pw, ph) = scan.stats.projector_size;
+    let huge = text.replace(&format!("{pw}, {ph}"), "4000000, 4000000");
+    assert_ne!(huge, text);
+    std::fs::write(&toml, huge).unwrap();
+    assert!(ScanData::load("wall", dir.path()).is_err());
+}

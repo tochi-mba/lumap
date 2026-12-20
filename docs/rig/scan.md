@@ -13,7 +13,13 @@ Keep the camera still and stay out of the light. Lights on or off, lumap brings 
 one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `direct.png`,
 `glow.png`, `scan.toml`, `room.toml`) and the
-projector remembers its folder (`scan = "…"` in the project file). At its end the scan also picks
+projector remembers its folder (`scan = "…"` in the project file). The folder is named after the
+projector, so a projector whose name is not only letters, digits, `-` and `_` (or is a name
+Windows keeps, such as `CON`) gets none: a show with one still opens and says so, and the
+projector is scanned once it is renamed. A scan folder whose pictures are not all the size of its
+map (the files of two scans mixed) is not loaded, and the status says which picture differs. If
+the camera changes its picture size during a scan, that projector's scan stops and says so, and
+its previous scan is kept. At its end the scan also picks
 about two dozen well-read, matte places on the wall and keeps them in `scan.toml`: after a bump,
 *Put it back* shows dots on them and puts the picture back from two photos (see
 [Check the alignment](alignment.md#when-the-projector-is-bumped)).

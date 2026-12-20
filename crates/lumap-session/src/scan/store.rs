@@ -83,6 +83,34 @@ pub(super) fn load_gray(path: &Path) -> Result<Gray, String> {
     })
 }
 
+/// The largest projector side a scan may say it has, as a show's outputs may be.
+const MOST_PIXELS: u32 = 16_384;
+
+/// A saved projector size that can be true: a damaged or hand-edited `scan.toml` may say any.
+pub(super) fn sane_projector((w, h): (u32, u32)) -> Result<(u32, u32), String> {
+    let fits = |side: u32| (1..=MOST_PIXELS).contains(&side);
+    if fits(w) && fits(h) {
+        Ok((w, h))
+    } else {
+        Err(format!(
+            "the scan says its projector is {w} by {h} pixels, which cannot be right: scan \
+             this projector again"
+        ))
+    }
+}
+
+/// Ok when the picture `name` is `want` pixels, as its scan's map is.
+pub(super) fn same_size(name: &str, got: (u32, u32), want: (u32, u32)) -> Result<(), String> {
+    if got == want {
+        return Ok(());
+    }
+    Err(format!(
+        "{name} is {} by {} pixels but the scan's map is {} by {}, so the files are from \
+         different scans: scan this projector again",
+        got.0, got.1, want.0, want.1
+    ))
+}
+
 pub(super) fn load_rgba(path: &Path) -> Result<Rgba, String> {
     let g = image::open(path).map_err(|e| e.to_string())?.into_rgba8();
     Ok(Rgba {
