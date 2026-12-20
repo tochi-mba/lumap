@@ -32,8 +32,9 @@ pub use mood::{
 pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
 pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
 pub use rights::{
-    command_right, command_right_with, companion_command_right, local_intent_right, CompanionAsker,
-    CompanionRight, GuestCooldown, RightContext, GUEST_CHANGE_COOLDOWN_SECS,
+    cents_rounded_up, command_right, command_right_with, companion_command_right,
+    local_intent_changes_room, local_intent_right, may_say_yes, spend_right, CompanionAsker,
+    CompanionRight, GuestCooldown, RightContext, COST_ASK_ABOVE_CENTS, GUEST_CHANGE_COOLDOWN_SECS,
 };
 pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceShape, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;

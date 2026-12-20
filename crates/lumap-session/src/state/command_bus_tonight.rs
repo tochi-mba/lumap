@@ -7,6 +7,7 @@
 
 use super::CommandBus;
 use crate::assistant_undo::revert_value;
+use crate::state::companion_rights::Verdict;
 use crate::state::companion_tell::TellFrom;
 use crate::state::Editor;
 use lumap_core::command::{Actor, Command, CommandEnvelope, CommandOutcome};
@@ -231,7 +232,10 @@ impl Editor {
         res
     }
 
-    pub(super) fn companion_right_context(&self, cmd: &Command) -> RightContext {
+    /// The room signals the rights table needs for `cmd`. A bus command runs on this computer
+    /// and costs nothing, so `estimated_cost_cents` is 0 here; what spends money (a Claude run)
+    /// is weighed where it starts (`Editor::companion_may_spend`).
+    pub(crate) fn companion_right_context(&self, cmd: &Command) -> RightContext {
         let target_is_person = match cmd {
             Command::SetParam { address, .. } => {
                 let low = address.to_ascii_lowercase();
@@ -258,37 +262,24 @@ impl Editor {
         };
         let ctx = self.companion_right_context(&env.command);
         let right = command_right_with(&env.command, &ctx);
-        match right {
-            CompanionRight::Never => Err(format!("The companion is never allowed to {meta_says}.")),
-            CompanionRight::AsksFirst => {
-                if asker.is_guest() {
-                    return Err(format!(
-                        "Guests may only ask for everyday room and companion changes, not to {meta_says}."
-                    ));
-                }
-                if env.dry_run || self.bus.consume_approval(meta_id) {
-                    Ok(())
-                } else {
-                    Err(format!("Needs your OK first: {meta_says}."))
-                }
-            }
-            CompanionRight::DoesIt => {
-                if asker.is_guest() {
-                    let guest_id = env.batch_id.as_deref().unwrap_or("guest");
-                    let gate = if env.dry_run {
-                        self.bus.guest_cooldown.check(guest_id, now)
-                    } else {
-                        self.bus.guest_cooldown.check_and_record(guest_id, now)
-                    };
-                    if let Err(wait) = gate {
-                        return Err(format!(
-                            "Guests may ask for one change every 20 seconds (wait {:.0} s).",
-                            wait.ceil()
-                        ));
-                    }
-                }
-                Ok(())
-            }
+        // Approval is only taken (consumed) for a command that needs it.
+        let approved = right == CompanionRight::AsksFirst
+            && !env.dry_run
+            && !asker.is_guest()
+            && self.bus.consume_approval(meta_id);
+        match self.companion_verdict(
+            asker,
+            env.batch_id.as_deref(),
+            right,
+            meta_says,
+            now,
+            approved,
+            env.dry_run,
+            true,
+        ) {
+            Verdict::Go => Ok(()),
+            Verdict::NeedsYes => Err(format!("Needs your OK first: {meta_says}.")),
+            Verdict::Refused(why) => Err(why),
         }
     }
 
@@ -444,7 +435,9 @@ impl Editor {
             cmd.revert(&mut before);
             let mut after = self.project.clone();
             cmd.apply(&mut after);
-            let asker = asker_from_tell_from(turn.from);
+            let asker = turn
+                .asker
+                .unwrap_or_else(|| asker_from_tell_from(turn.from));
             let summary = capitalize_first(
                 turn.undo_label
                     .as_deref()

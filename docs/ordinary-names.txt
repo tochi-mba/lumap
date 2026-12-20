@@ -1237,6 +1237,7 @@ No sunrise today
 No surface to put pieces on
 No surfaces yet
 No, it is Pad 2
+No, leave it
 Nobody could win it
 Noise
 None
@@ -2315,6 +2316,7 @@ Work mode, Movie night...
 Working out where every pixel lands...
 Xbox controllers
 Yes
+Yes, do it
 Yes, sounds right
 You
 Your first show

@@ -111,7 +111,16 @@ pub(super) fn parse_request_with_context(
     if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
         return reply(403, "application/json", FORBIDDEN.into());
     }
-    parsed
+    // Who asked travels with every companion request, so its rights treat a guest as a guest.
+    let who = phone_id.or(seat_id).map(str::to_string);
+    ParsedWebRequest {
+        commands: parsed
+            .commands
+            .into_iter()
+            .map(|c| role.asked(who.clone(), c))
+            .collect(),
+        ..parsed
+    }
 }
 
 /// Every API route: the reply, and the commands it would send, before anyone asks whether

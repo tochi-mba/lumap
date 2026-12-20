@@ -55,6 +55,10 @@ pub struct CommandBus {
     pub guest_cooldown: lumap_core::companion::rights::GuestCooldown,
     /// Optional local Unix seconds override for deterministic tests.
     pub clock_override_local_secs: Option<i64>,
+    /// What the companion asked first and is waiting for a yes on (see `companion_rights`).
+    pub companion_ask: Option<super::companion_rights::CompanionAsk>,
+    /// Who sent each message waiting in `companion.tell.for_copilot`, oldest first.
+    pub(super) copilot_askers: VecDeque<super::companion_rights::CopilotAsk>,
     pub(super) approved_once: Option<String>,
     pub(super) synced_tell_turns: HashSet<u64>,
     next_tonight_id: u64,

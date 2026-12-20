@@ -20,9 +20,13 @@ Run the show from a phone: scan a code, and choose what that phone may do.
 | *Guest remote* (`?role=guest`) | the room lamp, the game pad and its difficulty | everything else |
 | *Game pad* (`?role=game`) | the game pad and its difficulty | everything else |
 
-A *Guest remote* may also send the companion a message for everyday room changes. A message with
-words such as "save", "delete", "scan", "camera", "key", "file", "blackout", "go live",
-"stop show" or "undo" in it is refused before the companion sees it.
+A *Guest remote* may also send the companion a message for everyday room changes, at most one
+change every 20 seconds for each phone; for a second change sooner the companion says on the wall
+that guests may ask for one change every 20 seconds, and how long is left. A question such as the time is not a change.
+A message with words such as "save", "delete", "scan", "camera", "key", "file", "blackout",
+"go live", "stop show" or "undo" in it is refused before the companion sees it, and anything the
+companion would ask first about is refused for a guest outright. A guest cannot say yes to what the
+companion asks; your own phone and lumap can.
 
 *Copy remote URL* puts the link on the clipboard for a message. For full access, select *Full remote* and hold **Hold to show PIN** in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.
 

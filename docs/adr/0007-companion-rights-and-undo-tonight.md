@@ -47,10 +47,16 @@ it did tonight without losing their own edits made in between.
 ## Consequences
 
 - Adding a `Command` variant forces a choice of group at compile time.
-- At the time of writing only one road uses the table in the running app: a Claude run that answers
-  the companion skips the approval card for `DoesIt` tool calls. Nothing dispatches as
-  `Actor::Companion` yet, `companion_command_right` and `local_intent_right` have no callers, a guest
-  phone is held back only by a word list at the web boundary (`guest_phrase_permitted`), and no
-  caller sets `estimated_cost_cents`. Until those roads are wired, the bus refusals, the guest's
-  20-second limit and the cost rule are exercised by tests only.
+- The wiring gap recorded when this was accepted is closed (2026-12-20): every road in reaches one
+  gate, `Editor::companion_verdict` (`state/companion_rights.rs`). Offline phrases use
+  `local_intent_right`; a Claude run answering the companion runs each step on the bus as
+  `Actor::Companion(asker)` (never refused with a plain sentence before any card); the phone wraps
+  its companion requests in `RemoteCommand::Asked` with the link's asker and the phone's id, so a
+  guest's 20 seconds are enforced per phone; a companion request without it (MCP, the HTTP
+  companion API's ambient changes) is an outside AI's and uses `companion_command_right`. A Claude
+  run is priced before it starts and asks first over a cent. What asks first off the bus waits in
+  one `CompanionAsk` for a yes from the owner, a room phone or a voice.
+- Keep-out places (`AvoidPin`, `AddDeadZone`) and "stay here" (`PinHere`) moved from `AsksFirst`
+  to `DoesIt`: they are the companion itself. Deleting keep-out places still asks first.
+- A road that cannot say who asked is treated as a guest's phone, never as the owner.
 - The tonight list is kept in memory for the session; it is not saved with the show.

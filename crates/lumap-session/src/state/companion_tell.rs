@@ -12,6 +12,7 @@ mod actions;
 use super::notify::with_manners_mut;
 use super::Editor;
 use lumap_core::companion::ambient::{AmbientListing, AmbientOp};
+use lumap_core::companion::rights::CompanionAsker;
 use lumap_core::companion::understand::{
     format_local_time, local_reply_varied, not_mine_reply_varied, understand,
     what_can_you_do_reply_varied, FailedPhraseLog, LocalIntent, TalkContext, Understood,
@@ -87,6 +88,9 @@ pub struct TellTurn {
     /// Undo stack depth before this turn executed (in-memory only).
     #[serde(skip)]
     pub undo_before_len: Option<usize>,
+    /// Who asked for the change this turn made, for *Undo what it did tonight* (in-memory only).
+    #[serde(skip)]
+    pub asker: Option<CompanionAsker>,
 }
 
 /// Who answers what the person types or says to the companion.
@@ -143,6 +147,10 @@ pub struct PendingOutsideAi {
     pub text: String,
     /// Where the message came from.
     pub from: TellFrom,
+    /// Who sent it, so a fallback Claude run keeps their rights.
+    pub asker: CompanionAsker,
+    /// Which phone sent it, for a guest's 20 seconds.
+    pub who: Option<String>,
     /// When it was sent to the outside AI.
     pub sent_at: Instant,
 }
@@ -293,6 +301,7 @@ impl CompanionTell {
             undone: false,
             undo_label,
             undo_before_len,
+            asker: None,
         });
         id
     }
@@ -369,7 +378,7 @@ impl Editor {
         }
     }
 
-    fn push_companion_note(&mut self, from: TellFrom, text: &str) {
+    pub(super) fn push_companion_note(&mut self, from: TellFrom, text: &str) {
         self.companion.tell.push_turn(
             TellSpeaker::Companion,
             from,
@@ -383,7 +392,31 @@ impl Editor {
     /// Unified entry point for desktop box, speech STT, and Phone Remote.
     /// Consults offline `understand` FIRST (zero network calls for local commands) before falling
     /// back to an external AI or Claude if configured.
+    ///
+    /// Who asked is read from `from`: typed in lumap is the owner, spoken is a voice in the room,
+    /// and a phone that says nothing more is treated as a guest's phone (the least trusted). A
+    /// road that knows better calls [`Self::tell_companion_as`].
     pub fn tell_companion(&mut self, text: &str, from: TellFrom) -> Option<Listener> {
+        let asker = match from {
+            TellFrom::Lumap => CompanionAsker::Owner,
+            TellFrom::Speech => CompanionAsker::Voice,
+            TellFrom::Phone => CompanionAsker::GuestPhone,
+        };
+        let now = self.sources.time();
+        self.tell_companion_as(text, from, asker, None, now)
+    }
+
+    /// [`Self::tell_companion`] for `asker` (and which phone, `who`) at show time `now`: what it
+    /// may do, what it asks first and what it never does follow the one rights table
+    /// (`lumap_core::companion::rights`), and a guest gets one room change every 20 seconds.
+    pub fn tell_companion_as(
+        &mut self,
+        text: &str,
+        from: TellFrom,
+        asker: CompanionAsker,
+        who: Option<&str>,
+        now: f64,
+    ) -> Option<Listener> {
         let text: String = text.trim().chars().take(MAX_MESSAGE_CHARS).collect();
         if text.is_empty() {
             return None;
@@ -395,10 +428,15 @@ impl Editor {
         self.companion
             .tell
             .push_turn(TellSpeaker::You, from, text.clone(), false, None, None);
+        if self.answer_companion_ask_in_words(&text, from, asker, now) {
+            return Some(Listener::Local);
+        }
         let listing = self.ambient_listing(true);
         match understand(&text, &listing, &self.companion.tell.context) {
             Understood::Do(intent) => {
-                self.handle_local_intent(&intent, &text, from, &listing);
+                if self.local_intent_allowed(&intent, &text, from, asker, who, now) {
+                    self.handle_local_intent(&intent, &text, from, &listing, asker);
+                }
                 Some(Listener::Local)
             }
             Understood::Ask(q) => {
@@ -414,22 +452,23 @@ impl Editor {
             }
             Understood::NotMine => {
                 self.companion.tell.failed_phrases.record(&text);
-                Some(self.handle_not_mine(&text, from, &listing))
+                Some(self.handle_not_mine(&text, from, &listing, asker, who))
             }
         }
     }
 
-    fn nod_companion_briefly(&mut self) {
+    pub(super) fn nod_companion_briefly(&mut self) {
         let clock = self.companion.turn_clock;
         with_manners_mut(self.session_id, |m| m.nod_until_secs = Some(clock + 0.4));
     }
 
-    fn handle_local_intent(
+    pub(super) fn handle_local_intent(
         &mut self,
         intent: &LocalIntent,
         raw_text: &str,
         from: TellFrom,
         listing: &AmbientListing,
+        asker: CompanionAsker,
     ) {
         let before_undo = self.history.undo_len();
         let prev_surface = self.intent_prev_surface(intent);
@@ -478,6 +517,9 @@ impl Editor {
             undo_label,
             can_undo.then_some(before_undo),
         );
+        if let Some(turn) = self.companion.tell.turns.back_mut() {
+            turn.asker = Some(asker);
+        }
         if speak_reply {
             self.speak_companion_reply(&reply, mood, None);
         } else {
@@ -500,17 +542,21 @@ impl Editor {
         text: &str,
         from: TellFrom,
         listing: &AmbientListing,
+        asker: CompanionAsker,
+        phone: Option<&str>,
     ) -> Listener {
         let who = self.companion_listener();
         self.emit_tell_event(text, from, who);
         let now = Instant::now();
         if who == Listener::CoPilot {
-            self.companion.tell.for_copilot.push(text.to_string());
+            self.queue_for_copilot(text, asker, phone.map(str::to_string), false);
             self.companion.tell.pending_outside_ai = None;
         } else if who == Listener::OutsideAi {
             self.companion.tell.pending_outside_ai = Some(PendingOutsideAi {
                 text: text.to_string(),
                 from,
+                asker,
+                who: phone.map(str::to_string),
                 sent_at: now,
             });
         } else {
@@ -544,7 +590,7 @@ impl Editor {
         who
     }
 
-    fn emit_tell_event(&mut self, text: &str, from: TellFrom, who: Listener) {
+    pub(super) fn emit_tell_event(&mut self, text: &str, from: TellFrom, who: Listener) {
         let dup_speech = from == TellFrom::Speech
             && self.companion.events.back().is_some_and(|ev| {
                 ev.kind == CompanionEventKind::UserSpeech
@@ -565,7 +611,7 @@ impl Editor {
         );
     }
 
-    fn speak_companion_reply(
+    pub(super) fn speak_companion_reply(
         &mut self,
         text: &str,
         mood: Option<CompanionMood>,
@@ -677,6 +723,7 @@ impl Editor {
                 self.companion.tell.pending_outside_ai = None;
                 self.companion.tell.stop_requested = true;
                 self.companion.tell.for_copilot.clear();
+                self.bus.copilot_askers.clear();
                 self.companion.mood = self.companion.turn.finish();
                 ("Stopped.".into(), false, None)
             }
@@ -770,8 +817,7 @@ impl Editor {
 
     /// The oldest message waiting for the Co-Pilot, taken off the queue.
     pub fn take_companion_message(&mut self) -> Option<String> {
-        (!self.companion.tell.for_copilot.is_empty())
-            .then(|| self.companion.tell.for_copilot.remove(0))
+        self.take_companion_message_asked().map(|m| m.text)
     }
 
     /// Records a reply spoken/shown by the Co-Pilot in the companion conversation stream.
@@ -800,7 +846,7 @@ impl Editor {
         };
         self.companion.tell.waiting = None;
         if self.companion.tell.claude_ready() {
-            self.companion.tell.for_copilot.push(pending.text);
+            self.queue_for_copilot(&pending.text, pending.asker, pending.who, false);
             self.companion.tell.last_sent_to = Some(Listener::CoPilot);
             self.status = format!(
                 "No reply from outside AI after 15 s; handed to {}.",

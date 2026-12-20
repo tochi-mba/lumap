@@ -58,19 +58,34 @@ cannot run, the card warns *Voice is not working* and keeps speaking via bubbles
 
 ## What it does by itself, and Undo tonight
 
-When Claude answers the companion, everyday changes happen at once: the ambient pieces and
-brightness, the companion itself (where it stands, its mood, where it looks, being quiet, its
-card), timers, wall notes and turning the sound down. An ambient change also needs *Let the AI
-change the ambient scene* and no show holding the room. Anything else, such as saving, deleting,
-starting or stopping a show, moving a surface or making the sound much louder, waits on an approval
-card for your yes.
+Whoever asks, and however they ask (typing in lumap, speaking, a phone, an outside AI or Claude
+answering for it), the companion follows one set of rights:
+
+- **It just does it:** the ambient pieces and brightness, the companion itself (where it stands,
+  its mood, where it looks, being quiet, its card, a place it keeps clear of), timers, wall notes
+  and turning the sound down. An ambient change also needs *Let the AI change the ambient scene*
+  and no show holding the room.
+- **It asks first:** saving, deleting, starting or stopping a show, moving a surface, making the
+  sound much louder, a light on a person, turning itself off, changing its face, undo, and anything
+  that costs over a cent (a Claude answer on the full model costs a few cents; on the small
+  companion model it costs under a cent and just runs). It says what it would do, such as "Shall I
+  turn the companion off (asked by an outside AI)?", and waits. Say or type "yes", or tap
+  **Yes, do it** under the talk box; "no", or **No, leave it**, leaves things as they are. When
+  Claude is answering, the step waits on its approval card instead.
+- **It never does it,** and says so in a sentence ("The companion is never allowed to scan every
+  projector."): the scan and camera settings, what the camera lets it see, sharing and network
+  settings, files, keys, and its own rights.
+
+Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone. A
+guest's phone and an outside AI cannot. A guest's phone may ask for the first group only, at most
+one change every 20 seconds for each phone; your own phone is never held back.
 
 Everything it changed this evening is listed under *What it did tonight* on the card, newest
 first, each line in words with the time and who asked ("Put the globe on the shelf, 21:14, asked
-from a phone"), with a tick box beside it. **Undo what it did tonight** takes back every ticked
-line, newest first. It never rolls back your own work: a piece or setting you changed yourself
-afterwards is left alone, and its line says so (*kept your edit to ...*). An evening runs until
-6 in the morning.
+from a phone"), with a tick box beside it. That includes what it did for a guest's phone, an
+outside AI or Claude. **Undo what it did tonight** takes back every ticked line, newest first. It
+never rolls back your own work: a piece or setting you changed yourself afterwards is left alone,
+and its line says so (*kept your edit to ...*). An evening runs until 6 in the morning.
 
 A message from a guest's phone with words such as "save", "delete", "scan", "camera", "blackout",
 "go live" or "undo" in it is refused before the companion sees it.

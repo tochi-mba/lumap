@@ -151,12 +151,22 @@ impl LumapApp {
                 .assistant
                 .drain_queued_run(&self.editor, &self.settings.assistant)
         {
-            if let Some(text) = self.editor.take_companion_message() {
-                self.live.assistant.start_companion_run(
+            if let Some(msg) = self.editor.take_companion_message_asked() {
+                // Over a cent asks first; the run's steps carry who sent the message.
+                let cents = self.live.assistant.companion_run_estimate_cents(
                     &self.editor,
                     &self.settings.assistant,
-                    &text,
+                    &msg.text,
                 );
+                if self.editor.companion_may_spend(&msg, cents, clock) {
+                    self.live.assistant.start_companion_run_as(
+                        &self.editor,
+                        &self.settings.assistant,
+                        &msg.text,
+                        msg.asker,
+                        msg.who,
+                    );
+                }
             }
         }
         if self.live.assistant.clear_companion_waiting_if_resolved() {
