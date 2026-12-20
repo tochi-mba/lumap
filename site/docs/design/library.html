@@ -198,9 +198,17 @@ projected light <a class="term" data-term="feather" href="masks-and-pins.html">f
 Light</a></strong> sets an evening wind-down sunset that climbs softly and runs in reverse to wake you
 (<a href="../ambient/day-parts.html#last-light-and-bedside-path-light">Parts of the day</a>), and <strong>Borrow a
 Colour</strong> samples colours from a real object or photo into a spilled-paint room flood (also
-drivable from the phone remote's <em><a class="term" data-term="match-object" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Match object</a></em> camera sampler).
+drivable from the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s <em><a class="term" data-term="match-object" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Match object</a></em> camera sampler).
 <strong><a class="term" data-term="hidden-strip-lights" href="room-effects.html#hidden-strip-lights">Hidden Strip Lights</a></strong> spills a soft glow out from behind one mapped shelf or picture while
-the object itself stays dark (<a class="term" data-term="room-effect" href="room-effects.html#hidden-strip-lights">Room effects</a>).</li>
+the object itself stays dark (<a class="term" data-term="room-effect" href="room-effects.html#hidden-strip-lights">Room effects</a>).
+The look <em>Window light</em> (in <em>Looks</em>, <em>Facade</em>) lays light from a window that is not there
+on a plain wall: a soft, slanted patch of four panes with leaf shadows stirring in it, as the
+sun would throw it at that hour. It is low, pink and stretched in the morning, short and
+white at midday, long and orange before sunset; after dark it is faint street light through
+branches, and about once a minute a car passes outside. Its edges are soft and it stops well
+inside the surface, so it reads as light from every seat. <em>Animation speed</em> is how windy it
+is, and with <em>Move with the music</em> the branches sway with the bass. Spread over a wall and a
+door with <em>Share one picture</em>, the patch falls across both as one.</li>
 <li><strong>Set up:</strong> <em>Grid</em>, <em>Colour bars</em>, <em>Checker</em>, and <em>Grey ramp</em> open on the non-destructive <strong>Tool
 stage</strong> <a class="term" data-term="overlay" href="canvas.html">overlay</a> above your running show, leaving what they aligned or measured intact when you
 click away or press <kbd>Esc</kbd>.</li>
@@ -220,18 +228,20 @@ music</em>. Some looks have a little more, and only those show it:</p>
 <ul>
 <li>One setting of its own, under its own name: <em>Starfield</em> has <em>How many stars</em>, from none to
 twice the usual sky. It starts where the look always was, so a show made before it looks the
-same. Its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> is <code>/source/&lt;id&gt;/dial</code>, a number from 0 to 1 over the whole range, and
-right-clicking it offers a reset, MIDI learn and its <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> path like any other setting.</li>
+same. <em><a class="term" data-term="window-light" href="#light-and-set-up">Window light</a></em> has <em>Time of day, 0 follows the clock</em>: at 0 it follows the hour of the
+show, and anywhere from 0 to 24 it holds that hour (13.5 is half past one). Its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> is <code>/source/&lt;id&gt;/dial</code>, a number from 0 to 1 over the whole range, and
+right-clicking it offers a reset, <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI learn</a> and its <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> path like any other setting.</li>
 <li><em>Start again</em>, on a look with a beginning: <em>Tetris</em> builds its stack from the first few
 blocks. A look like that starts wherever the show's clock happens to be, so <em>Start again</em> runs
 it from its beginning, on the wall too. From another app it is <code>/source/&lt;id&gt;/restart</code>, the same
 message that starts a film again.</li>
 <li>The hour of the show: a look that knows the hour draws for it by itself, with nothing to
-set. <em><a class="term" data-term="sun-shafts" href="looks.html#edges-walls-nature-and-the-rest">Sun shafts</a></em> leans the way the real sun does: low on the left in the morning, high at
-noon, low and redder on the right in the evening, from the sunrise and sunset of the place
+set. <em><a class="term" data-term="sun-shafts" href="looks.html#edges-walls-nature-and-the-rest">Sun shafts</a></em> and <em>Window light</em> lean the way the real sun does: low on the left in the
+morning, high at noon, low and redder on the right in the evening, from the sunrise and sunset of the place
 the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a> is set to (guessed from the time zone until one
 is set). An hour held on the wall for a photograph is the hour it draws for. A render or a
-preview has no hour, and shows the look as it always was.</li>
+preview has no hour, and shows the look as it always was (<em>Window light</em> at ten in the
+morning, unless its <em>Time of day</em> holds another hour).</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>

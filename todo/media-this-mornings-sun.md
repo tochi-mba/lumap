@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-session/src/camera.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-vision/src/photo.rs, crates/lumap-sources/src/sequence.rs, crates/lumap-core/src/sun.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [look-window-light]
+depends: []
 added: 2026-12-15
 ---
 

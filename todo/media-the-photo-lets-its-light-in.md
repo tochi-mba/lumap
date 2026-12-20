@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: library
 files: [crates/lumap-core/src/sun.rs, crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-core/src/project/source_def.rs]
-depends: [media-bring-it-to-life, look-window-light]
+depends: [media-bring-it-to-life]
 added: 2026-12-15
 ---
 

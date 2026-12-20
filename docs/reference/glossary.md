@@ -1934,6 +1934,14 @@ More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 Used on: [The content library](../design/library.md), [Atmospheres](../ambient/atmospheres.md).
 
+### Window light
+
+A look. Sun through a window that is not there, leaf shadows stirring in it, slanted and coloured for the hour of the show; street light and a passing car at night. For a plain wall where no window is.
+
+More about it: [The content library](../design/library.md#light-and-set-up).
+
+Used on: [Looks](../design/looks.md).
+
 ### CRT phosphor
 
 A look. An old green screen with scanlines and a rolling band. Put it on a box, a frame or a monitor-sized panel.
