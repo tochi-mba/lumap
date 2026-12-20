@@ -6,7 +6,13 @@
 
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
+use lumap_core::companion::rights::CompanionAsker;
 use lumap_session::state::companion_tell::{TellFrom, TellSpeaker, TellTurn};
+
+/// Says yes to what the companion asked first.
+pub const ASK_YES_BUTTON: &str = "Yes, do it";
+/// Says no to what the companion asked first.
+pub const ASK_NO_BUTTON: &str = "No, leave it";
 
 /// Primary send button in the unified Talk to `<name>` box.
 pub const TALK_SEND_BUTTON: &str = "Send";
@@ -78,6 +84,7 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
             .weak()
             .small(),
     );
+    render_pending_ask(ui, editor);
     if !editor.companion.tell.for_copilot.is_empty() {
         let first = editor
             .companion
@@ -230,6 +237,30 @@ fn render_quick_actions(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 }
 
+/// What the companion asked first, with a Yes and a No the owner can tap.
+fn render_pending_ask(ui: &mut egui::Ui, editor: &mut Editor) {
+    let Some(question) = editor
+        .bus
+        .companion_ask
+        .as_ref()
+        .map(lumap_session::state::companion_rights::CompanionAsk::question)
+    else {
+        return;
+    };
+    ui.label(RichText::new(question).color(crate::theme::WARNING).small());
+    ui.horizontal(|ui| {
+        if ui.button(ASK_YES_BUTTON).clicked() {
+            let now = editor.sources.time();
+            if let Err(why) = editor.approve_companion_ask(CompanionAsker::Owner, now) {
+                editor.status = why;
+            }
+        }
+        if ui.button(ASK_NO_BUTTON).clicked() {
+            editor.decline_companion_ask();
+        }
+    });
+}
+
 fn render_tonight_list(ui: &mut egui::Ui, editor: &mut Editor) {
     let entries = editor.tonight_entries_newest_first();
     if entries.is_empty() {
@@ -343,6 +374,43 @@ mod tests {
         assert!(h.query_by_label("Talk to Nova").is_some());
         assert!(h.query_by_label("Microphone").is_none());
         assert!(h.query_by_label("Talk now").is_none());
+    }
+
+    #[test]
+    fn kittest_yes_and_no_answer_what_the_companion_asked_first() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.apply_companion_command(CompanionCommand::SetEnabled(true));
+        // An outside AI asks to turn the companion off: it asks first.
+        assert_eq!(
+            editor.companion_command_as(
+                CompanionCommand::SetEnabled(false),
+                CompanionAsker::OutsideAi,
+                None,
+                1.0,
+                false
+            ),
+            Ok(false)
+        );
+        assert!(
+            editor.project.companion.enabled,
+            "nothing happens before a yes"
+        );
+        let question = editor.bus.companion_ask.as_ref().unwrap().question();
+        assert!(question.contains("turn the companion off"), "{question}");
+        {
+            let ed = &mut editor;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 520.0))
+                .build_ui(move |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| talk_section(ui, ed));
+                });
+            h.run();
+            assert!(h.query_by_label(question.as_str()).is_some());
+            h.get_by_label(ASK_YES_BUTTON).click();
+            h.run();
+        }
+        assert!(!editor.project.companion.enabled, "the yes turned it off");
+        assert!(editor.bus.companion_ask.is_none());
     }
 
     #[test]

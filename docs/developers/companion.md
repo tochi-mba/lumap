@@ -132,21 +132,41 @@ the test `every_command_is_in_exactly_one_right_group` checks the table.
 | `Never` | `scan_all`, `align_check`, `rescan_displays`, and `set_param` under `/camera`, `/scan`, `/record`, `/network`, `/remote`, `/share`, `/web`, `/tls`, `/auth`, `/key`, `/file`, `/rights`, any `/companion/allow_*`, the companion's vision and its allowed and blocked surfaces |
 
 `RightContext` can move a `DoesIt` command up to `AsksFirst`: `target_is_person`, or an
-`estimated_cost_cents` over 1. `Actor::Companion(CompanionAsker)` records who asked (`owner`,
-`phone`, `guest_phone`, `voice`, `outside_ai`, `co_pilot`). A bus dispatch with that actor refuses
-`Never`, holds `AsksFirst` until `dispatch_approved`, refuses `AsksFirst` from a guest's phone,
-and lets each guest make one `DoesIt` change every 20 seconds (`GuestCooldown`).
+`estimated_cost_cents` over `COST_ASK_ABOVE_CENTS` (1; `spend_right` and `cents_rounded_up`).
+`Actor::Companion(CompanionAsker)` records who asked (`owner`, `phone`, `guest_phone`, `voice`,
+`outside_ai`, `co_pilot`). `companion_command_right` sorts the HTTP companion commands and
+`local_intent_right` the offline phrases into the same groups: moving, speaking, a card, a mood
+and a keep-out place it just does; turning it on or off, its face and deleting keep-out places it
+asks first; its vision and its surface policy it never does. Undo is the only offline phrase that
+asks first.
 
-What uses the table today: when Claude answers the companion, a tool call in the `DoesIt` group
-runs without an approval card (an ambient change also needs *Let the AI change the ambient scene* and no
-show holding the room); every other call shows a card. A guest phone's companion message that
-mentions saving, deleting, the scan, the camera, keys, files, rights, blackout, going live, the
-show or undo is refused at the web boundary (`guest_phrase_permitted`).
+**One gate.** `Editor::companion_verdict` (`state/companion_rights.rs`) is the only place the
+groups become a decision, and every road calls it: it refuses `Never` with "The companion is never
+allowed to ...", refuses `AsksFirst` from a guest's phone, holds `AsksFirst` for a yes, and gives
+each guest one change every 20 seconds (`GuestCooldown`, keyed by the phone; phones that cannot be
+told apart share one). A bus dispatch as `Actor::Companion` goes through it
+(`check_companion_dispatch_rights`; `dispatch_approved` is the yes, and the guest's phone id rides
+in `batch_id`). Nothing waits: a refusal or a question is said at once.
 
-**Note:** nothing in the app dispatches as `Actor::Companion` yet, so the bus refusals, the guest's
-20-second limit and the cost rule only run in tests; `companion_command_right` (the HTTP companion
-API) and `local_intent_right` (offline phrases) are defined but not called, and no caller fills in
-`estimated_cost_cents`.
+| Road | Who asked | How it reaches the gate |
+| --- | --- | --- |
+| Offline phrase (`tell_companion_as`) | typed in lumap: `owner`; spoken: `voice`; a phone: from its link | `local_intent_right`; a question or *stop* is not a guest's change |
+| Claude answering the companion | whoever sent the message (`CompanionRun::asker`) | every tool call is tried and run on the bus as `Actor::Companion(asker)`; `Never` is refused before any card, `AsksFirst` always gets a card |
+| Owner or room phone, guest phone (`/api/companion/*`, `/api/companion/tell`) | `RemoteRole::asked` wraps the request in `RemoteCommand::Asked` with the link's asker and the phone's id | move, mood, card and on or off go through the bus; the rest through the gate with `companion_command_right` |
+| Outside AI over MCP or the HTTP companion API | `outside_ai` (a companion request without `Asked`) | the same as a phone; `/api/companion/ambient` changes are `DoesIt` and kept for tonight |
+| Start of a Claude run | whoever sent the message | `AssistantState::companion_run_estimate_cents` prices the run with `price_per_million` over its prompt, tools, history and output for every turn, capped at its budget; `Editor::companion_may_spend` asks first over a cent |
+
+A bus command costs nothing (it runs on this computer), so the bus passes 0 cents; only a Claude
+run spends money. `CompanionAsk` holds the one request waiting for a yes; "yes" or "no" typed or
+spoken, **Yes, do it** under the talk box, or `Editor::approve_companion_ask` answers it, and
+`may_say_yes` lets only `owner`, `phone` and `voice` approve. A phone message that does not say who
+sent it is a guest's, and a Co-Pilot queue that lost track of its senders treats each message as a
+guest's. The owner's own clicks, keys, OSC, MIDI and the show and studio MCP profiles are not the
+companion and do not pass the gate.
+
+A guest phone's companion message that mentions saving, deleting, the scan, the camera, keys,
+files, rights, blackout, going live, the show or undo is also refused at the web boundary
+(`guest_phrase_permitted`).
 
 **Undo tonight.** Each companion change, from a Claude run or an offline phrase, is kept in
 `bus.tonight` with its evening (`lumap_core::undo::evening_key`, which rolls over at 06:00 local

@@ -714,6 +714,15 @@ impl AssistantState {
     ) -> Vec<ServicedStep> {
         let fresh = self.sidecar.take_tool_jobs();
         self.waiting.extend(fresh);
+        // Answering the companion, its steps run as the companion for whoever asked.
+        let (actor, who) = if self.companion.active {
+            (
+                lumap_core::command::Actor::Companion(self.companion.asker),
+                self.companion.who.clone(),
+            )
+        } else {
+            (lumap_core::command::Actor::Assistant, None)
+        };
         let mut done = Vec::new();
         let mut still = VecDeque::new();
         while let Some(job) = self.waiting.pop_front() {
@@ -725,7 +734,8 @@ impl AssistantState {
                         auto_approve_read_only: settings.auto_approve_read_only,
                         now,
                     };
-                    let mut preview = tools.preview_for(&call, self.companion.lightweight);
+                    let mut preview =
+                        tools.preview_as(&call, self.companion.lightweight, actor, who.as_deref());
                     if self.companion.may_skip_approval(editor, &call) {
                         preview.needs_approval = false;
                     }
@@ -744,7 +754,12 @@ impl AssistantState {
                         auto_approve_read_only: settings.auto_approve_read_only,
                         now,
                     };
-                    let result = tools.execute_for(&call, self.companion.lightweight);
+                    let result =
+                        tools.execute_as(&call, self.companion.lightweight, actor, who.as_deref());
+                    if self.companion.active {
+                        // The bus kept it for tonight already; do not mirror the ledger again.
+                        self.companion.recorded_ledger = self.ledger.len();
+                    }
                     let command = super::assistant_bus::parse_command(&call).ok();
                     let summary = command
                         .as_ref()

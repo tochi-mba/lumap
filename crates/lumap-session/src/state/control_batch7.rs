@@ -265,7 +265,10 @@ impl Editor {
                 if input.text.trim().is_empty() {
                     return Err("Enter a message for Companion.".into());
                 }
-                let _ = self.tell_companion(&input.text, TellFrom::Phone);
+                // Only a link that runs the room may type here (`RemoteRole::permits`), so this
+                // is an owner or room phone, never a guest's.
+                let asker = lumap_core::companion::rights::CompanionAsker::Phone;
+                let _ = self.tell_companion_as(&input.text, TellFrom::Phone, asker, None, now);
                 self.remote_dirty = true;
                 Ok(true)
             }

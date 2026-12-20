@@ -364,6 +364,19 @@ pub enum RemoteCommand {
     CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
     /// Unified natural-language message sent to the companion (`POST /api/companion/tell`).
     CompanionTell(String),
+    /// A companion request with who asked it, so the companion's rights
+    /// (`lumap_core::companion::rights`) treat it as that person: the phone remote wraps every
+    /// `Companion` and `CompanionTell` it accepts in this (see `RemoteRole::asked`). A companion
+    /// request without it comes from the MCP endpoint.
+    Asked {
+        /// Who asked: an owner or room phone, or a guest's phone.
+        asker: lumap_core::companion::rights::CompanionAsker,
+        /// Which phone asked (its remembered id, else its seat code), so each guest has their own
+        /// one change in 20 seconds; `None` when the phone cannot be told apart.
+        who: Option<String>,
+        /// The companion request.
+        command: Box<RemoteCommand>,
+    },
     /// Silence/hush the companion cleanly from the phone remote (`POST /api/companion/hush`).
     CompanionHush,
     /// Toggle Ambient Focus / Do Not Disturb mode (`POST /api/ambient/focus`).

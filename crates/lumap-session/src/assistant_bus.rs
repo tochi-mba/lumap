@@ -1,6 +1,7 @@
 //! The Co-Pilot's tools over the unified `CommandBus`: `lumap_command` (any [`Command`], dry-run
 //! first so the approval card shows a structured diff and a canvas ghost), `lumap_query` (read
-//! the show) and `preflight_check`. Every change it makes runs as [`Actor::Assistant`] and is kept
+//! the show) and `preflight_check`. Every change it makes runs as [`Actor::Assistant`] (or, when it
+//! answers the companion, as `Actor::Companion(asker)` under the companion's rights) and is kept
 //! in an actor-tagged ledger so Undo takes back exactly the Co-Pilot's edits.
 
 use super::assistant::{DiffLine, GhostKind, GhostShape};
@@ -9,6 +10,7 @@ use super::Editor;
 use lumap_core::command::{
     command_schema_json, query_schema_json, Actor, Command, CommandEnvelope, Query, Risk,
 };
+use lumap_core::companion::rights::{command_right_with, CompanionRight};
 use lumap_core::geom::Vec2;
 use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::Project;
@@ -580,7 +582,7 @@ pub struct BusTools<'a> {
 }
 
 impl BusTools<'_> {
-    fn preview_command(&mut self, call: &ToolCall) -> ToolPreview {
+    fn preview_command(&mut self, call: &ToolCall, actor: Actor, who: Option<&str>) -> ToolPreview {
         let cmd = match parse_command(call) {
             Ok(c) => c,
             Err(e) => {
@@ -592,10 +594,10 @@ impl BusTools<'_> {
         };
         let meta = cmd.meta();
         let env = CommandEnvelope {
-            actor: Actor::Assistant,
+            actor,
             command: cmd.clone(),
             dry_run: true,
-            batch_id: None,
+            batch_id: who.map(str::to_string),
         };
         if let Err(why) = self.editor.dispatch(env, self.now) {
             return ToolPreview {
@@ -620,8 +622,13 @@ impl BusTools<'_> {
             };
         }
         let (diff, ghost) = simulated_change(&self.editor.project, &cmd, &meta.says);
+        // What the companion must ask first always gets a card, read-only or not.
+        let companion_asks = matches!(actor, Actor::Companion(_))
+            && command_right_with(&cmd, &self.editor.companion_right_context(&cmd))
+                != CompanionRight::DoesIt;
         ToolPreview {
-            needs_approval: !(self.auto_approve_read_only && meta.risk == Risk::ReadOnly),
+            needs_approval: companion_asks
+                || !(self.auto_approve_read_only && meta.risk == Risk::ReadOnly),
             uses_photo: meta.camera_sensitive,
             summary: format!("{} ({})", meta.title, meta.says),
             diff,
@@ -630,7 +637,7 @@ impl BusTools<'_> {
         }
     }
 
-    fn run_command(&mut self, call: &ToolCall) -> (String, bool) {
+    fn run_command(&mut self, call: &ToolCall, actor: Actor, who: Option<&str>) -> (String, bool) {
         let cmd = match parse_command(call) {
             Ok(c) => c,
             Err(e) => return (e, true),
@@ -638,9 +645,14 @@ impl BusTools<'_> {
         let says = cmd.meta().says;
         let before = Arc::new(self.editor.project.clone());
         let undo_len = self.editor.history.undo_len();
-        let out = self
-            .editor
-            .dispatch(CommandEnvelope::new(Actor::Assistant, cmd), self.now);
+        let mut env = CommandEnvelope::new(actor, cmd);
+        let out = if matches!(actor, Actor::Companion(_)) {
+            // A companion step only gets here once its card was approved (or it needed none).
+            env.batch_id = who.map(str::to_string);
+            self.editor.dispatch_approved(env, self.now)
+        } else {
+            self.editor.dispatch(env, self.now)
+        };
         if self.editor.project != *before {
             if self.editor.history.undo_len() > undo_len {
                 self.editor.history.name_top(format!("Co-Pilot: {says}"));
@@ -661,6 +673,35 @@ impl BusTools<'_> {
 impl BusTools<'_> {
     /// Previews `call`, refusing show-maker tools when `companion_only` is true.
     pub fn preview_for(&mut self, call: &ToolCall, companion_only: bool) -> ToolPreview {
+        self.preview_as(call, companion_only, Actor::Assistant, None)
+    }
+
+    /// The plain refusal when `actor` is the companion and the rights table says it never runs
+    /// `call` (checked before anything else, so it is refused outright, not offered as a card).
+    fn companion_never(&self, call: &ToolCall, actor: Actor) -> Option<String> {
+        if !matches!(actor, Actor::Companion(_)) || call.name != COMMAND_TOOL {
+            return None;
+        }
+        self.editor
+            .companion_never_sentence(&parse_command(call).ok()?)
+    }
+
+    /// [`Self::preview_for`] as `actor`: as `Actor::Companion(asker)` the companion's rights
+    /// apply (never is refused with a plain sentence, asks-first always gets a card, a guest's
+    /// 20 seconds are checked, `who` being the phone that asked).
+    pub fn preview_as(
+        &mut self,
+        call: &ToolCall,
+        companion_only: bool,
+        actor: Actor,
+        who: Option<&str>,
+    ) -> ToolPreview {
+        if let Some(why) = self.companion_never(call, actor) {
+            return ToolPreview {
+                refused: Some(why),
+                ..ToolPreview::default()
+            };
+        }
         match call.name.as_str() {
             COMMAND_TOOL => {
                 if companion_only
@@ -676,7 +717,7 @@ impl BusTools<'_> {
                         ..ToolPreview::default()
                     };
                 }
-                self.preview_command(call)
+                self.preview_command(call, actor, who)
             }
             QUERY_TOOL => match parse_query(call) {
                 Ok(q) if companion_only && !is_companion_query(&q) => ToolPreview {
@@ -722,13 +763,28 @@ impl BusTools<'_> {
 
     /// Executes `call`, enforcing `companion_only` restrictions and scrubbing local paths when true.
     pub fn execute_for(&mut self, call: &ToolCall, companion_only: bool) -> ToolResult {
+        self.execute_as(call, companion_only, Actor::Assistant, None)
+    }
+
+    /// [`Self::execute_for`] as `actor`; as `Actor::Companion(asker)` the command goes through the
+    /// bus as the companion (its rights, a guest's 20 seconds for the phone `who`, *Undo what it
+    /// did tonight*).
+    pub fn execute_as(
+        &mut self,
+        call: &ToolCall,
+        companion_only: bool,
+        actor: Actor,
+        who: Option<&str>,
+    ) -> ToolResult {
+        let never = self.companion_never(call, actor);
         let (mut content, is_error) = match call.name.as_str() {
+            COMMAND_TOOL if never.is_some() => (never.unwrap_or_default(), true),
             COMMAND_TOOL => match parse_command(call) {
                 Ok(ref c) if companion_only && !is_companion_command(c) => (
                     "That command needs the full Co-Pilot; call hand_over(reason).".into(),
                     true,
                 ),
-                _ => self.run_command(call),
+                _ => self.run_command(call, actor, who),
             },
             QUERY_TOOL => match parse_query(call) {
                 Ok(ref q) if companion_only && !is_companion_query(q) => (

@@ -24,6 +24,9 @@ pub const GUEST_CHANGE_COOLDOWN_SECS: f64 = 20.0;
 /// Sound-level upward step above which a companion change counts as "much louder" and asks first.
 const LOUDER_ASK_THRESHOLD: f64 = 0.15;
 
+/// An action whose estimated cost is above this many US cents asks first ("over a cent").
+pub const COST_ASK_ABOVE_CENTS: u32 = 1;
+
 /// The three permission groups used by every entry road into lumap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -212,10 +215,33 @@ pub fn command_right_with(cmd: &Command, ctx: &RightContext) -> CompanionRight {
     if base == CompanionRight::Never {
         return CompanionRight::Never;
     }
-    if ctx.estimated_cost_cents > 1 || ctx.target_is_person {
+    if spend_right(ctx.estimated_cost_cents) == CompanionRight::AsksFirst || ctx.target_is_person {
         return CompanionRight::AsksFirst;
     }
     base
+}
+
+/// The group of spending `estimated_cost_cents` US cents (rounded up) on the companion's behalf,
+/// such as a Claude run: over [`COST_ASK_ABOVE_CENTS`] asks first, anything less it just does.
+#[must_use]
+pub const fn spend_right(estimated_cost_cents: u32) -> CompanionRight {
+    if estimated_cost_cents > COST_ASK_ABOVE_CENTS {
+        CompanionRight::AsksFirst
+    } else {
+        CompanionRight::DoesIt
+    }
+}
+
+/// Rounds a cost in US dollars up to whole cents, the unit [`RightContext::estimated_cost_cents`]
+/// and [`spend_right`] use, so 1.2 cents counts as 2 ("over a cent") and exactly 1 stays 1.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn cents_rounded_up(usd: f64) -> u32 {
+    if !usd.is_finite() || usd <= 0.0 {
+        return 0;
+    }
+    // Non-negative and clamped below u32::MAX, so the cast is exact.
+    (usd * 100.0 - 1e-9).ceil().clamp(0.0, f64::from(u32::MAX)) as u32
 }
 
 fn address_matches_prefix(address: &str, prefix: &str) -> bool {
@@ -319,15 +345,17 @@ fn set_param_right(address: &str, value: &ParamValue, ctx: &RightContext) -> Com
 #[must_use]
 pub const fn companion_command_right(cmd: &CompanionCommand) -> CompanionRight {
     match cmd {
+        // Itself: where it goes, what it says and shows, its face, and a place it keeps clear of.
         CompanionCommand::Move { .. }
         | CompanionCommand::Say { .. }
         | CompanionCommand::Card { .. }
-        | CompanionCommand::SetMood(_) => CompanionRight::DoesIt,
+        | CompanionCommand::SetMood(_)
+        | CompanionCommand::AddDeadZone { .. } => CompanionRight::DoesIt,
 
+        // Turning it off or on, changing what it looks like, and deleting keep-out places.
         CompanionCommand::SetEnabled(_)
         | CompanionCommand::SetAvatar(_)
         | CompanionCommand::SetAvatarRig(_)
-        | CompanionCommand::AddDeadZone { .. }
         | CompanionCommand::RemoveDeadZone(_)
         | CompanionCommand::ClearDeadZones => CompanionRight::AsksFirst,
 
@@ -352,16 +380,38 @@ pub const fn local_intent_right(intent: &LocalIntent) -> CompanionRight {
         | LocalIntent::Focus { .. }
         | LocalIntent::Evening { .. }
         | LocalIntent::CompanionMove(_)
+        | LocalIntent::PinHere { .. }
+        | LocalIntent::AvoidPin { .. }
         | LocalIntent::LookAtMe { .. }
         | LocalIntent::SayLiteral { .. }
         | LocalIntent::WhatTimeIsIt
         | LocalIntent::WhatCanYouDo
         | LocalIntent::Stop => CompanionRight::DoesIt,
 
-        LocalIntent::AvoidPin { .. } | LocalIntent::PinHere { .. } | LocalIntent::Undo { .. } => {
-            CompanionRight::AsksFirst
-        }
+        // Undo takes back history, which can hold the owner's own work too.
+        LocalIntent::Undo { .. } => CompanionRight::AsksFirst,
     }
+}
+
+/// True when `intent` changes nothing in the room (a question, or "stop"), so it does not use up
+/// a guest's one change in 20 seconds.
+#[must_use]
+pub const fn local_intent_changes_room(intent: &LocalIntent) -> bool {
+    !matches!(
+        intent,
+        LocalIntent::WhatTimeIsIt | LocalIntent::WhatCanYouDo | LocalIntent::Stop
+    )
+}
+
+/// Whether `asker` may say yes to something the companion asked first. Only people in charge of
+/// the room may: the owner in lumap, an owner or room phone, or a voice in the room. A guest's
+/// phone, an outside AI and the Co-Pilot may not approve anything.
+#[must_use]
+pub const fn may_say_yes(asker: CompanionAsker) -> bool {
+    matches!(
+        asker,
+        CompanionAsker::Owner | CompanionAsker::Phone | CompanionAsker::Voice
+    )
 }
 
 /// Checks whether a natural-language phone message from a guest asks for restricted controls
@@ -613,6 +663,119 @@ mod tests {
         ] {
             assert_eq!(command_right(&cmd), CompanionRight::Never, "{cmd:?}");
         }
+    }
+
+    #[test]
+    fn spending_over_a_cent_asks_first_and_cents_round_up() {
+        assert_eq!(spend_right(0), CompanionRight::DoesIt);
+        assert_eq!(spend_right(1), CompanionRight::DoesIt);
+        assert_eq!(spend_right(2), CompanionRight::AsksFirst);
+        assert_eq!(cents_rounded_up(0.0), 0);
+        assert_eq!(cents_rounded_up(-1.0), 0);
+        assert_eq!(cents_rounded_up(f64::NAN), 0);
+        assert_eq!(cents_rounded_up(0.0013), 1);
+        assert_eq!(
+            cents_rounded_up(0.01),
+            1,
+            "exactly a cent is not over a cent"
+        );
+        assert_eq!(cents_rounded_up(0.012), 2);
+        assert_eq!(cents_rounded_up(1e30), u32::MAX);
+        let ctx = |cents| RightContext {
+            estimated_cost_cents: cents,
+            ..RightContext::default()
+        };
+        let mood = Command::CompanionMood {
+            mood: crate::companion::CompanionMood::Happy,
+        };
+        assert_eq!(command_right_with(&mood, &ctx(1)), CompanionRight::DoesIt);
+        assert_eq!(
+            command_right_with(&mood, &ctx(2)),
+            CompanionRight::AsksFirst
+        );
+        assert_eq!(
+            command_right_with(&Command::ScanAll, &ctx(9)),
+            CompanionRight::Never
+        );
+    }
+
+    #[test]
+    fn offline_phrases_and_the_http_api_use_the_same_groups() {
+        use crate::companion::understand::{BrightnessChange, CompanionMoveTarget};
+        use crate::companion::DeadZoneReason;
+        for intent in [
+            LocalIntent::Brightness(BrightnessChange::Dimmer),
+            LocalIntent::Quiet { minutes: Some(5) },
+            LocalIntent::CompanionMove(CompanionMoveTarget::Home),
+            LocalIntent::PinHere {
+                pinned: true,
+                surface: None,
+            },
+            LocalIntent::AvoidPin {
+                pin_phrase: "light switch".into(),
+            },
+            LocalIntent::LookAtMe { target: None },
+            LocalIntent::WhatTimeIsIt,
+        ] {
+            assert_eq!(
+                local_intent_right(&intent),
+                CompanionRight::DoesIt,
+                "{intent:?}"
+            );
+        }
+        assert_eq!(
+            local_intent_right(&LocalIntent::Undo { all: true }),
+            CompanionRight::AsksFirst
+        );
+        assert!(local_intent_changes_room(&LocalIntent::WakeUp));
+        assert!(!local_intent_changes_room(&LocalIntent::WhatTimeIsIt));
+        assert!(!local_intent_changes_room(&LocalIntent::WhatCanYouDo));
+        assert!(!local_intent_changes_room(&LocalIntent::Stop));
+
+        assert_eq!(
+            companion_command_right(&CompanionCommand::SetMood(
+                crate::companion::CompanionMood::Happy
+            )),
+            CompanionRight::DoesIt
+        );
+        assert_eq!(
+            companion_command_right(&CompanionCommand::AddDeadZone {
+                label: "Window".into(),
+                rect: [0.1, 0.1, 0.2, 0.2],
+                reason: DeadZoneReason::Window,
+            }),
+            CompanionRight::DoesIt
+        );
+        for cmd in [
+            CompanionCommand::SetEnabled(false),
+            CompanionCommand::SetAvatar(String::new()),
+            CompanionCommand::RemoveDeadZone("dz".into()),
+            CompanionCommand::ClearDeadZones,
+        ] {
+            assert_eq!(
+                companion_command_right(&cmd),
+                CompanionRight::AsksFirst,
+                "{cmd:?}"
+            );
+        }
+        assert_eq!(
+            companion_command_right(&CompanionCommand::SetSurfacePolicy {
+                allow: None,
+                block: None,
+                clear: true,
+            }),
+            CompanionRight::Never
+        );
+    }
+
+    #[test]
+    fn only_people_in_charge_of_the_room_may_say_yes() {
+        assert!(may_say_yes(CompanionAsker::Owner));
+        assert!(may_say_yes(CompanionAsker::Phone));
+        assert!(may_say_yes(CompanionAsker::Voice));
+        assert!(!may_say_yes(CompanionAsker::GuestPhone));
+        assert!(!may_say_yes(CompanionAsker::OutsideAi));
+        assert!(!may_say_yes(CompanionAsker::CoPilot));
     }
 
     #[test]

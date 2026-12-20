@@ -580,7 +580,11 @@ impl Editor {
     /// changed live state (`Ok(true)`), succeeded without changing state (`Ok(false)`), or was
     /// refused with a plain-language reason (`Err(reason)`).
     #[allow(clippy::too_many_lines)]
-    fn run_remote_command(&mut self, command: RemoteCommand, now: f64) -> Result<bool, String> {
+    pub(crate) fn run_remote_command(
+        &mut self,
+        command: RemoteCommand,
+        now: f64,
+    ) -> Result<bool, String> {
         match command {
             RemoteCommand::Tracked { command, reply } => {
                 let res = self.run_remote_command(*command, now);
@@ -695,21 +699,30 @@ impl Editor {
                     .map(|o| o.changed)
                 }
             }
+            // The phone wraps its companion requests in `Asked`; one without it is from MCP.
+            RemoteCommand::Asked {
+                asker,
+                who,
+                command,
+            } => match *command {
+                RemoteCommand::Companion(cmd) => {
+                    self.companion_command_as(cmd, asker, who, now, false)
+                }
+                RemoteCommand::CompanionTell(text) => {
+                    let from = super::companion_tell::TellFrom::Phone;
+                    self.tell_companion_as(&text, from, asker, who.as_deref(), now);
+                    self.remote_dirty = true;
+                    Ok(true)
+                }
+                other => self.run_remote_command(other, now),
+            },
             RemoteCommand::Companion(cmd) => {
-                if self.apply_companion_command(cmd) {
-                    Ok(true)
-                } else {
-                    Err("The AI Companion could not do that right now.".into())
-                }
+                let asker = lumap_core::companion::rights::CompanionAsker::OutsideAi;
+                self.companion_command_as(cmd, asker, None, now, false)
             }
-            RemoteCommand::CompanionAmbient(op) => {
-                if self.apply_companion_ambient(&op) {
-                    Ok(true)
-                } else {
-                    Err("Could not change the ambient scene.".into())
-                }
-            }
+            RemoteCommand::CompanionAmbient(op) => self.companion_ambient_from_api(&op),
             RemoteCommand::CompanionTell(text) => {
+                // Who sent it is not known: a guest's phone, the least trusted.
                 self.tell_companion(&text, super::companion_tell::TellFrom::Phone);
                 self.remote_dirty = true;
                 Ok(true)

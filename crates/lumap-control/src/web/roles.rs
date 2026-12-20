@@ -193,7 +193,24 @@ impl RemoteRole {
             | RemoteCommand::Bus(_)
             | RemoteCommand::BusCall(_)
             | RemoteCommand::Preview(_) => self == Self::Full,
-            RemoteCommand::Tracked { command, .. } => self.permits(command),
+            RemoteCommand::Tracked { command, .. } | RemoteCommand::Asked { command, .. } => {
+                self.permits(command)
+            }
+        }
+    }
+
+    /// Wraps a companion request this role sent in [`RemoteCommand::Asked`], naming who asked so
+    /// the companion's rights apply to them; anything else is returned as it is. A role that
+    /// cannot ask the companion is named as a guest's phone, the least trusted asker.
+    #[must_use]
+    pub fn asked(self, who: Option<String>, command: RemoteCommand) -> RemoteCommand {
+        match command {
+            RemoteCommand::Companion(_) | RemoteCommand::CompanionTell(_) => RemoteCommand::Asked {
+                asker: self.companion_asker().unwrap_or(CompanionAsker::GuestPhone),
+                who,
+                command: Box::new(command),
+            },
+            other => other,
         }
     }
 
@@ -550,6 +567,29 @@ mod tests {
         )));
         assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("save the show".into())));
         assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("scan the room".into())));
+
+        let tell = RemoteCommand::CompanionTell("dimmer".into());
+        for (role, asker) in [
+            (RemoteRole::Full, CompanionAsker::Phone),
+            (RemoteRole::Room, CompanionAsker::Phone),
+            (RemoteRole::Guest, CompanionAsker::GuestPhone),
+            (RemoteRole::Game, CompanionAsker::GuestPhone),
+        ] {
+            let wrapped = role.asked(Some("phone-1".into()), tell.clone());
+            assert_eq!(
+                wrapped,
+                RemoteCommand::Asked {
+                    asker,
+                    who: Some("phone-1".into()),
+                    command: Box::new(tell.clone()),
+                }
+            );
+            assert_eq!(role.permits(&wrapped), role.permits(&tell), "{role:?}");
+        }
+        assert_eq!(
+            RemoteRole::Full.asked(None, RemoteCommand::CueStop),
+            RemoteCommand::CueStop
+        );
 
         let mut gate = GuestChangeGate::default();
         assert!(gate

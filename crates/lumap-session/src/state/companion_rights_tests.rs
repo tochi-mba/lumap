@@ -1,0 +1,423 @@
+//! One test per road in (offline phrase, Claude run, outside AI over HTTP and MCP, the owner's
+//! phone, a guest's phone): what it may do runs, what it asks first waits for a yes, what it
+//! never does is refused with a plain sentence, and *Undo what it did tonight* lists who asked.
+
+use super::*;
+use crate::assistant::AssistantState;
+use crate::assistant_bus::COMMAND_TOOL;
+use crate::assistant_companion::companion_run_cost_cents;
+use crate::assistant_loop::{ToolCall, ToolPreview, ToolResult};
+use crate::assistant_native::ToolJob;
+use crate::settings::AssistantSettings;
+use lumap_control::web::{RemoteCommand, RemoteRole};
+use lumap_core::companion::ambient::{AmbientRequest, PieceWhat};
+use lumap_core::companion::DeadZoneReason;
+use lumap_core::project::demo_project;
+use std::sync::mpsc::channel;
+
+fn room() -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    e.project.companion.enabled = true;
+    e.project.companion.speak_audio = false;
+    e.set_surface_nicknames("logo", &["the shelf".into()])
+        .unwrap();
+    // 2026-12-18 21:14 local.
+    e.bus.clock_override_local_secs = Some(1_797_628_440);
+    e
+}
+
+fn who_asked(e: &mut Editor) -> Vec<String> {
+    e.tonight_entries_newest_first()
+        .into_iter()
+        .map(|t| t.asked_by)
+        .collect()
+}
+
+fn logo_opacity(e: &Editor) -> f64 {
+    e.project.surface("logo").unwrap().opacity
+}
+
+fn call(command: &serde_json::Value) -> ToolCall {
+    ToolCall {
+        id: "c1".into(),
+        name: COMMAND_TOOL.into(),
+        input: serde_json::json!({ "command": command }),
+    }
+}
+
+fn preview(s: &mut AssistantState, e: &mut Editor, call: ToolCall, now: f64) -> ToolPreview {
+    let (reply, rx) = channel();
+    s.waiting.push_back(ToolJob::Preview { call, reply });
+    let _ = s.service_tools(e, &AssistantSettings::default(), now, None);
+    rx.recv().unwrap()
+}
+
+fn execute(s: &mut AssistantState, e: &mut Editor, call: ToolCall, now: f64) -> ToolResult {
+    let (reply, rx) = channel();
+    s.waiting.push_back(ToolJob::Execute { call, reply });
+    let _ = s.service_tools(e, &AssistantSettings::default(), now, None);
+    rx.recv().unwrap()
+}
+
+#[test]
+fn offline_phrases_do_ask_first_and_list_who_asked() {
+    let mut e = room();
+    let level = e.project.ambient.level;
+
+    // Does it: "dimmer" from the owner's box, kept for tonight as asked in lumap.
+    assert_eq!(
+        e.tell_companion_as("dimmer", TellFrom::Lumap, CompanionAsker::Owner, None, 1.0),
+        Some(Listener::Local)
+    );
+    let dimmed = e.project.ambient.level;
+    assert!(dimmed < level);
+    assert_eq!(who_asked(&mut e), ["asked in lumap"]);
+
+    // Asks first: "undo" changes nothing until a yes.
+    e.tell_companion_as("undo", TellFrom::Lumap, CompanionAsker::Owner, None, 2.0);
+    assert!(
+        (e.project.ambient.level - dimmed).abs() < 1e-9,
+        "nothing before a yes"
+    );
+    let ask = e.bus.companion_ask.clone().unwrap();
+    assert_eq!(ask.says, "undo my last change");
+    assert!(
+        e.status
+            .starts_with("Shall I undo my last change (asked in lumap)?"),
+        "{}",
+        e.status
+    );
+
+    // A guest's yes does not count; the owner's does.
+    e.tell_companion_as(
+        "yes",
+        TellFrom::Phone,
+        CompanionAsker::GuestPhone,
+        None,
+        3.0,
+    );
+    assert!(e.bus.companion_ask.is_some());
+    assert_eq!(e.status, "Only the owner can say yes to that.");
+    e.tell_companion_as("yes", TellFrom::Lumap, CompanionAsker::Owner, None, 4.0);
+    assert!(e.bus.companion_ask.is_none());
+    assert!(
+        (e.project.ambient.level - level).abs() < 1e-9,
+        "the yes undid it"
+    );
+
+    // A no leaves things alone.
+    e.tell_companion_as("undo", TellFrom::Lumap, CompanionAsker::Owner, None, 5.0);
+    assert!(e.bus.companion_ask.is_some());
+    e.tell_companion_as("no", TellFrom::Lumap, CompanionAsker::Owner, None, 6.0);
+    assert!(e.bus.companion_ask.is_none());
+    assert_eq!(e.status, "Left it as it is.");
+}
+
+#[test]
+fn a_guest_phone_gets_one_change_in_twenty_seconds_and_the_owner_does_not() {
+    let mut e = room();
+    let guest = |who: &str, text: &str| {
+        RemoteRole::Guest.asked(Some(who.into()), RemoteCommand::CompanionTell(text.into()))
+    };
+    let owner = |text: &str| {
+        RemoteRole::Full.asked(
+            Some("phone-o".into()),
+            RemoteCommand::CompanionTell(text.into()),
+        )
+    };
+
+    // Does it: the guest's first change runs.
+    e.run_remote_command(guest("phone-g", "dimmer"), 10.0)
+        .unwrap();
+    let once = e.project.ambient.level;
+    assert!(once < 1.0);
+
+    // A question is not a change; the second change inside 20 s is refused, with the wait.
+    e.run_remote_command(guest("phone-g", "what time is it"), 12.0)
+        .unwrap();
+    e.run_remote_command(guest("phone-g", "dimmer"), 15.0)
+        .unwrap();
+    assert!((e.project.ambient.level - once).abs() < 1e-9, "refused");
+    assert_eq!(
+        e.status,
+        "Guests may ask for one change every 20 seconds (wait 15 s)."
+    );
+
+    // Another guest has their own 20 seconds; the first guest may again after 20 s.
+    e.run_remote_command(guest("phone-h", "dimmer"), 16.0)
+        .unwrap();
+    let twice = e.project.ambient.level;
+    assert!(twice < once);
+    e.run_remote_command(guest("phone-g", "brighter"), 30.0)
+        .unwrap();
+    assert!(e.project.ambient.level > twice);
+
+    // The owner's phone is never held back.
+    let before = e.project.ambient.level;
+    e.run_remote_command(owner("dimmer"), 31.0).unwrap();
+    e.run_remote_command(owner("dimmer"), 32.0).unwrap();
+    assert!(
+        e.project.ambient.level < before - 0.2,
+        "two changes, no wait"
+    );
+
+    // Asks first is not for guests, even past the web page's word list.
+    e.run_remote_command(guest("phone-g", "undo"), 90.0)
+        .unwrap();
+    assert!(e.bus.companion_ask.is_none());
+    assert_eq!(
+        e.status,
+        "Guests may only ask for everyday room and companion changes, not to undo my last change."
+    );
+
+    // Tonight's list says who asked.
+    let who = who_asked(&mut e);
+    assert!(
+        who.iter().any(|w| w == "asked from a guest's phone"),
+        "{who:?}"
+    );
+    assert!(who.iter().any(|w| w == "asked from a phone"), "{who:?}");
+
+    // A phone message that does not say who sent it is a guest's.
+    let mut fresh = room();
+    fresh
+        .run_remote_command(RemoteCommand::CompanionTell("dimmer".into()), 1.0)
+        .unwrap();
+    fresh
+        .run_remote_command(RemoteCommand::CompanionTell("dimmer".into()), 2.0)
+        .unwrap();
+    assert!(
+        fresh.status.starts_with("Guests may ask for one change"),
+        "{}",
+        fresh.status
+    );
+}
+
+#[test]
+fn the_owners_phone_may_ask_for_more_but_never_for_the_camera() {
+    let mut e = room();
+    let phone = |cmd: CompanionCommand| RemoteRole::Full.asked(None, RemoteCommand::Companion(cmd));
+
+    // Does it: a mood, through the bus as the companion asked from a phone.
+    assert_eq!(
+        e.run_remote_command(phone(CompanionCommand::SetMood(CompanionMood::Happy)), 1.0),
+        Ok(true)
+    );
+    assert_eq!(e.companion.mood, CompanionMood::Happy);
+
+    // Asks first: turning it off waits for a yes, then runs.
+    assert_eq!(
+        e.run_remote_command(phone(CompanionCommand::SetEnabled(false)), 2.0),
+        Ok(false)
+    );
+    assert!(e.project.companion.enabled, "nothing before a yes");
+    assert!(
+        e.status
+            .contains("turn the companion off (asked from a phone)"),
+        "{}",
+        e.status
+    );
+    assert_eq!(e.approve_companion_ask(CompanionAsker::Phone, 3.0), Ok(()));
+    assert!(!e.project.companion.enabled);
+
+    // Never: what the camera lets it see.
+    let never = e.run_remote_command(phone(CompanionCommand::SetVision(Box::default())), 4.0);
+    assert_eq!(
+        never,
+        Err("The companion is never allowed to change what the camera lets it see.".into())
+    );
+
+    let who = who_asked(&mut e);
+    assert_eq!(who, ["asked from a phone", "asked from a phone"], "{who:?}");
+}
+
+#[test]
+fn an_outside_ai_over_http_and_mcp_follows_the_same_table_and_cannot_say_yes() {
+    let mut e = room();
+    e.project.companion.allow_ambient_edits = true;
+
+    // Does it: an ambient piece and a keep-out place, kept for tonight as an outside AI's.
+    let op = e
+        .ambient_listing(true)
+        .resolve(&AmbientRequest::Put {
+            what: PieceWhat {
+                illusion: Some("globe".into()),
+                ..PieceWhat::default()
+            },
+            place: "the shelf".into(),
+            zone: None,
+        })
+        .unwrap();
+    assert_eq!(
+        e.run_remote_command(RemoteCommand::CompanionAmbient(op), 1.0),
+        Ok(true)
+    );
+    assert!(e.project.ambient.piece("globe").is_some());
+    let zone = CompanionCommand::AddDeadZone {
+        label: "Window".into(),
+        rect: [0.1, 0.1, 0.2, 0.2],
+        reason: DeadZoneReason::Window,
+    };
+    assert_eq!(
+        e.run_remote_command(RemoteCommand::Companion(zone), 2.0),
+        Ok(true)
+    );
+    assert_eq!(e.project.companion.dead_zones.len(), 1);
+
+    // Asks first: deleting every keep-out place waits; the outside AI cannot approve it.
+    assert_eq!(
+        e.run_remote_command(
+            RemoteCommand::Companion(CompanionCommand::ClearDeadZones),
+            3.0
+        ),
+        Ok(false)
+    );
+    assert_eq!(
+        e.project.companion.dead_zones.len(),
+        1,
+        "nothing before a yes"
+    );
+    assert_eq!(
+        e.approve_companion_ask(CompanionAsker::OutsideAi, 4.0),
+        Err("Only the owner can say yes to that.".into())
+    );
+    assert_eq!(e.approve_companion_ask(CompanionAsker::Owner, 5.0), Ok(()));
+    assert!(e.project.companion.dead_zones.is_empty());
+
+    // Never: which surfaces it may use.
+    let never = e.run_remote_command(
+        RemoteCommand::Companion(CompanionCommand::SetSurfacePolicy {
+            allow: None,
+            block: None,
+            clear: true,
+        }),
+        6.0,
+    );
+    assert_eq!(
+        never,
+        Err("The companion is never allowed to change which surfaces it may use.".into())
+    );
+
+    let who = who_asked(&mut e);
+    assert_eq!(who.len(), 3, "{who:?}");
+    assert!(who.iter().all(|w| w == "asked by an outside AI"), "{who:?}");
+
+    // Undo tonight takes all three back.
+    let report = e.undo_what_companion_did_tonight();
+    assert_eq!(report.reverted, 3, "{report:?}");
+    assert!(e.project.ambient.piece("globe").is_none());
+}
+
+#[test]
+fn a_claude_run_for_the_companion_runs_as_whoever_asked() {
+    let mut e = room();
+    let mut s = AssistantState::default();
+    s.companion.active = true;
+    s.companion.asker = CompanionAsker::Phone;
+    s.companion.who = Some("phone-o".into());
+
+    // Does it: a mood, no card.
+    let mood = call(&serde_json::json!({"cmd": "companion_mood", "mood": "happy"}));
+    assert!(!preview(&mut s, &mut e, mood.clone(), 1.0).needs_approval);
+    assert!(!execute(&mut s, &mut e, mood, 1.0).is_error);
+    assert_eq!(e.companion.mood, CompanionMood::Happy);
+
+    // Asks first: a card, nothing changes until it is approved, then it runs.
+    let before = logo_opacity(&e);
+    let dim = call(&serde_json::json!({
+        "cmd": "set_param", "address": "/surface/logo/opacity", "value": 0.2
+    }));
+    let card = preview(&mut s, &mut e, dim.clone(), 2.0);
+    assert!(card.needs_approval && card.refused.is_none(), "{card:?}");
+    assert!((logo_opacity(&e) - before).abs() < 1e-6);
+    let done = execute(&mut s, &mut e, dim, 2.0);
+    assert!(!done.is_error, "{}", done.content);
+    assert!((logo_opacity(&e) - 0.2).abs() < 1e-6);
+
+    // Never: refused outright with a plain sentence, not offered as a card.
+    let scan = call(&serde_json::json!({"cmd": "scan_all"}));
+    let sentence = "The companion is never allowed to scan every projector.";
+    assert_eq!(
+        preview(&mut s, &mut e, scan.clone(), 3.0)
+            .refused
+            .as_deref(),
+        Some(sentence)
+    );
+    let refused = execute(&mut s, &mut e, scan, 3.0);
+    assert!(refused.is_error);
+    assert_eq!(refused.content, sentence);
+
+    // Both changes are in tonight's list, once each, as asked from a phone.
+    assert_eq!(
+        who_asked(&mut e),
+        ["asked from a phone", "asked from a phone"]
+    );
+
+    // A guest's run gets one change in 20 seconds.
+    s.companion.asker = CompanionAsker::GuestPhone;
+    s.companion.who = Some("phone-g".into());
+    let sad = call(&serde_json::json!({"cmd": "companion_mood", "mood": "sleepy"}));
+    assert!(!execute(&mut s, &mut e, sad.clone(), 10.0).is_error);
+    let held = execute(&mut s, &mut e, sad.clone(), 14.0);
+    assert!(held.is_error);
+    assert_eq!(
+        held.content,
+        "Guests may ask for one change every 20 seconds (wait 16 s)."
+    );
+    let p = preview(&mut s, &mut e, sad, 14.0);
+    assert!(p.refused.unwrap_or_default().contains("wait 16 s"));
+}
+
+#[test]
+fn a_claude_run_over_a_cent_asks_first() {
+    // The price model: the small companion model stays within a cent, the full model does not.
+    assert_eq!(
+        companion_run_cost_cents("claude-haiku-5-5", 20_000, 0.01),
+        1
+    );
+    assert_eq!(companion_run_cost_cents("claude-sonnet-5", 20_000, 0.05), 5);
+    assert_eq!(companion_run_cost_cents("claude-sonnet-5", 20_000, 0.0), 6);
+    let e = room();
+    let s = AssistantState::default();
+    let small = AssistantSettings::default();
+    assert!(s.companion_run_estimate_cents(&e, &small, "hello") <= 1);
+    let full = AssistantSettings {
+        companion_use_full_model: true,
+        ..AssistantSettings::default()
+    };
+    assert!(s.companion_run_estimate_cents(&e, &full, "hello") > 1);
+
+    // The owner's message: over a cent asks first; the yes puts it back, already approved.
+    let mut e = room();
+    e.queue_for_copilot("tell me a story", CompanionAsker::Owner, None, false);
+    let msg = e.take_companion_message_asked().unwrap();
+    assert!(!msg.cost_approved);
+    assert!(
+        e.companion_may_spend(&msg, 1, 1.0),
+        "a cent or less just runs"
+    );
+    assert!(!e.companion_may_spend(&msg, 3, 1.0));
+    assert!(
+        e.status.contains("spend about 3 cents on Claude"),
+        "{}",
+        e.status
+    );
+    assert!(e.companion.tell.for_copilot.is_empty());
+    assert_eq!(e.approve_companion_ask(CompanionAsker::Owner, 2.0), Ok(()));
+    let again = e.take_companion_message_asked().unwrap();
+    assert_eq!(again.text, "tell me a story");
+    assert!(again.cost_approved);
+    assert!(e.companion_may_spend(&again, 3, 2.0));
+
+    // A guest may not spend over a cent at all.
+    e.queue_for_copilot("tell me a story", CompanionAsker::GuestPhone, None, false);
+    let guest = e.take_companion_message_asked().unwrap();
+    assert!(!e.companion_may_spend(&guest, 3, 3.0));
+    assert!(e.bus.companion_ask.is_none());
+    assert!(e.status.starts_with("Guests may only ask"), "{}", e.status);
+
+    // A queue that lost track of who sent what is read as a guest's (fail closed).
+    e.companion.tell.for_copilot.push("hi".into());
+    let lost = e.take_companion_message_asked().unwrap();
+    assert_eq!(lost.asker, CompanionAsker::GuestPhone);
+}
