@@ -108,6 +108,7 @@ test('strict web hygiene: no inline JS/CSS, no HTML sinks, no en/em dashes', () 
       '/remote-trackpad.js',
       '/remote-room-walk.js',
       '/remote-crowd.js',
+      '/remote-terms.js',
       '/remote-ask.js',
     ],
   );

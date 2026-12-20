@@ -31,7 +31,7 @@
 </header>
 <p id="wall-line" class="wall-line" role="status" hidden></p>
 
-<section id="pin-overlay" class="card pin-card" hidden>
+<section id="pin-overlay" class="card pin-card" data-terms="PIN|phone remote" hidden>
   <h2>Enter pairing PIN</h2>
   <p class="empty">Type the 6-digit PIN shown under Phone remote in lumap (or scan the QR code).</p>
   <div class="row">
@@ -57,7 +57,7 @@
 
 <main>
   <section id="tab-show" class="tab-panel">
-    <div class="card">
+    <div class="card" data-terms="master|blackout">
       <h2>Master level</h2>
       <div class="row">
         <label for="master">Master</label>
@@ -76,7 +76,7 @@
         <button id="transport-pause" class="chip">Pause show</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card" data-terms="cue|GO|GO guard">
       <h2>Cues <span id="cue-count"></span></h2>
       <div id="cues"></div>
       <div id="cues-empty" class="empty">No cues stored in this show yet.</div>
@@ -96,7 +96,7 @@
       <div id="surfaces"></div>
       <div id="surfaces-empty" class="empty">No mapped surfaces yet.</div>
     </div>
-    <div class="card" id="board-card" data-roles="full show" hidden>
+    <div class="card" id="board-card" data-roles="full show" data-terms="Message board" hidden>
       <h2>Message board</h2>
       <div class="row" id="board-pick-row" hidden><select id="board-pick" aria-label="Which message board"></select></div>
       <div class="row"><textarea id="board-text" rows="3" maxlength="400" placeholder="What the board on the wall says..." aria-label="Message board text"></textarea></div>
@@ -169,7 +169,7 @@
       </details>
     </div>
 
-    <div class="card" id="ambient-card" data-roles="full room">
+    <div class="card" id="ambient-card" data-roles="full room" data-terms="Ambient">
       <h2>Ambient between shows <span id="ambient-state"></span></h2>
       <div class="row" id="ambient-presence-row" hidden>
         <span id="ambient-presence" class="empty"></span>
@@ -225,7 +225,7 @@
       <h2>Light on the room's edges <span id="edges-state"></span></h2>
       <div class="chips" id="edges"></div>
     </div>
-    <div class="card" id="lamp-card" data-roles="full room guest">
+    <div class="card" id="lamp-card" data-roles="full room guest" data-terms="Room Lamp|blackout">
       <h2>Room lamp <span id="lamp-state"></span></h2>
       <div id="lamp-blackout-note" class="empty" hidden>Blackout is active: room lamp stays off until blackout ends.</div>
       <div id="lamp-controls">
@@ -267,11 +267,11 @@
     <div id="sketchpad-panel-slot" data-roles="full room guest"></div>
     <div id="soundboard-panel-slot" data-roles="full room"></div>
     <div id="shortcuts-panel-slot" data-roles="full room"></div>
-    <div class="card" id="pocket-card" data-roles="full room">
+    <div class="card" id="pocket-card" data-roles="full room" data-terms="Phone Pocket">
       <h2>Phone Pocket</h2>
       <div id="pocket-list" class="pocket-list"><div class="empty">Pull a note, link, or Companion answer from any wall to take it offline.</div></div>
     </div>
-    <div class="card" id="private-inbox-card" data-roles="full room">
+    <div class="card" id="private-inbox-card" data-roles="full room" data-terms="Private Second Screen">
       <h2>Private Second Screen</h2>
       <div class="chips">
         <button id="private-inbox-toggle" class="chip" aria-pressed="false">Keep personal on phone</button>
@@ -289,7 +289,7 @@
   </section>
 
   <section id="tab-companion" class="tab-panel" hidden>
-    <div class="card">
+    <div class="card" data-terms="AI Companion">
       <h2>AI Companion <span id="companion-placement"></span></h2>
       <div id="companion-tell-section">
         <div id="companion-tell-title" class="row-name">Talk to Companion</div>
@@ -342,7 +342,7 @@
   </section>
 
   <section id="tab-game" class="tab-panel" hidden>
-    <div class="card">
+    <div class="card" data-terms="Game pad|Game Mode|game difficulty" data-term-from="game-title">
       <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
       <div id="game-wifi-hint" class="notice" hidden></div>
@@ -534,6 +534,7 @@
 <script src="/remote-trackpad.js"></script>
 <script src="/remote-room-walk.js"></script>
 <script src="/remote-crowd.js"></script>
+<script src="/remote-terms.js"></script>
 <script src="/remote-ask.js"></script>
 </body>
 </html>

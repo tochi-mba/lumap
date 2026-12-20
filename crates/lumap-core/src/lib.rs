@@ -19,6 +19,7 @@
 //! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
 //! - [`project`]: the versioned, plain-text project file.
 //! - [`room_clock`]: what time it is in the room, and every minute that has passed, once.
+//! - [`terms`]: the one list of named things (`docs/terms.json`) every screen explains from.
 //! - [`undo`]: command history with drag coalescing.
 
 #![forbid(unsafe_code)]
@@ -79,6 +80,7 @@ pub mod spatial_grab;
 pub mod spatial_menu;
 pub mod style_pack;
 pub mod sun;
+pub mod terms;
 pub mod timeline;
 pub mod undo;
 pub mod warp;

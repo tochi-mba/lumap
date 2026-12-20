@@ -5,14 +5,9 @@
 use crate::editor::panels::shell::Workspace;
 use crate::editor::Editor;
 use eframe::egui::{self, Color32, RichText};
-use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
-/// Canonical online docs root.
-pub const DOCS_SITE_ROOT: &str = "https://tochi-mba.github.io/lumap/";
-/// Canonical online docs pages root.
-pub const DOCS_BASE_URL: &str = "https://tochi-mba.github.io/lumap/docs/";
+pub use lumap_core::terms::DOCS_SITE_ROOT;
 /// Main documentation entry page (`docs/nav.json`).
 pub const DOCUMENTATION_TARGET: &str = "get-started/window.md";
 /// First-show walkthrough entry (`docs/get-started/window.md#the-welcome-screen`).
@@ -25,42 +20,13 @@ pub const DISABLED_IN_SHOW_MODE: &str =
 /// Note pointing to newer online docs when local HTML docs are bundled.
 pub const NEWER_DOCS_ONLINE: &str = "newer docs online";
 
-const TERMS_JSON: &str = include_str!("../../../../docs/terms.json");
-
-/// One glossary / help entry loaded directly from `docs/terms.json`.
-#[derive(Debug, Clone, Deserialize)]
-pub struct TermEntry {
-    /// Canonical term name.
-    pub name: String,
-    /// Alternate spellings.
-    #[serde(default)]
-    pub also: Vec<String>,
-    /// Target docs path (`page.md` or `page.md#heading`).
-    pub goes_to: String,
-    /// Short plain-English explanation.
-    pub says: String,
-}
-
-static TERMS: OnceLock<Vec<TermEntry>> = OnceLock::new();
-
-fn terms() -> &'static [TermEntry] {
-    TERMS
-        .get_or_init(|| serde_json::from_str(TERMS_JSON).unwrap_or_default())
-        .as_slice()
-}
+/// One glossary / help entry of `docs/terms.json` (read once, in `lumap-core`).
+pub use lumap_core::terms::Term as TermEntry;
 
 /// Looks up a term entry in `docs/terms.json` by `name` or `also` (case-insensitive).
 #[must_use]
 pub fn lookup_term(query: &str) -> Option<&'static TermEntry> {
-    let q = query.trim();
-    terms()
-        .iter()
-        .find(|t| t.name.eq_ignore_ascii_case(q))
-        .or_else(|| {
-            terms()
-                .iter()
-                .find(|t| t.also.iter().any(|a| a.eq_ignore_ascii_case(q)))
-        })
+    lumap_core::terms::lookup(query)
 }
 
 /// Resolves a term's `goes_to` target directly from `docs/terms.json`.
@@ -231,36 +197,7 @@ pub fn param_topic(address: &str) -> Option<(&'static str, &'static str)> {
 /// Converts a docs target (`page.md` or `page.md#heading`) into its online `.html` URL.
 #[must_use]
 pub fn online_url(target: &str) -> String {
-    if target.starts_with("https://") || target.starts_with("http://") {
-        return target.to_string();
-    }
-    let (page, frag) = split_target(target);
-    let html_page = if let Some(stem) = page.strip_suffix(".md") {
-        format!("{stem}.html")
-    } else if Path::new(page)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
-    {
-        page.to_string()
-    } else {
-        format!("{page}.html")
-    };
-    let mut url = if html_page == "docs.html" {
-        format!("{DOCS_SITE_ROOT}docs.html")
-    } else {
-        format!("{DOCS_BASE_URL}{html_page}")
-    };
-    if let Some(f) = frag {
-        url.push('#');
-        url.push_str(f);
-    }
-    url
-}
-
-fn split_target(target: &str) -> (&str, Option<&str>) {
-    target
-        .split_once('#')
-        .map_or((target, None), |(p, f)| (p, (!f.is_empty()).then_some(f)))
+    lumap_core::terms::online_url(target)
 }
 
 /// Returns the installed local HTML `docs` directory beside `lumap.exe`, when present.
@@ -274,17 +211,8 @@ pub fn local_docs_dir() -> Option<PathBuf> {
 /// Resolves a docs target (`page.md#heading`) inside `docs_dir` if the generated `.html` exists.
 #[must_use]
 pub fn resolve_local_in(docs_dir: &Path, target: &str) -> Option<(PathBuf, Option<String>)> {
-    let (page, frag) = split_target(target);
-    let rel = if let Some(stem) = page.strip_suffix(".md") {
-        format!("{stem}.html")
-    } else if Path::new(page)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
-    {
-        page.to_string()
-    } else {
-        format!("{page}.html")
-    };
+    let (page, frag) = lumap_core::terms::split_target(target);
+    let rel = lumap_core::terms::html_page(page);
     let candidate = if rel == "docs.html" {
         let root_index = docs_dir.parent().map(|p| p.join("docs.html"));
         root_index
@@ -632,6 +560,8 @@ fn paint_qr(ui: &mut egui::Ui, url: &str) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use lumap_core::terms::split_target;
+    use serde::Deserialize;
     use std::collections::BTreeSet;
 
     #[derive(Deserialize)]
@@ -736,7 +666,7 @@ mod tests {
             .flat_map(|s| s.pages.into_iter().map(|p| p.file))
             .collect();
 
-        for term in terms() {
+        for term in lumap_core::terms::all() {
             assert_valid_target(&root, &nav_pages, &term.name, &term.goes_to);
         }
         assert_valid_target(&root, &nav_pages, "Documentation", DOCUMENTATION_TARGET);

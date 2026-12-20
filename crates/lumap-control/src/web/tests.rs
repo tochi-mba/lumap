@@ -321,6 +321,7 @@ fn page_never_builds_markup_from_names() {
         ("remote-trackpad.js", assets::PAGE_TRACKPAD_JS),
         ("remote-room-walk.js", assets::PAGE_ROOM_WALK_JS),
         ("remote-crowd.js", assets::PAGE_CROWD_JS),
+        ("remote-terms.js", assets::PAGE_TERMS_JS),
         ("remote-ask.js", PAGE_ASK_JS),
     ] {
         for unsafe_sink in [
@@ -333,7 +334,7 @@ fn page_never_builds_markup_from_names() {
         }
     }
     // Nothing runs inline, so the page's scripts are only its external files.
-    assert_eq!(PAGE.matches("<script").count(), 14);
+    assert_eq!(PAGE.matches("<script").count(), 15);
     assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 

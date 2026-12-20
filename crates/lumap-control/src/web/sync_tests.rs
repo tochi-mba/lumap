@@ -447,6 +447,8 @@ fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
             "/api/companion/move",
         ),
         ("/remote-ask.js", "text/javascript", "/remote/ask"),
+        ("/remote-terms.js", "text/javascript", "/remote-terms.json"),
+        ("/remote-terms.json", "application/json", "\"says\""),
         (
             "/manifest.webmanifest",
             "application/manifest+json",
@@ -479,6 +481,7 @@ fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
         "/remote.js",
         "/remote-companion.js",
         "/remote-ask.js",
+        "/remote-terms.js",
         "/manifest.webmanifest",
         "/icon.svg",
     ] {
