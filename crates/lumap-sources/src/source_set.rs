@@ -168,7 +168,8 @@ impl SourceCore {
             }
             self.opened_kinds.insert(s.id.clone(), s.kind.clone());
             self.source_ms.remove(&s.id);
-            if !(background_video && matches!(s.kind, SourceKind::Video { .. })) {
+            let opens_late = matches!(s.kind, SourceKind::Video { .. } | SourceKind::Image { .. });
+            if !(background_video && opens_late) {
                 cache.remove(&s.id);
             }
             if let SourceKind::Camera { device } = &s.kind {
@@ -198,6 +199,12 @@ impl SourceCore {
                         *playback,
                     ));
                     self.insert_configured(&s.id, src, project);
+                }
+                SourceKind::Image { path } if background_video => {
+                    // The photo decodes on a thread; `cache` keeps the old picture until then.
+                    let still =
+                        crate::still::StillSource::open_background(&crate::resolve(path, base_dir));
+                    self.insert_configured(&s.id, Box::new(still), project);
                 }
                 _ => match open_source_with(s, base_dir, cameras) {
                     Ok(src) => self.insert_configured(&s.id, src, project),

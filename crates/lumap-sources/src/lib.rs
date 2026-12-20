@@ -51,6 +51,7 @@ pub mod spatial_menu;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
 pub mod status;
+pub mod still;
 pub mod style_pack;
 pub mod timepiece;
 pub mod video;
@@ -224,9 +225,10 @@ impl Frame {
         self.rgba.len() == (self.width as usize) * (self.height as usize) * 4
     }
 
-    /// Loads a PNG or JPEG from disk, applying EXIF orientation.
+    /// Loads a photo (PNG or JPEG) from disk, upright by its EXIF orientation and no longer
+    /// than [`sequence::PHOTO_LONG_SIDE`] on its longest side (see [`sequence::load_photo`]).
     pub fn load(path: &Path) -> Result<Self, SourceError> {
-        sequence::load_oriented_frame(path)
+        sequence::load_photo(path)
     }
 }
 

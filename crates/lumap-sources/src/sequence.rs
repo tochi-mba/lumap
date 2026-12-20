@@ -11,8 +11,11 @@ use std::sync::Arc;
 
 /// Most frames loaded eagerly for a GIF or [`Clip::load_folder`].
 pub const MAX_FRAMES: usize = 2000;
-/// Frames wider than this are scaled down on load.
+/// Frames of a sequence wider than this are scaled down on load.
 pub const MAX_WIDTH: u32 = 1920;
+/// A photo's longest side is shrunk to this on load (see [`load_photo`]): sharp on any
+/// projector, a quarter of a 48 megapixel phone photo's memory, and a texture every card takes.
+pub const PHOTO_LONG_SIDE: u32 = 4096;
 /// Pixel memory kept ahead of the playhead for folder sequences (64 MB).
 pub const CACHE_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 
@@ -159,6 +162,54 @@ fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
 
 /// Loads one PNG or JPEG, applying its EXIF orientation and scaling down to [`MAX_WIDTH`].
 pub fn load_oriented_frame(path: &Path) -> Result<Frame, SourceError> {
+    Ok(fit_width(into_frame(decode_oriented(path)?)))
+}
+
+/// Loads one photo (PNG or JPEG), turned upright by its EXIF orientation and, when its longest
+/// side is over [`PHOTO_LONG_SIDE`], shrunk (with averaging, so it does not sparkle) until that
+/// side is exactly that long, keeping its shape.
+pub fn load_photo(path: &Path) -> Result<Frame, SourceError> {
+    let img = decode_oriented(path)?;
+    let Some((w, h)) = photo_size(img.width(), img.height()) else {
+        return Ok(into_frame(img));
+    };
+    Ok(into_frame(img.resize_exact(
+        w,
+        h,
+        image::imageops::FilterType::Triangle,
+    )))
+}
+
+/// The size a `w` by `h` photo is shrunk to, or `None` when its longest side already fits
+/// within [`PHOTO_LONG_SIDE`].
+#[must_use]
+pub fn photo_size(w: u32, h: u32) -> Option<(u32, u32)> {
+    let long = w.max(h);
+    if long <= PHOTO_LONG_SIDE {
+        return None;
+    }
+    let short = |side: u32| {
+        ((u64::from(side) * u64::from(PHOTO_LONG_SIDE) + u64::from(long) / 2) / u64::from(long))
+            .max(1) as u32
+    };
+    Some(if w >= h {
+        (PHOTO_LONG_SIDE, short(h))
+    } else {
+        (short(w), PHOTO_LONG_SIDE)
+    })
+}
+
+fn into_frame(img: image::DynamicImage) -> Frame {
+    let rgba = img.into_rgba8();
+    Frame {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    }
+}
+
+/// Decodes a PNG or JPEG and turns it upright by its EXIF orientation.
+fn decode_oriented(path: &Path) -> Result<image::DynamicImage, SourceError> {
     let reader = image::ImageReader::open(path)
         .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?
         .with_guessed_format()
@@ -172,12 +223,7 @@ pub fn load_oriented_frame(path: &Path) -> Result<Frame, SourceError> {
     let mut img = image::DynamicImage::from_decoder(decoder)
         .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
     img.apply_orientation(orientation);
-    let rgba = img.into_rgba8();
-    Ok(fit_width(Frame {
-        width: rgba.width(),
-        height: rgba.height(),
-        rgba: rgba.into_raw(),
-    }))
+    Ok(img)
 }
 
 fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceError> {
@@ -707,6 +753,37 @@ mod tests {
         let p6 = dir.path().join("o6.jpg");
         let f6 = load_oriented_frame(&p6).unwrap();
         assert!(f6.pixel(1, 0)[0] > 180 && f6.pixel(0, 0)[1] > 120);
+    }
+
+    #[test]
+    fn a_photo_is_upright_and_its_longest_side_is_shrunk_to_4096() {
+        let dir = tempfile::tempdir().unwrap();
+        // A phone photo taken upright (EXIF direction 6) stands upright, as its thumbnail does.
+        let p6 = dir.path().join("o6.jpg");
+        std::fs::write(&p6, jpeg_with_orientation(6)).unwrap();
+        let f6 = load_photo(&p6).unwrap();
+        assert_eq!((f6.width, f6.height), (2, 4));
+        assert!(f6.pixel(1, 0)[0] > 180 && f6.pixel(0, 0)[1] > 120);
+        // Small enough photos keep their size; sequences still stop at 1920 wide.
+        assert_eq!(photo_size(4096, 3000), None);
+        assert_eq!(photo_size(100, 100), None);
+        // Over 4096 on the long side, upright or flat, the long side becomes 4096.
+        assert_eq!(photo_size(8000, 6000), Some((4096, 3072)));
+        assert_eq!(photo_size(6000, 8000), Some((3072, 4096)));
+        assert_eq!(photo_size(9000, 1), Some((4096, 1)));
+        // A tall photo, from a file: its height was never limited before.
+        let tall = dir.path().join("tall.png");
+        image::RgbaImage::from_fn(60, 5000, |_, y| {
+            image::Rgba([if y < 2500 { 255 } else { 0 }, 0, 0, 255])
+        })
+        .save(&tall)
+        .unwrap();
+        let f = load_photo(&tall).unwrap();
+        assert_eq!((f.width, f.height), (49, 4096));
+        assert!(f.pixel(24, 100)[0] > 250 && f.pixel(24, 4000)[0] < 5);
+        // The same file as a frame of a sequence keeps the sequence's rule (width only).
+        let seq = load_oriented_frame(&tall).unwrap();
+        assert_eq!((seq.width, seq.height), (60, 5000));
     }
 
     #[test]
