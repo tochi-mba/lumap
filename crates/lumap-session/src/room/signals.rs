@@ -109,6 +109,18 @@ impl LiveSignals {
         let drive = 0.6 * self.beat_pulse + 0.4 * self.bar_energy;
         (drive * react).clamp(0.0, 1.0)
     }
+
+    /// The beat as it lands for an effect set to react by `audio_react`: 1 at once, dying
+    /// away, not scaled down by the react, so a big moment comes on the beat at any setting
+    /// but 0 (which hears nothing). [`Self::audio_drive`] is how big it should be.
+    #[must_use]
+    pub fn raw_beat(&self, audio_react: f32) -> f32 {
+        if audio_react > 0.0 && self.beat_pulse.is_finite() {
+            self.beat_pulse.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
 }
 
 /// `e` to the minus `since / tau`: 1 now, a third after `tau`, 0 for anything not a number.
@@ -507,6 +519,12 @@ mod tests {
             controller_on(Some("left"), Some([f64::NAN, 0.5]), "left"),
             None
         );
+        let loud = LiveSignals {
+            beat_pulse: 1.0,
+            ..LiveSignals::default()
+        };
+        assert_eq!(loud.raw_beat(0.5), 1.0, "not scaled down by the react");
+        assert_eq!((loud.raw_beat(0.0), loud.raw_beat(f32::NAN)), (0.0, 0.0));
         let mut s = LiveSignals {
             sim_pointer: Some(([0.5, 0.5], true)),
             room_rgb: [1.0, 0.5, 0.0],

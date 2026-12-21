@@ -56,7 +56,7 @@ pub fn effect_kind(projector: &str, effect: RoomEffect) -> SourceKind {
     SourceKind::Room {
         projector: projector.to_string(),
         effect,
-        color: [1.0, 1.0, 1.0, 1.0],
+        color: effect.default_color(),
         speed: 1.0,
         text: String::new(),
         tuning: lumap_core::project::RoomTuning::default(),
@@ -271,7 +271,12 @@ pub fn controls(
                 });
             if chosen != *effect {
                 edit_kin(editor, id, true, |k| {
-                    if let SourceKind::Room { effect, .. } = k {
+                    if let SourceKind::Room { effect, color, .. } = k {
+                        // A colour nobody chose goes with its effect; a chosen one stays.
+                        #[allow(clippy::float_cmp)]
+                        if *color == effect.default_color() {
+                            *color = chosen.default_color();
+                        }
                         *effect = chosen;
                     }
                 });

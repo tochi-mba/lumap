@@ -10,6 +10,7 @@
 use super::{fields, Inputs};
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
+use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{self, AcousticRipples, Drive, Fireflies, ShadowVines, Waterfall};
 use lumap_vision::{Gray, Rgba};
 use std::sync::Arc;
@@ -89,8 +90,8 @@ impl Nature {
         }
     }
 
-    fn render(&self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
-        match &self.sim {
+    fn render(&mut self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
+        match &mut self.sim {
             Sim::Waterfall(s) => s.render(out, color, drive),
             Sim::Vines(s) => s.render(out, color, drive),
             Sim::Ripples(s) => s.render(out, color, drive),
@@ -114,7 +115,7 @@ pub(super) fn render(
     if slot.as_ref().is_none_or(|n| n.effect != look.effect) {
         let fields = inputs.scan.as_ref().map_or_else(
             || Arc::new(blank(size)),
-            |scan| fields::fields_for(scan, size),
+            |scan| sure_only(&fields::fields_for(scan, size), &scan.features),
         );
         *slot = Some(Nature::new(look.effect, fields));
     }
@@ -141,6 +142,7 @@ pub(super) fn render(
         trigger: signals.trigger_pulse.max(signals.trigger_held),
         audio: signals.audio_drive(react),
         beat: signals.beat_pulse * react,
+        raw_beat: signals.raw_beat(react),
         intensity: look.tuning.intensity,
         respect_clutter: look.tuning.respect_clutter,
     };

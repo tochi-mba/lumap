@@ -36,5 +36,10 @@ dirs.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 
+# Contact sheets of the room effects (docs/design/room-effects.md); never part of a release.
+[[example]]
+name = "room_fx_sheets"
+required-features = ["test-sandbox"]
+
 [lints]
 workspace = true

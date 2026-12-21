@@ -27,6 +27,10 @@ pub struct Drive<'a> {
     pub audio: f32,
     /// 1 on a beat, dying away, times the show's `audio_react`.
     pub beat: f32,
+    /// The beat itself: 1 the moment it lands, dying away after, whatever the show's
+    /// `audio_react` (0 only when that is 0, or nothing plays). It says *when* something
+    /// happens; `beat` says how big it is. Read it through [`Drive::hit`].
+    pub raw_beat: f32,
     /// How strong the effect is (the show's `intensity`).
     pub intensity: f32,
     /// Keeps the effect off what the scan marked to keep dark.
@@ -44,9 +48,17 @@ impl<'a> Drive<'a> {
             trigger: 0.0,
             audio: 0.0,
             beat: 0.0,
+            raw_beat: 0.0,
             intensity,
             respect_clutter: true,
         }
+    }
+
+    /// How freshly a beat landed, 0 to 1: what a big moment waits for (`hit() > 0.6`). The
+    /// raw beat, or the sized one where that is all a caller gives.
+    #[must_use]
+    pub fn hit(&self) -> f32 {
+        share(self.raw_beat).max(share(self.beat))
     }
 
     /// The intensity as a share, 0 to 1 (not-a-number reads as 0).

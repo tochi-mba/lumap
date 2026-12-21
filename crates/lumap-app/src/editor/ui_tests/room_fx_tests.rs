@@ -122,6 +122,24 @@ fn the_palette_puts_a_light_effect_across_the_room() {
         )
     });
     assert!(kintsugi, "Kintsugi is live");
+    let id = h.state().editor.project.sources.iter().find_map(|s| {
+        matches!(
+            &s.kind,
+            SourceKind::Room {
+                effect: RoomEffect::Kintsugi,
+                ..
+            }
+        )
+        .then(|| s.id.clone())
+    });
+    let Some(id) = id else {
+        panic!("no Kintsugi source");
+    };
+    assert_eq!(
+        colour_of(&h, &id),
+        RoomEffect::Kintsugi.default_color(),
+        "in its own colour, not white"
+    );
 }
 
 fn colour_of(h: &Harness<'static, LumapApp>, id: &str) -> [f32; 4] {
@@ -174,7 +192,8 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     h.set_size(egui::vec2(1400.0, 1800.0));
     design_library(&mut h);
 
-    // The room effect's Tint: Reset colour puts it back to white, and one undo takes it back.
+    // The room effect's Tint: Reset colour puts back the effect's own, and one undo takes
+    // it back.
     let fx = h.state_mut().editor.add_source(SourceKind::Room {
         projector: "left".into(),
         effect: RoomEffect::Topography,
@@ -191,7 +210,7 @@ fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
     assert!(h.query_by_label(COPY_COLOUR_OSC).is_some());
     h.get_by_label(RESET_COLOUR).click_accesskit();
     settle(&mut h);
-    assert_eq!(colour_of(&h, &fx), [1.0; 4]);
+    assert_eq!(colour_of(&h, &fx), RoomEffect::Topography.default_color());
     assert!(h.state_mut().editor.undo());
     let back = colour_of(&h, &fx);
     assert!(

@@ -204,7 +204,7 @@ impl Kintsugi {
         self.trigger_down = pulled;
         let done = self.wave.is_none_or(|(_, t)| {
             t * self.speed() > self.last_arrival + cool * 2.0
-                || (audio > 0.7 && t > 0.6)
+                || (drive.hit() > 0.7 && t > 2.0)
                 || fresh_pull
         });
         if done {

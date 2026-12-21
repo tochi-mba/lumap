@@ -20,9 +20,7 @@ use crate::cues::{Cue, CueRole};
 use crate::params::ParamValue;
 use crate::project::{BlendMode, Crop, Project, RoomEffect, Source, SourceKind, Surface};
 use crate::warp::{Quad, WarpKind};
-use looks::{
-    Ink, Scene, AURORA, CALM, CYAN, FLASH, HIGH, HIT_ACCENT, HIT_MAIN, MID, OPENING, SIGNAL, WHITE,
-};
+use looks::{Ink, Scene, AURORA, CALM, FLASH, HIGH, HIT_ACCENT, HIT_MAIN, MID, OPENING};
 use std::collections::BTreeMap;
 
 /// What every surface, content and cue of a made show starts with.
@@ -509,14 +507,6 @@ fn room_slug(effect: RoomEffect) -> &'static str {
     }
 }
 
-fn room_color(effect: RoomEffect) -> [f32; 4] {
-    match effect {
-        RoomEffect::Trace => SIGNAL,
-        RoomEffect::MarbleRun => CYAN,
-        _ => WHITE,
-    }
-}
-
 /// The show being put together: the project, and the layers made so far.
 struct Stage<'a> {
     project: &'a mut Project,
@@ -580,7 +570,7 @@ impl Stage<'_> {
             kind: SourceKind::Room {
                 projector: output.to_string(),
                 effect,
-                color: room_color(effect),
+                color: effect.default_color(),
                 speed: 1.0,
                 text: String::new(),
                 tuning: crate::project::RoomTuning::default(),

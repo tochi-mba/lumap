@@ -12,6 +12,7 @@ use super::Inputs;
 use lumap_core::haptics::RumblePulse;
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
+use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography};
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -95,7 +96,7 @@ pub(super) fn render(
     size: (u32, u32),
 ) {
     let fields = Arc::clone(fx.fields.get_or_insert_with(|| match &inputs.scan {
-        Some(scan) => fields_for(scan, size),
+        Some(scan) => sure_only(&fields_for(scan, size), &scan.features),
         None => Arc::new(empty_fields(size)),
     }));
     let pace = if frame.speed.is_finite() {
@@ -111,6 +112,7 @@ pub(super) fn render(
         color: frame.color,
         intensity: tuning.intensity,
         audio: signals.audio_drive(tuning.audio_react),
+        raw_beat: signals.raw_beat(tuning.audio_react),
         respect_clutter: tuning.respect_clutter,
         lamps: signals.lamps_px(size),
         trigger: signals.trigger_pulse,
