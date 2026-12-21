@@ -624,7 +624,9 @@ mod tests {
         p.ambient.fade_seconds = 1.0;
         let mut e = Editor::new(p, None);
         e.fixed_clock_secs = Some(21.0 * 3600.0);
-        e.start_up();
+        // The scene shown with the editor's Preview on the wall, not live: in show mode the
+        // night does nothing at all (see `night_layer`).
+        e.ambient_show(true);
         for now in [0.0, 1.0, 2.0, 5.0] {
             e.tick_show(now);
         }
@@ -670,7 +672,9 @@ mod tests {
         p.ambient.fade_seconds = 1.0;
         let mut e = Editor::new(p, None);
         e.fixed_clock_secs = Some(21.0 * 3600.0);
-        e.start_up();
+        // The scene shown with the editor's Preview on the wall, not live: in show mode the
+        // night does nothing at all (see `night_layer`).
+        e.ambient_show(true);
         for now in [0.0, 1.0, 2.0, 5.0] {
             e.tick_show(now);
         }
