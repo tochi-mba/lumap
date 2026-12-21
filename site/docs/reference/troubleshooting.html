@@ -194,6 +194,7 @@
           <li class="level-3"><a href="#a-spout-sender-is-not-found">A Spout sender is not found</a></li>
           <li class="level-2"><a href="#camera-and-scan">Camera and scan</a></li>
           <li class="level-3"><a href="#starting-the-camera-never-ends">&quot;Starting the camera&quot; never ends</a></li>
+          <li class="level-3"><a href="#the-camera-card-says-the-computer-did-not-say-which-cameras-it-has">The camera card says &quot;The computer did not say which cameras it has&quot;</a></li>
           <li class="level-3"><a href="#a-phone-camera-stops-freezes-or-shows-black">A phone camera stops, freezes or shows black</a></li>
           <li class="level-3"><a href="#the-scan-stops-at-fix-the-camera-first">The scan stops at &quot;Fix the camera first&quot;</a></li>
           <li class="level-3"><a href="#the-scan-fails-in-daylight">The scan fails in daylight</a></li>
@@ -382,6 +383,19 @@ on and desktop apps may use it.</li>
 <li>Unplug the camera and plug it in again, then press <em>Retry camera</em>. lumap also keeps trying by itself.</li>
 <li>With no camera at all (<em>No camera detected</em>), you can still map by hand: <strong>Manual 4-corner
 pin</strong>.</li>
+</ol>
+<h3 id="the-camera-card-says-the-computer-did-not-say-which-cameras-it-has">The camera card says &quot;The computer did not say which cameras it has&quot; <a class="heading-link" href="#the-camera-card-says-the-computer-did-not-say-which-cameras-it-has" aria-label="Link to: The camera card says &quot;The computer did not say which cameras it has&quot;"><span aria-hidden="true">#</span></a></h3>
+<p>lumap asks the computer for its cameras when Setup opens and when you press <strong>Refresh</strong>. A
+camera driver that does not answer (often a phone's webcam app or another <a class="term" data-term="phone-camera" href="../rig/phone-camera.html">virtual camera</a>) could
+make that question hang. lumap gives up after 5 seconds and says <em>The computer did not say
+which cameras it has (...)</em>. The cameras it found before stay in the list, and a camera that is
+already running keeps running.</p>
+<ol>
+<li>Press <strong>Refresh</strong> to ask again.</li>
+<li>If it keeps happening, close the phone's webcam app or unplug the camera that was plugged in
+last, then press <strong>Refresh</strong>.</li>
+<li>If that does not help, restart the computer: a driver that stopped answering often comes
+back after a restart.</li>
 </ol>
 <h3 id="a-phone-camera-stops-freezes-or-shows-black">A phone camera stops, freezes or shows black <a class="heading-link" href="#a-phone-camera-stops-freezes-or-shows-black" aria-label="Link to: A phone camera stops, freezes or shows black"><span aria-hidden="true">#</span></a></h3>
 <p>A phone used as a camera stops sending pictures when it locks, sleeps or gets hot. lumap says
@@ -651,7 +665,7 @@ line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) c
             <a class="prev" rel="prev" href="requirements.html"><span>Previous</span>System requirements</a>
             <a class="next" rel="next" href="whats-new/0-16.html"><span>Next</span>What's new in lumap 0.16</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
