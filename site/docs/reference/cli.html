@@ -251,7 +251,7 @@
 <p>Example: Write one picture per projector into the folder frames.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap render show.lumap.toml --out frames">Copy</button><pre tabindex="0"><code class="language-text">lumap render show.lumap.toml --out frames</code></pre></div>
 <h2 id="lumap-validate">lumap validate <a class="heading-link" href="#lumap-validate" aria-label="Link to: lumap validate"><span aria-hidden="true">#</span></a></h2>
-<p>Check a project file and report problems. Exit code 1 when there are errors.</p>
+<p>Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap validate &lt;PROJECT&gt;</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap validate"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
@@ -261,7 +261,7 @@
 <p>Example: Say what is wrong with a show, before the audience does.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap validate show.lumap.toml</code></pre></div>
 <h2 id="lumap-migrate">lumap migrate <a class="heading-link" href="#lumap-migrate" aria-label="Link to: lumap migrate"><span aria-hidden="true">#</span></a></h2>
-<p>Rewrite a project file in the current schema.</p>
+<p>Rewrite a project file in the current schema, as lumap opens it, saying what it put right.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap migrate [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap migrate [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap migrate"><table class="api-table">
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>

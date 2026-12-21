@@ -164,7 +164,9 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
     assert_eq!(st, 200);
 
     let applied = ed.poll_remote(1.2);
-    assert!(applied >= 4, "expected >=4 applied commands, got {applied}");
+    // The notice, the game input and the question are taken. The answer to the card is not: it
+    // came over the full link with no paired phone, which cannot say it is the owner.
+    assert_eq!(applied, 3, "applied commands");
     assert_eq!(
         ed.rules.recent.front().map(|n| n.title.as_str()),
         Some("Visitor")
@@ -173,13 +175,11 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
     assert!(ed.game.phone_launch);
     assert_eq!(
         ed.pending_phone_assistant,
-        vec![
-            RemoteCommand::AssistantAsk("Snap desk".into()),
-            RemoteCommand::AssistantApprove {
-                id: "req-1".into(),
-                allow: true,
-            },
-        ]
+        vec![RemoteCommand::AssistantAsk("Snap desk".into())]
+    );
+    assert_eq!(
+        ed.status,
+        lumap_session::state::copilot_card::CARD_ANSWER_REFUSED
     );
 }
 

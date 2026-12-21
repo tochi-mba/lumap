@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A show file with a value just outside its range opens with that value held at the nearest end (a hidden layer stays hidden, the double-GO guard stays on) instead of reset to its default. Renaming a surface or a piece of content carries its followers, memory pins and Path Light rule with it. `lumap validate` and `lumap migrate` say what opening puts right. Inbound webhooks get a **Copy secret** button, and a show with a webhook that has no secret says so when it opens. A GO sent over OSC with a Nil argument fires.
 - *Put it back* names a knocked camera as the camera and a pulled-out cabinet as a moved object, and asks you to scan again rather than move the picture when the camera's view changed too much to trust or the fit is no plausible bump.
 - A very sharp, bright scan records how precise its readings really are (down to a few thousandths of a pixel) instead of rounding them all up to 0.02 px.
 - On the phone remote, only your own paired phone can approve or skip a Co-Pilot step. The full link opened without pairing is told that only the owner can answer, and nothing happens.
