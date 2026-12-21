@@ -427,7 +427,7 @@ fn a_try_put_back_by_the_companion_going_live_is_no_line_to_undo_tonight() {
         cooldown_seconds: 0.0,
     });
     let lines = e.bus.tonight.len();
-    e.try_rule("r", 1.0, std::time::Instant::now()).unwrap();
+    e.try_rule("r", 1.0, Instant::now()).unwrap();
     assert!(e.project.blackout);
     let live = CommandEnvelope::new(Actor::Companion(CompanionAsker::Phone), Command::GoLive);
     e.dispatch_approved(live, 1.0).unwrap();

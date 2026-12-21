@@ -188,8 +188,8 @@ mod tests {
         let (show, steps) = (e.project.clone(), e.history.undo_len());
         apply(&mut e, "dark", Pick::Try);
         assert!(e.project.blackout, "Try it does it for real");
-        e.dispatch(CommandEnvelope::new(Actor::Person, Command::GoLive), 1.0)
-            .unwrap();
+        let live = e.dispatch(CommandEnvelope::new(Actor::Person, Command::GoLive), 1.0);
+        assert!(live.is_ok(), "{live:?}");
         assert!(e.show_mode);
         assert_eq!(e.project, show, "live as it was before the try");
         assert_eq!(e.history.undo_len(), steps);
