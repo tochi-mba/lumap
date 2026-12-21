@@ -328,3 +328,130 @@ fn a_half_faded_pixel_gives_half_the_light() {
     let light = f32::from(px[0]) * f32::from(px[3]) / 255.0;
     assert!((light - 100.0).abs() < 6.0, "{light}");
 }
+
+#[test]
+fn a_far_reflection_does_not_stretch_the_reach_and_a_split_room_stays_whole() {
+    let mask = |read: &dyn Fn(u32, u32) -> bool| {
+        Gray::from_fn(640, 360, |x, y| if read(x, y) { 255 } else { 0 })
+    };
+    let photo = |read: &Gray| Gray::from_fn(640, 360, |x, y| read.get(x, y) / 2);
+    // Light that ends at x 400, and a mirror that throws a patch of it far to the right.
+    let read = mask(&|x, y| x < 400 || ((594..606).contains(&x) && (174..186).contains(&y)));
+    let reach = Reach::from_decoded(&read, (640, 360));
+    assert_eq!(count(&reach.room_edges(&photo(&read))), 0);
+    assert_eq!(reach.fade_at([500.5, 180.5]), 0.0, "between the two");
+    // A dark strip from top to bottom splits the room: both parts are lit, both sides edges.
+    let read = mask(&|x, _| !(300..340).contains(&x));
+    let reach = Reach::from_decoded(&read, (640, 360));
+    let edges = reach.room_edges(&photo(&read));
+    for (x0, name) in [(300, "left"), (340, "right")] {
+        assert!(
+            (x0 - 2..=x0 + 2).any(|x| edges.get(x, 180) > 0),
+            "the strip's {name} side"
+        );
+    }
+    assert_eq!(reach.fade_at([600.5, 180.5]), 1.0);
+}
+
+/// A camera with a wide lens in front of a flat wall that is all inside the projector's light:
+/// its frame bows in on the wall, so what it reads of the picture is not convex.
+fn wide_camera() -> Correspondence {
+    let (w, h) = (640u32, 360u32);
+    let proj = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let (dx, dy) = (x as f32 + 0.5 - 320.0, y as f32 + 0.5 - 180.0);
+            let r2 = (dx * dx + dy * dy) / (320.0 * 320.0 + 180.0 * 180.0);
+            let f = 0.8 * (1.0 + 0.25 * r2);
+            [320.0 + f * dx, 180.0 + f * dy]
+        })
+        .collect::<Vec<[f32; 2]>>();
+    Correspondence {
+        cam_w: w,
+        cam_h: h,
+        proj_w: w,
+        proj_h: h,
+        confidence: vec![255; proj.len()],
+        band: Vec::new(),
+        proj,
+    }
+}
+
+#[test]
+fn a_wide_camera_s_bowed_frame_is_the_border_all_along() {
+    let corr = wide_camera();
+    let map = corr.invert();
+    let photo = Gray::from_fn(
+        640,
+        360,
+        |x, y| {
+            if map.get(x, y).is_some() {
+                160
+            } else {
+                0
+            }
+        },
+    );
+    let found = canny(&blur(&photo, 1.2), 25.0, 70.0);
+    assert!(count(&found) > 500, "the edge finder sees the bowed line");
+    let reach = Reach::of_scan(&corr, &map);
+    assert_eq!(count(&reach.room_edges(&photo)), 0);
+    // Its middle lies 27 pixels in, past what a bay of any other kind gives up.
+    assert_eq!(reach.fade_at([320.5, 20.5]), 0.0, "past the camera's frame");
+    assert_eq!(reach.fade_at([320.5, 180.5]), 1.0);
+}
+
+#[test]
+fn what_one_camera_s_frame_cut_off_and_another_read_is_not_cut_off() {
+    let row = |v: [u8; 4]| Gray {
+        width: 4,
+        height: 1,
+        data: v.to_vec(),
+    };
+    let mut a = Sight {
+        read: row([255, 255, 0, 0]),
+        cut: row([0, 255, 0, 0]),
+    };
+    a.join(&Sight {
+        read: row([0, 255, 255, 0]),
+        cut: row([0, 0, 255, 0]),
+    });
+    assert_eq!(a.read, row([255, 255, 255, 0]));
+    assert_eq!(a.cut, row([0, 0, 255, 0]));
+    let small = a.resized((2, 1));
+    assert_eq!(
+        (small.read.data, small.cut.data),
+        (vec![255, 255], vec![0, 255])
+    );
+}
+
+#[test]
+fn a_small_light_in_the_camera_s_picture_has_its_own_border() {
+    // 200 by 112 of the camera's 960 by 540 pixels: 4.3 % of them.
+    let lit = |x: u32, y: u32| (380..580).contains(&x) && (214..326).contains(&y);
+    let proj: Vec<[f32; 2]> = (0..540u32)
+        .flat_map(|y| (0..960u32).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            if lit(x, y) {
+                [(x - 380) as f32 * 3.2 + 1.6, (y - 214) as f32 * 3.2 + 1.6]
+            } else {
+                [f32::NAN; 2]
+            }
+        })
+        .collect();
+    let corr = Correspondence {
+        cam_w: 960,
+        cam_h: 540,
+        proj_w: 640,
+        proj_h: 360,
+        confidence: vec![255; proj.len()],
+        band: Vec::new(),
+        proj,
+    };
+    let leak = Gray::from_fn(960, 540, |x, y| if lit(x, y) { 60 } else { 20 });
+    let reach = Reach::in_photo(&corr);
+    assert!(count(&crate::room_view::edges(&leak)) > 300);
+    assert_eq!(count(&crate::room_view::room_edges(&leak, &reach)), 0);
+    assert_eq!(reach.fade_at([390.5, 270.5]), 1.0, "ten pixels in");
+    assert_eq!(reach.fade_at([300.5, 270.5]), 0.0, "past the light");
+}

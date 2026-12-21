@@ -183,6 +183,7 @@
           <li class="level-2"><a href="#when-a-new-scan-replaces-the-old-one">When a new scan replaces the old one</a></li>
           <li class="level-2"><a href="#removing-scans-nothing-uses">Removing scans nothing uses</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
+          <li class="level-2"><a href="#what-counts-as-an-edge">What counts as an edge</a></li>
           <li class="level-2"><a href="#relief-and-the-lens-bend">Relief and the lens bend</a></li>
           <li class="level-2"><a href="#room-up-and-per-face-level-rays">Room up and per-face level rays</a></li>
           <li class="level-2"><a href="#reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values</a></li>
@@ -320,6 +321,48 @@ and dark wood the projector lights is. The scan keeps that direct light in <code
 where bounced light flipped stripes in <code>glow.png</code>, beside its other files, so a reopened show
 answers the same way and the close-up checks know where the glow was. A scan made before
 these files were kept judges by brightness, as it did then; scan again to get the new answer.</p>
+<h2 id="what-counts-as-an-edge">What counts as an edge <a class="heading-link" href="#what-counts-as-an-edge" aria-label="Link to: What counts as an edge"><span aria-hidden="true">#</span></a></h2>
+<p>The projector's picture ends somewhere on the wall: past that line the camera read nothing.
+lumap calls the part of the picture the camera did read the projector's <strong>reach</strong>: the smallest
+shape without dents round everything it read, less what lies past the camera's own frame. Along
+the border of the reach the photo, the depth and the readings all stop at once, so an edge
+finder would see a strong line there all the way round. That line is the projector's own
+rectangle, not the room, so lumap leaves it out of the room's edges.</p>
+<ul>
+<li>An edge counts only inside the reach. An edge that runs along the border of the reach, within
+about 1.5 % of the picture's shorter side (16 pixels on a 1080p projector; more, up to 4 %,
+for a camera with few pixels), is dropped: its outer side is unknown. This covers the soft
+fringe the camera sees where the light stops, too.</li>
+<li>An edge that runs straight across the border and on into the picture is kept: the side of a
+door that reaches the top of the picture still counts. One that meets the border at a slant
+loses its last bit there. Any edge further in is kept.</li>
+<li>A real edge of the room that lies along the border, inside that band, cannot be told from the
+border and is dropped as well. The usual case is a corner of the wall that meets the frame.
+To light it, aim the projector so the corner sits a little inside the picture.</li>
+<li>A dark or hidden thing is not the border: a hole inside the picture, a dark television or
+doorway that runs off its side, the strip of wall a box hides from the camera. Their edges
+stay, except close to the border: the last 5 to 6 % of the picture's shorter side (about 60
+pixels on a 1080p projector), up to 8 % for a camera with few pixels.</li>
+<li>A thing that covers a whole side of the picture, such as a dark curtain from top to bottom,
+does count as the end of the light.</li>
+<li>A small patch read far from the rest, such as a reflection in a mirror, does not count as
+part of the reach.</li>
+<li>When the camera read almost nothing (under 5 % of the picture), lumap cannot tell where the
+light ends, and only the edge of the picture itself counts as the border.</li>
+</ul>
+<p><strong>What it can get wrong.</strong> Where the camera's own frame cuts the picture off, lumap knows it,
+even when a wide lens or the corner of the room bends that line. Where the reading stops for
+another reason (<a class="term" data-term="glare" href="calibration-studio.html">glare</a>, or light too weak to read) along a line that bends inwards by more than
+about 4 % of the picture's shorter side, lumap takes the dent for a dark thing in the room, and
+a line can show along it. A scan in a darker room, or with the camera facing the wall more
+squarely, usually reads further and removes it.</p>
+<p>A surface whose whole outline is the border is not suggested, and nothing on the border is
+there to snap to. The same rule makes the edges <em>Trace the room</em> runs along, the edges drawn
+over the scan's results and played on the wall after it, the <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> and corners <em>Show the
+room's edges</em> outlines, the picture of a <em>Room edges</em> source, and the <a class="term" data-term="depth-step" href="../design/room-effects.html">depth steps</a> and rims of
+the projector's shadows that <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a> read. The edges are worked out again from the scan's
+photo every time a show opens, so a scan made before this rule follows it too, with no need to
+scan again.</p>
 <h2 id="relief-and-the-lens-bend">Relief and the lens bend <a class="heading-link" href="#relief-and-the-lens-bend" aria-label="Link to: Relief and the lens bend"><span aria-hidden="true">#</span></a></h2>
 <p>A scan pairs every camera pixel with a projector pixel. The camera and the projector stand
 apart, so all those pairs obey one two-view rule for the whole room (a fundamental matrix

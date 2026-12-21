@@ -4,9 +4,9 @@
 //! [`lumap_vision::reach`]).
 
 use super::ScanData;
-use lumap_vision::reach::{camera_px, decoded, Reach};
+use lumap_vision::reach::{camera_px, decoded, Reach, Sight};
 use lumap_vision::room_features::{self, Scanned};
-use lumap_vision::{Gray, Rgba};
+use lumap_vision::Rgba;
 
 /// The room left round what the projector lights when its part of the photo is shown.
 const MARGIN: f64 = 0.04;
@@ -27,26 +27,34 @@ impl ScanData {
     }
 
     /// The projector's reach at `size` (the size room effects draw at): what every one of them
-    /// fades to nothing before. Each pixel was read when the projector pixel under its centre
-    /// was; the whole picture when the scan read nothing.
+    /// fades to nothing before. What any camera of the scan read counts: a part of the picture
+    /// only a second camera saw stays lit. The whole picture when the scan read nothing.
     #[must_use]
     pub fn reach_at(&self, size: (u32, u32)) -> Reach {
-        let full = decoded(&self.map);
-        let (pw, ph) = (full.width, full.height);
-        if pw == 0 || ph == 0 || size.0 == 0 || size.1 == 0 {
-            return Reach::whole(size.0, size.1);
+        let mut sight = self.wall_sight();
+        for v in self.views.values() {
+            sight.join(&Sight::of_map(&v.map, (v.corr.cam_w, v.corr.cam_h)));
         }
+        self.reach_of(&sight, size)
+    }
+
+    /// The reach of the wall camera alone at `size`. The scan's edges, steps and shadows all
+    /// come from its photo, so they end where it stopped reading, whatever another camera saw.
+    pub(crate) fn wall_reach_at(&self, size: (u32, u32)) -> Reach {
+        self.reach_of(&self.wall_sight(), size)
+    }
+
+    fn wall_sight(&self) -> Sight {
+        Sight::of_map(&self.map, (self.corr.cam_w, self.corr.cam_h))
+    }
+
+    fn reach_of(&self, sight: &Sight, size: (u32, u32)) -> Reach {
         let (sx, sy) = (
-            f64::from(pw) / f64::from(size.0),
-            f64::from(ph) / f64::from(size.1),
+            self.map.proj_w as f32 / size.0.max(1) as f32,
+            self.map.proj_h as f32 / size.1.max(1) as f32,
         );
-        let small = Gray::from_fn(size.0, size.1, |x, y| {
-            let px = (((f64::from(x) + 0.5) * sx) as u32).min(pw - 1);
-            let py = (((f64::from(y) + 0.5) * sy) as u32).min(ph - 1);
-            full.get(px, py)
-        });
-        let across = camera_px(&self.corr, &full) / sx.max(sy) as f32;
-        Reach::seen_by(&small, size, across)
+        let across = camera_px(&self.corr, &decoded(&self.map)) / sx.max(sy).max(1e-6);
+        Reach::of_sight(&sight.resized(size), size, across)
     }
 
     /// Keeps how sharp the projector is at each camera pixel, and judges the room's edges

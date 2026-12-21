@@ -47,19 +47,20 @@ dark* how pale the wall is, and *Focus* where the picture is sharp.
 
 ## Effects fade before the border of the picture
 
-Every room effect fades to nothing before the border of the projector's picture, so none of
-them shows the projector's rectangle. Near the border there is no light at all (about 1.5 % of
-the picture's shorter side, a little more for a camera with few pixels), then it rises softly
-to full light about 4 % to 6 % of the shorter side in. The border here is where the camera
-stopped reading the picture in the scan (with no scan, or one that read almost nothing, the
-edge of the picture itself). A dark television or a box that runs off the side of the picture
-is not that border, so effects stay lit round it. The fade is one rule for every effect, the
-ones to come included. Paint is yours to place and does not fade.
+Every room effect fades to nothing before the border of the projector's picture, so its
+rectangle does not show. Near the border there is no light at all (about 1.5 % of the picture's
+shorter side, a little more for a camera with few pixels), then it rises softly to full light
+about 4 % to 6 % of the shorter side in. The border here is where the cameras stopped reading
+the picture in the scan; what only a second camera read stays lit. With no scan, or one that
+read almost nothing, it is the edge of the picture itself. A dark television or a box that runs
+off the side of the picture is not that border, so effects stay lit round it. The fade is one
+rule for every effect, the ones to come included. Paint is yours to place and does not fade.
 
-The scan never takes the border of the picture for an edge of the room either (see
-[What counts as an edge](../rig/scan-details.md#what-counts-as-an-edge)), so the effects that
-travel along edges, such as *Trace the room*, *Kintsugi* and *Bioluminescent overgrowth*, never
-travel along it.
+The scan leaves the border of the picture out of the room's edges too, so the effects that
+travel along edges, such as *Trace the room*, *Kintsugi* and *Bioluminescent overgrowth*, do
+not run round it. One case can still show a line: light that stops along a line bent inwards
+because of glare or weak light (see [What counts as an
+edge](../rig/scan-details.md#what-counts-as-an-edge)).
 
 ## Light on the room's edges
 

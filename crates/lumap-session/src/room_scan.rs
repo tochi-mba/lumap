@@ -6,6 +6,7 @@ use lumap_core::project::Project;
 use lumap_sources::SourceSet;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::depth::Steps;
+use lumap_vision::reach::Reach;
 use lumap_vision::Gray;
 use std::collections::HashMap;
 use std::path::Path;
@@ -19,6 +20,8 @@ pub struct RoomScan {
     pub steps: Steps,
     /// The camera's view with the projector dark.
     pub black: Gray,
+    /// Where the projector's light ends in that view: its rectangle is no edge of the room.
+    pub reach: Reach,
     /// The camera picture's size.
     pub camera: (u32, u32),
 }
@@ -30,6 +33,7 @@ impl RoomScan {
             map: corr.invert(),
             steps: lumap_vision::depth::steps(corr),
             black,
+            reach: Reach::in_photo(corr),
             camera: (corr.cam_w, corr.cam_h),
         }
     }
@@ -72,7 +76,7 @@ impl RoomScan {
         let share =
             lumap_vision::room_view::mesh(&self.map, &self.steps, self.camera.0, self.camera.1);
         let edges = include_edges.then(|| {
-            let lines = lumap_vision::room_view::edges(&self.black);
+            let lines = lumap_vision::room_view::room_edges(&self.black, &self.reach);
             EdgeImage {
                 width: lines.width,
                 height: lines.height,

@@ -1,10 +1,12 @@
 //! The border of the projector's light is never one of the room's edges: on a flat wall that
 //! fills more than the light, as a scan is made and as it is read back.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::ScanData;
+use crate::room_scan::RoomScan;
 use crate::room_view::RoomViews;
+use crate::scan::multicam::AuxScanView;
 use crate::Editor;
 use lumap_core::project::{demo_project, SourceKind};
 use lumap_vision::features::{blur, canny};
@@ -103,4 +105,58 @@ fn the_room_edges_source_does_not_show_the_light_s_rectangle() {
     let mut with_box = crate::scan::beam_wall(dir.path().to_path_buf(), 2, Some(256));
     with_box.black = leak;
     assert!(lit_by_the_source(with_box) > 300, "a box still shows");
+}
+
+#[test]
+fn a_headless_render_does_not_show_the_light_s_rectangle_either() {
+    let dir = tempfile::tempdir().unwrap();
+    let scan = crate::scan::beam_wall(dir.path().to_path_buf(), 2, None);
+    let black = |with_box: bool| {
+        Gray::from_fn(720, 420, |x, y| {
+            if !((40..680).contains(&x) && (30..390).contains(&y)) {
+                20
+            } else if with_box && (200..400).contains(&x) && (100..300).contains(&y) {
+                120
+            } else {
+                60
+            }
+        })
+    };
+    let drawn = |with_box| {
+        let mesh = RoomScan::new(&scan.corr, black(with_box)).to_scan_mesh(true);
+        mesh.edges.unwrap().data.iter().filter(|v| **v > 0).count()
+    };
+    assert_eq!(drawn(false), 0, "nothing on a flat wall");
+    assert!(drawn(true) > 500, "a box still shows");
+}
+
+#[test]
+fn what_only_a_second_camera_read_stays_lit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut scan = crate::scan::beam_wall(dir.path().to_path_buf(), 2, None);
+    let side = AuxScanView {
+        camera_id: "side".into(),
+        camera_name: "Side".into(),
+        role: lumap_core::project::CameraRole::SecondView,
+        corr: scan.corr.clone(),
+        map: scan.map.clone(),
+        white: scan.white.clone(),
+        black: scan.black.clone(),
+        stats: scan.stats.clone(),
+        lag_ms: 100,
+    };
+    // The wall camera read only the left half of the picture.
+    for p in &mut scan.corr.proj {
+        if p[0] >= 320.0 {
+            *p = [f32::NAN; 2];
+        }
+    }
+    scan.map = scan.corr.invert();
+    let right = [160.5, 60.5];
+    let size = (213, 120);
+    assert_eq!(scan.reach_at(size).fade_at(right), 0.0, "one camera");
+    scan.views.insert("side".into(), side);
+    assert_eq!(scan.reach_at(size).fade_at(right), 1.0, "two cameras");
+    // The edges still come from the wall camera's photo, and end with it.
+    assert_eq!(scan.wall_reach_at(size).fade_at(right), 0.0);
 }

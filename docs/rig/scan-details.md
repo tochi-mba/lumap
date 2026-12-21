@@ -152,25 +152,38 @@ these files were kept judges by brightness, as it did then; scan again to get th
 
 The projector's picture ends somewhere on the wall: past that line the camera read nothing.
 lumap calls the part of the picture the camera did read the projector's **reach**: the smallest
-shape without dents that holds everything it read, in one piece or not. Along the border of the
-reach the photo, the depth and the readings all stop at once, so an edge finder would see a
-strong line there all the way round. That line is the projector's own rectangle, not the room,
-and lumap never takes it for an edge.
+shape without dents round everything it read, less what lies past the camera's own frame. Along
+the border of the reach the photo, the depth and the readings all stop at once, so an edge
+finder would see a strong line there all the way round. That line is the projector's own
+rectangle, not the room, so lumap leaves it out of the room's edges.
 
 - An edge counts only inside the reach. An edge that runs along the border of the reach, within
   about 1.5 % of the picture's shorter side (16 pixels on a 1080p projector; more, up to 4 %,
   for a camera with few pixels), is dropped: its outer side is unknown. This covers the soft
   fringe the camera sees where the light stops, too.
-- An edge that runs across the border is kept: the side of a door that reaches the top of the
-  picture still counts, right up to the border. So is any edge further in.
+- An edge that runs straight across the border and on into the picture is kept: the side of a
+  door that reaches the top of the picture still counts. One that meets the border at a slant
+  loses its last bit there. Any edge further in is kept.
 - A real edge of the room that lies along the border, inside that band, cannot be told from the
   border and is dropped as well. The usual case is a corner of the wall that meets the frame.
   To light it, aim the projector so the corner sits a little inside the picture.
 - A dark or hidden thing is not the border: a hole inside the picture, a dark television or
   doorway that runs off its side, the strip of wall a box hides from the camera. Their edges
-  stay, except for the last few percent before the border itself.
+  stay, except close to the border: the last 5 to 6 % of the picture's shorter side (about 60
+  pixels on a 1080p projector), up to 8 % for a camera with few pixels.
+- A thing that covers a whole side of the picture, such as a dark curtain from top to bottom,
+  does count as the end of the light.
+- A small patch read far from the rest, such as a reflection in a mirror, does not count as
+  part of the reach.
 - When the camera read almost nothing (under 5 % of the picture), lumap cannot tell where the
   light ends, and only the edge of the picture itself counts as the border.
+
+**What it can get wrong.** Where the camera's own frame cuts the picture off, lumap knows it,
+even when a wide lens or the corner of the room bends that line. Where the reading stops for
+another reason (glare, or light too weak to read) along a line that bends inwards by more than
+about 4 % of the picture's shorter side, lumap takes the dent for a dark thing in the room, and
+a line can show along it. A scan in a darker room, or with the camera facing the wall more
+squarely, usually reads further and removes it.
 
 A surface whose whole outline is the border is not suggested, and nothing on the border is
 there to snap to. The same rule makes the edges *Trace the room* runs along, the edges drawn

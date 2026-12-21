@@ -181,6 +181,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#paint-on-the-wall">Paint on the wall</a></li>
           <li class="level-2"><a href="#what-an-effect-reads-from-the-scan">What an effect reads from the scan</a></li>
+          <li class="level-2"><a href="#effects-fade-before-the-border-of-the-picture">Effects fade before the border of the picture</a></li>
           <li class="level-2"><a href="#light-on-the-rooms-edges">Light on the room's edges</a></li>
           <li class="level-2"><a href="#light-and-relief">Light and relief</a></li>
           <li class="level-2"><a href="#settings-and-the-physics-effects">Settings and the physics effects</a></li>
@@ -225,6 +226,20 @@ many seconds a line stays; 0 keeps it until you clear it.</p>
 scan would improve. <em>Ledges and corners</em> are the tops and corners that stand out, <em>Depth</em> and <em>Depth
 steps</em> how far things stand off the wall, <em><a class="term" data-term="blind-spot" href="../rig/several-cameras.html">Blind spots</a></em> what the projector cannot reach, <em>Light and
 dark</em> how pale the wall is, and <em>Focus</em> where the picture is sharp.</p>
+<h2 id="effects-fade-before-the-border-of-the-picture">Effects fade before the border of the picture <a class="heading-link" href="#effects-fade-before-the-border-of-the-picture" aria-label="Link to: Effects fade before the border of the picture"><span aria-hidden="true">#</span></a></h2>
+<p>Every room effect fades to nothing before the border of the projector's picture, so its
+rectangle does not show. Near the border there is no light at all (about 1.5 % of the picture's
+shorter side, a little more for a camera with few pixels), then it rises softly to full light
+about 4 % to 6 % of the shorter side in. The border here is where the cameras stopped reading
+the picture in the scan; what only a second camera read stays lit. With no scan, or one that
+read almost nothing, it is the edge of the picture itself. A dark television or a box that runs
+off the side of the picture is not that border, so effects stay lit round it. The fade is one
+rule for every effect, the ones to come included. Paint is yours to place and does not fade.</p>
+<p>The scan leaves the border of the picture out of the room's edges too, so the effects that
+travel along edges, such as <em>Trace the room</em>, <em><a class="term" data-term="kintsugi" href="#light-and-relief">Kintsugi</a></em> and <em><a class="term" data-term="bioluminescent-overgrowth" href="#settings-and-the-physics-effects">Bioluminescent overgrowth</a></em>, do
+not run round it. One case can still show a line: light that stops along a line bent inwards
+because of glare or weak light (see <a href="../rig/scan-details.html#what-counts-as-an-edge">What counts as an
+edge</a>).</p>
 <h2 id="light-on-the-rooms-edges">Light on the room's edges <a class="heading-link" href="#light-on-the-rooms-edges" aria-label="Link to: Light on the room's edges"><span aria-hidden="true">#</span></a></h2>
 <p>After a scan, the <strong><a class="term" data-term="library" href="library.html">Library</a></strong> lists the shelves, frames and upright edges that look good lit,
 under <strong>Light on the room's edges</strong>. Each is named by what it is and where it is: &quot;Long ledge,
@@ -313,7 +328,7 @@ passing through. See <a href="creatures-and-illusions.html#dome-over-your-mug">M
             <a class="prev" rel="prev" href="creatures-and-illusions.html"><span>Previous</span>Mote and 3D illusions</a>
             <a class="next" rel="next" href="design-on-the-room.html"><span>Next</span>Design on the room</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-effects.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20effects&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-effects.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-effects.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20effects&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-effects.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

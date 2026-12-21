@@ -270,6 +270,25 @@ pub fn edges(black: &Gray) -> Gray {
     })
 }
 
+/// What [`edges`] finds in the dark photo, faded to nothing before the border of the light the
+/// projector leaks when it shows black. `reach` is [`Reach::in_photo`]; one of another size
+/// than the photo fades nothing.
+#[must_use]
+pub fn room_edges(black: &Gray, reach: &Reach) -> Gray {
+    let mut out = edges(black);
+    fade(&mut out, reach);
+    out
+}
+
+/// Takes `lines` down by the fade of `reach`, when it is of their size.
+fn fade(lines: &mut Gray, reach: &Reach) {
+    if (reach.width, reach.height) == (lines.width, lines.height) {
+        for (v, f) in lines.data.iter_mut().zip(&reach.fade.data) {
+            *v = (f32::from(*v) * f).round() as u8;
+        }
+    }
+}
+
 /// How many spots in from each side of a step's band its middle starts. The planes compared
 /// lie three spots apart, so the band around a step is about six spots wide; what is left two
 /// spots in from every side of it lies along the step itself.
@@ -286,8 +305,6 @@ const STEP_LIGHT: u8 = 170;
 /// All of it fades to nothing before the border of the projector's light, which is no edge.
 pub fn blended_edges(black: &Gray, lit: &Gray, corr: &Correspondence, steps: &Steps) -> Gray {
     let mut out = edges(black);
-    let reach = Reach::in_photo(corr);
-    let inside = (reach.width, reach.height) == (out.width, out.height);
     let crest = crests(steps);
     let spacing = steps.spacing.max(1);
     let fits = lit.is_consistent() && (lit.width, lit.height) == (corr.proj_w, corr.proj_h);
@@ -303,12 +320,10 @@ pub fn blended_edges(black: &Gray, lit: &Gray, corr: &Correspondence, steps: &St
             if cx < steps.size.0 && crest.get(cy * steps.size.0 + cx) == Some(&true) {
                 v = v.max(STEP_LIGHT);
             }
-            if inside {
-                v = (f32::from(v) * reach.fade.get(x, y)).round() as u8;
-            }
             out.set(x, y, v);
         }
     }
+    fade(&mut out, &Reach::in_photo(corr));
     out
 }
 

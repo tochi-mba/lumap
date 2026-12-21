@@ -115,7 +115,7 @@ pub fn compute(scan: &ScanData, size: (u32, u32)) -> RoomFields {
         photo: &scan.photo,
         blur: Some(&optics.blur),
         projector_per_px: sx as f32,
-        reach: Some(&scan.reach_at(size)),
+        reach: Some(&scan.wall_reach_at(size)),
     })
 }
 
