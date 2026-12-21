@@ -325,7 +325,7 @@ impl Editor {
     #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch(&mut self, env: CommandEnvelope, now: f64) -> Result<CommandOutcome, String> {
         let meta = env.command.meta();
-        if !env.actor.allows_scope(meta.auth_scope) {
+        if !self.scope_allows(&env, &meta) {
             let msg = format!(
                 "{} is not authorized to invoke {}",
                 env.actor.label(),

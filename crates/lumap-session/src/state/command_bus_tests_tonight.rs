@@ -412,9 +412,9 @@ fn companion_asks_before_turning_the_music_up_even_in_small_steps() {
     assert!((e.project.ambient.sound_level - 0.8).abs() < 1e-9);
 }
 
-/// Going live is the owner's alone (`show.go_live` is a local-UI command no companion asker
-/// may invoke, even with a yes), so the companion can never be the one whose Go live puts a
-/// try back. The real way in: the companion asks and is refused, changing nothing; the owner
+/// Going live is the owner's alone (`Never` in the rights table, and a local-UI command, so no
+/// companion asker may invoke it, even with a yes), so the companion can never be the one whose
+/// Go live puts a try back. The real way in: the companion asks and is refused, changing nothing; the owner
 /// goes live, which puts the try back, and that leaves nothing tonight to undo.
 #[test]
 fn a_try_put_back_by_the_companion_going_live_is_no_line_to_undo_tonight() {
@@ -457,4 +457,91 @@ fn a_try_put_back_by_the_companion_going_live_is_no_line_to_undo_tonight() {
         lines,
         "nothing tonight brings the try back"
     );
+}
+
+/// The rights table never promises a yes the bus refuses: every command it says the companion
+/// asks first about runs after the owner's yes through the real funnel (it may still fail on its
+/// own terms, such as a name that is not there, but never as not authorized, never as still
+/// waiting for a yes, and never as passed on to lumap's window, which a companion step does not
+/// reach), and every never is refused with and without a yes, changing nothing.
+#[test]
+fn every_asks_first_command_runs_after_a_yes_and_every_never_is_refused() {
+    use lumap_core::companion::rights::{command_right_with, CompanionRight};
+    let (mut asks_first, mut never) = (0, 0);
+    for cmd in lumap_core::command::command_examples() {
+        let mut e = comp_editor();
+        let right = command_right_with(&cmd, &e.companion_right_context(&cmd));
+        let env = CommandEnvelope::new(Actor::Companion(CompanionAsker::Owner), cmd.clone());
+        match right {
+            CompanionRight::AsksFirst => {
+                asks_first += 1;
+                match e.dispatch_approved(env, 1.0) {
+                    Ok(done) => assert_ne!(
+                        done.message.as_deref(),
+                        Some("deferred-to-shell"),
+                        "{cmd:?}: the yes ran nothing"
+                    ),
+                    Err(why) => {
+                        assert!(!why.contains("not authorized"), "{cmd:?}: {why}");
+                        assert!(!why.contains("Needs your OK first"), "{cmd:?}: {why}");
+                    }
+                }
+            }
+            CompanionRight::Never => {
+                never += 1;
+                let before = e.project.clone();
+                let windows = e.open_outputs.clone();
+                assert!(e.dispatch(env.clone(), 1.0).is_err(), "{cmd:?}");
+                assert!(e.dispatch_approved(env, 2.0).is_err(), "{cmd:?}");
+                assert!(!e.show_mode, "{cmd:?}");
+                assert!(e.project == before, "{cmd:?} changed the show");
+                assert_eq!(e.open_outputs, windows, "{cmd:?}");
+            }
+            CompanionRight::DoesIt => {}
+        }
+    }
+    assert!(asks_first >= 20, "{asks_first}");
+    assert!(never >= 10, "{never}");
+}
+
+/// A yes for one of lumap's own controls is for that one command, once, from the owner: a guest's
+/// phone never gets past, a second try has no yes, and a show that is live still refuses it.
+#[test]
+fn a_yes_opens_one_local_control_once_and_the_live_rules_still_hold() {
+    let mut e = comp_editor();
+    let as_who = |asker, cmd| CommandEnvelope::new(Actor::Companion(asker), cmd);
+    let open = |output: &str| Command::OpenWindow {
+        output: output.into(),
+    };
+
+    let err = e
+        .dispatch(as_who(CompanionAsker::Phone, open("left")), 1.0)
+        .unwrap_err();
+    assert!(err.contains("not authorized"), "no yes, no way past: {err}");
+    let err = e
+        .dispatch_approved(as_who(CompanionAsker::GuestPhone, open("left")), 1.0)
+        .unwrap_err();
+    assert!(err.contains("not authorized"), "{err}");
+    assert!(e.open_outputs.is_empty());
+
+    e.dispatch_approved(as_who(CompanionAsker::Phone, open("left")), 2.0)
+        .unwrap();
+    assert_eq!(e.open_outputs, vec!["left".to_string()]);
+    let err = e
+        .dispatch(as_who(CompanionAsker::Phone, open("right")), 3.0)
+        .unwrap_err();
+    assert!(err.contains("not authorized"), "the yes was used: {err}");
+    assert_eq!(e.open_outputs, vec!["left".to_string()]);
+
+    e.dispatch(CommandEnvelope::new(Actor::Person, Command::GoLive), 4.0)
+        .unwrap();
+    let windows = e.open_outputs.clone();
+    let close = Command::CloseWindow {
+        output: "left".into(),
+    };
+    let err = e
+        .dispatch_approved(as_who(CompanionAsker::Phone, close), 5.0)
+        .unwrap_err();
+    assert!(err.contains("stays open during the show"), "{err}");
+    assert_eq!(e.open_outputs, windows);
 }

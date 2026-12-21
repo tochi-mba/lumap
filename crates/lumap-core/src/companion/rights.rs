@@ -5,10 +5,12 @@
 //! - [`CompanionRight::DoesIt`]: ambient pieces, brightness, itself (move, mood, look, quiet,
 //!   card, page), timers, a sound level that goes down or stays where it is.
 //! - [`CompanionRight::AsksFirst`]: says it and waits for a yes (typed, spoken, or tapped) --
-//!   saving, deleting, starting or stopping a show, moving a surface, any sound level louder than
-//!   it is now, a light on a person, anything that costs over a cent.
-//! - [`CompanionRight::Never`]: the scan and camera settings, sharing or network settings, files,
-//!   keys, its own rights.
+//!   deleting, running or stopping cues and games, storing a cue, adding, renaming or restyling
+//!   a surface, opening a projector window, any sound level louder than it is now, a light on a
+//!   person, anything that costs over a cent. Every command here really runs after the yes.
+//! - [`CompanionRight::Never`]: the scan and camera settings, sharing or network settings, files
+//!   (saving the show too), keys, its own rights, going live or leaving show mode, the owner's
+//!   undo history, and what only lumap's own window can do.
 
 use super::understand::LocalIntent;
 use super::CompanionCommand;
@@ -185,13 +187,10 @@ pub fn command_right_with(cmd: &Command, ctx: &RightContext) -> CompanionRight {
         | Command::Identify
         | Command::SetWallHeld { .. }
         | Command::PushToWall
-        | Command::GoLive
-        | Command::LeaveLive
         | Command::PlayRoomBreaker
         | Command::StopRoomBreaker
         | Command::PlayRoomGame { .. }
         | Command::ToggleGameMode { .. }
-        | Command::ApplyRoomEffect { .. }
         | Command::SetCompanionEnabled { .. }
         | Command::DispatchNotification { .. }
         | Command::SelectSurface { .. }
@@ -201,14 +200,25 @@ pub fn command_right_with(cmd: &Command, ctx: &RightContext) -> CompanionRight {
         | Command::ApplyLook { .. }
         | Command::SetOverlay { .. }
         | Command::OpenWindow { .. }
-        | Command::CloseWindow { .. }
-        | Command::ToggleProjectors
-        | Command::Undo
-        | Command::Redo
-        | Command::Save => CompanionRight::AsksFirst,
+        | Command::CloseWindow { .. } => CompanionRight::AsksFirst,
 
         // Never: scan and camera settings, hardware/display configuration.
-        Command::RescanDisplays | Command::ScanAll | Command::AlignCheck => CompanionRight::Never,
+        Command::RescanDisplays
+        | Command::ScanAll
+        | Command::AlignCheck
+        // Starting and leaving show mode, and the owner's own undo history: show mode is the
+        // owner's alone, and undo or redo would take back the owner's own work (what the
+        // companion did itself is taken back with *Undo what it did tonight* instead).
+        | Command::GoLive
+        | Command::LeaveLive
+        | Command::Undo
+        | Command::Redo
+        // Saving writes the show's file (files are never the companion's). Showing or hiding
+        // the projector windows and a room effect are done by lumap's own window, not by the
+        // command (`deferred-to-shell`), so a yes would run nothing.
+        | Command::Save
+        | Command::ToggleProjectors
+        | Command::ApplyRoomEffect { .. } => CompanionRight::Never,
     };
 
     if base == CompanionRight::Never {
@@ -613,9 +623,8 @@ mod tests {
             CompanionRight::AsksFirst
         );
 
-        // Says it, waits for a yes: saving, deleting, show start/stop, moving surface, light on person, >1 cent.
+        // Says it, waits for a yes: cues, stopping a show, surfaces, light on person, >1 cent.
         for cmd in [
-            Command::Save,
             Command::GoCue { id: None },
             Command::StopShow,
             Command::StoreCue {
@@ -659,11 +668,21 @@ mod tests {
             CompanionRight::AsksFirst
         );
 
-        // Never: scan/camera, sharing/network, files, keys, its own rights.
+        // Never: scan/camera, sharing/network, files (saving too), keys, its own rights, show
+        // mode, the owner's undo history, and what only lumap's own window does.
         for cmd in [
             Command::ScanAll,
             Command::AlignCheck,
             Command::RescanDisplays,
+            Command::GoLive,
+            Command::LeaveLive,
+            Command::Undo,
+            Command::Redo,
+            Command::Save,
+            Command::ToggleProjectors,
+            Command::ApplyRoomEffect {
+                effect: crate::project::RoomEffect::Trace,
+            },
             Command::SetParam {
                 address: "/cam/exposure".into(),
                 value: ParamValue::Number(0.5),

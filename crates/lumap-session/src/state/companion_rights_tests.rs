@@ -771,3 +771,52 @@ fn a_question_lapses_keeps_its_place_and_a_yes_answers_the_one_it_was_for() {
     fresh.adopt_services(&mut e);
     assert!(fresh.bus.companion_ask.is_none());
 }
+
+/// The real way a yes reaches one of lumap's own controls: Claude, answering the companion, asks
+/// to open a projector window. The card is shown (the preview is no longer refused as not
+/// authorized), nothing runs before the owner's yes, and after it the window opens. Going live
+/// is never the companion's: refused outright with a plain sentence, and no card.
+#[test]
+fn a_claude_run_step_on_lumaps_own_controls_runs_after_the_owners_yes() {
+    let mut e = room();
+    let mut s = AssistantState::default();
+    s.companion.active = true;
+    s.companion.asker = CompanionAsker::Phone;
+    s.companion.who = Some("phone-o".into());
+
+    let open = call(&serde_json::json!({"cmd": "open_window", "output": "left"}));
+    let card = preview(&mut s, &mut e, open.clone(), 1.0);
+    assert!(card.needs_approval && card.refused.is_none(), "{card:?}");
+    let early = execute(&mut s, &mut e, open.clone(), 1.0);
+    assert!(early.is_error, "{}", early.content);
+    assert!(
+        !e.open_outputs.contains(&"left".to_string()),
+        "nothing before a yes"
+    );
+
+    approve_card(&mut s, &mut e, open.clone(), 2.0);
+    let done = execute(&mut s, &mut e, open.clone(), 2.0);
+    assert!(!done.is_error, "{}", done.content);
+    assert!(
+        e.open_outputs.contains(&"left".to_string()),
+        "the yes opened it"
+    );
+
+    // The yes was for that one step, once: the same step again has none.
+    e.open_outputs.clear();
+    assert!(execute(&mut s, &mut e, open, 3.0).is_error);
+    assert!(e.open_outputs.is_empty());
+
+    let live = call(&serde_json::json!({"cmd": "go_live"}));
+    let sentence = "The companion is never allowed to go live.";
+    assert_eq!(
+        preview(&mut s, &mut e, live.clone(), 4.0)
+            .refused
+            .as_deref(),
+        Some(sentence)
+    );
+    let refused = execute(&mut s, &mut e, live, 4.0);
+    assert!(refused.is_error);
+    assert_eq!(refused.content, sentence);
+    assert!(!e.show_mode);
+}

@@ -695,13 +695,15 @@ mod tests {
         let mood_cmd = Command::CompanionMood {
             mood: CompanionMood::Happy,
         };
-        let save_cmd = Command::Save;
+        let stop_cmd = Command::StopShow;
         let scan_cmd = Command::ScanAll;
 
         assert!(RemoteRole::Guest.permits_companion_command(&mood_cmd));
-        assert!(!RemoteRole::Guest.permits_companion_command(&save_cmd));
+        assert!(!RemoteRole::Guest.permits_companion_command(&stop_cmd));
         assert!(!RemoteRole::Guest.permits_companion_command(&scan_cmd));
-        assert!(RemoteRole::Room.permits_companion_command(&save_cmd));
+        assert!(RemoteRole::Room.permits_companion_command(&stop_cmd));
+        // Saving writes the show's file, which is never the companion's.
+        assert!(!RemoteRole::Room.permits_companion_command(&Command::Save));
         assert!(!RemoteRole::Room.permits_companion_command(&scan_cmd));
         assert!(!RemoteRole::Game.permits_companion_command(&mood_cmd));
 

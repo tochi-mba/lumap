@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-20
-- **Updated:** 2026-12-20
+- **Updated:** 2026-12-21
 - **Related todo / PR:** `companion-rights-and-undo-tonight`
 
 ## Context
@@ -84,3 +84,20 @@ it did tonight without losing their own edits made in between.
   of the show for a project change); older lines are listed as too old to undo and are never
   reversed, and the list keeps at most 1,000 lines (2026-12-20, after a review found it grew for
   as long as the app ran).
+- A yes that dispatch refused (2026-12-21): the table listed fifteen commands under `AsksFirst`
+  whose scope is `AuthScope::LocalUi`, which `Actor::allows_scope` never grants a companion
+  asker, so the companion asked, the owner said yes, and the bus still refused it as not
+  authorized (on a Claude run the dry-run preview was refused the same way, so no card was ever
+  shown). Now `Editor::scope_allows` lets a companion command past the scope check for one
+  dispatch only when the table says `AsksFirst` and the owner's yes for that command is waiting
+  (`dispatch_approved`, consumed once by `check_companion_dispatch_rights`) or it is a dry run;
+  a guest's phone never passes, `allows_scope` itself is unchanged, and the live rules still
+  apply after the yes. Store cue, select, add and rename a surface, apply a look, a calibration
+  pattern, and opening or closing one projector window now really run after a yes. Going live,
+  leaving show mode, undo and redo moved to `Never` (show mode is the owner's alone, and undo
+  would take back the owner's own work; *Undo what it did tonight* takes back the companion's).
+  Save moved to `Never` (it writes the show's file), and showing or hiding every projector window
+  and a room effect moved to `Never` because the bus only clears them for lumap's own window to
+  do (`deferred-to-shell`), so a yes would run nothing. A test walks `command_examples` and
+  fails when an `AsksFirst` command is refused as not authorized after a yes, or when a `Never`
+  runs with or without one.

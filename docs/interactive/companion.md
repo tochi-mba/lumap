@@ -72,9 +72,10 @@ answering for it), the companion follows one set of rights:
   its mood, where it looks, being quiet, its card, a place it keeps clear of), timers, wall notes
   and turning the sound or the music down. An ambient change also needs *Let the AI change the
   ambient scene* and no show holding the room.
-- **It asks first:** saving, deleting, starting or stopping a show, moving a surface, turning the
-  sound or the music up at all (even a little, since small steps add up), a light on a person,
-  turning itself off, changing its face, undo, and anything that costs over a cent (a Claude answer on the full model costs a few cents; on the small
+- **It asks first:** deleting, running a cue or stopping a show, storing a cue, adding, renaming
+  or restyling a surface, putting up a calibration pattern, opening or closing a projector window,
+  turning the sound or the music up at all (even a little, since small steps add up), a light on a person,
+  turning itself off, changing its face, undoing what it did, and anything that costs over a cent (a Claude answer on the full model costs a few cents; on the small
   companion model it costs under a cent and just runs). It says what it would do, such as "Shall I
   turn the companion off (asked by an outside AI)?", and waits. Say or type "yes", or tap
   **Yes, do it** under the talk box; "no", or **No, leave it**, leaves things as they are. When
@@ -85,7 +86,10 @@ answering for it), the companion follows one set of rights:
   Starting or stopping show mode, or opening another show, drops a waiting question.
 - **It never does it,** and says so in a sentence ("The companion is never allowed to scan every
   projector."): the scan and camera settings, what the camera lets it see, sharing and network
-  settings, files, keys, and its own rights.
+  settings, files (saving the show too), keys, its own rights, going live or leaving show mode,
+  undo and redo of your own work, and showing or hiding every projector window or a room effect,
+  which only lumap's own window does. After your yes, what it asked about really runs, but only
+  that one thing, once, and a show that is live still refuses what it refuses for you.
 
 Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
 you paired (with an invite link or a PIN). A guest's phone and an outside AI cannot. A program or

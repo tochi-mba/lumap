@@ -10,7 +10,7 @@ use crate::assistant_undo::revert_value;
 use crate::state::companion_rights::Verdict;
 use crate::state::companion_tell::TellFrom;
 use crate::state::Editor;
-use lumap_core::command::{Actor, Command, CommandEnvelope, CommandOutcome};
+use lumap_core::command::{Actor, Command, CommandEnvelope, CommandMeta, CommandOutcome};
 use lumap_core::companion::ambient::piece_in_words;
 use lumap_core::companion::rights::{
     command_right_with, CompanionAsker, CompanionRight, RightContext,
@@ -291,6 +291,27 @@ impl Editor {
         res
     }
 
+    /// Whether `env`'s actor may invoke a command of `meta`'s scope. Beyond
+    /// [`Actor::allows_scope`], which never lets the companion use lumap's own controls, a
+    /// companion command the rights table asks first about passes for that one command only:
+    /// when the owner's yes for it is waiting ([`Self::dispatch_approved`], taken once by the
+    /// rights check that follows), or when it is only tried (a dry run, which changes nothing,
+    /// so its question can be shown). A guest's phone never passes; a never stays a never.
+    pub(super) fn scope_allows(&self, env: &CommandEnvelope, meta: &CommandMeta) -> bool {
+        if env.actor.allows_scope(meta.auth_scope) {
+            return true;
+        }
+        let Actor::Companion(asker) = env.actor else {
+            return false;
+        };
+        if asker.is_guest() {
+            return false;
+        }
+        let ctx = self.companion_right_context(&env.command);
+        command_right_with(&env.command, &ctx) == CompanionRight::AsksFirst
+            && (env.dry_run || self.bus.approved_once.as_deref() == Some(meta.id))
+    }
+
     /// The room signals the rights table needs for `cmd`. A bus command runs on this computer
     /// and costs nothing, so `estimated_cost_cents` is 0 here; what spends money (a Claude run)
     /// is weighed where it starts (`Editor::companion_may_spend`).
@@ -378,11 +399,8 @@ impl Editor {
         let Actor::Companion(asker) = env.actor else {
             return;
         };
-        // Going live changes nothing of its own. A try it put back first (`rule_tries.rs`) was
-        // not the companion's doing, and undoing it tonight would bring the try back live.
-        if matches!(env.command, Command::GoLive) {
-            return;
-        }
+        // Going live is never the companion's (the rights table), so a try that going live puts
+        // back (`rule_tries.rs`) is never recorded here as its doing.
         let CompanionBefore {
             project: before_proj,
             undo_len: before_undo_len,

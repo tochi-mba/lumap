@@ -26,7 +26,8 @@ seconds, however many tabs they open); for a second change sooner the companion 
 that guests may ask for one change every 20 seconds, and how long is left. A question such as the time is not a change.
 A message with words such as "save", "delete", "scan", "camera", "key", "file", "blackout",
 "go live", "stop show" or "undo" in it is refused before the companion sees it, and anything the
-companion would ask first about is refused for a guest outright. A guest never starts a Claude
+companion would ask first about is refused for a guest outright. Going live, leaving show mode,
+undo, redo and saving the show the companion never does for anyone, even with your yes. A guest never starts a Claude
 answer (it would be paid for on your key), and a guest's "stop" only stops the companion talking.
 A guest cannot say yes to what the companion asks; lumap and your own phone can, once it is paired
 (an invite link or a PIN). The full or room link opened without pairing counts as an outside AI

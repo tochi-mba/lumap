@@ -137,8 +137,8 @@ the test `every_command_is_in_exactly_one_right_group` checks the table.
 | Group | Commands and parameters |
 | --- | --- |
 | `DoesIt` | the ambient pieces and scene (`ambient_add_piece` ... `ambient_set_piece`, `apply_atmosphere`, showing or hiding the ambient scene), the companion itself (`companion_move`, `companion_mood`, `companion_look_at`, `companion_quiet`, `companion_card`, and `set_param` on `/companion/x`, `/y`, `/surface`, `/mood`, `/say`, `/card`, `/quiet`, `/look`, `/page`), ambient brightness, style and night, the controller light bar, timers and pins, and a sound level that goes down or stays where it is, judged against the value that address holds now (`/music/volume` against the music's volume, `/ambient/sound_level` against the ambient sound) |
-| `AsksFirst` | cues, starting and stopping a show, blackout, going live, games, surfaces, looks, windows, undo and redo, saving, any sound level higher than its address holds now (or one it cannot read), any `set_param` that names a person or a spotlight, and every parameter not listed in the other two groups |
-| `Never` | `scan_all`, `align_check`, `rescan_displays`, and `set_param` under `/camera`, `/scan`, `/record`, `/network`, `/remote`, `/share`, `/web`, `/tls`, `/auth`, `/key`, `/file`, `/rights`, any `/companion/allow_*`, the companion's vision and its allowed and blocked surfaces |
+| `AsksFirst` | cues, storing a cue, stopping a show, blackout, games, selecting, adding and renaming surfaces and their nicknames, looks, calibration overlays, opening and closing one projector window, any sound level higher than its address holds now (or one it cannot read), any `set_param` that names a person or a spotlight, and every parameter not listed in the other two groups |
+| `Never` | `scan_all`, `align_check`, `rescan_displays`, `go_live`, `leave_live`, `undo`, `redo`, `save`, `toggle_projectors`, `apply_room_effect`, and `set_param` under `/camera`, `/scan`, `/record`, `/network`, `/remote`, `/share`, `/web`, `/tls`, `/auth`, `/key`, `/file`, `/rights`, any `/companion/allow_*`, the companion's vision and its allowed and blocked surfaces |
 
 `RightContext` can move a `DoesIt` command up to `AsksFirst`: `target_is_person`, or an
 `estimated_cost_cents` over `COST_ASK_ABOVE_CENTS` (1; `spend_right` and `cents_rounded_up`).
@@ -157,6 +157,19 @@ link no phone was paired with share one, and a seat code never names a guest; th
 guest once their 20 seconds are over). A bus dispatch as `Actor::Companion` goes through it
 (`check_companion_dispatch_rights`; `dispatch_approved` is the yes, and the guest's phone id rides
 in `batch_id`). Nothing waits: a refusal or a question is said at once.
+
+**A yes that works.** Many `AsksFirst` commands are lumap's own controls (`AuthScope::LocalUi`),
+which `Actor::allows_scope` never grants the companion. `Editor::scope_allows`
+(`command_bus_tonight.rs`) lets such a command through for one dispatch only when the table
+says `AsksFirst` and either the owner's yes for that command is waiting (`dispatch_approved`,
+taken once) or it is only tried (a dry run, so its card can be shown); a guest's phone never
+passes, and the live rules still apply after the yes. Going live, leaving show mode, undo and
+redo are `Never`: show mode is the owner's alone, and undo would take back the owner's own
+work (*Undo what it did tonight* takes back the companion's). Saving writes the show's file,
+and showing or hiding the projector windows and a room effect are done by lumap's own window,
+so a yes would run nothing; they are `Never` too. The test
+`every_asks_first_command_runs_after_a_yes_and_every_never_is_refused` walks
+`command_examples` and fails when the table promises a yes that the bus refuses.
 
 | Road | Who asked | How it reaches the gate |
 | --- | --- | --- |
