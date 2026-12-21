@@ -388,6 +388,7 @@ fn smart_home_inbound_row(
                             "Secret saved (hidden)",
                             crate::theme::PillTone::Signal,
                         );
+                        copy_secret_button(ui, hook);
                     } else {
                         crate::theme::pill_tone(
                             ui,
@@ -414,6 +415,19 @@ fn smart_home_inbound_row(
                 }
             });
         });
+}
+
+/// **Copy secret**: the hidden secret onto the clipboard, so the owner can give it to whatever
+/// calls the hook (a new hook's secret is made at random and never shown).
+fn copy_secret_button(ui: &mut egui::Ui, hook: &lumap_core::smart_home::InboundHookConfig) {
+    let r = ui
+        .small_button("Copy secret")
+        .on_hover_text("Copies this hook's secret to give to the device or service that calls it");
+    let a11y = format!("Copy secret {}", hook.id);
+    r.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, a11y.clone()));
+    if r.clicked() {
+        ui.ctx().copy_text(hook.secret.clone());
+    }
 }
 
 fn smart_home_advanced_section(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -475,5 +489,35 @@ mod smart_home_ui_tests {
         assert!(editor.project.smart_home.targets.is_empty());
         assert!(editor.undo());
         assert_eq!(editor.project.smart_home.targets.len(), 1);
+    }
+    #[test]
+    fn a_new_inbound_hooks_secret_can_be_copied_to_give_to_the_sender() {
+        let mut editor = Editor::new(demo_project(), None);
+        let copied = {
+            let ed = &mut editor;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(460.0, 900.0))
+                .build_ui(move |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| smart_home_card(ui, ed));
+                });
+            h.run();
+            h.get_by_label("+ Add inbound webhook").click();
+            h.run();
+            h.get_by_label("Copy secret doorbell").click();
+            h.step();
+            let copied = h
+                .output()
+                .platform_output
+                .commands
+                .iter()
+                .find_map(|c| match c {
+                    egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                    _ => None,
+                });
+            copied
+        };
+        let secret = editor.project.smart_home.inbound_hooks[0].secret.clone();
+        assert!(!secret.is_empty());
+        assert_eq!(copied.as_deref(), Some(secret.as_str()));
     }
 }

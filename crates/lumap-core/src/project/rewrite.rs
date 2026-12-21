@@ -25,7 +25,7 @@ pub enum IdKind {
 impl Project {
     /// Atomically renames `old` -> `new` within `kind` and updates every cross-reference
     /// across surfaces, outputs, sources, ambient pieces/layers, cues, MIDI/camera maps,
-    /// IFTTT rules, game mode, AI Companion, and 3D illusion viewpoints.
+    /// IFTTT rules, game mode, AI Companion, followers, memory pins and 3D illusion viewpoints.
     pub fn rewrite_id(&mut self, kind: IdKind, old: &str, new: &str) -> Result<(), ProjectError> {
         self.check_rewrite_target(kind, old, new)?;
         if new == old {
@@ -109,6 +109,7 @@ impl Project {
                     {
                         *surface = new.to_string();
                     }
+                    RuleAction::PathLight { surfaces, .. } => rewrite_list(surfaces, old, new),
                     _ => {}
                 }
             }
@@ -120,7 +121,31 @@ impl Project {
                 }
             }
         }
+        self.rewrite_follower_surfaces(old, new);
+        for pin in &mut self.memory_pins.pins {
+            if pin.surface_id == old {
+                pin.surface_id = new.to_string();
+            }
+        }
         self.rewrite_param_addresses(IdKind::Surface, old, new);
+    }
+
+    /// The followers' candidate walls, pins and the walls a zone wakes.
+    fn rewrite_follower_surfaces(&mut self, old: &str, new: &str) {
+        for slot in &mut self.followers.slots {
+            rewrite_list(&mut slot.surfaces, old, new);
+            if slot.pinned_surface.as_deref() == Some(old) {
+                slot.pinned_surface = Some(new.to_string());
+            }
+        }
+        for zone in &mut self.followers.zone_overrides {
+            for surface in zone.pin_followers.values_mut() {
+                if surface == old {
+                    *surface = new.to_string();
+                }
+            }
+            rewrite_list(&mut zone.activate_surfaces, old, new);
+        }
     }
 
     fn rewrite_output_id(&mut self, old: &str, new: &str) {
@@ -178,6 +203,11 @@ impl Project {
                 s.source = new.to_string();
             }
         }
+        for slot in &mut self.followers.slots {
+            if slot.source == old {
+                slot.source = new.to_string();
+            }
+        }
         self.ambient.source_renamed(old, new);
         self.rewrite_param_addresses(IdKind::Source, old, new);
     }
@@ -223,6 +253,16 @@ impl Project {
                 if zone == old {
                     *zone = new.to_string();
                 }
+            }
+        }
+        for o in &mut self.followers.zone_overrides {
+            if o.zone_id == old {
+                o.zone_id = new.to_string();
+            }
+        }
+        for pin in &mut self.memory_pins.pins {
+            if pin.zone.as_deref() == Some(old) {
+                pin.zone = Some(new.to_string());
             }
         }
     }

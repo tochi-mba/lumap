@@ -545,20 +545,23 @@ impl Project {
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
             .collect();
-        // Never the made show's prefix: Make the show and Clear would take it for theirs.
         let base = if base.is_empty() {
             "item".to_string()
         } else {
-            crate::autoshow::own_id(&base)
+            base
         };
-        if !self.id_in_use(&base) {
-            return base;
+        // Never the made show's prefix, on any candidate: Make the show and Clear would take
+        // it for theirs (a second `show` would otherwise be `show-2`).
+        let own = crate::autoshow::own_id;
+        let first = own(&base);
+        if !self.id_in_use(&first) {
+            return first;
         }
         let limit = self.sources.len() + self.outputs.len() + self.surfaces.len() + 3;
         (2..limit)
-            .map(|n| format!("{base}-{n}"))
+            .map(|n| own(&format!("{base}-{n}")))
             .find(|id| !self.id_in_use(id))
-            .unwrap_or(base)
+            .unwrap_or(first)
     }
 
     /// Copies a surface under a fresh id, placed just above the original in draw order with

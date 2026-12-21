@@ -152,3 +152,44 @@ fn night_mode_reaches_the_wall_with_the_companion_on_it() {
     let with_companion = crate::helpers::scene_for_companion(&mut e, &output, true).unwrap();
     assert_eq!(with_companion.post, night.post);
 }
+
+/// A show with three things to say on opening: a projector named like a Windows device, a
+/// brightness that is not a number, and an inbound webhook saved with no secret.
+const THREE_MESSAGES: &str = r#"
+schema_version = 2
+name = "three"
+master = nan
+
+[[outputs]]
+id = "CON"
+width = 1280
+height = 720
+
+[[sources]]
+id = "red"
+kind = "solid"
+color = [1.0, 0.0, 0.0, 1.0]
+
+[[surfaces]]
+id = "s"
+output = "CON"
+source = "red"
+
+[[smart_home.inbound_hooks]]
+id = "doorbell"
+name = "Doorbell"
+"#;
+
+#[test]
+fn every_message_of_opening_is_kept_and_none_replaces_another() {
+    let (_dir, e) = open(THREE_MESSAGES);
+    for needle in [
+        "The projector named \"CON\" has no scan folder",
+        "brightness",
+        "The inbound webhook doorbell has no secret",
+    ] {
+        assert!(e.status.contains(needle), "{needle}: {}", e.status);
+    }
+    // Said once, not once per look at the file.
+    assert_eq!(e.status.matches("has no secret").count(), 1, "{}", e.status);
+}

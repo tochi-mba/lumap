@@ -3,8 +3,8 @@
 //! TOML allows `nan` and `inf`, and a hand edit or a half-copied file can hold a number far
 //! outside what lumap ever writes. The app would meet it every frame (a NaN bound ends the
 //! program at `clamp`), so opening holds each such number to the range a live change is held
-//! to: a value that is not a number or is outside it becomes the field's default, and a plain
-//! sentence says so. The file opens either way; nothing is refused.
+//! to, as a live change is: a value that is not a number becomes the field's default, a number
+//! outside the range is held to its nearer end, and a plain sentence says so. The file opens either way; nothing is refused.
 
 use super::params::MIN_CROP;
 use super::{Crop, Project, ProjectError, MAX_GO_GUARD};
@@ -16,13 +16,20 @@ use std::path::Path;
 struct Said(Vec<String>);
 
 impl Said {
-    /// Puts `default` in place of a value that is not a number in `lo..=hi`.
+    /// Holds `v` to `lo..=hi` the way a live change is held (`clamp`), and puts `default` in
+    /// place of a value that is not a number at all.
     fn number(&mut self, what: &str, v: &mut f64, lo: f64, hi: f64, default: f64) {
-        if !(v.is_finite() && (lo..=hi).contains(v)) {
+        if !v.is_finite() {
             self.0.push(format!(
-                "{what} was {v} in the file, outside {lo} to {hi}: it is {default} now."
+                "{what} was {v} in the file, not a number: it is {default} now."
             ));
             *v = default;
+        } else if !(lo..=hi).contains(v) {
+            let held = v.clamp(lo, hi);
+            self.0.push(format!(
+                "{what} was {v} in the file, outside {lo} to {hi}: it is held to {held} now."
+            ));
+            *v = held;
         }
     }
 }
@@ -105,7 +112,7 @@ impl Project {
                 f64::from(hi),
                 f64::from(default),
             );
-            #[allow(clippy::cast_possible_truncation)] // in range, or the default
+            #[allow(clippy::cast_possible_truncation)] // in range, held there, or the default
             let back = wide as f32;
             *v = back;
         }

@@ -372,7 +372,10 @@ jobs:
           codesign --sign - --force dist/lumap
           codesign --verify --strict --all-architectures dist/lumap
           lipo -info dist/lumap
-          dist/lumap --version
+          # A binary built with the test sandbox on keeps its settings in a throwaway folder.
+          version=$(dist/lumap --version)
+          echo "$version"
+          if echo "$version" | grep -q "test sandbox"; then echo "::error::dist/lumap was built with the test sandbox on"; exit 1; fi
           dist/lumap validate examples/two-projector-demo.lumap.toml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -137,6 +137,9 @@ fn collect(packet: &OscPacket, depth: usize, out: &mut Vec<ParamPatch>) {
             };
             let value = match m.args.first() {
                 None => ParamValue::Bool(true),
+                // Some senders bang a cue with a Nil argument: that is a press, as a bare
+                // message is, never the 0 of a button let go. Elsewhere Nil keeps meaning off.
+                Some(OscType::Nil) if is_cue_command(&address) => ParamValue::Bool(true),
                 Some(arg) => {
                     let Some(v) = value_from_osc(arg) else {
                         log::debug!(
@@ -151,6 +154,12 @@ fn collect(packet: &OscPacket, depth: usize, out: &mut Vec<ParamPatch>) {
             out.push(ParamPatch { address, value });
         }
     }
+}
+
+/// True for the cue transport's addresses (`/cue/go`, `/cue/<id>/go`, `/cue/back`...), where a
+/// message is a press.
+fn is_cue_command(address: &ParamAddress) -> bool {
+    address.segments().first().is_some_and(|s| s == "cue")
 }
 
 type Repaint = Box<dyn Fn() + Send + Sync>;
@@ -340,6 +349,15 @@ mod tests {
 
         let trigger = translate(&msg("/show/blackout", vec![]));
         assert_eq!(trigger[0].value, ParamValue::Bool(true));
+
+        // A Nil bang on a cue command is a press, not the 0 of a release, by name too.
+        for addr in ["/cue/go", "/cue/intro/go", "/cue/back"] {
+            let bang = translate(&msg(addr, vec![OscType::Nil]));
+            assert_eq!(bang[0].value, ParamValue::Bool(true), "{addr}");
+        }
+        // Elsewhere Nil keeps its meaning: off.
+        let off = translate(&msg("/show/blackout", vec![OscType::Nil]));
+        assert_eq!(off[0].value, ParamValue::Bool(false));
 
         assert!(translate(&msg("bad address", vec![OscType::Int(1)])).is_empty());
         assert!(translate(&msg("/x", vec![OscType::Blob(vec![])])).is_empty());

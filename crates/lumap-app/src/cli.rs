@@ -71,9 +71,19 @@ fn load(path: &Path) -> anyhow::Result<Project> {
     Project::load(path).with_context(|| format!("loading {}", path.display()))
 }
 
-/// `lumap validate`.
+/// Opens `path` the way the editor does: what opening put right comes back, a sentence each.
+fn load_repaired(path: &Path) -> anyhow::Result<(Project, Vec<String>)> {
+    Project::load_repaired(path).with_context(|| format!("loading {}", path.display()))
+}
+
+/// `lumap validate`. What opening puts right (a number past its range, an id of yours under
+/// the made show's prefix) is printed as a warning: the editor opens such a file and says the
+/// same, so it does not fail validation on its own.
 pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
-    let project = load(path)?;
+    let (project, repaired) = load_repaired(path)?;
+    for sentence in &repaired {
+        println!("warning: {sentence}");
+    }
     let issues = project.validate();
     for issue in &issues {
         println!("{issue}");
@@ -86,7 +96,7 @@ pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
         outputs = count(project.outputs.len(), "output"),
         surfaces = count(project.surfaces.len(), "surface"),
         errors = count(errors, "error"),
-        warnings = count(issues.len() - errors, "warning")
+        warnings = count(issues.len() - errors + repaired.len(), "warning")
     );
     Ok(if errors == 0 {
         ExitCode::SUCCESS
@@ -95,9 +105,13 @@ pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
     })
 }
 
-/// `lumap migrate`.
+/// `lumap migrate`. It writes the file as the editor would open it, so each repair it writes
+/// is said first.
 pub fn migrate(path: &Path, out: Option<&Path>) -> anyhow::Result<ExitCode> {
-    let project = load(path)?;
+    let (project, repaired) = load_repaired(path)?;
+    for sentence in &repaired {
+        println!("{sentence}");
+    }
     let target = out.unwrap_or(path);
     project
         .save(target)

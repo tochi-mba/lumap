@@ -113,6 +113,73 @@ fn migrate_rewrites_legacy_files() {
         .contains("schema_version = 2"));
 }
 
+/// A hand-edited show: a GO guard past its longest and a picture of yours under the made
+/// show's prefix.
+const HAND_EDITED: &str = r#"
+schema_version = 2
+name = "hand edited"
+go_guard = 8.0
+
+[[outputs]]
+id = "o"
+width = 640
+height = 360
+
+[[sources]]
+id = "show-intro"
+kind = "image"
+path = "show-intro.png"
+
+[[surfaces]]
+id = "wall"
+output = "o"
+source = "show-intro"
+"#;
+
+#[test]
+fn validate_and_migrate_say_what_opening_puts_right() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("edited.lumap.toml");
+    std::fs::write(&path, HAND_EDITED).unwrap();
+    // Validate: the repairs are warnings, the file still passes (lumap opens it and says so).
+    lumap()
+        .args(["validate", path.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("warning: The GO guard was 8")
+                .and(predicate::str::contains("held to 5"))
+                .and(predicate::str::contains("warning: Your content show-intro"))
+                .and(predicate::str::contains("0 errors")),
+        );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), HAND_EDITED);
+    // Migrate writes the repaired file and says each repair it wrote.
+    let out = dir.path().join("fixed.lumap.toml");
+    lumap()
+        .args([
+            "migrate",
+            path.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+        ])
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("The GO guard was 8")
+                .and(predicate::str::contains("my-show-intro"))
+                .and(predicate::str::contains("wrote")),
+        );
+    let fixed = std::fs::read_to_string(&out).unwrap();
+    assert!(fixed.contains("go_guard = 5"), "{fixed}");
+    assert!(fixed.contains("source = \"my-show-intro\""), "{fixed}");
+    // A file that needs nothing says nothing more than before.
+    lumap()
+        .args(["validate", out.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("warning: The GO guard").not());
+}
+
 #[test]
 fn render_writes_pngs_with_the_software_renderer() {
     let dir = tempfile::tempdir().unwrap();
@@ -229,6 +296,17 @@ fn help_and_version() {
         .assert()
         .success()
         .stdout(predicate::str::contains("lumap"));
+}
+
+#[test]
+fn a_binary_built_for_the_tests_says_so_in_its_version() {
+    // `cargo test` builds this binary with the test sandbox on (lumap-app's dev-dependencies):
+    // the installer's smoke test and the macOS check refuse a binary that says this.
+    lumap()
+        .arg("--version")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("(test sandbox)"));
 }
 
 #[test]

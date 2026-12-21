@@ -115,6 +115,14 @@ $demo = Join-Path $app "examples\two-projector-demo.lumap.toml"
 $validate = Start-Process -FilePath $exe -ArgumentList "validate `"$demo`"" -Wait -PassThru
 if ($validate.ExitCode -ne 0) { throw "The installed lumap cannot validate the demo project (exit $($validate.ExitCode))." }
 
+# A binary built with the test sandbox on keeps its settings in a throwaway folder: never ship it.
+$versionOut = Join-Path $env:TEMP "lumap-smoke-version.txt"
+$version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru -RedirectStandardOutput $versionOut
+if ($version.ExitCode -ne 0) { throw "The installed lumap did not print its version (exit $($version.ExitCode))." }
+$versionLine = Get-Content $versionOut -Raw
+if ($versionLine -match 'test sandbox') { throw "The installed lumap was built with the test sandbox on: $versionLine" }
+Write-Host "Installed $versionLine"
+
 $frames = Join-Path $env:TEMP "lumap-smoke-frames"
 if (Test-Path $frames) { Remove-Item -Recurse -Force $frames }
 $render = Start-Process -FilePath $exe -ArgumentList "render `"$demo`" --out `"$frames`" --size 320x180" -Wait -PassThru

@@ -77,7 +77,7 @@ lumap render show.lumap.toml --out frames
 
 ## lumap validate
 
-Check a project file and report problems. Exit code 1 when there are errors.
+Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.
 
 ```text
 lumap validate <PROJECT>
@@ -95,7 +95,7 @@ lumap validate show.lumap.toml
 
 ## lumap migrate
 
-Rewrite a project file in the current schema.
+Rewrite a project file in the current schema, as lumap opens it, saying what it put right.
 
 ```text
 lumap migrate [OPTIONS] <PROJECT>

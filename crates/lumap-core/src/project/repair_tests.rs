@@ -11,7 +11,7 @@ schema_version = 2
 name = "damaged"
 master = nan
 music_volume = inf
-go_guard = -3.0
+go_guard = 8.0
 
 [[outputs]]
 id = "o"
@@ -35,6 +35,12 @@ x = 0.995
 y = 0.0
 w = 0.5
 h = 1.0
+
+[[surfaces]]
+id = "hidden"
+output = "o"
+source = "red"
+opacity = -0.01
 
 [companion]
 enabled = true
@@ -61,13 +67,18 @@ fn a_damaged_file_opens_with_every_number_in_range_and_says_what_changed() {
     let (p, said) = Project::from_toml_repaired(DAMAGED).unwrap();
     assert_eq!(p.master, 1.0);
     assert_eq!(p.music_volume, 1.0);
-    assert_eq!(p.go_guard, 0.0);
+    // A number past its range is held to the nearer end, as a live change is: the double-GO
+    // guard stays at its longest, not off.
+    assert_eq!(p.go_guard, crate::project::MAX_GO_GUARD);
     let s = &p.surfaces[0];
+    // Not a number: the default. A number past the end: held there.
     assert_eq!((s.opacity, s.level), (1.0, 1.0));
+    // A layer kept just below nothing opens hidden, not at full on the wall.
+    assert_eq!(p.surfaces[1].opacity, 0.0);
     assert_eq!(s.crop, Crop::default());
     assert_eq!(p.companion.screen_size, [0.24, 0.2]);
     assert_eq!(p.companion.home, [0.5, 0.5]);
-    assert_eq!(p.companion.move_speed, 1.6);
+    assert_eq!(p.companion.move_speed, 0.2);
     assert_eq!(p.ambient.presence.motion_threshold, 0.06);
     assert!((p.night_mode.warmth - 0.75).abs() < 1e-6);
     let song = &p.beatmap.songs[0];
@@ -83,6 +94,7 @@ fn a_damaged_file_opens_with_every_number_in_range_and_says_what_changed() {
         "Surface s's opacity",
         "Surface s's level",
         "Surface s's crop",
+        "Surface hidden's opacity",
         "companion's screen width",
         "companion's home across",
         "companion's speed",
@@ -97,7 +109,14 @@ fn a_damaged_file_opens_with_every_number_in_range_and_says_what_changed() {
             "{needle}: {said:?}"
         );
     }
-    assert_eq!(said.len(), 14, "{said:?}");
+    assert_eq!(said.len(), 15, "{said:?}");
+    let guard = said.iter().find(|s| s.contains("GO guard")).unwrap();
+    assert!(guard.contains("held to 5"), "{guard}");
+    let opacity = said
+        .iter()
+        .find(|s| s.contains("Surface s's opacity"))
+        .unwrap();
+    assert!(opacity.contains("not a number"), "{opacity}");
     // `from_toml` repairs the same way; a repaired project needs nothing more.
     let mut again = Project::from_toml(DAMAGED).unwrap();
     assert_eq!(again.companion.screen_size, [0.24, 0.2]);
@@ -264,4 +283,155 @@ fn new_ids_and_renames_never_take_the_made_prefix() {
     assert!(p.rewrite_id(IdKind::Surface, &id, "show-mine").is_err());
     assert!(p.rewrite_id(IdKind::Surface, &id, "mine").is_ok());
     assert_eq!(autoshow::own_id("wall"), "wall");
+}
+
+#[test]
+fn renaming_your_own_things_carries_the_followers_pins_and_path_light_with_them() {
+    use crate::follower::{FollowerSlot, ZoneOverride};
+    use crate::memory_pins::SpatialMemoryPin;
+    use crate::rules::{Rule, RuleAction, RuleTrigger};
+    // The file as it was saved, read without opening's repair, so its old names stay.
+    let mut raw: toml::Table = toml::from_str(OWN_UNDER_PREFIX).unwrap();
+    super::super::migrate(&mut raw).unwrap();
+    let mut held: Project = raw.try_into().unwrap();
+    let wall = "show-intro-surface".to_string();
+    held.followers.slots.push(FollowerSlot {
+        id: "primary".into(),
+        source: "show-intro".into(),
+        surfaces: vec![wall.clone(), "wall".into()],
+        pinned_surface: Some(wall.clone()),
+        ..FollowerSlot::default()
+    });
+    held.followers.zone_overrides.push(ZoneOverride {
+        zone_id: "desk".into(),
+        pin_followers: [("primary".to_string(), wall.clone())].into(),
+        activate_surfaces: vec![wall.clone()],
+    });
+    held.memory_pins.pins.push(SpatialMemoryPin {
+        id: "note".into(),
+        surface_id: wall.clone(),
+        text: "Water the plants".into(),
+        ..SpatialMemoryPin::default()
+    });
+    held.rules.push(Rule {
+        id: "night".into(),
+        name: "Night".into(),
+        enabled: true,
+        trigger: RuleTrigger::CueGo { cue: "x".into() },
+        conditions: Vec::new(),
+        run_during_show: false,
+        actions: vec![RuleAction::PathLight {
+            duration_secs: 60.0,
+            max_luminance: 0.1,
+            warmth: 0.9,
+            surfaces: vec![wall.clone()],
+        }],
+        cooldown_seconds: 0.0,
+    });
+    let saved = held.to_toml().unwrap();
+    assert!(saved.contains("show-intro-surface"), "{saved}");
+
+    let (p, said) = Project::from_toml_repaired(&saved).unwrap();
+    assert!(
+        said.iter().any(|s| s.contains("my-show-intro-surface")),
+        "{said:?}"
+    );
+    let new_wall = "my-show-intro-surface";
+    let slot = &p.followers.slots[0];
+    assert_eq!(slot.source, "my-show-intro");
+    assert_eq!(slot.surfaces, vec![new_wall.to_string(), "wall".into()]);
+    assert_eq!(slot.pinned_surface.as_deref(), Some(new_wall));
+    let zone = &p.followers.zone_overrides[0];
+    assert_eq!(zone.pin_followers["primary"], new_wall);
+    assert_eq!(zone.activate_surfaces, vec![new_wall.to_string()]);
+    assert_eq!(p.memory_pins.pins[0].surface_id, new_wall);
+    let RuleAction::PathLight { surfaces, .. } = &p.rules[0].actions[0] else {
+        panic!("{:?}", p.rules[0].actions);
+    };
+    assert_eq!(surfaces, &vec![new_wall.to_string()]);
+    // Nothing anywhere still names the old wall or picture.
+    let after = p.to_toml().unwrap();
+    for old in ["\"show-intro\"", "\"show-intro-surface\""] {
+        assert!(!after.contains(old), "{old}: {after}");
+    }
+}
+
+#[test]
+fn a_manual_rename_moves_follower_and_pin_references_and_their_zone() {
+    use crate::follower::{FollowerSlot, ZoneOverride};
+    use crate::geom::Vec2;
+    use crate::memory_pins::SpatialMemoryPin;
+    let mut p = super::super::demo_project();
+    let wall = p.surfaces[0].id.clone();
+    let source = p.surfaces[0].source.clone();
+    p.camera.zones.push(crate::project::Zone::rect(
+        "desk",
+        Vec2::new(0.1, 0.1),
+        Vec2::new(0.4, 0.4),
+    ));
+    p.followers.slots.push(FollowerSlot {
+        id: "primary".into(),
+        source: source.clone(),
+        surfaces: vec![wall.clone()],
+        pinned_surface: Some(wall.clone()),
+        ..FollowerSlot::default()
+    });
+    p.followers.zone_overrides.push(ZoneOverride {
+        zone_id: "desk".into(),
+        pin_followers: [("primary".to_string(), wall.clone())].into(),
+        activate_surfaces: vec![wall.clone()],
+    });
+    p.memory_pins.pins.push(SpatialMemoryPin {
+        id: "note".into(),
+        surface_id: wall.clone(),
+        zone: Some("desk".into()),
+        ..SpatialMemoryPin::default()
+    });
+    p.rewrite_id(IdKind::Surface, &wall, "renamed-wall")
+        .unwrap();
+    p.rewrite_id(IdKind::Source, &source, "renamed-source")
+        .unwrap();
+    p.rewrite_id(IdKind::Zone, "desk", "study").unwrap();
+    let slot = &p.followers.slots[0];
+    assert_eq!(slot.source, "renamed-source");
+    assert_eq!(slot.surfaces, vec!["renamed-wall".to_string()]);
+    assert_eq!(slot.pinned_surface.as_deref(), Some("renamed-wall"));
+    let zone = &p.followers.zone_overrides[0];
+    assert_eq!(zone.zone_id, "study");
+    assert_eq!(zone.pin_followers["primary"], "renamed-wall");
+    assert_eq!(zone.activate_surfaces, vec!["renamed-wall".to_string()]);
+    let pin = &p.memory_pins.pins[0];
+    assert_eq!(pin.surface_id, "renamed-wall");
+    assert_eq!(pin.zone.as_deref(), Some("study"));
+}
+
+#[test]
+fn a_second_thing_named_show_is_numbered_out_of_the_made_prefix() {
+    let mut p = super::super::demo_project();
+    let first = p.fresh_id("show");
+    assert_eq!(first, "show");
+    let mut taken = p.sources[0].clone();
+    taken.id = first;
+    p.sources.push(taken);
+    let second = p.fresh_id("show");
+    assert!(!autoshow::is_made(&second), "{second}");
+    assert_eq!(second, "my-show-2");
+}
+
+#[test]
+fn a_made_cue_past_999_is_still_made_and_keeps_its_name() {
+    let text = OWN_UNDER_PREFIX.replace(
+        "[[cues]]\nid = \"show-start\"",
+        "[[cues]]\nid = \"show-1000-end\"\nname = \"End\"\n[[cues]]\nid = \"show-start\"",
+    );
+    let (p, said) = Project::from_toml_repaired(&text).unwrap();
+    assert!(p.cues.iter().any(|c| c.id == "show-1000-end"), "{said:?}");
+    assert!(
+        !said.iter().any(|s| s.contains("show-1000-end")),
+        "{said:?}"
+    );
+    // Fewer than three digits is not how a made cue is numbered: it is yours.
+    let text = OWN_UNDER_PREFIX.replace("id = \"show-start\"", "id = \"show-12-start\"");
+    let (p, _) = Project::from_toml_repaired(&text).unwrap();
+    assert!(p.cues.iter().any(|c| c.id == "my-show-12-start"));
 }

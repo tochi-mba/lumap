@@ -34,11 +34,12 @@ fn made_source(project: &Project, id: &str) -> bool {
         })
 }
 
-/// A made cue's id: the prefix, three digits and a dash (`show-007-hit`).
+/// A made cue's id: the prefix, three or more digits and a dash (`show-007-hit`,
+/// `show-1000-hit` in a show of more than 999 cues).
 fn made_cue(id: &str) -> bool {
     id.strip_prefix(PREFIX).is_some_and(|rest| {
-        let b = rest.as_bytes();
-        b.len() > 3 && b[..3].iter().all(u8::is_ascii_digit) && b[3] == b'-'
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        digits >= 3 && rest.as_bytes().get(digits) == Some(&b'-')
     })
 }
 

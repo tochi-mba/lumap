@@ -21,9 +21,18 @@ use clap::{FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// What `lumap --version` says. A build with the test sandbox on (one `cargo test` made, or
+/// `--all-features`) keeps its settings in a throwaway folder: it says so, so it never goes to a
+/// rig or into an installer by mistake.
+const VERSION: &str = if lumap_session::folders::TEST_SANDBOX {
+    concat!(env!("CARGO_PKG_VERSION"), " (test sandbox)")
+} else {
+    env!("CARGO_PKG_VERSION")
+};
+
 /// Projection mapping editor and show player.
 #[derive(Debug, Parser)]
-#[command(name = "lumap", version, about, long_about = None)]
+#[command(name = "lumap", version = VERSION, about, long_about = None)]
 #[allow(clippy::struct_excessive_bools)]
 struct Args {
     /// Project file to open in the editor.
@@ -112,12 +121,12 @@ enum Command {
     },
     /// Render outputs to PNG files without opening a window.
     Render(cli::RenderArgs),
-    /// Check a project file and report problems. Exit code 1 when there are errors.
+    /// Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.
     Validate {
         /// Project file.
         project: PathBuf,
     },
-    /// Rewrite a project file in the current schema.
+    /// Rewrite a project file in the current schema, as lumap opens it, saying what it put right.
     Migrate {
         /// Project file.
         project: PathBuf,
@@ -254,6 +263,13 @@ fn log_start(log_file: Option<&std::path::Path>, kind: &str) {
         "arguments: {:?}",
         logging::safe_args(std::env::args().skip(1))
     );
+    if lumap_session::folders::TEST_SANDBOX {
+        log::warn!(
+            "this lumap was built with the test sandbox on: its settings and \
+             data live in a throwaway folder, so it is not for a show; build it again with \
+             cargo build -p lumap-app"
+        );
+    }
 }
 
 /// What was open before lumap started itself again, when these arguments say it did.

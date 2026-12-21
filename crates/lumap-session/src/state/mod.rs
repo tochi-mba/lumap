@@ -673,9 +673,11 @@ impl Editor {
     ) -> Result<Self, lumap_core::project::ProjectError> {
         let (project, repaired) = Project::load_repaired(path)?;
         let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
+        // Every message of opening is kept, in this order; none replaces another.
+        let mut said: Vec<String> = Vec::new();
         // Opening a show never changes its file: the next save brings the scan along.
         if super::scan::home::waits(&editor.project) {
-            editor.status = super::scan::home::WAITS.into();
+            said.push(super::scan::home::WAITS.into());
         }
         // A show someone sent may name a projector anything: it still opens, without a scan
         // folder for that projector.
@@ -686,14 +688,38 @@ impl Editor {
             .map(|o| o.id.as_str())
             .find(|id| !super::scan::folders::is_plain_name(id))
             .map(super::scan::folders::odd_id);
-        if let Some(odd) = odd {
-            editor.status = odd;
-        }
+        said.extend(odd);
         // What opening put right (numbers the app could not use) is said, never hidden.
-        if !repaired.is_empty() {
-            editor.status = repaired.join(" ");
+        said.extend(repaired);
+        said.extend(hooks_without_secret(&editor.project));
+        if !said.is_empty() {
+            editor.status = said.join(" ");
         }
         Ok(editor)
+    }
+}
+
+/// The sentence for inbound webhooks saved with no secret (by an older lumap): they answer
+/// nobody until one is set, which the owner hears once, on opening.
+fn hooks_without_secret(project: &Project) -> Option<String> {
+    let ids: Vec<&str> = project
+        .smart_home
+        .inbound_hooks
+        .iter()
+        .filter(|h| !h.has_secret())
+        .map(|h| h.id.as_str())
+        .collect();
+    match ids.as_slice() {
+        [] => None,
+        [id] => Some(format!(
+            "The inbound webhook {id} has no secret, so it answers nobody until you set one \
+             in Smart Home & Webhooks."
+        )),
+        _ => Some(format!(
+            "The inbound webhooks {} have no secret, so they answer nobody until you set one \
+             in Smart Home & Webhooks.",
+            ids.join(", ")
+        )),
     }
 }
 

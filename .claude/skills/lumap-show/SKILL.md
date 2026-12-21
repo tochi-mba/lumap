@@ -116,11 +116,16 @@ RUN=$(pwd -W 2>/dev/null || pwd)/lab-runs/$(date +%Y%m%d-%H%M)-$NAME
 # absolute and C:/-style on Git Bash, because lumap.exe reads paths inside the JSON you send it;
 # lab-runs/ is git-ignored scratch for everything in the run
 mkdir -p $RUN/config $RUN/shows $RUN/art $RUN/photos
+CARGO_PROFILE_DEV_OPT_LEVEL=2 cargo build -p lumap-app   # always, even when a binary exists
+target/debug/lumap --version     # must not say "(test sandbox)"
 LUMAP_CONFIG_DIR=$RUN/config target/debug/lumap --lab    # run_in_background
 ```
 
-No binary yet: `CARGO_PROFILE_DEV_OPT_LEVEL=2 cargo build -p lumap-app` (minutes; the release
-profile takes half an hour). Then:
+Always build first, even when `target/debug/lumap` exists: `cargo test` writes that same file
+with the test sandbox on (its settings and data go to a throwaway folder, so nothing of the run
+is kept and the rig's own settings are never read), and its version says `(test sandbox)`. The
+build is seconds when nothing changed and puts the real binary back; the first one takes
+minutes (the release profile takes half an hour). Then:
 
 - `GET /lab/state` is the truth about the editor: `step`, `show.path`, `projectors[]` (size,
   placement, `window_open`, `scan`), `surfaces`, `content`, `cues`, `music`, `run`, `live`,

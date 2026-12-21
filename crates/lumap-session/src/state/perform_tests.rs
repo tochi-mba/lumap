@@ -388,3 +388,22 @@ fn midi_learn_left_armed_does_not_eat_the_first_press_of_the_show() {
     assert!(e.midi_learn.is_none() && e.midi_learn_range.is_none());
     assert_eq!(e.project.midi.mappings.len(), 1, "nothing was learned");
 }
+
+#[test]
+fn a_go_banged_with_a_nil_argument_over_osc_fires_the_next_cue() {
+    let mut e = editor();
+    for name in ["one", "two"] {
+        e.store_cue(name, 0.0);
+    }
+    // `/cue/go` with one Nil argument, as some senders bang a trigger, straight off the wire.
+    let datagram = b"/cue/go\0,N\0\0";
+    let patches = lumap_control::patches_from_datagram(datagram).unwrap();
+    assert_eq!(patches.len(), 1);
+    let p = &patches[0];
+    assert!(osc(&mut e, &p.address.to_string(), p.value.clone(), 10.0));
+    assert_eq!(
+        e.cues.current,
+        Some(0),
+        "the Nil bang was taken for a release"
+    );
+}

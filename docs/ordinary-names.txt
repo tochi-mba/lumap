@@ -460,6 +460,7 @@ Copy NFC NDEF URL
 Copy plain link
 Copy recordings folder
 Copy remote URL
+Copy secret
 Copy surface
 Copy this take's path
 Copy trace line

@@ -25,7 +25,10 @@ Windows.
   `dirs::` directly: in a test build (`cfg(test)` in lumap-session, the `test-sandbox` feature
   that lumap-app turns on from its dev-dependencies) they answer a temporary folder of the test
   process unless `LUMAP_CONFIG_DIR` points elsewhere. A crate that adds a dev-dependency on
-  lumap-session turns that feature on too.
+  lumap-session turns that feature on too. A `lumap` binary built that way (by `cargo test`,
+  or `--all-features`) says `(test sandbox)` in `lumap --version` and logs a warning at start;
+  the installer smoke test and the macOS CI step refuse it, and `cargo build -p lumap-app`
+  builds the real one again.
 - `crates/lumap-app/src/editor/ui_tests/` drives the real egui UI through its accessibility
   tree with `egui_kittest`. Give every interactive widget an accessible name, use ASCII
   labels (the default font has no arrows or icons) and unique button texts.
