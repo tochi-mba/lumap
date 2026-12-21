@@ -16,7 +16,10 @@ pub const MAX_PIXELS: u64 = 1920 * 1080;
 /// or stalled subprocess cannot hang content opening forever.
 pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-static TONEMAP_CACHE: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
+static TONEMAP_CACHE: Answers = OnceLock::new();
+static VPX_CACHE: Answers = OnceLock::new();
+/// What each `ffmpeg` answered to one question about what it can do.
+type Answers = OnceLock<Mutex<HashMap<PathBuf, bool>>>;
 
 /// Where the ffmpeg binaries are.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,24 +112,44 @@ impl Tools {
     /// True when this `ffmpeg` build includes both `zscale` and `tonemap` for HDR-to-SDR
     /// tone-mapping. Cached per `ffmpeg` path.
     pub fn supports_tonemap(&self) -> bool {
-        let cache = TONEMAP_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        self.can(&TONEMAP_CACHE, "-filters", filters_include_tonemap)
+    }
+
+    /// True when this `ffmpeg` build has the libvpx decoders, which read the transparency of a
+    /// VP8 or VP9 film (its own decoders for them drop it). Cached per `ffmpeg` path.
+    pub fn supports_clear_vpx(&self) -> bool {
+        self.can(&VPX_CACHE, "-decoders", decoders_include_vpx)
+    }
+
+    /// Asks this `ffmpeg` for the list `list` and whether what is wanted is `in_list`, once.
+    fn can(&self, answers: &'static Answers, list: &str, in_list: fn(&str) -> bool) -> bool {
+        let cache = answers.get_or_init(|| Mutex::new(HashMap::new()));
         if let Ok(guard) = cache.lock() {
             if let Some(&supported) = guard.get(&self.ffmpeg) {
                 return supported;
             }
         }
         let mut cmd = crate::live_input::background(&self.ffmpeg);
-        cmd.args(["-hide_banner", "-filters"]).stdin(Stdio::null());
+        cmd.args(["-hide_banner", list]).stdin(Stdio::null());
         let supported = run_with_timeout(&mut cmd, PROBE_TIMEOUT, Path::new(""), &self.ffmpeg)
             .is_ok_and(|out| {
-                out.status.success()
-                    && filters_include_tonemap(&String::from_utf8_lossy(&out.stdout))
+                out.status.success() && in_list(&String::from_utf8_lossy(&out.stdout))
             });
         if let Ok(mut guard) = cache.lock() {
             guard.insert(self.ffmpeg.clone(), supported);
         }
         supported
     }
+}
+
+/// True when a `-decoders` list has both libvpx decoders.
+pub(crate) fn decoders_include_vpx(decoder_list: &str) -> bool {
+    let has = |name: &str| {
+        decoder_list
+            .lines()
+            .any(|line| line.split_whitespace().nth(1) == Some(name))
+    };
+    has("libvpx") && has("libvpx-vp9")
 }
 
 pub(crate) fn filters_include_tonemap(filter_list: &str) -> bool {
@@ -192,6 +215,26 @@ pub struct ColorInfo {
     pub matrix: &'static str,
 }
 
+/// A film with transparency kept in a second, hidden picture that ffmpeg's own decoder drops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClearVpx {
+    /// VP8 in a WebM.
+    Vp8,
+    /// VP9 in a WebM.
+    Vp9,
+}
+
+impl ClearVpx {
+    /// The `ffmpeg` decoder that reads the transparency too.
+    #[must_use]
+    pub fn decoder(self) -> &'static str {
+        match self {
+            Self::Vp8 => "libvpx",
+            Self::Vp9 => "libvpx-vp9",
+        }
+    }
+}
+
 /// What ffprobe reported.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VideoInfo {
@@ -211,6 +254,11 @@ pub struct VideoInfo {
     pub rotation: i32,
     /// HDR metadata when the video uses PQ or HLG transfer.
     pub hdr: Option<ColorInfo>,
+    /// True for a high-definition film that does not say which colour matrix it uses: it is
+    /// read as BT.709, as players do, where ffmpeg by itself takes BT.601.
+    pub untagged_hd: bool,
+    /// Set for a VP8 or VP9 film with transparency.
+    pub clear_vpx: Option<ClearVpx>,
 }
 
 impl VideoInfo {
@@ -227,6 +275,8 @@ impl VideoInfo {
             duration,
             rotation: 0,
             hdr: None,
+            untagged_hd: false,
+            clear_vpx: None,
         }
     }
 
@@ -264,6 +314,8 @@ impl VideoInfo {
             duration,
             rotation: 0,
             hdr: None,
+            untagged_hd: false,
+            clear_vpx: None,
         })
     }
 
@@ -318,6 +370,8 @@ impl VideoInfo {
             duration,
             rotation,
             hdr,
+            untagged_hd: is_untagged_hd(stream, raw_w, raw_h),
+            clear_vpx: extract_clear_vpx(stream),
         })
     }
 
@@ -444,6 +498,38 @@ fn extract_hdr(stream: &serde_json::Value) -> Option<ColorInfo> {
         primaries,
         matrix,
     })
+}
+
+/// True when a film of `w` by `h` pixels as coded names no colour matrix and is of a size only
+/// high definition has: 720 lines or more, or as wide as those are (a cinema-shaped film is
+/// 1280 by 536). One with the primaries of BT.2020 is not taken for BT.709.
+fn is_untagged_hd(stream: &serde_json::Value, w: u32, h: u32) -> bool {
+    let said = |key: &str| {
+        stream
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|v| !matches!(*v, "" | "unknown" | "unspecified" | "reserved"))
+    };
+    said("color_space").is_none()
+        && said("color_primaries") != Some("bt2020")
+        && (h >= 720 || w >= 1280)
+}
+
+/// The kind of see-through WebM film a stream is: its `alpha_mode` tag says 1.
+fn extract_clear_vpx(stream: &serde_json::Value) -> Option<ClearVpx> {
+    let tags = stream.get("tags")?.as_object()?;
+    let clear = tags.iter().any(|(key, value)| {
+        key.eq_ignore_ascii_case("alpha_mode") && value.as_str().map(str::trim) == Some("1")
+    });
+    if !clear {
+        return None;
+    }
+    match stream.get("codec_name")?.as_str()? {
+        "vp8" => Some(ClearVpx::Vp8),
+        "vp9" => Some(ClearVpx::Vp9),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -595,7 +681,7 @@ pub fn probe_with_timeout(
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate:format=duration",
+        "stream=codec_name,width,height,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate,alpha_mode:format=duration",
         "-of",
         "json",
     ])

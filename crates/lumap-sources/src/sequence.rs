@@ -4,14 +4,21 @@ use crate::clock::Transport;
 use crate::{Frame, FrameSource, SourceError};
 use image::{AnimationDecoder, ImageDecoder};
 use lumap_core::project::Playback;
-use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
+
+mod colour;
+pub mod deep_blacks;
+mod files;
+mod folder;
+mod order;
+mod shrink;
+
+use folder::FolderStream;
 
 /// Most frames loaded eagerly for a GIF or [`Clip::load_folder`].
 pub const MAX_FRAMES: usize = 2000;
-/// Frames of a sequence wider than this are scaled down on load.
+/// Frames of a sequence with a side longer than this are scaled down on load.
 pub const MAX_WIDTH: u32 = 1920;
 /// A photo's longest side is shrunk to this on load (see [`load_photo`]): sharp on any
 /// projector, a quarter of a 48 megapixel phone photo's memory, and a texture every card takes.
@@ -120,7 +127,7 @@ impl Clip {
     pub fn load_gif(path: &Path) -> Result<Self, SourceError> {
         let file = std::fs::File::open(path)
             .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-        Self::read_gif(std::io::BufReader::new(file), MAX_FRAMES, fit_width)
+        Self::read_gif(std::io::BufReader::new(file), MAX_FRAMES, fit_frame)
             .map_err(|e| SourceError::Image(path.to_path_buf(), e))
     }
 
@@ -179,7 +186,7 @@ impl Clip {
         Ok(Self::with_delays(frames, &delays))
     }
 
-    /// Loads every PNG/JPEG in a folder, sorted by name, at a constant rate (up to [`MAX_FRAMES`]).
+    /// Loads every PNG/JPEG in a folder, in the order of the numbers in their names, at a constant rate (up to [`MAX_FRAMES`]).
     pub fn load_folder(dir: &Path, fps: f64) -> Result<Self, SourceError> {
         let mut files = scan_folder(dir)?;
         if files.len() > MAX_FRAMES {
@@ -230,29 +237,47 @@ fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
             })
         })
         .collect();
-    files.sort();
     if files.is_empty() {
+        let other = std::fs::read_dir(dir)
+            .ok()
+            .and_then(|all| {
+                all.filter_map(Result::ok)
+                    .find_map(|e| files::format_of_name(&e.path()))
+            })
+            .map_or_else(String::new, |name| {
+                format!(" It has {name} pictures, which lumap cannot open yet: save them as JPEG or PNG.")
+            });
         return Err(SourceError::Image(
             dir.to_path_buf(),
-            "folder has no PNG or JPEG frames".into(),
+            format!("This folder has no PNG or JPEG frames.{other}"),
         ));
     }
+    files.sort_by(|a, b| order::by_number(a, b));
     Ok(files)
 }
 
-/// Loads one PNG or JPEG, applying its EXIF orientation and scaling down to [`MAX_WIDTH`].
+/// Loads one PNG or JPEG in sRGB, applying its EXIF orientation and scaling down to
+/// [`MAX_WIDTH`] on its longest side.
 pub fn load_oriented_frame(path: &Path) -> Result<Frame, SourceError> {
-    let (mut img, orientation) = decode(path, Decoding::Frame)?;
-    img.apply_orientation(orientation);
-    Ok(fit_width(into_frame(img)))
+    let mut read = decode(path, Decoding::Frame)?;
+    read.img.apply_orientation(read.orientation);
+    let mut frame = fit_frame(into_frame(read.img));
+    if let Some(colours) = read.colours {
+        colours.apply(&mut frame.rgba);
+    }
+    Ok(frame)
 }
 
-/// Loads one photo (PNG or JPEG, up to [`MAX_PHOTO_PIXELS`]), turned upright by its EXIF
+/// Loads one photo (PNG or JPEG, up to [`MAX_PHOTO_PIXELS`]) in sRGB, turned upright by its EXIF
 /// orientation and, when its longest side is over [`PHOTO_LONG_SIDE`], shrunk (with
 /// averaging, so it does not sparkle) until that side is exactly that long, keeping its shape.
 /// It is shrunk before it is turned, so a big photo is never copied whole.
 pub fn load_photo(path: &Path) -> Result<Frame, SourceError> {
-    let (img, orientation) = decode(path, Decoding::Photo)?;
+    let Decoded {
+        img,
+        orientation,
+        colours,
+    } = decode(path, Decoding::Photo)?;
     let mut img = match photo_size(img.width(), img.height()) {
         None => img,
         // Far bigger than it is shown: a box average straight to the size, which needs no
@@ -263,7 +288,11 @@ pub fn load_photo(path: &Path) -> Result<Frame, SourceError> {
         Some((w, h)) => img.resize_exact(w, h, image::imageops::FilterType::Triangle),
     };
     img.apply_orientation(orientation);
-    Ok(into_frame(img))
+    let mut frame = into_frame(img);
+    if let Some(colours) = colours {
+        colours.apply(&mut frame.rgba);
+    }
+    Ok(frame)
 }
 
 /// The size a `w` by `h` photo is shrunk to, or `None` when its longest side already fits
@@ -303,17 +332,35 @@ enum Decoding {
     Photo,
 }
 
-/// Decodes a PNG or JPEG, refusing one too big for `what` from its header, and says how its
-/// EXIF orientation turns it upright.
-fn decode(
-    path: &Path,
-    what: Decoding,
-) -> Result<(image::DynamicImage, image::metadata::Orientation), SourceError> {
-    let fail = |e: image::ImageError| SourceError::Image(path.to_path_buf(), e.to_string());
+/// A picture as its file has it, and what is still to be done to it.
+struct Decoded {
+    img: image::DynamicImage,
+    /// How it is turned upright.
+    orientation: image::metadata::Orientation,
+    /// How its colours are brought to sRGB, when they are not sRGB already.
+    colours: Option<colour::Correction>,
+}
+
+/// Decodes a PNG or JPEG, refusing one too big for `what` from its header, one that is only
+/// partly there, and one in a format lumap cannot open, which it names.
+fn decode(path: &Path, what: Decoding) -> Result<Decoded, SourceError> {
+    let fail = |e: image::ImageError| {
+        let why = files::unopened_format(path).map_or_else(|| e.to_string(), files::cannot_open);
+        SourceError::Image(path.to_path_buf(), why)
+    };
+    let half = || SourceError::Image(path.to_path_buf(), files::HALF_COPIED.into());
     let mut reader = image::ImageReader::open(path)
         .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?
         .with_guessed_format()
         .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+    let end = if reader.format() == Some(image::ImageFormat::Jpeg) {
+        files::jpeg_end(path).unwrap_or(files::JpegEnd::Reached)
+    } else {
+        files::JpegEnd::Reached
+    };
+    if end == files::JpegEnd::Missing {
+        return Err(half());
+    }
     if matches!(what, Decoding::Photo) {
         let mut limits = image::Limits::default();
         limits.max_alloc = Some(PHOTO_DECODE_BYTES);
@@ -331,6 +378,10 @@ fn decode(
     let orientation = decoder
         .orientation()
         .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let colours = match decoder.icc_profile() {
+        Ok(Some(icc)) => colour::Correction::from_icc(&icc),
+        _ => None,
+    };
     let img = image::DynamicImage::from_decoder(decoder).map_err(|e| match e {
         // Within the pixels but not the memory (a 16-bit picture, say): the same plain words.
         image::ImageError::Limits(_) => SourceError::Image(
@@ -340,9 +391,18 @@ fn decode(
                  picture. Save a smaller copy and choose that."
             ),
         ),
+        // A photo cut off in its header or its first rows does not decode at all.
+        _ if end == files::JpegEnd::NoMark => half(),
         other => fail(other),
     })?;
-    Ok((img, orientation))
+    if end == files::JpegEnd::NoMark && files::corner_is_blank(&img) {
+        return Err(half());
+    }
+    Ok(Decoded {
+        img,
+        orientation,
+        colours,
+    })
 }
 
 fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceError> {
@@ -389,190 +449,33 @@ fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceErro
     Ok(frames)
 }
 
-/// The bytes a `w` by `h` frame takes once [`fit_width`] has scaled it.
+/// The size a `w` by `h` frame is shown at: its longest side at most [`MAX_WIDTH`], keeping
+/// its shape.
+fn fitted_size(w: u32, h: u32) -> (u32, u32) {
+    let long = w.max(h);
+    if long <= MAX_WIDTH {
+        return (w, h);
+    }
+    let scaled =
+        |side: u32| (u64::from(side) * u64::from(MAX_WIDTH) / u64::from(long)).max(1) as u32;
+    (scaled(w), scaled(h))
+}
+
+/// The bytes a `w` by `h` frame takes once [`fit_frame`] has scaled it.
 fn fitted_bytes(w: u32, h: u32) -> usize {
-    let (w, h) = if w <= MAX_WIDTH {
-        (w, h)
-    } else {
-        let h = (u64::from(h) * u64::from(MAX_WIDTH) / u64::from(w)).max(1);
-        (MAX_WIDTH, u32::try_from(h).unwrap_or(u32::MAX))
-    };
+    let (w, h) = fitted_size(w, h);
     (w as usize).saturating_mul(h as usize).saturating_mul(4)
 }
 
-/// Scales a frame down to at most [`MAX_WIDTH`] wide (nearest neighbour; frames this large
-/// are already far above projector resolution).
-pub fn fit_width(frame: Frame) -> Frame {
-    if frame.width <= MAX_WIDTH {
+/// Scales a frame down until its longest side is at most [`MAX_WIDTH`], averaging, so fine
+/// lines do not turn into a jagged pattern.
+#[must_use]
+pub fn fit_frame(frame: Frame) -> Frame {
+    let (w, h) = fitted_size(frame.width, frame.height);
+    if (w, h) == (frame.width, frame.height) || !frame.is_consistent() {
         return frame;
     }
-    let w = MAX_WIDTH;
-    let h = (u64::from(frame.height) * u64::from(w) / u64::from(frame.width)).max(1) as u32;
-    Frame::from_fn(w, h, |x, y| {
-        let sx = i64::from(x) * i64::from(frame.width) / i64::from(w);
-        let sy = i64::from(y) * i64::from(frame.height) / i64::from(h);
-        frame.pixel(sx, sy)
-    })
-}
-
-struct FolderStream {
-    files: Vec<PathBuf>,
-    fps: f64,
-    duration: f64,
-    cache: BTreeMap<usize, Arc<Frame>>,
-    cache_bytes: usize,
-    budget_bytes: usize,
-    last_frame: Option<Arc<Frame>>,
-    req_tx: Sender<(usize, PathBuf)>,
-    res_rx: Receiver<(usize, Result<Arc<Frame>, SourceError>)>,
-    in_flight: VecDeque<usize>,
-}
-
-impl FolderStream {
-    fn open(dir: &Path, fps: f64, budget_bytes: usize) -> Result<Self, SourceError> {
-        let files = scan_folder(dir)?;
-        let fps = sanitize_fps(fps);
-        let duration = files.len() as f64 / fps;
-        let budget_bytes = budget_bytes.max(1);
-        let first = Arc::new(load_oriented_frame(&files[0])?);
-        let frame_bytes = first.rgba.len().max(1);
-        let initial_count = (budget_bytes / frame_bytes).clamp(1, files.len());
-        let mut cache = BTreeMap::new();
-        let mut cache_bytes = first.rgba.len();
-        cache.insert(0, Arc::clone(&first));
-        if initial_count > 1 {
-            let rest = decode_folder_frames(&files[1..initial_count])?;
-            for (offset, frame) in rest.into_iter().enumerate() {
-                cache_bytes += frame.rgba.len();
-                cache.insert(offset + 1, frame);
-            }
-        }
-        let (req_tx, req_rx) = mpsc::channel::<(usize, PathBuf)>();
-        let (res_tx, res_rx) = mpsc::channel();
-        let _ = std::thread::Builder::new()
-            .name("lumap-seq-prefetch".into())
-            .spawn(move || {
-                while let Ok((idx, path)) = req_rx.recv() {
-                    let res = load_oriented_frame(&path).map(Arc::new);
-                    if res_tx.send((idx, res)).is_err() {
-                        break;
-                    }
-                }
-            });
-        Ok(Self {
-            files,
-            fps,
-            duration,
-            cache,
-            cache_bytes,
-            budget_bytes,
-            last_frame: Some(first),
-            req_tx,
-            res_rx,
-            in_flight: VecDeque::new(),
-        })
-    }
-
-    fn drain_prefetched(&mut self) {
-        while let Ok((idx, res)) = self.res_rx.try_recv() {
-            self.in_flight.retain(|&i| i != idx);
-            if let Ok(frame) = res {
-                let bytes = frame.rgba.len();
-                if let Some(old) = self.cache.insert(idx, frame) {
-                    self.cache_bytes = self.cache_bytes.saturating_sub(old.rgba.len());
-                }
-                self.cache_bytes += bytes;
-            }
-        }
-    }
-
-    fn evict_behind(&mut self, idx: usize, looping: bool) {
-        if self.cache.len() <= 1 {
-            return;
-        }
-        let keep_window = self.files.len().min(
-            (self.budget_bytes
-                / self
-                    .cache
-                    .values()
-                    .next()
-                    .map_or(1, |f| f.rgba.len().max(1)))
-            .max(1),
-        );
-        let in_window = |k: usize| {
-            let dist = if k >= idx {
-                k - idx
-            } else if looping {
-                self.files.len() - idx + k
-            } else {
-                usize::MAX
-            };
-            dist < keep_window
-        };
-        let drop_keys: Vec<usize> = self
-            .cache
-            .keys()
-            .copied()
-            .filter(|&k| !in_window(k))
-            .collect();
-        for k in drop_keys {
-            if let Some(old) = self.cache.remove(&k) {
-                self.cache_bytes = self.cache_bytes.saturating_sub(old.rgba.len());
-            }
-        }
-    }
-
-    fn queue_ahead(&mut self, idx: usize, looping: bool) {
-        let avg_bytes = self
-            .cache
-            .values()
-            .next()
-            .map_or(1, |f| f.rgba.len().max(1));
-        let mut projected = self.cache_bytes + self.in_flight.len() * avg_bytes;
-        let max_ahead = self.files.len();
-        for step in 1..max_ahead {
-            if projected + avg_bytes > self.budget_bytes {
-                break;
-            }
-            let next = if looping {
-                (idx + step) % self.files.len()
-            } else if idx + step < self.files.len() {
-                idx + step
-            } else {
-                break;
-            };
-            if self.cache.contains_key(&next) || self.in_flight.contains(&next) {
-                continue;
-            }
-            if self.req_tx.send((next, self.files[next].clone())).is_ok() {
-                self.in_flight.push_back(next);
-                projected += avg_bytes;
-            }
-        }
-    }
-
-    fn frame_at(&mut self, position: f64, looping: bool) -> Option<Arc<Frame>> {
-        self.drain_prefetched();
-        let idx = ((position * self.fps).floor() as usize).min(self.files.len() - 1);
-        self.evict_behind(idx, looping);
-        if !self.cache.contains_key(&idx) {
-            if let Ok(frame) = load_oriented_frame(&self.files[idx]) {
-                let arc = Arc::new(frame);
-                self.cache_bytes += arc.rgba.len();
-                self.cache.insert(idx, arc);
-            }
-        }
-        self.queue_ahead(idx, looping);
-        if let Some(f) = self.cache.get(&idx) {
-            self.last_frame = Some(Arc::clone(f));
-        }
-        self.last_frame.clone()
-    }
-
-    fn set_fps(&mut self, fps: f64) {
-        self.fps = sanitize_fps(fps);
-        self.duration = self.files.len() as f64 / self.fps;
-    }
+    shrink::shrink(&frame, w, h)
 }
 
 enum Backing {
