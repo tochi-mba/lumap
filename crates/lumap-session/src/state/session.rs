@@ -108,7 +108,9 @@ impl Editor {
             log::warn!("not brought beside the show: {what}");
             self.status = format!("saved {}. Still in its old place: {what}", path.display());
         }
-        // Scan folders this window made that nothing can name any more go.
+        // The scans the file now names are never removed; folders this window made that never
+        // reached a file and nothing can name any more go.
+        crate::scan::takes::written(self);
         crate::scan::takes::tidy(self);
         Ok(())
     }
@@ -172,6 +174,8 @@ impl Editor {
         );
         self.autosaved = Some(auto);
         self.autosave.mark_saved(now);
+        // The draft may be brought back: the scans it names are never removed.
+        crate::scan::takes::written(self);
         Ok(true)
     }
 
@@ -338,6 +342,8 @@ impl Editor {
                 let prev = std::mem::replace(&mut self.project, p);
                 self.consents_from_draft(said);
                 self.history.clear();
+                // What named the scans made before is gone with the history: all are kept.
+                self.scans.forget_created();
                 self.dirty = true;
                 self.reconcile_after_project_change(&prev);
                 self.reload_sources();

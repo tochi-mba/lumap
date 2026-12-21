@@ -47,12 +47,14 @@ scanned.
 Undo after taking in a new scan brings the old scan back whole, and Redo the new one: each
 stays in its own folder, so what the projector's folder holds is always the scan the show says
 it has. Opening a show never removes a scan. Saving it removes only the scan folders this window
-made since it opened the show that nothing can bring back any more: not the show, not Undo or
-Redo, not its autosave. If the show or its autosave names a scan that is not on this computer,
-saving removes nothing. So the show's scan folder can be left holding scans nothing uses: the
-ones Undo could still bring back when the show was last saved before it was closed, a scan taken
-in shortly before lumap stopped and never saved, and folders another window made and did not
-need in the end. They take room on the disk and do nothing else. Save As copies only
+made since it opened the show that never reached a saved file or an autosave and that nothing
+can bring back any more: not the show, not Undo or Redo, not its autosave. A scan a saved file
+has named is never removed, since a copy of that file or another window may use it. If the show or its autosave names a scan that is not on this computer,
+saving removes nothing, and after you bring back an autosave the scans taken before stay. So
+the show's scan folder can be left holding scans nothing uses: every scan a saved file or an
+autosave once named, the ones Undo could still bring back when the show was last saved before
+it was closed, scans taken before an autosave was brought back, a scan taken in shortly before
+lumap stopped and never saved, and folders another window made. They take room on the disk and do nothing else. Save As copies only
 the scans the show has into the new show's folder; undo there can still reach the scans in the
 old show's folder.
 

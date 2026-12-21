@@ -416,6 +416,18 @@ impl ScanStore {
         self.created.insert(folder.to_path_buf());
     }
 
+    /// Forgets that this window made the folders for which `written` is true: a file names
+    /// them now, so they are never removed (see `scan::takes`).
+    pub fn forget_created_where(&mut self, written: impl Fn(&Path) -> bool) {
+        self.created.retain(|c| !written(c));
+    }
+
+    /// Forgets every folder this window made: what named them can no longer be read (the undo
+    /// history was cleared), so they are all kept.
+    pub fn forget_created(&mut self) {
+        self.created.clear();
+    }
+
     /// The scan folders this window made this session.
     pub fn created(&self) -> impl Iterator<Item = &Path> {
         self.created.iter().map(PathBuf::as_path)

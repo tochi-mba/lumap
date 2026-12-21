@@ -136,6 +136,56 @@ fn saving_removes_only_a_scan_neither_undo_nor_redo_can_reach() {
 }
 
 #[test]
+fn a_scan_a_saved_file_named_is_kept_after_undo_an_edit_and_a_save() {
+    let dir = folder("saved-once");
+    let (mut e, [_, (cam2, two)]) = scanned_twice(&dir);
+    let show = e.path.clone().unwrap();
+    let second = named(&e, "p");
+    e.save().unwrap();
+    // The file now names the second scan; someone copies it.
+    let copy = dir.join("copy.lumap.toml");
+    std::fs::copy(&show, &copy).unwrap();
+    // Undone, then any edit drops the redo step, then saved.
+    assert!(e.undo());
+    e.edit(|p| p.name = "later".into());
+    e.save().unwrap();
+    assert!(files(&second) == two, "a scan a saved file named went");
+    let mut copied = Editor::open(&copy).unwrap();
+    let base = copied.base_dir();
+    copied.scans.sync(&copied.project, &base);
+    serves(&mut copied, &two, &cam2);
+}
+
+#[test]
+fn a_scan_taken_before_a_recovery_is_accepted_survives_the_next_save() {
+    let dir = folder("before-recovery");
+    let cams = [
+        "first camera (recovery test)",
+        "second camera (recovery test)",
+    ];
+    let (mut first, mut e) = scanned(cams[0], &dir);
+    assert_eq!(first.adopt(&mut e), 1);
+    e.save().unwrap();
+    let show = e.path.clone().unwrap();
+    let auto = crate::autosave::autosave_path(&show);
+    e.project.save(&auto).unwrap();
+    drop(e);
+    let mut opened = Editor::open(&show).unwrap();
+    opened.offer_recovery(auto);
+    let (mut second, _) = scanned(cams[1], &dir);
+    assert_eq!(second.adopt(&mut opened), 1);
+    let taken = named(&opened, "p");
+    let two = files(&taken);
+    // Accepting the draft clears the undo history; the next save keeps the scan taken before.
+    assert!(opened.recover());
+    opened.save().unwrap();
+    assert!(
+        files(&taken) == two,
+        "the scan taken before the recovery went"
+    );
+}
+
+#[test]
 fn two_windows_on_one_show_never_remove_each_others_scans() {
     let dir = folder("two-windows");
     let cams = [

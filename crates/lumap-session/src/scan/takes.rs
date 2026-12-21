@@ -7,8 +7,9 @@
 //! version may name it.
 //!
 //! Nothing is removed when a show is opened. When it is saved, only folders this window made
-//! this session go, and only when nothing can name them any more: not the show, not its undo
-//! and redo history, not its autosave. A show whose file or autosave names a folder that is not
+//! this session that no saved file or autosave was ever written naming go, and only when
+//! nothing can name them any more: not the show, not its undo and redo history, not its
+//! autosave. When the undo history is cleared, nothing made before is removed. A show whose file or autosave names a folder that is not
 //! on this computer removes nothing. So what is left behind is at most the folder of a scan
 //! taken in shortly before lumap stopped and never saved, and what another window made.
 
@@ -58,6 +59,17 @@ pub fn note_applied(editor: &mut Editor, before: &Project) {
             editor.scans.note_created(&at);
         }
     }
+}
+
+/// Called once a file naming `editor`'s show as it is now was written (the show saved, or its
+/// autosave): every scan folder the show names is taken out of the folders this window made,
+/// for good. Another window, a copy of the file or the draft may name it from now on, so it is
+/// never removed: saving only removes folders made this session that never reached a file.
+pub fn written(editor: &mut Editor) {
+    let names = names_in(&editor.project, &editor.base_dir());
+    editor
+        .scans
+        .forget_created_where(|c| names.iter().any(|n| same(n, c)));
 }
 
 /// Removes the scan folders this window made this session in the open show's scan folder
