@@ -1,6 +1,12 @@
 //! Light the room effects draw: premultiplied colour accumulated with a per-channel maximum, so
 //! the overlapping pieces of one stroke join without seams or beads and glows never blow out,
 //! then turned into the straight-alpha [`Rgba`] frames lumap composites.
+//!
+//! An effect draws a frame in three steps: `begin`, then any of `blend`, `radial`, `segment`
+//! (the brighter wins) and `add`, `radial_add` (light on light adds up, white-hot where it
+//! crosses), then `finish`, or [`Bloom::finish`] for the same frame with a soft glow round it.
+//! Until that last step the frame is premultiplied: no channel is ever over the alpha. After it
+//! the frame is straight, which is what the renderer (`surface.wgsl` and its oracle) expects.
 
 use crate::image::Rgba;
 use lumap_core::geom::Vec2;
@@ -46,6 +52,31 @@ pub(crate) fn blend(out: &mut Rgba, x: i64, y: i64, light: Light) {
         if v > *dst {
             *dst = v;
         }
+    }
+}
+
+/// How much of the light that would go over full brightness spills into the other channels.
+const SPILL: f32 = 0.6;
+
+/// Adds premultiplied `light` to the pixel at `(x, y)`; outside the frame is ignored. Use it in
+/// place of [`blend`] where lights cross: what goes over full brightness spills into the other
+/// channels, so a crossing burns toward white and never out of range.
+#[inline]
+pub(crate) fn add(out: &mut Rgba, x: i64, y: i64, light: Light) {
+    if !(0..i64::from(out.width)).contains(&x) || !(0..i64::from(out.height)).contains(&y) {
+        return;
+    }
+    let i = (y as usize * out.width as usize + x as usize) * 4;
+    let Some(px) = out.data.get_mut(i..i + 4) else {
+        return;
+    };
+    // Not-a-number is no light.
+    let kept = |v: f32| if v > 0.0 { v.min(1.0) } else { 0.0 };
+    let sum: Light = std::array::from_fn(|c| f32::from(px[c]) / 255.0 + kept(light[c]));
+    let over = (sum[0].max(sum[1]).max(sum[2]) - 1.0).max(0.0) * SPILL;
+    let spill = [over, over, over, 0.0];
+    for ((dst, v), s) in px.iter_mut().zip(sum).zip(spill) {
+        *dst = ((v + s).min(1.0) * 255.0 + 0.5) as u8;
     }
 }
 
@@ -127,7 +158,31 @@ pub(crate) fn radial(
     out: &mut Rgba,
     centre: Vec2,
     reach: f64,
+    shade: impl FnMut(f64, Vec2) -> Light,
+) {
+    radial_with(out, centre, reach, shade, blend);
+}
+
+/// [`radial`], adding its light to what is there (see [`add`]): for lights that overlap and
+/// should burn brighter where they do.
+pub(crate) fn radial_add(
+    out: &mut Rgba,
+    centre: Vec2,
+    reach: f64,
+    shade: impl FnMut(f64, Vec2) -> Light,
+) {
+    radial_with(out, centre, reach, shade, add);
+}
+
+/// Puts `shade(distance, offset)` into every pixel whose centre lies within `reach` of
+/// `centre` with `put`.
+#[inline]
+fn radial_with(
+    out: &mut Rgba,
+    centre: Vec2,
+    reach: f64,
     mut shade: impl FnMut(f64, Vec2) -> Light,
+    put: impl Fn(&mut Rgba, i64, i64, Light),
 ) {
     if !centre.is_finite() || reach.is_nan() || reach <= 0.0 {
         return;
@@ -144,7 +199,7 @@ pub(crate) fn radial(
             let d2 = dx * dx + dy * dy;
             if d2 <= r2 {
                 let light = shade(d2.sqrt(), Vec2::new(dx, dy));
-                blend(out, x, y, light);
+                put(out, x, y, light);
             }
         }
     }
@@ -193,10 +248,325 @@ pub(crate) fn segment(
     }
 }
 
+/// The side of a bloom cell, in pixels.
+const CELL: usize = 4;
+/// The weights of the near glow (about 3 px wide) and the far one (about 10 px) at amount 1.
+const NEAR: f32 = 0.6;
+const FAR: f32 = 0.25;
+/// How much a faint cell is lifted before it is blurred: a line a pixel wide fills a quarter of
+/// its cells, and would hardly glow at all without. A full cell is not lifted.
+const LIFT: f32 = 5.0;
+/// One side of each blur's kernel, in cells, from its middle out; each adds up to 1.
+const NEAR_KERNEL: [f32; 2] = [0.5, 0.25];
+const FAR_KERNEL: [f32; 7] = [0.1674, 0.1534, 0.1182, 0.0766, 0.0417, 0.0191, 0.0073];
+
+/// The glow round an effect's light: a scratch an effect keeps from one frame to the next, so
+/// a frame of the same size allocates nothing.
+///
+/// The frame is shrunk to a quarter, blurred twice (about 3 and 10 px wide) and laid *under*
+/// the light, so what is lit keeps its colour, nothing goes out of range, and a pixel the glow
+/// does not reach stays transparent black.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Bloom {
+    cols: usize,
+    rows: usize,
+    near: Vec<Light>,
+    far: Vec<Light>,
+    spare: Vec<Light>,
+    row: Vec<Light>,
+}
+
+impl Bloom {
+    /// Lays the glow of the light in `out` round it and turns the frame into straight alpha:
+    /// call it in place of [`finish`]. `amount` 1 is a clear glow, 0 none, 2 the most. A glow
+    /// spreads up to about 30 px, so what must stay dark (`apply_clutter_mask`) is masked after.
+    pub(crate) fn finish(&mut self, out: &mut Rgba, amount: f32) {
+        self.spread(out, amount);
+        finish(out);
+    }
+
+    /// The bytes its buffers hold: unchanged from one frame to the next of the same size.
+    pub(crate) fn capacity(&self) -> usize {
+        let cells = self.near.capacity() + self.far.capacity() + self.spare.capacity();
+        (cells + self.row.capacity()) * size_of::<Light>()
+    }
+
+    /// Adds the glow to the premultiplied frame `out`.
+    fn spread(&mut self, out: &mut Rgba, amount: f32) {
+        let amount = if amount.is_finite() {
+            amount.clamp(0.0, 2.0)
+        } else {
+            0.0
+        };
+        let n = out.width as usize * out.height as usize * 4;
+        if amount <= 0.0 || n == 0 || out.data.len() != n || !self.shrink(out) {
+            return;
+        }
+        let (cols, rows) = (self.cols, self.rows);
+        across(&self.near, &mut self.spare, cols, &FAR_KERNEL);
+        down(&self.spare, &mut self.far, cols, rows, &FAR_KERNEL);
+        across(&self.near, &mut self.spare, cols, &NEAR_KERNEL);
+        down(&self.spare, &mut self.near, cols, rows, &NEAR_KERNEL);
+        for (near, far) in self.near.iter_mut().zip(&self.far) {
+            for (n, f) in near.iter_mut().zip(far) {
+                *n = (*n * NEAR + *f * FAR) * amount;
+            }
+        }
+        self.lay_under(out);
+    }
+
+    /// Fills `near` with the mean light of each cell of `out`, the faint ones lifted. False
+    /// when nothing is lit.
+    fn shrink(&mut self, out: &Rgba) -> bool {
+        let stride = out.width as usize * 4;
+        self.cols = (out.width as usize).div_ceil(CELL);
+        self.rows = (out.height as usize).div_ceil(CELL);
+        let cells = self.cols * self.rows;
+        for buffer in [&mut self.near, &mut self.far, &mut self.spare] {
+            buffer.clear();
+            buffer.resize(cells, [0.0; 4]);
+        }
+        self.row.clear();
+        self.row.resize(self.cols, [0.0; 4]);
+        let mut lit = false;
+        for (y, line) in out.data.chunks_exact(stride).enumerate() {
+            let from = y / CELL * self.cols;
+            let cells = &mut self.near[from..from + self.cols];
+            for (cell, pixels) in cells.iter_mut().zip(line.chunks(CELL * 4)) {
+                let mut sum = [0u32; 4];
+                for px in pixels.chunks_exact(4) {
+                    for (s, v) in sum.iter_mut().zip(px) {
+                        *s += u32::from(*v);
+                    }
+                }
+                if sum[3] > 0 {
+                    lit = true;
+                    for (c, s) in cell.iter_mut().zip(sum) {
+                        *c += s as f32;
+                    }
+                }
+            }
+        }
+        let full = (CELL * CELL * 255) as f32;
+        for cell in &mut self.near {
+            let a = cell[3] / full;
+            if a > 0.0 {
+                let lift = LIFT / (1.0 + (LIFT - 1.0) * a) / full;
+                for c in cell {
+                    *c *= lift;
+                }
+            }
+        }
+        lit
+    }
+
+    /// Lays the glow in `near`, blended between cells, under the light in `out`.
+    fn lay_under(&mut self, out: &mut Rgba) {
+        /// The least glow that changes a pixel of 8 bits.
+        const SEEN: f32 = 0.5 / 255.0;
+        let stride = out.width as usize * 4;
+        for (y, line) in out.data.chunks_exact_mut(stride).enumerate() {
+            let (y0, y1, ky) = between(y, self.rows);
+            let (top, bottom) = (&self.near[y0 * self.cols..], &self.near[y1 * self.cols..]);
+            let mut most = 0.0f32;
+            for ((mixed, a), b) in self.row.iter_mut().zip(top).zip(bottom) {
+                *mixed = mix(a, b, ky);
+                most = most.max(mixed[3]);
+            }
+            if most < SEEN {
+                continue;
+            }
+            for (x, px) in line.chunks_exact_mut(4).enumerate() {
+                let (x0, x1, kx) = between(x, self.cols);
+                let glow = mix(&self.row[x0], &self.row[x1], kx);
+                if glow[3] < SEEN || px[3] == 255 {
+                    continue;
+                }
+                let room = 255.0 - f32::from(px[3]);
+                for (dst, g) in px.iter_mut().zip(glow) {
+                    *dst = (f32::from(*dst) + g.min(1.0) * room + 0.5) as u8;
+                }
+            }
+        }
+    }
+}
+
+/// `a` to `b` by `k`, each channel.
+#[inline]
+fn mix(a: &Light, b: &Light, k: f32) -> Light {
+    std::array::from_fn(|c| a[c] + (b[c] - a[c]) * k)
+}
+
+/// The two of `n` cells pixel `i`'s centre lies between, and how far it is toward the second.
+#[inline]
+fn between(i: usize, n: usize) -> (usize, usize, f32) {
+    let along = (2 * i + 1) as f32 / (2 * CELL) as f32 - 0.5;
+    let first = along.max(0.0) as usize;
+    let k = (along - first as f32).max(0.0);
+    (first.min(n - 1), (first + 1).min(n - 1), k)
+}
+
+/// Blurs `from` along its rows of `cols` cells into `to`, dark beyond the ends.
+fn across(from: &[Light], to: &mut [Light], cols: usize, kernel: &[f32]) {
+    for (source, dest) in from.chunks_exact(cols).zip(to.chunks_exact_mut(cols)) {
+        for (x, d) in dest.iter_mut().enumerate() {
+            let mut sum = source[x].map(|v| v * kernel[0]);
+            for (k, weight) in kernel.iter().enumerate().skip(1) {
+                let left = x.checked_sub(k).map(|i| &source[i]);
+                for cell in left.into_iter().chain(source.get(x + k)) {
+                    for (s, v) in sum.iter_mut().zip(cell) {
+                        *s += v * weight;
+                    }
+                }
+            }
+            *d = sum;
+        }
+    }
+}
+
+/// Blurs `from` down its columns into `to`, dark beyond the ends.
+fn down(from: &[Light], to: &mut [Light], cols: usize, rows: usize, kernel: &[f32]) {
+    for (y, dest) in to.chunks_exact_mut(cols).enumerate() {
+        dest.fill([0.0; 4]);
+        for (k, weight) in kernel.iter().enumerate() {
+            let above = y.checked_sub(k);
+            let below = Some(y + k).filter(|i| k > 0 && *i < rows);
+            for i in above.into_iter().chain(below) {
+                let source = &from[i * cols..(i + 1) * cols];
+                for (d, s) in dest.iter_mut().zip(source) {
+                    for (d, v) in d.iter_mut().zip(s) {
+                        *d += v * weight;
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
+
+    /// Whether every pixel of a premultiplied frame has no channel over its alpha.
+    fn premultiplied(out: &Rgba) -> bool {
+        out.data
+            .chunks_exact(4)
+            .all(|p| p[..3].iter().all(|c| *c <= p[3]))
+    }
+
+    #[test]
+    fn crossing_lights_add_up_toward_white_and_stay_in_range() {
+        let mut out = Rgba::default();
+        begin(&mut out, 2, 1);
+        let red = tint([1.0, 0.0, 0.0], 0.4, 0.0);
+        add(&mut out, 0, 0, red);
+        assert_eq!(out.get(0, 0), [102, 0, 0, 102]);
+        add(&mut out, 0, 0, red);
+        assert_eq!(out.get(0, 0), [204, 0, 0, 204], "still red under full");
+        let mut last = 0;
+        for _ in 0..6 {
+            add(&mut out, 0, 0, red);
+            let px = out.get(0, 0);
+            assert!(px[1] > last || px[1] == 255, "hotter: {px:?}");
+            assert_eq!((px[0], px[3], px[1]), (255, 255, px[2]));
+            last = px[1];
+        }
+        assert_eq!(out.get(0, 0), [255; 4], "white-hot");
+        add(&mut out, 1, 0, [f32::INFINITY, -3.0, 0.2, 1.0]);
+        assert!(premultiplied(&out));
+        add(&mut out, 5, -1, [1.0; 4]);
+        // Two discs that overlap are brighter where they do.
+        begin(&mut out, 20, 10);
+        for x in [7.0, 13.0] {
+            radial_add(&mut out, Vec2::new(x, 5.0), 5.0, |_, _| {
+                tint([0.0, 1.0, 0.0], 0.3, 0.0)
+            });
+        }
+        assert!(out.get(10, 5)[1] > out.get(4, 5)[1] + 60);
+    }
+
+    #[test]
+    fn bloom_leaves_black_black_and_reaches_only_so_far() {
+        let mut bloom = Bloom::default();
+        let mut out = Rgba::default();
+        begin(&mut out, 160, 96);
+        bloom.finish(&mut out, 1.0);
+        assert!(out.data.iter().all(|v| *v == 0), "nothing lit, no glow");
+        begin(&mut out, 160, 96);
+        radial(&mut out, Vec2::new(20.0, 20.0), 3.0, |d, _| {
+            tint([1.0, 0.5, 0.0], disc(d, 2.0), 0.0)
+        });
+        bloom.finish(&mut out, 2.0);
+        assert!(out.get(26, 20)[3] > 0, "it glows");
+        for y in 0..96 {
+            for x in 0..160 {
+                let px = out.get(x, y);
+                assert!(px[3] > 0 || px == [0; 4], "clear is true black at {x}, {y}");
+                if x > 60 || y > 60 {
+                    assert_eq!(px, [0; 4], "out of the glow's reach at {x}, {y}");
+                }
+            }
+        }
+        // Asked for none, or for nonsense, it is `finish` alone.
+        for amount in [0.0, f32::NAN, -1.0] {
+            begin(&mut out, 16, 16);
+            blend(&mut out, 8, 8, tint([1.0, 0.0, 0.0], 0.5, 0.0));
+            bloom.finish(&mut out, amount);
+            assert_eq!(out.get(8, 8), [255, 0, 0, 128]);
+            assert_eq!(out.get(9, 8), [0; 4]);
+        }
+        bloom.finish(&mut Rgba::default(), 1.0);
+    }
+
+    #[test]
+    fn bloom_spreads_evenly_fades_with_distance_and_keeps_the_colour() {
+        let mut bloom = Bloom::default();
+        let mut out = Rgba::default();
+        begin(&mut out, 96, 96);
+        radial(&mut out, Vec2::new(48.0, 48.0), 5.0, |d, _| {
+            tint([1.0, 0.5, 0.0], disc(d, 4.0), 0.0)
+        });
+        let core = out.get(48, 48);
+        bloom.spread(&mut out, 1.0);
+        assert!(premultiplied(&out));
+        assert_eq!(out.get(48, 48), core, "a full light is left as it was");
+        for y in 0..96 {
+            for x in 0..96 {
+                let px = out.get(x, y);
+                for other in [out.get(95 - x, y), out.get(x, 95 - y), out.get(y, x)] {
+                    let far = px.iter().zip(other).map(|(a, b)| a.abs_diff(b)).max();
+                    assert!(far <= Some(1), "{px:?} and {other:?} at {x}, {y}");
+                }
+            }
+        }
+        let across: Vec<u8> = (54..80).map(|x| out.get(x, 48)[3]).collect();
+        assert!(across.windows(2).all(|p| p[1] <= p[0]), "{across:?}");
+        assert!(across[0] > 20 && across[10] > 0, "{across:?}");
+        let glow = out.get(56, 48);
+        let half = i32::from(glow[0]) - 2 * i32::from(glow[1]);
+        assert!(half.abs() <= 3 && glow[2] == 0, "orange still: {glow:?}");
+    }
+
+    #[test]
+    fn bloom_allocates_once_for_a_size_and_takes_odd_sizes() {
+        let mut bloom = Bloom::default();
+        let mut out = Rgba::default();
+        let mut frame = |w: u32, h: u32| {
+            begin(&mut out, w, h);
+            blend(&mut out, i64::from(w) - 1, i64::from(h) - 1, [1.0; 4]);
+            bloom.finish(&mut out, 1.0);
+            assert_eq!(out.get(w - 1, h - 1)[3], 255);
+            bloom.capacity()
+        };
+        let first = frame(161, 91);
+        assert!(first > 0);
+        for _ in 0..5 {
+            assert_eq!(frame(161, 91), first);
+        }
+        frame(1, 1);
+        frame(3, 2);
+    }
 
     #[test]
     fn light_max_blends_and_unpremultiplies() {

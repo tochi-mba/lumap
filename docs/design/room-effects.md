@@ -130,6 +130,38 @@ pollen from the vines, push waves and scatter the fireflies. With `respect_clutt
 for one projector's share of a whole-room effect (its speed, its words or any of these) moves
 every projector's share.
 
+## Colour and big moments
+
+Each effect starts in a colour of its own: warm gold for the fireflies, blue for the water, green for
+the overgrowth. *Tint* changes it, and *Reset colour* in its right-click menu brings it back. An
+effect already saved in a show keeps the colour it has. If you pick another *Effect* for a source
+whose colour you never changed, the colour changes with it.
+
+With music, big moments such as a bloom, a drop on the water or a wave of gold come on the beat at
+any *Audio reactivity* above 0. That setting decides how big they are.
+
+*Perching fireflies* flash one after another across the room, and each lights the ledge it sits on.
+About every twenty seconds a ring of light runs out through all of them, on the bar when music plays.
+
+## For developers: see every effect without a projector
+
+This draws the effects in a drawn test room and writes one picture for each effect and scene (silent,
+beat, people, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
+frame took.
+
+```text
+cargo run --release -p lumap-session --features test-sandbox --example room_fx_sheets -- C:/some/folder fireflies --scene beat
+```
+
+Leave out the effects to draw them all, and `--scene` to draw every scene. The folder must be outside
+the repository. `--at 1,3,6,10,15,20` picks the moments in seconds. `--brightest` takes the brightest
+frame up to each moment, so a flash is not missed. `--color 1,1,1` tints every effect the same. Use
+`--jobs 1` on a quiet computer for timings you can trust. A new effect in `RoomEffect::ALL` is
+included by itself, and nothing of the tool is in a release.
+
+What the effects share (glow, light on real edges, afterglow, easing, the clock of big moments) is in
+`room_fx/fx_kit.rs` and `paint/light.rs` in `crates/lumap-vision/src`.
+
 ## Hidden Strip Lights
 
 *Hidden Strip Lights* (Design > *Library*) lights the wall around a mapped shelf, picture, or

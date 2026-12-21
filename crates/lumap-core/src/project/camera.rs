@@ -282,6 +282,30 @@ impl RoomEffect {
         }
     }
 
+    /// The tint it starts with when a person, the show maker or a command adds it, straight
+    /// RGBA: the one place a new room effect's colour comes from. A show keeps the colour it
+    /// was saved with, and one saved with none stays white, as it always was.
+    #[must_use]
+    pub const fn default_color(self) -> [f32; 4] {
+        match self {
+            Self::Trace => [0.3, 0.8, 1.0, 1.0],
+            Self::Letters => [1.0, 0.86, 0.62, 1.0],
+            Self::ShadowFill => [0.85, 0.3, 1.0, 1.0],
+            Self::ShadowMonsters => [0.75, 1.0, 0.3, 1.0],
+            Self::Snow => [0.82, 0.92, 1.0, 1.0],
+            Self::Bounce => [1.0, 0.45, 0.6, 1.0],
+            Self::MarbleRun => [0.3, 1.0, 0.8, 1.0],
+            Self::Topography => [0.2, 0.9, 0.8, 1.0],
+            Self::RoomArcs => [0.6, 0.7, 1.0, 1.0],
+            Self::Kintsugi => [1.0, 0.8, 0.35, 1.0],
+            Self::ShadowPortals => [0.8, 0.6, 1.0, 1.0],
+            // Physics and nature
+            Self::Waterfall | Self::AcousticRipples => [0.2, 0.65, 1.0, 1.0],
+            Self::ShadowVines => [0.1, 1.0, 0.65, 1.0],
+            Self::Fireflies => [1.0, 0.78, 0.25, 1.0],
+        }
+    }
+
     /// One line for the library tile.
     pub fn blurb(self) -> &'static str {
         match self {
@@ -698,6 +722,38 @@ mod tests {
             assert_eq!(text.trim(), format!("effect = \"{name}\""));
             assert_eq!(toml::from_str::<Named>(&text).unwrap().effect, e);
         }
+    }
+
+    #[test]
+    fn every_effect_starts_in_a_colour_of_its_own_that_shows_on_a_wall() {
+        for e in RoomEffect::ALL {
+            let c = e.default_color();
+            assert!(c.iter().all(|v| (0.0..=1.0).contains(v)), "{e:?}: {c:?}");
+            assert!((c[3] - 1.0).abs() < 1e-6, "{e:?} is opaque");
+            let most = c[..3].iter().copied().fold(0.0, f32::max);
+            let least = c[..3].iter().copied().fold(1.0, f32::min);
+            assert!(most >= 0.9, "{e:?} is bright: {c:?}");
+            assert!(least < 0.9, "{e:?} is a colour, not white: {c:?}");
+        }
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn a_saved_effect_keeps_its_colour_and_one_saved_without_stays_white() {
+        use crate::project::{Source, SourceKind};
+        let colour = |line: &str| {
+            let text = format!(
+                "id = \"fx\"\nkind = \"room\"\nprojector = \"left\"\neffect = \"fireflies\"\n{line}"
+            );
+            match toml::from_str::<Source>(&text).unwrap().kind {
+                SourceKind::Room { color, .. } => color,
+                other => panic!("not a room source: {other:?}"),
+            }
+        };
+        let saved = [0.25, 0.5, 0.75, 1.0];
+        assert_eq!(colour("color = [0.25, 0.5, 0.75, 1.0]"), saved);
+        assert_eq!(colour("color = [1.0, 1.0, 1.0, 1.0]"), [1.0; 4]);
+        assert_eq!(colour(""), [1.0; 4], "as it always opened");
     }
 
     /// A room effect as a project file names it.
