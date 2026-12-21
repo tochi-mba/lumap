@@ -8,6 +8,7 @@
 //! encoded again after the sharpening, so the colour controls mean the same either way. It is the oracle: if the GPU disagrees with it, the GPU is wrong.
 
 use crate::scene::{Scene, SurfaceDraw};
+use crate::source_fit::{fit_source, MAX_SOURCE_SIDE};
 use image::RgbaImage;
 use lumap_core::geom::Vec2;
 use lumap_core::project::BlendMode;
@@ -25,7 +26,7 @@ pub fn render_at(scene: &Scene, width: u32, height: u32) -> RgbaImage {
     for draw in &scene.draws {
         draw_surface(draw, &mut buf, w, h, linear);
     }
-    let amount = scene.post.color.sharpen;
+    let amount = scene.post.sharpen();
     if amount > 0.0 {
         buf = sharpen(&buf, w, h, amount);
     }
@@ -197,9 +198,12 @@ impl MipPyramid {
 
 fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear: bool) {
     let m = &draw.mesh;
-    let pyramid = (draw.frame.width.max(draw.frame.height) > MIPMAP_MIN_SIDE)
-        .then(|| MipPyramid::from_frame(&draw.frame));
-    let (tex_w, tex_h) = (f64::from(draw.frame.width), f64::from(draw.frame.height));
+    // A picture over the texture limit is drawn as the GPU holds it: halved until it fits.
+    let fitted = fit_source(&draw.frame, MAX_SOURCE_SIDE);
+    let frame = fitted.as_ref().unwrap_or(&draw.frame);
+    let pyramid =
+        (frame.width.max(frame.height) > MIPMAP_MIN_SIDE).then(|| MipPyramid::from_frame(frame));
+    let (tex_w, tex_h) = (f64::from(frame.width), f64::from(frame.height));
     let to_px = |p: Vec2| Vec2::new(p.x * f64::from(w), p.y * f64::from(h));
     for tri in m.indices.chunks_exact(3) {
         let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
@@ -260,7 +264,7 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
                         let lod = if rho > 1.0 { rho.log2() } else { 0.0 };
                         pyr.sample(su, sv, lod)
                     }
-                    None => draw.frame.sample_bilinear(su, sv),
+                    None => frame.sample_bilinear(su, sv),
                 };
                 let alpha = src[3] * draw.opacity * mask;
                 if alpha <= 0.0 {
@@ -366,6 +370,37 @@ mod tests {
             source_map: None,
             mask: Arc::new(MaskRaster::full(4)),
         }
+    }
+
+    #[test]
+    fn sharpen_out_of_range_renders_as_the_gpu_holds_it() {
+        // A soft edge, so neither 2 nor 5 pushes it to the ends of the range.
+        let edge = Frame::from_fn(16, 8, |x, _| {
+            let v = if x < 8 { 120 } else { 130 };
+            [v, v, v, 255]
+        });
+        let at = |amount: f64| {
+            let mut scene = scene_with(vec![draw(
+                edge.clone(),
+                Quad::full_frame(),
+                BlendMode::Normal,
+                1.0,
+            )]);
+            scene.post.color.sharpen = amount;
+            render(&scene)
+        };
+        assert_ne!(at(2.0), at(0.0), "sharpening shows at this edge");
+        let step: Vec<[f64; 3]> = (0..16)
+            .map(|x| [f64::from(if x < 8 { 120u8 } else { 130 }) / 255.0; 3])
+            .collect();
+        assert_ne!(
+            sharpen(&step, 16, 1, 5.0),
+            sharpen(&step, 16, 1, 2.0),
+            "unheld, 5 would differ from 2 at this edge"
+        );
+        assert_eq!(at(5.0), at(2.0), "more than 2 is drawn as 2");
+        assert_eq!(at(-1.0), at(0.0), "less than 0 is none");
+        assert_eq!(at(f64::NAN), at(0.0), "not a number is none");
     }
 
     #[test]

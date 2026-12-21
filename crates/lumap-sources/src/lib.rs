@@ -185,17 +185,19 @@ impl Frame {
         }
     }
 
-    /// Pixel at integer coordinates, clamped to the edge.
+    /// Pixel at integer coordinates, clamped to the edge. Transparent black for a frame with
+    /// no pixels or whose buffer is shorter than its size says, never a panic.
     pub fn pixel(&self, x: i64, y: i64) -> [u8; 4] {
+        if self.width == 0 || self.height == 0 {
+            return [0; 4];
+        }
         let x = x.clamp(0, i64::from(self.width) - 1) as usize;
         let y = y.clamp(0, i64::from(self.height) - 1) as usize;
         let i = (y * self.width as usize + x) * 4;
-        [
-            self.rgba[i],
-            self.rgba[i + 1],
-            self.rgba[i + 2],
-            self.rgba[i + 3],
-        ]
+        match self.rgba.get(i..i + 4) {
+            Some(p) => [p[0], p[1], p[2], p[3]],
+            None => [0; 4],
+        }
     }
 
     /// Bilinear sample at normalised `(u, v)`, clamped to the edge, returning `[0,1]` floats.

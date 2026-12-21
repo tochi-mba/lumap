@@ -24,7 +24,8 @@ pub enum SceneError {
     /// The output id does not exist.
     #[error("unknown output {0:?}")]
     UnknownOutput(String),
-    /// A surface's warp could not be tessellated.
+    /// A warp could not be tessellated. A surface's own bad warp no longer fails the scene
+    /// (that surface is left out); this is kept for the full-frame mesh.
     #[error("surface {0:?}: {1}")]
     Warp(String, WarpError),
 }
@@ -113,6 +114,36 @@ pub struct Post {
 }
 
 impl Post {
+    /// The post pass of `output`: its blend and colour, the project's master and blackout,
+    /// the night filter, and the sharpening held to the range both renderers draw.
+    fn for_output(project: &Project, output: &lumap_core::project::Output) -> Self {
+        let mut post = Post {
+            blend: output.blend,
+            color: output.color,
+            master: project.master,
+            blackout: project.blackout,
+        };
+        if project.night_mode.enabled {
+            let clean = project.night_mode.sanitised();
+            night_filter::apply_night_to_post(&mut post, clean.warmth, clean.max_luminance);
+        }
+        post.color.sharpen = post.sharpen();
+        post
+    }
+
+    /// The sharpening both renderers apply: the colour's `sharpen` held to `0..=2`, and none
+    /// for a number that is not finite. A project file can hold any number; live writes are
+    /// already held to the same range.
+    #[must_use]
+    pub fn sharpen(&self) -> f64 {
+        let amount = self.color.sharpen;
+        if amount.is_finite() {
+            amount.clamp(0.0, 2.0)
+        } else {
+            0.0
+        }
+    }
+
     /// Final multiplier and transfer applied to a composited colour at normalised `(x, y)`.
     ///
     /// Order: contrast, brightness, output gamma, edge blend, master, blackout. Both renderers
@@ -152,6 +183,9 @@ pub struct MaskCache {
     warps: std::collections::HashMap<String, (WarpKind, u32, Arc<WarpMesh>)>,
     source_maps: std::collections::HashMap<String, ([Vec2; 4], [f64; 9])>,
     overlays: std::collections::HashMap<(Overlay, u32, u32), Arc<Frame>>,
+    /// Surfaces whose warp would not tessellate and that the log has been told of, so a bad
+    /// corner held for a whole show is said once, and again after it has drawn in between.
+    warp_failed: std::collections::HashSet<String>,
     dragging: bool,
 }
 
@@ -232,6 +266,30 @@ impl MaskCache {
             (warp.clone(), density, Arc::clone(&mesh)),
         );
         Ok(mesh)
+    }
+
+    /// [`MaskCache::warp`] for a surface to be drawn: `None` when its shape cannot be warped,
+    /// told to the log once until it has drawn again.
+    fn surface_warp(
+        &mut self,
+        surface_id: &str,
+        warp: &WarpKind,
+        density: u32,
+    ) -> Option<Arc<WarpMesh>> {
+        match self.warp(surface_id, warp, density) {
+            Ok(mesh) => {
+                self.warp_failed.remove(surface_id);
+                Some(mesh)
+            }
+            Err(e) => {
+                if self.warp_failed.insert(surface_id.to_string()) {
+                    log::warn!(
+                        "surface {surface_id:?} is not drawn: its shape cannot be warped ({e})"
+                    );
+                }
+                None
+            }
+        }
     }
 
     /// Returns the cached `unit_square_to(quad)` matrix for `surface_id`.
@@ -435,11 +493,13 @@ impl Scene {
             else {
                 continue;
             };
-            let mesh = match &room {
-                Some((_, mesh)) => Arc::clone(mesh),
-                None => cache
-                    .warp(&s.id, &s.warp, mesh_density)
-                    .map_err(|e| SceneError::Warp(s.id.clone(), e))?,
+            // A surface whose shape cannot be warped is left out, not the whole output.
+            let Some(mesh) = room
+                .as_ref()
+                .map(|r| Arc::clone(&r.1))
+                .or_else(|| cache.surface_warp(&s.id, &s.warp, mesh_density))
+            else {
+                continue;
             };
             if !s.masks.is_empty() {
                 let mut sz = surface_mask_size(&mesh, width, height);
@@ -494,16 +554,7 @@ impl Scene {
                 mask: MaskRaster::shared_unit_full(),
             });
         }
-        let mut post = Post {
-            blend: output.blend,
-            color: output.color,
-            master: project.master,
-            blackout: project.blackout,
-        };
-        if project.night_mode.enabled {
-            let clean = project.night_mode.sanitised();
-            night_filter::apply_night_to_post(&mut post, clean.warmth, clean.max_luminance);
-        }
+        let post = Post::for_output(project, output);
         Ok(Self {
             output_id: output_id.to_string(),
             width,
@@ -632,6 +683,11 @@ impl Scene {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "scene_warp_tests.rs"]
+mod warp_tests;
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]

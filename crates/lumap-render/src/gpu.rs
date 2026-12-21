@@ -13,7 +13,7 @@ use image::RgbaImage;
 use lumap_core::blend::BlendCurve;
 use lumap_core::project::BlendMode;
 use lumap_sources::Frame;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -93,7 +93,7 @@ impl PostUniforms {
             params2: [
                 post.master as f32,
                 if post.blackout { 1.0 } else { 0.0 },
-                post.color.sharpen.clamp(0.0, 2.0) as f32,
+                post.sharpen() as f32,
                 if linear { 1.0 } else { 0.0 },
             ],
             gain: [
@@ -205,6 +205,21 @@ pub struct GpuRenderer {
     pub(super) clock: UseClock,
     /// How many composite passes have been drawn.
     passes: u64,
+    /// Sources whose picture was too big for a texture and that the log has been told of.
+    pub(super) oversized_told: HashSet<String>,
+}
+
+/// Makes an error the device would otherwise panic over (wgpu's default, and a release build
+/// aborts on panic) a line in the log, so one refused texture or a full graphics memory never
+/// ends a show. The first ten are told, then one in a thousand.
+fn log_uncaptured_errors(device: &wgpu::Device) {
+    let seen = std::sync::atomic::AtomicU64::new(0);
+    device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
+        let n = seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 10 || n.is_multiple_of(1000) {
+            log::error!("graphics error {}, carrying on: {e}", n + 1);
+        }
+    }));
 }
 
 pub(super) enum TextureUpdate {
@@ -225,6 +240,7 @@ impl GpuRenderer {
     /// Builds pipelines on a device.
     #[allow(clippy::too_many_lines)]
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        log_uncaptured_errors(&device);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("lumap linear clamp"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -398,6 +414,7 @@ impl GpuRenderer {
             shared: HashMap::new(),
             clock: UseClock::default(),
             passes: 0,
+            oversized_told: HashSet::new(),
         }
     }
 

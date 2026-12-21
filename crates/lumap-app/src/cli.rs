@@ -283,9 +283,12 @@ fn render_project(
         image
             .save(&path)
             .with_context(|| format!("writing {}", path.display()))?;
+        // The GPU holds a size over its texture limit to that limit: say what was written.
         println!(
-            "wrote {} ({w}x{h}, {})",
+            "wrote {} ({}x{}, {})",
             path.display(),
+            image.width(),
+            image.height(),
             if gpu.is_some() { "gpu" } else { "software" }
         );
     }

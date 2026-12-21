@@ -5,6 +5,7 @@ use super::gpu::{
     Vertex,
 };
 use crate::scene::SurfaceDraw;
+use crate::source_fit::{fit_source, MAX_SOURCE_SIDE};
 use lumap_core::project::BlendMode;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -231,30 +232,29 @@ impl GpuRenderer {
             }
             return (self.white_mask_view.clone(), 0);
         }
-        let action = match self.textures.get(&draw.source_id) {
-            Some(c) if Arc::ptr_eq(&c.frame, f) => TextureUpdate::Reuse,
-            Some(c) if c.width == f.width && c.height == f.height => TextureUpdate::WriteInPlace,
-            _ => TextureUpdate::Recreate,
-        };
-        match action {
-            TextureUpdate::Reuse => {}
-            TextureUpdate::WriteInPlace => {
-                if let Some(c) = self.textures.get_mut(&draw.source_id) {
-                    Self::write_texture_bytes(
-                        &self.queue,
-                        &c.texture,
-                        f.width,
-                        f.height,
-                        4,
-                        &f.rgba,
-                    );
-                    c.mips_dirty = c.level_views.len() > 1;
-                    c.frame = Arc::clone(f);
-                }
+        if let Some(c) = self.textures.get(&draw.source_id) {
+            if Arc::ptr_eq(&c.frame, f) {
+                return (c.view.clone(), c.gen);
             }
-            TextureUpdate::Recreate => {
+        }
+        let fitted = self.fit_to_device(draw);
+        let pic: &lumap_sources::Frame = fitted.as_ref().unwrap_or(f);
+        match self.textures.get_mut(&draw.source_id) {
+            Some(c) if c.width == pic.width && c.height == pic.height => {
+                Self::write_texture_bytes(
+                    &self.queue,
+                    &c.texture,
+                    pic.width,
+                    pic.height,
+                    4,
+                    &pic.rgba,
+                );
+                c.mips_dirty = c.level_views.len() > 1;
+                c.frame = Arc::clone(f);
+            }
+            _ => {
                 let gen = self.alloc_gen();
-                let cached = self.create_cached_source(f, gen);
+                let cached = self.create_cached_source(pic, f, gen);
                 self.textures.insert(draw.source_id.clone(), cached);
             }
         }
@@ -262,7 +262,39 @@ impl GpuRenderer {
         (cached.view.clone(), cached.gen)
     }
 
-    fn create_cached_source(&self, f: &Arc<lumap_sources::Frame>, gen: u64) -> CachedTexture {
+    /// The draw's picture halved to fit a texture of this device, or `None` when it fits as
+    /// it is. The oracle halves to [`MAX_SOURCE_SIDE`] the same way, so they draw the same
+    /// pixels; only a device that allows less than that (none lumap runs on) differs from it.
+    /// Told to the log once per source until it fits again.
+    fn fit_to_device(&mut self, draw: &SurfaceDraw) -> Option<lumap_sources::Frame> {
+        let limit = MAX_SOURCE_SIDE.min(self.device.limits().max_texture_dimension_2d.max(1));
+        let f = &draw.frame;
+        let Some(fitted) = fit_source(f, limit) else {
+            if !self.oversized_told.is_empty() {
+                self.oversized_told.remove(&draw.source_id);
+            }
+            return None;
+        };
+        if self.oversized_told.insert(draw.source_id.clone()) {
+            log::warn!(
+                "source {} is {}x{}, over the {limit} px a texture may have: drawn at {}x{}",
+                draw.source_id,
+                f.width,
+                f.height,
+                fitted.width,
+                fitted.height
+            );
+        }
+        Some(fitted)
+    }
+
+    /// A texture holding `f`, the picture as drawn, for the source frame `original`.
+    fn create_cached_source(
+        &self,
+        f: &lumap_sources::Frame,
+        original: &Arc<lumap_sources::Frame>,
+        gen: u64,
+    ) -> CachedTexture {
         let count = mip_levels(f.width, f.height);
         let usage = if count > 1 {
             wgpu::TextureUsages::TEXTURE_BINDING
@@ -331,7 +363,7 @@ impl GpuRenderer {
             height: f.height,
             gen,
             used: self.clock.now(),
-            frame: Arc::clone(f),
+            frame: Arc::clone(original),
         }
     }
 

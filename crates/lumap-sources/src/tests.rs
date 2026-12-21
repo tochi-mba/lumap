@@ -34,6 +34,28 @@ fn rows_shared_between_threads_make_the_same_picture() {
 }
 
 #[test]
+fn a_frame_with_no_pixels_or_a_short_buffer_reads_as_transparent_black() {
+    let empty = Frame {
+        width: 0,
+        height: 0,
+        rgba: Vec::new(),
+    };
+    assert_eq!(empty.pixel(0, 0), [0; 4]);
+    assert_eq!(empty.sample_bilinear(0.5, 0.5), [0.0; 4]);
+    let short = Frame {
+        width: 4,
+        height: 4,
+        rgba: vec![200; 4 * 4],
+    };
+    assert_eq!(short.pixel(0, 0), [200; 4], "what is there still reads");
+    assert_eq!(
+        short.pixel(3, 3),
+        [0; 4],
+        "past the buffer is transparent black"
+    );
+}
+
+#[test]
 fn bilinear_sampling_interpolates_and_clamps() {
     let f = Frame::from_fn(2, 1, |x, _| {
         if x == 0 {

@@ -22,6 +22,7 @@ pub mod room;
 pub mod scene;
 pub mod sketch_overlay;
 pub mod software;
+pub mod source_fit;
 pub mod tile;
 pub mod wall_sim;
 
