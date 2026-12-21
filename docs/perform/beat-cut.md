@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [recording.md, music.md]
 ---
 # Takes and beat cut
@@ -8,6 +8,13 @@ Cut a recording on the bars of the music, and delete the takes you do not want.
 
 Under the recording card, *Takes and beat cut* lists the show's takes in the recording folders,
 newest first, and cuts the one you choose on the bars of the show's music.
+
+- **Finding the takes.** lumap reads the recording folders in the background, so a slow or
+  stuck disk never freezes the editor. It reads them when you first open the section, after
+  each recording, after a cut or a delete, and when you press *Look for takes again*. While it
+  reads, the takes found last stay listed under *Looking for takes in the recording folders.*
+  If the folders give no answer within five seconds, the section says the recording folder is
+  not answering and the list may be out of date; *Look for takes again* tries once more.
 
 - **What a take needs.** When a recording that heard the show's music ends, lumap keeps
   `<show> - take NN.beats.json` beside it: where the music sits in the film. A take recorded
@@ -31,4 +38,7 @@ newest first, and cuts the one you choose on the bars of the show's music.
   recording's line for *Delete this take*. A dialog names the film and its size and says it
   cannot be undone; *Keep it* is the default (Enter and Escape keep the file), *Delete for good*
   removes the take's films and their beat maps, and its beat cut only when *Delete its beat cut
-  too* is ticked. A take being recorded or cut cannot be deleted until that is over.
+  too* is ticked. A take being recorded or cut cannot be deleted until that is over. The size
+  in the dialog is the one measured when the take was listed, and *Delete this take* stays
+  greyed out on a take lumap has not listed yet. The files are removed in the background,
+  and the takes are listed again once they are gone.

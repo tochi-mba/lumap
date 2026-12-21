@@ -3,4 +3,6 @@
 mod app;
 mod cut;
 
+pub(crate) use cut::BeatCut;
+
 pub use lumap_session::record::*;

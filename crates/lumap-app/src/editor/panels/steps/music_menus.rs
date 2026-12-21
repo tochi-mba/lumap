@@ -272,12 +272,14 @@ pub fn setlist_show(
 }
 
 /// Right-click on a take's line (the last recording, a take's film or its cut). Deleting it
-/// opens the confirm-first dialog; nothing is deleted from the menu itself.
+/// opens the confirm-first dialog for the take as the last scan listed it (`listed`, `None`
+/// when no scan has listed it, and then no delete is offered); nothing is read from the disk
+/// or deleted from the menu itself.
 pub fn take(
     ui: &mut egui::Ui,
     actions: &mut Actions,
     file: &Path,
-    show: &str,
+    listed: Option<&super::record_cut::DeleteTake>,
     delete: &mut Option<super::record_cut::DeleteTake>,
 ) {
     let folder = file.parent().map(Path::to_path_buf);
@@ -296,11 +298,15 @@ pub fn take(
     }
     ui.separator();
     if ui
-        .button(RichText::new(DELETE_TAKE).color(crate::theme::LIVE))
+        .add_enabled(
+            listed.is_some(),
+            egui::Button::new(RichText::new(DELETE_TAKE).color(crate::theme::LIVE)),
+        )
         .on_hover_text("Asks first, then deletes the take's films from the disk for good")
+        .on_disabled_hover_text(super::record_cut::NOT_LISTED)
         .clicked()
     {
-        *delete = super::record_cut::DeleteTake::of_file(file, show);
+        *delete = listed.cloned();
         ui.close();
     }
 }
@@ -313,12 +319,15 @@ pub fn take_menu(
     what: &str,
     actions: &mut Actions,
     file: &Path,
-    show: &str,
     state: &mut PanelState,
 ) {
+    // Built from what the last scan listed: a menu never reads the recording folders.
+    let listed = state.cut.delete_of(file);
     let delete = &mut state.cut.delete;
-    line.context_menu(|ui| take(ui, actions, file, show, delete));
-    crate::theme::more(ui, what, |ui| take(ui, actions, file, show, delete));
+    line.context_menu(|ui| take(ui, actions, file, listed.as_ref(), delete));
+    crate::theme::more(ui, what, |ui| {
+        take(ui, actions, file, listed.as_ref(), delete);
+    });
 }
 
 #[cfg(test)]

@@ -213,6 +213,56 @@ pub fn size(take: &Take, with_cut: bool) -> u64 {
         .sum()
 }
 
+/// What deleting a take frees, measured when it was listed (see [`size`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Sizes {
+    /// Its films and the small files beside them.
+    pub films: u64,
+    /// Its beat cut and the beat map beside that, `0` with no cut.
+    pub cut: u64,
+}
+
+/// A take as the takes browser lists it: the take and what deleting it frees.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed {
+    /// The take.
+    pub take: Take,
+    /// What deleting it frees.
+    pub sizes: Sizes,
+}
+
+/// Every take of the show called `show` in `folders` (see [`scan`]), each with what deleting it
+/// frees, all read from the disk now.
+#[must_use]
+pub fn list(folders: &[PathBuf], show: &str) -> Vec<Listed> {
+    scan(folders, show)
+        .into_iter()
+        .map(|take| {
+            let films = size(&take, false);
+            let all = size(&take, true);
+            Listed {
+                sizes: Sizes {
+                    films,
+                    cut: all.saturating_sub(films),
+                },
+                take,
+            }
+        })
+        .collect()
+}
+
+/// Lists the takes of a show in the recording folders: the disk itself ([`on_disk`]), or a
+/// test's stand-in. It is called on a thread of its own, never on the app's frame loop, since a
+/// recording folder may be on a disk that stopped answering.
+pub type Scanner =
+    std::sync::Arc<dyn Fn(&[PathBuf], &str) -> Vec<Listed> + Send + std::marker::Sync>;
+
+/// The real one: [`list`].
+#[must_use]
+pub fn on_disk() -> Scanner {
+    std::sync::Arc::new(|folders: &[PathBuf], show: &str| list(folders, show))
+}
+
 /// True when one of `busy` (files being written or read now: the recording under way, the
 /// take a cut is made from) belongs to `take`: a file of its folder named after one of its
 /// films, whatever it ends in (`.recording.mp4`, `.sound.tmp`, ` - cut.making.mp4`).
@@ -429,6 +479,19 @@ mod tests {
         assert_eq!(gone, vec![dir.path().join("Dream - take 03 - cut.mp4")]);
         assert_eq!(names(dir.path()), ["Dream - take 04.mp4"]);
         assert_eq!(file_name(&gone[0]), "Dream - take 03 - cut.mp4");
+    }
+
+    #[test]
+    fn a_listed_take_carries_what_deleting_it_frees() {
+        let dir = tempfile::tempdir().unwrap();
+        let take = make_take(dir.path());
+        let listed = on_disk()(&[dir.path().to_path_buf()], "Dream");
+        let three = listed.iter().find(|l| l.take.number == 3).unwrap();
+        assert_eq!(three.take, take);
+        assert_eq!(three.sizes.films, size(&take, false));
+        assert_eq!(three.sizes.cut, 5, "the cut's film");
+        let four = listed.iter().find(|l| l.take.number == 4).unwrap();
+        assert_eq!(four.sizes, Sizes { films: 5, cut: 0 });
     }
 
     #[test]

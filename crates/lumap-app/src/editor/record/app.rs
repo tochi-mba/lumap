@@ -101,6 +101,8 @@ impl LumapApp {
         if let Some(outcome) = self.record.poll_with(now, music) {
             self.take_ended(&outcome, main.as_deref(), &angles, lag);
             self.record_feedback(false);
+            // Listed off the frame loop, so the last take's line can offer its delete.
+            self.panels.cut.ask = Some(crate::editor::panels::steps::record_cut::CutAsk::Scan);
         }
         self.start_next_recording(now);
         self.editor.jukebox.note(self.record.wants_camera());

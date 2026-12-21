@@ -189,8 +189,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
                 .sense(egui::Sense::click()),
         );
         if let Some(file) = last.files.last() {
-            let show = super::super::super::record::files::clean_name(&editor.project.name);
-            super::music_menus::take_menu(ui, &line, "the last take", actions, file, &show, state);
+            super::music_menus::take_menu(ui, &line, "the last take", actions, file, state);
         }
     });
     if let Some(folder) = last.files.last().and_then(|f| f.parent()) {
