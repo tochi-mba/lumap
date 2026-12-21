@@ -15,7 +15,6 @@
 
 use super::canvas::{smoothstep, Canvas};
 use super::{hash, Lattice};
-use crate::timepiece::DEFAULT_SUN;
 use crate::{AudioPulse, Frame, ShowHour};
 use lumap_core::project::Dial;
 
@@ -24,13 +23,8 @@ use lumap_core::project::Dial;
 /// soft edges) stays a whole margin in.
 pub(super) const MARGIN: f64 = 0.07;
 
-/// The hour drawn when nothing says what time it is (a render, a preview, a golden test): ten
-/// in the morning of the March equinox, the sun up from six to six.
-pub(super) const UNTOLD: ShowHour = ShowHour {
-    seconds: 10.0 * 3600.0,
-    date: (2026, 3, 20),
-    sun: DEFAULT_SUN,
-};
+/// The hour drawn when nothing says what time it is: [`ShowHour::UNTOLD`].
+pub(super) const UNTOLD: ShowHour = ShowHour::UNTOLD;
 
 /// A held time of day under this many hours is the dial at its start: follow the clock.
 const FOLLOW: f64 = 0.05;

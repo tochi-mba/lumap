@@ -26,6 +26,14 @@ pub struct ShowHour {
 }
 
 impl ShowHour {
+    /// The hour drawn when nothing says what time it is (a render, a preview, a golden test):
+    /// ten in the morning of the March equinox, the sun up from six to six.
+    pub const UNTOLD: Self = Self {
+        seconds: 10.0 * 3600.0,
+        date: (2026, 3, 20),
+        sun: DEFAULT_SUN,
+    };
+
     /// The hour at `utc` seconds since 1970, `offset` seconds east of UTC, at `place`.
     #[must_use]
     pub fn at(utc: f64, offset: i32, place: SunLocation) -> Self {

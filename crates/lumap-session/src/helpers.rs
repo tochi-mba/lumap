@@ -120,19 +120,14 @@ fn scene_at(
         .changes_the_show()
         .then(|| ambient_look_project(editor, &look, hour, sun, &presence));
     let night_status = editor.night_status();
-    let night_proj = editor.effective_project_for_night();
-    let base_storage = match (mixed, night_proj) {
-        (Some(mut m), Some(n)) => {
-            m.night_mode = n.night_mode;
-            m.master = (m.master * (1.0 - night_status.sleep_fade)).clamp(0.0, 1.0);
-            if n.blackout {
-                m.blackout = true;
-            }
+    // The night (sleep, and the Path Light glow over it) is laid over whatever is shown: the
+    // show with the ambient look mixed in, or the show alone, by the same rule.
+    let base_storage = match mixed {
+        Some(mut m) => {
+            let _ = editor.lay_night_over(&mut m);
             Some(m)
         }
-        (Some(m), None) => Some(m),
-        (None, Some(n)) => Some(n),
-        (None, None) => None,
+        None => editor.effective_project_for_night(),
     };
     let base: &Project = base_storage.as_ref().unwrap_or(&editor.project);
     let with_comp = (include_self && editor.companion_active_on(output)).then(|| {

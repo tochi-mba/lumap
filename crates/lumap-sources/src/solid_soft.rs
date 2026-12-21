@@ -356,6 +356,12 @@ impl FrameSource for SoftSolidSource {
         }
     }
 
+    fn set_hour(&mut self, hour: Option<crate::ShowHour>) {
+        if let Some(ll) = &mut self.last_light {
+            ll.set_hour(hour);
+        }
+    }
+
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
         if aspect == self.aspect {
             return false;

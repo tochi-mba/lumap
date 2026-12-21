@@ -438,27 +438,56 @@ impl Editor {
     /// Returns a project copy with effective night settings applied (`None` when inactive and awake).
     #[must_use]
     pub fn effective_project_for_night(&self) -> Option<Project> {
+        let night = self.night_layer()?;
+        let mut p = self.project.clone();
+        night.lay_over(&mut p);
+        Some(p)
+    }
+
+    /// Lays the night (Evening wind-down, sleep and the Path Light glow) over `p`, whatever
+    /// it is: the show itself or the show with an ambient look mixed in. The one rule for what
+    /// the night does to a picture, so the glow is the same over both. `false` (and `p`
+    /// untouched) when the night does nothing now.
+    pub fn lay_night_over(&self, p: &mut Project) -> bool {
+        self.night_layer().map(|night| night.lay_over(p)).is_some()
+    }
+
+    /// What the night does to a picture now; `None` when it does nothing.
+    fn night_layer(&self) -> Option<NightLayer> {
         let now = self.sources.time();
         let (path_lvl, path_warmth) = with_night(self.session_id, |rt| {
             (compute_path_light_level(rt, now), rt.path_light_warmth)
         });
         let st = self.night_status();
-        if !st.active && path_lvl <= 1e-4 {
-            return None;
-        }
-        let mut p = self.project.clone();
-        p.night_mode.enabled = st.mix > 1e-6 || path_lvl > 1e-4;
-        p.night_mode.warmth = st
-            .warmth
-            .max(if path_lvl > 1e-4 { path_warmth } else { 0.0 });
-        p.night_mode.max_luminance = if path_lvl > 1e-4 && st.sleep_fade >= 0.5 {
+        (st.active || path_lvl > 1e-4).then_some(NightLayer {
+            st,
+            path_lvl,
+            path_warmth,
+        })
+    }
+}
+
+/// The night as it is this moment, ready to be laid over a picture.
+struct NightLayer {
+    st: NightStatus,
+    path_lvl: f32,
+    path_warmth: f32,
+}
+
+impl NightLayer {
+    fn lay_over(&self, p: &mut Project) {
+        let (st, path_lvl) = (&self.st, self.path_lvl);
+        let path_on = path_lvl > 1e-4;
+        p.night_mode.enabled = st.mix > 1e-6 || path_on;
+        p.night_mode.warmth = st.warmth.max(if path_on { self.path_warmth } else { 0.0 });
+        p.night_mode.max_luminance = if path_on && st.sleep_fade >= 0.5 {
             path_lvl.clamp(0.05, PATH_LIGHT_MAX_LUM)
         } else {
             st.max_luminance
         };
         if st.sleep_fade > 1e-6 {
             let sleep_master = p.master * (1.0 - st.sleep_fade);
-            if path_lvl > 1e-4 {
+            if path_on {
                 p.master = sleep_master.max(f64::from(path_lvl)).clamp(0.0, 1.0);
                 p.blackout = false;
             } else {
@@ -468,7 +497,6 @@ impl Editor {
                 }
             }
         }
-        Some(p)
     }
 }
 
@@ -576,5 +604,51 @@ mod tests {
         let mid_out = e.path_light_level(136.0);
         assert!(mid_out > 0.01 && mid_out < hold);
         assert_eq!(e.path_light_level(140.0), 0.0);
+    }
+
+    #[test]
+    fn path_light_glows_over_an_ambient_look_as_over_the_show() {
+        use lumap_core::project::{day_part, Piece};
+        let mut p = demo_project();
+        let (surface, source) = (p.surfaces[0].id.clone(), p.sources[0].id.clone());
+        let output = p.surfaces[0].output.clone();
+        let mut evening = Piece::new("evening", &surface, &source);
+        evening.hours = Some(day_part("evening").unwrap().hours);
+        p.ambient.pieces = vec![evening];
+        p.ambient.enabled = true;
+        p.ambient.fade_seconds = 1.0;
+        let mut e = Editor::new(p, None);
+        e.fixed_clock_secs = Some(21.0 * 3600.0);
+        e.start_up();
+        for now in [0.0, 1.0, 2.0, 5.0] {
+            e.tick_show(now);
+        }
+        assert!(e.ambient_look().changes_the_show(), "an ambient look is up");
+
+        e.edit_night_mode("Configure sleep", |cfg| {
+            cfg.enabled = true;
+            cfg.sleep_after_minutes = 1;
+            cfg.orientation_sliver = false;
+        });
+        e.enter_follower_zone("bed", 10.0);
+        let _ = e.tick_night_mode(10.0, Some(21.0));
+        assert!(e.tick_night_mode(90.0, Some(21.0)).asleep);
+        let asleep = crate::helpers::scene_for_companion(&mut e, &output, false).unwrap();
+        assert!(
+            asleep.post.blackout || asleep.post.master == 0.0,
+            "asleep, the wall is dark"
+        );
+
+        // Someone gets up: the glow comes up over the ambient look, not black.
+        assert!(e.trigger_standup_path_light_if_asleep(90.0));
+        e.sources.set_time(100.0);
+        assert!(e.path_light_level(100.0) > 0.09);
+        let glow = crate::helpers::scene_for_companion(&mut e, &output, false).unwrap();
+        assert!(!glow.post.blackout);
+        assert!(
+            glow.post.master > 0.09,
+            "the Path Light shows over the ambient look: master {}",
+            glow.post.master
+        );
     }
 }

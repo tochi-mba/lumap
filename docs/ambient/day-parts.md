@@ -68,7 +68,8 @@ Add **Last Light** from *Light* in Design (or control its wake time from the
 climb up to bedtime, an optional faint floor night glow (capped safely below `15 %`), and a reversed
 *Sunrise Wake* transition in the morning. When someone gets up after dark, the **Night stand-up path
 light** rule preset ([Automations](automations.md)) or Nightstand Dock can bring up a dim warm amber
-60-second glow over the whole show; choosing the floor or doorway surfaces it lights is planned.
+60-second glow over whatever is on the wall, the show or the ambient scene; choosing the floor or
+doorway surfaces it lights is planned.
 
-**Note:** Last Light reads the hour by the UTC clock for now, not the computer's time zone, so away
-from UTC (or in summer time) its climb comes early or late by the difference.
+Last Light goes by the computer's local time, the same clock as the parts of the day, so its climb
+comes at the bedtime you set wherever the room is and through summer time.

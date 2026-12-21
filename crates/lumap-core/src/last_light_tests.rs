@@ -173,3 +173,20 @@ fn config_roundtrips_in_project_extra() {
     let back = LastLightConfig::from_project_extra(&project);
     assert_eq!(back, cfg);
 }
+
+#[test]
+fn the_night_ends_at_one_time_for_the_schedule_and_the_picture() {
+    let cfg = LastLightConfig::default();
+    let night = cfg.active_hours(None);
+    // Bedtime 23:00: the picture's night and the schedule's both end at 06:30.
+    assert!((night.until - 6.5).abs() < 1e-9, "until {}", night.until);
+    let just_before = cfg.evaluate_at(night.until - 0.05, None, 0);
+    assert!(matches!(just_before.phase, LastLightPhase::NightGlow));
+    let just_after = cfg.evaluate_at(night.until + 0.05, None, 0);
+    assert!(matches!(just_after.phase, LastLightPhase::Daylight));
+    let waking = LastLightConfig {
+        wake_me: Some(ClockTime::new(7, 15)),
+        ..Default::default()
+    };
+    assert!((waking.active_hours(None).until - 7.25).abs() < 1e-9);
+}

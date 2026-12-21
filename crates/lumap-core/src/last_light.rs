@@ -20,6 +20,9 @@ pub const DEFAULT_NIGHT_GLOW_PCT: f32 = 5.0;
 /// Default room-empty minutes before sunset starts early via `presence.rs`.
 pub const DEFAULT_EARLY_EMPTY_MINUTES: u32 = 30;
 
+/// How long the night lasts after bedtime when no `Wake me` time is set, in hours.
+const NIGHT_HOURS: f64 = 7.5;
+
 const EDGE_SOFT_BAND: f32 = 0.025;
 const LEDGE_HALF_THICKNESS: f32 = 0.028;
 const NIGHT_GLOW_RADIUS: f32 = 0.075;
@@ -219,10 +222,20 @@ impl LastLightConfig {
         let s = self.sanitised();
         let bed = s.resolve_bedtime_hour(sun);
         let start = (bed - f64::from(s.takes_minutes) / 60.0).rem_euclid(24.0);
-        let until = s
-            .wake_me
-            .map_or_else(|| (bed + 8.0).rem_euclid(24.0), ClockTime::decimal_hour);
-        Hours { from: start, until }
+        Hours {
+            from: start,
+            until: s.night_end(bed),
+        }
+    }
+
+    /// When the night ends for a bedtime at decimal hour `bed`: the `Wake me` time, or
+    /// [`NIGHT_HOURS`] after bedtime. The one rule both [`Self::active_hours`] and
+    /// [`Self::evaluate_at`] keep.
+    fn night_end(&self, bed: f64) -> f64 {
+        self.wake_me.map_or_else(
+            || (bed + NIGHT_HOURS).rem_euclid(24.0),
+            ClockTime::decimal_hour,
+        )
     }
 
     /// Evaluates the Last Light moment at local `hour` (`0.0..24.0`), optional solar times, and
@@ -250,7 +263,7 @@ impl LastLightConfig {
         let effective_bed = (bed - early_shift).rem_euclid(24.0);
         let sunset_start = (effective_bed - dur_h).rem_euclid(24.0);
         let wake_hour = cfg.wake_me.map(ClockTime::decimal_hour);
-        let night_end = wake_hour.unwrap_or_else(|| (bed + 7.5).rem_euclid(24.0));
+        let night_end = cfg.night_end(bed);
 
         // 1. Morning wake ramp (runs backwards from highest edge downward).
         if let Some(wake) = wake_hour {
