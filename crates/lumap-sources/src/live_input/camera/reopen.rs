@@ -160,6 +160,15 @@ impl Pause {
         };
     }
 
+    /// What was running was stopped at `now` by whoever keeps it, whose own watch paces such
+    /// stops (the camera hub's, which waits longer each time a fresh stream brings no picture):
+    /// it is opened again at once, and the stop is not a quick drop, so the two back-offs never
+    /// add up. Quick drops before it stay counted.
+    pub fn paced(&mut self, now: Instant) {
+        self.since = now;
+        self.wait = Duration::ZERO;
+    }
+
     /// Ends the pause: the next attempt may start at once.
     pub fn hurry(&mut self) {
         self.wait = Duration::ZERO;
@@ -206,6 +215,9 @@ pub struct Reopener {
     /// The running stream was stopped here for going quiet, so its stop waits as one
     /// ([`Pause::went_quiet`]).
     hushed: bool,
+    /// The running stream was stopped by its keeper ([`Reopener::stop`]), whose own watch paces
+    /// that, so its stop waits for nothing ([`Pause::paced`]).
+    kept: bool,
 }
 
 impl Reopener {
@@ -221,6 +233,7 @@ impl Reopener {
             notice_quiet: false,
             quiet: None,
             hushed: false,
+            kept: false,
         }
     }
 
@@ -263,6 +276,8 @@ impl Reopener {
             let ran = now.saturating_duration_since(opened);
             if std::mem::take(&mut self.hushed) {
                 self.pause.went_quiet(ran, now);
+            } else if std::mem::take(&mut self.kept) {
+                self.pause.paced(now);
             } else {
                 self.pause.stopped(ran, now);
             }
@@ -299,6 +314,7 @@ impl Reopener {
                     quiet.pictures.forget();
                 }
                 self.hushed = false;
+                self.kept = false;
             }
             Err(e) => {
                 self.pause.failed(now);
@@ -341,6 +357,18 @@ impl Reopener {
             stream.stop(trouble.words());
             watch.pictures.restarted();
             self.hushed = true;
+        }
+    }
+
+    /// Stops the running stream, saying `why`, so that it is opened again at once: for a keeper
+    /// whose own watch decides how often that may happen (the camera hub, when a stream sends
+    /// no picture or is stuck, or when a person asks). Such a stop is not counted as a quick
+    /// drop ([`STEADY`]), which is for a camera that drops by itself. Nothing happens to a
+    /// stream that has already stopped.
+    pub fn stop(&mut self, why: &str) {
+        if let Some(stream) = self.stream.as_ref().filter(|s| s.error().is_none()) {
+            stream.stop(why);
+            self.kept = true;
         }
     }
 

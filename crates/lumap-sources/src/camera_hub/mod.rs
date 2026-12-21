@@ -82,18 +82,19 @@ impl Wanted {
 
     /// Starts a stream that is stuck again, when it is time to.
     fn free(&mut self, now: Instant) {
-        let Some(stream) = self.camera.stream() else {
+        let Some(stream) = self.camera.stream().cloned() else {
             return;
         };
         // An action camera gives one picture each time it is switched on: opening it afresh
         // brings the same stream back, and that ends by itself when it has died. Camera content
         // asks the same rule.
         let once = camera::gives_picture_once(self.camera.device());
-        let Some(trouble) = self.stuck.look(&**stream, self.dark.blank(), once, now) else {
+        let Some(trouble) = self.stuck.look(&*stream, self.dark.blank(), once, now) else {
             return;
         };
         log::warn!("{}", trouble.words());
-        stream.stop(trouble.words());
+        // The watch paces its own restarts (`Stuck`): the stop is not a quick drop as well.
+        self.camera.stop(trouble.words());
     }
 
     fn status(&self) -> CameraStatus {
@@ -412,10 +413,17 @@ impl CameraHub {
             });
         let wanted = &mut self.wanted[at];
         wanted.used = true;
-        if let Some(stream) = wanted.camera.stream().filter(|s| s.error().is_none()) {
-            if wanted.dark.gone(&**stream, now) {
+        let running = wanted
+            .camera
+            .stream()
+            .filter(|s| s.error().is_none())
+            .cloned();
+        if let Some(stream) = running {
+            if wanted.dark.gone(&*stream, now) {
                 log::warn!("a camera has sent no picture for a while: starting it again");
-                stream.stop(wanted.dark.words());
+                // How long black is borne grows each time (`Dark`): that is the back-off, so
+                // the fresh stream is opened at once, not after a quick drop's pause as well.
+                wanted.camera.stop(wanted.dark.words());
             } else {
                 wanted.free(now);
             }
@@ -438,9 +446,8 @@ impl CameraHub {
     /// often shows the room again once it is.
     pub fn restart(&mut self, device: &str) {
         if let Some(w) = self.wanted.iter_mut().find(|w| w.camera.device() == device) {
-            if let Some(stream) = w.camera.stream() {
-                stream.stop(WENT_DARK);
-            }
+            // Asked for: opened again at once, never after a quick drop's pause.
+            w.camera.stop(WENT_DARK);
             w.stuck = Stuck::default();
         }
     }
