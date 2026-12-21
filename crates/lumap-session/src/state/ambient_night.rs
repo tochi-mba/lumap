@@ -493,8 +493,13 @@ impl NightLayer {
             let sleep_master = p.master * (1.0 - st.sleep_fade);
             if path_on {
                 // The glow lifts the night's own dark, never a Blackout the picture already
-                // had: the operator's Blackout stays black.
-                p.master = sleep_master.max(f64::from(path_lvl)).clamp(0.0, 1.0);
+                // had: the operator's Blackout stays black. The night filter multiplies
+                // Master by its luminance cap afterwards (`apply_night_to_post`), so Master is
+                // lifted to the glow over that cap: the wall shows the glow's level, not the
+                // glow times the cap (0.1 x 0.1 = 0.01, a glow nobody sees).
+                let cap = f64::from(p.night_mode.sanitised().max_luminance.clamp(0.05, 1.0));
+                let lift = f64::from(path_lvl) / cap;
+                p.master = sleep_master.max(lift).clamp(0.0, 1.0);
             } else {
                 p.master = sleep_master.clamp(0.0, 1.0);
                 if st.sleep_fade >= 0.999 && !st.orientation_sliver {
