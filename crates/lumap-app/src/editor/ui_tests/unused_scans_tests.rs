@@ -1,12 +1,13 @@
 //! "Remove unused scans..." through the real Tools menu of the Map: it lists only what nothing
-//! names, with sizes, keeps everything when asked to, moves only after the danger button, and
-//! refuses with a sentence when a file beside the show cannot be read.
+//! names, with sizes, keeps everything when asked to, moves only after its button, deletes the
+//! scans removed long ago only after the separate danger button, and refuses with a sentence
+//! when a file beside the show cannot be read.
 
 #![allow(clippy::unwrap_used)]
 
 use super::*;
 use crate::editor::panels::steps::map::TOOLS_MENU;
-use crate::editor::panels::unused_scans::{ALL_USED, CLOSE, KEEP, MENU_ITEM, REMOVE};
+use crate::editor::panels::unused_scans::{ALL_USED, CLOSE, DELETE_OLD, KEEP, MENU_ITEM, REMOVE};
 use std::path::Path;
 
 /// A scan folder at `at`, its files saying `what`.
@@ -14,6 +15,18 @@ fn plant(at: &Path, what: &str) {
     std::fs::create_dir_all(at.join("captures")).unwrap();
     std::fs::write(at.join("scan.toml"), what).unwrap();
     std::fs::write(at.join("captures").join("one.png"), what.repeat(50)).unwrap();
+}
+
+/// A scan lumap moved into `root`'s `.lumap-removed` in November 2023, long past its 30 days.
+fn plant_removed(root: &Path, name: &str) -> PathBuf {
+    let hold = root
+        .join(".lumap-removed")
+        .join(format!("1700000000-{name}"));
+    plant(&hold.join(name), "removed long ago");
+    let marker =
+        format!("by = \"lumap\"\nmoved_at = 1700000000\nname = \"{name}\"\nfrom = \"{name}\"\n");
+    std::fs::write(hold.join("removed-by-lumap.toml"), marker).unwrap();
+    hold
 }
 
 /// A saved show in `dir` whose projector `left` has its scan in `gala.scan/left`, beside a scan
@@ -94,4 +107,37 @@ fn a_file_beside_the_show_that_does_not_read_refuses_in_words() {
         .path()
         .join("gala.scan/left.take-old/scan.toml")
         .is_file());
+}
+
+#[test]
+fn moving_leaves_old_removed_scans_and_only_the_delete_button_deletes_them() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = on_map(dir.path());
+    let root = dir.path().join("gala.scan");
+    let gone = plant_removed(&root, "left.take-gone");
+    open_window(&mut h);
+    assert!(h.query_by_label_contains("left.take-gone (").is_some());
+    assert!(h.query_by_label(DELETE_OLD).is_some());
+    click(&mut h, REMOVE);
+    assert!(
+        !root.join("left.take-old").exists(),
+        "the unused scan moved"
+    );
+    assert!(
+        gone.join("left.take-gone").join("scan.toml").is_file(),
+        "moving deleted an old removed scan"
+    );
+
+    // Only the old one is left to ask about: no move button, and the danger button deletes it.
+    open_window(&mut h);
+    assert!(h.query_by_label(REMOVE).is_none());
+    click(&mut h, DELETE_OLD);
+    assert!(!gone.exists());
+    let moved: Vec<_> = std::fs::read_dir(root.join(".lumap-removed"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(moved.len(), 1, "the scan moved a moment ago stays");
+    assert!(moved[0].join("left.take-old").join("scan.toml").is_file());
 }

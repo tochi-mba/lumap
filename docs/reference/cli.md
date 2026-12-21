@@ -242,7 +242,7 @@ lumap mappings
 
 ## lumap scans
 
-List the room scans in a show's scan folder that nothing names any more, with their sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days.
+List the room scans in a show's scan folder that nothing names any more, with their sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days; with `--delete-old`, delete for good the ones moved there more than 30 days ago.
 
 ```text
 lumap scans [OPTIONS] <PROJECT>
@@ -251,7 +251,8 @@ lumap scans [OPTIONS] <PROJECT>
 | Option | What it does | If you leave it out |
 |---|---|---|
 | `--clean` | Look for scans nothing names (what this command does; the flag says so in scripts) | - |
-| `--yes` | Move the listed scans away. Refused while lumap is open | - |
+| `--yes` | Move the listed unused scans away, where they can be moved back. Refused while lumap is open | - |
+| `--delete-old` | Delete for good the scans moved away more than 30 days ago. This cannot be undone. Refused while lumap is open | - |
 | `<PROJECT>` | The show file | you must give it |
 
 Example: List the room scans the show no longer uses, with their sizes; add --yes to move them away.

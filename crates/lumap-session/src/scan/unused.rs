@@ -51,6 +51,9 @@ pub const TRYING: &str =
 /// Said when the undo history cannot be read.
 pub const HISTORY: &str = "lumap cannot read every step of Undo and Redo, so it cannot tell \
      which scans they bring back. Save and open the show again, then try again.";
+/// What lumap cannot see, said every time scans are listed.
+pub const UNSEEN: &str = "lumap cannot see a lumap started with another settings folder: close \
+     any other lumap on this computer before you go on.";
 
 /// A scan folder nothing names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,13 +111,16 @@ impl Survey {
         self.unused.is_empty() && self.expired.is_empty()
     }
 
-    /// Every folder the person is asked about: the unused scans and the removed ones to delete.
+    /// The unused scan folders, to move away.
     #[must_use]
-    pub fn chosen(&self) -> Vec<PathBuf> {
-        let unused = self.unused.iter().map(|u| u.folder.clone());
-        unused
-            .chain(self.expired.iter().map(|e| e.hold.clone()))
-            .collect()
+    pub fn to_move(&self) -> Vec<PathBuf> {
+        self.unused.iter().map(|u| u.folder.clone()).collect()
+    }
+
+    /// The removed scans past their days, to delete for good (only when asked for that).
+    #[must_use]
+    pub fn to_delete(&self) -> Vec<PathBuf> {
+        self.expired.iter().map(|e| e.hold.clone()).collect()
     }
 }
 
@@ -150,12 +156,17 @@ impl Moved {
     #[must_use]
     pub fn said(&self) -> String {
         let mut out = if self.moved.is_empty() {
-            "No scans were moved.".to_string()
+            if self.deleted.is_empty() {
+                "No scans were moved.".to_string()
+            } else {
+                String::new()
+            }
         } else {
             let bytes = self.moved.iter().map(|u| u.bytes).sum();
             format!(
-                "Moved {} ({}) to {}. lumap keeps them there for {KEPT_DAYS} days, then asks \
-                 before it deletes them for good.",
+                "Moved {} ({}) to {}. To bring one back, move its folder from there back into \
+                 the show's scan folder by hand. Nothing there is deleted for {KEPT_DAYS} days, \
+                 and then only when you say so.",
                 lumap_core::words::count(self.moved.len(), "unused scan"),
                 size_words(bytes),
                 self.removed.display()
@@ -164,7 +175,8 @@ impl Moved {
         if !self.deleted.is_empty() {
             let _ = write!(
                 out,
-                " Deleted {} removed more than {KEPT_DAYS} days ago for good.",
+                "{}Deleted {} removed more than {KEPT_DAYS} days ago for good.",
+                if out.is_empty() { "" } else { " " },
                 lumap_core::words::count(self.deleted.len(), "scan")
             );
         }
@@ -408,6 +420,20 @@ pub fn remove_from_show(
             }
             Err(e) => done.stayed.push((old.name.clone(), e)),
         }
+    }
+    // What was asked for and is no longer as it was listed is named, not passed over.
+    let listed: Vec<PathBuf> = survey
+        .to_move()
+        .into_iter()
+        .chain(survey.to_delete())
+        .collect();
+    for gone in chosen.iter().filter(|c| !listed.contains(c)) {
+        let name = gone.file_name().map_or_else(
+            || gone.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let why = "something names it now, or it is no longer there".to_string();
+        done.stayed.push((name, why));
     }
     Ok(done)
 }

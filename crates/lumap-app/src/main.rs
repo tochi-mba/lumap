@@ -204,14 +204,11 @@ enum Command {
     /// List saved room spots in the user library.
     Mappings,
     /// List the room scans in a show's scan folder that nothing names any more, with their
-    /// sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days.
+    /// sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days; with
+    /// `--delete-old`, delete for good the ones moved there more than 30 days ago.
     Scans {
-        /// Look for scans nothing names (what this command does; the flag says so in scripts).
-        #[arg(long)]
-        clean: bool,
-        /// Move the listed scans away. Refused while lumap is open.
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        asked: cli_scans::Asked,
         /// The show file.
         project: PathBuf,
     },
@@ -390,11 +387,7 @@ fn main() -> ExitCode {
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
-        Some(Command::Scans {
-            project,
-            clean,
-            yes,
-        }) => cli_scans::run(&project, clean, yes),
+        Some(Command::Scans { project, asked }) => cli_scans::run(&project, asked),
         Some(Command::Logs { what }) => cli_logs::run(&what),
         Some(Command::ExportStage {
             project,

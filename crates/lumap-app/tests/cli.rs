@@ -848,3 +848,130 @@ fn scans_clean_lists_by_default_and_moves_only_with_yes() {
         .code(2)
         .stderr(predicate::str::contains("is a folder"));
 }
+
+/// A show in `dir` whose projector `left` has its scan in `demo.scan/left`, planted, beside a
+/// scan nothing names; returns the show and its scan folder.
+fn show_with_unused_scan(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    std::fs::create_dir_all(dir).unwrap();
+    let show = demo(dir);
+    let text = std::fs::read_to_string(&show).unwrap();
+    let named = text.replacen(
+        "id = \"left\"",
+        "id = \"left\"\nscan = \"demo.scan/left\"",
+        1,
+    );
+    std::fs::write(&show, named).unwrap();
+    let root = dir.join("demo.scan");
+    plant_scan(&root.join("left"), "in use");
+    plant_scan(&root.join("left.take-old"), "left behind");
+    (show, root)
+}
+
+/// `--yes` only moves: a scan removed long ago stays until `--delete-old`, which deletes it and
+/// nothing else; the listing says it cannot be undone and what lumap cannot see.
+#[test]
+fn scans_clean_yes_never_deletes_and_delete_old_does() {
+    let config = lumap_session::folders::sandbox_root().join("scans-clean-old-cli");
+    let dir = tempfile::tempdir().unwrap();
+    let (show, root) = show_with_unused_scan(dir.path());
+    // A scan lumap moved away in November 2023, long past its 30 days.
+    let hold = root
+        .join(".lumap-removed")
+        .join("1700000000-left.take-gone");
+    plant_scan(&hold.join("left.take-gone"), "removed long ago");
+    std::fs::write(
+        hold.join("removed-by-lumap.toml"),
+        "by = \"lumap\"\nmoved_at = 1700000000\nname = \"left.take-gone\"\nfrom = \"left.take-gone\"\n",
+    )
+    .unwrap();
+    let scans = |args: &[&str]| {
+        let mut c = lumap();
+        c.env("LUMAP_CONFIG_DIR", &config)
+            .args(["scans", "--clean"])
+            .arg(&show)
+            .args(args);
+        c
+    };
+    scans(&[]).assert().success().stdout(
+        predicate::str::contains("left.take-gone (")
+            .and(predicate::str::contains("--delete-old"))
+            .and(predicate::str::contains("cannot be undone"))
+            .and(predicate::str::contains("another settings folder")),
+    );
+    assert!(hold.join("left.take-gone").join("scan.toml").is_file());
+
+    scans(&["--yes"]).assert().success();
+    assert!(!root.join("left.take-old").exists(), "--yes moved nothing");
+    assert!(
+        hold.join("left.take-gone").join("scan.toml").is_file(),
+        "--yes deleted a scan removed long ago"
+    );
+
+    scans(&["--delete-old"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Deleted 1 scan"));
+    assert!(!hold.exists());
+    let left: Vec<_> = std::fs::read_dir(root.join(".lumap-removed"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(left.len(), 1, "the scan moved by --yes stays");
+    assert!(left[0].join("left.take-old").join("scan.toml").is_file());
+}
+
+/// The setlist saved last counts: a show in another folder it names keeps a scan here, and a
+/// saved setlist that does not read refuses.
+#[test]
+fn scans_clean_reads_the_saved_setlist() {
+    let config = lumap_session::folders::sandbox_root().join("scans-clean-setlist-cli");
+    let dir = tempfile::tempdir().unwrap();
+    let (show, root) = show_with_unused_scan(&dir.path().join("here"));
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let other = demo(&elsewhere);
+    let text = std::fs::read_to_string(&other).unwrap();
+    let full = root.join("left.take-old");
+    let named = text.replacen(
+        "id = \"left\"",
+        &format!("id = \"left\"\nscan = '{}'", full.display()),
+        1,
+    );
+    std::fs::write(&other, named).unwrap();
+    let setlists = dir.path().join("setlists");
+    std::fs::create_dir_all(&setlists).unwrap();
+    let setlist = setlists.join("tonight.lumap-setlist.toml");
+    std::fs::write(
+        &setlist,
+        format!("[[entries]]\npath = '{}'\n", other.display()),
+    )
+    .unwrap();
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("settings.toml"),
+        format!("last_setlist = '{}'\n", setlist.display()),
+    )
+    .unwrap();
+    let scans = || {
+        let mut c = lumap();
+        c.env("LUMAP_CONFIG_DIR", &config)
+            .args(["scans", "--clean", "--yes"])
+            .arg(&show);
+        c
+    };
+    scans()
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("left.take-old (").not());
+    assert!(
+        full.join("scan.toml").is_file(),
+        "a scan the setlist's show names moved"
+    );
+
+    std::fs::write(&setlist, "not a setlist {").unwrap();
+    scans()
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("does not read"));
+    assert!(full.join("scan.toml").is_file());
+}

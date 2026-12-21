@@ -1150,7 +1150,7 @@ Motion sensitivity
 Mouth open layer
 Mouth shut layer
 Move
-Move and delete as listed
+Delete the old scans for good
 Move down
 Move earlier
 MOVE EVERY DAY

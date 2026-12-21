@@ -81,7 +81,9 @@ size while it was being scanned keeps the scan it had, and so do its surfaces.
 `<show>.scan` folder that nothing names any more, each with its size and when it last changed,
 and asks before it does anything. *Keep them* is the default (Enter and Escape keep them too);
 only *Move these scans away* moves them. From the command line, `lumap scans --clean
-show.lumap.toml` prints the same list and changes nothing; add `--yes` to go ahead. Both refuse
+show.lumap.toml` prints the same list and changes nothing; add `--yes` to move them. The command
+line reads the recent list and the setlist saved last, and refuses while that setlist is there
+but does not read. Both refuse
 while another lumap is open on the computer, since they cannot see what its Undo and Redo bring
 back; a lumap started with another settings folder cannot be seen at all, so close any other
 lumap first.
@@ -107,8 +109,10 @@ never moves a scan through a link.
 Moving is a rename on the same disk, never a copy: each folder goes whole into a folder of its
 own in `<show>.scan/.lumap-removed/`, beside a small file that says lumap moved it and when, and
 the status bar says where. After 30 days, as for a deleted room, the same window and command
-list it again under *These were removed more than 30 days ago*, and it is deleted for good only
-when you go ahead (the button then reads *Move and delete as listed*). lumap never deletes
+list it again under *These were removed more than 30 days ago*. Moving never deletes them: only
+the separate *Delete the old scans for good* button, shown only when there are some, deletes
+them, and from the command line only `--delete-old` does (`--yes` leaves them). That cannot be
+undone. lumap never deletes
 anything in that folder without its file, nor one whose date is before 2020 or ahead of the
 computer's clock, so a wrong clock keeps scans longer, never shorter. To bring one back within
 those days, move its folder back into `<show>.scan` by hand.

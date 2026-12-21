@@ -309,7 +309,7 @@ fn a_listed_scan_moves_whole_and_the_show_still_opens_with_its_scan() {
     let survey = unused::survey(&e, false, Vec::new()).unwrap();
     let names: Vec<&str> = survey.unused.iter().map(|u| u.name.as_str()).collect();
     assert_eq!(names, ["p.take-left-behind"]);
-    let moved = unused::remove(&e, false, Vec::new(), &survey.chosen()).unwrap();
+    let moved = unused::remove(&e, false, Vec::new(), &survey.to_move()).unwrap();
     assert_eq!(moved.moved.len(), 1, "{}", moved.said());
     assert!(moved.said().contains("30 days"), "{}", moved.said());
     assert!(!old.exists());
@@ -365,7 +365,7 @@ fn removed_scans_are_offered_for_deleting_after_thirty_days_and_go_only_when_ask
     let y = [scan_root(&show).join("left.take-y")];
     unused::remove_from_show(&show, &open, &y, later).unwrap();
     assert!(hold.is_dir(), "deleted without being asked");
-    let done = unused::remove_from_show(&show, &open, &due.chosen(), later).unwrap();
+    let done = unused::remove_from_show(&show, &open, &due.to_delete(), later).unwrap();
     assert_eq!(done.deleted.len(), 1, "{}", done.said());
     assert!(!hold.exists());
 }
@@ -416,4 +416,41 @@ fn a_removed_scan_something_names_under_its_new_name_is_never_deleted() {
         Err(why) => assert!(why.contains("not on this computer"), "{why}"),
     }
     assert!(hold.is_dir());
+}
+
+#[test]
+fn what_was_moved_says_where_and_how_to_bring_it_back_and_a_folder_named_since_stays_named() {
+    let dir = folder("unused-said");
+    let mut e = saved(&dir);
+    let root = scan_root(e.path.as_ref().unwrap());
+    plant(&root.join("left.take-a"), "a");
+    plant(&root.join("left.take-b"), "b");
+    let survey = unused::survey(&e, false, Vec::new()).unwrap();
+    assert_eq!(survey.to_move().len(), 2);
+    assert!(survey.to_delete().is_empty());
+    // Between the list and the click, the show comes to name one of them.
+    point_at(&mut e, "left.take-b");
+    let moved = unused::remove(&e, false, Vec::new(), &survey.to_move()).unwrap();
+    let said = moved.said();
+    assert_eq!(moved.moved.len(), 1, "{said}");
+    assert!(root.join("left.take-b").join("scan.toml").is_file());
+    assert_eq!(moved.stayed.len(), 1, "{said}");
+    assert!(
+        said.contains("left.take-b stayed where it was: something names it now"),
+        "{said}"
+    );
+    assert!(
+        said.contains(&root.join(REMOVED).display().to_string()),
+        "{said}"
+    );
+    assert!(
+        said.contains("back into the show's scan folder by hand"),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "Nothing there is deleted for {KEPT_DAYS} days, and then only when you say so"
+        )),
+        "{said}"
+    );
 }
