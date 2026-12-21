@@ -1,9 +1,11 @@
 //! Stopping a camera never waits for its ffmpeg to be gone on the thread that stops it, and the
-//! next stream of the same camera waits for it before it opens the camera again.
+//! next stream of the same camera waits for it before it opens the camera again. The same for a
+//! network camera's ffmpeg.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::ffmpeg::FfmpegStream;
+use super::netcam::NetCamStream;
 use super::reap::{self, Ending};
 use super::CameraStream;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,7 +32,7 @@ impl Ending for SlowToDie {
     }
 }
 
-fn slow(id: &str) -> (FfmpegStream, Arc<AtomicBool>, Arc<AtomicBool>) {
+fn slow_child() -> (Box<dyn Ending>, Arc<AtomicBool>, Arc<AtomicBool>) {
     let (killed, gone) = (
         Arc::new(AtomicBool::new(false)),
         Arc::new(AtomicBool::new(false)),
@@ -39,7 +41,12 @@ fn slow(id: &str) -> (FfmpegStream, Arc<AtomicBool>, Arc<AtomicBool>) {
         killed: Arc::clone(&killed),
         gone: Arc::clone(&gone),
     };
-    (FfmpegStream::over(id, Box::new(child)), killed, gone)
+    (Box::new(child), killed, gone)
+}
+
+fn slow(id: &str) -> (FfmpegStream, Arc<AtomicBool>, Arc<AtomicBool>) {
+    let (child, killed, gone) = slow_child();
+    (FfmpegStream::over(id, child), killed, gone)
 }
 
 #[test]
@@ -85,5 +92,44 @@ fn dropping_a_stream_does_not_wait_either() {
     assert!(!reap::wait_gone(id, Duration::from_millis(100)));
     assert!(started.elapsed() < SLOW_DEATH);
     assert!(reap::wait_gone(id, Duration::from_secs(20)));
+    assert!(gone.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_network_camera_s_stop_returns_at_once_and_its_ffmpeg_is_reaped() {
+    let name = "rtsp://192.0.2.7:554/slow (network stop test)";
+    let (child, killed, gone) = slow_child();
+    let stream = NetCamStream::over(name, child);
+    let started = Instant::now();
+    stream.stop("stopped by the test");
+    let took = started.elapsed();
+    assert!(
+        took < Duration::from_millis(500),
+        "the stop waited {took:?} for ffmpeg to go"
+    );
+    assert!(killed.load(Ordering::SeqCst), "ffmpeg was killed at once");
+    assert!(!gone.load(Ordering::SeqCst), "it is still going");
+    assert_eq!(stream.error().as_deref(), Some("stopped by the test"));
+    assert_eq!(reap::still_ending(name), 1);
+    // The camera's next stream waits for it, off the frame thread.
+    assert!(reap::wait_gone(name, Duration::from_secs(20)));
+    assert!(gone.load(Ordering::SeqCst), "the reaper waited for it");
+    // Stopping again, and dropping, end nothing twice.
+    stream.stop("again");
+    drop(stream);
+    assert_eq!(reap::still_ending(name), 0);
+}
+
+#[test]
+fn dropping_a_network_camera_s_stream_does_not_wait_either() {
+    let name = "http://192.0.2.8/video (network drop test)";
+    let (child, killed, gone) = slow_child();
+    let stream = NetCamStream::over(name, child);
+    let started = Instant::now();
+    drop(stream);
+    assert!(started.elapsed() < Duration::from_millis(500));
+    assert!(killed.load(Ordering::SeqCst));
+    assert!(!gone.load(Ordering::SeqCst));
+    assert!(reap::wait_gone(name, Duration::from_secs(20)));
     assert!(gone.load(Ordering::SeqCst));
 }

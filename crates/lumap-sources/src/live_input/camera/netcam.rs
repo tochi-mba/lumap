@@ -18,13 +18,13 @@ use super::netcam_wakeup::{
     extract_url_host, maybe_wakeup, parse_camera_url, parse_http_url, read_http_body, split_url,
     HttpResponseHead, ParsedHttpUrl, DEFAULT_WAKEUP_TIMEOUT,
 };
+use super::reap::Ending;
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::video::Tools;
 use crate::{Frame, SourceError};
 use lumap_core::project::{strip_url_credentials, WifiCamProtocol};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Shutdown, TcpStream};
-use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -398,11 +398,14 @@ impl NetCamBackend {
 
 /// Running network camera stream; dropping or stopping it terminates the reader and child process.
 pub struct NetCamStream {
+    /// What it is called, without a password. Also what tells its ffmpeg from another camera's
+    /// while one is being ended ([`super::reap`]).
     pub(super) name: String,
     pub(super) initial_size: (u32, u32),
     pub(super) slot: Arc<Slot>,
     pub(super) stop: Arc<AtomicBool>,
-    pub(super) child: Option<Arc<Mutex<Child>>>,
+    /// Its ffmpeg, until the stream ends it.
+    pub(super) child: Mutex<Option<Box<dyn Ending>>>,
     pub(super) socket: Option<Arc<Mutex<Option<TcpStream>>>>,
     pub(super) metadata: Arc<MetadataEntry>,
 }
@@ -421,10 +424,25 @@ impl NetCamStream {
                 let _ = s.shutdown(Shutdown::Both);
             }
         }
-        if let Some(child) = &self.child {
-            let mut guard = lock(child);
-            let _ = guard.kill();
-            let _ = guard.wait();
+        // Killed at once and waited for on a thread of its own: a stream is stopped and dropped
+        // on the frame thread, and a process that takes seconds to go would hold the frame.
+        let child = lock(&self.child).take();
+        if let Some(child) = child {
+            super::reap::end_aside(&self.name, child);
+        }
+    }
+
+    /// A stream named `name` over a process the test controls.
+    #[cfg(test)]
+    pub(super) fn over(name: &str, child: Box<dyn Ending>) -> Self {
+        Self {
+            name: name.to_string(),
+            initial_size: (4, 2),
+            slot: Arc::new(Slot::default()),
+            stop: Arc::new(AtomicBool::new(false)),
+            child: Mutex::new(Some(child)),
+            socket: None,
+            metadata: Arc::new(MetadataEntry::new(StreamTransport::Rtsp, None)),
         }
     }
 }
@@ -804,7 +822,7 @@ impl NetCamBackend {
             initial_size,
             slot,
             stop,
-            child: None,
+            child: Mutex::new(None),
             socket: Some(sock_handle),
             metadata,
         }))
@@ -891,7 +909,7 @@ impl NetCamBackend {
             initial_size,
             slot,
             stop,
-            child: None,
+            child: Mutex::new(None),
             socket: Some(sock_handle),
             metadata,
         }))

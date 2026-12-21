@@ -9,6 +9,7 @@
 //! is not promised never to follow a redirect.
 
 use super::super::parse::Banner;
+use super::super::reap;
 use super::super::{lock, Slot};
 use super::{
     classify_ffmpeg_failure, redact_url, CameraCredentials, MetadataEntry, NetCamStream,
@@ -87,6 +88,10 @@ pub(super) fn start_ffmpeg_process(
     start_timeout: Duration,
 ) -> Result<Arc<NetCamStream>, String> {
     let args = build_ffmpeg_args(launch_url, rtsp_transport, fps);
+    // The last ffmpeg of this camera may still be going: many cameras answer one stream at a
+    // time, so it is let go first, here on the opener's thread and for a while at most.
+    let name = redact_url(redacted_url);
+    reap::wait_gone(&name, reap::GONE_WAIT);
     let mut child = crate::live_input::background(&tools.ffmpeg)
         .args(&args)
         .stdin(Stdio::null())
@@ -113,7 +118,6 @@ pub(super) fn start_ffmpeg_process(
         let slot = Arc::new(Slot::default());
         let stop = Arc::new(AtomicBool::new(false));
         let metadata = Arc::new(MetadataEntry::new(transport, Some((w, h))));
-        let child_arc = Arc::new(Mutex::new(child));
 
         let r_slot = Arc::clone(&slot);
         let r_stop = Arc::clone(&stop);
@@ -135,11 +139,11 @@ pub(super) fn start_ffmpeg_process(
             });
 
         Ok(Arc::new(NetCamStream {
-            name: redact_url(redacted_url),
+            name,
             initial_size: (w, h),
             slot,
             stop,
-            child: Some(child_arc),
+            child: Mutex::new(Some(Box::new(child))),
             socket: None,
             metadata,
         }))
