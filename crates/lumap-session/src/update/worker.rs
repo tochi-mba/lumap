@@ -1,6 +1,7 @@
 //! The network and file side of updating, on a background thread: ask GitHub for the latest
 //! release, download the installer and its checksum, verify, keep the verified installer on
-//! disk, and hand it to Windows when the user says so.
+//! disk, and hand it to Windows when the user says so. The checksum is an integrity check: it
+//! comes from the same release as the installer, so it is not proof of who made it.
 //!
 //! Fetching goes through [`Fetcher`]. The default one runs `curl`, which Windows 10 1803+ (the
 //! installer's floor), macOS and nearly every Linux ship, so lumap carries no HTTP stack; the
@@ -9,7 +10,8 @@
 
 use super::flow::Pending;
 use super::offer::{
-    is_safe_installer_name, verify_sha256_file, Offer, Version, LATEST_RELEASE_API,
+    is_hosted_release_asset, is_safe_installer_name, verify_sha256_file, Offer, Version,
+    LATEST_RELEASE_API,
 };
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -50,27 +52,104 @@ pub fn default_fetcher() -> Arc<dyn Fetcher + Sync> {
     }
 }
 
-/// `curl` from the PATH, following redirects, failing on HTTP errors, with a time limit.
-/// Refuses in a test build, so no test can reach the real network through it.
-#[derive(Debug, Clone, Default)]
-pub struct Curl;
+/// How long and how large one fetch may be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// The whole transfer, connecting included, in seconds.
+    pub max_seconds: u32,
+    /// The largest body accepted, in bytes.
+    pub max_bytes: u64,
+}
 
-impl Curl {
-    fn command(url: &str, max_seconds: u32) -> Command {
-        let mut c = lumap_sources::live_input::background("curl");
-        c.args([
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--max-time",
-            &max_seconds.to_string(),
+/// The release JSON and the `.sha256`: 30 s as before, and 4 MiB, far above any release
+/// description (GitHub caps release notes at 125,000 characters).
+pub const TEXT_LIMITS: Limits = Limits {
+    max_seconds: 30,
+    max_bytes: 4 << 20,
+};
+
+/// The installer: 30 minutes as before, and 1 GiB, several times the installer with its bundled
+/// ffmpeg, so a runaway or substituted body cannot fill the disk.
+pub const INSTALLER_LIMITS: Limits = Limits {
+    max_seconds: 1800,
+    max_bytes: 1 << 30,
+};
+
+/// The most redirects followed. GitHub needs one (a release asset to its storage host, or a
+/// renamed repository to its new name); curl's own default is 50.
+pub const MAX_REDIRECTS: u32 = 5;
+
+/// The longest wait for a connection, in seconds, so a dead network fails a 30-minute download
+/// quickly; for a text fetch it equals the whole limit and changes nothing.
+pub const CONNECT_SECONDS: u32 = 30;
+
+/// Everything `curl` is given for `url`, in order. Every flag here is printed by
+/// `curl --help all` of the curl that ships with Windows 10 and 11, and all of them predate the
+/// curl in Windows 10 1803, the installer's floor.
+///
+/// - `-q` (`--disable`), first because curl only honours it there: a `.curlrc` in the user's
+///   profile is not read, so it cannot add `--insecure`, a proxy, credentials, an output file
+///   or anything else to these requests. curl reads `.netrc` only when asked (`--netrc`), so
+///   with the config file off no credentials are sent.
+/// - `--proto =https` and `--proto-redir =https`: the request and every redirect may only be
+///   https, never http, `file:` or any other protocol.
+/// - `--fail`: an HTTP error status is a failure, not an error page saved as the installer.
+/// - `--silent --show-error`: no progress meter on a pipe nobody reads, but a failure still says
+///   why.
+/// - `--location` with `--max-redirs`: follow GitHub's redirect to its storage host (see
+///   [`super::offer::is_hosted_release_asset`] for why that is sound), but not a long chain.
+/// - `--connect-timeout` and `--max-time`: a fetch can neither hang on connecting nor run on.
+/// - `--max-filesize`: a body larger than the limit is refused before it is saved when the
+///   server states its size (GitHub does), and newer curls also stop mid-transfer.
+/// - `--user-agent` and `--header`: GitHub's API asks for both.
+///
+/// Never given: `--insecure`/`-k` (certificates are always verified), `--user`, `--netrc`,
+/// `--config`, `--cookie`.
+#[must_use]
+pub fn curl_args(url: &str, limits: Limits) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "-q",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--max-redirs",
+    ]
+    .map(String::from)
+    .into();
+    args.push(MAX_REDIRECTS.to_string());
+    args.push("--connect-timeout".into());
+    args.push(CONNECT_SECONDS.to_string());
+    args.push("--max-time".into());
+    args.push(limits.max_seconds.to_string());
+    args.push("--max-filesize".into());
+    args.push(limits.max_bytes.to_string());
+    args.extend(
+        [
             "--user-agent",
             concat!("lumap/", env!("CARGO_PKG_VERSION")),
             "--header",
             "Accept: application/vnd.github+json",
             url,
-        ]);
+        ]
+        .map(String::from),
+    );
+    args
+}
+
+/// `curl` from the PATH with [`curl_args`]. Refuses in a test build, so no test can reach the
+/// real network through it.
+#[derive(Debug, Clone, Default)]
+pub struct Curl;
+
+impl Curl {
+    fn command(url: &str, limits: Limits) -> Command {
+        let mut c = lumap_sources::live_input::background("curl");
+        c.args(curl_args(url, limits));
         c
     }
 }
@@ -80,7 +159,7 @@ impl Fetcher for Curl {
         if crate::folders::TEST_SANDBOX {
             return NoNetwork.text(url);
         }
-        let out = Self::command(url, 30)
+        let out = Self::command(url, TEXT_LIMITS)
             .output()
             .map_err(|e| format!("cannot run curl: {e}"))?;
         if !out.status.success() {
@@ -93,7 +172,7 @@ impl Fetcher for Curl {
         if crate::folders::TEST_SANDBOX {
             return NoNetwork.download(url, to);
         }
-        let out = Self::command(url, 1800)
+        let out = Self::command(url, INSTALLER_LIMITS)
             .arg("--output")
             .arg(to)
             .output()
@@ -127,6 +206,11 @@ pub fn installer_path(dir: &Path, pending: &Pending) -> PathBuf {
 
 /// Downloads the installer and its checksum into `dir`, verifies them stream-wise, and leaves
 /// only the verified installer behind. A verified installer already there is reused.
+///
+/// The `.sha256` comes from the same release as the installer, so it proves the download was
+/// not damaged or cut short, not who made it (see [`verify_sha256_file`]). Both URLs must name
+/// a file of this repository's releases ([`is_hosted_release_asset`]), checked again here
+/// because the pending download is read back from the settings file.
 pub fn download(
     fetcher: &dyn Fetcher,
     pending: &Pending,
@@ -135,12 +219,8 @@ pub fn download(
     if !is_safe_installer_name(&pending.installer_name) {
         return Err("the installer filename is invalid".into());
     }
-    if !pending
-        .installer_url
-        .starts_with(super::offer::DOWNLOAD_PREFIX)
-        || !pending
-            .checksum_url
-            .starts_with(super::offer::DOWNLOAD_PREFIX)
+    if !is_hosted_release_asset(&pending.installer_url)
+        || !is_hosted_release_asset(&pending.checksum_url)
     {
         return Err("the installer is not hosted by the lumap repository".into());
     }
@@ -494,13 +574,17 @@ mod tests {
         assert_eq!(event, Event::Checked(Err(NO_NETWORK_IN_TESTS.into())));
     }
 
+    fn args_of(url: &str, limits: Limits) -> Vec<String> {
+        let c = Curl::command(url, limits);
+        assert_eq!(c.get_program(), "curl");
+        c.get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
     #[test]
     fn curl_is_asked_for_the_url_with_a_time_limit_and_a_bad_installer_is_reported() {
-        let c = Curl::command("https://example.invalid/x", 30);
-        let args: Vec<_> = c
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
+        let args = args_of("https://example.invalid/x", TEXT_LIMITS);
         assert_eq!(
             args.last().map(String::as_str),
             Some("https://example.invalid/x")
@@ -510,5 +594,111 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         assert!(launch_installer(&dir.path().join("missing-Setup.exe")).is_err());
+    }
+
+    #[test]
+    fn the_curl_command_is_exactly_the_hardened_list() {
+        let ua = concat!("lumap/", env!("CARGO_PKG_VERSION"));
+        let expect = |max_seconds: &str, max_bytes: &str, url: &str| -> Vec<String> {
+            [
+                "-q",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--location",
+                "--max-redirs",
+                "5",
+                "--connect-timeout",
+                "30",
+                "--max-time",
+                max_seconds,
+                "--max-filesize",
+                max_bytes,
+                "--user-agent",
+                ua,
+                "--header",
+                "Accept: application/vnd.github+json",
+                url,
+            ]
+            .map(String::from)
+            .into()
+        };
+        assert_eq!(
+            args_of(LATEST_RELEASE_API, TEXT_LIMITS),
+            expect("30", "4194304", LATEST_RELEASE_API)
+        );
+        assert_eq!(
+            args_of(EXE, INSTALLER_LIMITS),
+            expect("1800", "1073741824", EXE)
+        );
+        assert_eq!(
+            curl_args(EXE, INSTALLER_LIMITS),
+            args_of(EXE, INSTALLER_LIMITS)
+        );
+    }
+
+    #[test]
+    fn curl_reads_no_config_and_never_leaves_https() {
+        for limits in [TEXT_LIMITS, INSTALLER_LIMITS] {
+            let args = args_of(EXE, limits);
+            assert_eq!(args[0], "-q", "curl honours -q only as the first argument");
+            for pair in [["--proto", "=https"], ["--proto-redir", "=https"]] {
+                assert!(args.windows(2).any(|w| w == pair), "{pair:?} in {args:?}");
+            }
+            for never in [
+                "-k",
+                "--insecure",
+                "--user",
+                "-u",
+                "--netrc",
+                "-n",
+                "--netrc-optional",
+                "--config",
+                "-K",
+                "--cookie",
+                "-b",
+            ] {
+                assert!(!args.iter().any(|a| a == never), "{never} in {args:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_download_that_climbs_out_of_the_repository_fetches_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::default();
+        let climbing = "https://github.com/tochi-mba/lumap/releases/download/../../../evil/x/releases/download/v0.4.0/lumap-Setup-0.4.0.exe";
+        fake.files
+            .lock()
+            .unwrap()
+            .insert(climbing.into(), b"evil".to_vec());
+        fake.texts.lock().unwrap().insert(
+            format!("{climbing}.sha256"),
+            Ok(format!("{}  lumap-Setup-0.4.0.exe", sha256_hex(b"evil"))),
+        );
+        for p in [
+            Pending {
+                installer_url: climbing.into(),
+                ..pending()
+            },
+            Pending {
+                installer_url: climbing.into(),
+                checksum_url: format!("{climbing}.sha256"),
+                ..pending()
+            },
+            Pending {
+                checksum_url: format!("{climbing}.sha256"),
+                ..pending()
+            },
+        ] {
+            let err = download(&fake, &p, dir.path()).unwrap_err();
+            assert!(err.contains("not hosted"), "{err}");
+        }
+        assert_eq!(*fake.downloads.lock().unwrap(), 0);
+        assert!(!dir.path().join("lumap-Setup-0.4.0.exe").exists());
     }
 }

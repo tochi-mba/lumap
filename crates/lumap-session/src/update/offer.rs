@@ -1,4 +1,5 @@
-//! What the latest release offers, and whether a downloaded installer is the one it published.
+//! What the latest release offers, and whether a downloaded installer is the file that release
+//! lists (an integrity check, not proof of who made it: see [`verify_sha256_file`]).
 //!
 //! Pure: the GitHub release JSON comes in as text and decisions come out. The worker does the
 //! network and the files.
@@ -103,7 +104,7 @@ impl Offer {
         }
         let installer_name = format!("lumap-Setup-{version}.exe");
         let checksum_name = format!("{installer_name}.sha256");
-        let hosted = |a: &&Asset| a.browser_download_url.starts_with(DOWNLOAD_PREFIX);
+        let hosted = |a: &&Asset| is_hosted_release_asset(&a.browser_download_url);
         let installer = release
             .assets
             .iter()
@@ -184,6 +185,36 @@ pub fn check_due(last_check: Option<SystemTime>, now: SystemTime, every: Duratio
             Err(_) => now + Duration::from_hours(1) < last,
         },
     }
+}
+
+/// Whether `url` names one file of one release of this repository: [`DOWNLOAD_PREFIX`], then
+/// exactly a tag and a file name, each made only of ASCII letters, digits, `.`, `_` and `-`,
+/// and neither made only of dots.
+///
+/// A prefix test alone is not enough: curl removes dot segments before it sends a request
+/// (`%2e` included), so `.../releases/download/../../other/...` passes `starts_with` and then
+/// asks GitHub for another repository. This form has no `/`, `%`, `?`, `#` or `\` past the
+/// prefix, so the path curl sends is the path checked. The host is fixed by the prefix too.
+///
+/// What is checked is the first URL only. GitHub answers it with a redirect to its own storage
+/// host, which curl follows; that is sound because the redirect comes from github.com over
+/// verified https (curl is never given `--insecure`) and may itself only be https
+/// (`--proto-redir =https`), so the storage host is the one GitHub chose for this repository's
+/// asset, the same trust as the release JSON from api.github.com. lumap does not pin the
+/// storage host: GitHub has changed it before, and pinning it would stop updates when it moves.
+pub fn is_hosted_release_asset(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix(DOWNLOAD_PREFIX) else {
+        return false;
+    };
+    let mut segments = rest.split('/');
+    let (Some(tag), Some(name), None) = (segments.next(), segments.next(), segments.next()) else {
+        return false;
+    };
+    [tag, name].iter().all(|s| {
+        !s.bytes().all(|b| b == b'.')
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    })
 }
 
 /// Whether `name` is a single safe installer filename (`lumap-Setup-*.exe`) with no path
@@ -456,6 +487,12 @@ pub fn sha256_file_hex(path: &Path) -> Result<String, String> {
 
 /// Verifies `path` on disk against `checksum_text` for `installer_name`, returning the lowercase
 /// hex digest when it matches.
+///
+/// What a match proves: `checksum_text` is the release's `.sha256` asset, fetched from the same
+/// release, the same host and the same way as the installer, so a match shows the download
+/// arrived whole and is the file that release lists. It does not show who made the release:
+/// whoever can publish a release on this repository can publish a matching pair. Nothing here
+/// checks a signature.
 pub fn verify_sha256_file(
     path: &Path,
     checksum_text: &str,
@@ -591,6 +628,40 @@ mod tests {
         assert_eq!(offer.page_url, RELEASES_PAGE);
         assert_eq!(offer.size, 0);
         assert_eq!(offer.notes, "");
+    }
+
+    #[test]
+    fn a_hosted_asset_cannot_climb_out_of_this_repository() {
+        assert!(is_hosted_release_asset(EXE));
+        assert!(is_hosted_release_asset(SHA));
+        let escapes = [
+            "https://github.com/tochi-mba/lumap/releases/download/../../../evil/x/releases/download/v1/lumap-Setup-0.4.0.exe",
+            "https://github.com/tochi-mba/lumap/releases/download/%2e%2e/%2e%2e/x/lumap-Setup-0.4.0.exe",
+            "https://github.com/tochi-mba/lumap/releases/download/v0.4.0/../lumap-Setup-0.4.0.exe",
+            "https://github.com/tochi-mba/lumap/releases/download/../lumap-Setup-0.4.0.exe",
+            "https://github.com/tochi-mba/lumap/releases/download/v0.4.0/lumap-Setup-0.4.0.exe?x=1",
+            "https://github.com/tochi-mba/lumap/releases/download/v0.4.0/lumap-Setup-0.4.0.exe#x",
+            "https://github.com/tochi-mba/lumap/releases/download/v0.4.0/a\\..\\b.exe",
+            "https://github.com/tochi-mba/lumap/releases/download/v0.4.0/",
+            "https://github.com/tochi-mba/lumap/releases/download/lumap-Setup-0.4.0.exe",
+            "http://github.com/tochi-mba/lumap/releases/download/v0.4.0/lumap-Setup-0.4.0.exe",
+            "https://github.com/tochi-mba/lumap/releases/download/v0.4.0/x/lumap-Setup-0.4.0.exe",
+        ];
+        for url in escapes {
+            assert!(!is_hosted_release_asset(url), "{url}");
+        }
+        let climbing = release(
+            "v0.4.0",
+            false,
+            &[
+                ("lumap-Setup-0.4.0.exe", escapes[0]),
+                ("lumap-Setup-0.4.0.exe.sha256", SHA),
+            ],
+        );
+        assert!(
+            Offer::from_release_json(&climbing, Version(0, 3, 0)).is_none(),
+            "a dot segment is no hosted installer"
+        );
     }
 
     #[test]

@@ -82,7 +82,7 @@ Once a day, and never while show mode is on or an output window is open, lumap a
 whether a newer release exists. *Updates* under *Menu ▸ Settings… ▸ Keeping lumap current*
 decides what happens next: *Download automatically* (the default) fetches the installer in the
 background and offers *Install and restart* once lumap has checked that the download is complete and
-is ours; *Notify only* shows a line in the status bar and downloads only when asked; *Off
+undamaged; *Notify only* shows a line in the status bar and downloads only when asked; *Off
 (manual only)* never looks by itself. *Check for updates* asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
 again. Because it closes lumap, *Install and restart* is greyed out while show mode is on, while
 a recording runs or while a projector window is open, and resting the pointer on it says which;
@@ -90,3 +90,11 @@ it waits even when the room's ambient scene has been idling long enough for luma
 update. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not `x.y.z`) do not update. Downloads live in
 `%LOCALAPPDATA%\lumap\updates`.
+
+lumap only downloads over https, only from the releases of lumap's own GitHub repository, and
+gives up on a download that is far too large or takes too long. The check it makes is a SHA-256
+hash: each release carries a `.sha256` file beside its installer, and lumap compares the
+installer it saved with it. Because that file comes from the same release as the installer, a
+match proves the download arrived whole and is the file that release lists; it does not prove
+who made the release. The installer is not signed, so your trust rests on GitHub and on the
+lumap repository itself.
