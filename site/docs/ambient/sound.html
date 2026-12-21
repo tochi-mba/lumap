@@ -219,7 +219,15 @@ the next show: its loops start without you touching them.</p>
 <p>The wall loops follow the room as they play. A loop that was playing when you go live falls
 silent while the show has the room and comes back when the show ends; the room going to sleep,
 the evening wind-down, Focus and the ambient sound level change it the same way. Undo and redo
-of a loop you placed, moved or removed are heard at once.</p>
+of a loop you placed, moved or removed are heard at once. Moving a loop's surface, or the
+output it is on, moves where the loop is heard on the next frame.</p>
+<p>A wall loop can play a piece's own sound in any format ffmpeg reads, not only WAV. The sound is
+decoded in the background the first time a loop plays it (each file once, however many loops
+play it), and its loop is silent until it is ready, then starts by itself; the picture never
+waits for it. A loop removed while its sound is being decoded never starts. When the sound
+cannot be played, or its file is not there any more, the status line says so once, naming the
+file, and that loop stays silent: lumap never plays another sound in its place. Remove the loop
+and place it again to try the file again.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

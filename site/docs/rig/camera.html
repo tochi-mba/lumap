@@ -292,20 +292,10 @@ in your recent list when you first ran this version keep what they had, once, an
 does not do it again, and one that cannot be read is kept as <code>consents.bad.toml</code> (then
 <code>consents.bad.2.toml</code>) and counts as nothing ticked. The status line says so once, naming the
 copy: camera, microphone and internet permissions are then off for every show until you tick
-them again. A <code>consents.toml</code> that is there but cannot be read just now (another program holds
-it) is left as it is: a show opened meanwhile starts with them off, and what you change is
-kept once it can be read again.</p>
-<p>Two lumaps open at once (or two windows on the same show, or the editor and a <code>lumap</code> command)
-each keep only the switches they changed: before writing, each reads the book again while
-holding <code>consents.lock</code> beside it and puts on it only what you turned off or on in that
-window, switch by switch, so neither undoes the other's. If one window unticks the camera and
-another, which still has it on, ticks the microphone, the book ends with the camera off and
-the microphone on, and the other window turns its camera off too within a few seconds and says
-so: the book always wins toward off, and the next open follows the book. A change that cannot
-be kept at once (another lumap holds the lock for more than two seconds, or the book cannot be
-written or read) is never dropped: the status line says once that it is not kept yet, lumap
-tries again every three seconds without holding up the picture, and the status line says when
-it is kept.</p>
+them again. Two lumaps open at once (or the editor and a <code>lumap</code> command) each keep only their
+own ticks: before writing, each reads the book again while holding <code>consents.lock</code> beside it,
+so neither undoes the other's. One that cannot get the lock within two seconds writes nothing
+and says so in the log.</p>
 <p>Saving never takes a yes out of the show's file just because this computer has not agreed to
 it: the file keeps saying what it said when you opened it, so the person who made the show
 still has it on at home. Only a switch you change here is saved as you set it.</p>
