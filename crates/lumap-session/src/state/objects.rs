@@ -667,3 +667,8 @@ impl Editor {
         Some(new_id)
     }
 }
+
+#[cfg(test)]
+#[path = "rename_extra_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod rename_extra_tests;

@@ -25,7 +25,8 @@ pub enum IdKind {
 impl Project {
     /// Atomically renames `old` -> `new` within `kind` and updates every cross-reference
     /// across surfaces, outputs, sources, ambient pieces/layers, cues, MIDI/camera maps,
-    /// IFTTT rules, game mode, AI Companion, followers, memory pins and 3D illusion viewpoints.
+    /// IFTTT rules, game mode, AI Companion, followers, memory pins, 3D illusion viewpoints and
+    /// the feature tables kept in [`Project::extra`] (see `rewrite_extra.rs`).
     pub fn rewrite_id(&mut self, kind: IdKind, old: &str, new: &str) -> Result<(), ProjectError> {
         self.check_rewrite_target(kind, old, new)?;
         if new == old {
@@ -39,6 +40,7 @@ impl Project {
             IdKind::Zone => self.rewrite_zone_id(old, new),
             IdKind::Viewpoint => self.rewrite_viewpoint_id(old, new),
         }
+        self.rewrite_extra_ids(kind, old, new);
         Ok(())
     }
 

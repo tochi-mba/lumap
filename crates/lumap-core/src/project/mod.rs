@@ -895,6 +895,7 @@ mod now_playing;
 mod params;
 mod repair;
 mod rewrite;
+mod rewrite_extra;
 mod room_tuning;
 mod source_types;
 mod validate;
@@ -929,6 +930,9 @@ pub use widget::{
     is_date, mode_label, WidgetConfig, WidgetKind, WidgetStyle, MAX_CHECKINS, MAX_TILES,
 };
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::too_many_lines)]
+mod rewrite_extra_tests;
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
 mod rewrite_tests;

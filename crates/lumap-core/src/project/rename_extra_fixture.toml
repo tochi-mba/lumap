@@ -1,0 +1,215 @@
+# The tables kept in `Project::extra` that name an id, each naming the demo show's
+# wall-left surface, left output and grid source, plus a cue "intro", a camera zone
+# "doorway" and a viewpoint "sofa". Used by the rename tests in lumap-core
+# (`rewrite_extra_tests.rs`) and lumap-session (`state/rename_extra_tests.rs`).
+
+borrow_colour_sources = ["grid", "bars"]
+last_light_sources = ["grid"]
+
+[cast_rules]
+default_policy = "replace"
+
+[[cast_rules.rules]]
+id = "drop-1"
+surface_id = "wall-left"
+
+[[cast_rules.rules]]
+id = "drop-2"
+surface_id = "logo"
+
+[bedside_dock.path_light]
+surfaces = ["wall-left", "logo"]
+duration_secs = 30.0
+
+[sketchpad]
+allowed_surfaces = ["wall-left", "logo"]
+
+[[sketchpad.strokes]]
+id = "stroke-1"
+surface_id = "wall-left"
+points = [[0.1, 0.2], [0.3, 0.4]]
+
+[wall_buttons]
+cooldown_ms = 500
+
+[[wall_buttons.buttons]]
+id = "button-show"
+surface_id = "wall-left"
+action = { kind = "show_surface", surface = "wall-left", visible = true }
+
+[[wall_buttons.buttons]]
+id = "button-flash"
+surface_id = "logo"
+action = { kind = "flash_surface", surface = "wall-left" }
+
+[[wall_buttons.buttons]]
+id = "button-path"
+surface_id = "logo"
+action = { kind = "path_light", surfaces = ["wall-left", "logo"] }
+
+[[wall_buttons.buttons]]
+id = "button-cue"
+surface_id = "logo"
+action = { kind = "cue_go", cue = "intro" }
+
+[[wall_buttons.buttons]]
+id = "button-param-surface"
+surface_id = "logo"
+action = { kind = "param", address = "/surface/wall-left/opacity", value = 0.5 }
+
+[[wall_buttons.buttons]]
+id = "button-param-output"
+surface_id = "logo"
+action = { kind = "param", address = "/output/left/brightness", value = 0.5 }
+
+[[wall_buttons.buttons]]
+id = "button-param-source"
+surface_id = "logo"
+action = { kind = "param", address = "/source/grid/speed", value = 0.5 }
+
+[[wall_buttons.buttons]]
+id = "button-param-cue"
+surface_id = "logo"
+action = { kind = "param", address = "/cue/intro/fade", value = 2.0 }
+
+[[wall_buttons.buttons]]
+id = "button-blackout"
+surface_id = "logo"
+action = { kind = "blackout", on = true }
+
+[borrow_colour]
+ring = { surface = "wall-left" }
+boost_pct = 50.0
+
+[surface_zones]
+wall-left = "kitchen"
+logo = "hall"
+
+[[soundboard_loops]]
+id = "loop-1"
+clip_id = "rain"
+surface_id = "wall-left"
+
+[snow_dome.grid]
+object = "wall-left"
+dome_scale = 1.6
+
+[solid_light.grid]
+warmth_k = 3000.0
+soft_edge_pct = 15.0
+
+[hidden_strip_lights.grid]
+glow = 0.5
+
+[tool_stage_results.left]
+tool = "Crosshatch"
+cursor_x = 0.5
+cursor_y = 0.5
+
+[[room_shortcuts]]
+id = "shortcut-cue"
+target = { kind = "cue_go", id = "intro" }
+
+[[room_shortcuts]]
+id = "shortcut-blackout"
+target = { kind = "toggle_blackout" }
+
+[[room_shortcuts]]
+id = "shortcut-loose"
+
+[[custom_atmospheres]]
+id = "evening"
+follower_pins = { slot-1 = "wall-left", slot-2 = "logo" }
+
+[[custom_atmospheres.pieces]]
+id = "piece-1"
+surface = "wall-left"
+source = "grid"
+layers = [{ id = "layer-1", source = "grid" }, { id = "layer-2", source = "bars" }]
+
+[[custom_atmospheres.owned_sources]]
+id = "ambient-view"
+kind = "room_view"
+content = "grid"
+
+[[custom_atmospheres.owned_sources]]
+id = "ambient-room"
+kind = "room"
+projector = "left"
+
+[[custom_atmospheres.owned_sources]]
+id = "ambient-paint"
+kind = "paint"
+projector = "left"
+
+[[custom_atmospheres.owned_sources]]
+id = "ambient-edges"
+kind = "room_edges"
+projector = "left"
+
+[[custom_atmospheres.owned_sources]]
+id = "ambient-globe"
+kind = "illusion"
+viewpoint = "sofa"
+
+[[custom_atmospheres.owned_sources]]
+id = "ambient-solid"
+kind = "solid"
+
+[rules_held]
+rule_blackout = false
+
+[[rules_held.holds]]
+rule_id = "zone-rule"
+seq = 1
+started_at = 0.0
+end_policy = { mode = "while" }
+trigger = { kind = "camera_zone", zone = "doorway" }
+
+[[rules_held.holds.changes]]
+target = { kind = "surface_visible", surface = "wall-left" }
+before = { kind = "bool", value = false }
+applied = { kind = "bool", value = true }
+
+[[rules_held.holds.changes]]
+target = { kind = "param", address = "/output/left/gamma" }
+before = { kind = "param", value = 1.0 }
+applied = { kind = "param", value = 2.0 }
+
+[[rules_held.holds.changes]]
+target = { kind = "ambient_snapshot" }
+applied = { kind = "ambient_snapshot" }
+
+[rules_held.holds.changes.before]
+kind = "ambient_snapshot"
+
+[rules_held.holds.changes.before.snapshot]
+ambient_lamp = "off"
+
+[[rules_held.holds.changes.before.snapshot.ambient.pieces]]
+id = "held-piece"
+surface = "wall-left"
+source = "grid"
+
+[[rules_held.holds.changes.before.snapshot.owned_sources]]
+id = "ambient-held-view"
+kind = "room_view"
+content = "grid"
+
+[[rules_held.holds.changes]]
+target = { kind = "blackout" }
+before = "a value from a newer build"
+
+[[rules_held.holds]]
+rule_id = "cue-rule"
+seq = 2
+started_at = 0.0
+end_policy = { mode = "never" }
+trigger = { kind = "cue_go", cue = "intro" }
+
+[[rules_held.holds]]
+rule_id = "empty-rule"
+seq = 3
+started_at = 0.0
+end_policy = { mode = "never" }
+trigger = { kind = "room_empty" }
