@@ -840,7 +840,32 @@ impl Editor {
     pub fn active_soundboard_voice_count(&self) -> usize {
         with_audio_rt(self.session_id, |rt| rt.soundboard_voices.len())
     }
+
+    /// Stops the sound this show started in the room (its wall loops, the gyro tone, the
+    /// pieces' sounds) and lets its mixer go: a show that is closed or replaced takes its sound
+    /// with it. The sounds fade out and the mixer ends on a thread of its own, so the frame
+    /// thread never waits for its player.
+    pub fn end_room_audio(&self) {
+        let gone = audio_store()
+            .lock()
+            .ok()
+            .and_then(|mut store| store.remove(&self.session_id));
+        let Some(gone) = gone else { return };
+        let _ = std::thread::Builder::new()
+            .name("lumap-room-audio-end".into())
+            .spawn(move || drop(gone));
+    }
+
+    /// Plays this show's room sound through `out` (a headless mixer in tests).
+    #[cfg(test)]
+    pub(crate) fn use_room_mixer(&self, out: Arc<MixedAudioOut>) {
+        with_audio_rt_mut(self.session_id, |rt| rt.mixed = Some(out));
+    }
 }
+
+#[cfg(test)]
+#[path = "room_audio_end_tests.rs"]
+mod end_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

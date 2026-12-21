@@ -41,3 +41,11 @@ starts a moment later; a song on surround speakers starts the same way while lum
 many channels it has (asked once for each song). Whether ffplay is there is asked once, when
 lumap starts. A sound file that hangs ffmpeg is given up after a while and the sound stays
 silent, with the reason in the log.
+
+The last moment of a sound is heard whole. When nothing plays any more, lumap lets ffplay play
+what it was sent to the end before it closes, waiting at most a few seconds and never holding
+up the picture, so a song or the room's last sound is not cut off.
+
+The wall loops belong to the show that is open. Opening another show, or starting a new one,
+stops the loops the last show was playing; the loops the next show has (its own, or the room's
+it takes in) start then.

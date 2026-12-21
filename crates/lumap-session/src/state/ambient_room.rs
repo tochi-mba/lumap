@@ -336,10 +336,12 @@ impl Editor {
         if self.room_file.is_none() {
             self.room_file.clone_from(&previous.room_file);
         }
-        let Some(room) = RoomAmbient::capture(&previous.project) else {
-            return;
-        };
-        self.take_room_ambient(&room);
+        if let Some(room) = RoomAmbient::capture(&previous.project) {
+            self.take_room_ambient(&room);
+        }
+        // The last show's loops ended with it: the ones this show has (its own, or the room's
+        // it has just taken in) play now.
+        self.sync_soundboard_audio();
     }
 
     /// Puts `room` into this show when it has no ambient pieces of its own: what a new show,
