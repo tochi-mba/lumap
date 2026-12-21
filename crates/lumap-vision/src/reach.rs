@@ -6,21 +6,34 @@
 //! a change finds one along the whole border. That line is the projector's own rectangle,
 //! never an edge of the room.
 //!
-//! [`Reach::from_decoded`] makes it from a mask of the decoded pixels. Its outside is the
-//! frame's own border and every undecoded pixel joined to it; a hole inside the picture (where
-//! something hid the wall from the camera) is not outside, since the wall round it was seen.
+//! [`Reach::from_decoded`] makes it from a mask of the decoded pixels. The projector's picture
+//! and the camera's are both convex, so on the wall the part of one the other sees is convex
+//! too: the reach is the smallest convex shape round the decoded pixels, and what lies past it
+//! is outside. An undecoded bay in that shape is a thing in the room, not the end of the light:
+//! the strip of wall a box hides from the camera, a dark television, doorway or curtain that
+//! touches the picture's side. Its outline stays an edge. Only its first few pixels, up to
+//! [`FADE_SHARE`] in from the border, count as outside too, so the ragged teeth of a reading
+//! that gives out along a line are the border's. A hole that touches no border never is.
+//! What this cannot tell: light that ends along a line bent inwards (over the corner of a room,
+//! or up a deep step, where the camera's own picture ends) leaves such a bay, whose outline
+//! stays. A few scattered readings say nothing about where the light ends: under
+//! [`READ_SHARE`] of the picture, the whole frame is the reach.
+//!
 //! [`Reach::border_distance`] is how far a place is from the border of the reach, the one
 //! measure every rule here reads:
 //!
-//! - An edge counts as a room edge only where the scan saw wall on both sides of it. One that
-//!   runs along the border, within [`Reach::band`] of it, has nothing decoded on its outer
+//! - An edge counts as a room edge only where the light goes on past it on both sides. One that
+//!   runs along the border, within [`Reach::band`] of it, has the end of the light on its outer
 //!   side, so it is dropped ([`Reach::keep_room_edges`]); one that runs across the border (the
-//!   side of a door reaching the top of the picture) is kept, and so is any edge further in.
+//!   side of a door reaching the top of the picture) and leads into the picture is kept, and so
+//!   is any edge further in.
 //!   A real edge of the room that lies along the border within the band (a corner of the wall
 //!   that happens to meet the frame) cannot be told from the border, and is dropped as well.
 //! - Room effects fade to nothing before the border ([`Reach::fade_rgba`]): no light within
 //!   the band, full light from [`Reach::margin`] in, a smooth rise between.
 
+use crate::correspondence::{Correspondence, ProjectorMap};
+use crate::features::convex_hull;
 use crate::image::Gray;
 use crate::room_fields::{distance, Field, VecField};
 use lumap_core::geom::Vec2;
@@ -38,6 +51,14 @@ pub const BAND_CAMERA_PX: f32 = 4.0;
 /// Room effects reach full light this share of the picture's shorter side in from the border
 /// of the reach (and never less than half as far again as the band).
 pub const FADE_SHARE: f32 = 0.04;
+/// The least share of the picture that must read solidly for the readings to say where the light
+/// ends; with less, the reach is the whole frame.
+pub const READ_SHARE: f32 = 0.05;
+/// A decoded pixel is solid when at least one in this many round it is decoded: a corner of the
+/// reach has a quarter of them, a stray reading fewer.
+const SOLID: u32 = 4;
+/// How far round a pixel [`SOLID`] looks: this share of the picture's shorter side.
+const SOLID_SHARE: f32 = 0.01;
 /// An edge runs across the border only when the cosine between its direction and the way
 /// into the picture is at least this (within 30 degrees of it); anything else near the border,
 /// the rounded corners of the border included, runs along it.
@@ -71,41 +92,153 @@ pub struct Reach {
     pub fade: Field,
 }
 
-/// Where outside the reach is: every undecoded pixel joined (eight ways) to the frame's border.
-fn outside(decoded: &Gray, fits: bool, (w, h): (u32, u32)) -> Vec<bool> {
-    let n = w as usize * h as usize;
-    let mut out = vec![false; n];
-    if !fits || n == 0 {
-        return out;
+/// Which of `map`'s projector pixels the camera read (255) and which it did not (0): a pixel
+/// some reading lands on, or close by, is read; one the map only filled in is not. An empty
+/// mask when it read none at all (a scan with nothing in it loses no light to its reach).
+#[must_use]
+pub fn decoded(map: &ProjectorMap) -> Gray {
+    let mask = Gray::from_fn(map.proj_w, map.proj_h, |x, y| {
+        if map.get(x, y).is_some() && !map.is_filled(x, y) {
+            255
+        } else {
+            0
+        }
+    });
+    if mask.data.iter().any(|v| *v > 0) {
+        mask
+    } else {
+        Gray::new(0, 0)
     }
-    let open = |x: u32, y: u32| decoded.data[y as usize * w as usize + x as usize] == 0;
-    let mut queue = VecDeque::new();
+}
+
+/// How many projector pixels across one of the camera's pixels covers: what the camera's blur
+/// at the border of the light is measured in.
+#[must_use]
+pub fn camera_px(corr: &Correspondence, decoded: &Gray) -> f32 {
+    let read = corr.proj.iter().filter(|p| p[0].is_finite()).count();
+    let covered = decoded.data.iter().filter(|v| **v > 0).count();
+    (covered as f32 / read.max(1) as f32).sqrt()
+}
+
+/// Which decoded pixels are solid: the others are strays (see [`SOLID`]).
+fn solid(decoded: &Gray) -> Vec<bool> {
+    let (w, h) = (decoded.width as usize, decoded.height as usize);
+    let r = ((SOLID_SHARE * w.min(h) as f32).round() as usize).max(2);
+    // Sums over everything above and left of each pixel, so a count is four reads.
+    let mut sum = vec![0u32; (w + 1) * (h + 1)];
     for y in 0..h {
+        let mut row = 0;
         for x in 0..w {
-            let rim = x == 0 || y == 0 || x == w - 1 || y == h - 1;
-            if rim && open(x, y) {
-                out[y as usize * w as usize + x as usize] = true;
-                queue.push_back((x, y));
-            }
+            row += u32::from(decoded.data[y * w + x] > 0);
+            sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row;
         }
     }
+    let mut out = vec![false; w * h];
+    for y in 0..h {
+        let (t, b) = (y.saturating_sub(r), (y + r + 1).min(h));
+        for x in 0..w {
+            let (l, e) = (x.saturating_sub(r), (x + r + 1).min(w));
+            let at = |y: usize, x: usize| sum[y * (w + 1) + x];
+            let read = at(b, e) + at(t, l) - at(t, e) - at(b, l);
+            out[y * w + x] =
+                decoded.data[y * w + x] > 0 && read * SOLID >= ((b - t) * (e - l)) as u32;
+        }
+    }
+    out
+}
+
+/// From and to which pixel (both included) the smallest convex shape round the solid pixels of
+/// `decoded` reaches in each row; `None` for a row it does not touch. `None` altogether when
+/// too little is read to make a shape of ([`READ_SHARE`]).
+fn hull_rows(decoded: &Gray) -> Option<Vec<Option<(f64, f64)>>> {
+    let (w, h) = (decoded.width as usize, decoded.height as usize);
+    let solid = solid(decoded);
+    let read = solid.iter().filter(|s| **s).count();
+    if (read as f32) < READ_SHARE * (w * h) as f32 {
+        return None;
+    }
+    // The shape's corners are among the first and last solid pixels of the rows.
+    let mut ends = Vec::new();
+    for (y, row) in solid.chunks_exact(w).enumerate() {
+        for x in [row.iter().position(|s| *s), row.iter().rposition(|s| *s)] {
+            ends.extend(x.map(|x| Vec2::new(x as f64, y as f64)));
+        }
+    }
+    let hull = convex_hull(&ends);
+    if hull.len() < 3 {
+        return None;
+    }
+    let rows = (0..h).map(|y| {
+        let y = y as f64;
+        let mut span: Option<(f64, f64)> = None;
+        for (a, b) in hull.iter().zip(hull.iter().cycle().skip(1)) {
+            if y < a.y.min(b.y) || y > a.y.max(b.y) {
+                continue;
+            }
+            let cuts = if (b.y - a.y).abs() < 1e-9 {
+                [a.x, b.x]
+            } else {
+                [a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y); 2]
+            };
+            for x in cuts {
+                let (l, r) = span.unwrap_or((x, x));
+                span = Some((l.min(x), r.max(x)));
+            }
+        }
+        // A pixel the line runs through is inside.
+        span.map(|(l, r)| (l - 0.5, r + 0.5))
+    });
+    Some(rows.collect())
+}
+
+/// Where outside the reach is, on the frame with a ring of one pixel round it: the ring, what
+/// lies past the convex shape of the decoded pixels, and the first [`FADE_SHARE`] of every
+/// undecoded bay in it (see the module's notes).
+fn outside(decoded: &Gray, fits: bool, (w, h): (u32, u32)) -> Gray {
+    let (pw, ph) = (w + 2, h + 2);
+    let rows = if fits && w > 0 && h > 0 {
+        hull_rows(decoded)
+    } else {
+        None
+    };
+    let mut out = Gray::from_fn(pw, ph, |x, y| {
+        let ring = x == 0 || y == 0 || x == pw - 1 || y == ph - 1;
+        let past = |rows: &Vec<Option<(f64, f64)>>| {
+            let x = f64::from(x - 1);
+            rows[y as usize - 1].is_none_or(|(l, r)| x < l || x > r)
+        };
+        if ring || rows.as_ref().is_some_and(past) {
+            255
+        } else {
+            0
+        }
+    });
+    if rows.is_none() {
+        return out;
+    }
+    let deep = FADE_SHARE * w.min(h) as f32;
+    let depth = distance(&out).dt;
+    let mut queue: VecDeque<(u32, u32)> = (0..ph)
+        .flat_map(|y| (0..pw).map(move |x| (x, y)))
+        .filter(|(x, y)| out.get(*x, *y) > 0)
+        .collect();
     while let Some((x, y)) = queue.pop_front() {
-        for dy in -1..=1i64 {
-            for dx in -1..=1i64 {
-                let (xx, yy) = (i64::from(x) + dx, i64::from(y) + dy);
-                if xx < 0 || yy < 0 || xx >= i64::from(w) || yy >= i64::from(h) {
-                    continue;
-                }
-                let (xx, yy) = (xx as u32, yy as u32);
-                let i = yy as usize * w as usize + xx as usize;
-                if !out[i] && open(xx, yy) {
-                    out[i] = true;
-                    queue.push_back((xx, yy));
-                }
+        for (xx, yy) in around(x, y, (pw, ph)) {
+            // The ring is outside already, so what is left has a place in the mask.
+            if out.get(xx, yy) == 0 && decoded.get(xx - 1, yy - 1) == 0 && depth.get(xx, yy) <= deep
+            {
+                out.set(xx, yy, 255);
+                queue.push_back((xx, yy));
             }
         }
     }
     out
+}
+
+/// The pixels touching `(x, y)`, corners included, that lie in a picture of `w` by `h`.
+fn around(x: u32, y: u32, (w, h): (u32, u32)) -> impl Iterator<Item = (u32, u32)> {
+    (y.saturating_sub(1)..(y + 2).min(h))
+        .flat_map(move |yy| (x.saturating_sub(1)..(x + 2).min(w)).map(move |xx| (xx, yy)))
 }
 
 /// A smooth rise from 0 at `t <= 0` to 1 at `t >= 1`.
@@ -161,6 +294,28 @@ impl Reach {
         Self::from_decoded(&Gray::new(0, 0), (width, height))
     }
 
+    /// The projector's reach in a scan, in its own pixels: a pixel some reading lands on, or
+    /// close by, is decoded; one `map` (made from `corr`) only filled in is not.
+    #[must_use]
+    pub fn of_scan(corr: &Correspondence, map: &ProjectorMap) -> Self {
+        let decoded = decoded(map);
+        let across = camera_px(corr, &decoded);
+        Self::seen_by(&decoded, (map.proj_w, map.proj_h), across)
+    }
+
+    /// The same reach where the camera sees it, in the camera's own pixels.
+    #[must_use]
+    pub fn in_photo(corr: &Correspondence) -> Self {
+        let read = Gray::from_fn(corr.cam_w, corr.cam_h, |x, y| {
+            if corr.get(x, y).is_some() {
+                255
+            } else {
+                0
+            }
+        });
+        Self::seen_by(&read, (corr.cam_w, corr.cam_h), 1.0)
+    }
+
     /// The reach of a picture of `size` whose decoded pixels are those of `decoded` above 0. A
     /// mask of another size reads as decoded everywhere (the frame's border is still the
     /// border).
@@ -177,17 +332,9 @@ impl Reach {
     pub fn seen_by(decoded: &Gray, size: (u32, u32), camera_px: f32) -> Self {
         let (w, h) = size;
         let fits = decoded.width == w && decoded.height == h && decoded.is_consistent();
-        let out = outside(decoded, fits, size);
-        // The frame with a ring of outside round it, so its own border counts as outside.
-        let (pw, ph) = (w + 2, h + 2);
-        let marks = Gray::from_fn(pw, ph, |x, y| {
-            let ring = x == 0 || y == 0 || x == pw - 1 || y == ph - 1;
-            if ring || out[(y - 1) as usize * w as usize + (x - 1) as usize] {
-                255
-            } else {
-                0
-            }
-        });
+        // With a ring of outside round the frame, so its own border counts as outside.
+        let marks = outside(decoded, fits, size);
+        let pw = w + 2;
         let d = distance(&marks);
         let dt = Field::from_fn(w, h, |x, y| d.dt.get(x + 1, y + 1));
         let mut inward = VecField::new(w, h);
@@ -241,8 +388,9 @@ impl Reach {
     }
 
     /// Fades a frame of this reach's size (RGBA, four bytes a pixel) to nothing before the
-    /// border: every channel times [`Reach::fade`], so it holds whether the frame is read with
-    /// its colour premultiplied or not. A frame of another size is left as it is.
+    /// border: its alpha times [`Reach::fade`]. Its colour is straight (the renderer multiplies
+    /// it by the alpha), so the light it gives and how much it hides of what is below both
+    /// fall by just that. A frame of another size is left as it is.
     pub fn fade_rgba(&self, rgba: &mut [u8]) {
         if rgba.len() != self.fade.data.len() * 4 {
             return;
@@ -251,9 +399,7 @@ impl Reach {
             if *f >= 1.0 {
                 continue;
             }
-            for c in px.iter_mut() {
-                *c = (f32::from(*c) * f).round().clamp(0.0, 255.0) as u8;
-            }
+            px[3] = (f32::from(px[3]) * f).round().clamp(0.0, 255.0) as u8;
             // What is left transparent is true black, as every effect leaves it.
             if px[3] == 0 {
                 px.fill(0);
@@ -263,32 +409,39 @@ impl Reach {
 
     /// `edges` (anything above 0, at this reach's size) without the ones that are the border
     /// of the reach: an edge pixel outside it, or within [`Reach::band`] of its border and
-    /// running along it, is dropped; one that runs across the border, or lies further in, is
-    /// kept. Edges of another size are returned as they are.
+    /// running along it, is dropped; one that lies further in is kept, and so is one that
+    /// runs across the border as far as it leads there without a break. Edges of another size are returned as they are.
     #[must_use]
     pub fn keep_room_edges(&self, edges: &Gray) -> Gray {
         let fits = (edges.width, edges.height) == (self.width, self.height)
             && edges.is_consistent()
             && self.dt.data.len() == edges.data.len();
-        let mut out = edges.clone();
         if !fits {
-            return out;
+            return edges.clone();
         }
+        let mut out = Gray::new(self.width, self.height);
+        let mut queue = VecDeque::new();
         for y in 0..self.height {
             for x in 0..self.width {
-                if edges.get(x, y) == 0 {
-                    continue;
+                if edges.get(x, y) > 0 && self.dt.get(x, y) > self.band {
+                    out.set(x, y, edges.get(x, y));
+                    queue.push_back((x, y));
                 }
-                let d = self.dt.get(x, y);
-                if d > self.band {
-                    continue;
-                }
-                let n = self.inward.get(x, y);
-                let crosses = d > 0.0
-                    && direction(edges, x, y)
-                        .is_some_and(|e| (e[0] * n[0] + e[1] * n[1]).abs() >= ACROSS);
-                if !crosses {
-                    out.set(x, y, 0);
+            }
+        }
+        let crosses = |x: u32, y: u32| {
+            let n = self.inward.get(x, y);
+            self.dt.get(x, y) > 0.0
+                && direction(edges, x, y)
+                    .is_some_and(|e| (e[0] * n[0] + e[1] * n[1]).abs() >= ACROSS)
+        };
+        // From there out to the border. Where two sides of the border meet, the end of one runs
+        // across the other: it leads nowhere, so it is not kept.
+        while let Some((x, y)) = queue.pop_front() {
+            for (xx, yy) in around(x, y, (self.width, self.height)) {
+                if out.get(xx, yy) == 0 && edges.get(xx, yy) > 0 && crosses(xx, yy) {
+                    out.set(xx, yy, edges.get(xx, yy));
+                    queue.push_back((xx, yy));
                 }
             }
         }

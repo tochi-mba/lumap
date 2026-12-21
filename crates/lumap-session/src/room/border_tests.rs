@@ -43,12 +43,13 @@ fn checked(effect: RoomEffect, inputs: &Inputs, reach: &Reach) -> bool {
             if reach.dt.get(x, y) <= reach.band {
                 assert_eq!(px, [0; 4], "{effect:?} lights the border at ({x}, {y})");
             }
-            for c in px {
-                assert!(
-                    f32::from(*c) <= most,
-                    "{effect:?} too bright at ({x}, {y}): {px:?}"
-                );
-            }
+            // What reaches the wall is the colour times the alpha.
+            let alpha = f32::from(px[3]);
+            let light = f32::from(px[0].max(px[1]).max(px[2])) * alpha / 255.0;
+            assert!(
+                alpha <= most && light <= most,
+                "{effect:?} too bright at ({x}, {y}): {px:?}"
+            );
             drew |= px[3] > 0;
         }
     }

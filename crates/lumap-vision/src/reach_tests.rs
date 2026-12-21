@@ -223,3 +223,108 @@ fn effects_fade_to_nothing_before_the_border() {
     r.fade_rgba(&mut odd);
     assert_eq!(odd, vec![9u8; 8]);
 }
+
+/// A pale box (230) in the middle of a wall (160), cut by the top of the picture, with a strip
+/// of wall beside it that the camera could not see from where it stands; and a dark television
+/// (20), unread, that runs off the left side. The mask and the photo, 640 by 360.
+fn cut_by_the_frame() -> (Gray, Gray) {
+    let strip = |x: u32, y: u32| (403..412).contains(&x) && y < 250;
+    let tv = |x: u32, y: u32| x < 90 && (120..220).contains(&y);
+    let mask = Gray::from_fn(
+        640,
+        360,
+        |x, y| {
+            if strip(x, y) || tv(x, y) {
+                0
+            } else {
+                255
+            }
+        },
+    );
+    let photo = Gray::from_fn(640, 360, |x, y| {
+        if tv(x, y) {
+            20
+        } else if (300..400).contains(&x) && y < 250 {
+            230
+        } else {
+            160
+        }
+    });
+    (mask, photo)
+}
+
+#[test]
+fn a_box_and_a_dark_television_cut_by_the_frame_keep_their_outlines() {
+    let (mask, photo) = cut_by_the_frame();
+    let reach = Reach::from_decoded(&mask, (640, 360));
+    let edges = reach.room_edges(&photo);
+    let near = |x0: u32, y0: u32| {
+        (x0 - 2..=x0 + 2).any(|x| (y0 - 2..=y0 + 2).any(|y| edges.get(x, y) > 0))
+    };
+    for y in 25..240 {
+        assert!(near(300, y), "the box's open side at {y}");
+        assert!(near(400, y), "its side by the hidden strip at {y}");
+    }
+    for x in 30..80 {
+        assert!(near(x, 120) && near(x, 220), "the television at {x}");
+    }
+    assert!((130..210).all(|y| near(90, y)), "the television's far side");
+    // An effect keeps its light on both sides of the box and round the television.
+    for p in [[395.5, 150.5], [415.5, 150.5], [95.5, 170.5], [50.5, 116.5]] {
+        assert_eq!(reach.fade_at(p), 1.0, "{p:?}");
+    }
+    let at = |x: f64, y: f64| Vec2::new(x, y);
+    assert!(!reach.hugs_border(at(400.0, 0.0), at(400.0, 250.0)));
+    // The frame itself is still the border, where the strip and the television meet it too.
+    assert!(reach.is_unknown(407, 3) && reach.is_unknown(3, 170) && reach.is_unknown(200, 2));
+}
+
+#[test]
+fn reading_that_stops_along_a_slanted_ragged_line_gives_no_edge_there() {
+    let teeth = [0u32, 11, 4, 8, 2];
+    let read = |x: u32, y: u32| x + 2 * y / 5 < 520 + teeth[(y / 16) as usize % 5];
+    let mut mask = Gray::from_fn(640, 360, |x, y| if read(x, y) { 255 } else { 0 });
+    // A few readings gone astray far past the line do not move it.
+    for (x, y) in [(600, 40), (601, 40), (620, 200), (590, 300)] {
+        mask.set(x, y, 255);
+    }
+    let photo = Gray::from_fn(640, 360, |x, y| if read(x, y) { 160 } else { 0 });
+    let found = canny(&blur(&photo, 1.2), 25.0, 70.0);
+    assert!(count(&found) > 300, "the edge finder sees the line");
+    let reach = Reach::from_decoded(&mask, (640, 360));
+    assert_eq!(count(&reach.room_edges(&photo)), 0);
+    assert_eq!(reach.fade_at([600.5, 200.5]), 0.0, "past the line");
+    assert_eq!(reach.fade_at([300.5, 200.5]), 1.0, "well inside it");
+}
+
+#[test]
+fn a_few_scattered_readings_do_not_darken_the_picture() {
+    let mask = Gray::from_fn(
+        640,
+        360,
+        |x, y| {
+            if x % 40 < 3 && y % 40 < 3 {
+                255
+            } else {
+                0
+            }
+        },
+    );
+    assert_eq!(
+        Reach::from_decoded(&mask, (640, 360)),
+        Reach::whole(640, 360)
+    );
+}
+
+#[test]
+fn a_half_faded_pixel_gives_half_the_light() {
+    let r = Reach::whole(640, 360);
+    let mut frame = [200u8, 100, 50, 255].repeat(640 * 360);
+    r.fade_rgba(&mut frame);
+    // 10 pixels in is half way from the band (5.4) to the margin (14.4).
+    let half = (180 * 640 + 9) * 4;
+    let px = &frame[half..half + 4];
+    assert_eq!(&px[..3], &[200, 100, 50], "the colour is straight");
+    let light = f32::from(px[0]) * f32::from(px[3]) / 255.0;
+    assert!((light - 100.0).abs() < 6.0, "{light}");
+}

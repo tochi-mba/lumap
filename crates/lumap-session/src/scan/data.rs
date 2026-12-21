@@ -355,7 +355,7 @@ impl ScanData {
         let photo = photo::projector_eye(&map, color);
         let grey = Gray::from_rgba(&photo);
         // Edges, surfaces and snaps never follow the border of the light (see `room_edges`).
-        let reach = super::room_edges::reach_of(&corr, &map);
+        let reach = lumap_vision::reach::Reach::of_scan(&corr, &map);
         let edges = reach.room_edges(&grey);
         let mut found = find::from_camera(color, &corr, &find::FindSettings::default());
         found.retain(|f| !reach.is_outline(&f.points));

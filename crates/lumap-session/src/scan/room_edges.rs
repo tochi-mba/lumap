@@ -4,54 +4,18 @@
 //! [`lumap_vision::reach`]).
 
 use super::ScanData;
-use lumap_vision::correspondence::{Correspondence, ProjectorMap};
-use lumap_vision::reach::Reach;
+use lumap_vision::reach::{camera_px, decoded, Reach};
 use lumap_vision::room_features::{self, Scanned};
 use lumap_vision::{Gray, Rgba};
 
 /// The room left round what the projector lights when its part of the photo is shown.
 const MARGIN: f64 = 0.04;
 
-/// Which of `map`'s projector pixels the camera read (255) and which it did not (0): a pixel
-/// some reading lands on, or close by, is read; one the map only filled in is not. An empty
-/// mask when it read none at all (a scan with nothing in it loses no light to its reach).
-#[must_use]
-fn decoded(map: &ProjectorMap) -> Gray {
-    let mask = Gray::from_fn(map.proj_w, map.proj_h, |x, y| {
-        if map.get(x, y).is_some() && !map.is_filled(x, y) {
-            255
-        } else {
-            0
-        }
-    });
-    if mask.data.iter().any(|v| *v > 0) {
-        mask
-    } else {
-        Gray::new(0, 0)
-    }
-}
-
-/// How many projector pixels across one of the camera's pixels covers: what the camera's blur
-/// at the border of the light is measured in.
-fn camera_px(corr: &Correspondence, decoded: &Gray) -> f32 {
-    let read = corr.proj.iter().filter(|p| p[0].is_finite()).count();
-    let covered = decoded.data.iter().filter(|v| **v > 0).count();
-    (covered as f32 / read.max(1) as f32).sqrt()
-}
-
-/// The projector's reach in a scan, in its own pixels.
-#[must_use]
-pub(super) fn reach_of(corr: &Correspondence, map: &ProjectorMap) -> Reach {
-    let decoded = decoded(map);
-    let across = camera_px(corr, &decoded);
-    Reach::seen_by(&decoded, (map.proj_w, map.proj_h), across)
-}
-
 impl ScanData {
     /// Finds the edges worth lighting in what the scan knows now.
     pub(super) fn find_room_edges(&mut self) {
         let sharp = (self.sharp.width, self.sharp.height) == (self.corr.cam_w, self.corr.cam_h);
-        let reach = reach_of(&self.corr, &self.map);
+        let reach = Reach::of_scan(&self.corr, &self.map);
         self.features = room_features::extract(&Scanned {
             white: &self.white,
             black: &self.black,

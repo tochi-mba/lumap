@@ -3,8 +3,13 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::{reach_of, ScanData};
+use super::ScanData;
+use crate::room_view::RoomViews;
+use crate::Editor;
+use lumap_core::project::{demo_project, SourceKind};
 use lumap_vision::features::{blur, canny};
+use lumap_vision::reach::Reach;
+use lumap_vision::room_view::edges;
 use lumap_vision::Gray;
 
 fn lit(g: &Gray) -> usize {
@@ -38,7 +43,7 @@ fn a_flat_wall_past_the_light_has_no_edge_and_reads_back_without_one() {
 fn a_box_near_the_border_keeps_its_edges_and_nothing_runs_along_the_border() {
     let dir = tempfile::tempdir().unwrap();
     let scan = crate::scan::beam_wall(dir.path().to_path_buf(), 2, Some(256));
-    let reach = reach_of(&scan.corr, &scan.map);
+    let reach = Reach::of_scan(&scan.corr, &scan.map);
     let edges = &scan.edges;
     let near = |x0: u32, y0: u32| {
         (x0 - 2..=x0 + 2).any(|x| (y0 - 2..=y0 + 2).any(|y| edges.get(x, y) > 0))
@@ -58,4 +63,44 @@ fn a_box_near_the_border_keeps_its_edges_and_nothing_runs_along_the_border() {
             );
         }
     }
+}
+
+/// How many pixels the *Room edges* source lights for `scan` of the projector "left".
+fn lit_by_the_source(scan: ScanData) -> usize {
+    let mut project = demo_project();
+    project.outputs[0].scan = Some("demo.scan/left".into());
+    let mut e = Editor::new(project, None);
+    let id = e.add_source(SourceKind::RoomEdges {
+        projector: "left".into(),
+        color: [1.0; 4],
+        speed: 1.0,
+    });
+    e.scans.put(scan);
+    let mut views = RoomViews::default();
+    views.sync(&mut e);
+    e.sources.poll();
+    let frame = e.sources.frame(&id).unwrap();
+    assert_eq!((frame.width, frame.height), (720, 420), "the scan's own");
+    frame.rgba.chunks_exact(4).filter(|p| p[3] > 0).count()
+}
+
+#[test]
+fn the_room_edges_source_does_not_show_the_light_s_rectangle() {
+    let dir = tempfile::tempdir().unwrap();
+    // A projector that shows black still leaks light: its rectangle stands out in the dark
+    // photo (from camera x 40 and y 30, 640 by 360).
+    let leak = Gray::from_fn(720, 420, |x, y| {
+        if (40..680).contains(&x) && (30..390).contains(&y) {
+            60
+        } else {
+            20
+        }
+    });
+    assert!(lit(&edges(&leak)) > 1000, "the dark photo shows it");
+    let mut flat = crate::scan::beam_wall(dir.path().to_path_buf(), 2, None);
+    flat.black = leak.clone();
+    assert_eq!(lit_by_the_source(flat), 0, "nothing on a flat wall");
+    let mut with_box = crate::scan::beam_wall(dir.path().to_path_buf(), 2, Some(256));
+    with_box.black = leak;
+    assert!(lit_by_the_source(with_box) > 300, "a box still shows");
 }

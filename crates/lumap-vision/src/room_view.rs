@@ -24,11 +24,14 @@
 //!
 //! The room's edges for room-view content come from the scan's photo with the projector dark
 //! ([`edges`]), with the lit photo's edges and the room's depth steps laid over it
-//! ([`blended_edges`]): a dark room's photo shows next to nothing by itself.
+//! ([`blended_edges`]): a dark room's photo shows next to nothing by itself. A projector that
+//! shows black still leaks light, so its own rectangle stands out in that photo; the edges
+//! fade to nothing before it, as every room effect does ([`crate::reach`]).
 
 use crate::correspondence::{Correspondence, ProjectorMap};
 use crate::depth::{Steps, JUMP};
 use crate::features::{blur, canny};
+use crate::reach::Reach;
 use crate::Gray;
 use lumap_core::geom::Vec2;
 use lumap_core::warp::WarpMesh;
@@ -280,8 +283,11 @@ const STEP_LIGHT: u8 = 170;
 /// thin edge map in projector pixels, reached through `corr`; left out when it is not the
 /// size `corr` maps to), and so do the places where the room steps back (`steps`), which are
 /// edges even where a white box stands in front of a white wall and no photo shows a line.
+/// All of it fades to nothing before the border of the projector's light, which is no edge.
 pub fn blended_edges(black: &Gray, lit: &Gray, corr: &Correspondence, steps: &Steps) -> Gray {
     let mut out = edges(black);
+    let reach = Reach::in_photo(corr);
+    let inside = (reach.width, reach.height) == (out.width, out.height);
     let crest = crests(steps);
     let spacing = steps.spacing.max(1);
     let fits = lit.is_consistent() && (lit.width, lit.height) == (corr.proj_w, corr.proj_h);
@@ -296,6 +302,9 @@ pub fn blended_edges(black: &Gray, lit: &Gray, corr: &Correspondence, steps: &St
             let (cx, cy) = ((x / spacing) as usize, (y / spacing) as usize);
             if cx < steps.size.0 && crest.get(cy * steps.size.0 + cx) == Some(&true) {
                 v = v.max(STEP_LIGHT);
+            }
+            if inside {
+                v = (f32::from(v) * reach.fade.get(x, y)).round() as u8;
             }
             out.set(x, y, v);
         }
