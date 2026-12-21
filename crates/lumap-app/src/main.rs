@@ -313,11 +313,28 @@ fn editor_alone(launch: &editor::Launch) -> anyhow::Result<ExitCode> {
     let Ok(alone) = one_lumap::guard(marker.as_deref(), resumed, one_lumap::RESTART_WAIT) else {
         let lab = launch.lab.is_some();
         let with_a_box = one_lumap::asks_with_a_box(lab, launch.start_up, resumed);
+        // A show double-clicked while lumap is open goes to the open one; a start for a show
+        // (`lumap show`) or for the lab is not a double-click.
+        if let Some(project) = launch.project.as_deref().filter(|_| !launch.show && !lab) {
+            let within = lumap_control::hand_over::SEND_WAIT;
+            match one_lumap::hand_to_the_open_one(marker.as_deref(), project, within) {
+                Some(lumap_control::hand_over::Answer::Opened) => {
+                    log::info!("handed the show to the lumap that is open");
+                    return Ok(ExitCode::SUCCESS);
+                }
+                Some(lumap_control::hand_over::Answer::ShowRunning) => {
+                    return Ok(one_lumap::say_show_running(with_a_box));
+                }
+                Some(lumap_control::hand_over::Answer::Refused) | None => {}
+            }
+        }
         return Ok(one_lumap::say_already_open(with_a_box));
     };
     if !alone.holds() {
         log::info!("lumap starts without the one-lumap marker for now");
     }
+    // Kept as long as `alone`: a second start hands its show to this one.
+    let _listening = one_lumap::listen(marker.as_deref());
     // `alone` lives until the editor returns: the lock, taken now or later, is kept that long.
     editor::run(launch)
 }

@@ -60,7 +60,9 @@ example it started with Windows and then somebody opened it from the Start menu)
 one says "lumap is open already on this computer, so this second one has closed" and closes:
 use the window that is open. A start by hand says it in a message box; a start nobody is
 watching (`lumap --lab`, `lumap show --start-up`) says it only in the log and closes at once,
-so a script or an agent is never left waiting for a click. lumap knows by a lock that the open one holds on `lumap.lock`
+so a script or an agent is never left waiting for a click.
+
+lumap knows by a lock that the open one holds on `lumap.lock`
 beside `settings.toml`; the system lets go of it when that lumap ends, even if it crashed, so a
 file left behind never stops lumap from starting. When lumap starts itself again after the
 graphics card stopped answering, the new one waits up to 20 seconds for the old one to finish
@@ -69,6 +71,18 @@ within a tenth of a second of the old one ending, so a later start by hand is st
 The commands that open no window, such as `lumap render`, `validate`, `migrate` and
 `new`, run beside an open editor. A lumap started with a different `LUMAP_CONFIG_DIR` counts as
 a lumap of its own.
+
+Double-clicking a show file (`.lumap.toml`) while lumap is open opens that show in the lumap
+that is open, and its window comes forward; the second one closes without a word. The show
+opens just as it would from *Menu ▸ Open…*, so if the show that is open has unsaved changes you
+are asked first. While a show is running or a projector window is open, nothing is opened and
+the second one says "lumap is open already on this computer and a show is running in it, so
+your show was not opened and this second one has closed." If the open lumap does not answer
+within a few seconds, the second one says lumap is open already, as above. The two talk only
+inside this computer, through a port on the loopback address and a key in the file
+`lumap.hand-over` beside `settings.toml` that only your user account can read, so another
+user of the computer or a web page cannot make lumap open anything; only an existing
+`.lumap.toml` file is ever opened this way.
 
 *Show the start page when lumap opens* decides whether you see the welcome screen first or go straight
 to the editor.

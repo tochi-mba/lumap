@@ -6,8 +6,11 @@
 //! as long as they run (see [`lumap_session::folders::hold_lock`]). The system lets go of it
 //! when the process ends, however it ends, so a crash never leaves lumap refusing to start; the
 //! file staying behind means nothing. A second start finds the lock held, says so in a plain
-//! sentence and closes. The headless commands (`render`, `validate`, `migrate`, `new` and the
-//! rest) never ask for it: they run beside an open editor. A lumap that started itself again
+//! sentence and closes. One started with a show (a double-click on it) first hands the show to
+//! the open lumap (see [`hand_to_the_open_one`] and [`lumap_control::hand_over`]), which opens
+//! it as Menu > Open does and comes forward, and closes quietly. The headless commands
+//! (`render`, `validate`, `migrate`, `new` and the rest) never ask for it: they run beside an
+//! open editor. A lumap that started itself again
 //! after the graphics card stopped answering waits for the one before to finish ending.
 //!
 //! A process stuck in the graphics driver can outlast that wait, and the restart starts
@@ -20,6 +23,7 @@
 //! The marker sits in the settings folder, so `LUMAP_CONFIG_DIR` pointing somewhere else is a
 //! lumap of its own, and a test build's lock is inside its own sandbox.
 
+use lumap_control::hand_over;
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -249,6 +253,91 @@ pub fn say_already_open(with_a_box: bool) -> ExitCode {
             .show();
     }
     ExitCode::from(ALREADY_OPEN_CODE)
+}
+
+/// What a second lumap says when it handed its show over and the open one is running a show.
+pub const SHOW_RUNNING: &str = "lumap is open already on this computer and a show is running \
+     in it, so your show was not opened and this second one has closed. Open your show in that \
+     lumap once the show is over.";
+
+/// Says [`SHOW_RUNNING`] the way [`say_already_open`] says its sentence, and gives the same
+/// exit code.
+pub fn say_show_running(with_a_box: bool) -> ExitCode {
+    log::warn!("{SHOW_RUNNING}");
+    if with_a_box {
+        let _ = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Info)
+            .set_title("A show is running in lumap")
+            .set_description(SHOW_RUNNING)
+            .set_buttons(rfd::MessageButtons::Ok)
+            .show();
+    }
+    ExitCode::from(ALREADY_OPEN_CODE)
+}
+
+/// Hands `show` to the lumap holding the lock on `marker`, through the file it keeps beside
+/// it (see [`lumap_control::hand_over`]). Nothing when there is no marker or the hand-over did
+/// not come off in time (the log says why): the caller then says lumap is open already.
+#[must_use]
+pub fn hand_to_the_open_one(
+    marker: Option<&Path>,
+    show: &Path,
+    within: Duration,
+) -> Option<hand_over::Answer> {
+    let dir = marker?.parent()?;
+    let show = std::path::absolute(show).ok()?;
+    match hand_over::hand(dir, &show, within) {
+        Ok(answer) => Some(answer),
+        Err(why) => {
+            log::info!("could not hand the show to the lumap that is open: {why}");
+            None
+        }
+    }
+}
+
+/// The open editor's hand-over listener, reached from its frame (see [`handed`]).
+static LISTENING: Mutex<Option<hand_over::Listener>> = Mutex::new(None);
+
+/// Keeps this lumap listening for shows a second start hands over; dropping it stops that and
+/// takes the listener's file away.
+#[derive(Debug)]
+pub struct Listening;
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        LISTENING
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+    }
+}
+
+/// Starts listening for shows a second start hands over, beside `marker`. A lumap that cannot
+/// listen still runs; a second start then says lumap is open already, as before.
+#[must_use]
+pub fn listen(marker: Option<&Path>) -> Listening {
+    if let Some(dir) = marker.and_then(Path::parent) {
+        match hand_over::Listener::start(dir) {
+            Ok(listener) => {
+                *LISTENING.lock().unwrap_or_else(PoisonError::into_inner) = Some(listener);
+            }
+            Err(e) => log::warn!("a second start cannot hand its show to this lumap: {e}"),
+        }
+    }
+    Listening
+}
+
+/// The shows handed over since the last frame; the listener wakes `ctx` when one comes.
+pub fn handed(ctx: &egui::Context) -> Vec<hand_over::Asked> {
+    let slot = LISTENING.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(listener) = slot.as_ref() else {
+        return Vec::new();
+    };
+    listener.wake.attach(|| {
+        let ctx = ctx.clone();
+        Box::new(move || ctx.request_repaint())
+    });
+    listener.drain()
 }
 
 #[cfg(test)]
