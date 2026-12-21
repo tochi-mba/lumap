@@ -720,13 +720,19 @@ impl ScanData {
             .ok_or("the scan map does not match its sizes")?;
         let white = load_gray(&folder.join("white.png"))?;
         let black = load_gray(&folder.join("black.png"))?;
-        let color = load_rgba(&folder.join("camera.png"))?;
-        // Every picture is read at the map's camera pixels: one of another size is refused here,
-        // not found out by a read past its end.
+        // White and black are read at the map's camera pixels: one of another size is refused
+        // here, not found out by a read past its end.
         let size = (corr.cam_w, corr.cam_h);
         same_size("white.png", (white.width, white.height), size)?;
         same_size("black.png", (black.width, black.height), size)?;
-        same_size("camera.png", (color.width, color.height), size)?;
+        // The colour photo is only looked at (and every reader checks its size), and a camera
+        // that moved may keep the one from before: one of another size is set aside, not the scan.
+        let mut color = load_rgba(&folder.join("camera.png"))?;
+        let odd_photo = (color.width, color.height) != size;
+        if odd_photo {
+            log::warn!(target: "lumap::scan", "{projector}: camera.png is {}x{}, unlike the map's {}x{}; the scan loads without it", color.width, color.height, size.0, size.1);
+            color = Rgba::from_fn(size.0, size.1, |_, _| [0, 0, 0, 255]);
+        }
         let map = corr.invert();
         let mut data = Self::derive(RawScan {
             projector,
@@ -738,6 +744,10 @@ impl ScanData {
             color: &color,
             stats,
         });
+        if odd_photo {
+            // Shown as the white photo instead of a black one.
+            data.camera_preview = None;
+        }
         // Older scans have none: their surfaces' focus is not known.
         if let Some(sharp) = load_rgba(&folder.join("sharp.png"))
             .ok()
@@ -874,7 +884,7 @@ impl ScanData {
         };
         let shift_rgba = |src: &Rgba, bg: [u8; 4]| {
             Rgba::from_fn(src.width, src.height, |x, y| {
-                if src.width != w {
+                if (src.width, src.height) != (w, h) {
                     return bg;
                 }
                 from(x, y).map_or(bg, |j| {

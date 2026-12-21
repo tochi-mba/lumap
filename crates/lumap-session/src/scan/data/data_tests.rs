@@ -172,22 +172,31 @@ fn a_scan_folder_whose_pictures_are_of_another_size_is_refused_with_a_reason() {
     let scan = ScanData::build("wall", p, "cam", b.corr, b.white, b.black, &color, &def);
     scan.save(&color).unwrap();
     assert!(ScanData::load("wall", dir.path()).is_ok());
-    // A re-scan at another camera size that stopped part-way: each picture in turn is bigger
-    // than the map, and the folder is refused, naming it, instead of read past its end.
+    // A re-scan at another camera size that stopped part-way: white or black bigger than the
+    // map, and the folder is refused, naming it, instead of read past its end.
     let (bw, bh) = (cw * 2, ch * 2);
-    for name in ["white.png", "black.png", "camera.png"] {
+    for name in ["white.png", "black.png"] {
         scan.save(&color).unwrap();
-        let path = dir.path().join(name);
-        if name == "camera.png" {
-            save_rgba(&path, &Rgba::new(bw, bh)).unwrap();
-        } else {
-            save_gray(&path, &Gray::new(bw, bh)).unwrap();
-        }
+        save_gray(&dir.path().join(name), &Gray::new(bw, bh)).unwrap();
         let err = ScanData::load("wall", dir.path()).err().unwrap();
         assert!(
             err.contains(name) && err.contains("scan this projector again"),
             "{err}"
         );
+    }
+    // The colour photo is only looked at: one of another size (bigger, or as wide and less
+    // tall) leaves the scan loading, shown by its white photo, and moving it with its camera
+    // reads no pixel past the photo's end.
+    for (pw, ph) in [(bw, bh), (cw, ch / 2)] {
+        scan.save(&color).unwrap();
+        save_rgba(&dir.path().join("camera.png"), &Rgba::new(pw, ph)).unwrap();
+        let loaded = ScanData::load("wall", dir.path()).unwrap();
+        assert_eq!(loaded.corr.cam_w, cw);
+        assert!(loaded.camera_preview.is_none());
+        let photo = loaded.camera_photo();
+        assert_eq!((photo.width, photo.height), (loaded.white.width, loaded.white.height));
+        let moved = loaded.shifted(3.0, -4.0).unwrap();
+        assert_eq!((moved.corr.cam_w, moved.corr.cam_h), (cw, ch));
     }
     // A projector size no projector has is refused too.
     scan.save(&color).unwrap();
