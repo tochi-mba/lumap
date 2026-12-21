@@ -35,7 +35,11 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
 3. **The check is two photos.** The projector shows the dots bright on mid grey, then dark on
    mid grey (`dot_patterns`), and the camera takes a steady median photo of each through the
    same `Taker` every check uses (`lab/photo.rs`). The mid grey keeps a phone's auto exposure
-   still; the mean of the two photos is the room without dots, for the camera's ECC.
+   still; the mean of the two photos is the room without dots, for the camera's ECC, which
+   compares it with the mean of the scan's white and black photos (like with like: the black
+   photo alone lacks the projector's light), away from the edges of the projector's light (its
+   footprint, the shadows things cast), which move with the projector and with things, not
+   with the camera.
 4. **Off the draw thread.** `follow::solve_put_back` (the solve, and for a repair the scan
    rebuilt where things are now, seconds at 1080p) needs no editor and runs on its own thread;
    `follow::apply_put_back` (moving the surfaces, swapping the scan) is quick and runs on the
@@ -43,9 +47,12 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
 5. **What changes, and when nothing does.** The engine's verdict decides: *Unchanged* (under
    one camera pixel), *Repaired* (camera moved: the scan is carried; projector moved: one
    homography for every surface, every corner and control point, so meshes stay curved),
-   *ObjectMoved* (nothing changes; the surface is named) or *ScanAgain* with the reason (fewer
-   than half the dots read, a fit worse than 2.5 camera pixels, or a fit that does not improve
-   the error by 10 %). Only *Repaired* moves anything, always as one undo step called *Put the
+   *ObjectMoved* (nothing changes; the surface is named) or *ScanAgain* with the reason (the
+   room now does not match the scan's photos, as with somebody in most of the picture; fewer
+   than half the dots read; a fit worse than 2.5 camera pixels; or a fit that does not improve
+   the error by 10 %). A fit that moves neither the projector nor the camera by a camera pixel
+   is *Unchanged*, whatever dots it left out. Only a scan whose photos have too little texture
+   to measure the camera at all (a bare wall) has the camera taken as still. Only *Repaired* moves anything, always as one undo step called *Put the
    picture back* (`Editor::edit_repair`).
 6. **Only when asked.** `editor/put_back.rs` starts only from a person: *Put it back* on the
    moved-projector bar (whose copy is now "The projector was bumped. Put the picture back?"),

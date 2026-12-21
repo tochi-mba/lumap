@@ -326,7 +326,7 @@ fn build_pyramid(t: &[f32], i: &[f32], m: Option<&[bool]>, w: u32, h: u32) -> Ve
     levels
 }
 
-fn high_pass(src: &[f32], w: u32, h: u32) -> Vec<f32> {
+pub(crate) fn high_pass(src: &[f32], w: u32, h: u32) -> Vec<f32> {
     let (r, wu, hu) = (
         (w.max(h) / 36).clamp(3, 12) as usize,
         w as usize,
@@ -372,7 +372,7 @@ fn high_pass(src: &[f32], w: u32, h: u32) -> Vec<f32> {
     out
 }
 
-fn signal_rms(hp: &[f32], mask: Option<&[bool]>) -> f64 {
+pub(crate) fn signal_rms(hp: &[f32], mask: Option<&[bool]>) -> f64 {
     let (mut sum_sq, mut count) = (0.0f64, 0usize);
     for (idx, &v) in hp.iter().enumerate() {
         if mask.is_none_or(|m| m[idx]) {
