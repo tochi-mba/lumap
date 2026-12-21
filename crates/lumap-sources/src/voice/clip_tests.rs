@@ -5,6 +5,7 @@
 use super::super::{ClipReader, FakeSpeaker, FakeSpeakerLog, VoicePlayer};
 use crate::audio::player::{AudioOut, FakeOut, Play, Voice};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -41,10 +42,28 @@ fn held_reader(wait: Arc<Mutex<Receiver<()>>>) -> ClipReader {
 struct HeldOut {
     out: FakeOut,
     wait: Arc<Mutex<Receiver<()>>>,
+    /// Starts asked for so far, counted as each one begins to wait: a line let go before its
+    /// read is done is never started at all, so a test of a start that lands late waits for
+    /// this first.
+    asked: Arc<AtomicUsize>,
+}
+
+impl HeldOut {
+    /// One held at its gate, with what tells the test a start is waiting there.
+    fn new(out: FakeOut, wait: Arc<Mutex<Receiver<()>>>) -> (Self, Arc<AtomicUsize>) {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let held = Self {
+            out,
+            wait,
+            asked: Arc::clone(&asked),
+        };
+        (held, asked)
+    }
 }
 
 impl AudioOut for HeldOut {
     fn start(&self, path: &Path, play: &Play) -> Result<Box<dyn Voice>, String> {
+        self.asked.fetch_add(1, Ordering::AcqRel);
         pass(&self.wait);
         self.out.start(path, play)
     }
@@ -152,16 +171,20 @@ fn a_line_stopped_while_its_read_or_start_is_held_plays_nothing() {
     // The same with the start held: it lands after the stop and is stopped there and then.
     let (release, wait) = gate();
     let fake = FakeOut::new(0.0);
-    let held = HeldOut {
-        out: fake.clone(),
-        wait,
-    };
+    let (held, asked) = HeldOut::new(fake.clone(), wait);
     let mut player = aside_player(dir.path(), Arc::new(held));
     player.say("Never heard either.");
-    let _ = player.tick();
+    // The read is not held: wait until the clip's thread is inside the held start, or the
+    // stop would come before it and nothing would ever be started (also right, but not this).
+    until("the start being held", || {
+        let _ = player.tick();
+        asked.load(Ordering::Acquire) == 1
+    });
     player.stop();
+    assert!(!player.is_speaking());
     release.send(()).unwrap();
     until("the late sound being stopped", || fake.stopped() == 1);
+    assert_eq!(fake.started().len(), 1, "the one late start, and no other");
     assert_eq!(player.tick().mouth_open, None, "it never reached the mouth");
 }
 
@@ -170,14 +193,14 @@ fn dropping_the_player_never_waits_for_a_held_start() {
     let dir = tempfile::tempdir().unwrap();
     let (release, wait) = gate();
     let fake = FakeOut::new(0.0);
-    let held = HeldOut {
-        out: fake.clone(),
-        wait,
-    };
+    let (held, asked) = HeldOut::new(fake.clone(), wait);
     let mut player = aside_player(dir.path(), Arc::new(held));
     player.say("Goodbye.");
     // The start is held: neither the tick nor dropping the player waits for it.
-    let _ = player.tick();
+    until("the start being held", || {
+        let _ = player.tick();
+        asked.load(Ordering::Acquire) == 1
+    });
     drop(player);
     release.send(()).unwrap();
     until("the sound that landed after the drop being stopped", || {
