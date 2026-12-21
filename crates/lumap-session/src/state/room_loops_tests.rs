@@ -1,11 +1,17 @@
 //! The wall loops follow the show and the room every frame: going live, the show's end, undo,
-//! redo and a show taken in by the playlist are heard without an edit of the loops.
+//! redo, a show taken in by the playlist, a surface moved and a custom sound decoded are heard
+//! without an edit of the loops.
 #![allow(clippy::unwrap_used)]
 
 use super::super::soundboard::{write_soundboard_loops, WallSoundLoop};
 use super::*;
-use lumap_core::project::demo_project;
+use lumap_core::project::ambient_sound::PieceSound;
+use lumap_core::project::{demo_project, Piece};
+use lumap_core::warp::{Quad, WarpKind};
 use lumap_sources::audio::mixer::ClipDecoder;
+use std::sync::atomic::AtomicUsize;
+use std::sync::mpsc::{channel, Sender};
+use std::time::{Duration, Instant};
 
 fn headless() -> Arc<MixedAudioOut> {
     let decoder: ClipDecoder = Arc::new(|_| Err("no files in this test".to_string()));
@@ -130,4 +136,253 @@ fn a_show_the_playlist_takes_in_plays_its_saved_loops_without_an_edit() {
     next.exit_show_mode();
     next.tick_show(clock + 1.0);
     assert!(loudness(&next_out) > 100, "the saved loop is heard");
+}
+
+/// The last of ten blocks `out` plays (a level or place change has ramped by then).
+fn settled_block(out: &MixedAudioOut) -> Vec<i16> {
+    let mut last = Vec::new();
+    for _ in 0..10 {
+        last = out.render_block(BLOCK_FRAMES);
+    }
+    last
+}
+
+/// A loop sound of its own: a steady level, nothing like the rain's noise.
+fn steady_clip() -> PcmClip {
+    PcmClip::from_stereo(vec![0.4; 4800 * 2])
+}
+
+/// A decoder that counts its calls and cannot finish until the test sends on the returned
+/// sender (or 20 s pass, when it fails).
+fn held_decoder(calls: &Arc<AtomicUsize>) -> (ClipDecoder, Sender<()>) {
+    let (release, wait) = channel::<()>();
+    let wait = Mutex::new(wait);
+    let calls = Arc::clone(calls);
+    let decoder: ClipDecoder = Arc::new(move |_| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        wait.lock()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(20))
+            .map_err(|e| e.to_string())?;
+        Ok(steady_clip())
+    });
+    (decoder, release)
+}
+
+/// A show whose piece offers the loops the sound file `file` (not a WAV), its custom sounds
+/// decoded by `decoder`; and the sound's clip id.
+fn show_offering(out: &Arc<MixedAudioOut>, file: &str, decoder: ClipDecoder) -> (Editor, String) {
+    let mut show = show_on(out);
+    show.use_loop_decoder(decoder);
+    let surface = show.project.surfaces[0].id.clone();
+    let source = show.project.sources[0].id.clone();
+    let mut piece = Piece::new("birds", &surface, &source);
+    piece.sound = Some(PieceSound::new(file));
+    // Hidden, so the piece makes no sound of its own: only the wall loops are heard.
+    piece.visible = false;
+    show.project.ambient.put(piece);
+    (show, format!("custom:{file}"))
+}
+
+/// Runs frames until `look` is true (a decode lands on its own thread, in its own time).
+fn frames_until(show: &mut Editor, what: &str, mut look: impl FnMut(&Editor) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut now = 10.0;
+    while !look(show) {
+        assert!(Instant::now() < deadline, "{what} never happened");
+        now += 0.05;
+        show.tick_ambient(now);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn a_custom_loop_in_any_format_plays_its_own_sound_once_decoded_and_nothing_before() {
+    let out = headless();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (decoder, release) = held_decoder(&calls);
+    let (mut show, clip) = show_offering(&out, "sounds/birds.ogg", decoder);
+    let wall = show.project.surfaces[0].id.clone();
+    show.place_soundboard_loop(&clip, &wall, [0.3, 0.5], 0.2)
+        .unwrap();
+    show.place_soundboard_loop(&clip, &wall, [0.7, 0.5], 0.2)
+        .unwrap();
+    show.tick_ambient(0.5);
+    assert_eq!(
+        show.active_soundboard_voice_count(),
+        0,
+        "a loop played before its sound was decoded"
+    );
+    assert_eq!(loudness(&out), 0, "something (rain?) played in its place");
+
+    release.send(()).unwrap();
+    frames_until(&mut show, "the decoded loops starting", |s| {
+        s.active_soundboard_voice_count() == 2
+    });
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        1,
+        "the file both loops play is decoded once"
+    );
+    // Its own steady sound, not the rain's noise.
+    let block = settled_block(&out);
+    let loudest = block.iter().map(|s| i32::from(*s).abs()).max().unwrap_or(0);
+    assert!(loudest > 100, "the decoded loop is heard ({loudest})");
+    for ch in 0..2 {
+        let side: Vec<i32> = block
+            .iter()
+            .skip(ch)
+            .step_by(2)
+            .map(|s| i32::from(*s))
+            .collect();
+        let (lo, hi) = (side.iter().min().unwrap(), side.iter().max().unwrap());
+        assert!(
+            hi - lo <= loudest / 50 + 2,
+            "channel {ch} is not the loop's own steady sound ({lo}..{hi})"
+        );
+    }
+}
+
+#[test]
+fn the_frame_never_waits_for_a_loop_sound_being_decoded() {
+    let out = headless();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (decoder, release) = held_decoder(&calls);
+    let (mut show, clip) = show_offering(&out, "sounds/birds.flac", decoder);
+    let wall = show.project.surfaces[0].id.clone();
+    let started = Instant::now();
+    show.place_soundboard_loop(&clip, &wall, [0.5, 0.5], 0.2)
+        .unwrap();
+    for i in 0..5 {
+        show.tick_ambient(0.5 + f64::from(i) * 0.1);
+    }
+    // The held decoder gives up only after 20 s: a frame that waited for it took that long.
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "placing the loop or a frame waited for the decoder ({:?})",
+        started.elapsed()
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "the decode started");
+    assert_eq!(show.active_soundboard_voice_count(), 0);
+    release.send(()).unwrap();
+    frames_until(&mut show, "the loop starting", |s| {
+        s.active_soundboard_voice_count() == 1
+    });
+}
+
+#[test]
+fn a_loop_removed_while_its_sound_decodes_never_starts() {
+    let out = headless();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (decoder, release) = held_decoder(&calls);
+    let (mut show, clip) = show_offering(&out, "sounds/birds.mp3", decoder);
+    let wall = show.project.surfaces[0].id.clone();
+    let placed = show
+        .place_soundboard_loop(&clip, &wall, [0.5, 0.5], 0.2)
+        .unwrap();
+    show.tick_ambient(0.5);
+    assert!(show.remove_soundboard_loop(&placed.id));
+    show.tick_ambient(0.6);
+
+    release.send(()).unwrap();
+    frames_until(&mut show, "the decode landing", |s| {
+        s.loop_decodes_landed() == 1
+    });
+    for i in 0..5 {
+        show.tick_ambient(1000.0 + f64::from(i) * 0.1);
+    }
+    assert_eq!(
+        show.active_soundboard_voice_count(),
+        0,
+        "the removed loop started when its sound arrived"
+    );
+    assert_eq!(loudness(&out), 0, "the removed loop is heard");
+}
+
+#[test]
+fn a_loop_sound_that_cannot_be_decoded_is_said_once_and_stays_silent() {
+    let out = headless();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let decoder: ClipDecoder = Arc::new(move |_| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        Err("not a sound".to_string())
+    });
+    let (mut show, clip) = show_offering(&out, "sounds/broken.ogg", decoder);
+    let wall = show.project.surfaces[0].id.clone();
+    let placed = show
+        .place_soundboard_loop(&clip, &wall, [0.5, 0.5], 0.2)
+        .unwrap();
+    frames_until(&mut show, "the failure being said", |s| {
+        s.status.contains("broken.ogg")
+    });
+    assert!(
+        show.status.contains("silent"),
+        "the status line says the loop is silent: {}",
+        show.status
+    );
+    assert_eq!(show.active_soundboard_voice_count(), 0);
+    assert_eq!(
+        loudness(&out),
+        0,
+        "another sound (rain?) played in its place"
+    );
+
+    // Said once: frames and a later edit of the loop neither say it again nor try again.
+    show.status = "ready".into();
+    show.set_soundboard_loop_volume(&placed.id, 0.5, true)
+        .unwrap();
+    for i in 0..5 {
+        show.tick_ambient(1000.0 + f64::from(i) * 0.1);
+    }
+    assert!(
+        !show.status.contains("broken.ogg"),
+        "said again: {}",
+        show.status
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "decoded again");
+    assert_eq!(show.active_soundboard_voice_count(), 0);
+    assert_eq!(loudness(&out), 0);
+}
+
+/// How much of `block` is on the right (odd samples of a stereo mix), 0 to 1.
+fn right_share(block: &[i16]) -> f64 {
+    let (mut left, mut right) = (0.0, 0.0);
+    for pair in block.chunks_exact(2) {
+        left += f64::from(pair[0]).abs();
+        right += f64::from(pair[1]).abs();
+    }
+    right / (left + right).max(1.0)
+}
+
+fn quad_across(x0: f64, x1: f64) -> WarpKind {
+    WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(x0, 0.2),
+            Vec2::new(x1, 0.2),
+            Vec2::new(x1, 0.8),
+            Vec2::new(x0, 0.8),
+        ],
+    })
+}
+
+#[test]
+fn moving_a_loops_surface_moves_where_it_is_heard_without_a_loop_edit() {
+    let out = headless();
+    let mut show = show_on(&out);
+    let wall = show.project.surfaces[0].id.clone();
+    assert!(show.set_warp(&wall, quad_across(0.02, 0.12)));
+    show.place_soundboard_loop("rain", &wall, [0.5, 0.5], 0.0)
+        .unwrap();
+    show.tick_ambient(0.5);
+    let before = right_share(&settled_block(&out));
+
+    // The surface is dragged to the other side; the loop itself is not touched.
+    assert!(show.set_warp(&wall, quad_across(0.88, 0.98)));
+    show.tick_ambient(1.0);
+    let after = right_share(&settled_block(&out));
+    assert!(
+        after > before + 0.1,
+        "the loop is still heard where its surface was ({before:.2} then {after:.2})"
+    );
 }

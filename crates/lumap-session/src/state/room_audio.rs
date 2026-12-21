@@ -202,6 +202,8 @@ struct RoomAudioRuntime {
     soundboard_voices: HashMap<String, SoundboardVoiceHandle>,
     /// What `soundboard_voices` were last set from (see `room_loops.rs`).
     loops_synced_to: Option<loops::WallLoopsKey>,
+    /// The custom loop sounds decoding and decoded (see `room_loops.rs`).
+    loop_decodes: loops::LoopDecodes,
     last_gyro_pos: Option<[f64; 2]>,
     last_gyro_wall: Option<String>,
     now_s: f64,
@@ -218,6 +220,7 @@ impl Default for RoomAudioRuntime {
             gyro_voice: None,
             soundboard_voices: HashMap::new(),
             loops_synced_to: None,
+            loop_decodes: loops::LoopDecodes::default(),
             last_gyro_pos: None,
             last_gyro_wall: None,
             now_s: 0.0,

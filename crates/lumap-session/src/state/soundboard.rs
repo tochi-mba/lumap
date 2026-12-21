@@ -10,7 +10,6 @@ use lumap_core::room_sound::{
 };
 use lumap_core::undo::Command;
 use lumap_sources::audio::mixer::{PcmClip, CHANNELS, SAMPLE_RATE};
-use lumap_sources::audio::spatial_sfx::load_custom_sfx;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::f32::consts::TAU;
@@ -255,41 +254,28 @@ pub fn synthesize_soundboard_loop(clip_id: &str) -> PcmClip {
     }
 }
 
-/// Resolves a loop clip id (built-in or `"custom:<path>"`) to a 48 kHz stereo [`PcmClip`].
-/// Callers pass only ids from [`Editor::soundboard_palette`]: a custom path there is one the owner
-/// gave an ambient piece, never text a phone sent.
-#[must_use]
-pub fn resolve_soundboard_loop_clip(clip_id: &str) -> PcmClip {
-    let key = clip_id.trim().to_ascii_lowercase();
-    if SOUNDBOARD_LOOPS.iter().any(|(id, _)| *id == key) {
-        return synthesize_soundboard_loop(&key);
-    }
-    let trimmed = clip_id.strip_prefix("custom:").unwrap_or(clip_id).trim();
-    load_custom_sfx(
-        None,
-        Path::new(trimmed),
-        12.0,
-        synthesize_soundboard_loop("rain"),
-    )
-}
-
-/// [`resolve_soundboard_loop_clip`] through a small cache, so a volume step or a mute does not
-/// synthesise or read every placed loop again on the frame thread. It holds at most
-/// [`MAX_SOUNDBOARD_LOOPS`] clips and starts again when a new one would pass that.
-fn cached_soundboard_loop_clip(clip_id: &str) -> PcmClip {
+/// A built-in loop's clip (`None` for a custom one, which is decoded aside: see
+/// `room_loops.rs`), through a small cache so a volume step or a mute does not synthesise every
+/// placed loop again on the frame thread. It holds at most [`MAX_SOUNDBOARD_LOOPS`] clips and
+/// starts again when a new one would pass that.
+pub(crate) fn built_in_loop_clip(clip_id: &str) -> Option<PcmClip> {
     static CACHE: OnceLock<Mutex<HashMap<String, PcmClip>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(clip) = cache.lock().ok().and_then(|c| c.get(clip_id).cloned()) {
-        return clip;
+    let key = clip_id.trim().to_ascii_lowercase();
+    if !SOUNDBOARD_LOOPS.iter().any(|(id, _)| *id == key) {
+        return None;
     }
-    let clip = resolve_soundboard_loop_clip(clip_id);
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(clip) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
+        return Some(clip);
+    }
+    let clip = synthesize_soundboard_loop(&key);
     if let Ok(mut c) = cache.lock() {
         if c.len() >= MAX_SOUNDBOARD_LOOPS {
             c.clear();
         }
-        c.insert(clip_id.to_string(), clip.clone());
+        c.insert(key, clip.clone());
     }
-    clip
+    Some(clip)
 }
 
 /// Reads placed [`WallSoundLoop`] entries from a TOML extra table.
@@ -580,15 +566,23 @@ impl Editor {
     /// Reconciles active mixer voices with [`Self::soundboard_loops`]. A saved loop whose clip
     /// is not on [`Self::soundboard_palette`] (a project written before phones were held to the
     /// palette, or a custom sound the owner has since removed) stays silent and is never opened.
+    /// A custom sound still being decoded, or one that cannot be, is silent too (see
+    /// `room_loops.rs`): this never waits for a decode.
     pub fn sync_soundboard_audio(&mut self) {
         let palette = self.soundboard_palette().0;
-        let specs: Vec<SoundboardVoiceSpec> = self
+        let loops: Vec<WallSoundLoop> = self
             .soundboard_loops()
             .into_iter()
             .filter(|l| palette.iter().any(|i| i.id == l.clip_id))
             .take(MAX_SOUNDBOARD_LOOPS)
-            .map(|l| SoundboardVoiceSpec {
-                clip: cached_soundboard_loop_clip(&l.clip_id),
+            .collect();
+        let (decoded, clips) = self.wall_loop_clips(&loops);
+        let specs: Vec<SoundboardVoiceSpec> = loops
+            .into_iter()
+            .zip(clips)
+            .filter_map(|(l, clip)| Some((l, clip?)))
+            .map(|(l, clip)| SoundboardVoiceSpec {
+                clip,
                 id: l.id,
                 clip_id: l.clip_id,
                 surface_id: l.surface_id,
@@ -599,7 +593,7 @@ impl Editor {
             })
             .collect();
         self.sync_soundboard_voices(&specs);
-        self.note_wall_loops_synced();
+        self.note_wall_loops_synced(decoded);
     }
 
     fn commit_soundboard_loops(
