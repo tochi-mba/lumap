@@ -122,6 +122,9 @@ pub fn drawn_scan(projector: &str, drawn: lumap_vision::testroom::DrawnScan) -> 
 }
 
 #[cfg(test)]
+mod spot_copy_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::path::Path;

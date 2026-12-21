@@ -436,7 +436,31 @@ pub fn load_for_apply(map_path: &Path) -> Result<(Mapping, Vec<(String, PathBuf)
     Ok((mapping, scans))
 }
 
-/// Applies `map_path` onto `project`, resolving/copying companion scans relative to `project_path`.
+/// Said when a saved room's scan could not be copied into the show it is applied to.
+fn not_copied(id: &str, why: &str) -> String {
+    format!(
+        "The saved room's scan of {id} could not be copied into this show ({why}), so {id} has \
+         no scan. Check there is room on the disk, then load the spot again or scan {id}."
+    )
+}
+
+/// Copies the saved room's scan `src` of projector `id` into a show with no file yet: whole,
+/// into `root` (a waiting folder of the show's own, see `scan::home`), never pointing the show
+/// at the room's folder, so nothing the show does to its scans changes the saved room.
+fn copy_into_unsaved(src: &Path, root: &Path, id: &str) -> Result<PathBuf, String> {
+    let home = folders::folder_of(root, id).ok_or_else(|| folders::NOT_A_FOLDER.to_string())?;
+    crate::scan::home::copy_folder(src, &home, root).map_err(|e| e.to_string())?;
+    Ok(home)
+}
+
+/// Applies `map_path` onto `project`, copying companion scans into the show's own folders.
+///
+/// A show saved at `project_path` gets each scan copied beside it. A show with no file yet gets
+/// them copied whole into a new waiting folder of its own (`scan::home::new_unsaved_home`),
+/// which `Editor::scan_root` then answers and the first save brings beside the show. Either
+/// way the show never names the saved room's own folder: a camera shift, a turn or a close-up
+/// in the show changes the show's copy, never the room. A scan that cannot be copied leaves
+/// its projector with none, and is said in the error.
 pub fn apply_to_project(
     project: &mut Project,
     project_path: Option<&Path>,
@@ -448,25 +472,40 @@ pub fn apply_to_project(
     let project_base = project_path
         .and_then(Path::parent)
         .unwrap_or(Path::new("."));
+    // A fresh waiting folder each time: undo goes back to the scans the show had, untouched.
+    let unsaved_root = project_path
+        .is_none()
+        .then(crate::scan::home::new_unsaved_home);
     let mut restored_scans = 0usize;
+    let mut troubles = Vec::new();
     for out in &mut project.outputs {
-        if let Some((_, src_scan)) = resolved_scans.iter().find(|(id, _)| id == &out.id) {
-            if project_path.is_some() {
-                let rel = format!("{}.scan", slugify(&out.id));
-                let dst = project_base.join(&rel);
-                if copy_scan_dir(src_scan, &dst)? {
-                    out.scan = Some(rel);
-                    restored_scans += 1;
-                } else {
-                    out.scan = None;
+        let Some((_, src_scan)) = resolved_scans.iter().find(|(id, _)| id == &out.id) else {
+            out.scan = None;
+            continue;
+        };
+        out.scan = if let Some(root) = &unsaved_root {
+            match copy_into_unsaved(src_scan, root, &out.id) {
+                Ok(home) => Some(home.to_string_lossy().into_owned()),
+                Err(e) => {
+                    troubles.push(not_copied(&out.id, &e));
+                    None
                 }
-            } else {
-                out.scan = Some(src_scan.to_string_lossy().into_owned());
-                restored_scans += 1;
             }
         } else {
-            out.scan = None;
-        }
+            let rel = format!("{}.scan", slugify(&out.id));
+            match copy_scan_dir(src_scan, &project_base.join(&rel)) {
+                Ok(true) => Some(rel),
+                Ok(false) => None,
+                Err(e) => {
+                    troubles.push(not_copied(&out.id, &e));
+                    None
+                }
+            }
+        };
+        restored_scans += usize::from(out.scan.is_some());
+    }
+    if !troubles.is_empty() {
+        return Err(troubles.join(" "));
     }
     report.scans = restored_scans;
     Ok((mapping, report))
@@ -511,16 +550,27 @@ mod tests {
         assert_eq!(photos_of(&again.path), ["second"]);
         assert!(!lib.join("desk.scan.coming").exists() && !lib.join("desk.scan.going").exists());
 
-        // "Start from spot" on a new show points it at the room's own scans. Saving the room
-        // under its name again would replace the folder it copies from: refused, nothing lost.
+        // "Start from spot" on a new show copies the room's scans into a waiting folder of the
+        // show's own, never naming the room's. Saving the room under its name again replaces
+        // the room's copy from the show's, and the show keeps its own.
         let mut fresh = Project::default();
         apply_to_project(&mut fresh, None, &saved.path).unwrap();
-        let in_lib = PathBuf::from(fresh.outputs[0].scan.clone().unwrap());
-        assert!(in_lib.starts_with(lib.join("desk.scan")));
-        let err = save_in(&lib, &fresh, None, "Desk", "", true).unwrap_err();
+        let own = PathBuf::from(fresh.outputs[0].scan.clone().unwrap());
+        assert!(!own.starts_with(&lib), "{}", own.display());
+        assert!(crate::scan::home::is_unsaved(&own), "{}", own.display());
+        assert_eq!(
+            std::fs::read_to_string(own.join("photo.png")).unwrap(),
+            "second"
+        );
+        save_in(&lib, &fresh, None, "Desk", "", true).unwrap();
+        assert_eq!(photos_of(&saved.path), ["second"]);
+        assert!(own.join("scan.toml").is_file());
+        // A room whose scans are inside the folder it would be saved over is still refused.
+        let mut inside = p.clone();
+        inside.outputs[0].scan = Some(lib.join("desk.scan").join("left").display().to_string());
+        let err = save_in(&lib, &inside, None, "Desk", "", true).unwrap_err();
         assert_eq!(err, SCANS_INSIDE);
         assert_eq!(photos_of(&saved.path), ["second"]);
-        assert!(in_lib.join("scan.toml").is_file());
 
         // The map exported beside the show, under the show's name, would replace the show's
         // whole scan folder: refused, every projector's scan and the rest stay.

@@ -227,6 +227,36 @@ fn swap(coming: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Mends what a swap (see [`swap_in`]) that stopped between its two renames left of the scan
+/// folder `to`: the old scan it set aside as `<to>.going` goes back in its place when `to` is
+/// not there, and is removed when `to` holds a whole scan (its `scan.toml`). Anything else is
+/// left as it is. Called whenever a scan folder is loaded, so a stop part-way through a swap
+/// costs nothing the next time the show is opened.
+pub fn mend_swap(to: &Path) {
+    let Some(within) = to.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return;
+    };
+    let going = beside(to, ".going");
+    if going.symlink_metadata().is_err() {
+        return;
+    }
+    let mended = if to.symlink_metadata().is_err() {
+        log::warn!(
+            "putting the scan left at {} back at {}",
+            going.display(),
+            to.display()
+        );
+        strictly_inside(&going, within).and_then(|()| std::fs::rename(&going, to))
+    } else if to.join("scan.toml").is_file() {
+        remove_inside(&going, within)
+    } else {
+        Ok(())
+    };
+    if let Err(e) = mended {
+        log::warn!("the scan left at {} stays: {e}", going.display());
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

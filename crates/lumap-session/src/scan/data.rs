@@ -710,6 +710,8 @@ impl ScanData {
 
     /// Reads a scan folder back. Heavy: call it on a worker thread.
     pub fn load(projector: &str, folder: &Path) -> Result<Self, String> {
+        // A swap stopped part-way may have left this scan set aside beside its folder.
+        super::folders::mend_swap(folder);
         let text = std::fs::read_to_string(folder.join("scan.toml")).map_err(|e| e.to_string())?;
         let stats: ScanInfo = toml::from_str(&text).map_err(|e| e.to_string())?;
         let raw = image::open(folder.join("cam2proj.png"))

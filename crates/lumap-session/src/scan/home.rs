@@ -97,7 +97,7 @@ fn name_in(full: &Path, base: &Path) -> String {
 
 /// Copies the folder `from` to `to`, whole or not at all, in place of one that is there. `to`
 /// must lie strictly inside `within`, and `from` must not be `to` or inside it.
-fn copy_folder(from: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
+pub(crate) fn copy_folder(from: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
     fn copy_into(from: &Path, to: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(to)?;
         for entry in std::fs::read_dir(from)? {
