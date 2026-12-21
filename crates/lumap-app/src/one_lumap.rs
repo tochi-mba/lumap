@@ -1,0 +1,228 @@
+//! One lumap at a time. Two editors on one computer fight over the projector windows, the OSC,
+//! remote and lab ports, the autosave, `last-night.toml` and the settings (the last to write
+//! wins), which happens when lumap starts with the computer and somebody opens it by hand too.
+//!
+//! The editor and `lumap show` hold the system's lock on a marker file beside the settings for
+//! as long as they run (see [`lumap_session::folders::hold_lock`]). The system lets go of it
+//! when the process ends, however it ends, so a crash never leaves lumap refusing to start; the
+//! file staying behind means nothing. A second start finds the lock held, says so in a plain
+//! sentence and closes. The headless commands (`render`, `validate`, `migrate`, `new` and the
+//! rest) never ask for it: they run beside an open editor. A lumap that started itself again
+//! after the graphics card stopped answering waits for the one before to finish ending.
+//!
+//! The marker sits in the settings folder, so `LUMAP_CONFIG_DIR` pointing somewhere else is a
+//! lumap of its own, and a test build's lock is inside its own sandbox.
+
+use std::fs::{File, TryLockError};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+/// The marker's name, beside `settings.toml`.
+pub const FILE: &str = "lumap.lock";
+
+/// How long a lumap that started itself again waits for the one before to let go: that one
+/// ends straight after starting it, but a process stuck in the graphics driver can take a while.
+pub const RESTART_WAIT: Duration = Duration::from_secs(20);
+
+/// How often the lock is asked for again while waiting.
+const POLL: Duration = Duration::from_millis(100);
+
+/// What a second lumap says before it closes.
+pub const ALREADY_OPEN: &str = "lumap is open already on this computer, so this second one has \
+     closed. Use the lumap window that is open, or close it and then start lumap again.";
+
+/// The exit code of a start turned away because lumap is open already.
+pub const ALREADY_OPEN_CODE: u8 = 4;
+
+/// What asking for the lock came to.
+#[derive(Debug)]
+pub enum Start {
+    /// This is the only lumap: keep the file open for as long as the editor runs.
+    Only(File),
+    /// Another lumap holds the lock.
+    AlreadyOpen,
+    /// The marker could not be made or opened (no settings folder, a read-only one): lumap
+    /// starts without the guard rather than not at all.
+    Unguarded,
+}
+
+/// Where the marker is: beside the settings file, or nowhere when there is no settings folder.
+#[must_use]
+pub fn marker() -> Option<PathBuf> {
+    crate::settings::settings_path().map(|p| p.with_file_name(FILE))
+}
+
+/// Asks for the lock on `marker`, asking again until `wait` has passed while another lumap
+/// holds it.
+#[must_use]
+pub fn take(marker: Option<&Path>, wait: Duration) -> Start {
+    let Some(marker) = marker else {
+        return Start::Unguarded;
+    };
+    let until = Instant::now() + wait;
+    loop {
+        match lumap_session::folders::hold_lock(marker) {
+            Ok(file) => return Start::Only(file),
+            Err(TryLockError::WouldBlock) if Instant::now() < until => std::thread::sleep(POLL),
+            Err(TryLockError::WouldBlock) => return Start::AlreadyOpen,
+            Err(TryLockError::Error(e)) => {
+                log::warn!("could not make the one-lumap marker, starting without it: {e}");
+                return Start::Unguarded;
+            }
+        }
+    }
+}
+
+/// The lock for an editor about to start, kept open while it runs (`Ok(None)` when it starts
+/// without one), or `Err` when another lumap is open and this one is to close.
+///
+/// A lumap that started itself again (`resumed`) waits up to `restart_wait` for the one before
+/// to end, and starts even if it has not by then: the show coming back matters more, and the
+/// one before is on its way out.
+///
+/// # Errors
+///
+/// [`AlreadyOpen`] when another lumap holds the lock and this is not a restart.
+pub fn guard(
+    marker: Option<&Path>,
+    resumed: bool,
+    restart_wait: Duration,
+) -> Result<Option<File>, AlreadyOpen> {
+    let wait = if resumed {
+        restart_wait
+    } else {
+        Duration::ZERO
+    };
+    match take(marker, wait) {
+        Start::Only(file) => Ok(Some(file)),
+        Start::Unguarded => Ok(None),
+        Start::AlreadyOpen if resumed => {
+            log::warn!(
+                "the lumap before this restart still holds the one-lumap marker after {} s; \
+                 starting anyway",
+                restart_wait.as_secs()
+            );
+            Ok(None)
+        }
+        Start::AlreadyOpen => Err(AlreadyOpen),
+    }
+}
+
+/// Another lumap is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AlreadyOpen;
+
+/// Says [`ALREADY_OPEN`] in the log, on the console and in a message box (a lumap started from
+/// the Start menu or with the computer has no console), and gives the exit code to close with.
+#[allow(clippy::print_stderr)]
+pub fn say_already_open() -> ExitCode {
+    log::warn!("{ALREADY_OPEN}");
+    eprintln!("{ALREADY_OPEN}");
+    let _ = rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Info)
+        .set_title("lumap is open already")
+        .set_description(ALREADY_OPEN)
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
+    ExitCode::from(ALREADY_OPEN_CODE)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// A marker inside this test process's sandbox, in a folder of its own per test.
+    fn marker_in(name: &str) -> PathBuf {
+        lumap_session::folders::sandbox_root()
+            .join("one-lumap")
+            .join(name)
+            .join(FILE)
+    }
+
+    #[test]
+    fn the_marker_sits_beside_the_settings_inside_the_sandbox() {
+        let marker = marker().unwrap();
+        assert_eq!(
+            marker.parent(),
+            crate::settings::settings_path().unwrap().parent()
+        );
+        assert!(
+            marker.starts_with(lumap_session::folders::sandbox_root())
+                || std::env::var_os("LUMAP_CONFIG_DIR").is_some(),
+            "a test never locks the real settings folder: {}",
+            marker.display()
+        );
+    }
+
+    #[test]
+    fn a_second_editor_is_turned_away_while_the_first_runs() {
+        let marker = marker_in("second");
+        let first = guard(Some(&marker), false, RESTART_WAIT).unwrap();
+        assert!(first.is_some(), "the first lumap holds the lock");
+        let started = Instant::now();
+        assert!(matches!(
+            guard(Some(&marker), false, RESTART_WAIT),
+            Err(AlreadyOpen)
+        ));
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "a second start by hand does not wait for the first"
+        );
+        drop(first);
+        assert!(guard(Some(&marker), false, RESTART_WAIT).unwrap().is_some());
+    }
+
+    #[test]
+    fn the_marker_left_behind_by_an_ended_lumap_turns_nobody_away() {
+        let marker = marker_in("leftover");
+        std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        std::fs::write(&marker, b"from a lumap that crashed").unwrap();
+        assert!(matches!(
+            take(Some(&marker), Duration::ZERO),
+            Start::Only(_)
+        ));
+    }
+
+    #[test]
+    fn a_restart_waits_for_the_lumap_before_to_end() {
+        let marker = marker_in("restart");
+        let before = guard(Some(&marker), false, RESTART_WAIT).unwrap().unwrap();
+        let ending = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(before);
+        });
+        let started = Instant::now();
+        let held = guard(Some(&marker), true, RESTART_WAIT).unwrap();
+        assert!(
+            held.is_some(),
+            "the restart took the lock once it was let go"
+        );
+        assert!(started.elapsed() >= Duration::from_millis(300), "it waited");
+        ending.join().unwrap();
+    }
+
+    #[test]
+    fn a_restart_starts_anyway_when_the_lumap_before_never_lets_go() {
+        let marker = marker_in("stuck");
+        let _before = guard(Some(&marker), false, RESTART_WAIT).unwrap().unwrap();
+        let wait = Duration::from_millis(300);
+        let started = Instant::now();
+        assert_eq!(guard(Some(&marker), true, wait).unwrap().map(|_| ()), None);
+        assert!(started.elapsed() >= wait);
+    }
+
+    #[test]
+    fn no_settings_folder_or_an_unusable_one_starts_without_the_guard() {
+        assert!(matches!(take(None, Duration::ZERO), Start::Unguarded));
+        let blocked = lumap_session::folders::sandbox_root().join("one-lumap-a-file");
+        std::fs::write(&blocked, b"not a folder").unwrap();
+        let marker = blocked.join(FILE);
+        assert!(matches!(
+            take(Some(&marker), Duration::ZERO),
+            Start::Unguarded
+        ));
+        assert!(guard(Some(&marker), false, RESTART_WAIT).unwrap().is_none());
+    }
+}

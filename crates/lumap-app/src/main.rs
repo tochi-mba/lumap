@@ -13,6 +13,7 @@ mod cli_help;
 mod cli_logs;
 mod editor;
 mod logging;
+mod one_lumap;
 mod theme;
 pub use lumap_session::mappings;
 pub(crate) use lumap_session::{autosave, recover, settings, update, watchdog};
@@ -292,6 +293,18 @@ fn resumed(args: &Args) -> Option<editor::Resumed> {
     })
 }
 
+/// Runs the editor (or `lumap show`) as the only lumap on this computer, or says one is open
+/// already and closes. The lock is held until the editor returns, and the system lets go of it
+/// however this process ends.
+fn editor_alone(launch: &editor::Launch) -> anyhow::Result<ExitCode> {
+    let marker = one_lumap::marker();
+    let resumed = launch.resumed.is_some();
+    let Ok(_alone) = one_lumap::guard(marker.as_deref(), resumed, one_lumap::RESTART_WAIT) else {
+        return Ok(one_lumap::say_already_open());
+    };
+    editor::run(launch)
+}
+
 fn main() -> ExitCode {
     let log_file = logging::init();
     set_tile_aside();
@@ -302,7 +315,7 @@ fn main() -> ExitCode {
     let resumed = resumed(&args);
     let came_back = resumed.is_some();
     let result = match args.command {
-        None => editor::run(&editor::Launch {
+        None => editor_alone(&editor::Launch {
             project: args.resume_project.clone().or(args.project),
             new_show: args.new_show && !came_back,
             open_show: args.open_show && !came_back,
@@ -321,7 +334,7 @@ fn main() -> ExitCode {
             osc_port,
             restart_on_stall,
             remote_port,
-        }) => editor::run(&editor::Launch {
+        }) => editor_alone(&editor::Launch {
             project: args.resume_project.clone().or(project),
             new_show: false,
             open_show: false,

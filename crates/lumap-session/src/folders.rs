@@ -50,15 +50,34 @@ pub fn sandbox_root() -> PathBuf {
 
 /// Makes `root` and locks its marker, keeping the file open so the lock lasts.
 fn hold_alive(root: &Path) -> Option<File> {
-    std::fs::create_dir_all(root).ok()?;
+    hold_lock(&root.join(ALIVE)).ok()
+}
+
+/// Opens the marker file at `path` (making it and its folder when missing) and takes the
+/// system's exclusive lock on it, without waiting. The lock lasts while the returned file is
+/// open, and the system lets go of it when the process ends, however it ends: a crash, a
+/// `process::exit` or being killed. So a locked marker is a live process, never a leftover.
+///
+/// The file is opened the way the standard library opens every file, not handed down to
+/// programs this process starts, so a child (ffmpeg, a restarted lumap) never holds it.
+///
+/// # Errors
+///
+/// [`std::fs::TryLockError::WouldBlock`] while another open file holds the lock (another
+/// process, or another handle of this one), and [`std::fs::TryLockError::Error`] when the
+/// folder or file cannot be made or opened.
+pub fn hold_lock(path: &Path) -> Result<File, std::fs::TryLockError> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(std::fs::TryLockError::Error)?;
+    }
     let marker = File::options()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(root.join(ALIVE))
-        .ok()?;
-    marker.try_lock().ok()?;
-    Some(marker)
+        .open(path)
+        .map_err(std::fs::TryLockError::Error)?;
+    marker.try_lock()?;
+    Ok(marker)
 }
 
 /// Removes every sandbox in `temp` but `own` whose process has ended: its marker is not
@@ -224,6 +243,30 @@ mod tests {
         assert!(!live.exists(), "once its process lets go it is swept");
         assert!(own.exists());
         sweep_stale_sandboxes(&temp.path().join("missing"), &own, SystemTime::now());
+    }
+
+    #[test]
+    fn a_held_lock_turns_the_next_one_away_until_it_is_let_go() {
+        let marker = sandbox_root()
+            .join("hold-lock-test")
+            .join("deep")
+            .join("x.lock");
+        let first = hold_lock(&marker).unwrap();
+        assert!(marker.is_file(), "the marker and its folders are made");
+        assert!(matches!(
+            hold_lock(&marker),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
+        drop(first);
+        let again = hold_lock(&marker).unwrap();
+        drop(again);
+        // A folder that cannot be made is an error, not a lock held by somebody.
+        let blocked = sandbox_root().join("hold-lock-file");
+        std::fs::write(&blocked, b"a file").unwrap();
+        assert!(matches!(
+            hold_lock(&blocked.join("x.lock")),
+            Err(std::fs::TryLockError::Error(_))
+        ));
     }
 
     #[test]

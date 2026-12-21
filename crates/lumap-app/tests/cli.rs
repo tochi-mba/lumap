@@ -688,3 +688,29 @@ fn a_run_writes_both_logs_and_a_report_is_saved_from_them() {
     let verdict = std::fs::read_to_string(report.join("verdict.txt")).unwrap();
     assert!(verdict.contains("ended cleanly"), "{verdict}");
 }
+
+/// An editor that is open holds the one-lumap lock beside the settings; the headless commands
+/// never ask for it, so a script or a render runs beside an open editor.
+#[test]
+fn the_headless_commands_run_while_an_editor_holds_the_lock() {
+    let config = lumap_session::folders::sandbox_root().join("one-lumap-cli");
+    let open_editor = lumap_session::folders::hold_lock(&config.join("lumap.lock")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("demo.lumap.toml");
+    let with_config = |args: &[&str]| {
+        let mut c = lumap();
+        c.env("LUMAP_CONFIG_DIR", &config).args(args);
+        c
+    };
+    with_config(&["new", path.to_str().unwrap()])
+        .assert()
+        .success();
+    with_config(&["validate", path.to_str().unwrap()])
+        .assert()
+        .success();
+    with_config(&["migrate", path.to_str().unwrap()])
+        .assert()
+        .success();
+    with_config(&["looks"]).assert().success();
+    drop(open_editor);
+}

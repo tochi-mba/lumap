@@ -29,6 +29,20 @@ file again, it keeps the old one beside it as `settings.bad.toml`, then `setting
 five copies are kept and older ones are removed. A file that is not readable as settings at all
 is moved aside whole the same way, and lumap starts with its own settings.
 
+## One lumap at a time
+
+Only one lumap editor or show runs on a computer at a time, so two of them never fight over the
+projector windows, the ports, the autosave or the settings. If lumap is already open (for
+example it started with Windows and then somebody opened it from the Start menu), the second
+one says "lumap is open already on this computer, so this second one has closed" and closes:
+use the window that is open. lumap knows by a lock that the open one holds on `lumap.lock`
+beside `settings.toml`; the system lets go of it when that lumap ends, even if it crashed, so a
+file left behind never stops lumap from starting. When lumap starts itself again after the
+graphics card stopped answering, the new one waits up to 20 seconds for the old one to finish
+closing. The commands that open no window, such as `lumap render`, `validate`, `migrate` and
+`new`, run beside an open editor. A lumap started with a different `LUMAP_CONFIG_DIR` counts as
+a lumap of its own.
+
 *Show the start page when lumap opens* decides whether you see the welcome screen first or go straight
 to the editor.
 
