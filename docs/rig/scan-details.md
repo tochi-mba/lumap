@@ -156,11 +156,10 @@ border of the reach the photo, the depth and the readings all stop at once, so a
 would see a strong line there all the way round. That line is the projector's own rectangle,
 not the room, and lumap never takes it for an edge.
 
-- An edge counts only where the scan saw wall on both sides of it. An edge that runs along
-  the border of the reach, within about 1.5 % of the picture's shorter side (16 pixels on a
-  1080p projector; more, up to 4 %, for a camera with few pixels), is dropped: its outer side
-  is unknown. This covers the soft fringe the
-  camera sees where the light stops, too.
+- An edge counts only where the scan saw wall on both sides of it. An edge that runs along the
+  border of the reach, within about 1.5 % of the picture's shorter side (16 pixels on a 1080p
+  projector; more, up to 4 %, for a camera with few pixels), is dropped: its outer side is
+  unknown. This covers the soft fringe the camera sees where the light stops, too.
 - An edge that runs across the border is kept: the side of a door that reaches the top of the
   picture still counts, right up to the border. So is any edge further in.
 - A real edge of the room that lies along the border, inside that band, cannot be told from
@@ -170,11 +169,11 @@ not the room, and lumap never takes it for an edge.
   the wall round it was seen, so the edges round it stay.
 
 A surface whose whole outline is the border is not suggested, and nothing on the border is
-there to snap to. The same rule makes the edges *Trace the room* runs along, the edges drawn over the scan's
-results and played on the wall after it, the ledges and corners *Show the room's edges*
-outlines, and the depth steps and rims of the projector's shadows that room effects read.
-The edges are worked out again from the scan's photo every time a show opens, so a scan made
-before this rule follows it too, with no need to scan again.
+there to snap to. The same rule makes the edges *Trace the room* runs along, the edges drawn
+over the scan's results and played on the wall after it, the ledges and corners *Show the
+room's edges* outlines, and the depth steps and rims of the projector's shadows that room
+effects read. The edges are worked out again from the scan's photo every time a show opens, so
+a scan made before this rule follows it too, with no need to scan again.
 
 ## Relief and the lens bend
 
