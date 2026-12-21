@@ -119,12 +119,19 @@ fn osc_game_enabled_switches_game_mode_on_whole_in_edit_mode_and_live() {
 }
 
 #[test]
+fn a_rule_may_not_run_the_game_mode_command() {
+    let mut e = Editor::new(demo_project(), None);
+    let refused = bus(&mut e, Actor::Rule, true).unwrap_err();
+    assert!(refused.contains("not authorized"), "{refused}");
+    assert!(!e.project.game.enabled);
+}
+
+#[test]
 fn the_bus_switches_game_mode_whole_in_edit_mode_and_live_and_says_so() {
     // A person's own switch is one step in Undo while editing; a controller's none; live, none.
     for (live, by, steps) in [
         (false, Actor::Palette, 1),
         (false, Actor::PhoneRemote, 0),
-        (false, Actor::Rule, 0),
         (true, Actor::Palette, 0),
         (true, Actor::PhoneRemote, 0),
     ] {
