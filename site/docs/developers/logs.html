@@ -180,6 +180,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#ask-lumap-what-happened">Ask lumap what happened</a></li>
           <li class="level-2"><a href="#where-the-files-are">Where the files are</a></li>
+          <li class="level-3"><a href="#a-run-that-lasts-for-days">A run that lasts for days</a></li>
           <li class="level-2"><a href="#what-a-line-holds">What a line holds</a></li>
           <li class="level-2"><a href="#the-events">The events</a></li>
           <li class="level-3"><a href="#the-heartbeat">The heartbeat</a></li>
@@ -253,6 +254,7 @@ and the process number, for example <code>20261220-032000-4711</code>, and these
 <tr><td><code>lumap-&lt;id&gt;.jsonl</code></td><td>The same lines as <a class="term" data-term="json" href="lab.html">JSON</a>, one object a line, plus the heartbeat</td></tr>
 <tr><td><code>lumap-&lt;id&gt;.running</code></td><td>A marker held while the run lives; removed when it ends cleanly</td></tr>
 <tr><td><code>lumap-&lt;id&gt;.died</code></td><td>Left in place of the marker when the next run finds that this one died; a run that ends cleanly removes its own</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.part-0001.jsonl</code>, <code>.part-0001.log</code></td><td>The newest lines of a long run, once the first file is full (see below)</td></tr>
 </tbody></table></div>
 <p><code>LUMAP_LOG</code> sets how much is written, in the usual <code>env_logger</code> form (<code>warn</code>,
 <code>info,lumap::editor::scan=trace</code>). Whatever it says, the events a verdict is read from reach the
@@ -264,6 +266,33 @@ so.</p>
 <p>The newest 20 runs are kept. A run that died is kept apart from that count, up to ten of them, so
 the evidence of a crash is not pushed out by the runs after it. <code>lumap logs</code> commands write no
 files of their own.</p>
+<h3 id="a-run-that-lasts-for-days">A run that lasts for days <a class="heading-link" href="#a-run-that-lasts-for-days" aria-label="Link to: A run that lasts for days"><span aria-hidden="true">#</span></a></h3>
+<p>A room that plays by itself for a week would write about 45 MB of heartbeats a day. So a run's
+files stop at a size, and keep its start and its end:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: A run that lasts for days"><table class="api-table">
+<thead><tr><th scope="col">File</th><th scope="col">Its share</th><th scope="col">What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>lumap-&lt;id&gt;.jsonl</code></td><td>4 MB</td><td>How the run started: the version, the computer, the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>, the show, then the first hours</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.part-&lt;n&gt;.jsonl</code></td><td>Two of 10 MB</td><td>The newest lines. When one is full, the one before it is deleted and the next is started</td></tr>
+<tr><td><code>lumap-&lt;id&gt;.log</code> and its parts</td><td>2 MB and two of 3 MB</td><td>The same for the text</td></tr>
+</tbody></table></div>
+<p>A run's files never hold more than 32 MB together. What lies between the first file and the
+oldest part kept is dropped, and the first file says so at its end: a <code>log.middle_dropped</code> line
+with the times on either side of the gap (<code>from</code>, <code>to</code>) and how much went (<code>dropped_lines</code>,
+<code>dropped_bytes</code>). Each part starts with a <code>log.part</code> line that counts the lines before it.</p>
+<p><code>lumap logs why</code>, <code>GET /lab/why</code> and a report read the first file and the parts as one. The verdict
+names when the run started and when it ended, says that the middle is missing and between which
+times, and adds it to what the file cannot tell: the errors and slow frames it counts are those of
+the start and the end. A report has the first file and the parts joined into one file each.</p>
+<p>Nothing is ever rewritten: the files are only added to, and moving on to the next part is one
+delete and one new file, on the thread that writes the log. lumap can stop at any moment and leave
+files that read: the first file and one or two parts, never three, and a part cut off in the
+middle of a line reads like any other file cut off by a crash. What is dropped is read from the
+parts on disk, not from the first file's last words about it.</p>
+<p>On top of the 20 runs, when lumap starts it deletes the oldest runs while all of them together
+hold more than 224 MB, so that with the run that starts the folder stays under 256 MB. It never
+deletes a run that is going on, nor the ten newest runs that died: nothing marks a crash as read
+yet, so those stay whatever their size.</p>
 <h2 id="what-a-line-holds">What a line holds <a class="heading-link" href="#what-a-line-holds" aria-label="Link to: What a line holds"><span aria-hidden="true">#</span></a></h2>
 <p>Every <a class="term" data-term="json" href="lab.html">JSON</a> line has the same first nine fields, in this order:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: What a line holds"><table class="api-table">
@@ -289,6 +318,8 @@ you use it.</p>
 <tbody>
 <tr><td><code>log</code></td><td>A line of free text</td><td>none</td></tr>
 <tr><td><code>log.dropped</code></td><td>The writer could not keep up and lines were dropped</td><td><code>dropped</code></td></tr>
+<tr><td><code>log.part</code></td><td>The first line of each part of a long run's file</td><td><code>number</code>, <code>before_bytes</code>, <code>before_lines</code></td></tr>
+<tr><td><code>log.middle_dropped</code></td><td>The middle of a long run's file was dropped to keep it small</td><td><code>from</code>, <code>to</code>, <code>dropped_bytes</code>, <code>dropped_lines</code></td></tr>
 <tr><td><code>run.started</code></td><td>The run began</td><td><code>version</code>, <code>kind</code> (<code>editor</code> or the command), <code>os</code>, <code>arch</code>, <code>cpus</code>, <code>pid</code>, <code>debug_build</code></td></tr>
 <tr><td><code>run.machine</code></td><td>The app knows the computer it is on</td><td><code>os_version</code>, <code>cpus</code>, <code>memory_mb</code></td></tr>
 <tr><td><code>run.gpu</code></td><td>The window has its <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a></td><td><code>adapter</code>, <code>backend</code>, <code>device_type</code>, <code>driver</code>, <code>driver_info</code></td></tr>

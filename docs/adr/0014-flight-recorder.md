@@ -62,6 +62,13 @@ holds everywhere, platform code stays in its three modules, and nothing may leav
 10. **`cargo xtask check-prints`** refuses `println!`/`eprintln!`/`dbg!` in production code
     outside an allow-list (the command line, the log's own stderr mirror, the build script).
 
+A run's log is capped (2026-12-21). Each run keeps a head that stops growing at its share (how the run
+started) and a tail of two numbered parts that roll (its newest hours); the middle is dropped and a
+`log.middle_dropped` line says how much and between which times. Files are only appended to, a roll is one
+delete and one create on the writer thread, and the reader stitches head and parts, so a crash at any
+moment leaves a readable log. A run holds at most 32 MB and all runs together 256 MB; a run still going and
+the ten newest runs that died are never removed for size.
+
 ## Alternatives Considered
 
 - **`tracing` with spans.** Richer, but a second logging vocabulary beside the existing `log::` sites, a
