@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Only your own tick turns on a camera, microphone or internet permission: Undo, Redo, a saved Atmosphere, the assistant, or a show someone sent can no longer turn one on, or fetch from the internet, before you tick it yourself.
+- An untick is never lost: one made while the show's file or the consents book was out of reach is left beside the book and applied the next time a show opens, another lumap tidying it away no longer switches off permissions in an open show, and a clock that slips back a few seconds cannot cancel it.
 - A camera driver that stops answering no longer leaves lumap looking for cameras for ever, and stopping a camera never makes the show wait for the camera to let go: the cameras found before stay listed with a sentence saying why, and a stuck Windows input helper is restarted by itself.
 - Saving a show as another show's file, or into a folder that already holds a room scan, no longer replaces that scan: the scan there stays as it was and your show gets its own copy beside it.
 - A room left running for days no longer fills the disk with its log: each run keeps at most 32 MB (how it started and its newest hours, with a note saying what was dropped in between), all logs together stay under 256 MB, and `lumap logs why` still says how such a run started and ended.
