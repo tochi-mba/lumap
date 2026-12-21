@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A photo or text widget whose file sits on a network drive that stops answering no longer freezes every other widget; the log says once that its file is not answering.
+- Setting a widget's file through the lab's set-a-value action while editing is refused with the reason, and no longer leaves an undo step that changes nothing.
 - `lumap render` now draws a solid's soft-light warmth and edge, and Last Light and Borrow a Colour pieces, the way the editor shows them, not as a flat colour.
 - The AI Companion now asks before turning the music or the room sound up by any amount, checking against that sound's own level instead of the ambient sound.
 - A wall's display that keeps its page open is no longer removed to make room for a phone you allow, a guest's open page ends when its 12-hour key runs out, removing or allowing a phone at the computer never stalls the editor, and closing lumap keeps the change.
