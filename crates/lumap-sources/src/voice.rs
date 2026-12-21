@@ -6,24 +6,27 @@
 //! instant, and derives 20 ms mouth-openness levels from the audio waveform.
 //!
 //! By concern: `envelope.rs` the mouth, `speakers.rs` the macOS, Linux, silent and test
-//! speakers, `windows.rs` the Windows speaker and the thread its helper lives on.
+//! speakers, `windows.rs` the Windows speaker and the thread its helper lives on, `clip.rs` one
+//! line's WAV read and started on a thread of its own.
 
+mod clip;
 mod envelope;
 mod speakers;
 mod windows;
 
+pub use clip::{ClipReader, LATE};
 pub use envelope::{write_test_wav, MouthEnvelope};
 pub use speakers::{FakeSpeaker, FakeSpeakerLog, NoopSpeaker, PosixSpeaker};
 pub use windows::WindowsSpeaker;
 
-use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
+use crate::audio::player::{AudioOut, Ffplay};
 use crate::audio::{mixer::MixedAudioOut, spatial_sfx::decode_wav_file};
 use crate::live_input::os::{host_platform, HostPlatform};
+use clip::{Clip, ClipJob, ClipNow};
 use lumap_core::room_sound::{place_on_wall, Place, NEAREST_HZ};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
 
 /// Loudness step size for mouth animation (20 ms).
 pub const MOUTH_STEP_SECS: f64 = 0.020;
@@ -120,20 +123,6 @@ pub fn system_speaker(cache_dir: PathBuf) -> Box<dyn Speaker> {
     }
 }
 
-struct ActiveSpeech {
-    voice: Option<Box<dyn Voice>>,
-    envelope: MouthEnvelope,
-    started_at: Instant,
-    wav_path: PathBuf,
-}
-
-impl Drop for ActiveSpeech {
-    fn drop(&mut self) {
-        drop(self.voice.take());
-        let _ = std::fs::remove_file(&self.wav_path);
-    }
-}
-
 /// Per-frame output reported by [`VoicePlayer::tick`].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct VoiceTick {
@@ -161,7 +150,10 @@ pub struct VoicePlayer {
     routed_out: Option<(String, Arc<dyn AudioOut>)>,
     cache_dir: PathBuf,
     next_id: u64,
-    current: Option<ActiveSpeech>,
+    /// Read and start each line on a thread of its own (see `clip.rs`).
+    aside: bool,
+    read: ClipReader,
+    current: Option<Clip>,
     synthesizing: Option<(u64, String, bool)>,
     waiting: Option<(String, bool)>,
     place: Place,
@@ -193,6 +185,8 @@ impl VoicePlayer {
             routed_out: None,
             cache_dir,
             next_id: 0,
+            aside: false,
+            read: Arc::new(|path: &Path| std::fs::read(path)),
             current: None,
             synthesizing: None,
             waiting: None,
@@ -214,6 +208,23 @@ impl VoicePlayer {
         };
         Self::new(system_speaker(cache_dir.clone()), out, cache_dir)
             .with_device_player(Arc::new(Ffplay))
+            .starting_aside()
+    }
+
+    /// Reads and starts each line on a thread of its own, so [`Self::tick`], [`Self::stop`] and
+    /// dropping the player never wait for the disk or for a player process to start (the
+    /// system player does; a new one reads and starts each line in [`Self::tick`]).
+    #[must_use]
+    pub fn starting_aside(mut self) -> Self {
+        self.aside = true;
+        self
+    }
+
+    /// Reads each line's WAV with `read` instead of [`std::fs::read`]: tests hold it.
+    #[must_use]
+    pub fn with_clip_reader(mut self, read: ClipReader) -> Self {
+        self.read = read;
+        self
     }
 
     /// Inert player for headless unit tests that do not test voice synthesis.
@@ -242,7 +253,7 @@ impl VoicePlayer {
         self.place = clamped;
         self.lowpass_hz = lp;
         if let Some(active) = &mut self.current {
-            if let Some(voice) = &mut active.voice {
+            if let Some(voice) = active.voice_mut() {
                 let _ = voice.set_place(clamped);
                 let _ = voice.set_lowpass_hz(lp);
             }
@@ -368,24 +379,17 @@ impl VoicePlayer {
     }
 
     /// Advances playback, polls WAV synthesis, restarts once on failure, and returns mouth openness.
+    /// Never waits for a line being read or started: until it sounds the mouth stays shut.
     pub fn tick(&mut self) -> VoiceTick {
         if !self.enabled {
             return VoiceTick::default();
         }
-        let mut finished_any = false;
-        if self
-            .current
-            .as_mut()
-            .is_some_and(|a| a.voice.as_deref_mut().is_none_or(Voice::finished))
-        {
-            self.current = None;
-            finished_any = true;
-        }
+        let mut finished_any = self.settle_current();
         if !self.speaker.is_alive() && !self.try_restart_speaker() {
             self.synthesizing = None;
         }
         for item in self.speaker.poll_ready() {
-            let Some((syn_id, text, is_stream)) = self
+            let Some((_, text, is_stream)) = self
                 .synthesizing
                 .as_ref()
                 .filter(|(id, _, _)| *id == item.id)
@@ -396,7 +400,6 @@ impl VoicePlayer {
                 }
                 continue;
             };
-            let _ = syn_id;
             self.synthesizing = None;
             match item.result {
                 Ok(wav_path) => self.start_wav(wav_path),
@@ -404,84 +407,87 @@ impl VoicePlayer {
                 Err(_) => {}
             }
         }
+        finished_any |= self.settle_current();
         if self.current.is_none() && self.synthesizing.is_none() {
             if let Some((next_text, is_stream)) = self.waiting.take() {
                 self.dispatch(next_text, is_stream);
             }
         }
         let speaking = self.is_speaking();
-        let (mouth_open, duration_secs, elapsed_secs) = match &self.current {
-            Some(active) => {
-                let elapsed = active
-                    .voice
-                    .as_ref()
-                    .and_then(|v| v.position())
-                    .unwrap_or_else(|| active.started_at.elapsed().as_secs_f64());
-                (
-                    Some(active.envelope.level_at(elapsed)),
-                    Some(active.envelope.duration_secs),
-                    Some(elapsed),
-                )
-            }
-            None => (None, None, None),
-        };
+        let mouth = self.current.as_ref().and_then(Clip::mouth);
         VoiceTick {
             finished: finished_any && !speaking,
             speaking,
-            mouth_open,
-            duration_secs,
-            elapsed_secs,
+            mouth_open: mouth.map(|(level, _, _)| level),
+            duration_secs: mouth.map(|(_, length, _)| length),
+            elapsed_secs: mouth.map(|(_, _, elapsed)| elapsed),
         }
     }
 
-    fn start_wav(&mut self, wav_path: PathBuf) {
-        let Ok(bytes) = std::fs::read(&wav_path) else {
-            self.broken = Some(VOICE_NOT_WORKING.into());
-            return;
+    /// Looks at the line being said without waiting for it. True when it ended this frame
+    /// (played out, skipped as late, or could not be read or played).
+    fn settle_current(&mut self) -> bool {
+        let Some(clip) = self.current.as_mut() else {
+            return false;
         };
-        let Ok(envelope) = MouthEnvelope::from_wav_bytes(&bytes) else {
-            let _ = std::fs::remove_file(&wav_path);
-            self.broken = Some(VOICE_NOT_WORKING.into());
-            return;
-        };
-        let play = Play {
-            from: 0.0,
-            end: envelope.duration_secs.max(0.05),
-            fade_in: 0.0,
-            fade_out: 0.0,
-            looping: false,
-            volume: 1.0,
-        };
-        let out = self.routed_out.as_ref().map_or(&self.out, |(_, o)| o);
-        if let Ok(mut voice) = out.start(&wav_path, &play) {
-            let _ = voice.set_place(self.place);
-            let _ = voice.set_lowpass_hz(self.lowpass_hz);
-            self.broken = None;
-            self.current = Some(ActiveSpeech {
-                voice: Some(voice),
-                envelope,
-                started_at: Instant::now(),
-                wav_path,
-            });
-        } else {
-            let _ = std::fs::remove_file(&wav_path);
-            self.broken = Some(VOICE_NOT_WORKING.into());
+        match clip.poll(self.place, self.lowpass_hz) {
+            ClipNow::Loading | ClipNow::Playing => false,
+            ClipNow::Started => {
+                self.broken = None;
+                false
+            }
+            ClipNow::Ended { failed } => {
+                if failed {
+                    self.broken = Some(VOICE_NOT_WORKING.into());
+                }
+                self.current = None;
+                true
+            }
         }
+    }
+
+    /// Hands the line's WAV to a [`Clip`]: read and started here, or on its own thread when
+    /// the player starts lines aside.
+    fn start_wav(&mut self, wav_path: PathBuf) {
+        let out = self.routed_out.as_ref().map_or(&self.out, |(_, o)| o);
+        let job = ClipJob {
+            path: wav_path,
+            out: Arc::clone(out),
+            read: Arc::clone(&self.read),
+        };
+        self.current = Some(Clip::start(job, self.aside));
     }
 }
 
 impl Drop for VoicePlayer {
+    /// Stops at once and tidies the WAV folder: on a thread of its own when the player starts
+    /// lines aside, so dropping it never waits for the disk.
     fn drop(&mut self) {
         self.stop();
-        if let Ok(entries) = std::fs::read_dir(&self.cache_dir) {
-            for entry in entries.flatten() {
-                if entry.path().extension().is_some_and(|e| e == "wav") {
-                    let _ = std::fs::remove_file(entry.path());
-                }
+        let dir = self.cache_dir.clone();
+        if self.aside {
+            let spawned = std::thread::Builder::new()
+                .name("lumap-voice-tidy".into())
+                .spawn(move || tidy(&dir));
+            if let Err(e) = spawned {
+                log::warn!("The companion's voice files were left in their folder: {e}");
+            }
+        } else {
+            tidy(&dir);
+        }
+    }
+}
+
+/// Deletes the WAV files in `dir`, then `dir` itself when it is empty.
+fn tidy(dir: &Path) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if entry.path().extension().is_some_and(|e| e == "wav") {
+                let _ = std::fs::remove_file(entry.path());
             }
         }
-        let _ = std::fs::remove_dir(&self.cache_dir);
     }
+    let _ = std::fs::remove_dir(dir);
 }
 
 /// Minimum low-pass cutoff (Hz) keeping companion speech legible even at room depth.

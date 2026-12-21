@@ -38,8 +38,9 @@ impl PosixSpeaker {
 }
 
 impl Speaker for PosixSpeaker {
+    /// Returns at once: the folder is made and the speech program run on a thread of its own.
     fn say(&mut self, id: u64, text: &str) -> Result<(), String> {
-        std::fs::create_dir_all(&self.cache_dir).map_err(|e| e.to_string())?;
+        let dir = self.cache_dir.clone();
         let wav_path = self.cache_dir.join(format!("voice-{id}.wav"));
         *lock_unpoisoned(&self.active_id) = id;
         let (tx, active, owned) = (
@@ -51,7 +52,14 @@ impl Speaker for PosixSpeaker {
             .name("lumap-posix-voice".into())
             .spawn(move || {
                 let mut ok = false;
-                for mut cmd in posix_speech_commands(&wav_path) {
+                let commands = match std::fs::create_dir_all(&dir) {
+                    Ok(()) => posix_speech_commands(&wav_path),
+                    Err(e) => {
+                        log::warn!("The voice folder {} could not be made: {e}", dir.display());
+                        Vec::new()
+                    }
+                };
+                for mut cmd in commands {
                     let Ok(mut child) = cmd.spawn() else { continue };
                     if let Some(mut stdin) = child.stdin.take() {
                         let _ = stdin.write_all(owned.as_bytes());

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [co-pilot.md, ../developers/companion.md]
 ---
 # AI Companion
@@ -53,8 +53,12 @@ When you send a message, the companion nods at once while thinking and shows a s
 to the projector and wall blur (or hides crowded bubbles on tiny surfaces while speaking aloud).
 The persistent speech helper starts when AI Companion turns on, says curly apostrophes and quotes
 cleanly without popping a window, ducks songs and ambient sounds underneath it, and stops the
-moment you mute, clear speech, switch AI Companion off, or blackout the room. If the speech helper
-cannot run, the card warns *Voice is not working* and keeps speaking via bubbles.
+moment you mute, clear speech, switch AI Companion off, or blackout the room. The helper works in
+the background, and each spoken line is read and started there too, so the picture never waits
+for speech: the mouth stays shut until the line's sound is ready. A line that is late (the helper
+is behind, or its sound is not ready to play after 10 seconds) or cannot be read is skipped, and
+the next one plays. If the speech helper cannot run, the card warns *Voice is not working* and
+keeps speaking via bubbles.
 
 ## What it does by itself, and Undo tonight
 
