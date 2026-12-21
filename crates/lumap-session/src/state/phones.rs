@@ -180,9 +180,11 @@ impl Editor {
 
     /// **Party's over**: revokes every remembered Guest and Game phone and makes the Guest and
     /// Game links new, so whoever came in by the QR codes is let in no more and their streams
-    /// end. Returns the revoked remembered phones' ids.
+    /// end, and empties the game's seats (all but the owner's) and its Crowd at once. Returns
+    /// the revoked remembered phones' ids.
     pub fn party_over(&mut self) -> Vec<String> {
         let revoked = self.phone_store().party_over(now_unix_secs());
+        self.empty_seats_after_partys_over();
         // The QR codes' links are new even when no remembered phone went.
         self.remote_dirty = true;
         revoked

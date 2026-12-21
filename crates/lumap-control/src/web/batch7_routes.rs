@@ -85,6 +85,9 @@ fn presented_tokens<'a>(
 /// An MCP key ([`RemoteAuth::mcp_token`]) proves no role, except on the MCP endpoint, where it
 /// lets the request in as a guest: [`dispatch_companion_mcp`] reads the key's profile again and
 /// a guest may read no page and run nothing else on that path.
+///
+/// The server itself calls [`resolve_caller_at`]; this is the same without the party count.
+#[cfg(test)]
 #[must_use]
 pub(super) fn resolve_caller(
     auth: &RemoteAuth,
@@ -93,19 +96,36 @@ pub(super) fn resolve_caller(
     url: &str,
     now: u64,
 ) -> (Option<RemoteRole>, Option<KnownPhoneSummary>) {
+    let (role, phone, _) = resolve_caller_at(auth, phones, headers, url, now);
+    (role, phone)
+}
+
+/// [`resolve_caller`], with the count of **Party's over** read before any token was checked.
+/// A stream guarded from that count ends at a **Party's over** that comes while the request is
+/// still on its way to its stream: one counted after the check would miss it, and a guest
+/// whose token was just made dead would keep streaming.
+#[must_use]
+pub(super) fn resolve_caller_at(
+    auth: &RemoteAuth,
+    phones: &PhoneStore,
+    headers: &[(String, String)],
+    url: &str,
+    now: u64,
+) -> (Option<RemoteRole>, Option<KnownPhoneSummary>, u64) {
+    let party_at = phones.parties();
     for tok in presented_tokens(headers, url) {
         if let Some(phone) = phones.verify_token(tok, now) {
-            return (Some(phone.role), Some(phone));
+            return (Some(phone.role), Some(phone), party_at);
         }
         if let Some(role) = auth.role_of_token(tok) {
-            return (Some(role), None);
+            return (Some(role), None, party_at);
         }
     }
     let path = url.split_once('?').map_or(url, |(p, _)| p);
     if path == MCP_PATH && mcp_key_profile(auth, headers, url).is_some() {
-        return (Some(RemoteRole::Guest), None);
+        return (Some(RemoteRole::Guest), None, party_at);
     }
-    (None, None)
+    (None, None, party_at)
 }
 
 /// The MCP endpoint's path.
@@ -423,12 +443,14 @@ pub(super) fn dispatch_game_join(
     super::send_http_text(request, 200, "application/json", reply_body, set_cookie);
 }
 
-/// What ends an event stream opened now: its remembered `phone` removed, or **Party's over**
-/// for a guest or game link.
+/// What ends an event stream: its remembered `phone` removed, or a **Party's over** after the
+/// `party_at`th for a guest or game link (the count [`resolve_caller_at`] read before it
+/// checked the caller's token).
 #[must_use]
 pub(super) fn stream_phone_guard(
     phones: &Arc<PhoneStore>,
     phone: Option<&KnownPhoneSummary>,
+    party_at: u64,
 ) -> super::stream::StreamGuard {
-    super::stream::StreamGuard::new(phones, phone)
+    super::stream::StreamGuard::new(phones, phone, party_at)
 }

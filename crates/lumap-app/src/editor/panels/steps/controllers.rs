@@ -7,6 +7,9 @@ use eframe::egui::{self, Color32, RichText};
 
 use super::remote_help::reachability_help;
 
+#[path = "party_over.rs"]
+mod party_over;
+
 /// The OSC card's title: what it is for first, the protocol's name after.
 pub const OSC_CARD: &str = "Control from other apps (OSC)";
 /// Starts the OSC listener.
@@ -341,7 +344,8 @@ pub enum KnownPhonesUiAction {
     DenyPending(String),
     /// Owner pressed **Remove** for `phone_id`.
     RemovePhone(String),
-    /// Owner pressed **Party's over** to revoke every Guest and Game phone and link.
+    /// Owner pressed **Party's over** and then **End the party** to revoke every Guest and Game
+    /// phone and link.
     PartyOver,
     /// Owner changed invitation lifetime (`true` = Until I close it, `false` = 10 minutes).
     SetInviteUntilClosed(bool),
@@ -531,13 +535,7 @@ fn known_phone_rows(ui: &mut egui::Ui, phones: &[KnownPhoneRow]) {
         }
     }
     // Always there: a guest who came in by the QR code is not in the list of known phones.
-    let party_btn = ui.button("Party's over").on_hover_text(
-        "Disconnect every guest and game phone right now, also those that came in by the QR \
-         code, and give the Guest and Game QR codes new links.",
-    );
-    if party_btn.clicked() {
-        push_known_phone_action(ui.ctx(), KnownPhonesUiAction::PartyOver);
-    }
+    party_over::button(ui);
 }
 
 pub(in crate::editor::panels) fn pairing_code(
@@ -933,6 +931,8 @@ mod tests {
 
         h.get_by_label("Remove Living Room").click();
         h.get_by_label("Party's over").click();
+        h.run_steps(2);
+        h.get_by_label(party_over::END).click();
         h.run_steps(1);
         assert_eq!(
             take_known_phones_actions(&h.ctx),

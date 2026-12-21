@@ -626,6 +626,7 @@ Enabled
 End Evening wind-down
 End hour
 End the game
+End the party
 ENDS
 Ends at sunrise
 Ends at sunset

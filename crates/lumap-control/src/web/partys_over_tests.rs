@@ -80,3 +80,54 @@ fn partys_over_ends_qr_guests_and_their_streams_and_keeps_the_owner_and_the_room
     room_events.event("patch");
     next_guest.event("patch");
 }
+
+/// The race: a guest asks for its event stream, its token passes, and **Party's over** lands
+/// before the stream's guard is built. The steps are the server's own, in its order
+/// (`resolve_caller_at`, then `stream_phone_guard`, then the stream), with the party in between.
+#[test]
+fn a_guest_stream_whose_token_passed_just_before_partys_over_ends_too() {
+    use crate::web::{auth::RemoteAuth, batch7_routes, phones::PhoneStore, stream};
+    let store = Arc::new(PhoneStore::new_in_memory());
+    let auth = RemoteAuth::following(store.party_count());
+    for role in [RemoteRole::Guest, RemoteRole::Game] {
+        let token = auth.token_for(role);
+        let headers = [("Authorization".to_string(), format!("Bearer {token}"))];
+        let path = "/api/v1/events";
+        let (who, phone, party_at) =
+            batch7_routes::resolve_caller_at(&auth, &store, &headers, path, 0);
+        assert_eq!(who, Some(role));
+        assert!(phone.is_none());
+        assert_eq!(party_at, store.parties());
+
+        store.party_over(0);
+        assert_eq!(
+            batch7_routes::resolve_caller(&auth, &store, &headers, path, 0),
+            (None, None),
+            "the token is dead for every other request"
+        );
+
+        let guard = batch7_routes::stream_phone_guard(&store, None, party_at);
+        let hub = Hub::new();
+        let mut out = Vec::new();
+        stream::run_stream_guarded(
+            &mut out,
+            &hub,
+            role,
+            0,
+            Duration::from_secs(3),
+            "s1",
+            None,
+            Some(&guard),
+        )
+        .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.contains("event: bye\ndata: {\"reason\":\"revoked\"}"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("event: state"),
+            "nothing of the show is sent: {text}"
+        );
+    }
+}

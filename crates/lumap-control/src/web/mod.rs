@@ -411,7 +411,7 @@ fn handle_early_static_or_upload(
     meta: &RequestMeta,
     fixed_empty_body: bool,
     peer_addr: Option<SocketAddr>,
-    phone: std::net::IpAddr,
+    _phone: std::net::IpAddr,
 ) -> Option<tiny_http::Request> {
     let (method, path) = (meta.method.as_str(), meta.path());
     if method == "GET" {
@@ -442,7 +442,6 @@ fn handle_early_static_or_upload(
         batch7_routes::serve_public_shortcut(request, served, meta, fixed_empty_body);
         return None;
     }
-    let _ = phone;
     Some(request)
 }
 
@@ -481,7 +480,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let (method, path) = (meta.method.as_str(), meta.path());
     let pairing = method == "POST" && path == "/api/pair";
     let hook_req = method == "POST" && path.starts_with("/api/hook/");
-    let (role, caller_phone) = batch7_routes::resolve_caller(
+    let (role, caller_phone, party) = batch7_routes::resolve_caller_at(
         served.auth,
         served.phones,
         &meta.headers,
@@ -546,7 +545,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
             .store(unix_secs().max(1), Ordering::Relaxed);
     }
     if method == "GET" && (path == "/api/v1/events" || path == "/api/companion/view.png") {
-        serve_special_get(request, served, &meta, role, caller_phone.as_ref(), path);
+        serve_special_get(request, served, &meta, role, caller_phone.as_ref(), party);
         return;
     }
     dispatch(request, served, &meta, role, caller_phone.as_ref(), &body);
@@ -558,9 +557,9 @@ fn serve_special_get(
     meta: &RequestMeta,
     role: RemoteRole,
     caller_phone: Option<&phones::KnownPhoneSummary>,
-    path: &str,
+    party: u64,
 ) {
-    if path == "/api/v1/events" {
+    if meta.path() == "/api/v1/events" {
         let ask_seq = auth::query_value(&meta.url, "ask_since")
             .and_then(|n| n.parse().ok())
             .unwrap_or(0);
@@ -569,7 +568,7 @@ fn serve_special_get(
             .auth
             .seat_code_from_headers(&meta.headers)
             .and_then(|c| snap.seat_map.get(&c).copied());
-        let guard = batch7_routes::stream_phone_guard(served.phones, caller_phone);
+        let guard = batch7_routes::stream_phone_guard(served.phones, caller_phone, party);
         stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
         served.view_req.store(unix_secs().max(1), Ordering::Relaxed);

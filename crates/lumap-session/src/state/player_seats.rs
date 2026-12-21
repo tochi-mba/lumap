@@ -3,7 +3,8 @@
 //! Each joining phone receives an independent seat (`1..=8`, or Crowd overflow beyond 8),
 //! player colour, pad kind (`paddle`, `stick`, `tap`), monotonic `seq` packet protection,
 //! `0.2 s` center decay on late network, `3.0 s` heartbeat timeout pause, a seat given back after
-//! `20 s` of silence, host authority checks,
+//! `20 s` of silence (a phone waiting in the Crowd is let go after as long), host authority
+//! checks, every seat but the owner's and the whole Crowd emptied at **Party's over**,
 //! and a `20 s` `nics.rs` Wi-Fi diagnostic hint when nobody has joined yet.
 
 use super::Editor;
@@ -104,6 +105,64 @@ struct PhoneSeatsHub {
     lobby: ArcadeLobby,
     inputs: HashMap<u8, SeatInputState>,
     paused_by_phone_timeout: bool,
+    /// The phones waiting in the Crowd, each with when it was last heard. The lobby keeps the
+    /// Crowd's order; this is what lets a phone that went quiet there be let go.
+    crowd_heard: HashMap<String, Instant>,
+    /// The count of **Party's over** these seats were last checked against.
+    party_seen: Option<u64>,
+}
+
+impl PhoneSeatsHub {
+    /// Notes that `seat_id` was just heard in the Crowd, or that it has a seat now.
+    fn heard(&mut self, seat_id: &str, in_crowd: bool, now: Instant) {
+        if in_crowd {
+            self.crowd_heard.insert(seat_id.to_string(), now);
+        } else {
+            self.crowd_heard.remove(seat_id);
+        }
+    }
+
+    /// Lets go of every Crowd phone not heard from for `after`. Returns how many went.
+    fn let_quiet_crowd_go(&mut self, now: Instant, after: Duration) -> usize {
+        let quiet: Vec<String> = self
+            .crowd_heard
+            .iter()
+            .filter(|(_, heard)| now.saturating_duration_since(**heard) >= after)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &quiet {
+            self.crowd_heard.remove(id);
+            self.lobby.leave(id);
+        }
+        quiet.len()
+    }
+
+    /// At a **Party's over** since the last look (`parties` is the count now), empties every
+    /// seat but those of the owner's own link, and the whole Crowd. The phones that came by
+    /// the QR codes are let in no more, so their seats would only hold the game for nobody.
+    /// Returns whether anyone was let go.
+    fn after_party(&mut self, parties: u64) -> bool {
+        let seen = self.party_seen.replace(parties);
+        if seen.is_none_or(|s| s == parties) {
+            return false;
+        }
+        let guests: Vec<(u8, String)> = self
+            .lobby
+            .entries()
+            .iter()
+            .filter(|e| !e.is_full_controller)
+            .map(|e| (e.seat, e.seat_id.clone()))
+            .collect();
+        for (seat, id) in &guests {
+            self.lobby.leave(id);
+            self.inputs.remove(seat);
+        }
+        let crowd: Vec<String> = self.crowd_heard.drain().map(|(id, _)| id).collect();
+        for id in &crowd {
+            self.lobby.leave(id);
+        }
+        !guests.is_empty() || !crowd.is_empty()
+    }
 }
 
 fn seats_store() -> &'static Mutex<HashMap<u64, PhoneSeatsHub>> {
@@ -156,9 +215,25 @@ impl Editor {
         with_seats_mut(self.session_id, |hub| {
             hub.lobby.reset_for_game(kind, now_s);
             hub.inputs.clear();
+            hub.crowd_heard.clear();
             hub.paused_by_phone_timeout = false;
         });
         self.remote_dirty = true;
+    }
+
+    /// **Party's over** empties the game at once: every seat but the owner's and the whole
+    /// Crowd, so the game neither waits for nor counts the phones whose links it just made
+    /// dead. Looks at the [`Self::phone_store`]'s count, so a **Party's over** from the
+    /// owner's phone is seen too: [`Self::poll_remote`] asks after the commands of each frame,
+    /// so a seat asked for just before the party is emptied with the rest. Returns whether
+    /// anyone was let go.
+    pub fn empty_seats_after_partys_over(&mut self) -> bool {
+        let parties = self.phone_store().parties();
+        let emptied = with_seats_mut(self.session_id, |hub| hub.after_party(parties));
+        if emptied {
+            self.remote_dirty = true;
+        }
+        emptied
     }
 
     /// Joins a phone identified by its in-memory `HttpOnly` `seat_id` into the active game.
@@ -170,11 +245,15 @@ impl Editor {
         now_s: f64,
     ) -> JoinOutcome {
         let kind = self.builtin_game_kind().unwrap_or_default();
+        let parties = self.phone_store().parties();
         let outcome = with_seats_mut(self.session_id, |hub| {
+            // The first seat taken is the party the next Party's over ends.
+            hub.party_seen.get_or_insert(parties);
             if hub.lobby.game_kind() != kind && hub.lobby.player_count() == 0 {
                 hub.lobby.reset_for_game(kind, now_s);
             }
             let out = hub.lobby.join(seat_id, is_full_controller, now_s);
+            hub.heard(seat_id, out.overflowed_to_crowd, now);
             if !out.overflowed_to_crowd && out.seat > 0 {
                 let entry = hub
                     .inputs
@@ -194,6 +273,7 @@ impl Editor {
         let left = with_seats_mut(self.session_id, |hub| {
             let seat = hub.lobby.seat_of(seat_id).map(|e| e.seat);
             let removed = hub.lobby.leave(seat_id);
+            hub.crowd_heard.remove(seat_id);
             if let Some(s) = seat {
                 hub.inputs.remove(&s);
             }
@@ -413,6 +493,9 @@ impl Editor {
     /// gamepad player) is never ended here, and while it lasts no phone is timed out at all:
     /// people put their phones down on a break and the screens lock. Every phone's clock
     /// starts again from the moment the game goes on.
+    ///
+    /// A phone waiting in the Crowd that is quiet as long is let go too, so the Crowd's count
+    /// is of phones still there.
     pub fn check_phone_heartbeats(&mut self, now: Instant) -> Vec<u8> {
         let timeout = heartbeat_timeout();
         let release_after = Duration::from_secs_f32(PHONE_SEAT_RELEASE_SECS);
@@ -422,7 +505,13 @@ impl Editor {
                 for st in hub.inputs.values_mut() {
                     st.last_heartbeat = st.last_heartbeat.max(now);
                 }
+                for heard in hub.crowd_heard.values_mut() {
+                    *heard = (*heard).max(now);
+                }
                 return (Vec::new(), Vec::new(), false);
+            }
+            if hub.let_quiet_crowd_go(now, release_after) > 0 {
+                self.remote_dirty = true;
             }
             let mut released: Vec<u8> = hub
                 .inputs
@@ -532,6 +621,11 @@ fn format_wifi_diagnostic() -> String {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "player_seats_party_tests.rs"]
+mod party_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

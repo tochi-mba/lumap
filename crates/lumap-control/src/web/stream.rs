@@ -257,15 +257,20 @@ pub(super) struct StreamGuard {
 }
 
 impl StreamGuard {
-    /// A guard for a stream opened now, by `phone` if it is a remembered one.
+    /// A guard for a stream asked for by `phone` if it is a remembered one, whose token was
+    /// checked after the `party_at`th **Party's over**, counted by
+    /// [`super::batch7_routes::resolve_caller_at`] before the check. Counting here instead
+    /// would let a **Party's over** between the check and this guard pass unseen, and the
+    /// stream of a token it made dead would go on.
     pub(super) fn new(
         store: &Arc<super::phones::PhoneStore>,
         phone: Option<&super::phones::KnownPhoneSummary>,
+        party_at: u64,
     ) -> Self {
         Self {
             store: Arc::clone(store),
             phone: phone.map(|p| p.id.clone()),
-            party_at_open: store.parties(),
+            party_at_open: party_at,
         }
     }
 

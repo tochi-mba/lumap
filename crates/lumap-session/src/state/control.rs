@@ -850,6 +850,7 @@ impl Editor {
                 n += 1;
             }
         }
+        self.empty_seats_after_partys_over(); // A Party's over from the owner's phone, too.
         let should_publish = n > 0
             || self.remote_dirty
             || self.remote_published_port != Some(port)
