@@ -43,6 +43,7 @@ pub mod recorder;
 pub mod room_edges;
 pub mod room_light;
 pub mod sequence;
+pub mod sequence_late;
 pub mod showcase;
 pub mod showmaker;
 pub mod solid_soft;
@@ -51,9 +52,11 @@ pub mod soundscape;
 pub mod spatial_menu;
 #[cfg(feature = "spout")]
 pub use live_input::spout;
+mod late;
 pub mod status;
 pub mod still;
 pub mod style_pack;
+pub use late::Hold;
 pub mod timepiece;
 pub mod video;
 pub mod voice;
@@ -523,6 +526,7 @@ pub fn open_source_with(
 mod shape;
 pub use shape::{shown_aspect, size_at_aspect};
 mod source_set;
+mod source_set_late;
 mod source_set_sync;
 pub use source_set::{missing_frame, SourceSet};
 

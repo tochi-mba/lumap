@@ -1,6 +1,6 @@
-//! Opening a show without stopping the window. A film is probed with `ffprobe` and a picture
-//! decoded on a thread of its own, so the show appears at once: their surfaces stay empty until
-//! each arrives, then fill in. What fails to arrive is said in the status line when it does.
+//! Opening a show without stopping the window. A film is probed with `ffprobe`, and a picture,
+//! a GIF or a folder of pictures decoded, on a thread of its own, so the show appears at once:
+//! their surfaces stay empty until each arrives, then fill in. What fails to arrive is said in the status line when it does.
 //!
 //! The consent gate and the local-path rule still come first: the gate has run on the project
 //! before [`Editor::open_content_as`] is called, and the set refuses a path that is not on this
@@ -22,8 +22,12 @@ pub(crate) enum Opening {
     #[default]
     Now,
     /// Films and pictures on threads of their own, so the window never waits for them; with
-    /// the ffmpeg tools to probe and decode films with (`None`: the ones lumap finds).
-    Later(Option<lumap_sources::video::Tools>),
+    /// the ffmpeg tools to probe and decode films with (`None`: the ones lumap finds), and what
+    /// each picture waits for before it decodes (`None`: nothing; a test holds one there).
+    Later(
+        Option<lumap_sources::video::Tools>,
+        Option<lumap_sources::Hold>,
+    ),
 }
 
 /// The films and pictures of a show just opened that have not arrived yet.
@@ -40,10 +44,15 @@ impl Arriving {
     }
 }
 
-/// True for the content that is slow to open: a film (probed by `ffprobe`) and a picture
-/// (decoded whole).
+/// True for the content that is slow to open: a film (probed by `ffprobe`), a picture and a GIF
+/// or folder of pictures (decoded whole). Each always leaves [`Arriving`]: with its first
+/// picture, or with the reason it failed, or at once with the missing picture when it is
+/// refused.
 fn opens_late(kind: &SourceKind) -> bool {
-    matches!(kind, SourceKind::Video { .. } | SourceKind::Image { .. })
+    matches!(
+        kind,
+        SourceKind::Video { .. } | SourceKind::Image { .. } | SourceKind::Sequence { .. }
+    )
 }
 
 impl Editor {
@@ -54,13 +63,16 @@ impl Editor {
         cameras: &Arc<dyn CameraBackend>,
         opening: Opening,
     ) -> (SourceSet, String, Arriving) {
-        let Opening::Later(tools) = opening else {
+        let Opening::Later(tools, hold) = opening else {
             let (sources, status) = Self::open_content(project, base, cameras);
             return (sources, status, Arriving::default());
         };
         let (mut sources, _) = SourceSet::open_with(&Project::default(), base, cameras);
         if let Some(tools) = tools {
             sources.use_video_tools(tools);
+        }
+        if let Some(hold) = hold {
+            sources.hold_pictures(hold);
         }
         // With no content thread yet, the set opens films and pictures in the background, the
         // way it does for one added to a running show.
@@ -128,3 +140,7 @@ impl Editor {
 #[cfg(test)]
 #[path = "open_later_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "open_later_gif_tests.rs"]
+mod gif_tests;

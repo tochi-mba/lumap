@@ -2,7 +2,6 @@
 
 use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};
 use crate::live_input::camera::CameraBackend;
-use crate::local_path::is_local as local;
 use crate::{
     ambient_post, instep, live_input, open_source_with, pool, room_light, AudioPulse, Frame,
     FrameSource, ShowHour, SongPlace, SourceError, Standby, StaticSource,
@@ -32,6 +31,8 @@ pub(crate) struct SourceCore {
     pub post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
     /// The ffmpeg tools films open with: the ones lumap finds when `None`.
     pub video_tools: Option<crate::video::Tools>,
+    /// Waited for before each photo or picture sequence decodes on its thread (a test's).
+    pub picture_hold: Option<crate::Hold>,
 }
 
 /// All of a project's sources, opened and ready to be polled each frame.
@@ -104,6 +105,7 @@ impl SourceCore {
             bands: None,
             post_memo: HashMap::new(),
             video_tools: None,
+            picture_hold: None,
         }
     }
 
@@ -174,8 +176,8 @@ impl SourceCore {
             }
             self.opened_kinds.insert(s.id.clone(), s.kind.clone());
             self.source_ms.remove(&s.id);
-            let opens_late = matches!(s.kind, SourceKind::Video { .. } | SourceKind::Image { .. });
-            if !(background_video && opens_late) {
+            let late = background_video && crate::source_set_late::opens_late(&s.kind);
+            if !late {
                 cache.remove(&s.id);
             }
             if let SourceKind::Camera { device } = &s.kind {
@@ -196,34 +198,18 @@ impl SourceCore {
                     );
                     self.sources.insert(s.id.clone(), src);
                 }
-                // A path that is not a file here falls to `open_source_with`, which refuses it.
-                SourceKind::Video { path, playback } if background_video && local(path) => {
-                    // Keep any previous frame in `cache` until background probe/decode delivers.
-                    let resolved = crate::resolve(path, base_dir);
-                    let src = Box::new(crate::video::VideoSource::open_background(
-                        self.video_tools
-                            .clone()
-                            .unwrap_or_else(crate::video::Tools::from_env),
-                        &resolved,
-                        *playback,
-                    ));
-                    self.insert_configured(&s.id, src, project);
-                }
-                SourceKind::Image { path }
-                    if background_video
-                        && local(path)
-                        && crate::resolve(path, base_dir).is_file() =>
+                // Films and pictures open on threads (keeping any previous frame in `cache`
+                // until they deliver); a path that is not here is refused at once below.
+                _ => match late
+                    .then(|| self.open_late(&s.kind, base_dir))
+                    .flatten()
+                    .map_or_else(|| open_source_with(s, base_dir, cameras), Ok)
                 {
-                    // The photo decodes on a thread; a file that is not there fails below, at once.
-                    let still =
-                        crate::still::StillSource::open_background(&crate::resolve(path, base_dir));
-                    self.insert_configured(&s.id, Box::new(still), project);
-                }
-                _ => match open_source_with(s, base_dir, cameras) {
                     Ok(src) => self.insert_configured(&s.id, src, project),
                     Err(e) => {
                         log::warn!(event = lumap_core::flight::SOURCE_FAILED, source = s.id.as_str(); "source {:?}: {e}", s.id);
                         errors.push(e);
+                        cache.remove(&s.id);
                         let fallback = Box::new(StaticSource(Arc::new(missing_frame())));
                         self.sources.insert(s.id.clone(), fallback);
                     }

@@ -296,7 +296,14 @@ impl VideoSource {
         if let Err(err) = std::thread::Builder::new()
             .name("lumap-video-probe".into())
             .spawn(move || {
-                let _ = tx.send(probe(&probe_tools, &probe_path));
+                let probed = probe(&probe_tools, &probe_path);
+                // An HDR film asks this ffmpeg whether it can tone-map (`ffmpeg -filters`, up to
+                // its time limit) here, once per ffmpeg, so the answer is known before the
+                // frame loop reads it in `poll_probe` and when the decoder starts.
+                if probed.as_ref().is_ok_and(|info| info.hdr.is_some()) {
+                    probe_tools.supports_tonemap();
+                }
+                let _ = tx.send(probed);
             })
         {
             return Self::failed_open(tools, path, playback, err.to_string());

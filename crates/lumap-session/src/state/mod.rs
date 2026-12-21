@@ -709,7 +709,7 @@ impl Editor {
         cameras: Arc<dyn CameraBackend>,
         consent_dir: Option<PathBuf>,
     ) -> Result<Self, lumap_core::project::ProjectError> {
-        Self::open_in_as(path, cameras, consent_dir, Opening::Later(None))
+        Self::open_in_as(path, cameras, consent_dir, Opening::Later(None, None))
     }
 
     /// [`Editor::open_in`] with the content opened as `opening` says.

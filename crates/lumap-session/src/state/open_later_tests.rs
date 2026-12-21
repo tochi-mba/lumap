@@ -51,7 +51,7 @@ fn open(dir: &Path, tools: Tools) -> Editor {
         &show_with_a_film(dir),
         lumap_sources::live_input::camera::backend(),
         Some(dir.join("this-computer")),
-        Opening::Later(Some(tools)),
+        Opening::Later(Some(tools), None),
     )
     .unwrap()
 }
