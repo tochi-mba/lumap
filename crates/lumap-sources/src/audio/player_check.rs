@@ -74,9 +74,8 @@ pub fn ask_early(tools: &Tools) {
 }
 
 /// What `program` answered, without waiting: `None` while nobody has the answer yet.
-#[cfg(test)]
 #[must_use]
-fn answered(program: &Path) -> Option<bool> {
+pub(crate) fn answered(program: &Path) -> Option<bool> {
     slot(program, false).0.get().copied()
 }
 

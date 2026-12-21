@@ -42,6 +42,7 @@ impl Editor {
         now: f64,
     ) -> Option<bool> {
         match segs {
+            ["game", "enabled"] => Some(self.game_enabled_control(value, false)),
             ["ambient", "path_light"] => {
                 if value.as_bool() == Some(false) {
                     self.cancel_path_light(now);

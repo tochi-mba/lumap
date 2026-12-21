@@ -854,6 +854,17 @@ impl Editor {
             .spawn(move || drop(gone));
     }
 
+    /// The room's one mixer, which a game's placed sounds share: opened at first need (never by
+    /// itself in tests, which hand theirs in with `use_room_mixer`).
+    pub(super) fn room_mixer(&self) -> Option<Arc<MixedAudioOut>> {
+        with_audio_rt_mut(self.session_id, |rt| {
+            if rt.mixed.is_none() && !cfg!(test) {
+                rt.mixed = Some(Arc::new(MixedAudioOut::open_system()));
+            }
+            rt.mixed.clone()
+        })
+    }
+
     /// Plays this show's room sound through `out` (a headless mixer in tests).
     #[cfg(test)]
     pub(crate) fn use_room_mixer(&self, out: Arc<MixedAudioOut>) {

@@ -804,29 +804,6 @@ impl Editor {
         (self.game.prev_south, self.game.prev_start) = (south, start);
     }
 
-    /// Switches Game Mode on or off and binds the Spout receiver when enabled.
-    pub fn toggle_game_mode(&mut self, enabled: bool) -> bool {
-        if enabled {
-            self.request_stage_owner(super::stage::StageTarget::SpoutGame, "Game Mode (Spout)");
-        } else {
-            self.stop_builtin_game_runtime();
-            // The game is gone: its light bar goes back to the Room Lamp.
-            self.game.dev.osc_lightbar = None;
-            self.game.dev.feed.reset();
-        }
-        let changed = self.game_settings(|g| g.enabled = enabled);
-        if enabled {
-            self.sync_game_source();
-            self.status = format!(
-                "Game Mode on: waiting for Spout sender {:?}",
-                self.project.game.spout_sender
-            );
-        } else if changed {
-            self.status = "Game Mode off".to_string();
-        }
-        changed
-    }
-
     /// Updates Game Mode settings in one undoable edit and rebinds the Spout receiver if needed.
     pub fn game_settings(&mut self, f: impl FnOnce(&mut GameConfig)) -> bool {
         self.game_settings_live(true, f)
@@ -895,6 +872,9 @@ impl Editor {
         build_live_audio_features(lv, j.bands(), beat, j.playing())
     }
 }
+
+#[path = "game_switch.rs"]
+pub mod switch;
 
 #[cfg(test)]
 #[path = "game_tests.rs"]

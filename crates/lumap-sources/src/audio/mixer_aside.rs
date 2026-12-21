@@ -76,6 +76,16 @@ impl MixerEngine {
 }
 
 impl MixedAudioOut {
+    /// [`MixedAudioOut::available`] without waiting, for a caller on the frame: true only once
+    /// the `ffplay` check asked aside at start-up has said yes (a headless mixer always is).
+    /// Until then it is false, and a sound asked for in that moment is not played.
+    #[must_use]
+    pub fn available_now(&self) -> bool {
+        self.ffplay
+            .as_deref()
+            .is_none_or(|program| super::super::player_check::answered(program) == Some(true))
+    }
+
     /// Starts the clip at `path` and decodes it on a thread of its own. Never waits for the
     /// decoder.
     pub(super) fn start_clip_aside(
@@ -318,5 +328,23 @@ mod tests {
             again.channels() == 6
         });
         assert_eq!(asked.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_mixer_asked_on_the_frame_never_waits_for_the_ffplay_check() {
+        let program = PathBuf::from(format!("/test/lumap-slow-ffplay-{}", std::process::id()));
+        let (release, wait) = channel::<()>();
+        // A check that cannot finish until the test lets it, as a slow `ffplay -version` is.
+        super::super::super::player_check::ask_early_with(&program, move |_| wait.recv().is_ok());
+        let decoder: ClipDecoder = Arc::new(|_| Err("no sound here".to_string()));
+        let mut out = MixedAudioOut::headless(Arc::clone(&decoder));
+        out.ffplay = Some(program);
+        // Asked while the check runs: "not yet", at once (a wait would hang this test).
+        assert!(!out.available_now());
+        release.send(()).unwrap();
+        until("the check's yes being heard", || out.available_now());
+        assert!(out.available());
+        // A headless mixer plays at once.
+        assert!(MixedAudioOut::headless(decoder).available_now());
     }
 }

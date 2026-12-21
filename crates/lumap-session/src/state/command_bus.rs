@@ -451,7 +451,7 @@ impl Editor {
                         now,
                     );
                     if !changed {
-                        return Err(refused(&address, "Refused"));
+                        return Err(self.refusal_for(&address));
                     }
                 } else {
                     if !self.set_param(&address, value) {
@@ -534,7 +534,7 @@ impl Editor {
                 }
             }
             Command::ToggleGameMode { enabled } => {
-                changed = self.toggle_game_mode(enabled);
+                (changed, message) = self.game_mode_command(enabled);
             }
             Command::SetCompanionEnabled { enabled } => {
                 changed = self.apply_companion_command(CompanionCommand::SetEnabled(enabled));

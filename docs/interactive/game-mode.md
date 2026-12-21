@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [room-games.md, players.md, ../rig/controllers.md, ../developers/game-kit.md]
 ---
 # Game Mode and Room Breaker
@@ -47,6 +47,23 @@ ends the game and gives the wall back to your surfaces through the stage's one o
 With a game of your own on the wall, *Game surface* says where its picture goes: *All surfaces
 (stage)* spreads it over everything you mapped, or pick one surface. *Fallback to Ambient when game
 closes* shows the ambient scene when the game stops, and not a black wall.
+
+Game Mode for your own game switches on and off the same way wherever you ask: *Connect your
+own game*, the wall line's *Stop game mode*, `/game/enabled 1` or `0` over OSC, and the
+lab. Switching it on takes the wall from a built-in game and the ambient scene and starts
+listening for your game's Spout picture; switching it off lets go of both. It works during a
+show too. Over OSC, and during a show, it leaves no step in Undo. The status line says where it stands, for example
+"Game Mode is on: waiting for the Spout sender "lumap-game"." On a computer without Spout it says the
+picture will not arrive.
+
+A message lumap cannot use is refused, and the reason goes on the status line and, as text, to
+`/lumap/refused` on your controller's OSC feedback. `/game/enabled` takes 1 or 0 (also `on`,
+`off`, `true` and `false`). The numbers in `/game/sound/place`,
+`/lumap/stage/audio/sfx_at` and `/lumap/stage/audio/emitter_pos` must be plain numbers: `nan`,
+`inf` or a word in their place refuses the message, for example "/game/sound/place takes plain
+numbers, and "nan" is not one." Placed game sounds play on the room's one sound mixer, and a
+sound asked for in the first moment after lumap starts, before it knows whether `ffplay` is
+there, is skipped instead of holding up the picture.
 
 ### Vision OSC payloads
 

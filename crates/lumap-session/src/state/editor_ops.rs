@@ -316,6 +316,10 @@ impl Editor {
         if self.show_mode {
             return false;
         }
+        // Game Mode is switched whole, the receiver and the wall with the flag.
+        if address == super::game::switch::ENABLED {
+            return self.game_enabled_control(&value, true);
+        }
         let Ok(addr) = ParamAddress::parse(address) else {
             return false;
         };

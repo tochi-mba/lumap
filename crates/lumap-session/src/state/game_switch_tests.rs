@@ -1,0 +1,253 @@
+//! Game Mode switched whole, and a game's OSC refused with a reason, through the real ways in:
+//! an OSC message on lumap's UDP port run by the frame's poll, and a command through the bus,
+//! in edit mode and live.
+#![allow(clippy::unwrap_used)]
+
+use crate::state::Editor;
+use lumap_control::feedback::OscFeedback;
+use lumap_core::command::{Actor, Command, CommandEnvelope};
+use lumap_core::params::ParamValue;
+use lumap_core::project::demo_project;
+use lumap_sources::audio::mixer::{ClipDecoder, MixedAudioOut};
+use std::net::UdpSocket;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Pads `s` with a nul to a multiple of four bytes, as OSC wants.
+fn pad(buf: &mut Vec<u8>, s: &[u8]) {
+    buf.extend_from_slice(s);
+    buf.push(0);
+    while !buf.len().is_multiple_of(4) {
+        buf.push(0);
+    }
+}
+
+/// An OSC message of one float argument.
+fn osc_number(address: &str, v: f32) -> Vec<u8> {
+    let mut buf = Vec::new();
+    pad(&mut buf, address.as_bytes());
+    pad(&mut buf, b",f");
+    buf.extend(v.to_be_bytes());
+    buf
+}
+
+/// An OSC message of one string argument.
+fn osc_text(address: &str, text: &str) -> Vec<u8> {
+    let mut buf = Vec::new();
+    pad(&mut buf, address.as_bytes());
+    pad(&mut buf, b",s");
+    pad(&mut buf, text.as_bytes());
+    buf
+}
+
+/// An editor listening for OSC on a port of its own, with a socket to send from.
+fn listening() -> (Editor, UdpSocket, u16) {
+    let mut e = Editor::new(demo_project(), None);
+    let port = e.start_ephemeral_osc();
+    (e, UdpSocket::bind("127.0.0.1:0").unwrap(), port)
+}
+
+/// Sends `packet` to the editor and polls OSC as frames do until one message has run (or
+/// was refused): the audit then holds its entry.
+fn send(e: &mut Editor, from: &UdpSocket, port: u16, packet: &[u8]) {
+    let before = e.bus.recent_audit().len();
+    from.send_to(packet, ("127.0.0.1", port)).unwrap();
+    let start = Instant::now();
+    while e.bus.recent_audit().len() == before {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "the message never ran"
+        );
+        e.poll_osc();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The reason the bus kept for the last message, when it was refused.
+fn last_refusal(e: &Editor) -> Option<String> {
+    let last = e.bus.recent_audit().back().unwrap();
+    (!last.accepted).then(|| last.reason.clone().unwrap_or_default())
+}
+
+fn bus(e: &mut Editor, enabled: bool) -> Result<lumap_core::command::CommandOutcome, String> {
+    e.dispatch(
+        CommandEnvelope::new(Actor::PhoneRemote, Command::ToggleGameMode { enabled }),
+        1.0,
+    )
+}
+
+/// Game Mode is on whole: the flag, the wall asked for, and the Spout receiver asked to open
+/// for the show's sender (asked even on a computer without Spout, where it cannot open).
+fn assert_on_whole(e: &Editor) {
+    assert!(e.project.game.enabled);
+    assert_eq!(
+        e.game.bound_sender.as_deref(),
+        Some(e.project.game.spout_sender.as_str()),
+        "the Spout receiver was asked to open"
+    );
+    let Some(switch) = e.stage.last_switch.as_ref() else {
+        panic!("the wall was asked for");
+    };
+    assert_eq!(switch.reason, "Game Mode (Spout)");
+}
+
+#[test]
+fn osc_game_enabled_switches_game_mode_on_whole_in_edit_mode_and_live() {
+    for live in [false, true] {
+        let (mut e, from, port) = listening();
+        if live {
+            e.enter_show_mode();
+        }
+        send(&mut e, &from, port, &osc_number("/game/enabled", 1.0));
+        assert_eq!(last_refusal(&e), None, "live: {live}");
+        assert_on_whole(&e);
+        assert!(e.status.starts_with("Game Mode is on"), "{}", e.status);
+        assert_eq!(
+            e.history.undo_len(),
+            0,
+            "a controller leaves no step in Undo"
+        );
+        send(&mut e, &from, port, &osc_number("/game/enabled", 0.0));
+        assert!(!e.project.game.enabled, "live: {live}");
+        assert_eq!(e.game.bound_sender, None, "the receiver is let go");
+        assert_eq!(e.status, "Game Mode is off.");
+    }
+}
+
+#[test]
+fn the_bus_switches_game_mode_whole_in_edit_mode_and_live_and_says_so() {
+    for live in [false, true] {
+        let mut e = Editor::new(demo_project(), None);
+        if live {
+            e.enter_show_mode();
+        }
+        let on = bus(&mut e, true).unwrap();
+        assert!(on.changed, "live: {live}");
+        assert_on_whole(&e);
+        let said = on.message.unwrap();
+        assert!(said.starts_with("Game Mode is on"), "{said}");
+        assert_eq!(said, e.status);
+        // Edits keep one step in Undo; live, nothing is edited.
+        assert_eq!(e.history.undo_len(), usize::from(!live), "live: {live}");
+        let off = bus(&mut e, false).unwrap();
+        assert!(off.changed && !e.project.game.enabled, "live: {live}");
+        assert_eq!(off.message.as_deref(), Some("Game Mode is off."));
+    }
+}
+
+#[test]
+fn osc_game_enabled_refuses_what_is_not_on_or_off_and_says_why_to_feedback() {
+    let (mut e, from, port) = listening();
+    let hears = UdpSocket::bind("127.0.0.1:0").unwrap();
+    hears
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    e.feedback = Some(OscFeedback::new(hears.local_addr().unwrap()).unwrap());
+    let said = "Game Mode takes 1 to switch it on or 0 to switch it off.";
+    // OSC itself drops a float that is not finite; the text is what reaches lumap.
+    for packet in [
+        osc_text("/game/enabled", "maybe"),
+        osc_text("/game/enabled", "nan"),
+    ] {
+        send(&mut e, &from, port, &packet);
+        assert_eq!(last_refusal(&e).as_deref(), Some(said));
+        assert_eq!(e.status, said);
+        assert!(!e.project.game.enabled, "a refused message changes nothing");
+        let mut buf = [0_u8; 512];
+        let n = hears.recv(&mut buf).unwrap();
+        let got = &buf[..n];
+        assert!(got.starts_with(b"/lumap/refused\0"), "{got:?}");
+        assert!(
+            got.windows(said.len()).any(|w| w == said.as_bytes()),
+            "the reason reaches the controller"
+        );
+    }
+    // A number that is not one, through the bus as any controller's value comes.
+    for actor in [Actor::Osc, Actor::Midi] {
+        let refused = e.dispatch(
+            CommandEnvelope::new(
+                actor,
+                Command::SetParam {
+                    address: "/game/enabled".into(),
+                    value: ParamValue::Number(f64::NAN),
+                },
+            ),
+            1.0,
+        );
+        assert_eq!(refused.unwrap_err(), said, "{actor:?}");
+        assert!(!e.project.game.enabled);
+    }
+}
+
+#[test]
+fn game_sound_numbers_that_are_not_numbers_are_refused_with_a_reason() {
+    let (mut e, from, port) = listening();
+    let surface = e.project.surfaces[0].id.clone();
+    for (address, args, bad) in [
+        ("/game/sound/place", "brick nan 0.5 1".to_string(), "nan"),
+        ("/game/sound/place", "brick 0.2 0.5 inf".to_string(), "inf"),
+        (
+            "/lumap/stage/audio/sfx_at",
+            format!("brick {surface} inf 0.5"),
+            "inf",
+        ),
+        (
+            "/lumap/stage/audio/sfx_at",
+            format!("brick {surface} 0.5 0.5 NaN"),
+            "NaN",
+        ),
+        (
+            "/lumap/stage/audio/emitter_pos",
+            "engine 1 nan 2".to_string(),
+            "nan",
+        ),
+    ] {
+        let osc_before = e.game.pending_game_osc.len();
+        send(&mut e, &from, port, &osc_text(address, &args));
+        let said = format!("{address} takes plain numbers, and \"{bad}\" is not one.");
+        assert_eq!(last_refusal(&e), Some(said.clone()), "{address} {args}");
+        assert_eq!(e.status, said);
+        assert_eq!(
+            e.game.pending_game_osc.len(),
+            osc_before,
+            "nothing is answered"
+        );
+    }
+    assert!(e.take_game_sfx().is_empty(), "no sound was queued");
+}
+
+#[test]
+fn placed_game_sounds_over_osc_play_on_the_rooms_one_mixer() {
+    let (mut e, from, port) = listening();
+    let decoder: ClipDecoder = Arc::new(|_| Err("no files in this test".to_string()));
+    let mixer = Arc::new(MixedAudioOut::headless(decoder));
+    e.use_room_mixer(Arc::clone(&mixer));
+    send(
+        &mut e,
+        &from,
+        port,
+        &osc_text("/game/sound/place", "brick 0.2 0.5 1"),
+    );
+    assert_eq!(last_refusal(&e), None);
+    assert_eq!(
+        mixer.active_channels(),
+        1,
+        "the placed sound plays on the room's mixer"
+    );
+    let surface = e.project.surfaces[0].id.clone();
+    send(
+        &mut e,
+        &from,
+        port,
+        &osc_text(
+            "/lumap/stage/audio/sfx_at",
+            &format!("brick {surface} 0.5 0.5"),
+        ),
+    );
+    assert_eq!(last_refusal(&e), None);
+    assert_eq!(
+        mixer.active_channels(),
+        2,
+        "and so does a sound at a surface's point"
+    );
+}
