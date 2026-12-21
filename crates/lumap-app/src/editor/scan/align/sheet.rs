@@ -103,8 +103,15 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
         photo(ui, align);
     }
     let Some(report) = &align.report else {
-        if align.run.is_none() && ui.button("Close alignment check").clicked() {
-            actions.align = Some(Ask::Close);
+        if align.run.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                if align.error.is_some() && ui.button("Check again").clicked() {
+                    actions.align = Some(Ask::Again);
+                }
+                if ui.button("Close alignment check").clicked() {
+                    actions.align = Some(Ask::Close);
+                }
+            });
         }
         return;
     };

@@ -21,7 +21,10 @@ saw, too short, no edge found, no line seen, or over-exposed (dim the room or th
 sides are never counted as aligned. *Apply corrections* moves the corners (or the mask points,
 or the mesh's edge) by what was measured, carried into projector pixels by the scan, as one
 undo step; *Check again* measures afresh; *Apply and check until aligned* repeats both until
-every side is within the tolerance, three rounds at most. Outlines that share an edge are
+every side is within the tolerance, three rounds at most. A check belongs to the surfaces as they
+were when it was made: if one has changed since (its mask or mesh edited, a corner moved, an undo,
+the surface deleted or another show opened), *Apply corrections* moves nothing, says so on the
+status line and drops the old check, and *Check again* measures the surfaces as they are now. Outlines that share an edge are
 photographed separately. A wide lens bends straight edges in the picture: lumap takes the bend
 the room scan measured out of it first. It needs the projectors' windows open, a room scan and the camera, and
 waits while a show is running.

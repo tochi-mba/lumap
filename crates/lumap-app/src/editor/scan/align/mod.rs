@@ -25,6 +25,10 @@ pub use run::Run;
 /// The most rounds of apply-and-check the auto mode runs.
 pub const AUTO_ROUNDS: u32 = 3;
 
+/// What "Apply corrections" says when the surfaces changed after they were checked.
+pub const STALE_REPORT: &str =
+    "The surfaces changed after this check, so its corrections were not applied: check again.";
+
 /// What the panels ask of the alignment check.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ask {
@@ -371,6 +375,11 @@ impl LumapApp {
 
     /// Moves every checked surface by the corrections the last check measured, as one undo
     /// step. How many surfaces moved.
+    ///
+    /// The corrections are refused, all of them and with one sentence, when any surface they
+    /// would move is no longer the one that was checked: each is compared with the surface as
+    /// it is now, so a mask or mesh edited, a surface deleted, an undo or another show opened
+    /// all come to the same answer. The stale report is dropped, so it is not offered again.
     pub(crate) fn apply_alignment(&mut self) -> Result<usize, String> {
         if self.editor.show_mode {
             return Err("Leave show mode to move the surfaces.".into());
@@ -382,23 +391,36 @@ impl LumapApp {
             return Err("These corrections are applied already: check again.".into());
         }
         let mut edits = Vec::new();
+        let mut previous = Vec::new();
         for s in &report.surfaces {
-            let (Some(outline), Some(surface)) = (&s.outline, self.editor.project.surface(&s.id))
-            else {
+            let Some(outline) = &s.outline else {
                 continue;
             };
-            if let Some((warp, masks)) = align::apply(surface, outline, &s.shifts, s.size) {
-                if self.live.align.auto_left > 0 {
-                    let error = s
-                        .checks
-                        .iter()
-                        .filter_map(|c| c.reading().map(|r| r.worst))
-                        .fold(0.0, f64::max);
-                    self.live.align.previous.push((surface.clone(), error));
-                }
-                edits.push((s.id.clone(), warp, masks));
+            if s.shifts.iter().all(Shift::is_none) {
+                continue;
             }
+            let fitted = self
+                .editor
+                .project
+                .surface(&s.id)
+                .map(|surface| (surface, align::apply(surface, outline, &s.shifts, s.size)));
+            let Some((surface, Ok(moved))) = fitted else {
+                return Err(self.refuse_stale_alignment());
+            };
+            let Some((warp, masks)) = moved else {
+                continue;
+            };
+            if self.live.align.auto_left > 0 {
+                let error = s
+                    .checks
+                    .iter()
+                    .filter_map(|c| c.reading().map(|r| r.worst))
+                    .fold(0.0, f64::max);
+                previous.push((surface.clone(), error));
+            }
+            edits.push((s.id.clone(), warp, masks));
         }
+        self.live.align.previous.extend(previous);
         let moved = edits.len();
         if moved > 0 {
             self.editor.edit(move |p| {
@@ -418,6 +440,20 @@ impl LumapApp {
             surfaces = count(moved, "surface")
         );
         Ok(moved)
+    }
+
+    /// Drops a report made before the surfaces changed, says so on the status line, and gives
+    /// the sentence back.
+    fn refuse_stale_alignment(&mut self) -> String {
+        let a = &mut self.live.align;
+        a.report = None;
+        a.textures.clear();
+        a.shown = 0;
+        a.auto_left = 0;
+        a.apply_when_done = false;
+        a.previous.clear();
+        self.editor.status = STALE_REPORT.into();
+        STALE_REPORT.into()
     }
 
     /// Carries out what the panels asked of the alignment check.

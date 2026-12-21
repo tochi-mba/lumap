@@ -236,18 +236,76 @@ fn moved_corners(sides: &[Side], shifts: &[Shift]) -> Vec<Vec2> {
         .collect()
 }
 
+/// Why a check's corrections do not fit the surface they are applied to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mismatch {
+    /// There is not one move for every side of the outline.
+    Shifts {
+        /// Sides in the outline.
+        sides: usize,
+        /// Moves given.
+        shifts: usize,
+    },
+    /// The surface's outline is no longer the one that was checked: its mask, mesh or corners
+    /// were changed, or it is another surface now.
+    Changed,
+}
+
+impl std::fmt::Display for Mismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Shifts { sides, shifts } => write!(
+                f,
+                "The check has {shifts} moves for an outline of {sides} sides."
+            ),
+            Self::Changed => f.write_str("The surface has changed since it was checked."),
+        }
+    }
+}
+
+impl std::error::Error for Mismatch {}
+
 /// The surface's warp and masks with its outline moved by `shifts` (one per side of
-/// `outline`, projector pixels), for a projector of `size`. `None` when nothing moves or the
-/// moved outline cannot be put back into the surface.
+/// `outline`, projector pixels), for a projector of `size`. `Ok(None)` when nothing moves or
+/// the moved outline cannot be put back into the surface.
+///
+/// `outline` must be the surface's outline as it is now ([`outline_of`] for the same `size`):
+/// corrections measured before the surface changed (a mask with fewer points, a moved corner,
+/// another surface under the same id) are refused with [`Mismatch::Changed`], never applied to
+/// the wrong points.
+///
+/// # Errors
+///
+/// [`Mismatch`] when the moves do not fit the outline or the outline does not fit the surface.
 pub fn apply(
     surface: &Surface,
     outline: &Outline,
     shifts: &[Shift],
     size: (u32, u32),
-) -> Option<(WarpKind, Vec<Mask>)> {
-    if shifts.len() != outline.sides.len() || shifts.iter().all(Shift::is_none) {
-        return None;
+) -> Result<Option<(WarpKind, Vec<Mask>)>, Mismatch> {
+    if shifts.iter().all(Shift::is_none) {
+        return Ok(None);
     }
+    if shifts.len() != outline.sides.len() {
+        return Err(Mismatch::Shifts {
+            sides: outline.sides.len(),
+            shifts: shifts.len(),
+        });
+    }
+    if outline_of(surface, size).as_ref() != Some(outline) {
+        return Err(Mismatch::Changed);
+    }
+    Ok(moved(surface, outline, shifts, size))
+}
+
+/// The surface moved by `shifts`, for an outline that is the surface's own and one shift per
+/// side ([`apply`] has made sure of both, so every index below is in range).
+fn moved(
+    surface: &Surface,
+    outline: &Outline,
+    shifts: &[Shift],
+    size: (u32, u32),
+) -> Option<(WarpKind, Vec<Mask>)> {
     let (w, h) = (f64::from(size.0), f64::from(size.1));
     let norm = |p: Vec2| Vec2::new(p.x / w, p.y / h);
     let delta = |d: Vec2| Vec2::new(d.x / w, d.y / h);
@@ -268,7 +326,7 @@ pub fn apply(
                 // A few points, straight between: each is a corner.
                 let mut out = vec![Vec2::ZERO; n];
                 for (c, start) in moved_corners(&outline.sides, shifts).iter().zip(starts) {
-                    out[*start] = *c;
+                    *out.get_mut(*start)? = *c;
                 }
                 out
             } else {
