@@ -904,6 +904,9 @@ mod perform_tests;
 #[allow(clippy::unwrap_used)]
 mod room_edges_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod save_as_tests;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;
 

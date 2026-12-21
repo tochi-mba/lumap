@@ -3,6 +3,11 @@
 //! While a project is dirty the editor writes `<project>.autosave` on an interval, atomically.
 //! On the next open, an autosave that holds something else than the project file is offered for
 //! recovery. It is deleted on a clean save.
+//!
+//! Save As onto another show's file does not delete that file's autosave, which another window
+//! or an earlier run wrote and may be the only copy of its edits: it is set aside as
+//! `<project>.replaced.autosave` (see [`set_aside`]) and offered at the next open of that file,
+//! said as the work of the show the file held before it was replaced.
 
 use lumap_core::project::Project;
 use std::path::{Path, PathBuf};
@@ -21,13 +26,26 @@ pub fn autosave_path(project: &Path) -> PathBuf {
     project.with_file_name(name)
 }
 
+/// How many autosaves set aside for one file are kept and looked for.
+const ASIDE_MAX: u32 = 20;
+
 /// Returns the autosave path when one exists and holds another show than the project file does
 /// (or the project file cannot be read). Their contents are compared and not their times: a
 /// live show writes its projectors' settings into the project file by itself, which makes that
 /// file the newer one without the edits nobody saved. An autosave with nothing of its own is
-/// deleted, so nobody is asked about it.
+/// deleted, so nobody is asked about it. With none beside the file, the first autosave set aside
+/// when another show was saved over it ([`replaced_path`]) is offered, by the same rule.
 pub fn recoverable(project: &Path) -> Option<PathBuf> {
-    let auto = autosave_path(project);
+    offered(project, autosave_path(project)).or_else(|| {
+        (1..=ASIDE_MAX)
+            .map(|n| replaced_path(project, n))
+            .find_map(|aside| offered(project, aside))
+    })
+}
+
+/// `auto` when it is a file holding another show than `project` does; one with nothing of its
+/// own is deleted.
+fn offered(project: &Path, auto: PathBuf) -> Option<PathBuf> {
     if !auto.is_file() {
         return None;
     }
@@ -44,6 +62,65 @@ pub fn recoverable(project: &Path) -> Option<PathBuf> {
         return None;
     }
     Some(auto)
+}
+
+/// The `n`th name an autosave of `project` is set aside under when another show is saved over
+/// that file: `<project>.replaced.autosave`, then `<project>.replaced-2.autosave` and on.
+pub fn replaced_path(project: &Path, n: u32) -> PathBuf {
+    let mut name = project
+        .file_name()
+        .map(std::ffi::OsStr::to_os_string)
+        .unwrap_or_default();
+    if n <= 1 {
+        name.push(".replaced.autosave");
+    } else {
+        name.push(format!(".replaced-{n}.autosave"));
+    }
+    project.with_file_name(name)
+}
+
+/// True when `auto` is an autosave of `project` set aside because another show was saved over
+/// that file: what it holds is the work of the show the file held before, not of the one in it.
+pub fn is_replaced(project: &Path, auto: &Path) -> bool {
+    (1..=ASIDE_MAX).any(|n| replaced_path(project, n) == auto)
+}
+
+/// Sets aside the autosave beside `project` once another show has been saved over that file.
+/// It was not written for the show now in the file, and may be the only copy of the edits of
+/// the one that was there (`before`, as it was read just before the save; `None` when there
+/// was none or it could not be read). One that holds nothing `before` did not goes. Any other
+/// is moved to the first free [`replaced_path`], keeping its time, so the next open of the file
+/// offers it and says whose it is; one that cannot be moved stays where it is. It is never
+/// deleted. Returns where it went.
+pub fn set_aside(project: &Path, before: Option<&Project>) -> Option<PathBuf> {
+    let auto = autosave_path(project);
+    if !auto.is_file() {
+        return None;
+    }
+    if before.is_some_and(|b| Project::load(&auto).is_ok_and(|kept| kept == *b)) {
+        remove(&auto);
+        return None;
+    }
+    let Some(aside) = (1..=ASIDE_MAX)
+        .map(|n| replaced_path(project, n))
+        .find(|p| !p.exists())
+    else {
+        log::warn!(
+            "the autosave {} stays where it is: {ASIDE_MAX} are already set aside beside it",
+            auto.display()
+        );
+        return None;
+    };
+    match std::fs::rename(&auto, &aside) {
+        Ok(()) => Some(aside),
+        Err(e) => {
+            log::warn!(
+                "the autosave {} could not be set aside: {e}",
+                auto.display()
+            );
+            None
+        }
+    }
 }
 
 /// Removes the autosave after a clean save. Missing files are not an error.
@@ -132,6 +209,41 @@ mod tests {
             autosave_path(Path::new("a.toml")),
             PathBuf::from("a.toml.autosave")
         );
+    }
+
+    #[test]
+    fn set_aside_names() {
+        let show = Path::new("/shows/a.lumap.toml");
+        assert_eq!(
+            replaced_path(show, 1),
+            PathBuf::from("/shows/a.lumap.toml.replaced.autosave")
+        );
+        assert_eq!(
+            replaced_path(show, 3),
+            PathBuf::from("/shows/a.lumap.toml.replaced-3.autosave")
+        );
+        assert!(is_replaced(show, &replaced_path(show, 2)));
+        assert!(!is_replaced(show, &autosave_path(show)));
+        assert!(!is_replaced(
+            Path::new("/shows/b.lumap.toml"),
+            &replaced_path(show, 1)
+        ));
+    }
+
+    #[test]
+    fn set_aside_never_deletes_what_holds_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("show.lumap.toml");
+        assert_eq!(set_aside(&project, None), None, "nothing beside it");
+        let auto = autosave_path(&project);
+        // One that cannot be read is still somebody's: it is moved, not deleted.
+        std::fs::write(&auto, "not a show").unwrap();
+        let first = set_aside(&project, Some(&demo_project())).unwrap();
+        assert_eq!(std::fs::read(&first).unwrap(), b"not a show");
+        // No show was there before: what it holds is kept.
+        demo_project().save(&auto).unwrap();
+        assert_eq!(set_aside(&project, None), Some(replaced_path(&project, 2)));
+        assert!(!auto.exists());
     }
 
     #[test]

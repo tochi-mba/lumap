@@ -78,7 +78,16 @@ pub fn dialogs(
                 ui.set_max_width(max_w);
                 ui.heading("Recover autosave?");
                 ui.add_space(4.0);
+                let replaced = editor
+                    .path
+                    .as_deref()
+                    .is_some_and(|p| crate::autosave::is_replaced(p, &auto));
                 ui.label(match editor.path.as_deref().and_then(|p| p.file_name()) {
+                    Some(name) if replaced => format!(
+                        "Another show was saved over {}. This is the unsaved work of the show \
+                         that file held before. {modified_note}",
+                        name.to_string_lossy()
+                    ),
                     Some(name) => format!(
                         "lumap closed before the last changes to {} were saved. {modified_note}",
                         name.to_string_lossy()
@@ -86,10 +95,13 @@ pub fn dialogs(
                     None => format!("lumap closed before a new show was saved. {modified_note}"),
                 });
                 ui.add_space(4.0);
-                ui.label(
+                ui.label(if replaced {
+                    "Recover puts that older show in place of the one open now, for you to save \
+                     under another name. Discard deletes it for good."
+                } else {
                     "Recover brings the unsaved work back, for you to save. Discard deletes it \
-                     for good.",
-                );
+                     for good."
+                });
                 ui.add_space(4.0);
                 ui.label(RichText::new(auto.display().to_string()).weak().small());
                 ui.add_space(10.0);

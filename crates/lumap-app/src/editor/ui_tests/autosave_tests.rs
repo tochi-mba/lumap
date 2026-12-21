@@ -22,6 +22,43 @@ fn started(every: std::time::Duration) -> Harness<'static, LumapApp> {
 }
 
 #[test]
+fn opening_a_file_another_show_was_saved_over_says_whose_the_offered_work_is() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let theirs = dir.path().join("theirs.lumap.toml");
+    let mut show = demo_project();
+    show.name = "their show".into();
+    show.save(&theirs).unwrap();
+    show.name = "their unsaved work".into();
+    show.save(&crate::autosave::autosave_path(&theirs)).unwrap();
+
+    // Another show is saved over the file through Save As.
+    let mine = dir.path().join("mine.lumap.toml");
+    let mut other = demo_project();
+    other.name = "my show".into();
+    other.save(&mine).unwrap();
+    let mut e = Editor::open(&mine).unwrap();
+    e.save_as(&theirs).unwrap();
+
+    // Opened again from the menu, it offers that work as the older show's.
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert!(h.state_mut().perform(Pending::Open(theirs.clone())));
+    settle(&mut h);
+    assert!(h.query_by_label("Recover autosave?").is_some());
+    assert!(h
+        .query_by_label_contains(
+            "Another show was saved over theirs.lumap.toml. This is the unsaved work of the show \
+             that file held before."
+        )
+        .is_some());
+    assert!(h
+        .query_by_label_contains("lumap closed before the last changes")
+        .is_none());
+    click(&mut h, "Recover");
+    assert_eq!(h.state().editor.project.name, "their unsaved work");
+}
+
+#[test]
 fn opening_touching_nothing_and_closing_leaves_nothing_to_recover() {
     use lumap_core::params::ParamValue;
     use std::time::Duration;

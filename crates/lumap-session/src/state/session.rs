@@ -9,6 +9,11 @@ use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+/// What the status line says when the autosave on offer is the unsaved work of the show a file
+/// held before another show was saved over it (see `autosave::set_aside`), followed by its path.
+pub const REPLACED_FOUND: &str = "Found the unsaved work of the show this file held before \
+     another show was saved over it. Recover would put that older show in place of this one:";
+
 impl Editor {
     /// Asks to do `action`; returns true when it may proceed now, false when the user must
     /// first decide about unsaved changes (the action is parked in `pending`).
@@ -61,6 +66,11 @@ impl Editor {
         self.stop_trying();
         let mut project = self.project.clone();
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
+        // Another file's autosave is not this window's to delete: it is checked against that
+        // file as it was before this show goes over it (see `autosave::set_aside`).
+        let replaced = (self.path.as_deref() != Some(path)
+            && autosave::autosave_path(path).is_file())
+        .then(|| Project::load(path).ok());
         // The file keeps the consents its author gave; only this computer's book decides
         // what is on here.
         self.for_the_file(&project)
@@ -93,8 +103,18 @@ impl Editor {
                 self.reload_sources();
             }
         }
-        if self.recovery.as_deref() != Some(autosave::autosave_path(path).as_path()) {
-            autosave::discard(path);
+        let beside = autosave::autosave_path(path);
+        let ours =
+            self.recovery.as_ref() == Some(&beside) || self.autosaved.as_ref() == Some(&beside);
+        match replaced {
+            // Saved over another show: its unsaved work is kept aside and offered at its next
+            // open, said as from before this file was replaced.
+            Some(before) if !ours => {
+                autosave::set_aside(path, before.as_ref());
+            }
+            // One on offer is still somebody's to decide about; this window's own goes below.
+            _ if self.recovery.as_ref() == Some(&beside) => {}
+            _ => autosave::discard(path),
         }
         // A draft that is not this show's may be the only copy of another: it stays.
         self.drop_autosave();
@@ -173,7 +193,16 @@ impl Editor {
             draft = self.path.is_none();
             "the show was saved by itself"
         );
-        self.autosaved = Some(auto);
+        // A set-aside autosave that was brought back lives on in this one now.
+        if let Some(before) = self.autosaved.replace(auto) {
+            let aside = self
+                .path
+                .as_deref()
+                .is_some_and(|p| autosave::is_replaced(p, &before));
+            if aside && self.autosaved.as_ref() != Some(&before) {
+                autosave::remove(&before);
+            }
+        }
         self.autosave.mark_saved(now);
         // The draft may be brought back: the scans it names are never removed.
         crate::scan::takes::written(self);
@@ -318,7 +347,15 @@ impl Editor {
     /// Offers the autosave `auto` to bring back, said after whatever opening the show said
     /// (what its file turned on that stays off here, what was put right), never instead of it.
     pub fn offer_recovery(&mut self, auto: PathBuf) {
-        let found = format!("autosave found: {}", auto.display());
+        let replaced = self
+            .path
+            .as_deref()
+            .is_some_and(|p| autosave::is_replaced(p, &auto));
+        let found = if replaced {
+            format!("{REPLACED_FOUND} {}", auto.display())
+        } else {
+            format!("autosave found: {}", auto.display())
+        };
         self.status = if self.status.is_empty() || self.status == "ready" {
             found
         } else {
