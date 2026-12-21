@@ -269,8 +269,12 @@ it runs.</p>
 and inbound webhook endpoints (<strong>+ Add inbound webhook</strong> -&gt; <code>POST /api/hook/&lt;id&gt;</code>).</li>
 <li>Outbound targets stay limited to local network addresses and block cloud metadata endpoints by
 default unless explicitly overridden under <em>Advanced network settings</em>.</li>
-<li>Inbound webhooks accept optional <code>X-Webhook-Secret</code>, <code>Authorization: Bearer</code>, or <code>?secret=</code>
-credentials per endpoint alongside optional <em>Notification</em> webhooks under <em>Connect other things</em>.</li>
+<li>Every inbound webhook needs its secret, sent as <code>X-Webhook-Secret</code>, <code>Authorization: Bearer</code>, or
+<code>?secret=</code>. <strong>+ Add inbound webhook</strong> makes a random one; type your own in
+<em>Shared secret (kept private)</em> to change it. A hook with no secret (one saved by an older lumap)
+answers nobody: its card says <em>No secret: off until you set one</em>, and a call to it is refused
+with the same reason in the status line. <em>Notification</em> webhooks are under <em>Connect other
+things</em>.</li>
 </ul>
 <h2 id="conditions">Conditions <a class="heading-link" href="#conditions" aria-label="Link to: Conditions"><span aria-hidden="true">#</span></a></h2>
 <p><em>Between hours</em>, <em>Ambient is on</em>, <em>Show is running</em>, and <em>Sun is up</em> (untick it for <em>After

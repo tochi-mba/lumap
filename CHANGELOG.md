@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A question the companion is waiting on is shown once, beside its Yes and No, not also in the conversation above.
+- *Put it back* no longer moves the picture in a room where nothing moved, and changes nothing when somebody covers most of the camera's view.
+- The phone remote refuses file paths as soundboard sounds and as cast photos or films, keeps a pointer with the phone or seat that sent it, and stops guests pressing wall buttons during a game. Webhook answers are capped at 1 MiB within one deadline. Every inbound webhook needs a secret: new ones get a random one, and older ones with none stay off until one is set.
+- The guide and this changelog no longer describe what lumap does not do yet (a depth sensor, shadow and two-camera touch, taking one more look, the talk policy, secret hands, choosing Path Light surfaces), the OSC page lists ten addresses it was missing, and the offer to take one more photo is hidden until something takes it.
 - A show file with a number lumap cannot use (a `nan`, an `inf`, or a value far out of range) opens with that value reset to its default and a message saying so, instead of ending lumap. Make the show and Clear no longer remove your own surfaces, content and cues whose names start with `show-`. Night mode's warm, dim filter stays on while the companion is on the wall.
 - A source picture over 8192 px a side is drawn halved instead of ending lumap, a graphics error is logged instead of stopping the show, and a surface whose corners cannot be warped is left out instead of blacking out its whole projector. Sharpen is held to 0 to 2 in both renderers, and `lumap render` reports the size it actually wrote.
 - A show or map someone sends can no longer name a folder outside its scans. Saving a room spot again, or exporting a map beside its show, no longer deletes the scans it copies. A scan folder whose pictures are of mixed sizes is refused with a reason instead of closing lumap, and a camera that changes its picture size during a scan stops that projector's scan and says so.
