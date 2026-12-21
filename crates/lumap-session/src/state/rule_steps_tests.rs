@@ -112,9 +112,12 @@ fn twenty_firings_of_one_rule_are_one_step_and_the_persons_edit_stays_undoable()
     assert_eq!(e.history.undo_label(), Some("Automation: dim"));
 
     assert!(e.undo());
+    // Before the first firing the controller had already brought the value to 0.9 (it moves
+    // first in every round); that live move is not the rule's, so Undo leaves it.
     assert!(
-        (opacity(&e, "wall-left") - 1.0).abs() < 1e-6,
-        "back to before the first firing"
+        (opacity(&e, "wall-left") - 0.9).abs() < 1e-6,
+        "back to before the first firing: {}",
+        opacity(&e, "wall-left")
     );
     assert!(
         (e.project.master - 0.3).abs() < 1e-9,
