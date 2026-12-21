@@ -486,6 +486,11 @@ fn stream_upload_file(
             }
         }
     }
+    // A sender cut off part way (a stall past the idle deadline) ends the body early.
+    if total < declared {
+        let _ = std::fs::remove_file(&dest);
+        return Err((400, "Incomplete media upload.".into()));
+    }
     Ok(dest)
 }
 

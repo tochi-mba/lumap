@@ -1,4 +1,11 @@
 //! Keep slow phone uploads out of the editor and limit outstanding reads per peer.
+//!
+//! A request must arrive whole within [`Deadlines::request`], so a phone that trickles its
+//! bytes cannot hold one of the server's few workers. An upload the server has accepted
+//! ([`Gate::begin_upload`]) is held to a deadline that moves while its bytes keep coming
+//! instead: it is cut off after [`Deadlines::idle`] with nothing, or after
+//! [`Deadlines::upload`] in all, and at most [`Deadlines::uploads`] arrive at once, so the
+//! other workers keep answering everybody else.
 use super::send_http_text;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
@@ -13,6 +20,32 @@ const RELAY_MAGIC: [u8; 4] = *b"LMP1";
 const RELAY_HEADER_LEN: usize = 21;
 const NIC_CACHE_TTL: Duration = Duration::from_secs(5);
 const MAX_TRACKED_PHONES: usize = 64;
+
+/// How long the phone gate lets a request take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Deadlines {
+    /// A request, head and body, must have arrived within this.
+    pub(super) request: Duration,
+    /// An accepted upload is cut off when no byte has come for this long.
+    pub(super) idle: Duration,
+    /// No upload may take longer than this in all.
+    pub(super) upload: Duration,
+    /// At most this many uploads arrive at once. The server answers on four workers; this
+    /// leaves the rest to everybody else.
+    pub(super) uploads: usize,
+}
+
+impl Default for Deadlines {
+    fn default() -> Self {
+        Self {
+            request: Duration::from_secs(5),
+            idle: Duration::from_secs(20),
+            // A 250 MB film at 1.5 Mbit/s, the worst Wi-Fi worth waiting for.
+            upload: Duration::from_mins(25),
+            uploads: 2,
+        }
+    }
+}
 
 /// How many external devices reached the remote server and when the latest request arrived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,8 +96,26 @@ pub(super) fn decode_relay_header(buf: &[u8; RELAY_HEADER_LEN]) -> Option<IpAddr
 struct Connection {
     phone: TcpStream,
     upstream: TcpStream,
+    /// When the request now arriving began, if one is.
     since: Option<Instant>,
+    /// When its latest byte came.
+    last_byte: Instant,
+    /// The request is an accepted upload ([`Gate::begin_upload`]).
+    upload: bool,
     ip: IpAddr,
+}
+
+impl Connection {
+    /// True when the request now arriving has had longer than `d` allows.
+    fn overdue(&self, d: &Deadlines) -> bool {
+        self.since.is_some_and(|t| {
+            if self.upload {
+                t.elapsed() >= d.upload || self.last_byte.elapsed() >= d.idle
+            } else {
+                t.elapsed() >= d.request
+            }
+        })
+    }
 }
 
 #[derive(Default)]
@@ -79,6 +130,7 @@ struct ContactState {
 pub(super) struct GateInner {
     connections: Mutex<HashMap<SocketAddr, Connection>>,
     contact: Mutex<ContactState>,
+    deadlines: Mutex<Deadlines>,
 }
 
 #[derive(Clone, Default)]
@@ -147,16 +199,32 @@ impl Gate {
         self.pump_inline(key, stream, &mut server, &mut back)
     }
 
+    fn deadlines(&self) -> Deadlines {
+        *self
+            .0
+            .deadlines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Holds requests to `deadlines` from now on.
+    #[cfg(test)]
+    pub(super) fn set_deadlines(&self, deadlines: Deadlines) {
+        *self
+            .0
+            .deadlines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = deadlines;
+    }
+
     fn expire(&self, all: bool) {
+        let deadlines = self.deadlines();
         self.0
             .connections
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|_, c| {
-                if all
-                    || c.since
-                        .is_some_and(|t| t.elapsed() >= Duration::from_secs(5))
-                {
+                if all || c.overdue(&deadlines) {
                     let _ = c.phone.shutdown(Shutdown::Both);
                     let _ = c.upstream.shutdown(Shutdown::Both);
                     return false;
@@ -208,6 +276,8 @@ impl Gate {
                 phone: phone.try_clone()?,
                 upstream: server.try_clone()?,
                 since: Some(Instant::now()),
+                last_byte: Instant::now(),
+                upload: false,
                 ip,
             },
         );
@@ -280,7 +350,9 @@ impl Gate {
                 .unwrap_or_else(PoisonError::into_inner)
                 .get_mut(&key)
             {
-                c.since.get_or_insert_with(Instant::now);
+                let now = Instant::now();
+                c.since.get_or_insert(now);
+                c.last_byte = now;
             }
             if server.write_all(&buf[..n]).is_err() {
                 break;
@@ -333,6 +405,7 @@ impl Gate {
     }
 
     pub(super) fn complete(&self, request: &Request) -> bool {
+        let deadlines = self.deadlines();
         let mut active = self
             .0
             .connections
@@ -341,9 +414,31 @@ impl Gate {
         let Some(c) = request.remote_addr().and_then(|a| active.get_mut(a)) else {
             return false;
         };
-        c.since
-            .take()
-            .is_none_or(|t| t.elapsed() < Duration::from_secs(5))
+        let in_time = !c.overdue(&deadlines);
+        c.since = None;
+        c.upload = false;
+        in_time
+    }
+
+    /// Holds the request now arriving from `addr` to the upload deadlines: it may take as long
+    /// as its bytes keep coming. False when [`Deadlines::uploads`] are already arriving (or the
+    /// connection is gone); the caller refuses it then.
+    pub(super) fn begin_upload(&self, addr: Option<SocketAddr>) -> bool {
+        let deadlines = self.deadlines();
+        let mut active = self
+            .0
+            .connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if active.values().filter(|c| c.upload).count() >= deadlines.uploads {
+            return false;
+        }
+        let Some(c) = addr.and_then(|a| active.get_mut(&a)) else {
+            return false;
+        };
+        c.upload = true;
+        c.last_byte = Instant::now();
+        true
     }
 
     pub(super) fn close_upload(&self, addr: Option<SocketAddr>) {
@@ -377,6 +472,18 @@ impl Gate {
         }
     }
 }
+
+#[cfg(test)]
+impl super::RemoteServer {
+    /// Holds this server's requests to `deadlines`, so a test need not wait seconds.
+    pub(super) fn set_deadlines(&self, deadlines: Deadlines) {
+        self.reachability.set_deadlines(deadlines);
+    }
+}
+
+/// The answer to an upload refused because [`Deadlines::uploads`] are already arriving.
+pub(super) const UPLOADS_BUSY: &str =
+    r#"{"error":"Another upload is still arriving. Send this one when it has finished."}"#;
 
 pub(super) fn read(mut request: Request, pairing: bool, gate: &Gate) -> Option<(Request, String)> {
     let limit = if pairing { 1024 } else { 64 * 1024 };

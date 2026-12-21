@@ -189,19 +189,72 @@ impl Editor {
         Ok((dest, validated))
     }
 
-    /// Promotes a temporary cast item (`"Keep in room"`): it no longer expires.
+    /// Promotes a temporary cast item (`"Keep in room"`): it no longer expires, and a photo or
+    /// film sent from a phone is copied out of the temp folder (see [`Self::keep_cast_file`]).
     pub fn pin_cast_to_room(&mut self, cast_id: &str) -> bool {
-        let found = with_cast_mut(self.session_id, |st| {
-            if let Some(entry) = st.entries.iter_mut().find(|e| e.cast_id == cast_id) {
-                entry.expires_at_s = None;
-                return true;
-            }
-            false
+        let piece = with_cast_mut(self.session_id, |st| {
+            st.entries
+                .iter_mut()
+                .find(|e| e.cast_id == cast_id)
+                .map(|entry| {
+                    entry.expires_at_s = None;
+                    entry.piece_id.clone()
+                })
         });
-        if found {
-            self.keep_room_ambient();
+        let Some(piece_id) = piece else {
+            return false;
+        };
+        self.keep_cast_file(&piece_id);
+        self.keep_room_ambient();
+        true
+    }
+
+    /// The folder kept casts are copied into: `kept-casts` beside the room file, or beside the
+    /// show file when there is no room file.
+    #[must_use]
+    pub fn kept_casts_dir(&self) -> Option<PathBuf> {
+        let home = self.room_file.as_deref().or(self.path.as_deref())?;
+        Some(home.parent()?.join("kept-casts"))
+    }
+
+    /// A kept cast's photo or film still lives in the temp folder, which the system may clean:
+    /// copy it into [`Self::kept_casts_dir`] and point the piece's source at the copy. Returns
+    /// the copy, or `None` when nothing needed copying or it could not be (said in the status).
+    pub fn keep_cast_file(&mut self, piece_id: &str) -> Option<PathBuf> {
+        let source_id = self.project.ambient.piece(piece_id)?.source.clone();
+        let from = match &self.project.source(&source_id)?.kind {
+            SourceKind::Image { path } | SourceKind::Video { path, .. } => PathBuf::from(path),
+            _ => return None,
+        };
+        let temp = [cast_upload_dir(), self.cast_cache_dir()];
+        if !temp.iter().any(|d| from.starts_with(d)) {
+            return None;
         }
-        found
+        let Some(dir) = self.kept_casts_dir() else {
+            self.status = "The kept cast stays in the temp folder until the show is saved, \
+                           because there is no room or show file to keep it beside."
+                .into();
+            return None;
+        };
+        let to = dir.join(from.file_name()?);
+        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(&from, &to)) {
+            self.status = format!(
+                "The kept cast could not be copied beside the room file, so a temp clean-up \
+                 may remove it: {e}"
+            );
+            return None;
+        }
+        let kept = to.to_string_lossy().into_owned();
+        self.edit_ambient_named("Keep cast in room", move |p| {
+            if let Some(source) = p.sources.iter_mut().find(|s| s.id == source_id) {
+                if let SourceKind::Image { path } | SourceKind::Video { path, .. } =
+                    &mut source.kind
+                {
+                    *path = kept;
+                }
+            }
+        });
+        Some(to)
     }
 
     /// Executes a Phone Cast or Aim-and-Flick request against `self.cast_rules()`.
@@ -644,5 +697,49 @@ mod tests {
         assert_eq!(ed.run_remote_command(cast(&inside), 2.0), Ok(true));
         let _ = std::fs::remove_file(&inside);
         let _ = std::fs::remove_dir_all(&outside_dir);
+    }
+
+    #[test]
+    fn keeping_a_cast_copies_its_file_beside_the_room_file() {
+        use lumap_control::web::cast::CastRouteAction;
+        use lumap_control::web::RemoteCommand;
+        let home = tempfile::tempdir().unwrap();
+        let mut ed = Editor::new(demo_project(), None);
+        ed.room_file = Some(home.path().join("ambient-room.toml"));
+        let wall = ed.project.surfaces[0].id.clone();
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 7];
+        let uploads = cast_upload_dir();
+        std::fs::create_dir_all(&uploads).unwrap();
+        let sent = uploads.join(format!("cast-keep-{}.png", std::process::id()));
+        std::fs::write(&sent, png).unwrap();
+        let cast = RemoteCommand::Cast(CastRouteAction::CastItem {
+            cast_id: Some("cast-keep".into()),
+            kind: CastKind::Image,
+            surface_id: wall,
+            payload: sent.to_string_lossy().into_owned(),
+            title: None,
+            policy_override: Some(ConflictPolicy::TemporaryOverlay),
+            via_flick: false,
+        });
+        assert_eq!(ed.run_remote_command(cast, 1.0), Ok(true));
+        let pin = RemoteCommand::Cast(CastRouteAction::PinCast {
+            cast_id: "cast-keep".into(),
+        });
+        assert_eq!(ed.run_remote_command(pin, 2.0), Ok(true));
+
+        let kept = home
+            .path()
+            .join("kept-casts")
+            .join(sent.file_name().unwrap());
+        assert_eq!(std::fs::read(&kept).unwrap(), png);
+        let shows_kept = ed.project.sources.iter().any(
+            |s| matches!(&s.kind, SourceKind::Image { path } if Path::new(path) == kept.as_path()),
+        );
+        assert!(shows_kept, "the piece still shows the temp file");
+        // The temp folder can be cleaned now: the room keeps its copy.
+        std::fs::remove_file(&sent).unwrap();
+        assert!(kept.is_file());
+        // The kept piece no longer expires.
+        assert_eq!(ed.tick_cast_overlays(1.0e9), 0);
     }
 }

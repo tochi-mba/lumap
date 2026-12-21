@@ -292,6 +292,18 @@ pub(super) fn handle_cast_upload_http(
         );
         return;
     }
+    if !served.gate.begin_upload(peer_addr) {
+        served.gate.close_upload(peer_addr);
+        send_http_text_opt(
+            request,
+            503,
+            "application/json",
+            intake::UPLOADS_BUSY.into(),
+            None,
+            true,
+        );
+        return;
+    }
     let kind_hdr = meta.header("X-Lumap-Cast-Kind").unwrap_or("");
     let filename_hdr = meta.header("X-Lumap-Cast-Filename").unwrap_or("");
     let surface_hdr = meta.header("X-Lumap-Cast-Surface").unwrap_or("");

@@ -510,6 +510,18 @@ pub(super) fn handle_http(
         );
         return;
     }
+    if !gate.begin_upload(peer_addr) {
+        gate.close_upload(peer_addr);
+        send_http_text_opt(
+            request,
+            503,
+            "application/json",
+            super::intake::UPLOADS_BUSY.into(),
+            None,
+            true,
+        );
+        return;
+    }
     let headers = PhotoHeaders {
         content_type: meta.header("Content-Type"),
         purpose: meta.header("X-Lumap-Photo-Purpose"),
