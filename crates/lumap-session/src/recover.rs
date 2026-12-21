@@ -88,15 +88,8 @@ pub fn note(resume: Resume) {
     }
 }
 
-/// True when a panic at `file` came out of the graphics library.
-pub fn graphics(file: &str) -> bool {
-    file.replace('\\', "/").split('/').any(|part| {
-        part.starts_with("wgpu")
-            || part.starts_with("egui_wgpu")
-            || part.starts_with("lumap-render")
-            || part.starts_with("lumap_render")
-    })
-}
+mod card;
+pub use card::graphics;
 
 /// When these arguments say lumap was last restarted (`--resumed-at=N` or `--resumed-at N`).
 pub fn last(args: &[OsString]) -> Option<u64> {
@@ -678,19 +671,6 @@ mod tests {
 
     fn os(args: &[&str]) -> Vec<OsString> {
         args.iter().map(OsString::from).collect()
-    }
-
-    #[test]
-    fn only_a_panic_inside_the_graphics_library_counts() {
-        assert!(graphics(
-            r"C:\Users\x\.cargo\registry\src\index.crates.io-1949\wgpu-core-30.0.1\src\device\queue.rs"
-        ));
-        assert!(graphics(
-            "/home/x/.cargo/registry/src/i/wgpu-hal-30.0.0/src/dx12/mod.rs"
-        ));
-        assert!(!graphics("crates/lumap-app/src/editor/mod.rs"));
-        assert!(graphics("crates/lumap-render/src/gpu/mod.rs"));
-        assert!(graphics("/home/x/egui_wgpu-0.34/src/renderer.rs"));
     }
 
     #[test]
