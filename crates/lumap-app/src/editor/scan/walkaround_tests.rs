@@ -59,10 +59,7 @@ fn walkaround_refuses_empty_camera_then_captures_marks_seat_and_flies() {
         st.camera = listed(CameraHub::new(Arc::clone(&cam) as _));
         let _ = st.camera.ensure("Cam", Instant::now());
     }
-    for _ in 0..8 {
-        h.run_steps(1);
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    wait_for_camera_frame(&mut h);
     click_label(&mut h, "Take photo from here");
     assert_eq!(h.state().panels.walkaround.spots.len(), 1);
 
@@ -188,6 +185,9 @@ fn remove_spot_button_deletes_spot_seat_and_saved_folder() {
 
     click_label(&mut h, "Rig");
     click_label(&mut h, "Use walkaround");
+    // The camera opens on a thread of its own once the card asks for it: until its first
+    // picture is in, the photo button rightly says there is no picture yet.
+    wait_for_camera_frame(&mut h);
     click_label(&mut h, "Take photo from here");
     assert_eq!(h.state().panels.walkaround.spots.len(), 1);
     assert_eq!(walkaround_store::load(&dir).len(), 1);

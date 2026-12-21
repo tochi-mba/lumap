@@ -53,8 +53,10 @@ struct Rig {
     out: String,
     shown: Arc<Mutex<Frame>>,
     camera: Arc<FakeCamera>,
-    /// The last pattern drawn, kept as grey to sample.
-    pattern: Option<(usize, Gray)>,
+    /// The last pattern drawn, kept as grey to sample, with the very picture it came from:
+    /// holding that keeps its memory from being reused, so a new pattern made where an old
+    /// one was freed is never taken for the old one (an address alone is not a name).
+    pattern: Option<(Arc<Frame>, Gray)>,
     true_p: Homography,
     /// A person standing in front of the wall over this box of the camera's picture.
     person: Option<[u32; 4]>,
@@ -167,12 +169,15 @@ impl Rig {
             .as_ref()
             .map(|(_, f)| Arc::clone(f));
         if let Some(f) = &pat {
-            let id = Arc::as_ptr(f) as usize;
-            if self.pattern.as_ref().is_none_or(|(p, _)| *p != id) {
+            if self
+                .pattern
+                .as_ref()
+                .is_none_or(|(p, _)| !Arc::ptr_eq(p, f))
+            {
                 let g = Gray::from_fn(f.width, f.height, |x, y| {
                     f.rgba[((y * f.width + x) * 4) as usize]
                 });
-                self.pattern = Some((id, g));
+                self.pattern = Some((Arc::clone(f), g));
             }
         }
         let out = self.app.editor.project.output(&self.out).unwrap();
