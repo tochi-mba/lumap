@@ -55,17 +55,27 @@ impl Resumed {
         editor.status = said;
     }
 
-    /// Blackout and Master as they were, live the way a controller sets them.
+    /// Blackout and Master as they were, live the way a controller sets them. Only a value that
+    /// differs from the show's is sent, and putting it back does not count as an edit: the
+    /// show is as unsaved as it was before.
     fn put_back_the_light(&self, editor: &mut Editor, clock: f64) {
-        let mut patches = vec![("/show/blackout", ParamValue::Bool(self.blackout))];
-        if let Some(master) = self.master.filter(|m| m.is_finite()) {
-            patches.push(("/show/master", ParamValue::Number(master.clamp(0.0, 1.0))));
+        let mut patches = Vec::new();
+        if self.blackout != editor.project.blackout {
+            patches.push(("/show/blackout", ParamValue::Bool(self.blackout)));
         }
+        if let Some(master) = self.master.filter(|m| m.is_finite()) {
+            let master = master.clamp(0.0, 1.0);
+            if (master - editor.project.master).abs() > 1e-12 {
+                patches.push(("/show/master", ParamValue::Number(master)));
+            }
+        }
+        let dirty = editor.dirty;
         for (address, value) in patches {
             if let Ok(address) = ParamAddress::parse(address) {
                 editor.handle_control(&ParamPatch { address, value }, clock);
             }
         }
+        editor.dirty = dirty;
     }
 }
 
@@ -450,6 +460,31 @@ mod tests {
         assert!(editor.show_mode);
         assert_eq!(editor.cues.current, Some(last));
         assert_eq!(editor.cue_on_the_wall(), resumed.cue.as_deref());
+        // Blackout and Master as the show has them are not sent again, nor is a changed one an
+        // edit to save.
+        let mut light = Editor::new(demo_project(), None);
+        light.project.master = 1.0;
+        let clock = light.sources.time();
+        Resumed {
+            blackout: false,
+            master: Some(1.0),
+            ..Resumed::default()
+        }
+        .put_back_the_light(&mut light, clock);
+        assert!(light.last_patch.is_none(), "{:?}", light.last_patch);
+        assert!(!light.dirty);
+        Resumed {
+            blackout: true,
+            master: Some(0.3),
+            ..Resumed::default()
+        }
+        .put_back_the_light(&mut light, clock);
+        assert!(light.project.blackout);
+        assert!((light.project.master - 0.3).abs() < 1e-9);
+        assert!(!light.dirty, "putting the light back is not an edit");
+        light.dirty = true;
+        Resumed::default().put_back_the_light(&mut light, clock);
+        assert!(!light.project.blackout && light.dirty, "an unsaved show stays unsaved");
         assert_eq!(
             editor.status,
             crate::recover::said(Some("the panels"), true)
