@@ -262,6 +262,12 @@ fn the_frame_never_waits_for_a_loop_sound_being_decoded() {
         "placing the loop or a frame waited for the decoder ({:?})",
         started.elapsed()
     );
+    // The decode runs on a thread of its own, which may not have been given a turn yet: wait
+    // for it to start (never for long), without running a frame meanwhile.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while calls.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(calls.load(Ordering::SeqCst), 1, "the decode started");
     assert_eq!(show.active_soundboard_voice_count(), 0);
     release.send(()).unwrap();
