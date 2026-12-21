@@ -473,3 +473,50 @@ fn the_kept_beats_and_metre_are_part_of_the_music_and_go_to_the_score() {
     });
     assert_eq!(bm.score(&st).songs[0].per_bar, 3);
 }
+
+/// A beat from a damaged file: two bars a hundred thousand million seconds apart.
+fn far_apart() -> SongBeat {
+    SongBeat {
+        path: "far.flac".into(),
+        bpm: 120.0,
+        bars: vec![0.0, 1e12],
+        energy: vec![0.5, 0.5],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn bars_from_a_damaged_file_are_laid_at_most_max_laid_times() {
+    let laid = far_apart().at_bpm(120.0);
+    assert_eq!(laid.bars.len(), MAX_LAID);
+    let metre = far_apart().with_metre(3);
+    assert_eq!(metre.bars.len(), MAX_LAID);
+    // A span that is not a number lays one bar, as an empty span does.
+    assert_eq!(bar_count(f64::NAN, 2.0), 1);
+    assert_eq!(bar_count(-4.0, 2.0), 1);
+    assert_eq!(bar_count(4.0, 2.0), 3);
+}
+
+#[test]
+fn bar_starts_here_takes_whole_bars_off_at_once() {
+    // The median bar is a tenth of a second; the last bar is a hundred thousand million
+    // seconds on. One bar at a time, this never ended.
+    let damaged = SongBeat {
+        bars: vec![0.0, 0.1, 0.2, 1e12],
+        energy: vec![0.5; 4],
+        ..far_apart()
+    };
+    let moved = damaged.bar_starts_at(5e11);
+    assert!(moved.bars.iter().all(|b| b.is_finite()));
+    let small = SongBeat {
+        bars: vec![0.0, 0.1, 0.2, 10.0],
+        energy: vec![0.5; 4],
+        ..far_apart()
+    };
+    // 4.07 s after the bar at 0.2: forty whole bars off, then 0.07 is nearer the next start.
+    let up = small.bar_starts_at(4.27);
+    assert!(near(up.bars[2], 0.17), "{:?}", up.bars);
+    // 3.97 s before the bar at 10: thirty-nine bars off, then -0.07 is nearer the one before.
+    let down = small.bar_starts_at(6.03);
+    assert!(near(down.bars[2], 0.23), "{:?}", down.bars);
+}

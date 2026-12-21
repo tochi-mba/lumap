@@ -9,8 +9,11 @@
 //! as a [`Score`] someone else listened for.
 
 mod looks;
+mod own;
 mod rebuild;
 
+pub(crate) use own::free_own_ids;
+pub use own::{own_id, OWN_PREFIX};
 pub use rebuild::rebuild_song;
 
 use crate::cues::{Cue, CueRole};

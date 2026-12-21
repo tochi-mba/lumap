@@ -551,14 +551,9 @@ impl Editor {
         let before = self.project.companion.clone();
         let mut after = before.clone();
         f(&mut after);
-        after.screen_size[0] = clean_f32(after.screen_size[0], 0.08, 0.65, 0.24);
-        after.screen_size[1] = clean_f32(after.screen_size[1], 0.08, 0.65, 0.24);
-        after.max_blur_px = clean_f32(after.max_blur_px, 2.0, 64.0, 12.0);
-        after.min_light = clean_f32(after.min_light, 0.05, 0.90, 0.35);
-        after.move_speed = clean_f32(after.move_speed, 0.2, 6.0, 1.6);
-        after.home[0] = clean_f32(after.home[0], 0.05, 0.95, 0.5);
-        after.home[1] = clean_f32(after.home[1], 0.05, 0.95, 0.45);
-        after.idle_sleep_seconds = clean_f32(after.idle_sleep_seconds, 0.0, 3600.0, 0.0);
+        for (_, v, lo, hi, default) in after.numbers_mut() {
+            *v = clean_f32(*v, lo, hi, default);
+        }
         if after == before {
             if commit {
                 self.history.commit();

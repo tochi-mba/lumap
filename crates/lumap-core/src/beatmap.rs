@@ -270,7 +270,7 @@ impl SongBeat {
             }
             None => first,
         };
-        let count = ((last - phase_start) / bar).floor().max(0.0) as usize + 1;
+        let count = bar_count(last - phase_start, bar);
         let bars: Vec<f64> = (0..count).map(|i| phase_start + i as f64 * bar).collect();
         let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
         self.remade(bpm, bars, energy, Vec::new(), self.per_bar)
@@ -349,7 +349,7 @@ impl SongBeat {
         let bar = self
             .median_bar_seconds()
             .unwrap_or_else(|| f64::from(self.beats_per_bar()) * 60.0 / self.bpm);
-        if bar <= 0.0 {
+        if !(bar.is_finite() && bar > 0.0) {
             return self.clone();
         }
         let idx = self.bars.partition_point(|&b| b <= at_seconds);
@@ -362,11 +362,13 @@ impl SongBeat {
         .copied()
         .min_by(|a, b| (a - at_seconds).abs().total_cmp(&(b - at_seconds).abs()))
         .unwrap_or(self.bars[0]);
+        // Whole bars come off at once (a loop of single bars never ends on a damaged file),
+        // then the nearer of the two bar starts on either side wins.
         let mut delta = at_seconds - nearest;
-        while delta > bar * 0.5 {
+        delta -= (delta / bar).trunc() * bar;
+        if delta > bar * 0.5 {
             delta -= bar;
-        }
-        while delta < -bar * 0.5 {
+        } else if delta < -bar * 0.5 {
             delta += bar;
         }
         self.shifted_by(delta)
@@ -388,7 +390,7 @@ impl SongBeat {
         let first = self.bars.first().copied().unwrap_or(0.0);
         let last = self.bars.last().copied().unwrap_or(first);
         let bar = f64::from(beats_per_bar) * 60.0 / self.bpm;
-        let count = ((last - first) / bar).floor().max(0.0) as usize + 1;
+        let count = bar_count(last - first, bar);
         let bars: Vec<f64> = (0..count).map(|i| first + i as f64 * bar).collect();
         let energy = bars.iter().map(|t| self.energy_at(*t)).collect();
         self.remade(self.bpm, bars, energy, Vec::new(), beats_per_bar)
@@ -500,6 +502,17 @@ pub fn tapped_bpm(taps: &[f64]) -> Option<f64> {
     let beat = (run[run.len() - 1] - run[0]) / (run.len() - 1) as f64;
     let bpm = 60.0 / beat;
     (bpm.is_finite() && (MIN_BPM..=MAX_BPM).contains(&bpm)).then_some(bpm)
+}
+
+/// How many bars of `bar` seconds start in `span` seconds (the first at its start), at most
+/// [`MAX_LAID`]: bar times from a damaged file never ask for more memory than there is.
+fn bar_count(span: f64, bar: f64) -> usize {
+    let whole = (span / bar).floor();
+    if whole.is_finite() && whole > 0.0 {
+        (whole as usize).min(MAX_LAID - 1) + 1
+    } else {
+        1
+    }
 }
 
 /// The music of a project as it was heard, and what the made show was built from.

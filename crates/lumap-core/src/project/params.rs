@@ -9,7 +9,7 @@ use crate::warp::WarpKind;
 /// has, and far from `i32`'s limits, so moving a layer above or below it never overflows.
 const Z_LIMIT: f64 = 100_000.0;
 /// The smallest share of a source a crop shows, each way.
-const MIN_CROP: f64 = 0.01;
+pub(super) const MIN_CROP: f64 = 0.01;
 
 impl Project {
     /// Reads the value at a parameter address, if it exists.
@@ -555,8 +555,10 @@ impl super::Crop {
                 self.y = v.clamp(0.0, 1.0 - MIN_CROP);
                 self.h = self.h.min(1.0 - self.y);
             }
-            "w" => self.w = v.clamp(MIN_CROP, 1.0 - self.x),
-            "h" => self.h = v.clamp(MIN_CROP, 1.0 - self.y),
+            // `max` keeps the upper bound a number at or above the lower one even when the
+            // other side came from a file as NaN or past 1: `clamp` would end the program.
+            "w" => self.w = v.clamp(MIN_CROP, (1.0 - self.x).max(MIN_CROP)),
+            "h" => self.h = v.clamp(MIN_CROP, (1.0 - self.y).max(MIN_CROP)),
             _ => return false,
         }
         true

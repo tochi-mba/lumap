@@ -34,8 +34,8 @@ impl LedgePerch {
     /// on `self.y`.
     #[must_use]
     pub fn stand_center(&self, screen_size: [f32; 2]) -> [f32; 2] {
-        let hw = screen_size[0].clamp(0.06, 0.8) * 0.5;
-        let hh = screen_size[1].clamp(0.06, 0.8) * 0.5;
+        let hw = super::finite_or(screen_size[0], 0.24).clamp(0.06, 0.8) * 0.5;
+        let hh = super::finite_or(screen_size[1], 0.24).clamp(0.06, 0.8) * 0.5;
         let cx = self.center_x().clamp(hw, 1.0 - hw);
         let cy = (self.y - hh).clamp(hh, 1.0 - hh);
         [cx, cy]
@@ -241,7 +241,7 @@ pub fn plan_hop_path(
     if direct_hits == 0 && (perches.is_empty() || same_ledge) {
         return vec![to];
     }
-    let hh = screen_size[1].clamp(0.06, 0.8) * 0.5;
+    let hh = super::finite_or(screen_size[1], 0.24).clamp(0.06, 0.8) * 0.5;
     let mid_x = (from[0] + to[0]) * 0.5;
     let top_y = from[1].min(to[1]);
     let bot_y = from[1].max(to[1]);

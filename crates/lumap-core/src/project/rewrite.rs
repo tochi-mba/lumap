@@ -48,6 +48,15 @@ impl Project {
                 "id {new:?} must match [A-Za-z0-9_-]+"
             )));
         }
+        // Make the show and Clear tell their own things by this start: none of yours gets it.
+        let made = crate::autoshow::is_made;
+        if matches!(kind, IdKind::Surface | IdKind::Source | IdKind::Cue) && made(new) && !made(old)
+        {
+            return Err(ProjectError::Parse(format!(
+                "ids that start with {} are kept for the show lumap makes",
+                crate::autoshow::PREFIX
+            )));
+        }
         let collision = match kind {
             IdKind::Surface | IdKind::Output | IdKind::Source => new != old && self.id_in_use(new),
             IdKind::Cue => new != old && self.cues.iter().any(|c| c.id == new),

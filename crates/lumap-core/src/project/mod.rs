@@ -401,17 +401,10 @@ impl std::fmt::Display for Issue {
 }
 
 impl Project {
-    /// Parses TOML text, migrating older schemas.
+    /// Parses TOML text, migrating older schemas. Every number the app trusts is held to its range ([`Project::repair`]); use
+    /// [`Project::from_toml_repaired`] to hear what was put right.
     pub fn from_toml(text: &str) -> Result<Self, ProjectError> {
-        let text = widget::repair_widget_sources(text);
-        let mut doc: toml::Table =
-            toml::from_str(&text).map_err(|e| ProjectError::Parse(e.to_string()))?;
-        migrate(&mut doc)?;
-        let mut project: Self = doc
-            .try_into()
-            .map_err(|e: toml::de::Error| ProjectError::Parse(e.to_string()))?;
-        project.game.adopt_lamps();
-        Ok(project)
+        Self::from_toml_repaired(text).map(|(project, _)| project)
     }
 
     /// Serialises to TOML text with the current schema version, preserving any unknown fields in `extra`.
@@ -552,10 +545,11 @@ impl Project {
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
             .collect();
+        // Never the made show's prefix: Make the show and Clear would take it for theirs.
         let base = if base.is_empty() {
             "item".to_string()
         } else {
-            base
+            crate::autoshow::own_id(&base)
         };
         if !self.id_in_use(&base) {
             return base;
@@ -715,6 +709,7 @@ impl Project {
         let (proj_w, proj_h) = self.output(output).map_or((16.0, 9.0), |o| {
             (f64::from(o.width.max(1)), f64::from(o.height.max(1)))
         });
+        let size = size.map(|v| crate::companion::finite_or(v, 0.24));
         let mut w_norm = f64::from(size[0].clamp(0.06, 0.8));
         let mut h_norm = if (size[0] - size[1]).abs() > 1e-4 {
             f64::from(size[1].clamp(0.06, 0.8))
@@ -727,8 +722,8 @@ impl Project {
         }
         let hw = w_norm * 0.5;
         let hh = h_norm * 0.5;
-        let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
-        let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        let center = center.map(|v| f64::from(crate::companion::finite_or(v, 0.5)));
+        let (cx, cy) = (center[0].clamp(hw, 1.0 - hw), center[1].clamp(hh, 1.0 - hh));
         self.with_overlay_quad(
             output,
             crate::companion::COMPANION_SURFACE_ID,
@@ -757,7 +752,7 @@ impl Project {
         } else {
             1.0
         };
-        let mut w_norm = f64::from(width.clamp(0.06, 0.8));
+        let mut w_norm = f64::from(crate::companion::finite_or(width, 0.24).clamp(0.06, 0.8));
         let mut h_norm = w_norm * (proj_w / proj_h) * aspect;
         if h_norm > 0.8 {
             w_norm *= 0.8 / h_norm;
@@ -765,8 +760,8 @@ impl Project {
         }
         let hw = w_norm * 0.5;
         let hh = h_norm * 0.5;
-        let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
-        let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        let center = center.map(|v| f64::from(crate::companion::finite_or(v, 0.5)));
+        let (cx, cy) = (center[0].clamp(hw, 1.0 - hw), center[1].clamp(hh, 1.0 - hh));
         self.with_overlay_quad(
             output,
             crate::companion::COMPANION_SURFACE_ID,
@@ -779,6 +774,7 @@ impl Project {
     /// Returns a display copy with the wide companion speech-bubble overlay at normalised `[x, y, w, h]`.
     #[must_use]
     pub fn with_companion_bubble(&self, output: &str, rect: [f32; 4]) -> Self {
+        let rect = rect.map(|v| crate::companion::finite_or(v, 0.0));
         let x0 = f64::from(rect[0].clamp(0.0, 0.94));
         let y0 = f64::from(rect[1].clamp(0.0, 0.94));
         let x1 = (f64::from(rect[0]) + f64::from(rect[2].clamp(0.06, 1.0))).clamp(x0 + 0.06, 1.0);
@@ -844,6 +840,8 @@ impl Project {
             sources: self.sources.clone(),
             blackout: self.blackout,
             master: self.master,
+            // The scene reads Night mode's warm, dim filter from the project it is given.
+            night_mode: self.night_mode.clone(),
             ..Self::default()
         }
     }
@@ -892,6 +890,7 @@ mod migrate;
 mod notice;
 mod now_playing;
 mod params;
+mod repair;
 mod rewrite;
 mod room_tuning;
 mod source_types;

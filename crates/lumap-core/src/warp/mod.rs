@@ -534,6 +534,8 @@ impl WarpKind {
                 }
                 Self::Quad(q)
             }
+            // A mesh whose points do not fit its size (a damaged file) is left as it is.
+            Self::Bezier(b) if b.validate().is_err() => Self::Bezier(b),
             Self::Bezier(mut b) => {
                 let (w, h) = (b.width() as usize, b.height() as usize);
                 let mut pts = b.control_points.clone();

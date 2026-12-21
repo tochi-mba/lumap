@@ -669,7 +669,7 @@ impl Editor {
         path: &Path,
         cameras: Arc<dyn CameraBackend>,
     ) -> Result<Self, lumap_core::project::ProjectError> {
-        let project = Project::load(path)?;
+        let (project, repaired) = Project::load_repaired(path)?;
         let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
         // Opening a show never changes its file: the next save brings the scan along.
         if super::scan::home::waits(&editor.project) {
@@ -677,9 +677,19 @@ impl Editor {
         }
         // A show someone sent may name a projector anything: it still opens, without a scan
         // folder for that projector.
-        let mut ids = editor.project.outputs.iter().map(|o| o.id.as_str());
-        if let Some(id) = ids.find(|id| !super::scan::folders::is_plain_name(id)) {
-            editor.status = super::scan::folders::odd_id(id);
+        let odd = editor
+            .project
+            .outputs
+            .iter()
+            .map(|o| o.id.as_str())
+            .find(|id| !super::scan::folders::is_plain_name(id))
+            .map(super::scan::folders::odd_id);
+        if let Some(odd) = odd {
+            editor.status = odd;
+        }
+        // What opening put right (numbers the app could not use) is said, never hidden.
+        if !repaired.is_empty() {
+            editor.status = repaired.join(" ");
         }
         Ok(editor)
     }
@@ -797,6 +807,9 @@ mod music_transport_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod new_show_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod open_repair_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod perform_tests;
