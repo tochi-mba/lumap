@@ -32,6 +32,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 pub const MOUTH_STEP_SECS: f64 = 0.020;
 /// Warning shown on the companion card if the voice helper fails after restarting once.
 pub const VOICE_NOT_WORKING: &str = "Voice is not working";
+/// Warning shown on the companion card while a speech helper that stopped answering is ended and
+/// a fresh one starts by itself.
+pub const VOICE_STARTING_AGAIN: &str = "The voice stopped answering and is being started again";
+/// Why a line failed when the helper stuck on it was ended: the line is skipped (it is late by
+/// then), not tried again.
+const LINE_ENDED: &str = "The speech helper stopped answering on this line and was ended.";
 /// Target music/ambient ducking level while the companion is speaking (~35%).
 pub const DUCK_SCALE: f64 = 0.35;
 /// Ramp duration in seconds when restoring background audio after speech ends.
@@ -98,6 +104,11 @@ pub trait Speaker: Send {
     /// False if a persistent worker process exited unexpectedly and needs restarting.
     fn is_alive(&mut self) -> bool {
         true
+    }
+    /// True while a helper that stopped answering has been ended and a fresh one is starting
+    /// by itself: the voice comes back without a restart. Asking may end a silent helper.
+    fn starting_again(&mut self) -> bool {
+        false
     }
 }
 
@@ -385,7 +396,13 @@ impl VoicePlayer {
             return VoiceTick::default();
         }
         let mut finished_any = self.settle_current();
-        if !self.speaker.is_alive() && !self.try_restart_speaker() {
+        let again = self.speaker.starting_again();
+        if again {
+            self.broken = Some(VOICE_STARTING_AGAIN.into());
+        } else if self.broken.as_deref() == Some(VOICE_STARTING_AGAIN) {
+            self.broken = None;
+        }
+        if !again && !self.speaker.is_alive() && !self.try_restart_speaker() {
             self.synthesizing = None;
         }
         for item in self.speaker.poll_ready() {
@@ -403,6 +420,9 @@ impl VoicePlayer {
             self.synthesizing = None;
             match item.result {
                 Ok(wav_path) => self.start_wav(wav_path),
+                // The line a stuck helper was ended on is late: skipped, and the next one plays
+                // through the fresh helper, without using up the one restart.
+                Err(why) if why == LINE_ENDED => {}
                 Err(_) if self.try_restart_speaker() => self.dispatch(text, is_stream),
                 Err(_) => {}
             }

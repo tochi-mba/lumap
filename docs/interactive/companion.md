@@ -58,7 +58,10 @@ the background, and each spoken line is read and started there too, so the pictu
 for speech: the mouth stays shut until the line's sound is ready. A line that is late (the helper
 is behind, or its sound is not ready to play after 10 seconds) or cannot be read is skipped, and
 the next one plays. If the speech helper cannot run, the card warns *Voice is not working* and
-keeps speaking via bubbles.
+keeps speaking via bubbles. On Windows, a helper that stops answering in the middle of a line is
+ended and started again by itself: the card says *The voice stopped answering and is being started
+again* for a moment, that line is skipped, and the next one is heard. A long line is given longer
+before the helper counts as stuck, so a long reply that is still being read out is never cut.
 
 ## What it does by itself, and Undo tonight
 

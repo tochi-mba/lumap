@@ -12,7 +12,7 @@ use std::sync::Mutex;
 
 #[path = "input_helper.rs"]
 mod helper;
-pub use helper::{HelperStarter, LineHelper, BUSY, SILENT, STOPPED};
+pub use helper::{Ender, HelperStarter, LineHelper, BUSY, SILENT, STOPPED};
 
 /// Exact user-facing message shown when Windows UIPI blocks `SendInput` for an elevated window.
 pub const BLOCKED_BY_WINDOWS_MSG: &str = "Windows does not allow it here";
