@@ -138,7 +138,14 @@ fn render_it_looks_wrong_sheet() {
     h.run_steps(4);
 
     let out_dir = std::env::var_os("LUMAP_VISUAL_OUT").map_or_else(
-        || PathBuf::from(r"C:\Users\tochi\Downloads\lumap visuals\app-ui"),
+        || {
+            std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map_or_else(std::env::temp_dir, PathBuf::from)
+                .join("Downloads")
+                .join("lumap visuals")
+                .join("app-ui")
+        },
         PathBuf::from,
     );
     std::fs::create_dir_all(&out_dir).unwrap();

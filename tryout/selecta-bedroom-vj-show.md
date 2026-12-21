@@ -14,7 +14,7 @@ last_tested: ""
 ## Setup
 
 - Connect the bedroom projector at 1920x1080 and stereo/surround audio in a darkened room matching the saved `bedroom-desk` mapping.
-- Open `C:\Users\tochi\Documents\lumap-shows\selecta-showcase\selecta-showcase.lumap.toml` in lumap (or run `lumap show C:\Users\tochi\Documents\lumap-shows\selecta-showcase\selecta-showcase.lumap.toml`).
+- Open `%USERPROFILE%\Documents\lumap-shows\selecta-showcase\selecta-showcase.lumap.toml` in lumap (or run `lumap show %USERPROFILE%\Documents\lumap-shows\selecta-showcase\selecta-showcase.lumap.toml`).
 - Confirm the projector output is enabled and mapped to the bedroom display before triggering GO.
 
 ## Steps to try

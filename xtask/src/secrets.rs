@@ -6,6 +6,12 @@
 //! `GitHub`, AWS, Google or Slack key, and a PEM private key. It looks at shapes, not at names,
 //! so a field called `token` holding a made-up test value is left alone.
 //!
+//! It also refuses a real camera's identity: the owner's cameras were once named in tests, docs
+//! and the site by their Wi-Fi names, which end in the camera's hardware address. A burned-in
+//! address (on its own, or at the end of an `ActionCam_`, `Sightline_` or `ZC_` name) is refused;
+//! a made-up one (locally administered, a group address, the documentation range or an obvious
+//! run) is allowed, so tests keep realistic lines without a list of files to skip.
+//!
 //! A test that needs a key-shaped string builds it at run time (`format!` or `repeat`), as this
 //! file's own tests do, so that no source line ever holds one.
 
@@ -150,12 +156,135 @@ pub fn secret_in(line: &str) -> Option<&'static str> {
     None
 }
 
+/// The start of a camera's own Wi-Fi name: the families lumap joins, which end the name with
+/// the camera's hardware address.
+const CAMERA_SSIDS: &[&str] = &["ActionCam_", "Sightline_", "ZC_"];
+
+/// Whether six octets cannot be a real device's burned-in address, or are an address the
+/// docs are allowed to show.
+///
+/// A device's own address is globally unique and unicast: the lowest two bits of the first
+/// octet are clear (its second hex digit is 0, 4, 8 or C). Anything else is made up by
+/// definition: locally administered (2, 6, A, E) or a group address (odd), which no camera
+/// answers to. The documentation range of RFC 7042 is allowed too, and so is an obvious run
+/// in the device's half (`33:44:55`, `01:02:03`, `00:00:00`), which is what people write when
+/// they invent one; a real address looks like that about five times in 65,536.
+#[must_use]
+fn made_up(o: [u8; 6]) -> bool {
+    let not_burned_in = o[0] & 0b11 != 0;
+    let documentation = o[..5] == [0x00, 0x00, 0x5e, 0x00, 0x53];
+    let step = o[4].wrapping_sub(o[3]);
+    let run = step == o[5].wrapping_sub(o[4]) && matches!(step, 0 | 1 | 0x11 | 0xff | 0xef);
+    not_burned_in || documentation || run
+}
+
+/// Whether twelve hex digits climb or fall one at a time (`0123456789ab`, `ba9876543210`).
+fn digit_run(digits: &[u8]) -> bool {
+    let steps: Vec<i16> = digits
+        .windows(2)
+        .map(|w| i16::from(w[1]) - i16::from(w[0]))
+        .collect();
+    steps.iter().all(|s| *s == 1) || steps.iter().all(|s| *s == -1)
+}
+
+/// The value of one hex digit.
+fn nibble(c: u8) -> Option<u8> {
+    char::from(c)
+        .to_digit(16)
+        .and_then(|d| u8::try_from(d).ok())
+}
+
+/// The six octets of twelve hex digits, or `None` when they are not twelve hex digits.
+fn octets(digits: &[u8]) -> Option<[u8; 6]> {
+    if digits.len() != 12 {
+        return None;
+    }
+    let mut out = [0; 6];
+    for (i, pair) in digits.chunks(2).enumerate() {
+        out[i] = (nibble(pair[0])? << 4) | nibble(pair[1])?;
+    }
+    Some(out)
+}
+
+/// A hardware address written as six pairs of hex digits joined by `:` or `-`, starting at
+/// byte `at` of `line`, as its twelve digits. Not when it is part of a longer chain of pairs
+/// (a fingerprint, an EUI-64).
+fn address_at(line: &[u8], at: usize) -> Option<Vec<u8>> {
+    let text = line.get(at..at + 17)?;
+    let sep = text[2];
+    if sep != b':' && sep != b'-' {
+        return None;
+    }
+    let mut digits = Vec::with_capacity(12);
+    for (i, &c) in text.iter().enumerate() {
+        if i % 3 == 2 {
+            if c != sep {
+                return None;
+            }
+        } else if c.is_ascii_hexdigit() {
+            digits.push(c.to_ascii_lowercase());
+        } else {
+            return None;
+        }
+    }
+    let joined = |c: Option<&u8>| c.is_some_and(|c| c.is_ascii_hexdigit() || *c == sep);
+    let before = at.checked_sub(1).and_then(|b| line.get(b));
+    if joined(before) || joined(line.get(at + 17)) {
+        return None;
+    }
+    Some(digits)
+}
+
+/// What real camera identity `line` holds, if any: a burned-in hardware address on its own,
+/// or at the end of a camera's Wi-Fi name.
+#[must_use]
+pub fn identity_in(line: &str) -> Option<&'static str> {
+    let bytes = line.as_bytes();
+    for at in 0..bytes.len() {
+        if let Some(digits) = address_at(bytes, at) {
+            if octets(&digits).is_some_and(|o| !made_up(o)) && !digit_run(&digits) {
+                return Some("a device's hardware address");
+            }
+        }
+    }
+    for prefix in CAMERA_SSIDS {
+        for (at, _) in line.match_indices(prefix) {
+            let begins = !line[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+            let name: Vec<u8> = line.as_bytes()[at + prefix.len()..]
+                .iter()
+                .take_while(|c| c.is_ascii_alphanumeric() || **c == b'_' || **c == b'-')
+                .map(u8::to_ascii_lowercase)
+                .collect();
+            let hex = name
+                .iter()
+                .rev()
+                .take_while(|c| c.is_ascii_hexdigit())
+                .count();
+            if !begins || hex < 12 {
+                continue;
+            }
+            let digits = &name[name.len() - 12..];
+            if octets(digits).is_some_and(|o| !made_up(o)) && !digit_run(digits) {
+                return Some("a camera's Wi-Fi name with its hardware address");
+            }
+        }
+    }
+    None
+}
+
 /// Every secret in `text`, as `line number: kind`. The secret itself is never repeated.
 #[must_use]
 pub fn secrets_in(text: &str) -> Vec<(usize, &'static str)> {
     text.lines()
         .enumerate()
-        .filter_map(|(idx, line)| secret_in(line).map(|kind| (idx + 1, kind)))
+        .filter_map(|(idx, line)| {
+            secret_in(line)
+                .or_else(|| identity_in(line))
+                .map(|kind| (idx + 1, kind))
+        })
         .collect()
 }
 
@@ -208,13 +337,15 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
     let bad = check(dir)?;
     if !bad.is_empty() {
         bail!(
-            "something shaped like a real key is in the repository. Take it out, and if it was \
-             ever committed or pushed, cancel that key where it was issued: it is public now. A \
-             test that needs such a string builds it at run time (see xtask/src/secrets.rs):\n{}",
+            "something shaped like a real key or a real camera's identity is in the repository. \
+             Take it out, and if a key was ever committed or pushed, cancel it where it was \
+             issued: it is public now. A camera's address becomes a made-up one (locally \
+             administered, such as 02:00:00:00:00:01). A test that needs such a string builds it \
+             at run time (see xtask/src/secrets.rs):\n{}",
             bad.join("\n")
         );
     }
-    println!("==> no keys in the repository");
+    println!("==> no keys or camera identities in the repository");
     Ok(())
 }
 
@@ -275,6 +406,125 @@ mod tests {
         assert_eq!(secret_in(&format!("{}PUBLIC KEY-----", PEM.0)), None);
         // The two halves named apart in code are not a key.
         assert_eq!(secret_in(&format!("({:?}, {:?})", PEM.0, PEM.1)), None);
+    }
+
+    /// Six octets written as a hardware address, made here so that no line of this file holds
+    /// a burned-in one.
+    fn addr(o: [u8; 6], sep: char) -> String {
+        o.iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<Vec<_>>()
+            .join(&sep.to_string())
+    }
+
+    /// An address that looks burned in: second hex digit 0, 4, 8 or C, no run in its last half.
+    const BURNED: [[u8; 6]; 4] = [
+        [0x00, 0x1a, 0x2b, 0x3c, 0x9f, 0x07],
+        [0x44, 0x10, 0x93, 0x5d, 0xe2, 0x18],
+        [0x88, 0x7e, 0x0c, 0x21, 0xb4, 0x6a],
+        [0xcc, 0x02, 0xd7, 0x48, 0x31, 0xf9],
+    ];
+
+    #[test]
+    fn a_burned_in_hardware_address_is_refused_with_either_separator_and_any_case() {
+        for o in BURNED {
+            for sep in [':', '-'] {
+                let a = addr(o, sep);
+                let kind = Some("a device's hardware address");
+                assert_eq!(identity_in(&a), kind, "{a}");
+                assert_eq!(identity_in(&a.to_uppercase()), kind, "{a}");
+                assert_eq!(identity_in(&format!("    BSSID 1      : {a}")), kind, "{a}");
+                assert_eq!(identity_in(&format!("HWaddr {a}\\n")), kind, "{a}");
+            }
+        }
+        // And it is reported by line like a key, never repeated.
+        let text = format!("first\nBSSID 1 : {}\n", addr(BURNED[0], ':'));
+        assert_eq!(secrets_in(&text), vec![(2, "a device's hardware address")]);
+    }
+
+    #[test]
+    fn a_made_up_hardware_address_is_left_alone() {
+        let allowed = [
+            // Locally administered: second hex digit 2, 6, A or E.
+            "02:00:00:00:00:01",
+            "aa:bb:cc:dd:ee:01",
+            "aa:bb:cc:dd:ee:ff",
+            "16:9e:4f:a0:31:c7",
+            "ba:98:76:54:32:10",
+            // A group address: no device answers to it.
+            "11:22:33:44:55:66",
+            "01:00:5e:7f:a2:c3",
+            // The documentation range of RFC 7042.
+            "00-00-5E-00-53-2A",
+            // An obvious run in the device's half.
+            "00:11:22:33:44:55",
+            "a0:b1:c2:d3:e4:f5",
+            "a0-ab-51-01-02-03",
+            "40:80:c0:00:00:00",
+        ];
+        for a in allowed {
+            assert_eq!(identity_in(a), None, "{a}");
+            assert_eq!(identity_in(&format!("BSSID 1 : {a}")), None, "{a}");
+        }
+    }
+
+    #[test]
+    fn what_only_looks_like_an_address_is_left_alone() {
+        let real = addr(BURNED[1], ':');
+        // Part of a longer chain of pairs: a fingerprint or an EUI-64.
+        assert_eq!(identity_in(&format!("{real}:7f:01")), None);
+        assert_eq!(identity_in(&format!("9c:{real}")), None);
+        // Mixed separators, too few pairs, a clock and a GUID.
+        assert_eq!(identity_in("00:1a-2b:3c:9f:07"), None);
+        assert_eq!(identity_in("00:1a:2b:3c:9f"), None);
+        assert_eq!(identity_in("at 12:34:56 on 2026-12-21"), None);
+        assert_eq!(
+            identity_in("Guid(\"C8ADBD64-E71E-48a0-A4DE-185C395CD317\")"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_camera_wifi_name_ending_in_a_burned_in_address_is_refused() {
+        let digits = addr(BURNED[2], ':').replace(':', "");
+        let kind = Some("a camera's Wi-Fi name with its hardware address");
+        for prefix in CAMERA_SSIDS {
+            let name = format!("{prefix}{digits}");
+            assert_eq!(identity_in(&name), kind, "{name}");
+            assert_eq!(identity_in(&format!("SSID 1 : {name}")), kind, "{name}");
+            assert_eq!(identity_in(&format!("\"{name}\".into()")), kind, "{name}");
+            let upper = format!("{prefix}{}", digits.to_uppercase());
+            assert_eq!(identity_in(&upper), kind, "{upper}");
+        }
+        // A model between the family and the address, as the ZC cameras do.
+        assert_eq!(identity_in(&format!("ZC_M11_{digits}")), kind);
+    }
+
+    #[test]
+    fn a_made_up_or_short_camera_wifi_name_is_left_alone() {
+        let allowed = [
+            // Twelve digits climbing or falling one at a time.
+            "ActionCam_ba9876543210",
+            "ZC_M11_0123456789ab",
+            // A locally administered address.
+            "Sightline_02000000000a",
+            // An obvious run in the device's half.
+            "ActionCam_001122334455",
+            // Short suffixes and bare families.
+            "ActionCam_4F1A",
+            "ActionCam_7B12",
+            "Sightline_0A1B",
+            "ZC_M11_1065",
+            "ZC_M11_",
+            "the camera's name starts ActionCam_ and then its address",
+        ];
+        for name in allowed {
+            assert_eq!(identity_in(name), None, "{name}");
+        }
+        // The family inside a longer word is not a camera's name.
+        let digits = addr(BURNED[3], ':').replace(':', "");
+        assert_eq!(identity_in(&format!("MyZC_{digits}")), None);
+        assert_eq!(identity_in(&format!("my_ZC_{digits}")), None);
     }
 
     #[test]

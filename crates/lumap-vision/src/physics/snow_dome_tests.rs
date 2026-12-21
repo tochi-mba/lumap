@@ -183,10 +183,10 @@ fn export_dome_over_your_mug_preview_panels() {
     let mut after = Rgba::default();
     sim.render(&mut after, [1.0; 4]);
 
-    let dir = std::path::Path::new(
-        r"C:\Users\tochi\.gemini\antigravity\brain\d58aa11e-edf0-423d-b083-b78fce4d2ecb\scratch",
-    );
-    let _ = std::fs::create_dir_all(dir);
+    // LUMAP_VISUAL_OUT, or the system's temporary folder.
+    let dir = std::env::var_os("LUMAP_VISUAL_OUT")
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let _ = std::fs::create_dir_all(&dir);
     std::fs::write(dir.join("dome_before.rgba"), &before.data).unwrap();
     std::fs::write(dir.join("dome_after.rgba"), &after.data).unwrap();
 }

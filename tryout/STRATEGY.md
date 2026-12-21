@@ -27,7 +27,7 @@ Runs continuously on every change with zero hardware required:
 
 ### Layer 2: Headless Visual Proof (`LUMAP_PICTURES`)
 
-Deterministic offscreen captures written to `C:\Users\tochi\Downloads\lumap visuals\`
+Deterministic offscreen captures written to `%USERPROFILE%\Downloads\lumap visuals\`
 (and exported checklists such as `tryouts.html`) so layout, contrast, gallery
 thumbnails, and dark-room readability can be visually inspected before plugging
 in physical hardware.
@@ -89,5 +89,5 @@ python scripts/tryout.py reset hidden-strip-lights-and-shadow-gap
 python scripts/tryout.py check
 
 # Export a standalone dark-room checklist
-python scripts/tryout.py export-html "C:\Users\tochi\Downloads\lumap visuals\tryouts.html"
+python scripts/tryout.py export-html "%USERPROFILE%\Downloads\lumap visuals\tryouts.html"
 ```

@@ -132,6 +132,11 @@ these rules are about checking. They hold for a person's change too.
   spending money are the owner's to allow, each time.
 - **No keys in the repository.** `cargo xtask check-secrets` (in `xtask ci`) refuses anything
   shaped like a real key. A key that was ever pushed is public: cancel it where it was issued.
+  It also refuses a real camera's identity: a hardware address burned into a device (one whose
+  second hex digit is 0, 4, 8 or C), on its own or at the end of a camera's Wi-Fi name. Tests
+  and docs use a made-up one: locally administered (`02:00:00:00:00:01`, `aa:bb:cc:dd:ee:01`),
+  the documentation range `00:00:5E:00:53:xx`, or an obvious run such as `00:11:22:33:44:55`.
+  Paths use `%USERPROFILE%`, `$HOME` or a made-up user, never the name of whoever wrote them.
 - **Why goes in the repository.** A decision that shapes several crates gets a record in
   `docs/adr/` with a number of its own (`check-docs` refuses a number taken twice). A threshold
   that decides what happens on the wall says in a comment where it came from.

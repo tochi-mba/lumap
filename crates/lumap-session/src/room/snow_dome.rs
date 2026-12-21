@@ -711,12 +711,23 @@ mod tests {
                 img.put_pixel(x, y, image::Rgba([10, 12, 16, 255]));
             }
         }
-        let path = std::path::Path::new(
-            r"C:\Users\tochi\Downloads\lumap visuals\room-parts\dome_over_your_mug.png",
-        );
+        // LUMAP_VISUAL_OUT, or Downloads/lumap visuals in the home folder of whoever runs it.
+        let path = std::env::var_os("LUMAP_VISUAL_OUT")
+            .map_or_else(
+                || {
+                    std::env::var_os("USERPROFILE")
+                        .or_else(|| std::env::var_os("HOME"))
+                        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+                        .join("Downloads")
+                        .join("lumap visuals")
+                },
+                std::path::PathBuf::from,
+            )
+            .join("room-parts")
+            .join("dome_over_your_mug.png");
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        img.save(path).unwrap();
+        img.save(&path).unwrap();
     }
 }
