@@ -76,9 +76,9 @@ Open `/dock` (or **Nightstand dock** in the Room tab) for a pure `#000000` OLED 
 
 In **Perform -> Control -> Phone remote**, **Known phones** lets lumap remember trusted phones instead of sharing one anonymous link forever:
 
-- **Long-lived cookies & single-use PINs.** Paired phones store a 180-day `lumap_session` cookie (a Guest phone paired with a PIN is let in for 12 hours; the Guest QR code's link works for as long as lumap runs), rename themselves cleanly (`POST /api/phones/me`), and can enter single-use 10-minute 6-digit role PINs issued from the computer.
+- **Long-lived cookies & single-use PINs.** Paired phones store a 180-day `lumap_session` cookie (a Guest phone paired with a PIN is let in for 12 hours; the Guest and Game QR codes' links work for as long as lumap runs, or until **Party's over**), rename themselves cleanly (`POST /api/phones/me`), and can enter single-use 10-minute 6-digit role PINs issued from the computer.
 - **2-digit Allow gate.** `Full` and `Show` invite links display a matching 2-digit confirmation code on both the phone and computer until you click **Allow** or **Deny**.
-- **Link lifetimes & instant disconnect.** Switch new invite links between **10 minutes** and **Until I close it**, kick any individual device with **Remove**, or tap **Party's over** to disconnect every `Guest` phone immediately with an `event: bye` stream notice.
+- **Link lifetimes & instant disconnect.** Switch new invite links between **10 minutes** and **Until I close it**, kick any individual device with **Remove**, or tap **Party's over** to disconnect every `Guest` and `Game` phone immediately with an `event: bye` stream notice: the remembered ones, and also every phone that came in by the Guest or Game QR code or a copy of its link. The Guest and Game links get new tokens, so the old QR codes stop working and the codes on the computer show the new links; the full, Show and Room links are kept.
 
 ## Walk the Room
 

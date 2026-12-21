@@ -285,6 +285,13 @@ impl RemoteRole {
         matches!(self, Self::Full | Self::Room)
     }
 
+    /// A link handed out at a party, to visitors and players: **Party's over** makes its token
+    /// new, so whoever came in by it (a QR code, a copied link) is let in no more.
+    #[must_use]
+    pub const fn ends_at_party(self) -> bool {
+        matches!(self, Self::Guest | Self::Game)
+    }
+
     /// The game pad.
     #[must_use]
     pub const fn plays(self) -> bool {

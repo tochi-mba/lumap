@@ -8,7 +8,7 @@ pub mod icons;
 pub use http::handle_phones_http;
 pub use icons::*;
 
-use super::auth::ct_eq;
+use super::auth::{ct_eq, PartyCount};
 use super::roles::RemoteRole;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -205,6 +205,7 @@ struct StoreInner {
 pub struct PhoneStore {
     inner: Mutex<StoreInner>,
     revoked_cv: Condvar,
+    party: PartyCount,
 }
 impl Default for PhoneStore {
     fn default() -> Self {
@@ -260,6 +261,7 @@ impl PhoneStore {
         Self {
             inner: Mutex::new(inner),
             revoked_cv: Condvar::new(),
+            party: PartyCount::default(),
         }
     }
     fn lock(&self) -> MutexGuard<'_, StoreInner> {
@@ -556,12 +558,12 @@ impl PhoneStore {
         });
         if close_guest {
             for i in &mut s.invites {
-                if i.invite.role == RemoteRole::Guest {
+                if i.invite.role.ends_at_party() {
                     i.closed = true;
                 }
             }
             for p in &mut s.pins {
-                if p.role == RemoteRole::Guest {
+                if p.role.ends_at_party() {
                     p.used = true;
                 }
             }
@@ -581,9 +583,26 @@ impl PhoneStore {
             .into_iter()
             .next()
     }
-    /// Revokes every Guest phone immediately and closes open Guest invites/PINs (**Party's over**).
+    /// **Party's over**: revokes every remembered Guest and Game phone, closes open Guest and
+    /// Game invites and PINs, and counts one more party, which makes the Guest and Game links'
+    /// tokens new (the QR codes' links), so a phone that came in by one is let in no more and
+    /// its event stream ends.
     pub fn party_over(&self, _now: u64) -> Vec<String> {
-        self.revoke_where(|p| p.summary.role == RemoteRole::Guest, true)
+        let revoked = self.revoke_where(|p| p.summary.role.ends_at_party(), true);
+        self.party.bump();
+        self.revoked_cv.notify_all();
+        revoked
+    }
+    /// The count of **Party's over** that a [`super::RemoteAuth`] follows
+    /// ([`super::RemoteAuth::following`]).
+    #[must_use]
+    pub fn party_count(&self) -> PartyCount {
+        self.party.clone()
+    }
+    /// How many times **Party's over** has been said to this store.
+    #[must_use]
+    pub fn parties(&self) -> u64 {
+        self.party.get()
     }
     /// True if `phone_id` has been removed or swept by **Party's over**.
     #[must_use]

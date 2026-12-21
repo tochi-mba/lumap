@@ -178,12 +178,13 @@ impl Editor {
         removed
     }
 
-    /// Revokes every Guest phone immediately (**Party's over**), returning all revoked phone ids.
+    /// **Party's over**: revokes every remembered Guest and Game phone and makes the Guest and
+    /// Game links new, so whoever came in by the QR codes is let in no more and their streams
+    /// end. Returns the revoked remembered phones' ids.
     pub fn party_over(&mut self) -> Vec<String> {
         let revoked = self.phone_store().party_over(now_unix_secs());
-        if !revoked.is_empty() {
-            self.remote_dirty = true;
-        }
+        // The QR codes' links are new even when no remembered phone went.
+        self.remote_dirty = true;
         revoked
     }
 
@@ -477,6 +478,80 @@ mod tests {
         let remaining = editor.known_phones();
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].id, approved.id);
+    }
+
+    /// `GET path` on the editor's own phone remote with `headers`; the status code.
+    fn remote_get(e: &Editor, path: &str, headers: &str) -> u16 {
+        use std::io::{Read, Write};
+        let port = e.remote.as_ref().unwrap().addr().port();
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(
+            s,
+            "GET {path} HTTP/1.1\r\nHost: x\r\n{headers}Connection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        resp.split_whitespace().nth(1).unwrap().parse().unwrap()
+    }
+
+    #[test]
+    fn partys_over_ends_the_phones_that_came_by_the_guest_and_game_qr_codes() {
+        use std::io::{Read, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = Editor::new(demo_project(), None);
+        // A store of its own: never the phones remembered on this machine.
+        e.use_phone_store_dir(dir.path());
+        e.start_ephemeral_remote();
+        let token_in = |url: String| url.split("token=").nth(1).unwrap()[..32].to_string();
+        let guest = token_in(e.remote_role_url(RemoteRole::Guest).unwrap());
+        let game = token_in(e.remote_role_url(RemoteRole::Game).unwrap());
+        let room_url = e.remote_role_url(RemoteRole::Room).unwrap();
+        let full_url = e.remote_url().unwrap();
+        let cookie = |t: &str| format!("Cookie: lumap_session={t}\r\n");
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&guest)), 200);
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&game)), 200);
+
+        // A guest from the QR code keeps its event stream open.
+        let port = e.remote.as_ref().unwrap().addr().port();
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        write!(
+            stream,
+            "GET /api/v1/events HTTP/1.1\r\nHost: x\r\nAccept: text/event-stream\r\n{}Connection: close\r\n\r\n",
+            cookie(&guest)
+        )
+        .unwrap();
+        let mut seen = String::new();
+        let mut buf = [0u8; 4096];
+        while !seen.contains("event: state") {
+            let n = stream.read(&mut buf).unwrap();
+            assert!(n > 0, "the stream ended before its state: {seen}");
+            seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+
+        // The owner's button: no remembered phone, and still everybody from the QR codes goes.
+        assert!(e.party_over().is_empty());
+        while !seen.contains("event: bye") {
+            let n = stream.read(&mut buf).unwrap();
+            assert!(n > 0, "the stream ended without a bye: {seen}");
+            seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+        assert!(seen.contains("revoked"), "{seen}");
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&guest)), 401);
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&game)), 401);
+
+        // The QR codes now carry new links, which work; the owner's and the room's are kept.
+        let new_guest = token_in(e.remote_role_url(RemoteRole::Guest).unwrap());
+        let new_game = token_in(e.remote_role_url(RemoteRole::Game).unwrap());
+        assert_ne!(new_guest, guest);
+        assert_ne!(new_game, game);
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&new_guest)), 200);
+        assert_eq!(remote_get(&e, "/api/state", &cookie(&new_game)), 200);
+        assert_eq!(e.remote_role_url(RemoteRole::Room).unwrap(), room_url);
+        assert_eq!(e.remote_url().unwrap(), full_url);
     }
 
     #[test]

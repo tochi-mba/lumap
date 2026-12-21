@@ -703,7 +703,7 @@ impl RemoteServer {
         let reachability = gate.clone();
         let (addr, tls_relay_port, gate_thread) =
             gate.listen(port, upstream.port(), Arc::clone(&stop))?;
-        let auth = Arc::new(RemoteAuth::new());
+        let auth = Arc::new(RemoteAuth::following(phones.party_count()));
         let key_limiter = Arc::new(Mutex::new(
             lumap_core::couch_input::KeyRateLimiter::default(),
         ));
@@ -886,7 +886,7 @@ impl RemoteServer {
     }
 
     /// The token a link for `role` carries. A request that shows it is held to that role.
-    pub fn role_token(&self, role: RemoteRole) -> &str {
+    pub fn role_token(&self, role: RemoteRole) -> String {
         self.auth.token_for(role)
     }
 

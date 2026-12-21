@@ -242,7 +242,7 @@ fn a_stream_is_held_to_its_role_and_resumes_the_assistant_feed() {
     server.publish(state);
 
     // A guest's stream: its role, the game, no cues, no assistant.
-    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let guest = server.role_token(RemoteRole::Guest);
     let mut events = Events::open(addr, "/api/v1/events?role=full", &bearer(&guest));
     let first = events.event("state");
     assert_eq!(first["role"], "guest");
@@ -274,7 +274,7 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
     server.publish(show("Roles", 1.0));
-    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let guest = server.role_token(RemoteRole::Guest);
     assert_ne!(guest, server.token());
 
     // Opening the link sets the guest's cookie, whatever role the link says it is.
@@ -381,7 +381,7 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
 fn pairing_with_a_token_gives_its_role_and_the_pin_gives_everything() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
-    let show_token = server.role_token(RemoteRole::Show).to_string();
+    let show_token = server.role_token(RemoteRole::Show);
     let (status, head, body) = http(
         addr,
         "POST",
@@ -418,7 +418,7 @@ fn pairing_with_a_token_gives_its_role_and_the_pin_gives_everything() {
 fn a_guest_link_does_not_help_anyone_guess_the_pin() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
-    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let guest = server.role_token(RemoteRole::Guest);
     let wrong = if server.pin() == "000000" {
         "000001"
     } else {
@@ -803,7 +803,7 @@ fn unauthenticated_stalled_upload_returns_401_drops_socket_and_never_delays_go_o
 fn twenty_guest_wrong_pin_requests_end_in_429_and_another_ip_still_pairs() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = local(&server);
-    let guest = server.role_token(RemoteRole::Guest).to_string();
+    let guest = server.role_token(RemoteRole::Guest);
     let wrong = if server.pin() == "000000" {
         "000001"
     } else {

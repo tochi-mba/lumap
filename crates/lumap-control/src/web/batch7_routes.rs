@@ -389,11 +389,12 @@ pub(super) fn dispatch_game_join(
     super::send_http_text(request, 200, "application/json", reply_body, set_cookie);
 }
 
-/// Returns `Some(phone_id)` when `role` is linked to a remembered phone entry in [`PhoneStore`].
+/// What ends an event stream opened now: its remembered `phone` removed, or **Party's over**
+/// for a guest or game link.
 #[must_use]
 pub(super) fn stream_phone_guard(
     phones: &Arc<PhoneStore>,
     phone: Option<&KnownPhoneSummary>,
-) -> Option<(Arc<PhoneStore>, String)> {
-    phone.map(|p| (Arc::clone(phones), p.id.clone()))
+) -> super::stream::StreamGuard {
+    super::stream::StreamGuard::new(phones, phone)
 }

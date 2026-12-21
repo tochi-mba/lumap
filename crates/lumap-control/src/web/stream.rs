@@ -247,6 +247,42 @@ pub(super) fn run_stream_for<W: Write>(
     )
 }
 
+/// What ends a phone's event stream before the phone goes: its remembered phone removed or
+/// swept, or **Party's over** while the stream holds a guest or game link
+/// ([`RemoteRole::ends_at_party`]), whose token that made new.
+pub(super) struct StreamGuard {
+    store: Arc<super::phones::PhoneStore>,
+    phone: Option<String>,
+    party_at_open: u64,
+}
+
+impl StreamGuard {
+    /// A guard for a stream opened now, by `phone` if it is a remembered one.
+    pub(super) fn new(
+        store: &Arc<super::phones::PhoneStore>,
+        phone: Option<&super::phones::KnownPhoneSummary>,
+    ) -> Self {
+        Self {
+            store: Arc::clone(store),
+            phone: phone.map(|p| p.id.clone()),
+            party_at_open: store.parties(),
+        }
+    }
+
+    /// Whether anything can end a stream held to `role`, so it should be looked at often.
+    fn watches(&self, role: RemoteRole) -> bool {
+        self.phone.is_some() || role.ends_at_party()
+    }
+
+    /// Whether the stream held to `role` must end now.
+    fn ended(&self, role: RemoteRole) -> bool {
+        self.phone
+            .as_deref()
+            .is_some_and(|id| self.store.is_revoked(id))
+            || (role.ends_at_party() && self.store.parties() != self.party_at_open)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_stream_guarded<W: Write>(
     out: &mut W,
@@ -256,7 +292,7 @@ pub(super) fn run_stream_guarded<W: Write>(
     heartbeat: Duration,
     stream_id: &str,
     caller_seat: Option<u8>,
-    phone_guard: Option<(&super::phones::PhoneStore, &str)>,
+    guard: Option<&StreamGuard>,
 ) -> std::io::Result<()> {
     out.write_all(HEAD.as_bytes())?;
     out.flush()?;
@@ -265,22 +301,17 @@ pub(super) fn run_stream_guarded<W: Write>(
     let mut last_private_hand: Option<String> = None;
     let mut spoke = Instant::now();
     loop {
-        if phone_guard
-            .as_ref()
-            .is_some_and(|(store, pid)| store.is_revoked(pid))
-        {
+        if guard.is_some_and(|g| g.ended(role)) {
             send(out, "bye", r#"{"reason":"revoked"}"#)?;
             out.write_all(LAST_CHUNK)?;
             return out.flush();
         }
         let mut wait_cap = heartbeat.saturating_sub(spoke.elapsed());
-        if phone_guard.is_some() {
+        if guard.is_some_and(|g| g.watches(role)) {
             wait_cap = wait_cap.min(Duration::from_millis(250));
         }
         let (version, state, closed, done) = hub.wait_for(seen, stream_id, wait_cap);
-        let revoked = phone_guard
-            .as_ref()
-            .is_some_and(|(store, pid)| store.is_revoked(pid));
+        let revoked = guard.is_some_and(|g| g.ended(role));
         if closed || revoked {
             let reason = if revoked {
                 r#"{"reason":"revoked"}"#
@@ -353,7 +384,7 @@ pub(super) fn serve(
     role: RemoteRole,
     ask_seq: u64,
     caller_seat: Option<u8>,
-    phone_guard: Option<(Arc<super::phones::PhoneStore>, String)>,
+    guard: StreamGuard,
 ) {
     let Some(slot) = hub.claim() else {
         super::send_http_text(
@@ -372,9 +403,6 @@ pub(super) fn serve(
         .name("lumap-remote-events".into())
         .spawn(move || {
             let mut out = request.into_writer();
-            let guard_ref = phone_guard
-                .as_ref()
-                .map(|(s, id)| (s.as_ref(), id.as_str()));
             if let Err(e) = run_stream_guarded(
                 &mut out,
                 &hub,
@@ -383,7 +411,7 @@ pub(super) fn serve(
                 HEARTBEAT,
                 slot.stream_id(),
                 caller_seat,
-                guard_ref,
+                Some(&guard),
             ) {
                 log::debug!("phone remote: an event stream ended: {e}");
             }

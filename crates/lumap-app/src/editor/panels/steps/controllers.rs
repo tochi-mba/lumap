@@ -341,7 +341,7 @@ pub enum KnownPhonesUiAction {
     DenyPending(String),
     /// Owner pressed **Remove** for `phone_id`.
     RemovePhone(String),
-    /// Owner pressed **Party's over** to revoke every Guest phone.
+    /// Owner pressed **Party's over** to revoke every Guest and Game phone and link.
     PartyOver,
     /// Owner changed invitation lifetime (`true` = Until I close it, `false` = 10 minutes).
     SetInviteUntilClosed(bool),
@@ -530,13 +530,11 @@ fn known_phone_rows(ui: &mut egui::Ui, phones: &[KnownPhoneRow]) {
             });
         }
     }
-    let has_guests = phones
-        .iter()
-        .any(|p| p.role == lumap_control::web::RemoteRole::Guest);
-    let party_btn = ui
-        .add_enabled(has_guests, egui::Button::new("Party's over"))
-        .on_hover_text("Disconnect every Guest phone right now.")
-        .on_disabled_hover_text("No guest phones are here right now.");
+    // Always there: a guest who came in by the QR code is not in the list of known phones.
+    let party_btn = ui.button("Party's over").on_hover_text(
+        "Disconnect every guest and game phone right now, also those that came in by the QR \
+         code, and give the Guest and Game QR codes new links.",
+    );
     if party_btn.clicked() {
         push_known_phone_action(ui.ctx(), KnownPhonesUiAction::PartyOver);
     }
@@ -859,7 +857,7 @@ mod tests {
             }
             known_phones_card(ui, lumap_control::web::RemoteRole::Show);
         });
-        // Without guests, Party's over is disabled.
+        // Without remembered guests, Party's over is still there: QR guests are not listed.
         set_known_phones_ui(
             &h.ctx,
             KnownPhonesUiState {
@@ -883,7 +881,7 @@ mod tests {
         h.run_steps(2);
         assert!(h.query_by_label("1 phone here").is_some());
         assert!(h.query_by_label("Code 42").is_some());
-        assert!(h
+        assert!(!h
             .get_by_label("Party's over")
             .accesskit_node()
             .is_disabled());

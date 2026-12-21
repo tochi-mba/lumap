@@ -489,7 +489,7 @@ fn every_role_has_a_link_of_its_own_and_is_held_to_it() {
     let port = server.addr().port();
     let tokens: Vec<(RemoteRole, String)> = RemoteRole::ALL
         .into_iter()
-        .map(|role| (role, server.role_token(role).to_string()))
+        .map(|role| (role, server.role_token(role)))
         .collect();
     let token = |role: RemoteRole| {
         let found = tokens.iter().find(|(r, _)| *r == role).unwrap();
@@ -604,7 +604,7 @@ fn the_link_is_https_while_the_secure_door_is_open_and_the_plain_one_stands_by()
     let door = secure(&e).unwrap().port();
     assert_ne!(door, plain);
     for role in RemoteRole::ALL {
-        let token = e.remote.as_ref().unwrap().role_token(role).to_string();
+        let token = e.remote.as_ref().unwrap().role_token(role);
         let main = e.remote_role_url(role).unwrap();
         let spare = e.remote_plain_role_url(role).unwrap();
         assert!(main.starts_with(&format!("https://127.0.0.1:{door}/?token={token}")));

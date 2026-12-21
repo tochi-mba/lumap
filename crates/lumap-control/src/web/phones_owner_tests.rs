@@ -4,6 +4,9 @@
 use super::*;
 use phones::InviteOutcome;
 
+#[path = "partys_over_tests.rs"]
+mod partys_over_tests;
+
 /// The `name=value` part of a `Set-Cookie` header value.
 fn cookie_pair(set_cookie: &str) -> String {
     format!(
@@ -51,7 +54,7 @@ fn only_the_owner_may_manage_known_phones_over_the_real_socket() {
         "Cookie: lumap_session={}\r\n",
         server.role_token(RemoteRole::Guest)
     );
-    let show_link = bearer(server.role_token(RemoteRole::Show));
+    let show_link = bearer(&server.role_token(RemoteRole::Show));
     let by_id = json!({ "id": guest_phone.id }).to_string();
     let by_pending = json!({ "pending_id": pending_id }).to_string();
     let admin = [
@@ -130,7 +133,7 @@ fn the_live_resolver_reads_every_place_a_token_can_ride() {
     let (guest_phone, guest_cookie, _) = guest_phone_and_waiting_owner(&server);
     let store = server.phones();
     let auth = RemoteAuth::new();
-    let guest = auth.token_for(RemoteRole::Guest).to_string();
+    let guest = auth.token_for(RemoteRole::Guest);
     let now = unix_secs();
     let resolve = |name: &str, value: &str, url: &str| {
         batch7_routes::resolve_caller(

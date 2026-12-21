@@ -714,8 +714,7 @@ fn live_lock_remote_card_and_health_pill_hide_tokens_and_start_on_guest() {
         .remote
         .as_ref()
         .unwrap()
-        .role_token(lumap_control::web::RemoteRole::Guest)
-        .to_string();
+        .role_token(lumap_control::web::RemoteRole::Guest);
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);
     assert!(h.query_by_label("LIVE LOCK").is_some());

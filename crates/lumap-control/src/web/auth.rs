@@ -7,7 +7,8 @@
 
 use super::roles::RemoteRole;
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const TOKEN_BYTES: usize = 16;
@@ -17,12 +18,39 @@ const SESSION_COOKIE: &str = "lumap_session";
 const SEAT_COOKIE: &str = "lumap_seat";
 const MAX_SEAT_CODES: usize = 4096;
 
+/// How many times the owner has said **Party's over**. The [`super::phones::PhoneStore`] counts
+/// it; the [`RemoteAuth`] that follows the same count makes the tokens of the links handed out
+/// at a party ([`RemoteRole::ends_at_party`]) new, so a phone holding an old one is let in no
+/// more, and an event stream opened with one ends.
+#[derive(Debug, Clone, Default)]
+pub struct PartyCount(Arc<AtomicU64>);
+
+impl PartyCount {
+    /// One more **Party's over**.
+    pub fn bump(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// How many there have been.
+    #[must_use]
+    pub fn get(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 /// Session credentials held by a running [`super::RemoteServer`].
 pub struct RemoteAuth {
     token: String,
-    role_tokens: [(RemoteRole, String); 4],
+    role_tokens: Mutex<RoleTokens>,
+    party: PartyCount,
     pairing: Mutex<Pairing>,
     seat_codes: Mutex<HashSet<String>>,
+}
+
+/// The scoped roles' tokens, as they were made after the `after_party`th **Party's over**.
+struct RoleTokens {
+    tokens: [(RemoteRole, String); 4],
+    after_party: u64,
 }
 
 struct Pairing {
@@ -77,6 +105,13 @@ impl RemoteAuth {
     /// and a 6-digit PIN.
     #[must_use]
     pub fn new() -> Self {
+        Self::following(PartyCount::default())
+    }
+
+    /// [`Self::new`], whose guest and game tokens are made new at each **Party's over** that
+    /// `party` counts.
+    #[must_use]
+    pub fn following(party: PartyCount) -> Self {
         let token = fresh_token(0);
         let role_tokens = [
             (RemoteRole::Show, fresh_token(1)),
@@ -90,9 +125,14 @@ impl RemoteAuth {
             pin_bytes = [t[0], t[1], t[2], t[3]];
         }
         let pin = format!("{:06}", u32::from_le_bytes(pin_bytes) % 1_000_000);
+        let after_party = party.get();
         Self {
             token,
-            role_tokens,
+            role_tokens: Mutex::new(RoleTokens {
+                tokens: role_tokens,
+                after_party,
+            }),
+            party,
             pairing: Mutex::new(Pairing {
                 pin,
                 total: 0,
@@ -108,13 +148,34 @@ impl RemoteAuth {
         &self.token
     }
 
-    /// The token a link for `role` carries. The full role's is [`Self::token`].
+    /// The scoped tokens, the party ones made new first if there has been a **Party's over**
+    /// since they were made.
+    fn role_tokens(&self) -> MutexGuard<'_, RoleTokens> {
+        let mut held = self
+            .role_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let parties = self.party.get();
+        if held.after_party != parties {
+            for (i, (role, token)) in held.tokens.iter_mut().enumerate() {
+                if role.ends_at_party() {
+                    *token = fresh_token((u128::from(parties) << 8) | i as u128);
+                }
+            }
+            held.after_party = parties;
+        }
+        held
+    }
+
+    /// The token a link for `role` carries now. The full role's is [`Self::token`]; the guest
+    /// and game links' change at each **Party's over**.
     #[must_use]
-    pub fn token_for(&self, role: RemoteRole) -> &str {
-        self.role_tokens
+    pub fn token_for(&self, role: RemoteRole) -> String {
+        self.role_tokens()
+            .tokens
             .iter()
             .find(|(r, _)| *r == role)
-            .map_or(self.token.as_str(), |(_, t)| t.as_str())
+            .map_or_else(|| self.token.clone(), |(_, t)| t.clone())
     }
 
     /// The role `candidate` proves, if it is one of this session's tokens. Every token is
@@ -123,7 +184,7 @@ impl RemoteAuth {
     pub fn role_of_token(&self, candidate: &str) -> Option<RemoteRole> {
         let candidate = candidate.trim().as_bytes();
         let mut found = ct_eq(candidate, self.token.as_bytes()).then_some(RemoteRole::Full);
-        for (role, token) in &self.role_tokens {
+        for (role, token) in &self.role_tokens().tokens {
             if ct_eq(candidate, token.as_bytes()) {
                 found = Some(*role);
             }
@@ -136,7 +197,7 @@ impl RemoteAuth {
     pub fn pin(&self) -> String {
         self.pairing
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .pin
             .clone()
     }
@@ -415,18 +476,47 @@ mod tests {
         for role in RemoteRole::ALL {
             let token = auth.token_for(role);
             assert_eq!(token.len(), 32);
-            assert!(seen.insert(token.to_string()), "{role:?} shares a token");
-            assert_eq!(auth.role_of_token(token), Some(role));
+            assert!(seen.insert(token.clone()), "{role:?} shares a token");
+            assert_eq!(auth.role_of_token(&token), Some(role));
             assert_eq!(auth.role_of_token(&format!(" {token} ")), Some(role));
-            assert!(auth.session_cookie_for(role).contains(token));
+            assert!(auth.session_cookie_for(role).contains(&token));
         }
         assert_eq!(auth.token_for(RemoteRole::Full), auth.token());
         assert!(auth.set_session_cookie_header().contains(auth.token()));
         assert_eq!(auth.role_of_token("nope"), None);
         assert_eq!(auth.role_of_token(""), None);
         // Only the full token is "the" token: a guest's never passes for it.
-        assert!(!auth.verify_token(auth.token_for(RemoteRole::Guest)));
+        assert!(!auth.verify_token(&auth.token_for(RemoteRole::Guest)));
         assert_ne!(fresh_token(1), fresh_token(1));
+    }
+
+    #[test]
+    fn partys_over_makes_the_guest_and_game_tokens_new_and_keeps_the_rest() {
+        let party = PartyCount::default();
+        let auth = RemoteAuth::following(party.clone());
+        let before: Vec<(RemoteRole, String)> = RemoteRole::ALL
+            .iter()
+            .map(|&role| (role, auth.token_for(role)))
+            .collect();
+        party.bump();
+        for (role, old) in &before {
+            let now = auth.token_for(*role);
+            assert_eq!(auth.role_of_token(&now), Some(*role));
+            if role.ends_at_party() {
+                assert_ne!(&now, old, "{role:?} keeps its token");
+                assert_eq!(
+                    auth.role_of_token(old),
+                    None,
+                    "{role:?}'s old token still works"
+                );
+            } else {
+                assert_eq!(&now, old, "{role:?} lost its token");
+            }
+        }
+        assert_ne!(
+            auth.token_for(RemoteRole::Guest),
+            auth.token_for(RemoteRole::Game)
+        );
     }
 
     #[test]
@@ -434,7 +524,7 @@ mod tests {
         // The headers a request carries are read by the live resolver,
         // `batch7_routes::resolve_caller`, tested in `web/phones_owner_tests.rs`.
         let auth = RemoteAuth::new();
-        let guest = auth.token_for(RemoteRole::Guest).to_string();
+        let guest = auth.token_for(RemoteRole::Guest);
         let full = auth.token().to_string();
         assert_eq!(auth.query_role("/api/state"), None);
         assert_eq!(
@@ -462,7 +552,7 @@ mod tests {
     #[test]
     fn each_joining_phone_gets_its_own_httponly_seat_cookie_even_on_shared_qr_link() {
         let auth = RemoteAuth::new();
-        let game_token = auth.token_for(RemoteRole::Game).to_string();
+        let game_token = auth.token_for(RemoteRole::Game);
         let qr_headers = header("Cookie", &format!("lumap_session={game_token}"));
 
         // Phone 1 and Phone 2 share the exact same Game QR link, yet receive distinct cookies.
