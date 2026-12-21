@@ -14,6 +14,8 @@ use std::sync::Arc;
 
 /// Every key of the cheat sheet, pressed during a live show.
 mod live_keys;
+/// A projector off when the show goes live, switched on during it.
+mod off_at_go_live;
 
 /// Opens a library tile's settings from its right-click menu (a left click puts it on surfaces).
 fn settings_of(h: &mut Harness<'static, LumapApp>, id: &str) {

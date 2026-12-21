@@ -172,9 +172,10 @@ impl Editor {
         Ok(true)
     }
 
-    /// Enters show mode: edits locked, every enabled output window opened, a test pattern
-    /// taken down. Edits nobody has saved are written to the autosave first, as nothing writes
-    /// it during the show.
+    /// Enters show mode: edits locked, the projector windows opened (`windows_at_go_live`: an
+    /// output that is off but on a display gets one too, black until it is switched on), a
+    /// test pattern taken down. Edits nobody has saved are written to the autosave first, as
+    /// nothing writes it during the show.
     pub fn enter_show_mode(&mut self) {
         self.stop_trying();
         self.history.commit();
@@ -192,13 +193,7 @@ impl Editor {
         self.forget_companion_ask();
         self.preview_hour = None;
         self.escape_armed = None;
-        self.open_outputs = self
-            .project
-            .outputs
-            .iter()
-            .filter(|o| o.enabled)
-            .map(|o| o.id.clone())
-            .collect();
+        self.open_outputs = windows_at_go_live(&self.project);
         self.ambient
             .arrive(self.sources.time(), self.project.ambient.after_seconds);
         self.status = match not_kept {
@@ -206,7 +201,10 @@ impl Editor {
                 log::warn!("autosave before the show: {e}");
                 format!("Live, but your unsaved edits could not be kept in case lumap stops: {e}")
             }
-            None => "show mode: press Escape twice to leave".into(),
+            None => match stays_off_for_the_show(&self.project) {
+                Some(off) => format!("show mode: press Escape twice to leave. {off}"),
+                None => "show mode: press Escape twice to leave".into(),
+            },
         };
     }
 
@@ -386,5 +384,42 @@ impl Editor {
             .and_then(Path::file_name)
             .map_or_else(|| "untitled".into(), |n| n.to_string_lossy().into_owned());
         format!("{}{name} - lumap", if self.dirty { "*" } else { "" })
+    }
+}
+
+/// The projector windows a show opens as it goes live: every output that is on, and every one
+/// that is off but has been put on a display, so a cue, a controller or the menu that switches
+/// it on during the show lights the wall. Until then the off one's window paints black (see
+/// `dark_in_show` in the app). Its window is opened now, with the others and before the
+/// audience is watching, rather than in the middle of the show when it is switched on. An
+/// output that is off and on no display has no projector to open on: it stays closed, and
+/// `stays_off_for_the_show` says so.
+fn windows_at_go_live(project: &Project) -> Vec<String> {
+    project
+        .outputs
+        .iter()
+        .filter(|o| o.enabled || o.placement.is_some())
+        .map(|o| o.id.clone())
+        .collect()
+}
+
+/// The sentence that tells the person going live which switched-off projectors have no window
+/// in this show, because they are on no display; `None` when there are none.
+fn stays_off_for_the_show(project: &Project) -> Option<String> {
+    let off: Vec<&str> = project
+        .outputs
+        .iter()
+        .filter(|o| !o.enabled && o.placement.is_none())
+        .map(|o| o.id.as_str())
+        .collect();
+    match off.as_slice() {
+        [] => None,
+        [one] => Some(format!(
+            "Projector {one} is off and on no display, so it stays dark for the whole show."
+        )),
+        many => Some(format!(
+            "Projectors {} are off and on no display, so they stay dark for the whole show.",
+            many.join(", ")
+        )),
     }
 }
