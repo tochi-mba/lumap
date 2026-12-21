@@ -1,6 +1,7 @@
 //! A guest's page is sent the sketchpad as a guest may see it: over the real socket, the first
-//! state of the event stream and `GET /api/sketch` carry no labels of the wall items and no
-//! strokes of walls the guest may not draw on, while the owner's carry both.
+//! state of the event stream and `GET /api/sketch` carry no labels of the wall items and
+//! neither the names nor the strokes of walls the guest may not draw on, while the owner's
+//! carry all of them.
 
 use super::*;
 use lumap_control::web::roles::RemoteRole;
@@ -120,11 +121,35 @@ fn a_guests_stream_carries_no_wall_item_labels_and_the_owners_does() {
             .map(|w| w["allowed"].clone())
     };
     assert_eq!(allowed(&open_wall), Some(serde_json::Value::Bool(true)));
-    assert_eq!(allowed(&closed_wall), Some(serde_json::Value::Bool(false)));
+    assert_eq!(
+        allowed(&closed_wall),
+        None,
+        "a wall the guest may not draw on is not named"
+    );
+    assert_eq!(walls.len(), 1);
+    assert_eq!(
+        guests["sketch"]["allowed_surfaces"],
+        serde_json::json!([open_wall.clone()])
+    );
+    assert!(guests["surface_names"].is_null());
+    // The owner's view still names both walls.
+    assert!(owners["sketch"]["surfaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|w| w["id"] == closed_wall.as_str()));
 
     // The sketchpad's own route says the same to each link.
     assert!(get_sketch(port, &full).contains(LABEL));
     let guest_get = get_sketch(port, &guest);
     assert!(!guest_get.contains(LABEL), "{guest_get}");
     assert!(!guest_get.contains("owners-stroke"));
+    let guest_view: serde_json::Value = serde_json::from_str(&guest_get).unwrap();
+    let ids: Vec<&str> = guest_view["surfaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|w| w["id"].as_str())
+        .collect();
+    assert_eq!(ids, vec![open_wall.as_str()]);
 }

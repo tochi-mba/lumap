@@ -184,8 +184,10 @@ pub fn sketch_wire_value(
 /// The sketch view the editor builds once a frame for the owner ([`sketch_wire_value`] for
 /// [`RemoteRole::Full`]) as `role` may see it. A link that runs the room sees it whole. A
 /// guest's sees each wall without the wall items sitting on it (their labels are the Room
-/// tab's, which a guest's link is not sent), whether it may draw there, only the strokes on
-/// walls it may draw on, and no Clear or guest settings. Any other link sees nothing.
+/// tab's, which a guest's link is not sent), and only the walls it may draw on: their names,
+/// their strokes, and a list of allowed walls naming those and no other. The names of the
+/// other walls are the Room tab's too (`surface_names`). No Clear or guest settings. Any other
+/// link sees nothing.
 #[must_use]
 pub fn sketch_view_for_role(owner_view: &Value, cfg: &SketchConfig, role: RemoteRole) -> Value {
     if role.runs_the_room() {
@@ -198,14 +200,28 @@ pub fn sketch_view_for_role(owner_view: &Value, cfg: &SketchConfig, role: Remote
     let Some(obj) = view.as_object_mut() else {
         return Value::Null;
     };
+    let mut open_walls: Vec<Value> = Vec::new();
     if let Some(Value::Array(walls)) = obj.get_mut("surfaces") {
+        walls.retain(|w| {
+            w.get("id")
+                .and_then(Value::as_str)
+                .is_some_and(|id| role_may_sketch_surface(role, cfg, id))
+        });
         for wall in walls.iter_mut().filter_map(Value::as_object_mut) {
             wall.remove("items");
-            let id = wall.get("id").and_then(Value::as_str).unwrap_or_default();
-            let allowed = role_may_sketch_surface(role, cfg, id);
-            wall.insert("allowed".into(), Value::Bool(allowed));
+            wall.insert("allowed".into(), Value::Bool(true));
+            if let Some(id) = wall.get("id") {
+                open_walls.push(id.clone());
+            }
         }
     }
+    // The page reads an empty list as "every wall": only name walls when the owner did.
+    let listed = obj
+        .get("allowed_surfaces")
+        .and_then(Value::as_array)
+        .is_some_and(|l| !l.is_empty());
+    let allowed_list = if listed { open_walls } else { Vec::new() };
+    obj.insert("allowed_surfaces".into(), Value::Array(allowed_list));
     if let Some(Value::Array(strokes)) = obj.get_mut("strokes") {
         strokes.retain(|s| {
             s.get("surface_id")
@@ -514,7 +530,13 @@ mod tests {
         let v: Value = serde_json::from_str(&guest).unwrap();
         assert_eq!(v["can_clear"], false);
         assert_eq!(v["surfaces"][0]["allowed"], true);
-        assert_eq!(v["surfaces"][1]["allowed"], false);
+        assert_eq!(
+            v["surfaces"].as_array().unwrap().len(),
+            1,
+            "only the open wall"
+        );
+        assert!(!guest.contains("wall-b"), "no other wall is named: {guest}");
+        assert_eq!(v["allowed_surfaces"], serde_json::json!(["wall-a"]));
         assert_eq!(
             sketch_view_for_role(&owners, &cfg, RemoteRole::Show),
             Value::Null

@@ -142,24 +142,57 @@ fn granted(store: &PhoneStore, code: &str, name: &str, now: u64) -> (KnownPhoneS
     }
 }
 
+/// Redeems fresh `role` invitations (one per [`MAX_PHONES_PER_INVITE`] phones) `n` times
+/// from `now`; the refusals, each of which must be [`PHONES_FULL`].
+fn flood(store: &PhoneStore, role: RemoteRole, name: &str, n: usize, now: u64) -> usize {
+    let mut refused = 0;
+    let mut invite = store.create_invite(role, InviteLifetime::UntilClosed, now);
+    for i in 0..n {
+        if i % MAX_PHONES_PER_INVITE == 0 {
+            invite = store.create_invite(role, InviteLifetime::UntilClosed, now);
+        }
+        if let Err(why) = store.redeem_invite(&invite.code, Some(name), now + i as u64, false) {
+            assert_eq!(why, PHONES_FULL);
+            refused += 1;
+        }
+    }
+    refused
+}
+
+/// The owner's new Full phone, through the invitation, **Allow** and the phone's poll.
+fn owner_allows_a_full_phone(store: &PhoneStore, now: u64) -> KnownPhoneSummary {
+    let full = store.create_invite(RemoteRole::Full, InviteLifetime::TenMinutes, now);
+    let InviteOutcome::PendingApproval {
+        pending,
+        claim_secret,
+    } = store
+        .redeem_invite(&full.code, None, now + 1, false)
+        .unwrap()
+    else {
+        panic!("a Full invite waits for Allow")
+    };
+    let owner = store.approve_pending(&pending.pending_id, now + 2).unwrap();
+    assert!(matches!(
+        store.poll_pending(&pending.pending_id, &claim_secret, now + 3, false),
+        PendingPollOutcome::Approved { .. }
+    ));
+    owner
+}
+
 #[test]
 fn a_guests_flood_of_redeems_stops_at_the_cap_and_the_owner_still_gets_in() {
     let dir = tempfile::tempdir().unwrap();
     let store = PhoneStore::load_from_dir(dir.path());
     let room = store.create_invite(RemoteRole::Room, InviteLifetime::TenMinutes, 100);
     let (owners_room, room_token) = granted(&store, &room.code, "Kitchen", 101);
-    let guest = store.create_invite(RemoteRole::Guest, InviteLifetime::UntilClosed, 100);
     let long_name = "n".repeat(10_000);
-    let mut refused = 0;
-    for i in 0..(MAX_KNOWN_PHONES + 50) {
-        match store.redeem_invite(&guest.code, Some(&long_name), 200 + i as u64, false) {
-            Ok(_) => {}
-            Err(why) => {
-                assert_eq!(why, PHONES_FULL);
-                refused += 1;
-            }
-        }
-    }
+    let refused = flood(
+        &store,
+        RemoteRole::Guest,
+        &long_name,
+        MAX_KNOWN_PHONES + 50,
+        200,
+    );
     assert_eq!(refused, 51, "the 256th phone is the last one remembered");
     assert_eq!(store.list_phones(1_000).len(), MAX_KNOWN_PHONES);
     let disk: Value =
@@ -179,30 +212,103 @@ fn a_guests_flood_of_redeems_stops_at_the_cap_and_the_owner_still_gets_in() {
         store.verify_token(&room_token, 1_001).unwrap().id,
         owners_room.id
     );
-    // The owner's new phone is let in too, in the place of the guest heard from longest ago.
-    let full = store.create_invite(RemoteRole::Full, InviteLifetime::TenMinutes, 1_000);
-    let InviteOutcome::PendingApproval {
-        pending,
-        claim_secret,
-    } = store.redeem_invite(&full.code, None, 1_002, false).unwrap()
-    else {
-        panic!("a Full invite waits for Allow")
-    };
-    let owner = store.approve_pending(&pending.pending_id, 1_003).unwrap();
-    assert!(matches!(
-        store.poll_pending(&pending.pending_id, &claim_secret, 1_004, false),
-        PendingPollOutcome::Approved { .. }
-    ));
-    let phones = store.list_phones(1_005);
+    // A Room link adds no phone at the cap either: it came in with no Allow.
+    let room2 = store.create_invite(RemoteRole::Room, InviteLifetime::TenMinutes, 1_000);
+    assert_eq!(
+        store
+            .redeem_invite(&room2.code, None, 1_001, false)
+            .unwrap_err(),
+        PHONES_FULL
+    );
+    // The owner's allowed phone gets in, in the place of the guest heard from longest ago.
+    let owner = owner_allows_a_full_phone(&store, 1_002);
+    let phones = store.list_phones(1_010);
     assert_eq!(phones.len(), MAX_KNOWN_PHONES);
     assert!(phones.iter().any(|p| p.id == owner.id));
     assert!(phones.iter().any(|p| p.id == owners_room.id));
-    // A role PIN for a guest is refused with the same sentence, and stays unused.
-    let pin = store.issue_role_pin(RemoteRole::Guest, 1_006);
+    // A right guest PIN at the cap is used up and counted like a wrong one: trying it again
+    // says only that it is invalid.
+    let pin = store.issue_role_pin(RemoteRole::Guest, 1_011);
     assert_eq!(
-        store.redeem_pin(&pin.pin, None, 1_007, false).unwrap_err(),
+        store.redeem_pin(&pin.pin, None, 1_012, false).unwrap_err(),
         PHONES_FULL
     );
+    assert_eq!(store.lock().pin_failures, 1);
+    assert_eq!(
+        store.redeem_pin(&pin.pin, None, 1_013, false).unwrap_err(),
+        "Invalid or expired PIN."
+    );
+}
+
+#[test]
+fn a_room_links_flood_evicts_no_guest_and_the_owners_allowed_phone_still_gets_in() {
+    let store = PhoneStore::new_in_memory();
+    let guest = store.create_invite(RemoteRole::Guest, InviteLifetime::UntilClosed, 10);
+    let (real_guest, guest_token) = granted(&store, &guest.code, "Real guest", 11);
+    // Someone with the Room link redeems it over and over (fresh links as each one fills).
+    let refused = flood(&store, RemoteRole::Room, "Room", MAX_KNOWN_PHONES + 40, 20);
+    assert_eq!(
+        refused, 41,
+        "Room phones are refused at the cap, like guests"
+    );
+    assert_eq!(store.list_phones(1_000).len(), MAX_KNOWN_PHONES);
+    assert_eq!(
+        store.verify_token(&guest_token, 1_000).unwrap().id,
+        real_guest.id,
+        "no guest was pushed out"
+    );
+    // The owner presses Allow: the phone gets in, in the place of the one guest.
+    let owner = owner_allows_a_full_phone(&store, 1_001);
+    assert!(store.verify_token(&guest_token, 1_010).is_none());
+    assert!(store.is_revoked(&real_guest.id));
+    // Then of the quietest Room phone, as no guest is left.
+    let second = owner_allows_a_full_phone(&store, 1_020);
+    let phones = store.list_phones(1_030);
+    assert_eq!(phones.len(), MAX_KNOWN_PHONES);
+    assert!(phones.iter().any(|p| p.id == owner.id));
+    assert!(phones.iter().any(|p| p.id == second.id));
+    assert_eq!(
+        phones.iter().filter(|p| p.role == RemoteRole::Room).count(),
+        MAX_KNOWN_PHONES - 2
+    );
+}
+
+#[test]
+fn an_allowed_phone_takes_a_full_phones_place_only_when_every_place_is_full() {
+    let store = PhoneStore::new_in_memory();
+    let first_full = owner_allows_a_full_phone(&store, 0).id;
+    for i in 1..MAX_KNOWN_PHONES {
+        let _ = owner_allows_a_full_phone(&store, 10 * i as u64);
+    }
+    let newest = owner_allows_a_full_phone(&store, 100_000);
+    let phones = store.list_phones(100_010);
+    assert_eq!(phones.len(), MAX_KNOWN_PHONES);
+    assert!(phones.iter().any(|p| p.id == newest.id));
+    assert!(
+        !phones.iter().any(|p| p.id == first_full),
+        "the quietest Full phone made room"
+    );
+}
+
+#[test]
+fn an_invitation_stops_letting_phones_in_at_its_own_cap() {
+    let store = PhoneStore::new_in_memory();
+    let guest = store.create_invite(RemoteRole::Guest, InviteLifetime::UntilClosed, 10);
+    for i in 0..MAX_PHONES_PER_INVITE {
+        assert!(store
+            .redeem_invite(&guest.code, None, 11 + i as u64, false)
+            .is_ok());
+    }
+    assert_eq!(
+        store
+            .redeem_invite(&guest.code, None, 200, false)
+            .unwrap_err(),
+        INVITE_USED_UP
+    );
+    assert_eq!(store.list_phones(201).len(), MAX_PHONES_PER_INVITE);
+    // A new invitation lets more in.
+    let next = store.create_invite(RemoteRole::Guest, InviteLifetime::UntilClosed, 202);
+    assert!(store.redeem_invite(&next.code, None, 203, false).is_ok());
 }
 
 #[test]
@@ -235,6 +341,7 @@ fn removed_phones_ids_are_kept_to_a_cap_and_their_streams_still_end() {
     assert!(!store.is_revoked(&first.id));
     store.remove_phone(&first.id);
     for i in 0..(MAX_REVOKED_IDS + 20) {
+        let guest = store.create_invite(RemoteRole::Guest, InviteLifetime::UntilClosed, 12);
         let (p, _) = granted(&store, &guest.code, "G", 12 + i as u64);
         store.remove_phone(&p.id);
     }

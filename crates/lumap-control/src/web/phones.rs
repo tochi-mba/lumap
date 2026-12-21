@@ -47,6 +47,13 @@ const MAX_REVOKED_IDS: usize = 1024;
 /// phone too many.
 pub const PHONES_FULL: &str = "This computer already remembers as many phones as it can. \
 Ask the owner to say Party's over or remove a phone, then try again.";
+/// Most phones one invitation lets in without **Allow** (a Room, Guest or Game link). A party
+/// shares one guest link among a few dozen phones; 64 is never reached by people, only by one
+/// link redeemed over and over. A PIN is single-use, so it lets in one.
+pub const MAX_PHONES_PER_INVITE: usize = 64;
+/// What a phone is told when its invitation has let in [`MAX_PHONES_PER_INVITE`] phones.
+pub const INVITE_USED_UP: &str =
+    "This invitation has let in as many phones as it can. Ask the owner for a new one.";
 /// What a phone is told when too many phones are already waiting for **Allow**.
 pub const PENDING_FULL: &str =
     "Too many phones are waiting for Allow on the computer. Try again in a few minutes.";
@@ -200,6 +207,8 @@ struct PersistedFile {
 struct InviteEntry {
     invite: IssuedInvite,
     closed: bool,
+    /// How many phones this invitation has let in without **Allow**.
+    let_in: usize,
 }
 #[derive(Debug, Clone)]
 struct PendingEntry {
@@ -325,6 +334,7 @@ impl PhoneStore {
         s.invites.push(InviteEntry {
             invite: inv.clone(),
             closed: false,
+            let_in: 0,
         });
         inv
     }
@@ -363,12 +373,12 @@ impl PhoneStore {
         }
         let mut s = self.lock();
         prune_all(&mut s, now);
-        let role = s
+        let at = s
             .invites
             .iter()
-            .find(|e| invite_open(e, now) && ct_eq(code.as_bytes(), e.invite.code.as_bytes()))
-            .map(|e| e.invite.role)
+            .position(|e| invite_open(e, now) && ct_eq(code.as_bytes(), e.invite.code.as_bytes()))
             .ok_or("This invitation has expired or was closed.")?;
+        let role = s.invites[at].invite.role;
         let name = resolve_phone_name(&s.phones, proposed_name);
         if Self::requires_approval(role) {
             if s.pending.len() >= MAX_PENDING_PHONES {
@@ -396,9 +406,12 @@ impl PhoneStore {
                 claim_secret,
             });
         }
-        let (phone, token) = insert_known_phone(&mut s, name, role, now)?;
+        if s.invites[at].let_in >= MAX_PHONES_PER_INVITE {
+            return Err(INVITE_USED_UP);
+        }
+        let (phone, token) = insert_known_phone(&mut s, name, role, now, false)?;
+        s.invites[at].let_in += 1;
         self.save_after(s);
-        self.revoked_cv.notify_all();
         let set_cookie = session_cookie_header(&token, secure_cookie);
         Ok(InviteOutcome::Granted {
             phone,
@@ -429,7 +442,7 @@ impl PhoneStore {
             s.pending[i].summary.proposed_name.clone(),
             s.pending[i].summary.role,
         );
-        let (phone, token) = insert_known_phone(&mut s, name, role, now)?;
+        let (phone, token) = insert_known_phone(&mut s, name, role, now, true)?;
         s.pending[i].approved = Some((phone.clone(), token));
         self.save_after(s);
         self.revoked_cv.notify_all();
@@ -518,21 +531,22 @@ impl PhoneStore {
             }
         }
         let Some(idx) = hit else {
-            s.pin_failures += 1;
-            if s.pin_failures.is_multiple_of(MAX_PIN_FAILURES) {
-                s.pin_blocked_until = now.saturating_add(PIN_LOCKOUT_SECS);
-            }
+            count_pin_failure(&mut s, now);
             return Err("Invalid or expired PIN.");
         };
         let (role, name) = (
             s.pins[idx].role,
             resolve_phone_name(&s.phones, proposed_name),
         );
-        let (phone, token) = insert_known_phone(&mut s, name, role, now)?;
-        (s.pin_failures, s.pin_blocked_until) = (0, 0);
+        // A right PIN is used up whether or not there is room, and a refusal for want of room
+        // counts toward the lockout like a wrong PIN: a guesser learns nothing it can use.
         s.pins[idx].used = true;
+        let Ok((phone, token)) = insert_known_phone(&mut s, name, role, now, false) else {
+            count_pin_failure(&mut s, now);
+            return Err(PHONES_FULL);
+        };
+        (s.pin_failures, s.pin_blocked_until) = (0, 0);
         self.save_after(s);
-        self.revoked_cv.notify_all();
         let cookie = session_cookie_header(&token, secure_cookie);
         Ok((phone, token, cookie))
     }
@@ -766,25 +780,41 @@ fn next_seq(s: &mut StoreInner) -> u64 {
     s.next_id += 1;
     n
 }
-/// Makes room for one more phone of `role`: under [`MAX_KNOWN_PHONES`] there is room; at it,
-/// a guest's or player's link is refused, and one of the owner's (Full, Show, Room) takes the
-/// place of the guest or player heard from longest ago. The owner's phones are never let go.
-fn make_room(s: &mut StoreInner, role: RemoteRole) -> Result<(), &'static str> {
+fn count_pin_failure(s: &mut StoreInner, now: u64) {
+    s.pin_failures += 1;
+    if s.pin_failures.is_multiple_of(MAX_PIN_FAILURES) {
+        s.pin_blocked_until = now.saturating_add(PIN_LOCKOUT_SECS);
+    }
+}
+/// How readily a remembered phone gives its place to one the owner allowed: guests and
+/// players first, then Room, then Show, and a Full phone only when every place is Full.
+fn give_way_rank(role: RemoteRole) -> u8 {
+    match role {
+        RemoteRole::Room => 1,
+        RemoteRole::Show => 2,
+        RemoteRole::Full => 3,
+        _ => 0,
+    }
+}
+/// Makes room for one more phone. Under [`MAX_KNOWN_PHONES`] there is room. At it, a phone that
+/// came in by a link or PIN with no **Allow** is refused, whatever its role; one the owner
+/// allowed at the computer always gets in, in the place of the quietest phone of the lowest
+/// [`give_way_rank`] (never itself: it is not in the list yet).
+fn make_room(s: &mut StoreInner, owner_allowed: bool) -> Result<(), &'static str> {
     if s.phones.len() < MAX_KNOWN_PHONES {
         return Ok(());
     }
-    if role.ends_at_party() {
+    if !owner_allowed {
         return Err(PHONES_FULL);
     }
-    let oldest = s
+    let quietest = s
         .phones
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.summary.role.ends_at_party())
-        .min_by_key(|(_, p)| p.summary.last_seen_unix)
+        .min_by_key(|(_, p)| (give_way_rank(p.summary.role), p.summary.last_seen_unix))
         .map(|(i, _)| i)
         .ok_or(PHONES_FULL)?;
-    let gone = s.phones.remove(oldest);
+    let gone = s.phones.remove(quietest);
     remember_revoked(s, &gone.summary.id);
     Ok(())
 }
@@ -803,8 +833,9 @@ fn insert_known_phone(
     name: String,
     role: RemoteRole,
     now: u64,
+    owner_allowed: bool,
 ) -> Result<(KnownPhoneSummary, String), &'static str> {
-    make_room(s, role)?;
+    make_room(s, owner_allowed)?;
     let seq = next_seq(s);
     let token = fresh_secret(u128::from(seq) ^ 0x5EED);
     let exp = (role == RemoteRole::Guest).then_some(now.saturating_add(GUEST_TTL_SECS));

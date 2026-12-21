@@ -10,7 +10,7 @@
 
 use super::roles::RemoteRole;
 use crate::mcp_tools::McpProfile;
-use std::collections::VecDeque;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -57,30 +57,65 @@ pub struct RemoteAuth {
     seat_codes: Mutex<SeatCodes>,
 }
 
-/// The seat codes handed out, oldest first: the guests' and the owner's link's apart, so a
-/// guests' flood never pushes out the owner's.
+/// The seat codes handed out, each with when it was last issued or presented: the guests' and
+/// the owner's link's apart, so a guests' flood never pushes out the owner's. At a kind's cap
+/// the code used longest ago goes, so a seated player, whose phone presents its code many
+/// times a second, keeps it however many new phones join.
+///
+/// Presenting a code is one hash lookup and one stamp under the lock, O(1); only issuing a new
+/// code at the cap looks through that kind's codes (O(n), n at most 4096) for the oldest. The
+/// map's hash is keyed at random per map, so how long a lookup takes says nothing about how
+/// close a guessed code is.
 #[derive(Default)]
 struct SeatCodes {
-    guests: VecDeque<String>,
-    owners: VecDeque<String>,
+    guests: HashMap<String, u64>,
+    owners: HashMap<String, u64>,
+    clock: u64,
 }
 
 impl SeatCodes {
     fn contains(&self, code: &str) -> bool {
-        self.guests.iter().chain(&self.owners).any(|c| c == code)
+        self.guests.contains_key(code) || self.owners.contains_key(code)
     }
 
-    /// Keeps `code`, letting go of the oldest of its kind past that kind's cap.
+    fn tick(&mut self) -> u64 {
+        self.clock += 1;
+        self.clock
+    }
+
+    /// Keeps `code`, letting go of the least recently used of its kind past that kind's cap.
     fn keep(&mut self, code: String, owner: bool) {
-        let (list, cap) = if owner {
+        let now = self.tick();
+        let (map, cap) = if owner {
             (&mut self.owners, MAX_OWNER_SEAT_CODES)
         } else {
             (&mut self.guests, MAX_SEAT_CODES)
         };
-        list.push_back(code);
-        while list.len() > cap {
-            list.pop_front();
+        map.insert(code, now);
+        while map.len() > cap {
+            let Some(oldest) = map
+                .iter()
+                .min_by_key(|(_, at)| **at)
+                .map(|(c, _)| c.clone())
+            else {
+                break;
+            };
+            map.remove(&oldest);
         }
+    }
+
+    /// Notes that `code` was just presented; whether it is one of ours.
+    fn touch(&mut self, code: &str) -> bool {
+        let now = self.tick();
+        if let Some(at) = self.guests.get_mut(code) {
+            *at = now;
+            return true;
+        }
+        if let Some(at) = self.owners.get_mut(code) {
+            *at = now;
+            return true;
+        }
+        false
     }
 }
 
@@ -93,7 +128,7 @@ struct RoleTokens {
 struct Pairing {
     pin: String,
     total: usize,
-    phones: std::collections::HashMap<std::net::IpAddr, Attempts>,
+    phones: HashMap<std::net::IpAddr, Attempts>,
 }
 
 struct Attempts {
@@ -178,7 +213,7 @@ impl RemoteAuth {
             pairing: Mutex::new(Pairing {
                 pin,
                 total: 0,
-                phones: std::collections::HashMap::new(),
+                phones: HashMap::new(),
             }),
             seat_codes: Mutex::new(SeatCodes::default()),
         }
@@ -392,17 +427,10 @@ impl RemoteAuth {
         if trimmed.is_empty() {
             return false;
         }
-        let Ok(guard) = self.seat_codes.lock() else {
+        let Ok(mut guard) = self.seat_codes.lock() else {
             return false;
         };
-        let cand_bytes = trimmed.as_bytes();
-        let mut matched = false;
-        for known in guard.guests.iter().chain(&guard.owners) {
-            if ct_eq(cand_bytes, known.as_bytes()) {
-                matched = true;
-            }
-        }
-        matched
+        guard.touch(trimmed)
     }
 
     /// Extracts and validates the per-phone `lumap_seat` `HttpOnly` cookie from `headers`.
@@ -696,6 +724,30 @@ mod tests {
         let (fresh, fresh_hdr) = auth.get_or_issue_seat_code(&forged);
         assert_ne!(fresh, "forged123");
         assert!(fresh_hdr.is_some());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_seated_players_code_survives_a_flood_of_joins_because_it_keeps_being_presented() {
+        let auth = RemoteAuth::new();
+        let none: Vec<(String, String)> = Vec::new();
+        let (seated, _) = auth.get_or_issue_seat_code_for(&none, false);
+        let (left_early, _) = auth.get_or_issue_seat_code_for(&none, false);
+        let playing = header("Cookie", &format!("lumap_seat={seated}"));
+        // One guest link joins 4096 times with no cookie while the player keeps playing.
+        for i in 0..(MAX_SEAT_CODES + 500) {
+            let (code, set) = auth.get_or_issue_seat_code_for(&none, false);
+            assert!(set.is_some() && code != seated);
+            if i % 50 == 0 {
+                assert_eq!(
+                    auth.get_or_issue_seat_code_for(&playing, false),
+                    (seated.clone(), None),
+                    "the player's cookie is still read back after {i} joins"
+                );
+            }
+        }
+        assert!(auth.is_valid_seat_code(&seated));
+        assert!(!auth.is_valid_seat_code(&left_early), "an unused code went");
     }
 
     #[test]
