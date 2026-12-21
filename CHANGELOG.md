@@ -160,6 +160,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- The Windows installer now ships Python's full licence text beside the bundled Python instead of a short pointer.
 - The companion now follows one set of rights however it is asked (typed, spoken, a phone, an outside AI or Claude): it never touches the camera, scan, network, files, keys or its own rights; it asks first and waits for your yes before saving, deleting, show changes, undo or a Claude answer that costs over a cent; guests' phones get everyday changes only, one every 20 seconds; and everything it did lands in *Undo what it did tonight* with who asked.
 - A scan now keeps the light that came straight from the projector and where bounced light glowed (`direct.png`, `glow.png`), so after reopening a show a shadow that only glows from a bright wall still counts as out of the projector's reach; scans made before keep the old brightness rule.
 - When a scan has to take photos again (a late camera frame, someone walking through the light, a nudged camera or a change in the room's light), the scan sheet now says why and what to do, and each pair taken twice names what spoiled its first try.
