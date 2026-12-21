@@ -127,6 +127,12 @@ pub fn may_start(
 ) -> bool {
     let agreed = egui::Id::NULL.with(("lumap-one-picture-agreed", key));
     let asking = egui::Id::NULL.with(("lumap-one-picture-asking", place, key));
+    // Something else in lumap (a scan, the camera finder) is asking it for its picture now, and
+    // its card says so: a press waits for that rather than ask the camera a second time.
+    if hub.status_for(key) == CameraStatus::Off && actioncam::life(key) == Life::Opening {
+        ui.data_mut(|d| d.remove::<bool>(asking));
+        return false;
+    }
     // One that has given its picture may have had its battery out since: lumap only learns
     // that by asking, so that press is asked about like the first.
     let ended = matches!(actioncam::life(key), Life::Ended(_));

@@ -276,9 +276,12 @@ pub fn probe_camera_with_config(
 
     let effective_creds = creds.cloned().or(parsed.inline_creds.clone());
     let creds_ref = effective_creds.as_ref();
-    if let Some(report) = held_action_camera(&parsed, bind_addr, creds_ref, config) {
-        return report;
-    }
+    // Held to the end: lumap does not start asking an action camera here for its picture
+    // while this probe may be talking to it.
+    let _probing = match held_action_camera(&parsed, bind_addr, creds_ref, config) {
+        Ok(probing) => probing,
+        Err(report) => return *report,
+    };
     let deadline = Instant::now() + config.total_budget;
 
     on_step(&format!("Scanning ports on {}", parsed.host));
@@ -398,14 +401,15 @@ pub const ACTION_CAMERA_OPENING: &str = "lumap is opening this action camera's l
     each time it is switched on. Try again in a few seconds";
 
 /// The report for an action camera whose one picture lumap shows now, or is asking for now,
-/// without a single connection to it; `None` for any other camera. The probe would otherwise
-/// ask it on the very ports its picture runs on.
+/// without a single connection to it; for any other address, the probe put down as probing, so
+/// lumap does not start asking an action camera there until it is done. The probe would
+/// otherwise ask it on the very ports its picture runs on.
 fn held_action_camera(
     parsed: &ParsedProbeInput,
     bind_addr: Option<Ipv4Addr>,
     creds: Option<&CameraCredentials>,
     config: &ProbeConfig,
-) -> Option<ProbeReport> {
+) -> Result<actioncam::Probing, Box<ProbeReport>> {
     let (rtsp_port, gpsocket_port) = match &parsed.explicit_url {
         Some((ExplicitKind::ActionCam, _, port)) => (*port, ACTIONCAM_GPSOCKET_PORT),
         Some((_, _, port)) => (*port, config.generalplus_ports.1),
@@ -425,16 +429,14 @@ fn held_action_camera(
     // camera may have been switched off and on again since.
     // Asked while lumap opens it, the camera might give its one picture to the probe's
     // connection, or hang, and lumap's own start then fails: the camera is spent until somebody
-    // power-cycles it. `life` cannot tell an opening camera from one never asked, so ask first.
-    let said = if actioncam::opening(&key) {
-        ACTION_CAMERA_OPENING
-    } else if actioncam::life(&key) == Life::Running {
-        ACTION_CAMERA_RUNNING
-    } else {
-        return None;
+    // power-cycles it. Looking for an opener and putting the probe down happen together.
+    let said = match actioncam::start_probe(&key) {
+        None => ACTION_CAMERA_OPENING,
+        Some(_) if actioncam::life(&key) == Life::Running => ACTION_CAMERA_RUNNING,
+        Some(probing) => return Ok(probing),
     };
     let url = format!("rtsp://{}:{rtsp_port}/?action=stream", parsed.host);
-    Some(build_report(ReportInput {
+    Err(Box::new(build_report(ReportInput {
         host: parsed.host.clone(),
         bind_addr,
         creds,
@@ -451,7 +453,7 @@ fn held_action_camera(
         port_checks: Vec::new(),
         tried: vec![format!("{rtsp_port}/ACTIONCAM: {said}")],
         override_advice: Some(format!("{said}.")),
-    }))
+    })))
 }
 
 #[allow(clippy::too_many_arguments)]

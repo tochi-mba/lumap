@@ -19,6 +19,8 @@
 //! that state does nothing but hang. Only reading the camera's card ([`open_card`]) ends it on
 //! purpose, because the camera does.
 
+#[path = "actioncam_asking.rs"]
+mod asking;
 #[path = "actioncam_card.rs"]
 mod card;
 
@@ -61,6 +63,13 @@ pub const ACTIONCAM_SPENT_ADVICE: &str = "This camera gives its live picture onc
 pub const ACTIONCAM_COST: &str = "This camera gives its live picture once each time it is \
     switched on, and its own buttons stop working once that picture ends. Switch it on and look \
     through it when you are ready to use it.";
+/// Said while lumap asks the camera for its picture.
+pub const ACTIONCAM_OPENING: &str = "lumap is asking this camera for its live picture now. Give \
+    it a few seconds and stay on its Wi-Fi.";
+/// Said when lumap did not ask the camera for its picture because its address was being
+/// checked, which a camera that answers one client cannot take at the same time.
+pub const ACTIONCAM_PROBED: &str = "lumap is still checking this camera's address, so it did \
+    not ask for its picture yet. It asks again in a few seconds.";
 /// Said while its picture runs: what ends it.
 pub const ACTIONCAM_KEEP: &str = "Stay on this camera's Wi-Fi: leaving it ends the picture \
     until its battery has been out. If this computer goes back to another network by itself, \
@@ -93,11 +102,15 @@ const STALL: Duration = Duration::from_secs(8);
 const STATUS_EVERY: Duration = Duration::from_secs(3);
 /// How long after asking for its status the camera is asked anything else.
 const STATUS_ANSWER: Duration = Duration::from_millis(500);
+/// How long an opener waits for a probe of the camera's address to end: a probe has four
+/// seconds, and a connection it started may take one more to give up.
+const PROBE_WAIT: Duration = Duration::from_secs(6);
 /// How long a picture that the card ended is still read, for the camera to hang it up itself.
 const HANG_UP: Duration = Duration::from_secs(5);
 /// How long the picture's connection waits for bytes before the worker looks at the clock.
 const READ_WAIT: Duration = Duration::from_millis(250);
 
+pub use asking::Probing;
 pub(crate) use card::CARD_IN_USE;
 pub use card::{
     open_card, parse_file_page, Card, CardFile, GP_FILE_COUNT, GP_FILE_DATA, GP_FILE_LIST,
@@ -200,8 +213,11 @@ fn cameras() -> &'static Cameras {
 /// What has become of the one picture a camera gives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Life {
-    /// lumap has not had it since the camera was switched on, or is asking for it now.
+    /// lumap has not had it since the camera was switched on.
     NotAsked,
+    /// lumap is asking the camera for it now, which takes up to ten seconds. Nothing else may
+    /// ask the camera anything meanwhile, nor offer to.
+    Opening,
     /// It runs, whether anybody watches it or not.
     Running,
     /// It has ended (why, and what to do).
@@ -212,55 +228,45 @@ pub enum Life {
 /// Never waits, so a panel can ask every frame.
 #[must_use]
 pub fn life(device: &str) -> Life {
+    // Looked at before the camera, which an opener is down as opening before it holds and
+    // after it lets go: nobody looking finds it neither opening nor what it became.
+    let unseen = if opening(device) {
+        Life::Opening
+    } else {
+        Life::NotAsked
+    };
     let Some(camera) = camera_of(device).and_then(|key| lock(cameras()).get(&key).map(Arc::clone))
     else {
-        return Life::NotAsked;
+        return unseen;
     };
     // Held for as long as the camera takes to start, which is a camera being asked.
     let Ok(known) = camera.try_lock() else {
-        return Life::NotAsked;
+        return unseen;
     };
     match known.session.as_ref().map(|s| s.slot.error()) {
         Some(None) => Life::Running,
         Some(Some(why)) => Life::Ended(why),
-        None => known.spent.clone().map_or(Life::NotAsked, Life::Ended),
+        None => known.spent.clone().map_or(unseen, Life::Ended),
     }
 }
 
 /// True while lumap is asking the camera `device` names for its picture (its `actioncam://`
-/// key), which takes up to ten seconds: [`life`] says [`Life::NotAsked`] meanwhile, since it cannot
-/// look without waiting. Whatever would ask the camera anything (a probe of its address) must
-/// not then: the camera answers one client and gives one picture each time it is switched on,
-/// so a second connection while it starts can cost lumap that picture until a person
-/// power-cycles it. Never waits.
+/// key), which takes up to ten seconds; [`life`] says [`Life::Opening`] then. Whatever would ask
+/// the camera anything (a probe of its address) must not then: the camera answers one client
+/// and gives one picture each time it is switched on, so a second connection while it starts
+/// can cost lumap that picture until a person power-cycles it. Never waits.
 #[must_use]
 pub fn opening(device: &str) -> bool {
-    camera_of(device).is_some_and(|key| lock(asking()).contains(&key))
+    camera_of(device).is_some_and(|key| asking::is_opening(&key))
 }
 
-/// The cameras being asked for their picture now, by [`camera_key`], once for each asker.
-fn asking() -> &'static Mutex<Vec<String>> {
-    static ASKING: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
-    ASKING.get_or_init(Mutex::default)
-}
-
-/// One asker of a camera's picture, in [`asking`] for as long as it is held.
-struct Asking(String);
-
-impl Asking {
-    fn new(key: String) -> Self {
-        lock(asking()).push(key.clone());
-        Self(key)
-    }
-}
-
-impl Drop for Asking {
-    fn drop(&mut self) {
-        let mut all = lock(asking());
-        if let Some(at) = all.iter().position(|k| *k == self.0) {
-            all.swap_remove(at);
-        }
-    }
+/// Puts a probe of the camera `device` names down for as long as the result is held, so lumap
+/// does not start asking that camera for its picture until the probe is done; `None`, and the
+/// probe must not connect at all, while lumap is opening it.
+#[must_use]
+pub fn start_probe(device: &str) -> Option<Probing> {
+    // An address that is no address names no camera lumap could open.
+    asking::start_probe(camera_of(device).unwrap_or_default())
 }
 
 /// [`camera_key`] of the camera `device` names, or `None` when its address is no address.
@@ -749,7 +755,7 @@ impl CameraBackend for ActionCamBackend {
         let camera = { Arc::clone(lock(cameras()).entry(camera_key(&cfg, host)).or_default()) };
         // Said for as long as this asks, and made before the camera's lock so it ends after it:
         // nobody looking finds the camera neither opening nor running in between.
-        let _asking = Asking::new(camera_key(&cfg, host));
+        let _opening = asking::Opening::new(camera_key(&cfg, host));
         // Held while the camera starts, so two askers never make two connections.
         let mut known = lock(&camera);
         if let Some(session) = known.session.take() {
@@ -768,6 +774,11 @@ impl CameraBackend for ActionCamBackend {
                 device,
                 why.unwrap_or_else(|| CARD_IN_USE.into()),
             ));
+        }
+        // A probe of its address that began before this: the camera answers one client, so it
+        // is let finish first. None starts meanwhile, since this is down as opening.
+        if !asking::probes_ended(&camera_key(&cfg, host), PROBE_WAIT) {
+            return Err(camera_error(device, ACTIONCAM_PROBED));
         }
         cfg.find_adapter()
             .map_err(|why| camera_error(device, why))?;

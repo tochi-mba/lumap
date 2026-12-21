@@ -21,6 +21,7 @@ use lumap_core::project::{
 use lumap_sources::camera_hub::Health;
 use lumap_sources::live_input::camera::actioncam::{
     self, ExposureState, Life, ACTIONCAM_AWAY_MSG, ACTIONCAM_COST, ACTIONCAM_KEEP,
+    ACTIONCAM_OPENING,
 };
 use std::time::{Duration, Instant, SystemTime};
 
@@ -251,6 +252,7 @@ fn actioncam_line(ui: &mut egui::Ui, slot: &CameraSlot, st: &CameraStatus) {
         (CameraStatus::On { .. } | CameraStatus::Frozen { .. }, _) | (_, Life::Running) => {
             (ACTIONCAM_KEEP.to_string(), crate::theme::MUTED)
         }
+        (_, Life::Opening) => (ACTIONCAM_OPENING.to_string(), crate::theme::MUTED),
         (CameraStatus::Off | CameraStatus::Starting, Life::NotAsked) => {
             (ACTIONCAM_COST.to_string(), crate::theme::WARNING)
         }

@@ -4,7 +4,7 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use super::actioncam::{life, opening, ActionCamBackend, Life};
+use super::actioncam::{life, opening, start_probe, ActionCamBackend, Life, ACTIONCAM_PROBED};
 use super::actioncam_fake::FakeControl;
 use super::netcam_probe::{probe_camera_with_config, ProbeConfig, ACTION_CAMERA_OPENING};
 use super::{CameraBackend, CaptureSettings};
@@ -88,7 +88,7 @@ fn a_probe_while_lumap_opens_an_action_camera_asks_it_nothing() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(opening(&key), "lumap says it is opening the camera");
-    assert_eq!(life(&key), Life::NotAsked, "which life alone cannot tell");
+    assert_eq!(life(&key), Life::Opening, "and so does its life");
 
     let config = ProbeConfig {
         scan_ports: vec![pictures.port, control.port],
@@ -121,6 +121,78 @@ fn a_probe_while_lumap_opens_an_action_camera_asks_it_nothing() {
     );
     assert!(!opening(&key));
     drop(control);
+}
+
+/// lumap opening the camera `key` names, on a thread: why it failed, or nothing.
+fn open_on_a_thread(key: &str) -> JoinHandle<Result<(), String>> {
+    let asked = key.to_string();
+    std::thread::spawn(move || {
+        ActionCamBackend::default()
+            .open(&asked, &CaptureSettings::default())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+}
+
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+    let until = Instant::now() + Duration::from_secs(10);
+    while !done() {
+        assert!(Instant::now() < until, "{what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn lumap_waits_for_a_probe_that_began_first_before_it_asks_the_camera() {
+    let pictures = SilentPictures::start();
+    let control = FakeControl::start(Vec::new()).unwrap();
+    let key = format!(
+        "actioncam://127.0.0.1:{}?gpsocket={}",
+        pictures.port, control.port
+    );
+    // A probe of the camera's address is running: the way the probe puts itself down.
+    let probe = start_probe(&key).expect("nobody opens the camera yet");
+    let lumap = open_on_a_thread(&key);
+    wait_for("lumap never started opening", || opening(&key));
+    std::thread::sleep(Duration::from_millis(300));
+    // Opening, and asking the camera nothing while the probe may be talking to it.
+    assert_eq!(life(&key), Life::Opening);
+    assert!(control.asked().is_empty(), "{:?}", control.asked());
+    assert_eq!(pictures.connections(), 0);
+    // Nor does another probe start meanwhile.
+    assert!(start_probe(&key).is_none());
+
+    // The probe ends; lumap asks at once.
+    drop(probe);
+    wait_for("lumap never asked once the probe was done", || {
+        pictures.connections() == 1
+    });
+    assert!(!control.asked().is_empty(), "streaming was asked for first");
+    pictures.stop();
+    assert!(
+        lumap.join().unwrap().is_err(),
+        "a camera that never answered"
+    );
+    assert!(!opening(&key));
+}
+
+#[test]
+fn a_probe_that_does_not_end_leaves_the_camera_unasked_for_another_try() {
+    let pictures = SilentPictures::start();
+    let control = FakeControl::start(Vec::new()).unwrap();
+    let key = format!(
+        "actioncam://127.0.0.1:{}?gpsocket={}",
+        pictures.port, control.port
+    );
+    let probe = start_probe(&key).unwrap();
+    let why = open_on_a_thread(&key).join().unwrap().unwrap_err();
+    assert!(why.contains(ACTIONCAM_PROBED), "{why}");
+    assert!(control.asked().is_empty(), "{:?}", control.asked());
+    assert_eq!(pictures.connections(), 0);
+    // Nothing was spent: once the probe is done, the camera is not asked about yet, nor ended.
+    drop(probe);
+    assert_eq!(life(&key), Life::NotAsked);
+    pictures.stop();
 }
 
 #[test]
