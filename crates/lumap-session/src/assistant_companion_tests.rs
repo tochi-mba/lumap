@@ -275,8 +275,8 @@ fn companion_own_commands_skip_approval_via_rights_table_and_persist_tonight_acr
     ));
     assert!(asks(&mut s, &mut e, dim_the_logo()));
 
-    // Multi-run persistence: Run 1 puts a globe on the shelf; Run 2 dims ambient level;
-    // owner edits surface opacity in between. `start_companion_run` clears `s.ledger`,
+    // Multi-run persistence: Run 1 puts a globe on surface 2; Run 2 puts a clock on the left
+    // wall; owner edits surface opacity in between. `start_companion_run` clears `s.ledger`,
     // yet *Undo what it did tonight* reverses BOTH runs and preserves the owner's edit, because
     // each step is kept for tonight by the bus as it runs.
     s.companion.asker = CompanionAsker::Phone;
@@ -297,15 +297,18 @@ fn companion_own_commands_skip_approval_via_rights_table_and_persist_tonight_acr
     assert!(s.start_companion_run(&e, &settings, "dimmer"));
     assert!(s.ledger.is_empty(), "start_run clears single-run ledger");
 
-    let dim_ambient = call(&serde_json::json!({
-        "cmd": "set_param",
-        "address": "/ambient/level",
-        "value": 0.45
+    // A step the small-talk run may take (`COMPANION_ALLOWED_COMMANDS`). This step was once
+    // `set_param /ambient/level`, which that list rightly refuses ("needs the full Co-Pilot"):
+    // the companion's own run changes the ambient scene through its pieces.
+    let clock_on_the_left_wall = call(&serde_json::json!({
+        "cmd": "ambient_add_piece",
+        "what": { "widget": "clock" },
+        "place": "wall-left"
     }));
     s.companion.asker = CompanionAsker::Voice;
-    let res2 = run_step(&mut s, &mut e, dim_ambient, 2.0);
+    let res2 = run_step(&mut s, &mut e, clock_on_the_left_wall, 2.0);
     assert!(!res2.is_error, "{}", res2.content);
-    assert!((e.project.ambient.level - 0.45).abs() < 1e-6);
+    assert!(e.project.ambient.piece("clock").is_some());
 
     let entries = e.tonight_entries_newest_first();
     assert_eq!(entries.len(), 2);
@@ -313,7 +316,7 @@ fn companion_own_commands_skip_approval_via_rights_table_and_persist_tonight_acr
     let report = e.undo_what_companion_did_tonight();
     assert_eq!(report.reverted, 2, "{report:?}");
     assert!(e.project.ambient.piece("globe").is_none());
-    assert!((e.project.ambient.level - 1.0).abs() < 1e-6);
+    assert!(e.project.ambient.piece("clock").is_none());
     assert!((e.project.surfaces[0].opacity - 0.25).abs() < 1e-6);
 }
 
