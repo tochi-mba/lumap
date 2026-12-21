@@ -74,8 +74,6 @@ impl Editor {
             }
             self.path = Some(path.to_path_buf());
         }
-        // What was agreed to while it had no file, or another, goes with it to its new name.
-        self.keep_consents();
         if moved || project != self.project {
             let base = self.base_dir();
             for output in &project.outputs {
@@ -112,6 +110,9 @@ impl Editor {
         // reached a file and nothing can name any more go.
         crate::scan::takes::written(self);
         crate::scan::takes::tidy(self);
+        // What was agreed to while it had no file, or another, goes with it to its new name:
+        // after the project is as saved, so nothing below puts back what this turns off.
+        self.keep_consents();
         Ok(())
     }
 

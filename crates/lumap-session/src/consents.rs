@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub mod pending;
+mod stored;
+pub use stored::clear_stored_yes;
 
 /// The file the consents are kept in, inside the settings folder.
 pub const FILE_NAME: &str = "consents.toml";
@@ -133,6 +135,35 @@ impl ShowConsents {
     #[must_use]
     pub fn changed_by(&self, before: &Self, now: &Self) -> Self {
         self.without(&before.without(now)).and(&now.without(before))
+    }
+
+    /// The name of each switch `self` turns on (`camera_view`, `microphone`, `internet/<id>`).
+    #[must_use]
+    pub fn switches(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.camera_view {
+            out.push("camera_view".to_string());
+        }
+        if self.microphone {
+            out.push("microphone".to_string());
+        }
+        out.extend(self.internet.iter().map(|id| format!("internet/{id}")));
+        out
+    }
+
+    /// What `self` turns on, keeping only the switches whose name `keep` says yes to.
+    #[must_use]
+    pub fn only(&self, keep: impl Fn(&str) -> bool) -> Self {
+        Self {
+            camera_view: self.camera_view && keep("camera_view"),
+            microphone: self.microphone && keep("microphone"),
+            internet: self
+                .internet
+                .iter()
+                .filter(|id| keep(&format!("internet/{id}")))
+                .cloned()
+                .collect(),
+        }
     }
 
     /// Turns off in `project` what `self` names.
@@ -267,6 +298,9 @@ const UNREADABLE: &str = "This computer's consents book (consents.toml) is there
 pub struct NotKept {
     /// The sentence for the person when the book there could not be read.
     pub said: Option<String>,
+    /// Only this show's file could not be found just now: the changes of other shows may
+    /// still be kept.
+    pub show_lost: bool,
 }
 
 /// The one sentence said when the book could not be read and was kept as `aside`.
@@ -291,6 +325,11 @@ pub struct ConsentBook {
     pub opened_before: Vec<String>,
     /// What this computer agreed to, by [`show_key`].
     pub shows: BTreeMap<String, ShowConsents>,
+    /// When each switch of each show was last ticked here, in milliseconds since 1970, by
+    /// [`show_key`] and switch ([`ShowConsents::switches`]): an untick left waiting beside the
+    /// book is put only on a switch ticked before it.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub ticked: BTreeMap<String, BTreeMap<String, u64>>,
     /// [`Self::shows`] as this process last read or wrote them: saving changes on disk only
     /// the shows that differ from these, so another lumap's ticks are never undone.
     #[serde(skip)]
@@ -456,7 +495,7 @@ impl ConsentBook {
     /// Takes off what this book agrees to the unticks waiting beside it in `dir` (see
     /// [`pending`]), as a change this process made: its next save writes them.
     fn take_off_waiting(&mut self, dir: &Path) {
-        pending::take_off(self, &pending::waiting(dir).1);
+        pending::take_off(self, &pending::waiting(dir));
     }
 
     /// This book, noting what it says now as what this process read.
@@ -496,7 +535,17 @@ impl ConsentBook {
             }
             let merged = fresh.shows.get(&key).unwrap_or(&none).changed_by(read, now);
             fresh.set(&key, merged);
+            let at = pending::now_ms();
+            for switch in now.without(read).switches() {
+                fresh
+                    .ticked
+                    .entry(key.clone())
+                    .or_default()
+                    .insert(switch, at);
+            }
         }
+        let shows = &fresh.shows;
+        fresh.ticked.retain(|key, _| shows.contains_key(key));
         fresh
     }
 
@@ -533,29 +582,37 @@ impl ConsentBook {
         let found = read_book(dir);
         if found.hold {
             log::warn!("consents not kept: the book there could not be read");
-            return Err(NotKept { said: found.said });
+            return Err(NotKept {
+                said: found.said,
+                show_lost: false,
+            });
         }
         if found.aside {
             note_migrated(dir);
         }
         // Unticks left by a lumap that closed are older than anything this one changes.
-        let (waiting, offs) = pending::waiting(dir);
+        let waiting = pending::waiting(dir);
         let mut fresh = found.book;
-        pending::take_off(&mut fresh, &offs);
+        pending::take_off(&mut fresh, &waiting);
         let merged = self.onto(fresh);
         let written = toml::to_string(&merged)
             .map_err(|e| e.to_string())
             .and_then(|text| write_book(&dir.join(FILE_NAME), &text));
+        if written.is_ok() {
+            pending::tidy(dir, &waiting);
+        }
         drop(held);
         match written {
             Ok(()) => {
-                pending::remove(&waiting);
                 *self = merged.remembered();
                 Ok(found.said)
             }
             Err(e) => {
                 log::warn!("consents not kept: {e}");
-                Err(NotKept { said: found.said })
+                Err(NotKept {
+                    said: found.said,
+                    show_lost: false,
+                })
             }
         }
     }
@@ -638,6 +695,11 @@ pub struct Keeper {
     /// What the status line said when keeping a change first failed, so the sentence saying it
     /// is kept now replaces it.
     pub said_not_kept: Option<String>,
+    /// While the show has never been saved: the switches turned on through their own tick box
+    /// and on still. Only these are kept when it is first saved.
+    pub ticked_unsaved: ShowConsents,
+    /// The widget sources' ids when last looked at, so one that goes takes its yes with it.
+    pub widget_ids: Option<BTreeSet<String>>,
 }
 
 impl Keeper {
@@ -673,24 +735,39 @@ pub fn gate(project: &mut Project, path: Option<&Path>, dir: Option<&Path>) -> O
         return None;
     };
     let says = ShowConsents::of(project);
-    if says.is_empty() {
-        if !dir.join(FILE_NAME).exists() {
-            return None;
-        }
-        return ConsentBook::load_saying(dir).1;
-    }
     let key = show_key(path);
+    // A file of waiting unticks that cannot be read could name this show: nothing is agreed.
+    let broken = pending::waiting(dir).broken_sentence();
+    if says.is_empty() {
+        let (agreed, said) = if dir.join(FILE_NAME).exists() {
+            let (book, said) = ConsentBook::load_saying(dir);
+            (book.shows.get(&key).cloned().unwrap_or_default(), said)
+        } else {
+            (ShowConsents::default(), None)
+        };
+        let agreed = if broken.is_some() {
+            ShowConsents::default()
+        } else {
+            agreed
+        };
+        clear_stored_yes(project, &agreed);
+        return joined(said, broken);
+    }
     let (mut book, mut trouble) = ConsentBook::load_saying(dir);
-    let (given, changed) = book.given(&key, &says);
+    let (mut given, changed) = book.given(&key, &says);
     if changed {
         // Not kept: the show stays on the list of those opened before and is taken as agreed
         // again next time, which is what it gets now; nothing is turned on that was not.
         let more = book.save(dir).unwrap_or_else(|not| not.said);
         trouble = trouble.or(more);
     }
+    if broken.is_some() {
+        given = ShowConsents::default();
+    }
+    clear_stored_yes(project, &given);
     let off = says.without(&given);
     off.turn_off_in(project);
-    joined(trouble, off.opening_sentence())
+    joined(joined(trouble, broken), off.opening_sentence())
 }
 
 /// Both sentences, the first first, or whichever there is.
@@ -725,13 +802,25 @@ pub fn keep(
     changes: &[Change],
     wait: std::time::Duration,
 ) -> Result<(Option<String>, ConsentBook), NotKept> {
+    // While a file of waiting unticks cannot be read, nothing more is agreed to.
+    if let Some(said) = pending::waiting(dir).broken_sentence() {
+        if changes.iter().any(|c| !c.now.without(&c.before).is_empty()) {
+            return Err(NotKept {
+                said: Some(said),
+                show_lost: false,
+            });
+        }
+    }
     // A show whose file cannot be found now is not written under another name: tried again.
     if let Some(lost) = changes.iter().find(|c| resolved_key(&c.path).is_none()) {
         log::warn!(
             "consents not kept yet: {} cannot be found just now",
             lost.path.display()
         );
-        return Err(NotKept::default());
+        return Err(NotKept {
+            said: None,
+            show_lost: true,
+        });
     }
     let (mut book, trouble) = ConsentBook::load_saying(dir);
     // As if this process had read `before` and set `now`: saving then puts exactly that
@@ -745,6 +834,7 @@ pub fn keep(
         Ok(more) => Ok((trouble.or(more), book)),
         Err(not) => Err(NotKept {
             said: not.said.or(trouble),
+            show_lost: false,
         }),
     }
 }
@@ -753,21 +843,22 @@ pub fn keep(
 /// without changing anything, less the unticks waiting beside it. `None`, unknown, when there
 /// is no book, it cannot be read, the show's file cannot be found just now (a network share or
 /// a USB stick gone for a moment), or the show is still on the list of those opened before
-/// (the book has not decided for it yet). Unknown changes nothing.
+/// (the book has not decided for it yet). Unknown changes nothing. Nothing at all is agreed
+/// while a file of waiting unticks beside the book cannot be read.
 #[must_use]
 pub fn agreed_now(path: &Path, dir: &Path) -> Option<ShowConsents> {
     let key = resolved_key(path)?;
+    let waiting = pending::waiting(dir);
+    if !waiting.broken.is_empty() {
+        return Some(ShowConsents::default());
+    }
     let text = std::fs::read_to_string(dir.join(FILE_NAME)).ok()?;
-    let book = toml::from_str::<ConsentBook>(&text).ok()?;
+    let mut book = toml::from_str::<ConsentBook>(&text).ok()?;
     if book.opened_before.contains(&key) {
         return None;
     }
-    let agreed = book.shows.get(&key).cloned().unwrap_or_default();
-    let offs = pending::waiting(dir).1;
-    Some(match offs.get(&key) {
-        Some(off) => agreed.without(off),
-        None => agreed,
-    })
+    pending::take_off(&mut book, &waiting);
+    Some(book.shows.get(&key).cloned().unwrap_or_default())
 }
 
 #[cfg(test)]

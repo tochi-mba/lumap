@@ -1,0 +1,246 @@
+//! A stored copy, a first save, a tick box, a waiting untick and a broken file never turn a
+//! camera, microphone or internet permission on that nobody ticked here.
+
+use crate::consents::{self, Change, ConsentBook, ShowConsents};
+use crate::state::Editor;
+use lumap_core::ambient_snapshots::{
+    read_custom_atmospheres, write_custom_atmospheres, CustomAtmosphere,
+};
+use lumap_core::companion::CompanionConfig;
+use lumap_core::project::{demo_project, Project, Source, SourceKind, WidgetConfig, WidgetKind};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+fn sandboxed(name: &str) -> PathBuf {
+    let dir = crate::folders::sandbox_root().join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn open(path: &Path, computer: &Path) -> Editor {
+    Editor::open_in(
+        path,
+        lumap_sources::live_input::camera::backend(),
+        Some(computer.to_path_buf()),
+    )
+    .unwrap()
+}
+
+fn tick(e: &mut Editor, f: impl FnOnce(&mut CompanionConfig)) -> bool {
+    e.by_consent_control(|e| e.companion_settings(f))
+}
+
+fn agreed(computer: &Path, show: &Path) -> ShowConsents {
+    ConsentBook::load(computer)
+        .shows
+        .get(&consents::show_key(show))
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn later(now: Instant) -> Instant {
+    now + super::RETRY_PAUSE + Duration::from_secs(1)
+}
+
+/// A weather widget that fetches for Lagos, with id `id`.
+fn fetching(id: &str) -> Source {
+    let mut weather = WidgetConfig::preset(WidgetKind::WeatherLocal);
+    weather.allow_internet = true;
+    weather.place = "Lagos".into();
+    Source {
+        id: id.into(),
+        kind: SourceKind::Widget(weather),
+    }
+}
+
+fn fetches(p: &Project, id: &str) -> bool {
+    p.sources
+        .iter()
+        .any(|s| s.id == id && matches!(&s.kind, SourceKind::Widget(w) if w.allow_internet))
+}
+
+/// A saved custom Atmosphere "stormy" whose one owned source fetches the weather.
+fn stormy() -> CustomAtmosphere {
+    CustomAtmosphere {
+        id: "stormy".into(),
+        name: "Stormy".into(),
+        owned_sources: vec![fetching("ambient-weather")],
+        ..CustomAtmosphere::default()
+    }
+}
+
+fn stored_fetches(p: &Project) -> bool {
+    read_custom_atmospheres(p).iter().any(|a| {
+        a.owned_sources
+            .iter()
+            .any(|s| matches!(&s.kind, SourceKind::Widget(w) if w.allow_internet))
+    })
+}
+
+#[test]
+fn a_stored_atmosphere_in_a_sent_show_never_fetches_before_a_tick() {
+    let dir = sandboxed("consents-stored-atmosphere");
+    let computer = dir.join("this-computer");
+    let show = dir.join("sent.lumap.toml");
+    let mut p = demo_project();
+    write_custom_atmospheres(&mut p, &[stormy()]);
+    p.save(&show).unwrap();
+    let mut a = open(&show, &computer);
+    assert!(!stored_fetches(&a.project), "opening clears the stored yes");
+    // Even a stored copy that still says yes (saved here before the untick) is put back off
+    // before the live sources are handed it.
+    write_custom_atmospheres(&mut a.project, &[stormy()]);
+    a.recall_custom_atmosphere_with_duration("stormy", 0.0, 300)
+        .unwrap();
+    assert!(!fetches(&a.project, "ambient-weather"), "{}", a.status);
+    assert!(agreed(&computer, &show).internet.is_empty());
+    a.poll_sources(true);
+    assert!(!fetches(&a.project, "ambient-weather"));
+}
+
+#[test]
+fn an_untick_left_for_a_show_not_found_at_close_is_applied_at_the_next_open() {
+    let dir = sandboxed("consents-pending-raw-key");
+    let computer = dir.join("this-computer");
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    let real = dir.join("mine.lumap.toml");
+    // Reached by a path whose raw form differs from the resolved one, as on Windows.
+    let show = dir.join("sub").join("..").join("mine.lumap.toml");
+    let mut p = demo_project();
+    p.companion.allow_camera_view = true;
+    p.save(&real).unwrap();
+    let mut a = open(&show, &computer);
+    assert!(tick(&mut a, |c| c.allow_camera_view = true));
+    // The share drops; the camera is unticked; the window closes.
+    let away = dir.join("away.lumap.toml");
+    std::fs::rename(&real, &away).unwrap();
+    assert!(a.companion_settings(|c| c.allow_camera_view = false));
+    a.write_kept(f64::INFINITY);
+    assert!(a.status.contains(super::LEFT_BESIDE), "{}", a.status);
+    drop(a);
+    // Put in the book only once the show's file can be found: kept until then.
+    consents::pending::settle(&computer);
+    assert!(!consents::pending::waiting(&computer).is_empty());
+    std::fs::rename(&away, &real).unwrap();
+    let again = open(&show, &computer);
+    assert!(
+        !again.project.companion.allow_camera_view,
+        "{}",
+        again.status
+    );
+    assert!(!agreed(&computer, &real).camera_view);
+    assert!(consents::pending::waiting(&computer).is_empty());
+}
+
+#[test]
+fn a_first_save_keeps_only_what_was_ticked() {
+    let dir = sandboxed("consents-first-save");
+    let computer = dir.join("this-computer");
+    let show = dir.join("new.lumap.toml");
+    let mut e = Editor::new(demo_project(), None);
+    e.consents.dir = Some(computer.clone());
+    // The lab turns the camera view on; the person ticks the microphone.
+    assert!(e.companion_settings(|c| c.allow_camera_view = true));
+    assert!(tick(&mut e, |c| c.mic.enabled = true));
+    e.save_as(&show).unwrap();
+    assert!(!e.project.companion.allow_camera_view);
+    assert!(e.project.companion.mic.enabled);
+    let book = agreed(&computer, &show);
+    assert!(!book.camera_view && book.microphone, "{book:?}");
+    assert!(
+        e.status
+            .contains("was not turned on by your own tick before this show was first"),
+        "{}",
+        e.status
+    );
+}
+
+#[test]
+fn a_widget_edit_through_a_tick_box_never_carries_another_turn_on() {
+    let dir = sandboxed("consents-widget-edit");
+    let computer = dir.join("this-computer");
+    let show = dir.join("mine.lumap.toml");
+    let mut p = demo_project();
+    p.sources.push(fetching("weather"));
+    p.save(&show).unwrap();
+    let mut e = open(&show, &computer);
+    // Something turns the camera view on without its box, in the same frame as a colour edit
+    // made through the widget's panel.
+    e.project.companion.allow_camera_view = true;
+    assert!(e.by_consent_control(|e| {
+        e.edit_source_live("weather", true, |k| {
+            if let SourceKind::Widget(w) = k {
+                w.color = [1.0, 0.0, 0.0, 1.0];
+            }
+        })
+    }));
+    assert!(!e.project.companion.allow_camera_view);
+    assert!(!agreed(&computer, &show).camera_view);
+}
+
+#[test]
+fn an_untick_file_that_could_not_be_removed_never_takes_back_a_later_tick() {
+    let dir = sandboxed("consents-pending-not-removed");
+    let computer = dir.join("this-computer");
+    let show = dir.join("mine.lumap.toml");
+    let mut p = demo_project();
+    p.companion.allow_camera_view = true;
+    p.save(&show).unwrap();
+    let mut a = open(&show, &computer);
+    assert!(tick(&mut a, |c| c.allow_camera_view = true));
+    drop(a);
+    // An untick left by a window that closed.
+    let change = Change {
+        path: show.clone(),
+        before: ShowConsents {
+            camera_view: true,
+            ..ShowConsents::default()
+        },
+        now: ShowConsents::default(),
+    };
+    let left = consents::pending::leave(&computer, &[change])
+        .unwrap()
+        .unwrap();
+    let text = std::fs::read_to_string(&left).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    let mut a = open(&show, &computer);
+    assert!(!a.project.companion.allow_camera_view, "applied at open");
+    // Ticked again after it; then the file turns out never to have been removed.
+    assert!(tick(&mut a, |c| c.allow_camera_view = true));
+    std::fs::write(&left, &text).unwrap();
+    a.keep_consents_at(later(Instant::now()));
+    assert!(a.project.companion.allow_camera_view, "{}", a.status);
+    assert!(agreed(&computer, &show).camera_view);
+    drop(a);
+    assert!(open(&show, &computer).project.companion.allow_camera_view);
+    assert!(agreed(&computer, &show).camera_view);
+}
+
+#[test]
+fn an_untick_file_that_cannot_be_read_leaves_every_switch_off() {
+    let dir = sandboxed("consents-pending-broken");
+    let computer = dir.join("this-computer");
+    let show = dir.join("mine.lumap.toml");
+    let mut p = demo_project();
+    p.companion.allow_camera_view = true;
+    p.save(&show).unwrap();
+    let mut a = open(&show, &computer);
+    assert!(tick(&mut a, |c| c.allow_camera_view = true));
+    let junk = computer.join(format!("{}junk.toml", consents::pending::PREFIX));
+    std::fs::write(&junk, "offs = [half").unwrap();
+    // The open window follows toward off within a few seconds.
+    a.keep_consents_at(later(Instant::now()));
+    assert!(!a.project.companion.allow_camera_view, "{}", a.status);
+    drop(a);
+    let again = open(&show, &computer);
+    assert!(!again.project.companion.allow_camera_view);
+    assert!(
+        again.status.contains("junk.toml") && again.status.contains("stay off"),
+        "{}",
+        again.status
+    );
+    // Gone: the book's yes holds again.
+    std::fs::remove_file(&junk).unwrap();
+    assert!(open(&show, &computer).project.companion.allow_camera_view);
+}

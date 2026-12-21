@@ -52,6 +52,7 @@ impl Editor {
     /// Incrementally updates opened sources (after sources were added, removed or edited).
     /// Unchanged sources (including running cameras, videos, generators, and widgets) keep running.
     pub fn reload_sources(&mut self) {
+        self.only_ticks_turn_on();
         let errors = self
             .sources
             .reload_diff(&self.project, &self.base_dir(), &self.cameras);
@@ -85,6 +86,10 @@ impl Editor {
     }
 
     fn poll_sources_with(&mut self, everything: bool, wait: bool) {
+        // Nothing fetches on a yes that was not ticked.
+        if self.only_ticks_turn_on() {
+            self.sources.sync(&self.project);
+        }
         self.hear_music(std::time::Instant::now());
         self.sources.set_hour(Some(self.show_hour()));
         if everything {
@@ -463,7 +468,7 @@ impl Editor {
         if reopen {
             self.reload_sources();
         } else {
-            self.sources.sync(&self.project);
+            self.sync_live_sources();
         }
         if self.show_mode {
             self.autosave_now();

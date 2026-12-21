@@ -203,7 +203,7 @@ impl Editor {
         self.remote_dirty = true;
         self.invalidate_frame_scenes();
         if prev_sources != self.project.sources {
-            self.sources.sync(&self.project);
+            self.sync_live_sources();
         }
         if self.show_mode {
             self.autosave_now();

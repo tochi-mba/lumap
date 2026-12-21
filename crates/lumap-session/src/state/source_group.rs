@@ -176,7 +176,7 @@ impl Editor {
                 .push_named(&mut self.project, label, Box::new(SetSourceKinds { edits }));
             self.dirty = true;
             self.invalidate_frame_scenes();
-            self.sources.sync(&self.project);
+            self.sync_live_sources();
         }
         if commit {
             self.history.commit();

@@ -298,7 +298,14 @@ fn ears_controls(
     }
 
     if next != cfg.mic {
-        editor.by_consent_control(|e| e.companion_settings(|c| c.mic = next));
+        // Every microphone setting but the Listen box, as any edit; ticking that box alone is
+        // a consent control.
+        let ticked = next.enabled && !cfg.mic.enabled;
+        next.enabled = next.enabled && cfg.mic.enabled;
+        editor.companion_settings(|c| c.mic = next);
+        if ticked {
+            editor.by_consent_control(|e| e.companion_settings(|c| c.mic.enabled = true));
+        }
     }
 }
 

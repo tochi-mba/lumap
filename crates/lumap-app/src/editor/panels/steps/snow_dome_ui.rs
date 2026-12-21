@@ -186,7 +186,7 @@ pub(in crate::editor::panels) fn snow_dome_controls(ui: &mut egui::Ui, editor: &
         editor.edit_named("Edit Dome over Your Mug", |p| {
             write_snow_dome(p, &source_id, next.clone());
         });
-        editor.sources.sync(&editor.project);
+        editor.sync_live_sources();
     }
     if done_drag {
         editor.commit();

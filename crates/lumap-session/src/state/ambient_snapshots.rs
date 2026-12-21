@@ -226,7 +226,7 @@ impl Editor {
         self.dirty = true;
         self.remote_dirty = true;
         self.open_new_sources();
-        self.sources.sync(&self.project);
+        self.sync_live_sources();
         self.invalidate_frame_scenes();
         if self.wall_can_be_borrowed() {
             self.ambient_show(true);

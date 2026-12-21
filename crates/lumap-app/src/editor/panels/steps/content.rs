@@ -296,7 +296,7 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
         if added {
             editor.reload_sources();
         } else {
-            editor.sources.sync(&editor.project);
+            editor.sync_live_sources();
         }
         editor.status = scope_label(&last, surfaces);
     }

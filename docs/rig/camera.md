@@ -136,16 +136,25 @@ Only your own tick turns one of these on. *Undo* and *Redo*, a rule's step taken
 rule's *Try it* putting the show back after ten seconds, a widget copied or brought back, the
 lab or an assistant can turn a permission off but never on: whatever else turns one on is put
 back off at once, nothing is kept for it, and the status line says once that only your own tick
-turns it on. So undoing an untick leaves the switch off: tick it again to turn it on.
+turns it on. So undoing an untick leaves the switch off: tick it again to turn it on. The same
+holds before anything draws or fetches: a widget's internet fetch put on the wall by recalling
+a saved Atmosphere, or any other way but its own box, is off before the widget is first asked
+for its picture. Opening a show also clears every yes inside the copies it keeps of sources
+(saved Atmospheres, held rules) that this computer has not agreed to, so a show someone sent
+cannot carry one in. A show never saved keeps what you tick there; when it is first saved,
+only what you ticked yourself is kept, and anything else that was on is turned off and said.
 
 An untick that cannot be kept at once (another lumap holds the lock for more than two seconds,
 or the book cannot be written or read) is never dropped: the status line says once that it is
 not kept yet, lumap tries again every three seconds without holding up the picture, and the
 status line says when it is kept, in place of what it said before. Closing the window or
 leaving show mode tries once more for the full two seconds; if the book is still held, the
-untick is left in a small file beside it (`consents.pending-off.<number>.toml`), the status
-line and the log say so, and the next lumap that writes the book or opens a show puts it in
-the book first. Such a file only ever turns a switch off. A tick that cannot be kept at once
+untick is left in a small file beside it (`consents.pending-off.<number>.toml`, naming the
+show's file and when), the status line and the log say so, and the next lumap that writes the
+book or opens a show puts it in the book first, once the show's file can be found. Such a file
+only ever turns a switch off, and never one you ticked again after it. While such a file
+cannot be read, every permission of every show stays off and the status line names the file:
+remove it to have the book's ticks back. A tick that cannot be kept at once
 does not wait: it is put back off and the status line asks you to tick it again in a moment, so
 a late tick can never land after an untick made since in another window. While the show's file
 cannot be found (a network share or a USB stick gone for a moment), lumap decides nothing

@@ -800,6 +800,8 @@ impl Editor {
 
     /// Evaluates privacy gates, manages the ear helper, drains events, and emits `UserSpeech`.
     pub fn poll_companion_mic(&mut self, hub: &mut CompanionMicHub) -> usize {
+        // The microphone never opens on a yes that was not ticked.
+        self.only_ticks_turn_on();
         let (now_s, cfg) = (hub.now_secs(), self.project.companion.clone());
         let ptt_held = hub.s.action_ptt
             || with_ears(self.session_id, |e| e.ui_ptt_active)

@@ -68,7 +68,7 @@ fn source_transport(
                     p.restart_token = p.restart_token.wrapping_add(1);
                 }
             });
-            editor.sources.sync(&editor.project);
+            editor.sync_live_sources();
         }
         let mut looping = pb.looping;
         if ui.checkbox(&mut looping, "Loop").changed() {
@@ -360,7 +360,7 @@ fn start_again(ui: &mut egui::Ui, editor: &mut Editor, id: &str, pattern: Genera
                 *restart_token = restart_token.wrapping_add(1);
             }
         });
-        editor.sources.sync(&editor.project);
+        editor.sync_live_sources();
     }
 }
 

@@ -54,6 +54,14 @@ pub(super) fn said_at_closing(status: &str) -> Option<&'static str> {
         .find(|said| status.contains(said))
 }
 
+/// `what` with its first letter in capitals.
+fn capitalised(what: &str) -> String {
+    let mut chars = what.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
 /// Said when something other than the person's own tick turned `what` on.
 fn not_a_tick(what: &str) -> String {
     format!(
@@ -76,12 +84,30 @@ impl Editor {
     /// kind of change that may turn a camera, microphone or internet permission on. What `f`
     /// turns on is kept at once, or put back off when it cannot be. Every other path that
     /// turns one on finds it put back off.
+    ///
+    /// Whatever something else turned on before `f` runs is put back off first, so it never
+    /// passes as part of the tick.
     pub fn by_consent_control<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.only_ticks_turn_on();
+        let before = ShowConsents::of(&self.project);
         self.consents.from_control = true;
         let out = f(self);
+        if self.path.is_none() {
+            // A show never saved remembers what was ticked, for when it is first saved.
+            let now = ShowConsents::of(&self.project);
+            let ticked = &self.consents.ticked_unsaved;
+            self.consents.ticked_unsaved = ticked.changed_by(&before, &now);
+        }
         self.keep_consents();
         self.consents.from_control = false;
         out
+    }
+
+    /// Hands the project to the live sources (what draws and fetches), after putting back off
+    /// whatever was turned on without its tick box, so no source ever sees such a yes.
+    pub fn sync_live_sources(&mut self) {
+        self.only_ticks_turn_on();
+        self.sources.sync(&self.project);
     }
 
     /// Keeps what the person changed among the open show's switches as what this computer
@@ -95,7 +121,9 @@ impl Editor {
 
     /// [`Editor::keep_consents`] at `now`.
     pub fn keep_consents_at(&mut self, now: Instant) {
+        self.first_save_keeps_only_ticks();
         self.only_ticks_turn_on();
+        self.forget_gone_widgets();
         let seen = (self.path.clone(), ShowConsents::of(&self.project));
         let changed = self.consents.last.as_ref() != Some(&seen);
         if changed {
@@ -158,9 +186,16 @@ impl Editor {
     /// looked at by any way but its own tick box, and says so once. Nothing is kept for it: the
     /// book is never told of it. A show never saved, or kept nowhere, is left as it is: there
     /// is no book to agree to it.
-    fn only_ticks_turn_on(&mut self) {
+    /// Returns true when it put something back off.
+    pub(crate) fn only_ticks_turn_on(&mut self) -> bool {
+        if self.path.is_none() {
+            // Not ticked, or no longer on: a yes the first save would not keep.
+            let now = ShowConsents::of(&self.project);
+            let ticked = &self.consents.ticked_unsaved;
+            self.consents.ticked_unsaved = ticked.without(&ticked.without(&now));
+        }
         if self.consents.from_control || self.path.is_none() || self.consents.dir.is_none() {
-            return;
+            return false;
         }
         let before = self
             .consents
@@ -170,12 +205,74 @@ impl Editor {
             .unwrap_or_default();
         let on = ShowConsents::of(&self.project).without(&before);
         let Some(what) = on.names() else {
-            return;
+            return false;
         };
         on.turn_off_in(&mut self.project);
         self.invalidate_frame_scenes();
         log::warn!("consents: {what} was turned on, not by its tick box; put back off");
         self.say_about_consents(&not_a_tick(&what));
+        true
+    }
+
+    /// When a show never saved is first saved: only what was ticked in its own tick box while
+    /// it had no file is kept for it; every other yes (the lab, an Atmosphere recalled, a
+    /// draft) is turned off and said, so the first keep never writes it into the book.
+    fn first_save_keeps_only_ticks(&mut self) {
+        let was_unsaved = matches!(self.consents.last, Some((None, _)));
+        if !was_unsaved || self.path.is_none() || self.consents.dir.is_none() {
+            return;
+        }
+        let ticked = std::mem::take(&mut self.consents.ticked_unsaved);
+        let untrusted = ShowConsents::of(&self.project).without(&ticked);
+        let Some(what) = untrusted.names() else {
+            return;
+        };
+        untrusted.turn_off_in(&mut self.project);
+        self.invalidate_frame_scenes();
+        self.say_about_consents(&format!(
+            "{} was not turned on by your own tick before this show was first saved, so it is \
+             off now: tick it to turn it on.",
+            capitalised(&what)
+        ));
+    }
+
+    /// A widget whose id went (deleted, renamed) takes its internet yes out of the book, so a
+    /// later widget given the same id never inherits it.
+    fn forget_gone_widgets(&mut self) {
+        let now: std::collections::BTreeSet<String> = self
+            .project
+            .sources
+            .iter()
+            .filter(|s| matches!(s.kind, lumap_core::project::SourceKind::Widget(_)))
+            .map(|s| s.id.clone())
+            .collect();
+        let Some(before) = self.consents.widget_ids.replace(now.clone()) else {
+            return;
+        };
+        let gone: std::collections::BTreeSet<String> = before.difference(&now).cloned().collect();
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        if gone.is_empty() || self.consents.dir.is_none() {
+            return;
+        }
+        let untick = ShowConsents {
+            internet: gone,
+            ..ShowConsents::default()
+        };
+        if let Some(waiting) = self.consents.unkept.iter_mut().find(|c| c.path == path) {
+            waiting.before = waiting.before.and(&untick);
+            waiting.now = waiting.now.without(&untick);
+        } else {
+            let now = ShowConsents::of(&self.project);
+            self.consents.unkept.push(Change {
+                path,
+                before: now.and(&untick),
+                now,
+            });
+        }
+        // Tried at once on the next keep.
+        self.consents.retry_at = None;
     }
 
     /// Tries to put the changes waiting on the book, waiting at most `wait` for the lock.
@@ -188,9 +285,8 @@ impl Editor {
             return;
         }
         let failed_before = self.consents.retry_at.is_some();
-        match consents::keep(&dir, &self.consents.unkept, wait) {
+        match self.keep_each(&dir, wait) {
             Ok((said, book)) => {
-                self.consents.unkept.clear();
                 self.consents.retry_at = None;
                 if let Some(said) = said {
                     self.say_about_consents(&said);
@@ -200,7 +296,9 @@ impl Editor {
                     self.say_instead(before.as_deref(), KEPT_NOW);
                 }
                 // A show whose file cannot be found just now is not decided for.
-                if let Some(key) = self.path.as_deref().and_then(consents::resolved_key) {
+                if let (Some(key), Some(book)) =
+                    (self.path.as_deref().and_then(consents::resolved_key), book)
+                {
                     if !book.opened_before.contains(&key) {
                         let agreed = book.shows.get(&key).cloned().unwrap_or_default();
                         self.consents_toward_off(&agreed);
@@ -225,6 +323,40 @@ impl Editor {
                     self.consents.said_not_kept = Some(said);
                 }
             }
+        }
+    }
+
+    /// Keeps the waiting changes one show at a time, so a show whose file cannot be found just
+    /// now holds up no other. `Ok` when every one was kept, with what the book said and the
+    /// book as last written; the changes not kept stay waiting.
+    fn keep_each(
+        &mut self,
+        dir: &std::path::Path,
+        wait: Duration,
+    ) -> Result<(Option<String>, Option<consents::ConsentBook>), consents::NotKept> {
+        let (mut said, mut book, mut failed) = (None, None, None);
+        let mut stop = false;
+        for change in std::mem::take(&mut self.consents.unkept) {
+            if stop {
+                self.consents.unkept.push(change);
+                continue;
+            }
+            match consents::keep(dir, std::slice::from_ref(&change), wait) {
+                Ok((s, b)) => {
+                    said = said.or(s);
+                    book = Some(b);
+                }
+                Err(not) => {
+                    // The book itself, not this show's file: no other change fares better now.
+                    stop = !not.show_lost;
+                    self.consents.unkept.push(change);
+                    failed = Some(not);
+                }
+            }
+        }
+        match failed {
+            None => Ok((said, book)),
+            Some(not) => Err(not),
         }
     }
 
@@ -363,6 +495,11 @@ impl Editor {
 #[allow(clippy::unwrap_used)]
 #[path = "consent_undo_tests.rs"]
 mod undo_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "consent_review_tests.rs"]
+mod review_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

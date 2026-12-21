@@ -89,14 +89,18 @@ pub(super) fn vision_section(
         || allow_override != editor.project.companion.allow_ai_vision_override
         || allow_ambient != editor.project.companion.allow_ambient_edits
     {
-        editor.by_consent_control(|e| {
-            e.companion_settings(|c| {
-                c.vision = cfg.clone();
-                c.allow_camera_view = allow_cam;
-                c.allow_ai_vision_override = allow_override;
-                c.allow_ambient_edits = allow_ambient;
-            })
+        // Every setting but the camera box, as any edit; ticking that box alone is a consent
+        // control.
+        let ticked = allow_cam && !editor.project.companion.allow_camera_view;
+        editor.companion_settings(|c| {
+            c.vision = cfg.clone();
+            c.allow_camera_view = allow_cam && c.allow_camera_view;
+            c.allow_ai_vision_override = allow_override;
+            c.allow_ambient_edits = allow_ambient;
         });
+        if ticked {
+            editor.by_consent_control(|e| e.companion_settings(|c| c.allow_camera_view = true));
+        }
     }
 
     vision_preview(ui, editor, comp_ui, &cfg);

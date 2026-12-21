@@ -278,7 +278,7 @@ pub(in crate::editor::panels) fn hidden_strip_controls(ui: &mut egui::Ui, editor
         editor.edit_named("Edit Hidden Strip Lights", |p| {
             write_hidden_strip(p, &source_id, next.clone());
         });
-        editor.sources.sync(&editor.project);
+        editor.sync_live_sources();
     }
     if done_drag {
         editor.commit();
@@ -424,7 +424,7 @@ pub(super) fn solid_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.edit_named("Adjust Light solid", |p| {
                 SolidLightSettings::write_to_project(p, &source_id, next);
             });
-            editor.sources.sync(&editor.project);
+            editor.sync_live_sources();
         }
         crate::editor::panels::finish_drag(editor, &wr);
         crate::editor::panels::finish_drag(editor, &sr);

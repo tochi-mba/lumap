@@ -2,111 +2,212 @@
 //!
 //! An untick is never lost: a window that closes, or leaves show mode, with an untick it could
 //! not write into the book waits the full [`super::LOCK_WAIT`] once more and, if the lock is
-//! still held, writes a small file of its own beside the book naming what was turned off
-//! (`consents.pending-off.<process>.toml`). Every later write of the book puts those unticks on
-//! it first, under the lock, and then removes the files; every read of the book takes them off
-//! what it agrees to before anything is opened. Only unticks are ever left this way: a file
-//! here can turn a switch off, never on.
+//! still held, writes a new small file beside the book naming the show's file and what was
+//! turned off, with the time it was turned off (`consents.pending-off.<process>.<time>.toml`).
+//! A file is written once and never changed, so no lock is needed to write it: whoever puts it
+//! in the book reads it whole and removes exactly what it read.
+//!
+//! Every later write of the book puts those unticks on it first, under the lock, and every read
+//! of the book takes them off what it agrees to before anything is opened. An untick is put on
+//! a switch only when the book's last tick of that switch is older than the untick, so a file
+//! that could not be removed never takes back a tick made after it. An entry whose show's file
+//! cannot be found just now stays, in a new file, until it can. A file that cannot be read
+//! turns every switch of every show off until it is gone. Only unticks are ever left this way.
 
-use super::{read_book, wait_for_lock, write_book, Change, ConsentBook, ShowConsents};
+use super::{
+    read_book, resolved_key, wait_for_lock, write_book, Change, ConsentBook, ShowConsents,
+};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The start of the name of a file of unticks waiting beside the book.
 pub const PREFIX: &str = "consents.pending-off.";
 
-/// What one file of waiting unticks says: for each show, by [`super::show_key`], the switches
-/// that were turned off.
+/// One untick waiting: the show's file, the switches turned off, and when.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Waiting {
+    /// The show's file, as the window had it; resolved when the untick is put in the book.
+    pub path: PathBuf,
+    /// The switches turned off.
+    pub off: ShowConsents,
+    /// When, in milliseconds since 1970.
+    pub at: u64,
+}
+
+/// What one file says.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 struct Offs {
-    shows: BTreeMap<String, ShowConsents>,
+    offs: Vec<Waiting>,
 }
 
-/// Every file of waiting unticks in the settings folder `dir`, and all they turn off together.
-/// A file that cannot be read is left where it is and turns nothing off.
-pub(super) fn waiting(dir: &Path) -> (Vec<PathBuf>, BTreeMap<String, ShowConsents>) {
-    let mut files = Vec::new();
-    let mut offs: BTreeMap<String, ShowConsents> = BTreeMap::new();
+/// Every file of waiting unticks beside a book.
+#[derive(Debug, Default)]
+pub struct Found {
+    /// Each file read, with what it says.
+    files: Vec<(PathBuf, Vec<Waiting>)>,
+    /// The files there that could not be read.
+    pub broken: Vec<PathBuf>,
+}
+
+impl Found {
+    /// True when nothing waits and nothing is broken.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.broken.is_empty()
+    }
+
+    /// Each waiting untick whose show's file can be found now, with its key.
+    fn resolved(&self) -> impl Iterator<Item = (String, &Waiting)> {
+        self.files
+            .iter()
+            .flat_map(|(_, offs)| offs)
+            .filter_map(|w| resolved_key(&w.path).map(|key| (key, w)))
+    }
+
+    /// The sentence for the person when a file of waiting unticks cannot be read.
+    #[must_use]
+    pub fn broken_sentence(&self) -> Option<String> {
+        let names: Vec<String> = self
+            .broken
+            .iter()
+            .filter_map(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .collect();
+        (!names.is_empty()).then(|| {
+            format!(
+                "A file of unticks waiting beside this computer's consents book ({}) could not \
+                 be read, so camera, microphone and internet permissions stay off for every \
+                 show until it is removed.",
+                names.join(", ")
+            )
+        })
+    }
+}
+
+/// Milliseconds since 1970 now.
+#[must_use]
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// Every file of waiting unticks in the settings folder `dir`.
+#[must_use]
+pub fn waiting(dir: &Path) -> Found {
+    let mut found = Found::default();
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return (files, offs);
+        return found;
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = entry.path();
-        let toml = path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
-        if !name.starts_with(PREFIX) || !toml {
+        if !name.starts_with(PREFIX) {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
+        let parsed = std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| toml::from_str::<Offs>(&text).map_err(|e| e.to_string()));
+        match parsed {
+            Ok(offs) => found.files.push((path, offs.offs)),
+            Err(e) => {
+                log::warn!(
+                    "waiting unticks in {} could not be read: {e}",
+                    path.display()
+                );
+                found.broken.push(path);
+            }
+        }
+    }
+    found
+}
+
+/// Takes off what `book` agrees to each waiting untick whose show's file can be found, for each
+/// switch the book last ticked before the untick was made. A show still on the list of those
+/// opened before leaves that list, so its file's yes is not taken as agreed over the untick.
+pub fn take_off(book: &mut ConsentBook, found: &Found) {
+    for (key, w) in found.resolved() {
+        book.opened_before.retain(|k| k != &key);
+        let ticked = book.ticked.get(&key);
+        let older = |switch: &str| {
+            ticked
+                .and_then(|t| t.get(switch))
+                .is_none_or(|at| *at <= w.at)
         };
-        let Ok(these) = toml::from_str::<Offs>(&text) else {
-            log::warn!("waiting unticks in {} could not be read", path.display());
-            continue;
-        };
-        for (key, off) in these.shows {
-            let all = offs.entry(key).or_default();
-            *all = all.and(&off);
-        }
-        files.push(path);
-    }
-    (files, offs)
-}
-
-/// Takes `offs` off what `book` agrees to. A show still on the list of those opened before
-/// leaves that list, so its file's yes is not taken as agreed over the untick.
-pub(super) fn take_off(book: &mut ConsentBook, offs: &BTreeMap<String, ShowConsents>) {
-    for (key, off) in offs {
-        book.opened_before.retain(|k| k != key);
-        if let Some(agreed) = book.shows.get(key).cloned() {
-            book.set(key, agreed.without(off));
+        let off = w.off.only(older);
+        if let Some(agreed) = book.shows.get(&key).cloned() {
+            book.set(&key, agreed.without(&off));
         }
     }
 }
 
-/// What `changes` turned off, show by show (what each turned on is left out).
-fn offs_of(changes: &[Change]) -> Offs {
-    let mut offs = Offs::default();
-    for change in changes {
-        let off = change.before.without(&change.now);
-        if off.is_empty() {
-            continue;
-        }
-        let key = super::show_key(&change.path);
-        let all = offs.shows.entry(key).or_default();
-        *all = all.and(&off);
-    }
-    offs
+/// A name for a new file of waiting unticks, never used before by this process.
+fn new_file(dir: &Path) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    dir.join(format!(
+        "{PREFIX}{}.{}-{n}.toml",
+        std::process::id(),
+        now_ms()
+    ))
 }
 
-/// Leaves what `changes` turned off beside the book in the settings folder `dir`, in this
-/// process's own file, for the next write or read of the book to apply. A tick among them is
-/// never left. Returns the file written, or `None` when nothing was turned off.
+/// Writes `offs` into a new file in `dir`.
+fn write_new(dir: &Path, offs: Vec<Waiting>) -> Result<PathBuf, String> {
+    let file = new_file(dir);
+    let text = toml::to_string(&Offs { offs }).map_err(|e| e.to_string())?;
+    write_book(&file, &text)?;
+    Ok(file)
+}
+
+/// Leaves what `changes` turned off beside the book in the settings folder `dir`, in a new
+/// file, for the next write or read of the book to apply. A tick among them is never left.
+/// Returns the file written, or `None` when nothing was turned off.
 ///
 /// # Errors
 /// The file could not be written.
 pub fn leave(dir: &Path, changes: &[Change]) -> Result<Option<PathBuf>, String> {
-    let offs = offs_of(changes);
-    if offs.shows.is_empty() {
+    let at = now_ms();
+    let offs: Vec<Waiting> = changes
+        .iter()
+        .map(|c| Waiting {
+            path: c.path.clone(),
+            off: c.before.without(&c.now),
+            at,
+        })
+        .filter(|w| !w.off.is_empty())
+        .collect();
+    if offs.is_empty() {
         return Ok(None);
     }
-    let file = dir.join(format!("{PREFIX}{}.toml", std::process::id()));
-    // A file this process left before is added to, never replaced.
-    let mut all = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|text| toml::from_str::<Offs>(&text).ok())
-        .unwrap_or_default();
-    for (key, off) in offs.shows {
-        let these = all.shows.entry(key).or_default();
-        *these = these.and(&off);
+    write_new(dir, offs).map(Some)
+}
+
+/// Once the book with `found` put on it is written: removes the files read, keeping in a new
+/// file each entry whose show's file could not be found. A file that cannot be removed is
+/// harmless: its unticks never take back a tick made after them.
+pub fn tidy(dir: &Path, found: &Found) {
+    let kept: Vec<Waiting> = found
+        .files
+        .iter()
+        .flat_map(|(_, offs)| offs)
+        .filter(|w| resolved_key(&w.path).is_none())
+        .cloned()
+        .collect();
+    if !kept.is_empty() {
+        if let Err(e) = write_new(dir, kept) {
+            log::warn!("waiting unticks for a show not found now not kept apart: {e}");
+            return;
+        }
     }
-    let text = toml::to_string(&all).map_err(|e| e.to_string())?;
-    write_book(&file, &text)?;
-    Ok(Some(file))
+    for (file, _) in &found.files {
+        if let Err(e) = std::fs::remove_file(file) {
+            log::warn!("{} not removed: {e}", file.display());
+        }
+    }
 }
 
 /// Puts the unticks waiting beside the book in the settings folder `dir` on it, under the
@@ -114,35 +215,26 @@ pub fn leave(dir: &Path, changes: &[Change]) -> Result<Option<PathBuf>, String> 
 /// is opened. Nothing happens when none wait; when the lock is not had or the book cannot be
 /// read they stay for the next write, and every read takes them off meanwhile.
 pub fn settle(dir: &Path) {
-    if waiting(dir).0.is_empty() {
+    if waiting(dir).files.is_empty() {
         return;
     }
     let Ok(held) = wait_for_lock(&dir.join(super::LOCK_FILE), super::LOCK_WAIT) else {
         log::warn!("waiting unticks not put on the consents book yet: it is held");
         return;
     };
-    let found = read_book(dir);
-    if found.hold {
+    let found_book = read_book(dir);
+    if found_book.hold {
         return;
     }
-    let (files, offs) = waiting(dir);
-    let mut book = found.book;
-    take_off(&mut book, &offs);
+    let found = waiting(dir);
+    let mut book = found_book.book;
+    take_off(&mut book, &found);
     let written = toml::to_string(&book)
         .map_err(|e| e.to_string())
         .and_then(|text| write_book(&dir.join(super::FILE_NAME), &text));
-    drop(held);
     match written {
-        Ok(()) => remove(&files),
+        Ok(()) => tidy(dir, &found),
         Err(e) => log::warn!("waiting unticks not put on the consents book yet: {e}"),
     }
-}
-
-/// Removes the files of unticks now in the book.
-pub(super) fn remove(files: &[PathBuf]) {
-    for file in files {
-        if let Err(e) = std::fs::remove_file(file) {
-            log::warn!("{} not removed: {e}", file.display());
-        }
-    }
+    drop(held);
 }

@@ -107,10 +107,7 @@ pub fn widget_controls(
         changed = true;
     }
     if changed {
-        // The widget's own panel: its Allow internet fetch box is a consent control.
-        editor.by_consent_control(|e| {
-            e.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next))
-        });
+        apply_widget(editor, id, cfg, next, discrete);
     }
     finish_drag(editor, &col_r);
     colour_menu(&col_r, editor, id);
@@ -118,6 +115,29 @@ pub fn widget_controls(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Applies the widget panel's `next` over `cfg`: every field but the fetch box as any edit; the
+/// Allow internet fetch box alone, when ticked, is a consent control.
+fn apply_widget(
+    editor: &mut Editor,
+    id: &str,
+    cfg: &WidgetConfig,
+    mut next: WidgetConfig,
+    discrete: bool,
+) {
+    let fetch = next.allow_internet && !cfg.allow_internet;
+    next.allow_internet = cfg.allow_internet;
+    editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
+    if fetch {
+        editor.by_consent_control(|e| {
+            e.edit_source_live(id, true, |k| {
+                if let SourceKind::Widget(w) = k {
+                    w.allow_internet = true;
+                }
+            })
+        });
+    }
+}
+
 fn widget_kind_controls(
     ui: &mut egui::Ui,
     editor: &mut Editor,

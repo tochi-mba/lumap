@@ -429,7 +429,7 @@ fn last_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
     });
     if changed {
         editor.edit_named("Edit Last Light settings", |p| params.write_to_project(p));
-        editor.sources.sync(&editor.project);
+        editor.sync_live_sources();
     }
     if done_drag {
         editor.commit();

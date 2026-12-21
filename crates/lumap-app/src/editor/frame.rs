@@ -14,7 +14,7 @@ impl LumapApp {
         self.editor
             .sources
             .set_time(now.duration_since(self.started).as_secs_f64());
-        self.editor.sources.sync(&self.editor.project);
+        self.editor.sync_live_sources();
         let optical = self.optical_scan_active();
         self.part("drawing the content");
         if !optical {

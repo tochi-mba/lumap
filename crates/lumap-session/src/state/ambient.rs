@@ -562,7 +562,7 @@ impl Editor {
         self.invalidate_frame_scenes();
         self.ambient_on_since = None;
         self.sync_ambient_sources(&before_sources);
-        self.sources.sync(&self.project);
+        self.sync_live_sources();
         if self.show_mode {
             if commit {
                 self.autosave_now();
@@ -583,6 +583,7 @@ impl Editor {
     /// Opens only new sources or `OWN_SOURCE`s whose kind changed relative to `previous`, leaving
     /// unchanged running ambient sources (media decoders, shaders) open.
     fn sync_ambient_sources(&mut self, previous: &[Source]) {
+        self.only_ticks_turn_on();
         let base = self.base_dir();
         let mut opened = false;
         for source in &self.project.sources {
@@ -614,6 +615,7 @@ impl Editor {
     /// Opens the sources the project has and the running set does not, and nothing else: the
     /// films and cameras already playing are not touched.
     pub fn open_new_sources(&mut self) {
+        self.only_ticks_turn_on();
         let base = self.base_dir();
         let mut opened = false;
         for source in &self.project.sources {

@@ -103,7 +103,7 @@ pub(super) fn borrow_colour_controls(ui: &mut egui::Ui, editor: &mut Editor) {
         editor.edit_named("Borrow a Colour settings", move |p| {
             write_borrow_colour_state(p, &state);
         });
-        editor.sources.sync(&editor.project);
+        editor.sync_live_sources();
     }
     if done_drag {
         editor.commit();
