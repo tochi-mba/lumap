@@ -70,11 +70,11 @@ answering for it), the companion follows one set of rights:
 
 - **It just does it:** the ambient pieces and brightness, the companion itself (where it stands,
   its mood, where it looks, being quiet, its card, a place it keeps clear of), timers, wall notes
-  and turning the sound down. An ambient change also needs *Let the AI change the ambient scene*
-  and no show holding the room.
-- **It asks first:** saving, deleting, starting or stopping a show, moving a surface, making the
-  sound much louder, a light on a person, turning itself off, changing its face, undo, and anything
-  that costs over a cent (a Claude answer on the full model costs a few cents; on the small
+  and turning the sound or the music down. An ambient change also needs *Let the AI change the
+  ambient scene* and no show holding the room.
+- **It asks first:** saving, deleting, starting or stopping a show, moving a surface, turning the
+  sound or the music up at all (even a little, since small steps add up), a light on a person,
+  turning itself off, changing its face, undo, and anything that costs over a cent (a Claude answer on the full model costs a few cents; on the small
   companion model it costs under a cent and just runs). It says what it would do, such as "Shall I
   turn the companion off (asked by an outside AI)?", and waits. Say or type "yes", or tap
   **Yes, do it** under the talk box; "no", or **No, leave it**, leaves things as they are. When

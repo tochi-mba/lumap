@@ -3,10 +3,10 @@
 //! Every [`Command`] belongs to exactly one [`CompanionRight`] group (enforced by an exhaustive
 //! `match` with no wildcard arm so adding a command fails compilation until classified):
 //! - [`CompanionRight::DoesIt`]: ambient pieces, brightness, itself (move, mood, look, quiet,
-//!   card, page), timers, sound level down.
+//!   card, page), timers, a sound level that goes down or stays where it is.
 //! - [`CompanionRight::AsksFirst`]: says it and waits for a yes (typed, spoken, or tapped) --
-//!   saving, deleting, starting or stopping a show, moving a surface, sound much louder, a light on
-//!   a person, anything that costs over a cent.
+//!   saving, deleting, starting or stopping a show, moving a surface, any sound level louder than
+//!   it is now, a light on a person, anything that costs over a cent.
 //! - [`CompanionRight::Never`]: the scan and camera settings, sharing or network settings, files,
 //!   keys, its own rights.
 
@@ -20,9 +20,6 @@ use std::collections::BTreeMap;
 
 /// How many seconds a guest's phone must wait between companion room changes.
 pub const GUEST_CHANGE_COOLDOWN_SECS: f64 = 20.0;
-
-/// Sound-level upward step above which a companion change counts as "much louder" and asks first.
-const LOUDER_ASK_THRESHOLD: f64 = 0.15;
 
 /// An action whose estimated cost is above this many US cents asks first ("over a cent").
 pub const COST_ASK_ABOVE_CENTS: u32 = 1;
@@ -134,8 +131,10 @@ impl CompanionAsker {
 /// Contextual room signals that can escalate a `DoesIt` action to `AsksFirst`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct RightContext {
-    /// Current normalized ambient/room sound level (`0.0..=1.0`), when known.
-    pub current_sound_level: Option<f64>,
+    /// The value the command's own sound address holds now (`/music/volume` is judged against
+    /// the music's volume, `/ambient/sound_level` against the ambient sound), when known. Unknown
+    /// means any rise asks first.
+    pub level_now: Option<f64>,
     /// True when the light or cue explicitly aims onto a person in the room.
     pub target_is_person: bool,
     /// Estimated external API / action cost in US cents (`> 1` escalates to `AsksFirst`).
@@ -144,7 +143,7 @@ pub struct RightContext {
 
 /// Exhaustive single-table classification of every [`Command`] into one [`CompanionRight`].
 ///
-/// Uses default [`RightContext`] (`current_sound_level: None`, `target_is_person: false`,
+/// Uses default [`RightContext`] (`level_now: None`, `target_is_person: false`,
 /// `estimated_cost_cents: 0`).
 #[must_use]
 pub fn command_right(cmd: &Command) -> CompanionRight {
@@ -293,7 +292,9 @@ fn set_param_right(address: &str, value: &ParamValue, ctx: &RightContext) -> Com
         return CompanionRight::AsksFirst;
     }
 
-    // Sound level down -> DoesIt; sound much louder (or unknown increase) -> AsksFirst.
+    // Sound level down or unchanged -> DoesIt. Any rise above the address's own value now (or a
+    // value we cannot compare) -> AsksFirst: small steps repeat, so a "small rise runs" rule
+    // would let the companion turn a room up step by step without anyone saying yes.
     if matches!(
         addr.as_str(),
         "/ambient/sound" | "/ambient/sound_level" | "/audio/volume" | "/show/volume"
@@ -303,8 +304,8 @@ fn set_param_right(address: &str, value: &ParamValue, ctx: &RightContext) -> Com
         if value.as_bool() == Some(false) || value.as_f64() == Some(0.0) {
             return CompanionRight::DoesIt;
         }
-        if let (Some(cur), Some(next)) = (ctx.current_sound_level, value.as_f64()) {
-            if next.is_finite() && next <= cur + LOUDER_ASK_THRESHOLD {
+        if let (Some(now), Some(next)) = (ctx.level_now, value.as_f64()) {
+            if now.is_finite() && next.is_finite() && next <= now {
                 return CompanionRight::DoesIt;
             }
         }
@@ -576,21 +577,39 @@ mod tests {
             CompanionRight::DoesIt
         );
 
-        // Sound level down vs much louder.
+        // Sound level down or unchanged runs; any rise, however small, asks first.
         let sound_cmd = |v: f64| Command::SetParam {
             address: "/ambient/sound_level".into(),
             value: ParamValue::Number(v),
         };
         let ctx_mid = RightContext {
-            current_sound_level: Some(0.5),
+            level_now: Some(0.5),
             ..RightContext::default()
         };
+        for (to, right) in [
+            (0.25, CompanionRight::DoesIt),
+            (0.5, CompanionRight::DoesIt),
+            (0.0, CompanionRight::DoesIt),
+            (0.55, CompanionRight::AsksFirst),
+            (0.65, CompanionRight::AsksFirst),
+            (0.95, CompanionRight::AsksFirst),
+            (f64::NAN, CompanionRight::AsksFirst),
+        ] {
+            assert_eq!(command_right_with(&sound_cmd(to), &ctx_mid), right, "{to}");
+        }
+        // A level we cannot read only allows going silent.
         assert_eq!(
-            command_right_with(&sound_cmd(0.25), &ctx_mid),
-            CompanionRight::DoesIt
+            command_right_with(&sound_cmd(0.1), &RightContext::default()),
+            CompanionRight::AsksFirst
         );
         assert_eq!(
-            command_right_with(&sound_cmd(0.95), &ctx_mid),
+            command_right_with(
+                &sound_cmd(0.1),
+                &RightContext {
+                    level_now: Some(f64::NAN),
+                    ..RightContext::default()
+                }
+            ),
             CompanionRight::AsksFirst
         );
 

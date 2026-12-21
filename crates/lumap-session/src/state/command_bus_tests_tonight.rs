@@ -363,3 +363,51 @@ fn tonight_list_keeps_at_most_its_line_cap() {
         last + 1 - TONIGHT_LINES as u64
     );
 }
+
+/// The music's volume is weighed against the music's own volume, not the ambient sound level,
+/// and any rise asks first, so a run of small steps cannot turn the room up without a yes.
+#[test]
+fn companion_asks_before_turning_the_music_up_even_in_small_steps() {
+    let mut e = comp_editor();
+    e.project.ambient.sound_level = 0.8;
+    e.project.music_volume = 0.2;
+    let volume = |v: f64| {
+        CommandEnvelope::new(
+            Actor::Companion(CompanionAsker::Phone),
+            Command::SetParam {
+                address: "/music/volume".into(),
+                value: ParamValue::Number(v),
+            },
+        )
+    };
+
+    // Old rule: 0.9 is within 0.15 of the ambient sound (0.8), so it ran without asking.
+    let err = e.dispatch(volume(0.9), 1.0).unwrap_err();
+    assert!(err.contains("Needs your OK first"), "{err}");
+    assert!((e.project.music_volume - 0.2).abs() < 1e-9);
+
+    // A small step up asks too: steps repeat.
+    let err = e.dispatch(volume(0.3), 2.0).unwrap_err();
+    assert!(err.contains("Needs your OK first"), "{err}");
+    assert!((e.project.music_volume - 0.2).abs() < 1e-9);
+
+    // Down just runs.
+    e.dispatch(volume(0.1), 3.0).unwrap();
+    assert!((e.project.music_volume - 0.1).abs() < 1e-9);
+
+    // With the owner's yes it goes up.
+    e.dispatch_approved(volume(0.4), 5.0).unwrap();
+    assert!((e.project.music_volume - 0.4).abs() < 1e-9);
+
+    // The ambient sound is weighed against itself the same way.
+    let ambient_up = CommandEnvelope::new(
+        Actor::Companion(CompanionAsker::Phone),
+        Command::SetParam {
+            address: "/ambient/sound_level".into(),
+            value: ParamValue::Number(0.85),
+        },
+    );
+    let err = e.dispatch(ambient_up, 6.0).unwrap_err();
+    assert!(err.contains("Needs your OK first"), "{err}");
+    assert!((e.project.ambient.sound_level - 0.8).abs() < 1e-9);
+}

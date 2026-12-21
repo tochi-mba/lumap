@@ -16,6 +16,7 @@ use lumap_core::companion::rights::{
     command_right_with, CompanionAsker, CompanionRight, RightContext,
 };
 use lumap_core::companion::{CompanionCard, CompanionMood};
+use lumap_core::params::ParamAddress;
 use lumap_core::project::Project;
 use lumap_core::undo::{evening_key, format_local_hm};
 use serde::{Deserialize, Serialize};
@@ -301,8 +302,17 @@ impl Editor {
             }
             _ => false,
         };
+        // A sound change is judged against the value its own address holds now, never another
+        // one's: the ambient sound level says nothing about how loud the music is.
+        let level_now = match cmd {
+            Command::SetParam { address, .. } => ParamAddress::parse(address.trim())
+                .ok()
+                .and_then(|a| self.project.get_param(&a))
+                .and_then(|v| v.as_f64()),
+            _ => None,
+        };
         RightContext {
-            current_sound_level: Some(self.project.ambient.sound_level),
+            level_now,
             target_is_person,
             estimated_cost_cents: 0,
         }
