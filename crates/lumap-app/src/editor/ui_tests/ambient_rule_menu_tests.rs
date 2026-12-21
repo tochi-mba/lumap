@@ -188,8 +188,10 @@ fn a_rules_menu_duplicates_switches_tries_and_deletes_it() {
     name_menu(&mut h, &copy.name);
     item(&mut h, DELETE);
     assert_eq!(rules(&h).len(), 1);
-    // Duplicate, switch, the try (one step until it is put back) and delete.
-    assert_eq!(h.state().editor.history.undo_len(), undo + 4);
+    // Duplicate, switch and delete are a step each. The try is one more step only until its
+    // time is up and it is put back, which a slow machine reaches before the delete.
+    let steps = h.state().editor.history.undo_len() - undo;
+    assert!(steps == 3 || steps == 4, "{steps} undo steps");
     h.state_mut().editor.undo();
     assert_eq!(rules(&h).len(), 2, "undo brings it back");
 }

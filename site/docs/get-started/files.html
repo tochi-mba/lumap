@@ -225,7 +225,10 @@ decides what happens next: <em>Download automatically</em> (the default) fetches
 background and offers <em>Install and restart</em> once lumap has checked that the download is complete and
 is ours; <em>Notify only</em> shows a line in the status bar and downloads only when asked; <em>Off
 (manual only)</em> never looks by itself. <em>Check for updates</em> asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
-again. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
+again. Because it closes lumap, <em>Install and restart</em> is greyed out while show mode is on, while
+a recording runs or while a projector window is open, and resting the pointer on it says which;
+it waits even when the room's <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> has been idling long enough for lumap to fetch the
+update. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not <code>x.y.z</code>) do not update. Downloads live in
 <code>%LOCALAPPDATA%\lumap\updates</code>.</p>
         <footer class="docs-foot">
@@ -238,7 +241,7 @@ builds (any version that is not <code>x.y.z</code>) do not update. Downloads liv
             <a class="prev" rel="prev" href="wall-sim.html"><span>Previous</span>Wall Sim</a>
             <a class="next" rel="next" href="../rig/projectors.html"><span>Next</span>Projectors and displays</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/files.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Files%2C%20settings%20and%20updates&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffiles.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/files.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Files%2C%20settings%20and%20updates&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffiles.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
