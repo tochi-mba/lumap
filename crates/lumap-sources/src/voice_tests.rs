@@ -77,16 +77,16 @@ fn empty_say_stops_playback_and_windows_cancel_cleans_up_wav() {
 
     let wav = dir.path().join("voice-99.wav");
     write_test_wav(&wav, 16_000, &vec![1000; 800]).unwrap();
-    let pending = Arc::new(Mutex::new(HashMap::new()));
+    let pending = Arc::new(Mutex::new(std::collections::HashMap::new()));
     pending.lock().unwrap().insert(
         99,
-        PendingWav {
+        windows::PendingWav {
             path: wav.clone(),
             cancelled: true,
         },
     );
-    let (tx, rx) = channel();
-    read_windows_stdout(std::io::Cursor::new(b"99\n"), &pending, &tx);
+    let (tx, rx) = std::sync::mpsc::channel();
+    windows::settle(99, Ok("99\n".into()), &pending, &tx);
     assert!(!wav.exists(), "cancelled wav must be removed");
     assert!(rx.try_recv().is_err(), "cancelled id must not emit error");
 }
