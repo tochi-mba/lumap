@@ -21,6 +21,14 @@ target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path an
 skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
 start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
 
+If a value in `settings.toml` cannot be read, only that setting goes back to lumap's own; every
+other setting keeps its value, and the status line names the settings that went back. A bad
+value inside a section, such as `[assistant]`, loses only that one key. Before lumap writes the
+file again, it keeps the old one beside it as `settings.bad.toml`, then `settings.bad.2.toml`,
+`settings.bad.3.toml` and so on, so a later problem never replaces an earlier copy; the newest
+five copies are kept and older ones are removed. A file that is not readable as settings at all
+is moved aside whole the same way, and lumap starts with its own settings.
+
 *Show the start page when lumap opens* decides whether you see the welcome screen first or go straight
 to the editor.
 

@@ -14,6 +14,176 @@ fn settings_that_make_no_sense_are_set_aside_and_said_once() {
     assert_eq!(Settings::load_or_set_aside(&path).1, None);
 }
 
+/// A fresh folder inside this test process's sandbox (see [`crate::folders`]), never the real
+/// settings folder.
+fn sandboxed_dir() -> tempfile::TempDir {
+    let root = crate::folders::sandbox_root();
+    std::fs::create_dir_all(&root).unwrap();
+    tempfile::tempdir_in(root).unwrap()
+}
+
+const MANY_GOOD_ONE_BAD: &str = r#"recent = ["C:/shows/friday.lumap.toml", "C:/shows/gala.lumap.toml"]
+osc_port = "loud"
+remote_port = 8123
+skip_welcome = true
+record_folder = "D:/films"
+grid_divisions = 16
+midi_port = "nanoKONTROL2"
+
+[assistant]
+max_budget_usd = 0.4
+allow_photos = false
+
+[power]
+mode = "always_on"
+"#;
+
+#[test]
+fn one_bad_value_among_many_good_loses_only_itself() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, MANY_GOOD_ONE_BAD).unwrap();
+    let (s, said) = Settings::load_or_set_aside(&path);
+    let said = said.unwrap();
+    assert!(said.contains("osc_port"), "{said}");
+    assert!(said.contains("settings.bad.toml"), "{said}");
+    assert!(!said.contains("remote_port"), "{said}");
+    assert_eq!(
+        s.osc_port,
+        Settings::default().osc_port,
+        "the bad one is lumap's own"
+    );
+    assert_eq!(s.recent.len(), 2);
+    assert!(s.recent[0].ends_with("friday.lumap.toml"));
+    assert_eq!(s.remote_port, 8123);
+    assert!(s.skip_welcome);
+    assert_eq!(s.record_folder, "D:/films");
+    assert_eq!(s.grid_divisions, 16);
+    assert_eq!(s.midi_port, "nanoKONTROL2");
+    assert!((s.assistant.max_budget_usd - 0.4).abs() < 1e-9);
+    assert_eq!(s.power.mode, PowerMode::AlwaysOn);
+    let aside = std::fs::read(dir.path().join("settings.bad.toml")).unwrap();
+    assert_eq!(
+        aside,
+        MANY_GOOD_ONE_BAD.as_bytes(),
+        "the original bytes are kept"
+    );
+    // The file was rewritten with what was kept, so the next start says nothing.
+    let (again, said_again) = Settings::load_or_set_aside(&path);
+    assert_eq!(said_again, None);
+    assert_eq!(again, s);
+}
+
+#[test]
+fn a_bad_value_inside_a_table_loses_only_that_key() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    let text = r#"remote_port = 8123
+
+[assistant]
+max_budget_usd = 0.4
+allow_photos = "yes please"
+
+[power]
+low_battery_percent = 900
+controller_dim_percent = 40
+
+[update.pending]
+version = "9.9.9"
+stage = "nowhere"
+
+[window]
+width = "big"
+height = 700
+"#;
+    std::fs::write(&path, text).unwrap();
+    let (s, said) = Settings::load_or_set_aside(&path);
+    let said = said.unwrap();
+    for key in [
+        "assistant.allow_photos",
+        "power.low_battery_percent",
+        "update.pending.stage",
+        "window",
+    ] {
+        assert!(said.contains(key), "{key} named in: {said}");
+    }
+    assert!(!said.contains("max_budget_usd"), "{said}");
+    assert!(!said.contains("controller_dim_percent"), "{said}");
+    assert_eq!(s.remote_port, 8123);
+    assert!((s.assistant.max_budget_usd - 0.4).abs() < 1e-9);
+    assert!(!s.assistant.allow_photos, "consent falls back to no");
+    assert_eq!(
+        s.power.low_battery_percent,
+        PowerSettings::default().low_battery_percent
+    );
+    assert_eq!(s.power.controller_dim_percent, 40);
+    let pending = s.update.pending.as_ref().unwrap();
+    assert_eq!(pending.version, "9.9.9", "a key beside the bad one stays");
+    assert_eq!(s.window, None, "a table that cannot be empty goes whole");
+    let aside = std::fs::read_to_string(dir.path().join("settings.bad.toml")).unwrap();
+    assert_eq!(aside, text);
+}
+
+#[test]
+fn two_failures_in_a_row_keep_two_copies_and_the_oldest_go_past_the_cap() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    let first = "osc_port = \"loud\"\nremote_port = 8123\n";
+    let second = "remote_port = -1\nskip_welcome = true\n";
+    std::fs::write(&path, first).unwrap();
+    assert!(Settings::load_or_set_aside(&path)
+        .1
+        .unwrap()
+        .contains("settings.bad.toml"));
+    std::fs::write(&path, second).unwrap();
+    let (s, said) = Settings::load_or_set_aside(&path);
+    assert!(said.unwrap().contains("settings.bad.2.toml"));
+    assert!(s.skip_welcome);
+    let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
+    assert_eq!(
+        read("settings.bad.toml"),
+        first,
+        "the first copy is not written over"
+    );
+    assert_eq!(read("settings.bad.2.toml"), second);
+    for n in 3..=8 {
+        std::fs::write(&path, format!("osc_port = \"try {n}\"\n")).unwrap();
+        let said = Settings::load_or_set_aside(&path).1.unwrap();
+        assert!(said.contains(&format!("settings.bad.{n}.toml")), "{said}");
+    }
+    let copies: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.contains(".bad."))
+        .collect();
+    assert_eq!(copies.len(), salvage::KEEP_BAD, "{copies:?}");
+    assert!(
+        !dir.path().join("settings.bad.toml").exists(),
+        "the oldest went"
+    );
+    assert_eq!(read("settings.bad.8.toml"), "osc_port = \"try 8\"\n");
+}
+
+#[test]
+fn a_file_that_is_not_toml_is_still_set_aside_whole_and_numbered() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "\u{0}\u{1} not toml at all [[[").unwrap();
+    let (s, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(s, Settings::default());
+    assert!(said.unwrap().contains("damaged"));
+    assert!(!path.exists(), "moved whole, not copied");
+    std::fs::write(&path, "recent = [").unwrap();
+    assert!(Settings::load_or_set_aside(&path)
+        .1
+        .unwrap()
+        .contains("settings.bad.2.toml"));
+    let first = std::fs::read(dir.path().join("settings.bad.toml")).unwrap();
+    assert_eq!(first, "\u{0}\u{1} not toml at all [[[".as_bytes());
+    let second = std::fs::read_to_string(dir.path().join("settings.bad.2.toml")).unwrap();
+    assert_eq!(second, "recent = [");
+}
+
 #[test]
 fn round_trip_and_recent_rules() {
     let dir = tempfile::tempdir().unwrap();

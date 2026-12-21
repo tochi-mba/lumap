@@ -1,7 +1,8 @@
 //! Per-user settings: recent projects and preferences that are not part of a show.
 //!
 //! Stored as TOML under the platform config directory (`LUMAP_CONFIG_DIR` overrides it, which
-//! the tests use). Missing or unreadable settings fall back to defaults; saving is best effort.
+//! the tests use). Missing settings fall back to defaults; a value that cannot be read falls
+//! back alone (see [`salvage`]); saving is best effort.
 
 use crate::state::pad_book::PadBook;
 use serde::{Deserialize, Serialize};
@@ -748,18 +749,58 @@ impl Settings {
                 return (Self::default(), Some(said));
             }
         };
-        match toml::from_str(&text) {
-            Ok(settings) => (settings, None),
+        let whole_error = match toml::from_str(&text) {
+            Ok(settings) => return (settings, None),
+            Err(e) => e,
+        };
+        let table = match toml::from_str::<toml::Table>(&text) {
+            Ok(table) => table,
+            Err(e) => return (Self::default(), Some(Self::set_aside_whole(path, &e))),
+        };
+        let (settings, dropped) = salvage::keep_readable(table);
+        if dropped.is_empty() {
+            return (settings, None);
+        }
+        log::warn!(
+            "settings {} could not be read ({whole_error}); dropped {dropped:?}",
+            path.display()
+        );
+        let keys = salvage::and_list(&dropped);
+        let what = if dropped.len() == 1 {
+            format!("The setting {keys} could not be read and is back to lumap's own")
+        } else {
+            format!("The settings {keys} could not be read and are back to lumap's own")
+        };
+        let kept = match salvage::set_aside(path, salvage::Aside::Copy) {
+            Ok(aside) => {
+                if let Err(e) = settings.save_to(path) {
+                    log::warn!("cannot rewrite the settings {}: {e}", path.display());
+                }
+                format!("; the old file is kept beside it as {aside}.")
+            }
             Err(e) => {
-                let aside = path.with_file_name("settings.bad.toml");
-                let moved = std::fs::rename(path, &aside);
-                log::warn!(
-                    "the settings make no sense and are set aside in {} ({moved:?}): {e}",
-                    aside.display()
-                );
-                let said = "Your settings file is damaged, so lumap starts with its own settings. \
-                            The old file is kept beside it as settings.bad.toml.";
-                (Self::default(), Some(said.into()))
+                log::warn!("cannot keep a copy of the settings {}: {e}", path.display());
+                ", and a copy of the old file could not be kept.".into()
+            }
+        };
+        (settings, Some(format!("{what}{kept}")))
+    }
+
+    /// Moves a settings file that is not TOML at all aside whole, and says so.
+    fn set_aside_whole(path: &Path, error: &toml::de::Error) -> String {
+        match salvage::set_aside(path, salvage::Aside::Move) {
+            Ok(aside) => {
+                log::warn!("the settings make no sense and are set aside as {aside}: {error}");
+                format!(
+                    "Your settings file is damaged, so lumap starts with its own settings. The \
+                     old file is kept beside it as {aside}."
+                )
+            }
+            Err(e) => {
+                log::warn!("the settings make no sense and cannot be set aside ({e}): {error}");
+                "Your settings file is damaged, so lumap starts with its own settings, and the \
+                 old file could not be kept."
+                    .into()
             }
         }
     }
@@ -807,6 +848,9 @@ impl Settings {
         crate::recover::resolve_last_night(self.last_night.as_ref())
     }
 }
+
+#[path = "settings_salvage.rs"]
+pub mod salvage;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
