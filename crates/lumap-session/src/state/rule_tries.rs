@@ -3,8 +3,10 @@
 //! takes that step away again, and when the try cannot put things back it says why. Going
 //! live ends a running try first, so nothing of it is left to change the show once it runs.
 
+use super::master_fade::MasterFade;
 use super::{Editor, Snapshot};
 use lumap_core::cues::CueRunner;
+use lumap_core::params::{ParamAddress, ParamValue};
 use lumap_core::project::Project;
 use lumap_core::rules::held::HeldRegistry;
 use lumap_core::rules::Rule;
@@ -15,6 +17,9 @@ use std::time::{Duration, Instant};
 /// Why a rule is not tried while the show runs.
 pub const NOT_IN_A_SHOW: &str =
     "The show is running, and this would change it for real. Stop the show first, then try it.";
+
+/// The Master address a timed fade drives.
+const MASTER: &str = "/show/master";
 
 /// How long the way back is offered, as the length of most flashes and fades.
 pub const PUT_BACK_FOR: Duration = Duration::from_secs(10);
@@ -78,6 +83,12 @@ pub struct RuleTry {
     touches: u64,
     /// The cue the try left running, to stop with it (not one somebody started since).
     cue_after: Option<f64>,
+    /// The timed Master fade before the try and once it had run, and Master before it.
+    fade_before: Option<MasterFade>,
+    fade_after: Option<MasterFade>,
+    master_before: Option<ParamValue>,
+    /// Seconds of Path Light left before the try (0 when none was on).
+    path_light_before: f64,
     sent_out: u64,
     at: Instant,
 }
@@ -151,6 +162,9 @@ impl Editor {
         let active_spells = self.rules.active_spells.clone();
         let dirty = self.dirty;
         let sent_out = self.rules.sent_out;
+        let fade_before = self.master_fade.fade;
+        let master_before = self.master_value();
+        let path_light_before = self.path_light_remaining_secs(self.sources.time());
         self.history.commit();
         let recorded = self.history.recorded();
         // The try is the one step: the firing inside it does not record one of its own.
@@ -189,6 +203,10 @@ impl Editor {
             recorded: self.history.recorded(),
             touches: self.rules.touches,
             cue_after: self.cues.since,
+            fade_before,
+            fade_after: self.master_fade.fade,
+            master_before,
+            path_light_before,
             sent_out,
             at: now,
         });
@@ -346,7 +364,38 @@ impl Editor {
         if started && self.cues.since == tried.cue_after {
             self.cue_stop();
         }
+        self.end_timed_things_of(tried);
         put_back
+    }
+
+    /// Master as the show has it now.
+    fn master_value(&self) -> Option<ParamValue> {
+        ParamAddress::parse(MASTER)
+            .ok()
+            .and_then(|a| self.project.get_param(&a))
+    }
+
+    /// Ends the timed things `tried` started that would outlive it: a Master fade still
+    /// running as the try left it (Master goes back to where it was before the try; a hand on
+    /// Master since already stopped the fade, and then Master stays where the hand left it),
+    /// and a Path Light that was not on before the try (it fades out as when cancelled).
+    fn end_timed_things_of(&mut self, tried: &RuleTry) {
+        let started = tried.fade_after.is_some() && tried.fade_after != tried.fade_before;
+        if started && self.master_fade.fade == tried.fade_after {
+            self.cancel_master_fade();
+            if let Some(master) = tried.master_before.clone() {
+                let _ = self.set_param(MASTER, master);
+            }
+        }
+        self.end_path_light_of(tried);
+    }
+
+    /// Fades out a Path Light `tried` turned on (none was on before it).
+    fn end_path_light_of(&mut self, tried: &RuleTry) {
+        let now = self.sources.time();
+        if tried.path_light_before <= 0.0 && self.path_light_remaining_secs(now) > 0.0 {
+            self.cancel_path_light(now);
+        }
     }
 
     /// [`SENT_OUT`] when `tried` handed calls to the webhook worker, else nothing.
@@ -364,6 +413,8 @@ impl Editor {
         if tried.step {
             self.history.forget_top();
         }
+        // The project below brings Master back; the fade and a Path Light end here.
+        self.end_path_light_of(&tried);
         self.cancel_master_fade();
         if tried.cues.since != self.cues.since {
             self.cue_stop();

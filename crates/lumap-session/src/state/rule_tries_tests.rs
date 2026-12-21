@@ -466,3 +466,61 @@ fn a_save_during_a_try_never_keeps_the_try_as_the_clean_show() {
     assert!(!Project::load(&path).unwrap().blackout && !e.project.blackout);
     assert!(!e.dirty);
 }
+
+#[test]
+fn a_path_light_a_try_turned_on_fades_out_at_go_live() {
+    use lumap_core::project::{day_part, Piece};
+    // A sleeping room, set up as the night's own tests do (`ambient_night.rs`).
+    let mut p = demo_project();
+    let (surface, source) = (p.surfaces[0].id.clone(), p.sources[0].id.clone());
+    let mut evening = Piece::new("evening", &surface, &source);
+    evening.hours = Some(day_part("evening").unwrap().hours);
+    p.ambient.pieces = vec![evening];
+    p.ambient.enabled = true;
+    p.ambient.fade_seconds = 1.0;
+    let mut e = Editor::new(p, None);
+    e.fixed_clock_secs = Some(21.0 * 3600.0);
+    e.ambient_show(true);
+    for now in [0.0, 1.0, 2.0, 5.0] {
+        e.tick_show(now);
+    }
+    e.edit_night_mode("Configure sleep", |cfg| {
+        cfg.enabled = true;
+        cfg.sleep_after_minutes = 1;
+        cfg.orientation_sliver = false;
+    });
+    e.enter_follower_zone("bed", 10.0);
+    let _ = e.tick_night_mode(10.0, Some(21.0));
+    assert!(e.tick_night_mode(90.0, Some(21.0)).asleep);
+    e.sources.set_time(100.0);
+    assert!(
+        e.path_light_remaining_secs(100.0) <= 0.0,
+        "no Path Light yet"
+    );
+    e.add_rule(Rule {
+        id: "r".into(),
+        name: "r".into(),
+        enabled: true,
+        trigger: RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: false,
+        actions: vec![RuleAction::PathLight {
+            duration_secs: 120.0,
+            max_luminance: 0.1,
+            warmth: 0.9,
+            surfaces: Vec::new(),
+        }],
+        cooldown_seconds: 0.0,
+    });
+    e.try_rule("r", 100.0, Instant::now()).unwrap();
+    assert!(
+        e.path_light_remaining_secs(100.0) > 60.0,
+        "the try lit the floor"
+    );
+    go_live(&mut e);
+    assert!(
+        e.path_light_remaining_secs(100.0) <= 8.0 + 1e-6,
+        "fading out, not lit for two more minutes: {}",
+        e.path_light_remaining_secs(100.0)
+    );
+}
