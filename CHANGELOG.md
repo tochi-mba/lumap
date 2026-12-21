@@ -8,6 +8,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A phone camera that keeps connecting and dropping is retried every few seconds instead of constantly, and still comes back by itself.
+- A song whose player goes silent holds the show for at most 8 seconds; then the show plays on and says why.
+- A picture or GIF over 100 megapixels is refused with a plain sentence instead of using up the computer's memory, and a long GIF keeps at most 1 GB of frames.
+- A phone that goes quiet in a wall game gives its seat back after 20 seconds, so the game goes on and a waiting phone can join.
+- **Party's over** also disconnects every guest and player who came in by the Guest or Game QR code, and gives those codes new links.
+- Last Light follows the computer's local time, and the night Path Light glows when an ambient scene is on the wall instead of leaving it black.
+- For whoever works on lumap: `cargo xtask check-secrets` also refuses a real camera's hardware address or a camera Wi-Fi name ending in one.
 - A projector switched off during the show, by a cue, a controller or OSC, goes black on the wall instead of staying lit, and comes back when switched on.
 - A surface whose corners are crossed, or a curved surface folded over itself, shows on the projector instead of going black.
 - lumap says on the status bar and before going live when it is drawing without a graphics card.

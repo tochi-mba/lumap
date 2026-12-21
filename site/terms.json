@@ -427,7 +427,7 @@
 "borrow-a-colour":["Borrow a Colour","Samples colour from an object or photo and spills it across your room's walls as a flowing ambient fill."],
 "match-object":["Match object","Phone camera colour sampler (with automatic LAN HTTP photo fallback) that extracts primary, accent, and shadow swatches into the room."],
 "bedside-nightstand-dock":["Bedside Nightstand Dock","Ultra-dim pure-black OLED phone screen (/dock) with zero blue light and four giant thumb quadrants for bedside control."],
-"path-light-60-s":["Path Light (60 s)","A low warm amber glow over the whole show for 60 seconds after dark, triggerable from Nightstand Dock or stand-up automations."],
+"path-light-60-s":["Path Light (60 s)","A low warm amber glow over whatever is on the wall, the show or the ambient scene, for 60 seconds after dark, triggerable from Nightstand Dock or stand-up automations."],
 "phone-pocket":["Phone Pocket","Pulls wall notes, checklists, safe web links, or Companion answers from any wall onto your phone offline."],
 "private-second-screen":["Private Second Screen","Keeps personal notices and full Companion answers private on authorized phones instead of shared walls."],
 "live-wall-sketchpad":["Live Wall Sketchpad","Aspect-matched phone drawing pad mapped flat onto any wall plane with fading 4-second Laser Ink or pinned Keep Sketch layers."],

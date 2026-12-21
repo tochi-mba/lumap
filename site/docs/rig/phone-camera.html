@@ -215,7 +215,10 @@ camera again. lumap goes on trying after 16, 32 and then every 60 seconds, and t
 the camera is sending no picture until one arrives.
 If the phone locks or drops off the network outside a scan, the camera card says why it will not
 start and lumap keeps trying in the background, every few seconds, without slowing the editor
-or the projectors: unlock it and the picture is back within about eight seconds.
+or the projectors: unlock it and the picture is back within about eight seconds. A phone on
+poor Wi-Fi that opens and then drops straight away is opened again at once the first time, then
+after 2, 4 and at most every 8 seconds while it keeps dropping, so it is never hammered; once it
+has sent pictures for thirty seconds, the next drop is opened again at once.
 Anything else in the camera's view (a television, a window, someone walking past) is ignored
 once the projection is found: only the part of the picture the projector lights is watched.</p>
         <footer class="docs-foot">

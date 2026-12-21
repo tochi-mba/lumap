@@ -495,9 +495,14 @@ mod smart_home_ui_tests {
         let mut editor = Editor::new(demo_project(), None);
         let copied = {
             let ed = &mut editor;
+            let mut themed = false;
             let mut h = Harness::builder()
                 .with_size(egui::Vec2::new(460.0, 900.0))
                 .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
                     egui::ScrollArea::vertical().show(ui, |ui| smart_home_card(ui, ed));
                 });
             h.run();
