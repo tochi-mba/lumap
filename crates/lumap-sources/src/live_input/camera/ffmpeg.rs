@@ -6,6 +6,7 @@
 //! frames and publishes each to the stream's slot. The process is killed when the stream drops.
 
 use super::parse::{explain, parse_avfoundation, parse_dshow, parse_v4l2, Banner};
+use super::reap::{self, Ending};
 use super::PREFERRED_SIZE;
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::camera_hub::health::{NONE_AT_ALL, NO_SUCH, SILENT, STOPPED};
@@ -14,7 +15,7 @@ use crate::{Frame, SourceError};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Stdio};
+use std::process::{ChildStdout, Stdio};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -208,46 +209,72 @@ impl FfmpegCamera {
         self.tools.clone().unwrap_or_else(|| Tools::discover().0)
     }
 
-    /// The stderr of an ffmpeg device listing (empty when ffmpeg cannot run).
-    fn run_list(&self, args: &[&str]) -> String {
-        crate::live_input::background(&self.tools().ffmpeg)
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .output()
-            .map(|out| String::from_utf8_lossy(&out.stderr).into_owned())
-            .unwrap_or_default()
+    /// The stderr of an ffmpeg device listing. ffmpeg is stopped after
+    /// [`crate::video::PROBE_TIMEOUT`]: a camera driver that does not answer never holds up
+    /// whoever asked for the list (the camera hub's list thread, an opener).
+    ///
+    /// # Errors
+    /// ffmpeg could not run, or did not finish in time, in words.
+    fn run_list(&self, args: &[&str]) -> Result<String, String> {
+        let ffmpeg = self.tools().ffmpeg;
+        let mut command = crate::live_input::background(&ffmpeg);
+        command.args(args).stdin(Stdio::null());
+        crate::audio::run_limited(
+            &mut command,
+            crate::video::PROBE_TIMEOUT,
+            Path::new(""),
+            &ffmpeg,
+        )
+        .map(|out| String::from_utf8_lossy(&out.stderr).into_owned())
+        .map_err(|why| {
+            if why.contains("timed out") {
+                format!(
+                    "the camera list timed out after {} seconds",
+                    crate::video::PROBE_TIMEOUT.as_secs()
+                )
+            } else {
+                why
+            }
+        })
     }
 
     /// The camera `device` names: the first one when empty, else a listed name or id, else the
     /// device itself when it already looks like something ffmpeg opens.
     fn resolve(&self, api: &Api, device: &str) -> Result<CameraInfo, SourceError> {
+        if *api == Api::Dshow && !device.is_empty() {
+            return Ok(CameraInfo::new(device, device));
+        }
+        // A list that timed out says so, rather than "no camera".
+        let listed = self.list_checked();
         if device.is_empty() {
-            return self
-                .list()
+            return listed
+                .map_err(|why| camera_error(device, why))?
                 .into_iter()
                 .next()
                 .ok_or_else(|| camera_error(device, NONE_AT_ALL));
         }
-        if *api == Api::Dshow {
-            return Ok(CameraInfo::new(device, device));
-        }
-        match self
-            .list()
-            .into_iter()
-            .find(|c| c.name == device || c.id == device)
-        {
-            Some(camera) => Ok(camera),
-            None if api.is_id(device) => Ok(CameraInfo::new(device, device)),
-            None => Err(camera_error(device, NO_SUCH)),
+        match listed {
+            Ok(cameras) => match cameras
+                .into_iter()
+                .find(|c| c.name == device || c.id == device)
+            {
+                Some(camera) => Ok(camera),
+                None if api.is_id(device) => Ok(CameraInfo::new(device, device)),
+                None => Err(camera_error(device, NO_SUCH)),
+            },
+            Err(_) if api.is_id(device) => Ok(CameraInfo::new(device, device)),
+            Err(why) => Err(camera_error(device, why)),
         }
     }
 }
 
 impl CameraBackend for FfmpegCamera {
     fn list(&self) -> Vec<CameraInfo> {
-        match &self.api {
+        self.list_checked().unwrap_or_default()
+    }
+
+    fn list_checked(&self) -> Result<Vec<CameraInfo>, String> {
+        Ok(match &self.api {
             None => Vec::new(),
             Some(Api::Dshow) => parse_dshow(&self.run_list(&[
                 "-hide_banner",
@@ -257,7 +284,7 @@ impl CameraBackend for FfmpegCamera {
                 "dshow",
                 "-i",
                 "dummy",
-            ])),
+            ])?),
             Some(Api::AvFoundation) => parse_avfoundation(&self.run_list(&[
                 "-hide_banner",
                 "-f",
@@ -266,9 +293,9 @@ impl CameraBackend for FfmpegCamera {
                 "true",
                 "-i",
                 "",
-            ])),
+            ])?),
             Some(Api::V4l2(dev)) => parse_v4l2(&entries(dev)),
-        }
+        })
     }
 
     fn open(
@@ -310,7 +337,11 @@ pub(super) struct FfmpegStream {
     name: String,
     size: (u32, u32),
     slot: Arc<Slot>,
-    child: Mutex<Child>,
+    /// What ffmpeg opens the camera by: a new stream of the same camera waits for this one's
+    /// ffmpeg to be gone ([`reap::wait_gone`]).
+    id: String,
+    /// ffmpeg, until the stream ends it ([`reap::end_aside`]).
+    child: Mutex<Option<Box<dyn Ending>>>,
 }
 
 impl FfmpegStream {
@@ -323,6 +354,9 @@ impl FfmpegStream {
         settings: &CaptureSettings,
         fps_mode: bool,
     ) -> Result<Self, String> {
+        // Most cameras take one opener at a time: the ffmpeg of a stream of this camera that
+        // was just stopped goes first. This is an opener's thread, never the frame's.
+        reap::wait_gone(&camera.id, reap::GONE_WAIT);
         let mut child = crate::live_input::background(&tools.ffmpeg)
             .args(capture_args(api, &camera.id, settings, fps_mode))
             .stdin(Stdio::null())
@@ -376,7 +410,8 @@ impl FfmpegStream {
                 name: camera.name.clone(),
                 size,
                 slot,
-                child: Mutex::new(child),
+                id: camera.id.clone(),
+                child: Mutex::new(Some(Box::new(child))),
             })
         } else {
             let _ = child.kill();
@@ -452,11 +487,26 @@ impl CameraStream for FfmpegStream {
 }
 
 impl FfmpegStream {
-    /// Ends ffmpeg and waits for it, so the camera is free for whoever opens it next.
+    /// Kills ffmpeg and returns at once: waiting for it to be gone happens on a thread of its
+    /// own ([`reap::end_aside`]), and the next stream of this camera waits for that before it
+    /// opens the camera again.
     fn end(&self) {
-        let mut child = lock(&self.child);
-        let _ = child.kill();
-        let _ = child.wait();
+        let child = lock(&self.child).take();
+        if let Some(child) = child {
+            reap::end_aside(&self.id, child);
+        }
+    }
+
+    /// A stream of camera `id` over a process the test controls.
+    #[cfg(test)]
+    pub(super) fn over(id: &str, child: Box<dyn Ending>) -> Self {
+        Self {
+            name: id.to_string(),
+            size: (4, 2),
+            slot: Arc::new(Slot::default()),
+            id: id.to_string(),
+            child: Mutex::new(Some(child)),
+        }
     }
 }
 

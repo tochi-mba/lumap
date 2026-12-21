@@ -6,6 +6,11 @@
 //! on a thread of its own: a move or a key is queued and the call returns at once, and the
 //! desktop's state and the cursor are answered from what the helper said last while a fresh
 //! answer is asked for. A move the helper could not make is reported by the next call.
+//!
+//! A helper stuck on one line (`PowerShell` waiting on something that never comes) is reported
+//! after [`SILENT`] and then ended: whoever asks next kills it through its [`Ender`] while its
+//! thread is still blocked on the line, the line fails, and the line after it starts a fresh
+//! helper at once.
 
 use super::{
     parse_cursor_reply, parse_desktop_reply, parse_helper_reply, DesktopSecurityState,
@@ -22,7 +27,16 @@ pub trait LineHelper: Send {
     /// # Errors
     /// The helper has gone: it is started again for the next line.
     fn exchange(&mut self, line: &str) -> Result<String, String>;
+
+    /// A way to end the helper from another thread while [`LineHelper::exchange`] is blocked
+    /// on a line it never answers, so that the exchange fails. `None` when it cannot be ended.
+    fn ender(&self) -> Option<Ender> {
+        None
+    }
 }
+
+/// Ends a helper from any thread. Never waits for it to be gone.
+pub type Ender = Arc<dyn Fn() + Send + Sync>;
 
 /// Starts a helper. It runs on the helper's thread, never on the thread that asks.
 pub type HelperStarter = Arc<dyn Fn() -> Result<Box<dyn LineHelper>, String> + Send + Sync>;
@@ -56,7 +70,6 @@ impl Ask {
 }
 
 /// What the helper said last.
-#[derive(Debug)]
 struct Heard {
     desktop: DesktopSecurityState,
     cursor: Option<(i32, i32)>,
@@ -66,11 +79,19 @@ struct Heard {
     cursor_asked: bool,
     /// When the helper was handed the line it is working on.
     busy_since: Option<Instant>,
+    /// How long a line may take before the helper counts as stopped ([`SILENT`]).
+    patience: Duration,
+    /// How to end the running helper, while one runs.
+    ender: Option<Ender>,
+    /// The running helper was ended for being silent: the next line starts a fresh one at
+    /// once, without the rest a helper that went by itself gets.
+    ended: bool,
 }
 
 impl Heard {
     fn silent(&self) -> bool {
-        self.busy_since.is_some_and(|at| at.elapsed() >= SILENT)
+        self.busy_since
+            .is_some_and(|at| at.elapsed() >= self.patience)
     }
 }
 
@@ -83,6 +104,12 @@ pub(super) struct HelperLink {
 
 impl HelperLink {
     pub(super) fn new(start: HelperStarter) -> Self {
+        Self::with_patience(start, SILENT)
+    }
+
+    /// A link whose helper counts as stopped after `patience` on one line (tests wait less
+    /// than [`SILENT`]).
+    pub(super) fn with_patience(start: HelperStarter, patience: Duration) -> Self {
         Self {
             start,
             queue: OnceLock::new(),
@@ -93,12 +120,39 @@ impl HelperLink {
                 desk_asked: false,
                 cursor_asked: false,
                 busy_since: None,
+                patience,
+                ender: None,
+                ended: false,
             })),
         }
     }
 
     fn heard(&self) -> MutexGuard<'_, Heard> {
         lock(&self.heard)
+    }
+
+    /// True when the helper has been working on one line for longer than its patience. The
+    /// first call that finds it so ends it, so its thread is freed and the next line gets a
+    /// fresh helper. Never waits.
+    fn silent(&self) -> bool {
+        let ender = {
+            let mut heard = self.heard();
+            if !heard.silent() {
+                return false;
+            }
+            if heard.ended {
+                None
+            } else {
+                let ender = heard.ender.clone();
+                heard.ended = ender.is_some();
+                ender
+            }
+        };
+        if let Some(end) = ender {
+            log::warn!("the input helper stopped answering: ending it so a fresh one can start");
+            end();
+        }
+        true
     }
 
     fn queue(&self) -> Option<&SyncSender<Ask>> {
@@ -109,13 +163,13 @@ impl HelperLink {
 
     /// Queues one move or key line. Never waits.
     pub(super) fn inject(&self, line: String) -> InjectOutcome {
+        if self.silent() {
+            return InjectOutcome::Unavailable(STOPPED.into());
+        }
         let fault = {
             let heard = self.heard();
             if heard.desktop == DesktopSecurityState::LockedOrSecureDesktop {
                 return InjectOutcome::SecureDesktop;
-            }
-            if heard.silent() {
-                return InjectOutcome::Unavailable(STOPPED.into());
             }
             heard.fault.clone()
         };
@@ -131,11 +185,11 @@ impl HelperLink {
 
     /// The desktop's state as the helper said it last, asking it afresh. Never waits.
     pub(super) fn desktop_state(&self) -> DesktopSecurityState {
+        if self.silent() {
+            return DesktopSecurityState::Unknown;
+        }
         let (state, ask) = {
             let mut heard = self.heard();
-            if heard.silent() {
-                return DesktopSecurityState::Unknown;
-            }
             let ask = !heard.desk_asked;
             heard.desk_asked = true;
             (heard.desktop, ask)
@@ -148,11 +202,11 @@ impl HelperLink {
 
     /// The cursor as the helper said it last, asking it afresh. Never waits.
     pub(super) fn cursor_position(&self) -> Option<(i32, i32)> {
+        if self.silent() {
+            return None;
+        }
         let (cursor, ask) = {
             let mut heard = self.heard();
-            if heard.silent() {
-                return None;
-            }
             let ask = !heard.cursor_asked;
             heard.cursor_asked = true;
             (heard.cursor, ask)
@@ -189,7 +243,7 @@ fn serve(start: &HelperStarter, asks: &Receiver<Ask>, heard: &Mutex<Heard>) {
     let mut rest_until: Option<Instant> = None;
     for ask in asks {
         lock(heard).busy_since = Some(Instant::now());
-        let reply = answer(start, &mut helper, &mut rest_until, ask.line());
+        let reply = answer(start, &mut helper, &mut rest_until, heard, ask.line());
         let mut heard = lock(heard);
         heard.busy_since = None;
         match ask {
@@ -213,11 +267,13 @@ fn serve(start: &HelperStarter, asks: &Receiver<Ask>, heard: &Mutex<Heard>) {
     }
 }
 
-/// One line through the helper, starting it when it is not running (and has rested).
+/// One line through the helper, starting it when it is not running (and has rested). Keeps
+/// how to end the running helper in `heard`, for whoever finds it silent.
 fn answer(
     start: &HelperStarter,
     helper: &mut Option<Box<dyn LineHelper>>,
     rest_until: &mut Option<Instant>,
+    heard: &Mutex<Heard>,
     line: &str,
 ) -> Result<String, String> {
     if helper.is_none() {
@@ -225,7 +281,12 @@ fn answer(
             return Err("The computer's input helper is not running.".into());
         }
         match start() {
-            Ok(started) => *helper = Some(started),
+            Ok(started) => {
+                let mut heard = lock(heard);
+                heard.ender = started.ender();
+                heard.ended = false;
+                *helper = Some(started);
+            }
             Err(why) => {
                 *rest_until = Some(Instant::now() + REST);
                 return Err(why);
@@ -238,7 +299,16 @@ fn answer(
     let reply = running.exchange(line);
     if reply.is_err() {
         *helper = None;
-        *rest_until = Some(Instant::now() + REST);
+        let ended = {
+            let mut heard = lock(heard);
+            heard.ender = None;
+            std::mem::take(&mut heard.ended)
+        };
+        // One ended for being silent is started afresh for the very next line.
+        *rest_until = (!ended).then(|| Instant::now() + REST);
+        if ended {
+            return Err(STOPPED.into());
+        }
     }
     reply
 }
@@ -361,6 +431,65 @@ mod tests {
             InjectOutcome::Applied
         );
         assert_eq!(sent.recv().unwrap(), "W 0 1");
+    }
+
+    /// A helper stuck on its first line until it is ended (the first one started), or one that
+    /// answers every line at once (every one after it).
+    struct Stuck {
+        ended: Receiver<()>,
+        end: Sender<()>,
+        answers: bool,
+    }
+
+    impl LineHelper for Stuck {
+        fn exchange(&mut self, _line: &str) -> Result<String, String> {
+            if self.answers {
+                return Ok("POS 3 4".into());
+            }
+            // Blocked on the line, as a PowerShell that waits on something that never comes.
+            let _ = self.ended.recv();
+            Err("Input helper closed".into())
+        }
+
+        fn ender(&self) -> Option<Ender> {
+            let end = Mutex::new(self.end.clone());
+            Some(Arc::new(move || {
+                let _ = end.lock().unwrap().send(());
+            }))
+        }
+    }
+
+    #[test]
+    fn a_helper_that_never_answers_is_ended_and_the_next_line_gets_a_fresh_one() {
+        let starts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&starts);
+        let starter: HelperStarter = Arc::new(move || {
+            let n = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let (end, ended) = channel();
+            Ok(Box::new(Stuck {
+                ended,
+                end,
+                answers: n > 0,
+            }) as Box<dyn LineHelper>)
+        });
+        let patience = Duration::from_millis(200);
+        let inj = OsInputInjector {
+            link: Some(HelperLink::with_patience(starter, patience)),
+        };
+        // The first helper takes the line and never answers.
+        assert_eq!(inj.cursor_position(), None);
+        until(&1, || starts.load(std::sync::atomic::Ordering::SeqCst));
+        std::thread::sleep(patience + Duration::from_millis(100));
+        // Silent past its limit: said, and ended, without waiting for it.
+        let asked = Instant::now();
+        assert_eq!(
+            inj.inject_pointer(PointerInjectOp::MoveDelta { dx: 1, dy: 0 }),
+            InjectOutcome::Unavailable(STOPPED.into())
+        );
+        assert!(asked.elapsed() < Duration::from_millis(500));
+        // The next line starts a fresh helper, which answers.
+        until(&Some((3, 4)), || inj.cursor_position());
+        assert_eq!(starts.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 
     #[test]

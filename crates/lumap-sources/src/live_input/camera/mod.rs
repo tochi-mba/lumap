@@ -29,6 +29,8 @@ mod actioncam_wire;
 mod fake;
 mod ffmpeg;
 mod jpeg_facts;
+#[cfg(test)]
+mod list_limit_tests;
 mod names;
 pub mod netcam;
 pub mod netcam_discover;
@@ -37,6 +39,9 @@ pub mod netcam_wakeup;
 mod parse;
 #[cfg(test)]
 mod quiet_tests;
+mod reap;
+#[cfg(test)]
+mod reap_tests;
 mod reopen;
 mod source;
 #[cfg(test)]
@@ -141,6 +146,15 @@ pub trait CameraBackend: Send + Sync {
     }
     /// The cameras connected now, in the order the system lists them.
     fn list(&self) -> Vec<CameraInfo>;
+    /// [`CameraBackend::list`], or why the system could not be asked (the program that lists
+    /// cameras did not run, or did not answer in time). An empty list means there are none;
+    /// an error means it is not known, so whoever keeps a list keeps the one it had.
+    ///
+    /// # Errors
+    /// Why the cameras could not be listed, in words.
+    fn list_checked(&self) -> Result<Vec<CameraInfo>, String> {
+        Ok(self.list())
+    }
     /// Starts a camera by name (or id); an empty `device` is the first camera.
     fn open(
         &self,
@@ -231,11 +245,15 @@ impl CameraBackend for CompositeCameraBackend {
     }
 
     fn list(&self) -> Vec<CameraInfo> {
-        let cameras = self.devices.list();
+        self.list_checked().unwrap_or_default()
+    }
+
+    fn list_checked(&self) -> Result<Vec<CameraInfo>, String> {
+        let cameras = self.devices.list_checked()?;
         for camera in &cameras {
             names::remember(&camera.name);
         }
-        cameras
+        Ok(cameras)
     }
 
     fn open(
@@ -395,8 +413,10 @@ pub fn shared(
     }
     let first;
     let device = if device.is_empty() {
+        // A list that did not come (a driver that does not answer) says so, not "no camera".
         first = backend
-            .list()
+            .list_checked()
+            .map_err(|why| camera_error(device, why))?
             .into_iter()
             .next()
             .ok_or_else(|| camera_error(device, crate::camera_hub::health::NONE_AT_ALL))?;

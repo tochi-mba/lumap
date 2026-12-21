@@ -404,6 +404,7 @@ pub fn parse_desktop_reply(line: &str) -> DesktopSecurityState {
 mod win_helper {
     use std::io::{BufRead, BufReader, Write};
     use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+    use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
     const CS_TYPES: &str = r#"
 using System;
@@ -503,7 +504,9 @@ public static class LumapInput {
     }
 
     pub(super) struct Worker {
-        pub(super) child: Child,
+        /// Shared, so that a helper stuck on a line can be killed from another thread while
+        /// `exchange` is blocked reading its answer (see `input_helper.rs`).
+        pub(super) child: Arc<Mutex<Child>>,
         pub(super) stdin: ChildStdin,
         pub(super) stdout: BufReader<ChildStdout>,
     }
@@ -522,7 +525,7 @@ public static class LumapInput {
             let stdin = child.stdin.take().ok_or("No helper stdin")?;
             let stdout = BufReader::new(child.stdout.take().ok_or("No helper stdout")?);
             Ok(Self {
-                child,
+                child: Arc::new(Mutex::new(child)),
                 stdin,
                 stdout,
             })
@@ -543,12 +546,29 @@ public static class LumapInput {
             }
             Ok(reply)
         }
+
+        fn ender(&self) -> Option<super::helper::Ender> {
+            let child = Arc::clone(&self.child);
+            // Killing never waits: the stuck read then ends, and the helper's own thread drops
+            // the worker, which waits for the process there. A lock held means that drop is
+            // already ending it, so this never waits on the lock either.
+            Some(Arc::new(move || match child.try_lock() {
+                Ok(mut child) => {
+                    let _ = child.kill();
+                }
+                Err(TryLockError::Poisoned(held)) => {
+                    let _ = held.into_inner().kill();
+                }
+                Err(TryLockError::WouldBlock) => {}
+            }))
+        }
     }
 
     impl Drop for Worker {
         fn drop(&mut self) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+            let mut child = self.child.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }

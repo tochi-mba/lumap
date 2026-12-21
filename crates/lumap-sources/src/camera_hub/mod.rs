@@ -150,7 +150,9 @@ pub struct CameraHub {
     /// The cameras the system had when it last answered.
     devices: Vec<CameraInfo>,
     /// The list being fetched on another thread, if one is.
-    listing: Option<Receiver<Vec<CameraInfo>>>,
+    listing: Option<Receiver<Result<Vec<CameraInfo>, String>>>,
+    /// Why the last listing failed, in a sentence, until one succeeds.
+    list_trouble: Option<String>,
     /// The list has been asked for since the hub was made.
     listed: bool,
     /// Every camera asked for since the tick before last. Usually one; a show that draws with
@@ -183,6 +185,15 @@ impl Lent {
     }
 }
 
+/// What a person reads when the cameras could not be listed: `why` is the lister's words.
+fn list_failed(why: &str) -> String {
+    format!(
+        "The computer did not say which cameras it has ({why}). The list shows the cameras \
+         found before. Press Refresh to ask again; if this keeps happening, unplug the camera \
+         that was plugged in last."
+    )
+}
+
 /// The camera for a show that names none: the one the last show chose when the computer still
 /// has it, or else the first.
 fn kept_or_first<'a>(
@@ -201,6 +212,7 @@ impl CameraHub {
             backend,
             devices: Vec::new(),
             listing: None,
+            list_trouble: None,
             listed: false,
             wanted: Vec::new(),
             kept: None,
@@ -242,7 +254,9 @@ impl CameraHub {
         let _ = std::thread::Builder::new()
             .name("lumap-camera-list".into())
             .spawn(move || {
-                let _ = tx.send(backend.list());
+                // The backend stops a lister that does not answer (a camera driver that hangs),
+                // so this thread always ends and the hub always hears.
+                let _ = tx.send(backend.list_checked());
             });
         self.listing = Some(rx);
         self.listed = true;
@@ -252,11 +266,27 @@ impl CameraHub {
     fn take_list(&mut self) {
         let Some(listing) = &self.listing else { return };
         match listing.try_recv() {
-            Ok(devices) => self.devices = devices,
+            Ok(Ok(devices)) => {
+                self.devices = devices;
+                self.list_trouble = None;
+            }
+            Ok(Err(why)) => {
+                // Not known is not none: the cameras it had stay in the list.
+                log::warn!("the cameras could not be listed: {why}");
+                self.list_trouble = Some(list_failed(&why));
+            }
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {}
         }
         self.listing = None;
+    }
+
+    /// Why the cameras could not be listed the last time they were asked for, in a sentence a
+    /// person reads (the list then still shows the cameras found before). `None` once a list
+    /// has come.
+    #[must_use]
+    pub fn list_trouble(&self) -> Option<&str> {
+        self.list_trouble.as_deref()
     }
 
     /// Lists the cameras again (a camera was plugged in), and tries one that would not open

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [../perform/when-something-fails.md, requirements.md, ../developers/logs.md]
 ---
 # Troubleshooting
@@ -190,6 +190,20 @@ linked to this computer, then scan again.*
 3. Unplug the camera and plug it in again, then press *Retry camera*. lumap also keeps trying by itself.
 4. With no camera at all (*No camera detected*), you can still map by hand: **Manual 4-corner
    pin**.
+
+### The camera card says "The computer did not say which cameras it has"
+
+lumap asks the computer for its cameras when Setup opens and when you press **Refresh**. A
+camera driver that does not answer (often a phone's webcam app or another virtual camera) could
+make that question hang. lumap gives up after 5 seconds and says *The computer did not say
+which cameras it has (...)*. The cameras it found before stay in the list, and a camera that is
+already running keeps running.
+
+1. Press **Refresh** to ask again.
+2. If it keeps happening, close the phone's webcam app or unplug the camera that was plugged in
+   last, then press **Refresh**.
+3. If that does not help, restart the computer: a driver that stopped answering often comes
+   back after a restart.
 
 ### A phone camera stops, freezes or shows black
 

@@ -73,6 +73,11 @@ fn card_body(
         looking(ui);
         return;
     }
+    if let Some(trouble) = hub.list_trouble() {
+        // The list did not come (a camera driver that did not answer): the cameras found
+        // before stay listed, and this says why the list may be out of date.
+        ui.label(RichText::new(trouble).weak().small());
+    }
     let chosen = editor.project.camera.main_camera();
     if names.is_empty() && chosen.is_empty() {
         ui.label(
