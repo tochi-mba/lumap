@@ -52,7 +52,9 @@ file or place as it is and says so once on the status line. A widget reads at mo
 text file, within two seconds, on a thread of its own; a longer or slower file shows the typed
 *Text*. It opens only ordinary files: a folder, a pipe, a device or a Windows device name such
 as `CON`, `COM1` or `NUL.txt` shows the typed *Text* at once. A file on a mapped network drive
-that stops answering can still hold up the widgets' file reading (never a frame).
+that stops answering holds up only its own widget: after five seconds the other widgets' files
+are read without it, the log says once that the file is not answering, and the widget keeps
+what it showed until the drive answers again.
 
 *Widget style* is *Minimal* (words and shapes only), *Card* (the default: thin corner brackets in
 the accent colour) or *Editorial* (a rule under the title with a heavier stroke at its left end).

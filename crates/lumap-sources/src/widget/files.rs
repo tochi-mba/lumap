@@ -7,7 +7,8 @@
 //! answer shows within a second of arriving). What is kept is checked again on the loader at
 //! most every two seconds, and a file is only re-read, or a photo re-decoded, when its modified
 //! time changes. A slow or sleeping disk (a network share, a USB stick) holds up the loader,
-//! never a frame. The photo after the one showing is decoded ahead, so it is ready to fade in.
+//! never a frame, and a file that does not answer at all holds up only its own widget
+//! ([`loader`]). The photo after the one showing is decoded ahead, so it is ready to fade in.
 //!
 //! A folder or file a show names that is not on this computer (a network share such as
 //! `\\host\share`, a device path or a web address; see [`crate::local_path`]) is never asked
@@ -15,13 +16,17 @@
 //!
 //! Only regular files are opened ([`regular_file`]): a pipe, a terminal, a serial port or a
 //! Windows device name (`CON`, `CONIN$`, `COM1`, `NUL.txt`) would never answer, and the one
-//! loader thread would wait for it for ever. What is not bounded: a regular file on a mapped
-//! drive that hangs, where even asking for its size waits on the system.
+//! loader thread would wait for it for ever. A regular file on a mapped drive that hangs,
+//! where even asking for its size waits on the system, is left to a reader of its own after
+//! [`loader::PATIENCE`], and the rest of the widgets' files go on being read.
+
+#[path = "files_loader.rs"]
+mod loader;
 
 use crate::local_path::is_local;
 use crate::Frame;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -41,8 +46,8 @@ pub const TEXT_CAP: u64 = 1024 * 1024;
 /// The longest a widget's text file read may take, two seconds: a regular file that comes
 /// slower (a dying disk) is given up on, between chunks, and the widget shows its typed *Text*.
 /// The clock is looked at only when a read returns, so it cannot end one that never does: that
-/// is why only regular files are opened ([`regular_file`]). The read is on the loader thread,
-/// so a frame never waits for it.
+/// is why only regular files are opened ([`regular_file`]), and why the loader stops waiting
+/// for a read after [`loader::PATIENCE`]. A frame never waits for it.
 pub const TEXT_TIME: Duration = Duration::from_secs(2);
 /// How much of a text file is read at a time, between looks at the clock.
 const TEXT_CHUNK: usize = 64 * 1024;
@@ -191,6 +196,9 @@ struct Caches {
     texts: Vec<TextFile>,
     /// Work queued or under way, so it is not asked for twice.
     pending: Vec<Job>,
+    /// Work whose reader did not come back in time (a file that is not answering): not asked
+    /// for again until that reader returns ([`loader`]).
+    stuck: Vec<Job>,
     /// Counts every time the loader brought something new (a listing that changed, a photo
     /// decoded, a file read), so a widget drawn before it arrived knows to draw again.
     changes: u64,
@@ -242,6 +250,7 @@ impl Shared {
         if let Some(i) = c.pending.iter().position(|p| p == job) {
             c.pending.remove(i);
         }
+        c.stuck.retain(|s| s != job);
         drop(c);
         self.done.notify_all();
     }
@@ -313,6 +322,8 @@ struct Files {
     shared: Arc<Shared>,
     /// How long an answer is trusted before it is checked again ([`RECHECK`]; zero in tests).
     recheck: Duration,
+    /// How long the loader waits for one job ([`loader::PATIENCE`]; shorter in tests).
+    patience: Duration,
     /// The loader's queue, made with the loader when the first job comes.
     loader: Mutex<Option<Sender<Job>>>,
 }
@@ -326,6 +337,7 @@ impl Files {
                 done: Condvar::new(),
             }),
             recheck,
+            patience: loader::PATIENCE,
             loader: Mutex::new(None),
         }
     }
@@ -335,26 +347,16 @@ impl Files {
         Instant::now().saturating_duration_since(at) >= self.recheck
     }
 
-    /// Hands `job` to the loader unless it is already queued. `c` is the locked caches.
+    /// Hands `job` to the loader unless it is already queued, or waiting on a file that is not
+    /// answering. `c` is the locked caches.
     fn ask(&self, c: &mut Caches, job: Job) {
-        if c.pending.contains(&job) {
+        if c.pending.contains(&job) || c.stuck.contains(&job) {
             return;
         }
         c.pending.push(job.clone());
         let mut loader = self.loader.lock().unwrap_or_else(PoisonError::into_inner);
         if loader.is_none() {
-            let (tx, rx) = channel::<Job>();
-            let shared = Arc::clone(&self.shared);
-            let started = std::thread::Builder::new()
-                .name("lumap-widget-files".into())
-                .spawn(move || {
-                    for job in rx {
-                        shared.run(&job);
-                    }
-                });
-            if started.is_ok() {
-                *loader = Some(tx);
-            }
+            *loader = loader::start(Arc::clone(&self.shared), self.patience).ok();
         }
         let sent = match loader.as_ref() {
             Some(tx) => tx.send(job).map_err(|e| e.0),
