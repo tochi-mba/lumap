@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The companion's spoken lines are now read and started in the background, so the picture never pauses while it talks, and a line that is late or cannot be read is skipped instead of holding up the show.
+- When a recording ends, lumap now writes the files that line a take up and cut it to the beat in the background, so the editor no longer stalls on a slow disk; if the disk stopped answering it writes nothing more there, and the result says so.
+- Deleting a game's wall now stops the game instead of spreading it over every wall, deleting the companion's projector switches the companion off instead of moving it, and deleting a projector keeps any room effect that another projector's walls still show through an ambient piece or follower.
+- On the phone remote, a place a guest frees is a guest's again even while the owner's and the show link's kept places are in use.
 - Wall sound loops now go quiet while a show has the room and come back when it ends, follow sleep, Focus and the room's volume, follow undo and redo, and start by themselves when the playlist, the demo or a saved spot brings in the next show.
 - When lumap restarts itself after the graphics card stops answering and the old copy is slow to close, the new one now takes over the one-lumap lock as soon as the old copy ends, so opening lumap again by hand can no longer start a second copy that fights over the projector windows and settings.
 - Unticking the camera, microphone or internet for a show is never lost any more: if another lumap is busy with the consents book, lumap says so and keeps trying until it is saved, and two windows on the same show no longer turn back on a switch the other one turned off.

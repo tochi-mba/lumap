@@ -233,8 +233,12 @@ On the canvas, <em>Best AI spot</em> marks the place lumap would choose for it.<
 to the projector and wall blur (or hides crowded bubbles on tiny surfaces while speaking aloud).
 The persistent speech helper starts when AI Companion turns on, says curly apostrophes and quotes
 cleanly without popping a window, ducks songs and <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sounds</a> underneath it, and stops the
-moment you mute, clear speech, switch AI Companion off, or <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> the room. If the speech helper
-cannot run, the card warns <em>Voice is not working</em> and keeps speaking via bubbles.</p>
+moment you mute, clear speech, switch AI Companion off, or <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> the room. The helper works in
+the background, and each spoken line is read and started there too, so the picture never waits
+for speech: the mouth stays shut until the line's sound is ready. A line that is late (the helper
+is behind, or its sound is not ready to play after 10 seconds) or cannot be read is skipped, and
+the next one plays. If the speech helper cannot run, the card warns <em>Voice is not working</em> and
+keeps speaking via bubbles.</p>
 <h2 id="what-it-does-by-itself-and-undo-tonight">What it does by itself, and Undo tonight <a class="heading-link" href="#what-it-does-by-itself-and-undo-tonight" aria-label="Link to: What it does by itself, and Undo tonight"><span aria-hidden="true">#</span></a></h2>
 <p>Whoever asks, and however they ask (typing in lumap, speaking, a phone, an outside AI or Claude
 answering for it), the companion follows one set of rights:</p>
@@ -330,7 +334,7 @@ to connect an assistant.</p>
             <a class="prev" rel="prev" href="own-game.html"><span>Previous</span>Make your own game</a>
             <a class="next" rel="next" href="co-pilot.html"><span>Next</span>Co-Pilot</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
