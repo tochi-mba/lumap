@@ -98,8 +98,15 @@ pub fn graphics(file: &str) -> bool {
     })
 }
 
-/// When these arguments say lumap was last restarted.
+/// When these arguments say lumap was last restarted (`--resumed-at=N` or `--resumed-at N`).
 pub fn last(args: &[OsString]) -> Option<u64> {
+    let joined = format!("{AT}=");
+    if let Some(n) = args
+        .iter()
+        .find_map(|a| a.to_str().and_then(|a| a.strip_prefix(joined.as_str())))
+    {
+        return n.parse().ok();
+    }
     let at = args.iter().position(|a| a == OsStr::new(AT))?;
     args.get(at + 1)?.to_str()?.parse().ok()
 }
@@ -114,31 +121,38 @@ fn quiet_for(last: Option<u64>, now: u64, quiet: u64) -> bool {
 }
 
 /// The arguments to start again with: the ones lumap was started with, less what an earlier
-/// restart added, plus what is open now.
+/// restart added, plus what is open now. Every value is joined to its flag with `=`, so one
+/// that starts with `-` (a cue id, a negative Master in a hand-edited show) is never read as a
+/// flag of its own.
 pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
+    const VALUED: [&str; 6] = [AT, PROJECT, WINDOW, CUE, MASTER, STUCK];
     let mut out = Vec::new();
     let mut skip = false;
     for arg in original {
+        let joined = arg.to_str().is_some_and(|a| {
+            VALUED
+                .iter()
+                .any(|flag| a.strip_prefix(flag).is_some_and(|v| v.starts_with('=')))
+        });
         if skip {
             skip = false;
-        } else if [AT, PROJECT, WINDOW, CUE, MASTER, STUCK]
-            .iter()
-            .any(|flag| arg == OsStr::new(flag))
-        {
+        } else if VALUED.iter().any(|flag| arg == OsStr::new(flag)) {
             skip = true;
-        } else if arg != OsStr::new(SHOW) && arg != OsStr::new(BLACKOUT) {
+        } else if !joined && arg != OsStr::new(SHOW) && arg != OsStr::new(BLACKOUT) {
             out.push(arg.clone());
         }
     }
-    out.push(AT.into());
-    out.push(now.to_string().into());
+    let with = |flag: &str, value: &OsStr| {
+        let mut both = OsString::from(format!("{flag}="));
+        both.push(value);
+        both
+    };
+    out.push(with(AT, OsStr::new(&now.to_string())));
     if let Some(project) = &resume.project {
-        out.push(PROJECT.into());
-        out.push(project.clone().into());
+        out.push(with(PROJECT, project.as_os_str()));
     }
     for window in &resume.windows {
-        out.push(WINDOW.into());
-        out.push(window.into());
+        out.push(with(WINDOW, OsStr::new(window)));
     }
     if resume.show {
         out.push(SHOW.into());
@@ -147,13 +161,13 @@ pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
         out.push(BLACKOUT.into());
     }
     if let Some(master) = resume.master.filter(|m| m.is_finite()) {
-        out.push(MASTER.into());
-        out.push(master.to_string().into());
+        // Master is 0 to 1; adding 0.0 turns a negative zero into "0".
+        let master = master.clamp(0.0, 1.0) + 0.0;
+        out.push(with(MASTER, OsStr::new(&master.to_string())));
     }
     for (flag, value) in [(CUE, &resume.cue), (STUCK, &resume.stuck)] {
         if let Some(value) = value {
-            out.push(flag.into());
-            out.push(value.into());
+            out.push(with(flag, OsStr::new(value)));
         }
     }
     out
@@ -693,6 +707,8 @@ mod tests {
         assert_eq!(last(&os(&["a.toml"])), None);
         assert_eq!(last(&os(&[AT])), None);
         assert_eq!(last(&os(&[AT, "soon"])), None);
+        assert_eq!(last(&os(&["a.toml", "--resumed-at=940"])), Some(940));
+        assert_eq!(last(&os(&["--resumed-at=soon"])), None);
     }
 
     #[test]
@@ -718,30 +734,52 @@ mod tests {
                 "--lab-port",
                 "7414",
                 "old.toml",
-                AT,
-                "50",
-                PROJECT,
-                "shows/room.lumap.toml",
-                WINDOW,
-                "wall",
-                WINDOW,
-                "floor",
+                "--resumed-at=50",
+                "--resume-project=shows/room.lumap.toml",
+                "--resume-window=wall",
+                "--resume-window=floor",
                 SHOW,
                 BLACKOUT,
-                MASTER,
-                "0.25",
-                CUE,
-                "c2",
-                STUCK,
-                "the panels",
+                "--resume-master=0.25",
+                "--resume-cue=c2",
+                "--resume-stuck=the panels",
             ])
         );
         // A second restart replaces what the first one added.
         let quiet = Resume::default();
         assert_eq!(
             args(&first, &quiet, 200),
-            os(&["--lab", "--lab-port", "7414", "old.toml", AT, "200"])
+            os(&["--lab", "--lab-port", "7414", "old.toml", "--resumed-at=200"])
         );
+        // So does it when an older lumap wrote each value as a word of its own.
+        let older = os(&[
+            "old.toml", AT, "50", PROJECT, "a.toml", WINDOW, "wall", SHOW, BLACKOUT, MASTER,
+            "0.5", CUE, "-c1", STUCK, "x",
+        ]);
+        assert_eq!(
+            args(&older, &quiet, 200),
+            os(&["old.toml", "--resumed-at=200"])
+        );
+    }
+
+    #[test]
+    fn master_is_written_between_0_and_1_and_never_as_a_negative_zero() {
+        let with = |master: f64| {
+            let resume = Resume {
+                master: Some(master),
+                ..Resume::default()
+            };
+            args(&[], &resume, 1).pop().unwrap()
+        };
+        assert_eq!(with(-0.2), OsString::from("--resume-master=0"));
+        assert_eq!(with(-0.0), OsString::from("--resume-master=0"));
+        assert_eq!(with(1.5), OsString::from("--resume-master=1"));
+        assert_eq!(with(0.4), OsString::from("--resume-master=0.4"));
+        let none = Resume {
+            master: Some(f64::NAN),
+            ..Resume::default()
+        };
+        assert_eq!(args(&[], &none, 1), os(&["--resumed-at=1"]));
     }
 
     #[test]

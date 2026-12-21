@@ -413,6 +413,41 @@ mod launch_tests {
         assert_eq!(show.resume_window, ["wall", "floor"]);
     }
 
+    /// Values that start with `-` (a cue id, a window id, a Master below zero from a
+    /// hand-edited show) still parse: every value is joined to its flag.
+    #[test]
+    fn a_restart_parses_values_that_start_with_a_dash() {
+        let resume = recover::Resume {
+            project: Some(PathBuf::from("-room.toml")),
+            windows: vec!["-wall".into()],
+            show: true,
+            cue: Some("-c1".into()),
+            blackout: true,
+            master: Some(-0.2),
+            stuck: Some("-x".into()),
+        };
+        let again = recover::args(&[std::ffi::OsString::from("--new-show")], &resume, 50);
+        let args =
+            Args::try_parse_from(std::iter::once(std::ffi::OsString::from("lumap")).chain(again))
+                .unwrap();
+        assert_eq!(args.resumed_at, Some(50));
+        assert_eq!(args.resume_project, Some(PathBuf::from("-room.toml")));
+        assert_eq!(args.resume_window, ["-wall"]);
+        assert_eq!(args.resume_cue.as_deref(), Some("-c1"));
+        assert_eq!(args.resume_stuck.as_deref(), Some("-x"));
+        assert_eq!(args.resume_master, Some(0.0));
+        assert!(args.resume_show && args.resume_blackout && args.new_show);
+        let negative_zero = recover::Resume {
+            master: Some(-0.0),
+            ..recover::Resume::default()
+        };
+        let again = recover::args(&[], &negative_zero, 50);
+        let args =
+            Args::try_parse_from(std::iter::once(std::ffi::OsString::from("lumap")).chain(again))
+                .unwrap();
+        assert_eq!(args.resume_master, Some(0.0));
+    }
+
     /// A restart in the middle of a show comes back with Blackout and Master as they were
     /// pressed live, not as the show's file has them.
     #[test]
