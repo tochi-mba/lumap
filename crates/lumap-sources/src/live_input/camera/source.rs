@@ -3,7 +3,9 @@
 //! Making the source opens nothing. The first poll starts the camera on a thread of its own,
 //! and every poll returns at once: black until the camera's first picture arrives, then always
 //! its newest. A camera that will not open, or that drops out mid-show, is tried again by
-//! itself ([`Reopener`]); meanwhile the source keeps the last picture it had.
+//! itself ([`Reopener`]); meanwhile the source keeps the last picture it had. So is one whose
+//! pictures stop coming while its stream stays open, as a phone's Wi-Fi webcam does when it
+//! freezes ([`Reopener::noticing_quiet`]).
 
 use super::{CameraBackend, Reopener};
 use crate::{Frame, FrameSource, Standby};
@@ -26,7 +28,7 @@ impl CameraSource {
     pub(super) fn new(backend: Arc<dyn CameraBackend>, device: &str) -> Self {
         Self {
             backend,
-            camera: Reopener::new(device, Instant::now()),
+            camera: Reopener::new(device, Instant::now()).noticing_quiet(),
             shown: Arc::new(Frame::solid(16, 16, [0, 0, 0, 255])),
             logged: None,
         }

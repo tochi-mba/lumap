@@ -853,3 +853,80 @@ fn an_exposure_is_asked_for_down_the_stream_s_channel_and_read_back() {
     drop(control);
     pictures.stop();
 }
+
+#[test]
+fn probing_a_camera_whose_picture_lumap_shows_asks_it_nothing() {
+    use super::super::actioncam_fake::FakeControl;
+    use super::super::netcam_probe::{
+        probe_camera_with_config, ProbeConfig, ACTION_CAMERA_RUNNING,
+    };
+    let asked = Asked::default();
+    let pictures = stream_server(vec![Rtsp::Plays], &asked);
+    let control = FakeControl::start(Vec::new()).unwrap();
+    let key = format!(
+        "actioncam://127.0.0.1:{}?gpsocket={}",
+        pictures.port, control.port
+    );
+    let stream = ActionCamBackend::default()
+        .open(&key, &CaptureSettings::default())
+        .unwrap();
+    first_frame(&stream);
+    let config = ProbeConfig {
+        scan_ports: vec![pictures.port, control.port],
+        rtsp_ports: vec![pictures.port],
+        http_ports: vec![pictures.port, control.port],
+        generalplus_ports: (pictures.port, control.port),
+        try_ffmpeg_rtsp_preview: false,
+        ..ProbeConfig::default()
+    };
+    let started = Instant::now();
+    let report = probe_camera_with_config("127.0.0.1", None, None, &config, |_| {});
+    // Answered from what lumap knows, without a connection: no port scan, no OPTIONS.
+    assert!(started.elapsed() < Duration::from_millis(300));
+    assert!(report.port_checks.is_empty(), "{:?}", report.port_checks);
+    let found = report.working_candidate.unwrap();
+    assert_eq!(found.summary, ACTION_CAMERA_RUNNING);
+    assert_eq!(life(&key), Life::Running);
+    assert!(stream.error().is_none(), "its picture still runs");
+    drop(stream);
+    drop(control);
+    pictures.stop();
+}
+
+#[test]
+fn a_packet_or_picture_whose_end_never_comes_is_dropped_at_a_size_limit() {
+    let jpeg = encode_test_jpeg_640x360();
+    let sent = split_jfif_to_rtp_packets(&jpeg, 0x2222_2222, 7500, 0, 1400, ACTIONCAM_SIZE);
+    // A packet header from the camera, then far more than a picture's worth of bytes with no
+    // other header after it, then a whole picture.
+    let mut runaway = sent[0][..12].to_vec();
+    runaway.extend(std::iter::repeat_n(0u8, MOST_PICTURE_BYTES + (1 << 20)));
+    runaway.extend(sent.concat());
+    let mut splitter = BareRtpSplitter::default();
+    let got: Vec<Vec<u8>> = runaway
+        .chunks(64 * 1024)
+        .flat_map(|bytes| splitter.push(bytes))
+        .collect();
+    assert_eq!(
+        got, sent,
+        "the runaway packet is dropped, the picture after it is whole"
+    );
+
+    // A picture whose fragments keep coming without its last: refused once it is too big,
+    // and the next picture is joined as usual.
+    let mut middle = sent[1].clone();
+    middle[1] &= 0x7F;
+    let mut joiner = RtpJpegReassembler::new();
+    let mut first = sent[0].clone();
+    first[1] &= 0x7F;
+    assert_eq!(joiner.push_packet_jpeg(&first).unwrap(), None);
+    let refused = (0..MOST_PICTURE_BYTES / 1000 + 10)
+        .find_map(|_| joiner.push_packet_jpeg(&middle).err())
+        .unwrap();
+    assert!(refused.contains("without ending"), "{refused}");
+    let mut whole = Vec::new();
+    for packet in &sent {
+        whole.extend(joiner.push_packet_jpeg(packet).unwrap());
+    }
+    assert_eq!(whole, vec![jpeg]);
+}

@@ -11,6 +11,7 @@ On Windows (with the bundled `ffmpeg` `gfxcapture` filter), the Library's **Scre
 - **Pick a window or display.** Choose from *Windows* or *Whole displays*. Give it a plain name in lumap (window titles never leave the picker or get written to disk or logs), and toggle *Show mouse pointer* as needed.
 - **Projector safety.** Displays hosting a lumap projector window are locked out of capture so you cannot create a mirror loop. On Windows 10 (2004 / build 19041) or newer, capturing the editor's own display automatically excludes the lumap window itself. If you drag an open projector onto a captured display, capture stops cleanly and says why.
 - **Show it, Choose again, Take off.** Screen sources start in *Waiting* on show load or Undo so nothing shares your screen unasked. Use *Show it* to start, *Choose again* if a window closed, or *Take off* to restore whatever was on the surface before.
+- **A capture that will not start waits before it tries again.** When a capture fails to start, or a whole-display capture ends, lumap tries again after 2, 4 and then every 8 seconds, as it does for a camera, instead of on every frame.
 
 ## Cover and privacy
 

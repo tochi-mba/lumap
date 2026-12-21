@@ -20,7 +20,9 @@ badly over (clipped, washed out by daylight, or soft); hover for the whole story
 With songs in the Music card the show is a choreography. lumap listens to each song for its
 **tempo** (how fast it is, in beats per minute or **BPM**), its beats, its **bars** (groups of
 beats: four in most songs, three in a waltz) and how loud each stretch is. It follows a song that
-speeds up or slows down, and fast drum music is not halved. Scenes change on the first beat of a
+speeds up or slows down, and fast drum music is not halved. It listens to the first two hours of
+a song, so a very long mix takes no more of the computer's memory than that; past two hours the
+song plays on without beats found. Scenes change on the first beat of a
 phrase;
 quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get
 fast cuts, busy looks and a hit of light on every bar; looks with a pulse (the disco floor, the

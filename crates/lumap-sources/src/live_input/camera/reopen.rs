@@ -7,6 +7,14 @@
 //! will not open, or that stops, is tried again a little less often each time, and its stream
 //! comes back by itself when the camera does.
 //!
+//! A stream can also stop sending pictures while it stays open: a phone streaming as a webcam
+//! over Wi-Fi does it when its picture freezes. Camera content asks to have that noticed
+//! ([`Reopener::noticing_quiet`]): such a stream is stopped after [`QUIET`] without a new
+//! picture and opened again with the same pauses as one that dropped. The camera hub has its
+//! own watch over the streams it keeps, so it does not ask.
+//!
+//! The pauses themselves are a [`Pause`], which a screen capture that will not start uses too.
+//!
 //! The editor's camera hub and camera content both keep their cameras this way.
 
 use super::{shared, CameraBackend, CameraStream, CaptureSettings};
@@ -28,6 +36,98 @@ pub const LOOK: Duration = Duration::from_millis(50);
 /// second. Thirty seconds is longer than the slowest pause, so a camera that drops on every
 /// attempt never looks steady.
 pub const STEADY: Duration = Duration::from_secs(30);
+/// How long a stream that is noticed for it may go without a new picture before it counts as
+/// stopped. Longer than the network cameras' own wait (8 s), so their words come first when
+/// they notice it themselves.
+pub const QUIET: Duration = Duration::from_secs(10);
+/// How long a stream just opened may take over its first picture before it counts as stopped.
+pub const FIRST_PICTURE: Duration = Duration::from_secs(20);
+/// A stream not looked at for this long was not on show: its quiet is counted again from the
+/// next look, so a camera is never blamed for a gap nobody watched.
+const UNWATCHED: Duration = Duration::from_secs(2);
+
+/// When to try again something that would not start or that stopped: a camera, or a screen
+/// capture. The pause after a failed attempt doubles from [`FIRST_RETRY`] to [`SLOWEST_RETRY`];
+/// after a stop it is none for a steady run or a first quick drop, and grows the same way with
+/// each quick drop in a row (see [`STEADY`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pause {
+    /// When the last attempt ended (or when the thing was first asked for).
+    since: Instant,
+    /// How long to leave it after that before the next attempt.
+    wait: Duration,
+    /// Runs in a row that stopped within [`STEADY`] of starting.
+    drops: u32,
+}
+
+impl Pause {
+    /// Nothing tried yet: the first attempt may start at `now`.
+    #[must_use]
+    pub fn new(now: Instant) -> Self {
+        Self {
+            since: now,
+            wait: Duration::ZERO,
+            drops: 0,
+        }
+    }
+
+    /// True once the pause is over at `now`.
+    #[must_use]
+    pub fn due(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.since) >= self.wait
+    }
+
+    /// How long from `now` until the pause is over (zero once it is).
+    #[must_use]
+    pub fn left(&self, now: Instant) -> Duration {
+        (self.since + self.wait).saturating_duration_since(now)
+    }
+
+    /// An attempt ended in failure at `now`: the pause doubles, from [`FIRST_RETRY`] up to
+    /// [`SLOWEST_RETRY`].
+    pub fn failed(&mut self, now: Instant) {
+        self.since = now;
+        self.wait = (self.wait * 2).clamp(FIRST_RETRY, SLOWEST_RETRY);
+    }
+
+    /// An attempt succeeded at `now`.
+    pub fn started(&mut self, now: Instant) {
+        self.since = now;
+    }
+
+    /// What was running stopped at `now` after running for `ran`: no pause after a steady run
+    /// or after the first quick drop, then growing as a failed attempt's does with each quick
+    /// drop in a row.
+    pub fn stopped(&mut self, ran: Duration, now: Instant) {
+        self.since = now;
+        if ran >= STEADY {
+            self.drops = 0;
+        } else {
+            self.drops = self.drops.saturating_add(1);
+        }
+        self.wait = match self.drops {
+            0 | 1 => Duration::ZERO,
+            n => FIRST_RETRY
+                .saturating_mul(1 << (n - 2).min(8))
+                .min(SLOWEST_RETRY),
+        };
+    }
+
+    /// Ends the pause: the next attempt may start at once.
+    pub fn hurry(&mut self) {
+        self.wait = Duration::ZERO;
+    }
+}
+
+/// The watch over a running stream's pictures, for [`Reopener::noticing_quiet`].
+#[derive(Debug, Clone, Copy)]
+struct Quiet {
+    /// The stream's picture count when it last grew, and when that was.
+    seen: u64,
+    since: Instant,
+    /// When the stream was last looked at.
+    looked: Instant,
+}
 
 type Opened = Result<Arc<dyn CameraStream>, String>;
 
@@ -39,16 +139,16 @@ pub struct Reopener {
     stream: Option<Arc<dyn CameraStream>>,
     /// Why the last attempt to open it failed.
     error: Option<String>,
-    /// When the last attempt ended (or when the camera was first asked for).
-    since: Instant,
-    /// How long to leave it after that before the next attempt.
-    wait: Duration,
+    /// When to try it again.
+    pause: Pause,
     /// The attempt in progress on another thread, if one is.
     attempt: Option<Receiver<Opened>>,
     /// When the stream that is running opened; `None` once its stop has been seen.
     opened: Option<Instant>,
-    /// Streams in a row that stopped within [`STEADY`] of opening.
-    drops: u32,
+    /// Whether a stream that stops sending pictures without ending is stopped here.
+    notice_quiet: bool,
+    /// The watch over the running stream's pictures, when it is noticed.
+    quiet: Option<Quiet>,
 }
 
 impl Reopener {
@@ -58,12 +158,21 @@ impl Reopener {
             device: device.to_string(),
             stream: None,
             error: None,
-            since: now,
-            wait: Duration::ZERO,
+            pause: Pause::new(now),
             attempt: None,
             opened: None,
-            drops: 0,
+            notice_quiet: false,
+            quiet: None,
         }
+    }
+
+    /// The same, also stopping a stream that sends no new picture for [`QUIET`] (or none at all
+    /// for [`FIRST_PICTURE`] after it opened) though it has not ended, so that it is opened
+    /// again like one that dropped. The stream says why: [`crate::camera_hub::WENT_QUIET`].
+    #[must_use]
+    pub fn noticing_quiet(mut self) -> Self {
+        self.notice_quiet = true;
+        self
     }
 
     /// The camera wanted, as it was asked for.
@@ -82,13 +191,17 @@ impl Reopener {
     /// over. Never waits.
     pub fn poll(&mut self, backend: &Arc<dyn CameraBackend>, now: Instant) {
         if self.running() {
-            return;
+            self.look_for_quiet(now);
+            if self.running() {
+                return;
+            }
         }
         if let Some(opened) = self.opened.take() {
-            self.stopped(now.saturating_duration_since(opened), now);
+            self.pause
+                .stopped(now.saturating_duration_since(opened), now);
         }
         let Some(attempt) = &self.attempt else {
-            if now.saturating_duration_since(self.since) >= self.wait {
+            if self.pause.due(now) {
                 let (tx, rx) = channel();
                 let (backend, device) = (Arc::clone(backend), self.device.clone());
                 // A thread that cannot start drops its sender, which reads as a camera that
@@ -109,36 +222,46 @@ impl Reopener {
             Err(TryRecvError::Disconnected) => Err("the camera did not answer".to_string()),
         };
         self.attempt = None;
-        self.since = now;
         match opened {
             Ok(stream) => {
+                self.pause.started(now);
                 self.stream = Some(stream);
                 self.error = None;
                 self.opened = Some(now);
+                self.quiet = None;
             }
             Err(e) => {
+                self.pause.failed(now);
                 self.error = Some(e);
-                self.wait = (self.wait * 2).clamp(FIRST_RETRY, SLOWEST_RETRY);
             }
         }
     }
 
-    /// Sees that the running stream stopped after running for `ran`, and sets the pause before
-    /// the next attempt: none after a steady run or after the first quick drop, then growing
-    /// as a failed attempt's does with each quick drop in a row.
-    fn stopped(&mut self, ran: Duration, now: Instant) {
-        self.since = now;
-        if ran >= STEADY {
-            self.drops = 0;
-        } else {
-            self.drops = self.drops.saturating_add(1);
+    /// Stops the running stream when it is noticed for it and has sent no new picture for too
+    /// long, saying why. The stop is then seen like any other.
+    fn look_for_quiet(&mut self, now: Instant) {
+        if !self.notice_quiet {
+            return;
         }
-        self.wait = match self.drops {
-            0 | 1 => Duration::ZERO,
-            n => FIRST_RETRY
-                .saturating_mul(1 << (n - 2).min(8))
-                .min(SLOWEST_RETRY),
+        let Some(stream) = &self.stream else {
+            return;
         };
+        let seen = stream.frames_seen();
+        let fresh = Quiet {
+            seen,
+            since: now,
+            looked: now,
+        };
+        let watch = self.quiet.get_or_insert(fresh);
+        if seen != watch.seen || now.saturating_duration_since(watch.looked) >= UNWATCHED {
+            *watch = fresh;
+            return;
+        }
+        watch.looked = now;
+        let patience = if seen == 0 { FIRST_PICTURE } else { QUIET };
+        if now.saturating_duration_since(watch.since) >= patience {
+            stream.stop(crate::camera_hub::WENT_QUIET);
+        }
     }
 
     /// Its stream, once it has opened. A stream that has stopped is still returned, with its
@@ -173,7 +296,7 @@ impl Reopener {
 
     /// Ends the pause: the next [`Reopener::poll`] tries the camera straight away.
     pub fn hurry(&mut self) {
-        self.wait = Duration::ZERO;
+        self.pause.hurry();
     }
 
     /// How soon to poll again when nothing else would: shortly while an attempt is under way,
@@ -185,11 +308,7 @@ impl Reopener {
         } else if self.attempt.is_some() {
             Some(LOOK)
         } else {
-            Some(
-                (self.since + self.wait)
-                    .saturating_duration_since(now)
-                    .max(LOOK),
-            )
+            Some(self.pause.left(now).max(LOOK))
         }
     }
 }

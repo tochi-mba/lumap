@@ -200,3 +200,73 @@ fn windows_listing_helper_starts_and_stops_cleanly() {
         "expected either monitors or a PowerShell blocked error"
     );
 }
+
+/// Polls `s` at `at` until no capture is being opened (two seconds of real time at most):
+/// captures open on a thread of their own.
+fn settle(s: &mut ScreenSource, at: Instant) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let _ = s.frame_at(at);
+        if s.pending.is_none() || Instant::now() > deadline {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn a_capture_that_will_not_start_is_tried_again_after_the_camera_pauses_not_every_frame() {
+    use crate::live_input::camera::{FIRST_RETRY, SLOWEST_RETRY};
+    let d1 = FakeScreenBackend::sample_display(1, r"\\.\DISPLAY1", 0, true);
+    let fake = Arc::new(FakeScreenBackend::new(Vec::new(), vec![d1]));
+    fake.set_gfxcapture_supported(false);
+    let rt = ScreenRuntime::new(fake.clone());
+    let mut s = ScreenSource::new(Arc::clone(&rt), "refused", ScreenShare::default());
+    rt.attach(
+        "refused",
+        ScreenTarget::Display {
+            hmonitor: 1,
+            id: r"\\.\DISPLAY1".into(),
+        },
+        (1920, 1080),
+        30,
+        false,
+        Some(r"\\.\DISPLAY1".into()),
+        false,
+    );
+    let t0 = Instant::now();
+    settle(&mut s, t0);
+    assert_eq!(fake.tries(), 1);
+    assert_eq!(rt.info("refused").status, ScreenStatus::Closed);
+    // A hundred frames inside the first pause try nothing.
+    for ms in (0..FIRST_RETRY.as_millis()).step_by(20) {
+        settle(&mut s, t0 + Duration::from_millis(ms as u64));
+    }
+    assert_eq!(
+        fake.tries(),
+        1,
+        "a failed capture is not reopened every frame"
+    );
+    // Then one attempt, and the pause doubles up to the slowest.
+    let second = t0 + FIRST_RETRY;
+    settle(&mut s, second);
+    assert_eq!(fake.tries(), 2);
+    settle(&mut s, second + FIRST_RETRY);
+    assert_eq!(fake.tries(), 2, "the second pause is longer");
+    let third = second + FIRST_RETRY * 2;
+    settle(&mut s, third);
+    assert_eq!(fake.tries(), 3);
+    settle(&mut s, third + SLOWEST_RETRY);
+    assert_eq!(fake.tries(), 4);
+    // Capture works again: the next attempt shows the display.
+    fake.set_gfxcapture_supported(true);
+    let back = third + SLOWEST_RETRY * 2;
+    for _ in 0..20 {
+        settle(&mut s, back);
+        if rt.info("refused").status == ScreenStatus::Showing {
+            break;
+        }
+    }
+    assert_eq!(rt.info("refused").status, ScreenStatus::Showing);
+    assert_eq!(fake.tries(), 5);
+}

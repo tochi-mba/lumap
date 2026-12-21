@@ -170,6 +170,11 @@ pub struct RtpJpegReassembler {
     jpeg_buf: Vec<u8>,
 }
 
+/// The most one picture may take, joined or still arriving: the camera's are some tens of
+/// kilobytes. A picture whose end never comes is dropped at this size instead of growing for
+/// as long as the stream runs.
+pub const MOST_PICTURE_BYTES: usize = 4 * 1024 * 1024;
+
 /// The JPEG start-of-image marker.
 const SOI: [u8; 2] = [0xFF, 0xD8];
 /// The JPEG end-of-image marker.
@@ -187,9 +192,8 @@ impl RtpJpegReassembler {
         let Some(jpeg) = self.push_packet_jpeg(packet)? else {
             return Ok(None);
         };
-        let decoded = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg)
-            .map_err(|e| format!("decode reassembled RTP/JPEG picture: {e}"))?
-            .to_rgba8();
+        let decoded = super::netcam::decode_capped_jpeg(&jpeg)
+            .map_err(|e| format!("decode reassembled RTP/JPEG picture: {e}"))?;
         let (w, h) = decoded.dimensions();
         Ok(Some(Frame {
             width: w,
@@ -270,6 +274,12 @@ impl RtpJpegReassembler {
             });
         }
         if frag_offset != 0 && self.building && self.whole_jfif {
+            if self.jpeg_buf.len() + body.len() > MOST_PICTURE_BYTES {
+                self.reset();
+                return Err(format!(
+                    "an RTP/JPEG picture grew past {MOST_PICTURE_BYTES} bytes without ending"
+                ));
+            }
             // Joined as they come: no offset is trusted to say where a fragment belongs. A
             // picture with a piece missing still decodes, wrong from there down.
             self.jpeg_buf.extend_from_slice(body);
@@ -354,6 +364,12 @@ impl RtpJpegReassembler {
             return Ok(None);
         }
 
+        if self.jpeg_buf.len() + scan_chunk.len() > MOST_PICTURE_BYTES {
+            self.reset();
+            return Err(format!(
+                "an RTP/JPEG picture grew past {MOST_PICTURE_BYTES} bytes without ending"
+            ));
+        }
         self.jpeg_buf.extend_from_slice(scan_chunk);
         self.expected_offset += scan_chunk.len();
         Ok(marker.then(|| self.finish()))
@@ -416,6 +432,11 @@ impl BareRtpSplitter {
             }
             let Some(next) = self.find_start(start + RTP_HEADER) else {
                 self.stream.drain(..start);
+                if self.stream.len() > MOST_PICTURE_BYTES {
+                    // A packet that never ends: dropped, and the next header looked for afresh.
+                    self.stream.clear();
+                    return packets;
+                }
                 // A picture's last packet says so (the marker bit) and ends with the JPEG's own
                 // end, which nothing inside the picture data can spell: it is whole now.
                 // Waiting for the next picture to begin would hold every picture back by one.

@@ -4,6 +4,9 @@
 //! Opening a show never starts a capture automatically: a [`ScreenSource`] stays black and
 //! [`ScreenStatus::Waiting`] until the session attaches a live [`ScreenTarget`]. Window titles
 //! remain in memory for the picker only and are never logged or saved.
+//!
+//! A capture that will not start, or a whole-display capture that ends, is tried again after
+//! the same pauses as a camera ([`Pause`]): 2, 4 and then every 8 seconds, never every frame.
 
 pub mod fake;
 pub mod types;
@@ -21,6 +24,7 @@ pub use types::{
     HINT_PROTECTED_BLACK, MIN_EXCLUDE_BUILD,
 };
 
+use super::camera::Pause;
 use crate::{Frame, FrameSource, SourceError, Standby};
 use lumap_core::project::{ScreenShare, ScreenShows, SourceKind};
 use std::collections::HashMap;
@@ -416,6 +420,10 @@ pub struct ScreenSource {
     minimised: bool,
     closed_permanently: bool,
     display_lost: Option<(u64, String)>,
+    /// When to try a capture that would not start, or that ended, again.
+    pause: Pause,
+    /// When the capture that runs started.
+    started: Option<Instant>,
 }
 
 impl ScreenSource {
@@ -441,6 +449,8 @@ impl ScreenSource {
             minimised: false,
             closed_permanently: false,
             display_lost: None,
+            pause: Pause::new(Instant::now()),
+            started: None,
         }
     }
 
@@ -462,10 +472,10 @@ impl ScreenSource {
             return self.handle_unattached(now);
         };
         if att.generation != self.active_gen {
-            self.reset_for_new_attachment(att.generation);
+            self.reset_for_new_attachment(att.generation, now);
         }
         let catalog = self.runtime.catalog();
-        self.poll_pending();
+        self.poll_pending(now);
         self.reconcile_catalog(&att, &catalog, now);
         self.pull_latest_frame(now);
         self.advance_fade(now);
@@ -494,9 +504,12 @@ impl ScreenSource {
         Arc::clone(&self.shown)
     }
 
-    fn reset_for_new_attachment(&mut self, generation: u64) {
+    fn reset_for_new_attachment(&mut self, generation: u64, now: Instant) {
         self.clear_streams();
         self.active_gen = generation;
+        // Something new was chosen: it is tried at once.
+        self.pause = Pause::new(now);
+        self.started = None;
         self.closed_permanently = false;
         self.display_lost = None;
         self.minimised = false;
@@ -531,7 +544,7 @@ impl ScreenSource {
         }
     }
 
-    fn poll_pending(&mut self) {
+    fn poll_pending(&mut self, now: Instant) {
         let Some(p) = self.pending.as_mut() else {
             return;
         };
@@ -544,11 +557,13 @@ impl ScreenSource {
                         self.status = ScreenStatus::Closed;
                     }
                     self.pending = None;
+                    self.pause.failed(now);
                     return;
                 }
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => {
                     self.pending = None;
+                    self.pause.failed(now);
                     return;
                 }
             }
@@ -563,6 +578,8 @@ impl ScreenSource {
                     self.stream = done.ready;
                     self.last_seen = 0;
                     self.error = None;
+                    self.pause.started(now);
+                    self.started = Some(now);
                 }
             }
         }
@@ -594,6 +611,11 @@ impl ScreenSource {
                 self.clear_streams();
                 self.status = ScreenStatus::Closed;
                 self.error = Some(err);
+                let ran = self
+                    .started
+                    .take()
+                    .map_or(Duration::ZERO, |at| now.saturating_duration_since(at));
+                self.pause.stopped(ran, now);
                 return;
             }
             self.mark_closed(Some(err), now);
@@ -606,8 +628,16 @@ impl ScreenSource {
             fps: att.fps.max(1),
             cursor: att.cursor,
         };
+        // A capture that would not start, or that ended, waits out its pause: so does a change
+        // whose new capture would not start.
+        let waiting = !self.pause.due(now);
         if self.stream.is_none() && self.pending.is_none() {
-            self.begin_open(desired, att.generation);
+            if !waiting {
+                self.begin_open(desired, att.generation);
+            }
+            return;
+        }
+        if waiting && self.error.is_some() {
             return;
         }
         self.maybe_reopen_for_change(&desired, att.generation, now);

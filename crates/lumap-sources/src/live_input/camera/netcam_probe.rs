@@ -3,12 +3,19 @@
 //! Probes an IP/hostname or pasted URL across prioritized stages within a hard `<= 4.0 s` wall-clock
 //! budget, stopping on the very first confirmed decodable frame or RTSP video SDP, and always
 //! returning a redaction-safe [`ProbeReport`] with actionable diagnostics.
+//!
+//! A Wi-Fi action camera gives its live picture to one connection each time it is switched on
+//! (see [`super::actioncam`]), so the probe never spends it: a camera whose picture lumap shows
+//! now is not asked anything; and once a camera's control channel has answered, or
+//! an `actioncam://` address was given, nothing more is asked of its stream and control ports
+//! than one `OPTIONS`.
 
 #[path = "netcam_probe_report.rs"]
 mod report;
 #[path = "netcam_probe_rtsp.rs"]
 mod rtsp;
 
+use super::actioncam::{self, Life, ACTIONCAM_GPSOCKET_PORT, ACTIONCAM_SIZE};
 use super::actioncam_connect;
 use super::netcam::{redact_url, CameraCredentials};
 use super::netcam_wakeup::{parse_http_url, resolve_socket_addr, split_url};
@@ -269,46 +276,16 @@ pub fn probe_camera_with_config(
 
     let effective_creds = creds.cloned().or(parsed.inline_creds.clone());
     let creds_ref = effective_creds.as_ref();
+    if let Some(report) = held_action_camera(&parsed, bind_addr, creds_ref, config) {
+        return report;
+    }
     let deadline = Instant::now() + config.total_budget;
 
     on_step(&format!("Scanning ports on {}", parsed.host));
-    let port_checks = match scan_ports(
-        &parsed.host,
-        &config.scan_ports,
-        parsed.explicit_port,
-        bind_addr,
-        config.connect_timeout.min(config.total_budget),
-    ) {
-        Ok(checks) => checks,
-        Err(err) => {
-            let clean = scrub_secrets(&err, creds_ref);
-            return quick_error_report(
-                parsed.host,
-                bind_addr,
-                creds_ref,
-                Vec::new(),
-                vec![clean.clone()],
-                clean,
-            );
-        }
+    let (port_checks, open_ports) = match stage_a(&parsed, bind_addr, creds_ref, config) {
+        Ok(found) => found,
+        Err(report) => return *report,
     };
-
-    let open_ports: Vec<u16> = port_checks
-        .iter()
-        .filter(|p| p.state == PortState::Open)
-        .map(|p| p.port)
-        .collect();
-    if open_ports.is_empty() {
-        let advice = zero_open_ports_advice(&parsed.host, &port_checks);
-        return quick_error_report(
-            parsed.host,
-            bind_addr,
-            creds_ref,
-            port_checks,
-            Vec::new(),
-            advice,
-        );
-    }
 
     let mut tried = Vec::new();
     let mut auth_urls = Vec::new();
@@ -329,7 +306,13 @@ pub fn probe_camera_with_config(
             &mut auth_urls,
         )
     });
-    if working.is_none() && !needs_auth {
+    let action_camera = matches!(parsed.explicit_url, Some((ExplicitKind::ActionCam, _, _)));
+    if action_camera && working.is_none() {
+        // Asked for as an action camera: its other ports are not tried, because a request on
+        // the wrong one could be the one connection it answers.
+        tried.push(ACTION_CAMERA_LEFT.to_string());
+    }
+    if working.is_none() && !needs_auth && !action_camera {
         working = probe_stages_cde(
             &parsed.host,
             &open_ports,
@@ -354,6 +337,109 @@ pub fn probe_camera_with_config(
         tried,
         override_advice: None,
     })
+}
+
+/// Stage A: which ports are open, or the report for a host with none (or none it could scan).
+fn stage_a(
+    parsed: &ParsedProbeInput,
+    bind_addr: Option<Ipv4Addr>,
+    creds: Option<&CameraCredentials>,
+    config: &ProbeConfig,
+) -> Result<(Vec<PortCheck>, Vec<u16>), Box<ProbeReport>> {
+    let host = parsed.host.clone();
+    let port_checks = scan_ports(
+        &parsed.host,
+        &config.scan_ports,
+        parsed.explicit_port,
+        bind_addr,
+        config.connect_timeout.min(config.total_budget),
+    )
+    .map_err(|err| {
+        let clean = scrub_secrets(&err, creds);
+        let tried = vec![clean.clone()];
+        Box::new(quick_error_report(
+            host.clone(),
+            bind_addr,
+            creds,
+            Vec::new(),
+            tried,
+            clean,
+        ))
+    })?;
+    let open_ports: Vec<u16> = port_checks
+        .iter()
+        .filter(|p| p.state == PortState::Open)
+        .map(|p| p.port)
+        .collect();
+    if open_ports.is_empty() {
+        let advice = zero_open_ports_advice(&host, &port_checks);
+        return Err(Box::new(quick_error_report(
+            host,
+            bind_addr,
+            creds,
+            port_checks,
+            Vec::new(),
+            advice,
+        )));
+    }
+    Ok((port_checks, open_ports))
+}
+
+/// Said when an action camera is not probed beyond its control channel and one `OPTIONS`.
+const ACTION_CAMERA_LEFT: &str = "Action camera: its other ports were not tried, so that its \
+    one live picture is not spent";
+/// Said of an action camera whose picture lumap shows now.
+pub const ACTION_CAMERA_RUNNING: &str = "lumap is showing this action camera's live picture \
+    now, so it was not asked again: it gives its picture once each time it is switched on";
+
+/// The report for an action camera whose one picture lumap shows now, without a single
+/// connection to it; `None` for any other camera. The probe would otherwise ask it on
+/// the very ports its picture runs on.
+fn held_action_camera(
+    parsed: &ParsedProbeInput,
+    bind_addr: Option<Ipv4Addr>,
+    creds: Option<&CameraCredentials>,
+    config: &ProbeConfig,
+) -> Option<ProbeReport> {
+    let (rtsp_port, gpsocket_port) = match &parsed.explicit_url {
+        Some((ExplicitKind::ActionCam, _, port)) => (*port, ACTIONCAM_GPSOCKET_PORT),
+        Some((_, _, port)) => (*port, config.generalplus_ports.1),
+        None => (
+            parsed.explicit_port.unwrap_or(config.generalplus_ports.0),
+            config.generalplus_ports.1,
+        ),
+    };
+    let bind = bind_addr
+        .map(|ip| format!("&bind={ip}"))
+        .unwrap_or_default();
+    let key = format!(
+        "actioncam://{}:{rtsp_port}?gpsocket={gpsocket_port}{bind}",
+        parsed.host
+    );
+    // A picture that ended is left to the probe: there is nothing left to spend, and the
+    // camera may have been switched off and on again since.
+    if actioncam::life(&key) != Life::Running {
+        return None;
+    }
+    let url = format!("rtsp://{}:{rtsp_port}/?action=stream", parsed.host);
+    Some(build_report(ReportInput {
+        host: parsed.host.clone(),
+        bind_addr,
+        creds,
+        working: Some(ProbeCandidate {
+            url,
+            protocol: WifiCamProtocol::Generalplus,
+            wakeup_url: None,
+            size: Some(ACTIONCAM_SIZE),
+            preview: None,
+            summary: ACTION_CAMERA_RUNNING.to_string(),
+        }),
+        needs_auth: false,
+        auth_urls: Vec::new(),
+        port_checks: Vec::new(),
+        tried: vec![format!("{rtsp_port}/ACTIONCAM: {ACTION_CAMERA_RUNNING}")],
+        override_advice: Some(format!("{ACTION_CAMERA_RUNNING}.")),
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -394,6 +480,21 @@ fn probe_stages_cde(
             GeneralplusOutcome::NotGeneralplus => {}
         }
     }
+    // Its control channel answered: an action camera, whose stream goes to one connection each
+    // time it is switched on. Neither that port nor the stream's is asked anything more: a
+    // DESCRIBE or a one-picture capture there could be that connection.
+    let guarded: Vec<u16> = if gpsocket_confirmed {
+        tried.push(ACTION_CAMERA_LEFT.to_string());
+        vec![gp_rtsp_port, gp_ctrl_port]
+    } else {
+        Vec::new()
+    };
+    let open: Vec<u16> = open_ports
+        .iter()
+        .copied()
+        .filter(|p| !guarded.contains(p))
+        .collect();
+    let open_ports = open.as_slice();
 
     // Stage D: Bodycam / Dashcam HTTP CGI wakeups + RTSP path discovery.
     if let Some(candidate) = run_stage_d_all(
@@ -404,7 +505,7 @@ fn probe_stages_cde(
 
     // Stage E: HTTP MJPEG & JPEG snapshot endpoints.
     for &port in &config.http_ports {
-        if !open_ports.contains(&port) || (port == gp_ctrl_port && gpsocket_confirmed) {
+        if !open_ports.contains(&port) {
             continue;
         }
         if Instant::now() >= deadline {

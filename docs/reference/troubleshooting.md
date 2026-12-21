@@ -199,6 +199,18 @@ no picture. If it is a phone, its camera has paused: check it is unlocked, not t
 no other app took it*. The camera's pill says *frozen*, *black*, *paused* or *no new pictures*, and lumap opens a
 camera that froze or went quiet again by itself.
 
+A phone's Wi-Fi webcam can also freeze with its connection still open: the picture on the wall
+stops moving. Camera content notices when no new picture has come for ten seconds (twenty just
+after it opened), keeps the last picture up, says *the camera has stopped sending pictures.
+lumap is starting it again by itself*, and opens the camera again. A camera that ran well for
+half a minute or more is opened again at once; one that keeps freezing soon after it opens
+waits 2, 4 and then 8 seconds between tries, so a phone on poor Wi-Fi is not asked over and
+over.
+
+Looking for a Wi-Fi action camera with the camera finder never spends its one picture: a camera
+whose picture lumap already shows is not asked anything, and once its control channel answers,
+nothing more is asked of it than whether its stream is there.
+
 1. Unlock the phone and keep its camera app open on screen.
 2. Keep it plugged in and out of the sun.
 3. Check the phone and the computer are on the same Wi-Fi (*Phone or Wi-Fi camera looks

@@ -46,6 +46,26 @@ pub struct Notice {
 const KEEP: usize = 20;
 /// The most of the kept notifications that keep their pictures (the rest keep their words).
 const KEEP_PICTURES: usize = 4;
+/// The most characters of a notification's app, title and body that are kept: more than a
+/// banner shows, and a notification that is a whole book still takes no more.
+pub const APP_CHARS: usize = 60;
+/// See [`APP_CHARS`].
+pub const TITLE_CHARS: usize = 200;
+/// See [`APP_CHARS`].
+pub const BODY_CHARS: usize = 1000;
+/// The longest line read from the helper (a toast's XML, in base64): toasts are a few
+/// kilobytes, and a longer line is skipped rather than held in memory however long it grows.
+const MOST_LINE: usize = 256 * 1024;
+
+/// `text` without the space around it and cut to `most` characters, with `...` where it was
+/// cut.
+fn clip(text: &str, most: usize) -> String {
+    let text = text.trim();
+    match text.char_indices().nth(most) {
+        Some((cut, _)) => format!("{}...", text[..cut].trim_end()),
+        None => text.to_string(),
+    }
+}
 
 /// A notification on its way in, before lumap has decided whether the wall shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,9 +87,9 @@ impl Incoming {
     #[must_use]
     pub fn words(app: &str, title: &str, body: &str) -> Self {
         Self {
-            app: app.trim().to_string(),
-            title: title.trim().to_string(),
-            body: body.trim().to_string(),
+            app: clip(app, APP_CHARS),
+            title: clip(title, TITLE_CHARS),
+            body: clip(body, BODY_CHARS),
             picture: None,
             by_hand: false,
         }
@@ -296,9 +316,9 @@ fn add(l: &mut Log, app: &str, title: &str, body: &str, picture: Option<Picture>
     let seq = l.seq;
     l.notices.push_back(Notice {
         seq,
-        app: app.trim().to_string(),
-        title: title.trim().to_string(),
-        body: body.trim().to_string(),
+        app: clip(app, APP_CHARS),
+        title: clip(title, TITLE_CHARS),
+        body: clip(body, BODY_CHARS),
         picture,
     });
     while l.notices.len() > KEEP {
@@ -415,7 +435,12 @@ fn listen() -> FeedState {
         .spawn(move || {
             let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
             let disk: Arc<dyn Files> = Arc::new(pictures::Disk);
-            for line in BufReader::new(out).lines().map_while(Result::ok) {
+            let mut out = BufReader::new(out);
+            while let Some(line) = bounded_line(&mut out, MOST_LINE) {
+                let Line::Text(line) = line else {
+                    log::debug!("a notification too long to read was left out");
+                    continue;
+                };
                 if let Some(t) = read_line(&line) {
                     let path = t
                         .image
@@ -447,6 +472,55 @@ struct Toast {
     body: String,
     /// The picture it names, as written (see [`pictures::toast_image`]).
     image: Option<String>,
+}
+
+/// One line the helper printed.
+#[derive(Debug, PartialEq, Eq)]
+enum Line {
+    /// Its words, without its end.
+    Text(String),
+    /// Longer than lumap reads: read to its end without being kept.
+    TooLong,
+}
+
+impl Line {
+    fn of(bytes: &[u8], over: bool) -> Self {
+        if over {
+            Self::TooLong
+        } else {
+            Self::Text(String::from_utf8_lossy(bytes).into_owned())
+        }
+    }
+}
+
+/// The next line of `reader`, or `None` once it has ended. A line longer than `most` bytes is
+/// [`Line::TooLong`].
+fn bounded_line(reader: &mut impl BufRead, most: usize) -> Option<Line> {
+    let mut line = Vec::new();
+    let mut over = false;
+    loop {
+        let (ended, used) = match reader.fill_buf() {
+            Ok([]) => return (over || !line.is_empty()).then(|| Line::of(&line, over)),
+            Ok(buf) => {
+                let end = buf.iter().position(|&b| b == b'\n');
+                let take = end.unwrap_or(buf.len());
+                if !over {
+                    line.extend_from_slice(&buf[..take]);
+                }
+                (end.is_some(), end.map_or(take, |e| e + 1))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        };
+        reader.consume(used);
+        if line.len() > most {
+            over = true;
+            line = Vec::new();
+        }
+        if ended {
+            return Some(Line::of(&line, over));
+        }
+    }
 }
 
 /// One helper line: `id \t base64(app id) \t base64(toast xml)`.
@@ -684,6 +758,48 @@ mod tests {
         assert_eq!(t.app_id, "Example.Phone_abcdefghij123!App");
         assert_eq!(t.image.as_deref(), Some("file:///C:/Temp/made-up.gif"));
         assert_eq!(t.title, "Robin");
+    }
+
+    #[test]
+    fn a_line_too_long_is_skipped_and_the_ones_after_it_are_read() {
+        let mut text = b"first\n".to_vec();
+        text.extend(std::iter::repeat_n(b'x', 5000));
+        text.extend_from_slice(b"\nsecond\r\nlast");
+        // Read in small pieces, as a pipe gives them.
+        let mut reader = BufReader::with_capacity(64, std::io::Cursor::new(text));
+        let text = |s: &str| Some(Line::Text(s.into()));
+        assert_eq!(bounded_line(&mut reader, 1000), text("first"));
+        assert_eq!(bounded_line(&mut reader, 1000), Some(Line::TooLong));
+        assert_eq!(bounded_line(&mut reader, 1000), text("second\r"));
+        assert_eq!(bounded_line(&mut reader, 1000), text("last"));
+        assert_eq!(bounded_line(&mut reader, 1000), None);
+    }
+
+    #[test]
+    fn a_notification_as_long_as_a_book_is_cut_to_what_a_banner_can_show() {
+        let book = "word ".repeat(20_000);
+        let xml = format!(
+            "<toast><visual><binding><text>{book}</text><text>{book}</text></binding></visual></toast>"
+        );
+        let line = format!("44\t{}\t{}", b64(b"Mail"), b64(xml.as_bytes()));
+        let t = read_line(&line).unwrap();
+        let n = Incoming::words(&t.app, &t.title, &t.body);
+        assert!(
+            n.title.chars().count() <= TITLE_CHARS + 3,
+            "{}",
+            n.title.len()
+        );
+        assert!(n.title.ends_with("..."));
+        assert!(n.body.chars().count() <= BODY_CHARS + 3, "{}", n.body.len());
+        // Sent by hand (OSC /notify, the phone remote): the wall's log keeps no more either.
+        let mut l = Log::default();
+        add(&mut l, &book, &book, &book, None);
+        let kept = l.notices.back().unwrap();
+        assert!(kept.app.chars().count() <= APP_CHARS + 3);
+        assert!(kept.body.chars().count() <= BODY_CHARS + 3);
+        // Short words are left as they are, and a cut never splits a character.
+        assert_eq!(clip("  Hi  ", 10), "Hi");
+        assert_eq!(clip("\u{e9}\u{e9}\u{e9}", 2), "\u{e9}\u{e9}...");
     }
 
     #[test]

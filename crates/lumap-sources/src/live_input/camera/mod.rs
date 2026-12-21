@@ -61,7 +61,7 @@ pub use netcam_probe::{
 #[cfg(test)]
 pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
-pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY, STEADY};
+pub use reopen::{Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, SLOWEST_RETRY, STEADY};
 pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
 
 use crate::{Frame, FrameSource, SourceError};
@@ -424,7 +424,8 @@ pub fn shared(
 /// Returns at once and opens nothing: the camera starts on a thread of its own when the source
 /// is first polled. The source is black until the first picture arrives, keeps the last one
 /// while the camera is away, and tries a camera that will not open or that drops out again
-/// after 2, 4 and then every 8 seconds.
+/// after 2, 4 and then every 8 seconds. A camera whose pictures stop while its stream stays
+/// open (a phone's Wi-Fi webcam that froze) counts as dropped out after [`QUIET`].
 pub fn open_source(device: &str) -> Box<dyn FrameSource> {
     open_source_with(backend(), device)
 }

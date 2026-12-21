@@ -109,6 +109,7 @@ pub use super::actioncam_exposure::{
 };
 pub use super::actioncam_rtp::{
     split_jfif_to_rtp_packets, split_jpeg_to_rfc2435_packets, RtpJpegReassembler,
+    MOST_PICTURE_BYTES,
 };
 pub use super::actioncam_wire::{
     build_gpsocket_frame, build_gpsocket_request, build_rtsp_request, build_rtsp_request_with,
@@ -573,9 +574,8 @@ impl Session {
             if self.watchers.load(Ordering::Acquire) == 0 {
                 continue;
             }
-            match image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg) {
+            match super::netcam::decode_capped_jpeg(&jpeg) {
                 Ok(picture) => {
-                    let picture = picture.to_rgba8();
                     let (width, height) = picture.dimensions();
                     if self.slot.seen() == 0 {
                         // What it is made of too: a band of grey along its foot is either data

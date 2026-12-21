@@ -12,7 +12,6 @@ use super::super::netcam_wakeup::{
 };
 use super::{ProbeConfig, ProbePreview, COMMON_RTSP_PATHS};
 use crate::video::Tools;
-use image::ImageFormat;
 use lumap_core::project::{strip_url_credentials, WifiCamProtocol};
 use std::fmt::Write as _;
 use std::io::{ErrorKind, Read, Write};
@@ -20,7 +19,6 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-const MAX_DIM_PIXELS: u64 = 7680 * 4320;
 const READ_POLL_SLICE: Duration = Duration::from_millis(120);
 const MAX_MJPEG_PROBE_BYTES: usize = 4 * 1024 * 1024;
 
@@ -652,13 +650,8 @@ fn is_jpeg_content_type(ct: Option<&str>) -> bool {
 }
 
 pub(super) fn decode_jpeg_preview(jpeg: Vec<u8>) -> Result<ProbePreview, String> {
-    let img = image::load_from_memory_with_format(&jpeg, ImageFormat::Jpeg)
-        .map_err(|e| format!("invalid JPEG: {e}"))?;
-    let rgba = img.to_rgba8();
+    let rgba = super::super::netcam::decode_capped_jpeg(&jpeg)?;
     let (width, height) = rgba.dimensions();
-    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_DIM_PIXELS {
-        return Err(format!("invalid dimensions {width}x{height}"));
-    }
     Ok(ProbePreview {
         rgba: rgba.into_raw(),
         jpeg: Some(jpeg),

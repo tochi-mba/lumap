@@ -92,6 +92,7 @@ pub struct FakeScreenBackend {
     state: Mutex<FakeState>,
     frames: Mutex<ScreenFrameFn>,
     opens: AtomicUsize,
+    tries: AtomicUsize,
     thumbnails: AtomicUsize,
     listing_active: AtomicBool,
 }
@@ -130,6 +131,7 @@ impl FakeScreenBackend {
             }),
             frames: Mutex::new(default_fn),
             opens: AtomicUsize::new(0),
+            tries: AtomicUsize::new(0),
             thumbnails: AtomicUsize::new(0),
             listing_active: AtomicBool::new(false),
         }
@@ -319,6 +321,12 @@ impl FakeScreenBackend {
         self.opens.load(Ordering::Acquire)
     }
 
+    /// Total attempts to open a stream, those that failed included.
+    #[must_use]
+    pub fn tries(&self) -> usize {
+        self.tries.load(Ordering::Acquire)
+    }
+
     /// Total thumbnail captures requested.
     #[must_use]
     pub fn thumbnail_calls(&self) -> usize {
@@ -367,6 +375,7 @@ impl ScreenBackend for FakeScreenBackend {
     }
 
     fn open(&self, req: &CaptureRequest) -> Result<Arc<dyn ScreenStream>, SourceError> {
+        self.tries.fetch_add(1, Ordering::AcqRel);
         let st = lock(&self.state);
         if !st.supported {
             return Err(SourceError::Video(

@@ -23,6 +23,10 @@ use std::process::Stdio;
 /// The sample rate songs are decoded at for listening: plenty for beats and loudness, and a
 /// ten-minute soundtrack stays a few megabytes.
 pub const LISTEN_RATE: u32 = 11_025;
+/// The most of one song that is listened to: two hours. Listening holds the decoded song and
+/// what is heard in it, about 250 MB an hour, so a song of a whole day takes no more than this
+/// much of it; past it no beats are found and the song just plays.
+pub const MAX_LISTEN_SECONDS: f64 = 2.0 * 3600.0;
 
 /// File extensions offered when songs are picked.
 pub const EXTENSIONS: [&str; 9] = [
@@ -122,8 +126,20 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<SongInfo, SourceError> {
     SongInfo::parse(&String::from_utf8_lossy(&out.stdout)).map_err(|e| failed(path, e))
 }
 
-/// Decodes a song to mono samples at `rate`, for listening (not for playing).
+/// Decodes a song to mono samples at `rate`, for listening (not for playing): its first
+/// [`MAX_LISTEN_SECONDS`].
 pub fn decode(tools: &Tools, path: &Path, rate: u32) -> Result<Vec<f32>, SourceError> {
+    decode_at_most(tools, path, rate, MAX_LISTEN_SECONDS)
+}
+
+/// [`decode`], of the song's first `seconds` only. The samples are kept as they come, never
+/// a second copy of the whole song.
+pub fn decode_at_most(
+    tools: &Tools,
+    path: &Path,
+    rate: u32,
+    seconds: f64,
+) -> Result<Vec<f32>, SourceError> {
     crate::local_path::check_file(path).map_err(|why| failed(path, why))?;
     let mut child = crate::live_input::background(&tools.ffmpeg)
         .args(["-v", "error", "-nostdin"])
@@ -131,22 +147,39 @@ pub fn decode(tools: &Tools, path: &Path, rate: u32) -> Result<Vec<f32>, SourceE
         .arg("-i")
         .arg(path)
         .args(["-vn", "-sn", "-ac", "1", "-ar", &rate.to_string()])
+        .args(["-t", &format!("{:.3}", seconds.max(0.0))])
         .args(["-f", "f32le", "-"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| failed(path, format!("cannot run {}: {e}", tools.ffmpeg.display())))?;
-    let mut bytes = Vec::new();
-    let read = child
-        .stdout
-        .take()
-        .map(|mut out| out.read_to_end(&mut bytes));
+    let read = child.stdout.take().map(|mut out| read_samples(&mut out));
     let status = child.wait();
-    if !matches!(read, Some(Ok(_))) || !status.is_ok_and(|s| s.success()) || bytes.len() < 4 {
-        return Err(failed(path, "ffmpeg could not decode it"));
+    match read {
+        Some(Ok(pcm)) if status.is_ok_and(|s| s.success()) && !pcm.is_empty() => Ok(pcm),
+        _ => Err(failed(path, "ffmpeg could not decode it")),
     }
-    Ok(samples(&bytes))
+}
+
+/// Little-endian `f32` samples from `out` until it ends, read a piece at a time.
+fn read_samples(out: &mut impl Read) -> std::io::Result<Vec<f32>> {
+    let mut pcm = Vec::new();
+    let mut piece = vec![0u8; 64 * 1024];
+    let mut held = 0;
+    loop {
+        let n = match out.read(&mut piece[held..]) {
+            Ok(0) => return Ok(pcm),
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        let filled = held + n;
+        let whole = filled - filled % 4;
+        pcm.extend(samples(&piece[..whole]));
+        piece.copy_within(whole..filled, 0);
+        held = filled - whole;
+    }
 }
 
 /// Something that can say what a song is and what is in it. The app listens through this, and
@@ -378,6 +411,50 @@ mod tests {
             ear.bpm
         );
         assert!(Ffmpeg.hear(&not_audio).is_err());
+    }
+
+    #[test]
+    fn samples_are_read_whole_however_the_pipe_cuts_them() {
+        /// A pipe that hands over at most three bytes a read, so samples are split.
+        struct Trickle(std::io::Cursor<Vec<u8>>);
+        impl Read for Trickle {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let most = buf.len().min(3);
+                self.0.read(&mut buf[..most])
+            }
+        }
+        let sent = [0.5f32, -1.0, 0.25, 3.0];
+        let bytes: Vec<u8> = sent.iter().flat_map(|s| s.to_le_bytes()).collect();
+        let got = read_samples(&mut Trickle(std::io::Cursor::new(bytes))).unwrap();
+        assert_eq!(got, sent);
+    }
+
+    #[test]
+    fn listening_takes_only_the_first_part_of_a_long_song() {
+        let tools = Tools::from_env();
+        if !tools.available() {
+            assert!(
+                std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none(),
+                "LUMAP_REQUIRE_FFMPEG is set but ffmpeg does not run"
+            );
+            return;
+        }
+        assert!((MAX_LISTEN_SECONDS - 7200.0).abs() < f64::EPSILON);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("three seconds.wav");
+        let rate = 8000u32;
+        let pcm: Vec<i16> = (0..rate * 3)
+            .map(|i| ((f64::from(i) * 0.05).sin() * 10_000.0) as i16)
+            .collect();
+        std::fs::write(&path, wav(&pcm, rate)).unwrap();
+        let one = decode_at_most(&tools, &path, LISTEN_RATE, 1.0).unwrap();
+        assert!(
+            one.len().abs_diff(LISTEN_RATE as usize) < 200,
+            "{}",
+            one.len()
+        );
+        let all = decode(&tools, &path, LISTEN_RATE).unwrap();
+        assert!(all.len().abs_diff(LISTEN_RATE as usize * 3) < 200);
     }
 
     /// Listens to a real song and prints what it hears: `LUMAP_LISTEN_SONG=<file> cargo test

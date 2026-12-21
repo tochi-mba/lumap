@@ -438,3 +438,31 @@ fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password(
         Err(e) => panic!("{e}"),
     }
 }
+
+/// `jpeg` with the size in its frame header changed to `width` by `height`: a picture that
+/// claims to be far bigger than its data.
+fn claiming_size(mut jpeg: Vec<u8>, width: u16, height: u16) -> Vec<u8> {
+    let sof = jpeg
+        .windows(2)
+        .position(|w| w == [0xFF, 0xC0])
+        .expect("a baseline frame header");
+    jpeg[sof + 5..sof + 7].copy_from_slice(&height.to_be_bytes());
+    jpeg[sof + 7..sof + 9].copy_from_slice(&width.to_be_bytes());
+    jpeg
+}
+
+#[test]
+fn a_camera_picture_too_big_is_refused_from_its_header_before_it_is_decoded() {
+    let huge = claiming_size(sample_jpeg([10, 20, 30, 255]), 12_000, 12_000);
+    let started = Instant::now();
+    let why = decode_jpeg_to_frame(&huge).unwrap_err();
+    assert!(
+        why.contains("12000 by 12000 pixels, more than lumap takes from a camera"),
+        "{why}"
+    );
+    // Refused from its header: nothing near the 576 MB the picture would take was decoded.
+    assert!(started.elapsed() < Duration::from_millis(500));
+    // A picture within the limit still decodes.
+    let frame = decode_jpeg_to_frame(&sample_jpeg([10, 20, 30, 255])).unwrap();
+    assert_eq!((frame.width, frame.height), (16, 12));
+}

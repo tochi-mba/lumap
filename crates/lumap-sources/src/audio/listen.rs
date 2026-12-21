@@ -236,10 +236,10 @@ fn extract_features(samples: &[f32], rate: u32) -> Option<Features> {
         .map(|i| 0.5 * (1.0 - (TAU * i as f64 / win as f64).cos()))
         .collect();
     let fb = build_filterbank(win, rate);
-    let mut mel_raw = vec![vec![0.0; MEL_BANDS]; frames];
+    let mut mel_raw = vec![0.0f32; frames * MEL_BANDS];
     let (mut full_rms, mut low_rms, mut chroma) = (Vec::new(), Vec::new(), Vec::new());
     let (mut re, mut im, mut power) = (vec![0.0; win], vec![0.0; win], vec![0.0; win / 2 + 1]);
-    for (t, mel_t) in mel_raw.iter_mut().enumerate() {
+    for (t, mel_t) in mel_raw.chunks_exact_mut(MEL_BANDS).enumerate() {
         let mut sq = 0.0;
         for i in 0..win {
             let s = samples.get(t * hop + i).copied().unwrap_or(0.0);
@@ -255,7 +255,7 @@ fn extract_features(samples: &[f32], rate: u32) -> Option<Features> {
         }
         low_rms.push((power[1..=fb.low_bins].iter().sum::<f64>() / (win * win) as f64).sqrt());
         for (b, w) in fb.mel_weights.iter().enumerate() {
-            mel_t[b] = w.iter().map(|&(k, wt)| power[k] * wt).sum();
+            mel_t[b] = w.iter().map(|&(k, wt)| power[k] * wt).sum::<f64>() as f32;
         }
         let mut cv = [0.0; CHROMA_BINS];
         for (c, bw) in fb.chroma_map.iter().enumerate() {
@@ -276,9 +276,10 @@ fn extract_features(samples: &[f32], rate: u32) -> Option<Features> {
     })
 }
 
-fn band_flux_curves(mel_raw: &[Vec<f64>], ends: &[usize; 4]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
-    let frames = mel_raw.len();
-    let mean_band = mean(&mel_raw.iter().map(|r| mean(r)).collect::<Vec<_>>()).max(1e-12);
+fn band_flux_curves(mel_raw: &[f32], ends: &[usize; 4]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let frames = mel_raw.len() / MEL_BANDS;
+    let total: f64 = mel_raw.iter().map(|&v| f64::from(v)).sum();
+    let mean_band = (total / mel_raw.len().max(1) as f64).max(1e-12);
     let mut prev = vec![0.0; MEL_BANDS];
     let (mut onsets, mut kick, mut mid) = (vec![0.0; frames], vec![0.0; frames], vec![0.0; frames]);
     let counts = [0, 1, 2, 3].map(|g| {
@@ -291,7 +292,7 @@ fn band_flux_curves(mel_raw: &[Vec<f64>], ends: &[usize; 4]) -> (Vec<f64>, Vec<f
             while b >= ends[g] && g < 3 {
                 g += 1;
             }
-            let log_v = (1.0 + 50.0 * mel_raw[t][b] / mean_band).ln();
+            let log_v = (1.0 + 50.0 * f64::from(mel_raw[t * MEL_BANDS + b]) / mean_band).ln();
             if t > 0 {
                 fg[g] += (log_v - prev[b]).max(0.0) / counts[g];
             }

@@ -49,6 +49,29 @@ pub const AUTH_REQUIRED_MSG: &str = "Camera asked for a username and password";
 /// Maximum accepted single MJPEG or JPEG snapshot frame size (`16 MiB`).
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const MAX_DIM_PIXELS: u64 = 7680 * 4320;
+
+/// Decodes one JPEG a camera sent, refusing it from its header, before a pixel is decoded,
+/// when it is bigger than [`MAX_DIM_PIXELS`]: a picture that claims to be huge would otherwise
+/// take gigabytes to decode only to be thrown away.
+pub(super) fn decode_capped_jpeg(jpeg: &[u8]) -> Result<image::RgbaImage, String> {
+    use image::ImageDecoder as _;
+    let decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(jpeg))
+        .map_err(|e| format!("invalid JPEG frame: {e}"))?;
+    let (width, height) = decoder.dimensions();
+    if width == 0 || height == 0 {
+        return Err(format!("invalid JPEG frame dimensions {width}x{height}"));
+    }
+    if u64::from(width) * u64::from(height) > MAX_DIM_PIXELS {
+        return Err(format!(
+            "the camera sent a picture of {width} by {height} pixels, more than lumap takes \
+             from a camera ({} megapixels)",
+            MAX_DIM_PIXELS / 1_000_000
+        ));
+    }
+    let picture = image::DynamicImage::from_decoder(decoder)
+        .map_err(|e| format!("invalid JPEG frame: {e}"))?;
+    Ok(picture.to_rgba8())
+}
 const FFMPEG_START_TIMEOUT: Duration = Duration::from_secs(12);
 const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const HTTP_START_TIMEOUT: Duration = Duration::from_secs(5);
