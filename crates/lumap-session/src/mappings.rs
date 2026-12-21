@@ -211,6 +211,11 @@ pub fn list_in(dir: &Path) -> Vec<SavedMapping> {
 pub const SCANS_INSIDE: &str = "This room's scans are in the folder it would be saved over, so \
      nothing was saved. Save it under another name, or save the show first.";
 
+/// Said when a room would be saved over the open show's own scan folder (its scans, the spots
+/// walked around and the photos of every projector).
+pub const SHOW_SCANS: &str = "The room would be saved over this show's own scan folder, so \
+     nothing was saved. Save it under another name or in another folder.";
+
 /// Saves or exports `project`'s room mapping to `dest_toml`, optionally bundling scans beside it.
 pub fn export_to(
     project: &Project,
@@ -249,6 +254,12 @@ pub fn export_to(
         .any(holds)
     {
         return Err(SCANS_INSIDE.into());
+    }
+    // Under the show's own name beside it, the bundle's folder is the show's scan root: never
+    // replace or remove that, whatever scans are included.
+    if project_path.is_some_and(|show| folders::overlap(&scan_root_abs, &crate::scan::scan_root(show)))
+    {
+        return Err(SHOW_SCANS.into());
     }
     std::fs::create_dir_all(target_dir).map_err(|e| format!("{}: {e}", target_dir.display()))?;
     // Built whole beside the old folder, then put in its place.
@@ -526,6 +537,40 @@ mod tests {
         assert_eq!(kept.unwrap(), "kept");
         assert!(show_dir.join("gala.scan/left/scan.toml").is_file());
         assert!(!beside.exists());
+    }
+
+    #[test]
+    fn a_map_exported_beside_its_show_under_its_name_never_touches_the_shows_scan_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let show_dir = tmp.path().join("show");
+        let show = show_dir.join("gala.lumap.toml");
+        let root = show_dir.join("gala.scan");
+        let walked = root.join("walkaround");
+        std::fs::create_dir_all(&walked).unwrap();
+        std::fs::write(walked.join("spot.toml"), "kept").unwrap();
+        scan_at(&root.join("right"), "other projector");
+        // This projector's scan lies elsewhere, outside the show's scan folder.
+        let mut p = demo_project();
+        p.outputs[0].scan = Some("elsewhere/left".into());
+        scan_at(&show_dir.join("elsewhere").join("left"), "left");
+        let beside = show_dir.join("gala.lumap-map.toml");
+        for include_scans in [false, true] {
+            let err = export_to(&p, Some(&show), &beside, "Gala", "", include_scans).unwrap_err();
+            assert_eq!(err, SHOW_SCANS, "include_scans {include_scans}");
+            assert_eq!(std::fs::read_to_string(walked.join("spot.toml")).unwrap(), "kept");
+            assert!(root.join("right").join("scan.toml").is_file());
+            assert!(!beside.exists());
+            assert!(!show_dir.join("gala.scan.coming").exists());
+        }
+        // No scan at all: still refused, the folder stays.
+        let bare = demo_project();
+        let err = export_to(&bare, Some(&show), &beside, "Gala", "", false).unwrap_err();
+        assert_eq!(err, SHOW_SCANS);
+        assert!(walked.join("spot.toml").is_file());
+        // Under another name beside the show it saves.
+        let other = show_dir.join("gala-desk.lumap-map.toml");
+        assert!(export_to(&p, Some(&show), &other, "Desk", "", true).unwrap().has_scan);
+        assert!(walked.join("spot.toml").is_file());
     }
 
     #[test]

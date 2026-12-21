@@ -78,6 +78,24 @@ pub fn holds(outer: &Path, inner: &Path) -> bool {
     }
 }
 
+/// `path` with links and `..` resolved; when it is not there yet, its parent resolved with its
+/// name added. `None` when neither can be resolved.
+fn resolved(path: &Path) -> Option<PathBuf> {
+    path.canonicalize().ok().or_else(|| {
+        let name = path.file_name()?;
+        Some(path.parent()?.canonicalize().ok()?.join(name))
+    })
+}
+
+/// True when `a` and `b` are one folder or one lies inside the other, once both are resolved
+/// (either may not be there yet, as long as its parent is).
+pub fn overlap(a: &Path, b: &Path) -> bool {
+    match (resolved(a), resolved(b)) {
+        (Some(a), Some(b)) => a.starts_with(&b) || b.starts_with(&a),
+        _ => false,
+    }
+}
+
 /// Removes the folder `dir` and all in it, only when it lies strictly inside `within`. A
 /// folder that is not there is not an error.
 pub fn remove_inside(dir: &Path, within: &Path) -> std::io::Result<()> {
