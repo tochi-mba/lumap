@@ -187,6 +187,14 @@ impl Jukebox {
         }
     }
 
+    /// The player, when it has been made: asking it something must not make it.
+    fn made_out(&self) -> Option<&Arc<dyn AudioOut>> {
+        match &self.player {
+            Player::Given(out) => Some(out),
+            Player::System(made) => made.get(),
+        }
+    }
+
     /// How loud songs play, 0 to 1.
     pub fn volume(&self) -> f64 {
         self.volume
@@ -754,6 +762,11 @@ impl Jukebox {
         }
         self.reap(soundtrack);
         self.start_wanted(soundtrack, &segments, base, t);
+        // What the player found out after the fact: its sound stopped reaching the speakers.
+        // The player has logged it already.
+        if let Some(why) = self.made_out().and_then(|out| out.take_trouble()) {
+            self.trouble = Some(why);
+        }
         let over = segments.last().is_none_or(|s| t >= s.start + s.end);
         if over && self.sounding.is_empty() {
             self.stop();

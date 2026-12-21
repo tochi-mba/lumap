@@ -150,6 +150,13 @@ player*.
    level**), lumap's own mixer could not open a sound output. Check that Windows has a sound
    output and that no other app holds it alone, then reopen the show.
 3. A song row with *This file is missing* lost its file: add the song again.
+4. If the sound stops during a show and the status line says *The sound stopped reaching the
+   speakers, so lumap started it again. If they were unplugged or switched off, plug them back
+   in and the sound comes back by itself.*, the speakers or headphones went away (unplugged,
+   switched off, or a wireless one out of range). Plug them back in or switch them on: lumap
+   tries again every second or so and the sound comes back without reopening the show. The
+   show's picture and cues go on meanwhile, and closing lumap or opening another show is
+   never held up by it.
 
 ### The show stutters
 

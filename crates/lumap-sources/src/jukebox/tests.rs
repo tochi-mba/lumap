@@ -131,6 +131,27 @@ fn a_player_that_will_not_start_is_reported_once_and_the_show_goes_on() {
 }
 
 #[test]
+fn sound_that_stopped_reaching_the_speakers_is_said_once_and_the_music_runs_on() {
+    let out = FakeOut::new(0.0);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let s = two_songs();
+    j.play(0.0, 0.0);
+    tick(&mut j, &out, &s, 0.0);
+    assert_eq!(j.trouble, None);
+    // The mixer found its sink lost, after the song had started.
+    out.tell_trouble(crate::audio::sink::SOUND_LOST);
+    tick(&mut j, &out, &s, 0.5);
+    assert_eq!(
+        j.trouble.take().as_deref(),
+        Some(crate::audio::sink::SOUND_LOST)
+    );
+    tick(&mut j, &out, &s, 1.0);
+    assert_eq!(j.trouble, None, "said once");
+    assert!(j.playing(), "the show's clock runs on");
+    assert_eq!(out.stopped(), 0, "the song was not stopped for it");
+}
+
+#[test]
 fn a_song_that_ends_without_being_heard_is_named() {
     let out = FakeOut::mute();
     let mut j = Jukebox::new(Arc::new(out.clone()));

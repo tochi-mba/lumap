@@ -355,6 +355,7 @@ struct FakeState {
     places: Vec<Place>,
     lowpasses: Vec<f64>,
     levels: Option<[f32; 2]>,
+    trouble: Option<String>,
 }
 
 /// A player for tests: it plays nothing, keeps a list of what it was asked to play, and its
@@ -505,6 +506,12 @@ impl FakeOut {
     pub fn set_levels(&self, levels: Option<[f32; 2]>) {
         self.state().levels = levels;
     }
+
+    /// Makes the fake say `why` once ([`AudioOut::take_trouble`]), as the mixer does when its
+    /// sound stopped reaching the speakers.
+    pub fn tell_trouble(&self, why: &str) {
+        self.state().trouble = Some(why.to_string());
+    }
 }
 
 struct FakeVoice {
@@ -538,6 +545,10 @@ impl AudioOut for FakeOut {
 
     fn available(&self) -> bool {
         self.broken.is_none()
+    }
+
+    fn take_trouble(&self) -> Option<String> {
+        self.state().trouble.take()
     }
 
     fn levels(&self) -> Option<[f32; 2]> {

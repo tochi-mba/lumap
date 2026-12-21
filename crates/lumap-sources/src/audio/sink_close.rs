@@ -22,11 +22,19 @@ pub(super) const CLOSE_MAX: Duration = Duration::from_secs(3);
 /// How often the closing thread looks whether the player has ended.
 const POLL: Duration = Duration::from_millis(10);
 
+/// Stops a sink's player from another thread, so a write it no longer takes returns.
+pub(crate) type Stopper = std::sync::Arc<dyn Fn() + Send + Sync>;
+
 /// A sink the mixer's thread plays through, that can be let go of gently.
-pub(super) trait OutSink: PcmSink {
+pub(crate) trait OutSink: PcmSink {
     /// Closes the pipe with `unheard` frames still to be heard, and lets the player finish them
     /// before it is stopped. Never waits.
     fn close(self: Box<Self>, unheard: usize);
+    /// How to stop the player from another thread while a write to it is held (see
+    /// `sink_watch.rs`); `None` when it cannot be.
+    fn stopper(&self) -> Option<Stopper> {
+        None
+    }
 }
 
 /// A player process, as the closing thread sees it.

@@ -67,6 +67,12 @@ impl MixerEngine {
         }
         true
     }
+
+    /// Keeps `why` the sound stopped reaching the speakers for whoever asks next
+    /// ([`MixedAudioOut::take_decode_trouble`]); the mixer's thread says it once a loss.
+    pub(crate) fn tell_sound_lost(&mut self, why: &str) {
+        self.decode_troubles.pending = Some(why.to_string());
+    }
 }
 
 impl MixedAudioOut {
@@ -114,7 +120,8 @@ impl MixedAudioOut {
     }
 
     /// Why a sound started earlier could not be decoded, once for each file and once taken:
-    /// found out on its decoding thread, after `start` had returned.
+    /// found out on its decoding thread, after `start` had returned. Also that the sound
+    /// stopped reaching the speakers ([`super::super::sink::SOUND_LOST`]), once a loss.
     pub fn take_decode_trouble(&self) -> Option<String> {
         self.engine().decode_troubles.pending.take()
     }

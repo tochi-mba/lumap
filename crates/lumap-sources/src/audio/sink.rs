@@ -20,13 +20,20 @@ use std::f64::consts::TAU;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 #[path = "sink_close.rs"]
 mod close;
-use close::OutSink;
+#[path = "sink_pump.rs"]
+mod pump;
+#[path = "sink_watch.rs"]
+mod watch;
+pub(super) use close::{OutSink, Stopper};
+pub(super) use pump::pump_system_sink;
+#[cfg(test)]
+pub(super) use pump::pump_with;
+pub use watch::{SOUND_LOST, STALL};
 
 /// Decoded interleaved stereo `f32` PCM clip at [`SAMPLE_RATE`].
 #[derive(Debug, Clone, PartialEq)]
@@ -173,8 +180,9 @@ pub fn wav_stream_header_for(topology: SpeakerTopology) -> Vec<u8> {
 /// Persistent `ffplay -f wav -nodisp -i pipe:0` output stream. It ends by itself once its pipe
 /// is closed and it has played what it was sent (`-autoexit`).
 pub struct FfplaySink {
-    /// `None` once let go of (see `sink_close.rs`).
-    child: Option<Child>,
+    /// `None` once let go of (see `sink_close.rs`). Shared, so a write it no longer takes can be
+    /// ended by stopping it from another thread (see `sink_watch.rs`).
+    child: Arc<Mutex<Option<Child>>>,
     stdin: Option<ChildStdin>,
     /// Bytes in one frame of the stream.
     frame_bytes: usize,
@@ -232,7 +240,7 @@ impl FfplaySink {
             return Err(format!("ffplay sink write failed: {e}"));
         }
         Ok(Self {
-            child: Some(child),
+            child: Arc::new(Mutex::new(Some(child))),
             stdin: Some(stdin),
             frame_bytes: topology.pcm_channels().max(1) * 2,
             heard,
@@ -261,16 +269,29 @@ impl OutSink for FfplaySink {
         let tail = (close::TAIL.as_secs_f64() * f64::from(SAMPLE_RATE)) as usize;
         let _ = self.write_s16(&vec![0; tail * self.frame_bytes]);
         drop(self.stdin.take());
-        if let Some(child) = self.child.take() {
+        if let Some(child) = lock_child(&self.child).take() {
             close::let_finish(child, close::close_within(unheard + tail));
         }
     }
+
+    fn stopper(&self) -> Option<Stopper> {
+        let child = Arc::clone(&self.child);
+        Some(Arc::new(move || {
+            if let Some(child) = lock_child(&child).as_mut() {
+                let _ = child.kill();
+            }
+        }))
+    }
+}
+
+fn lock_child(child: &Mutex<Option<Child>>) -> std::sync::MutexGuard<'_, Option<Child>> {
+    child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Drop for FfplaySink {
     /// A sink dropped without being closed (it would not take what it was sent) is stopped.
     fn drop(&mut self) {
-        if let Some(child) = self.child.as_mut() {
+        if let Some(child) = lock_child(&self.child).as_mut() {
             close::Player::stop(child);
         }
     }
@@ -322,142 +343,6 @@ pub fn blocks_due(elapsed: f64, written: u64) -> u64 {
 pub fn frames_unheard(written: u64, played: Option<f64>) -> usize {
     let heard = played.map_or(0, |p| (p.max(0.0) * f64::from(SAMPLE_RATE)) as u64);
     usize::try_from(written.saturating_sub(heard)).unwrap_or(usize::MAX)
-}
-
-/// How long a sink that was lost, or would not open, is left alone before another is tried: an
-/// `ffplay` that will not run must not be started over and over.
-const RETRY: Duration = Duration::from_secs(1);
-
-/// Opens the sink for a speaker topology and output device.
-type OpenSink<'a> = dyn Fn(SpeakerTopology, Option<&str>) -> Result<Box<dyn OutSink>, String> + 'a;
-
-/// An open sink, and the clock it is fed by. Let go of, it closes its sink gently, so what was
-/// written is heard to the end (see `sink_close.rs`).
-struct Feeding {
-    /// `None` when `ffplay` would not start or has gone: the mix is rendered all the same, so
-    /// songs go on and end, and another start is tried later.
-    sink: Option<Box<dyn OutSink>>,
-    topology: SpeakerTopology,
-    device: Option<String>,
-    since: Instant,
-    written: u64,
-    /// When the sink was lost.
-    lost: Option<Instant>,
-}
-
-impl Feeding {
-    fn open(open: &OpenSink<'_>, topology: SpeakerTopology, device: Option<String>) -> Self {
-        let sink = open(topology, device.as_deref()).ok();
-        Self {
-            lost: sink.is_none().then(Instant::now),
-            sink,
-            topology,
-            device,
-            since: Instant::now(),
-            written: 0,
-        }
-    }
-
-    /// Writes the blocks that are due. False when it is time to open another sink.
-    fn feed(
-        &mut self,
-        engine: &Mutex<MixerEngine>,
-        pcm: &mut Vec<i16>,
-        bytes: &mut Vec<u8>,
-    ) -> bool {
-        let block = BLOCK_FRAMES as u64;
-        let mut elapsed = self.since.elapsed().as_secs_f64();
-        let wanted = (elapsed * f64::from(SAMPLE_RATE)) as u64 + LEAD_BLOCKS * block;
-        let behind = wanted.saturating_sub(self.written);
-        if behind > MAX_BURST * block {
-            // Far behind (the computer slept, or stalled): take up from now, and leave what
-            // was missed unplayed.
-            let skip = (behind - MAX_BURST * block) as f64 / f64::from(SAMPLE_RATE);
-            self.since += Duration::from_secs_f64(skip);
-            elapsed -= skip;
-        }
-        for _ in 0..blocks_due(elapsed, self.written) {
-            {
-                let mut guard = engine.lock().unwrap_or_else(PoisonError::into_inner);
-                let played = self.sink.as_ref().and_then(|s| s.played());
-                guard.set_latency(if self.sink.is_some() {
-                    frames_unheard(self.written, played)
-                } else {
-                    0
-                });
-                guard.render_frames(BLOCK_FRAMES, pcm);
-            }
-            self.written += block;
-            let Some(sink) = self.sink.as_mut() else {
-                continue;
-            };
-            bytes.clear();
-            for s in pcm.iter() {
-                bytes.extend_from_slice(&s.to_le_bytes());
-            }
-            if sink.write_s16(bytes).is_err() {
-                self.sink = None;
-                self.lost = Some(Instant::now());
-            }
-        }
-        self.lost.is_none_or(|at| at.elapsed() < RETRY)
-    }
-}
-
-impl Drop for Feeding {
-    fn drop(&mut self) {
-        if let Some(sink) = self.sink.take() {
-            let unheard = frames_unheard(self.written, sink.played());
-            sink.close(unheard);
-        }
-    }
-}
-
-/// Feeds the mixer's blocks to `ffplay` by the clock for as long as something plays, and lets
-/// the sink go when nothing does.
-pub(super) fn pump_system_sink(engine: &Mutex<MixerEngine>, stop: &AtomicBool, tools: &Tools) {
-    pump_with(engine, stop, &|topology, device| {
-        FfplaySink::open_with(tools, topology, device).map(|s| Box::new(s) as Box<dyn OutSink>)
-    });
-}
-
-/// [`pump_system_sink`] through the sinks `open` makes.
-fn pump_with(engine: &Mutex<MixerEngine>, stop: &AtomicBool, open: &OpenSink<'_>) {
-    let mut feeding: Option<Feeding> = None;
-    let mut pcm = Vec::new();
-    let mut bytes = Vec::with_capacity(BLOCK_FRAMES * CHANNELS * 2);
-    let mut applied_ver = u64::MAX;
-    while !stop.load(Ordering::Relaxed) {
-        let ver = lumap_core::room_sound::active_speaker_setup_version();
-        let (active, topology, device) = {
-            let mut guard = engine.lock().unwrap_or_else(PoisonError::into_inner);
-            if ver != applied_ver {
-                applied_ver = ver;
-                guard.set_speaker_setup(lumap_core::room_sound::active_speaker_setup());
-            }
-            (
-                guard.active_count() > 0,
-                guard.output_topology(),
-                guard.output_device().map(str::to_string),
-            )
-        };
-        if !active {
-            feeding = None;
-            std::thread::sleep(Duration::from_millis(12));
-            continue;
-        }
-        if feeding
-            .as_ref()
-            .is_some_and(|f| f.topology != topology || f.device != device)
-        {
-            feeding = None;
-        }
-        let fed = feeding.get_or_insert_with(|| Feeding::open(open, topology, device));
-        if !fed.feed(engine, &mut pcm, &mut bytes) {
-            feeding = None;
-        }
-        std::thread::sleep(WAKE);
-    }
 }
 
 #[allow(clippy::too_many_arguments)]

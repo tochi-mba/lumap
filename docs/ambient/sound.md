@@ -47,6 +47,13 @@ The last moment of a sound is heard whole. When nothing plays any more, lumap le
 what it was sent to the end before it closes, waiting at most a few seconds and never holding
 up the picture, so a song or the room's last sound is not cut off.
 
+Sound that stops reaching the speakers comes back by itself. When the speakers or headphones
+go away during a show (unplugged, or switched off), ffplay can stop taking sound without
+closing. After two seconds of that lumap stops it, says once on the status line that the sound
+stopped reaching the speakers, and starts another a second later, again and again until the
+speakers are back. The picture never waits for it, and neither does closing lumap or opening
+another show.
+
 The wall loops belong to the show that is open. Opening another show, or starting a new one,
 stops the loops the last show was playing; the loops the next show has (its own, or the room's
 it takes in) start then. That is the same when the playlist, the demo or a saved spot brings

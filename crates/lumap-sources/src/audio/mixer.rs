@@ -935,7 +935,7 @@ impl MixedAudioOut {
 impl Drop for MixedAudioOut {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        // A sink that stopped reading never lets the thread end: wait a little, never forever.
+        // A sink that stopped reading is stopped by its watcher (sink_watch.rs): wait a little.
         let Some(h) = self.worker.take() else { return };
         let give_up = std::time::Instant::now() + std::time::Duration::from_millis(250);
         while !h.is_finished() && std::time::Instant::now() < give_up {
