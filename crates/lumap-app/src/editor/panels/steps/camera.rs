@@ -910,6 +910,7 @@ mod tests {
     use lumap_core::project::{demo_project, Placement};
     use lumap_sources::live_input::camera::FakeCamera;
     use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn aim_it_handles_unplaced_closed_window_question_live_region_and_esc() {
@@ -963,9 +964,24 @@ mod tests {
             .any(|n| n.accesskit_node().live() == egui::accesskit::Live::Polite);
         assert!(has_live_status);
 
-        // Pressing "No" reveals projector input advice + "Bring the window to the front".
+        // The picture comes from a camera thread in real time; when it lands it pushes "No" down
+        // and scrolls the card. On a slow runner (Windows CI) it landed between reading where
+        // "No" was and the click arriving there. Wait for it, then for "No" to stay put.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while h.query_by_label("Camera picture").is_none() {
+            assert!(Instant::now() < deadline, "the camera picture never came");
+            std::thread::sleep(Duration::from_millis(5));
+            h.run_steps(1);
+        }
         h.get_by_label("No").scroll_to_me();
         h.run_steps(22);
+        let mut at = h.get_by_label("No").rect();
+        let still = (0..20).any(|_| {
+            h.run_steps(1);
+            let now = h.get_by_label("No").rect();
+            std::mem::replace(&mut at, now) == now
+        });
+        assert!(still, "\"No\" keeps moving");
         h.get_by_label("No").click();
         h.run_steps(6);
         assert!(h.query_by_label("Bring the window to the front").is_some());
