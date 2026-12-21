@@ -66,6 +66,12 @@ fn fresh_token(salt: u128) -> String {
     hex_lower(&bytes)
 }
 
+/// A fresh random 128-bit secret as 32 hex characters, for a new inbound webhook.
+#[must_use]
+pub fn fresh_secret() -> String {
+    fresh_token(0x686f_6f6b)
+}
+
 impl RemoteAuth {
     /// Generates a fresh 128-bit cryptographic bearer token, one more for each scoped role,
     /// and a 6-digit PIN.

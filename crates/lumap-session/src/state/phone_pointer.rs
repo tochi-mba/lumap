@@ -527,16 +527,21 @@ impl Editor {
         input: &PhonePointerInput,
         now_s: f64,
     ) -> Result<bool, String> {
+        // The server names who a pointer belongs to; a packet that does not say is never
+        // filed under the tag in its body.
+        if input.owner.trim().is_empty() {
+            return Err("A phone pointer needs the phone or seat it belongs to.".into());
+        }
         let surfaces = self.remote_room_surfaces();
         let mut stale_settle: Option<(GrabTarget, String)> = None;
         let step = with_hub_mut(
             self.session_id,
             |hub| -> Result<Option<PointerStep>, String> {
-                stale_settle = park_idle_pointers(hub, &input.client_id, now_s);
+                stale_settle = park_idle_pointers(hub, &input.owner, now_s);
                 ensure_pointer_slot(hub, input, now_s)?;
                 let entry = hub
                     .entries
-                    .get_mut(&input.client_id)
+                    .get_mut(&input.owner)
                     .ok_or_else(|| "pointer missing".to_string())?;
                 if input.seq <= entry.last_seq {
                     return Ok(None);
@@ -699,16 +704,18 @@ fn ensure_pointer_slot(
     input: &PhonePointerInput,
     now_s: f64,
 ) -> Result<(), String> {
-    if hub.entries.contains_key(&input.client_id) {
+    if let Some(entry) = hub.entries.get_mut(&input.owner) {
+        // The page may pick a new tag (a reload); the pointer stays the caller's.
+        input.client_id.clone_into(&mut entry.client_id);
         return Ok(());
     }
     if hub.entries.len() >= MAX_PHONE_POINTERS {
         let evict = hub
             .entries
-            .values()
-            .filter(|e| !e.active && e.grabbing.is_none())
-            .min_by(|a, b| a.last_seen_s.total_cmp(&b.last_seen_s))
-            .map(|e| e.client_id.clone())
+            .iter()
+            .filter(|(_, e)| !e.active && e.grabbing.is_none())
+            .min_by(|(_, a), (_, b)| a.last_seen_s.total_cmp(&b.last_seen_s))
+            .map(|(owner, _)| owner.clone())
             .ok_or_else(|| "All 4 phone pointer slots are currently active.".to_string())?;
         hub.entries.remove(&evict);
     }
@@ -717,7 +724,7 @@ fn ensure_pointer_slot(
         .find(|s| !used.contains(s))
         .unwrap_or(0);
     hub.entries.insert(
-        input.client_id.clone(),
+        input.owner.clone(),
         PhonePointerEntry {
             slot,
             client_id: input.client_id.clone(),
@@ -801,7 +808,7 @@ fn apply_grab_state(
     grab_candidate: Option<GrabTarget>,
 ) -> Result<GrabOutcome, String> {
     let (mut sfx_events, mut drop_commit) = (Vec::new(), None);
-    let Some(entry) = hub.entries.get_mut(&input.client_id) else {
+    let Some(entry) = hub.entries.get_mut(&input.owner) else {
         return Ok(GrabOutcome {
             drop_commit,
             sfx_events,
@@ -832,14 +839,10 @@ fn apply_grab_state(
     } else if want_start && entry.grabbing.is_none() {
         if let (Some(target), Some(surf)) = (grab_candidate, aim_surf) {
             let key = target_lock_key(&target);
-            if hub
-                .grab_locks
-                .get(&key)
-                .is_some_and(|o| o != &input.client_id)
-            {
+            if hub.grab_locks.get(&key).is_some_and(|o| o != &input.owner) {
                 return Err("That item is being moved by another phone.".into());
             }
-            hub.grab_locks.insert(key, input.client_id.clone());
+            hub.grab_locks.insert(key, input.owner.clone());
             entry.grabbing = Some(PhoneGrabState {
                 target,
                 origin_surface: surf.to_string(),

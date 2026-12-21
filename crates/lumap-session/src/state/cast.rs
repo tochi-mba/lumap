@@ -3,6 +3,7 @@
 
 use super::ambient::{Content, Put};
 use super::Editor;
+use lumap_control::web::cast::cast_upload_dir;
 use lumap_core::ambient::zones::Zone;
 use lumap_core::cast_rules::{
     compute_side_by_side_zones, pick_free_neighbor_wall, read_cast_rules_config,
@@ -14,7 +15,7 @@ use lumap_core::project::{Playback, SourceKind, WidgetConfig, WidgetKind};
 use lumap_core::spatial_grab::SpatialSoundEvent;
 use lumap_core::widget_controls::WallTransportHud;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 /// Request to cast a URL, uploaded image/video, text note, or ambient preset onto a surface.
@@ -75,8 +76,6 @@ struct TemporaryCastEntry {
     cast_id: String,
     piece_id: String,
     _surface_id: String,
-    pinned: bool,
-    cached_file: Option<PathBuf>,
     expires_at_s: Option<f64>,
     previous_piece_id: Option<String>,
 }
@@ -190,11 +189,10 @@ impl Editor {
         Ok((dest, validated))
     }
 
-    /// Promotes a temporary cast item (`"Keep in room"`) so session cleanup leaves it intact.
+    /// Promotes a temporary cast item (`"Keep in room"`): it no longer expires.
     pub fn pin_cast_to_room(&mut self, cast_id: &str) -> bool {
         let found = with_cast_mut(self.session_id, |st| {
             if let Some(entry) = st.entries.iter_mut().find(|e| e.cast_id == cast_id) {
-                entry.pinned = true;
                 entry.expires_at_s = None;
                 return true;
             }
@@ -206,36 +204,13 @@ impl Editor {
         found
     }
 
-    /// Removes unpinned temporary cast pieces and their sandboxed cache files.
-    pub fn cleanup_unpinned_casts(&mut self) -> usize {
-        let removed: Vec<TemporaryCastEntry> = with_cast_mut(self.session_id, |st| {
-            let mut gone = Vec::new();
-            let mut keep = Vec::new();
-            for e in st.entries.drain(..) {
-                if e.pinned {
-                    keep.push(e);
-                } else {
-                    gone.push(e);
-                }
-            }
-            st.entries = keep;
-            gone
-        });
-        for e in &removed {
-            let _ = self.ambient_remove(&e.piece_id);
-            if let Some(path) = &e.cached_file {
-                let _ = std::fs::remove_file(path);
-            }
-        }
-        removed.len()
-    }
-
     /// Executes a Phone Cast or Aim-and-Flick request against `self.cast_rules()`.
     pub fn cast_onto_surface(&mut self, req: CastRequest) -> Result<CastOutcome, String> {
         if self.project.surface(&req.surface_id).is_none() {
             return Err(format!("Unknown surface \"{}\".", req.surface_id));
         }
-        let validated_payload = validate_cast_payload(req.kind, &req.payload)?;
+        let upload_dirs = [cast_upload_dir(), self.cast_cache_dir()];
+        let validated_payload = validate_cast_payload(req.kind, &req.payload, &upload_dirs)?;
         let occupants = self.cast_surface_occupants(&req.surface_id);
         let filters: Vec<TargetWidgetFilter> = occupants.iter().map(|(_, f)| *f).collect();
         let (resolved_policy, overlay_secs) =
@@ -290,8 +265,6 @@ impl Editor {
         let placed_id = self.ambient_put_at(put, target_zone)?;
         self.edit_ambient(|p| p.ambient.enabled = true);
 
-        let cached_file = matches!(req.kind, CastKind::Image | CastKind::Video)
-            .then(|| PathBuf::from(&validated_payload));
         let expires_at_s = (policy == ConflictPolicy::TemporaryOverlay)
             .then(|| req.now_s + f64::from(overlay_secs.max(5)));
         with_cast_mut(self.session_id, |st| {
@@ -300,8 +273,6 @@ impl Editor {
                 cast_id: cast_id.clone(),
                 piece_id: placed_id,
                 _surface_id: req.surface_id.clone(),
-                pinned: false,
-                cached_file,
                 expires_at_s,
                 previous_piece_id: prev_piece,
             });
@@ -484,7 +455,34 @@ impl Editor {
     }
 }
 
-fn validate_cast_payload(kind: CastKind, raw: &str) -> Result<String, String> {
+/// `raw` when it names a file inside one of `dirs` (the folders phone uploads are written to),
+/// or why not. The name is checked as written before anything on the disk is touched, so a path
+/// to another computer is never opened; then the file and the folder are resolved (links and
+/// `..` followed) and compared again.
+fn uploaded_file(raw: &str, dirs: &[PathBuf]) -> Result<String, String> {
+    const REFUSED: &str = "Only a photo or film sent from a phone can be cast.";
+    let path = Path::new(raw);
+    let lexically_inside = !path.components().any(|c| matches!(c, Component::ParentDir))
+        && dirs.iter().any(|d| path.starts_with(d));
+    if !lexically_inside {
+        return Err(REFUSED.into());
+    }
+    let real = std::fs::canonicalize(path).map_err(|_| REFUSED.to_string())?;
+    let inside = dirs
+        .iter()
+        .any(|d| std::fs::canonicalize(d).is_ok_and(|real_dir| real.starts_with(real_dir)));
+    if inside && real.is_file() {
+        Ok(raw.to_string())
+    } else {
+        Err(REFUSED.into())
+    }
+}
+
+fn validate_cast_payload(
+    kind: CastKind,
+    raw: &str,
+    upload_dirs: &[PathBuf],
+) -> Result<String, String> {
     match kind {
         CastKind::Url => validate_cast_url(raw),
         CastKind::TextNote => {
@@ -497,7 +495,8 @@ fn validate_cast_payload(kind: CastKind, raw: &str) -> Result<String, String> {
             }
             Ok(trimmed.to_string())
         }
-        CastKind::Image | CastKind::Video | CastKind::AmbientPreset => {
+        CastKind::Image | CastKind::Video => uploaded_file(raw.trim(), upload_dirs),
+        CastKind::AmbientPreset => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
                 return Err("Cast payload cannot be empty.".into());
@@ -604,5 +603,46 @@ mod tests {
             .is_some());
         assert!(ed.pin_cast_to_room(&cast_id));
         assert!(ed.undo_last_cast());
+    }
+
+    #[test]
+    fn a_cast_opens_only_a_file_in_the_upload_folder() {
+        use lumap_control::web::cast::CastRouteAction;
+        use lumap_control::web::RemoteCommand;
+        let mut ed = Editor::new(demo_project(), None);
+        let wall = ed.project.surfaces[0].id.clone();
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        let outside_dir =
+            std::env::temp_dir().join(format!("lumap-not-uploads-{}", std::process::id()));
+        std::fs::create_dir_all(&outside_dir).unwrap();
+        let outside = outside_dir.join("private.png");
+        std::fs::write(&outside, png).unwrap();
+        let inside_dir = cast_upload_dir();
+        std::fs::create_dir_all(&inside_dir).unwrap();
+        let inside = inside_dir.join(format!("cast-test-{}.png", std::process::id()));
+        std::fs::write(&inside, png).unwrap();
+        let escape = inside_dir
+            .join("..")
+            .join(outside_dir.file_name().unwrap())
+            .join("private.png");
+        let cast = |path: &Path| {
+            RemoteCommand::Cast(CastRouteAction::CastItem {
+                cast_id: None,
+                kind: CastKind::Image,
+                surface_id: wall.clone(),
+                payload: path.to_string_lossy().into_owned(),
+                title: None,
+                policy_override: Some(ConflictPolicy::AutoReplaceExisting),
+                via_flick: false,
+            })
+        };
+        assert!(ed.run_remote_command(cast(&outside), 1.0).is_err());
+        assert!(ed.run_remote_command(cast(&escape), 1.0).is_err());
+        assert!(ed
+            .run_remote_command(cast(Path::new(r"\\192.168.1.77\share\a.png")), 1.0)
+            .is_err());
+        assert_eq!(ed.run_remote_command(cast(&inside), 2.0), Ok(true));
+        let _ = std::fs::remove_file(&inside);
+        let _ = std::fs::remove_dir_all(&outside_dir);
     }
 }

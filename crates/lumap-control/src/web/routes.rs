@@ -344,17 +344,19 @@ fn parse_routes(
             }
         }
         ("POST", "/api/pointer/phone") => match serde_json::from_str::<PhonePointerBody>(body) {
-            Ok(b) => match b.into_input() {
-                Ok(input) => {
-                    let game_on = state.game.as_ref().is_some_and(|g| g.active);
-                    if !role.runs_the_room() && !game_on {
-                        reply(403, "application/json", FORBIDDEN.into())
-                    } else {
-                        ok(vec![RemoteCommand::PhonePointer(input)])
-                    }
+            Ok(b) => {
+                let game_on = state.game.as_ref().is_some_and(|g| g.active);
+                let owner = b.owner(role, phone_id, seat_id);
+                match owner.filter(|_| role.runs_the_room() || game_on) {
+                    None => reply(403, "application/json", FORBIDDEN.into()),
+                    Some(owner) => match b.into_input(owner) {
+                        Ok(input) => ok(vec![RemoteCommand::PhonePointer(input)]),
+                        Err(why) => {
+                            reply(400, "application/json", format!("{{\"error\":{why:?}}}"))
+                        }
+                    },
                 }
-                Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
-            },
+            }
             Err(e) => reply(
                 400,
                 "application/json",
@@ -767,25 +769,71 @@ mod tests {
             active: true,
             ..Default::default()
         });
-        let guest_on = parse_request_as(
-            RemoteRole::Guest,
-            "POST",
-            "/api/pointer/phone",
-            ptr_body,
-            &st,
-        );
+        let as_seat = |seat: &str, body: &str| {
+            parse_request_with_seat(
+                RemoteRole::Guest,
+                Some(seat),
+                Some(1),
+                "POST",
+                "/api/pointer/phone",
+                body,
+                &st,
+            )
+        };
+        let guest_on = as_seat("seat-one", ptr_body);
         assert_eq!(guest_on.status, 200);
-        let guest_menu = parse_request_as(
-            RemoteRole::Guest,
-            "POST",
-            "/api/pointer/phone",
+        let guest_menu = as_seat(
+            "seat-one",
             r#"{"client_id":"phone-a","seq":8,"mode":"touchpad","action":"menu"}"#,
-            &st,
         );
         assert_eq!(guest_menu.status, 403);
 
         let bad_ptr = parse_request("POST", "/api/pointer/phone", r#"{"client_id":""}"#, &st);
         assert_eq!(bad_ptr.status, 400);
+    }
+
+    #[test]
+    fn a_player_cannot_press_wall_buttons_or_steer_another_phones_pointer() {
+        let st = RemoteState {
+            game: Some(super::super::RemoteGame {
+                active: true,
+                ..Default::default()
+            }),
+            ..RemoteState::default()
+        };
+        let press =
+            r#"{"client_id":"x","seq":1,"abs_x":0.3,"abs_y":0.4,"active":true,"action":"select"}"#;
+        for role in [RemoteRole::Guest, RemoteRole::Game] {
+            let res = parse_request_with_seat(
+                role,
+                Some("seat-two"),
+                Some(2),
+                "POST",
+                "/api/pointer/phone",
+                press,
+                &st,
+            );
+            assert_eq!(res.status, 403, "{role:?} pressed a wall button");
+        }
+        // A packet naming someone else's tag still moves only the caller's own pointer.
+        let steal = r#"{"client_id":"phone-a","seq":18446744073709551615,"active":true}"#;
+        let res = parse_request_with_seat(
+            RemoteRole::Guest,
+            Some("seat-two"),
+            Some(2),
+            "POST",
+            "/api/pointer/phone",
+            steal,
+            &st,
+        );
+        assert_eq!(res.status, 200, "{}", res.body);
+        assert!(matches!(
+            res.commands.as_slice(),
+            [RemoteCommand::PhonePointer(p)] if p.owner == "seat:seat-two"
+        ));
+        // A player with neither a seat nor a remembered phone has no pointer to move.
+        let anon = parse_request_as(RemoteRole::Guest, "POST", "/api/pointer/phone", steal, &st);
+        assert_eq!(anon.status, 403);
     }
 
     #[test]

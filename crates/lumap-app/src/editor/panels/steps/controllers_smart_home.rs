@@ -309,9 +309,10 @@ fn smart_home_inbound_section(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     if ui
         .button("+ Add inbound webhook")
-        .on_hover_text("Create a local /api/hook/<id> trigger endpoint")
+        .on_hover_text("Create a local /api/hook/<id> trigger endpoint with its own random secret")
         .clicked()
     {
+        // The session gives the new hook a random secret; it is never left open.
         editor.add_inbound_hook(lumap_core::smart_home::InboundHookConfig {
             id: "doorbell".into(),
             name: "Doorbell".into(),
@@ -319,6 +320,9 @@ fn smart_home_inbound_section(ui: &mut egui::Ui, editor: &mut Editor) {
         });
     }
 }
+
+/// What a hook with no secret says on its card: it answers nobody until one is set.
+const HOOK_OFF_WITHOUT_SECRET: &str = "No secret: off until you set one";
 
 fn smart_home_inbound_row(
     ui: &mut egui::Ui,
@@ -371,7 +375,7 @@ fn smart_home_inbound_row(
                         egui::TextEdit::singleline(&mut hook.secret)
                             .password(true)
                             .desired_width(field_w)
-                            .hint_text("Optional Bearer / X-Webhook-Secret"),
+                            .hint_text("Required: Bearer / X-Webhook-Secret"),
                     );
                     *commit |= r.lost_focus();
                     let a11y = format!("Shared secret {}", hook.id);
@@ -383,6 +387,12 @@ fn smart_home_inbound_row(
                             ui,
                             "Secret saved (hidden)",
                             crate::theme::PillTone::Signal,
+                        );
+                    } else {
+                        crate::theme::pill_tone(
+                            ui,
+                            HOOK_OFF_WITHOUT_SECRET,
+                            crate::theme::PillTone::Warning,
                         );
                     }
                 });

@@ -172,11 +172,12 @@ impl InboundHookConfig {
 
     /// Constant-time check for an incoming secret or `Authorization: Bearer <secret>` header.
     ///
-    /// Returns `true` when no secret is configured on this hook.
+    /// A hook with no secret matches nothing: it is off until one is set, so a device on the
+    /// network or a web page cannot fire it.
     #[must_use]
     pub fn matches_secret(&self, provided_or_header: Option<&str>) -> bool {
-        if self.secret.is_empty() {
-            return true;
+        if !self.has_secret() {
+            return false;
         }
         let Some(raw) = provided_or_header else {
             return false;
@@ -297,8 +298,10 @@ mod tests {
             name: "Open".into(),
             secret: String::new(),
         };
-        assert!(open.matches_secret(None));
-        assert!(open.matches_secret(Some("anything")));
+        assert!(!open.matches_secret(None));
+        assert!(!open.matches_secret(Some("anything")));
+        assert!(!open.matches_secret(Some("")));
+        assert!(!open.matches_secret(Some("Bearer ")));
 
         let guarded = InboundHookConfig {
             id: "door".into(),

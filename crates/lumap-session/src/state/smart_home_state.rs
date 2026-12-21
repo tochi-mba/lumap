@@ -147,8 +147,12 @@ impl Editor {
         })
     }
 
-    /// Adds an inbound webhook endpoint with a unique id as one undo step.
+    /// Adds an inbound webhook endpoint with a unique id as one undo step. A hook given no secret
+    /// gets a fresh random one, so a new hook is never open to the whole network.
     pub fn add_inbound_hook(&mut self, mut hook: InboundHookConfig) -> Option<String> {
+        if !hook.has_secret() {
+            hook.secret = lumap_control::web::auth::fresh_secret();
+        }
         let stem = if hook.id.trim().is_empty() {
             "doorbell"
         } else {

@@ -761,4 +761,36 @@ mod smart_home_hook_tests {
         }
         assert!(e.rules.webhook_status["ha_main"].0);
     }
+
+    #[test]
+    fn a_new_inbound_hook_has_a_secret_and_one_without_never_fires() {
+        use lumap_control::web::RemoteCommand;
+        let mut e = Editor::new(demo_project(), None);
+        let id = e
+            .add_inbound_hook(InboundHookConfig {
+                id: "doorbell".into(),
+                name: "Doorbell".into(),
+                secret: String::new(),
+            })
+            .unwrap();
+        let made = e.project.smart_home.inbound_hook(&id).unwrap().clone();
+        assert!(made.secret.len() >= 32, "a new hook gets a random secret");
+        let knock = |secret: Option<&str>| RemoteCommand::InboundHook {
+            hook_id: id.clone(),
+            secret: secret.map(str::to_string),
+            payload_json: "{}".into(),
+        };
+        assert!(e.run_remote_command(knock(None), 1.0).is_err());
+        assert!(e.run_remote_command(knock(Some("anything")), 1.0).is_err());
+        assert!(e.run_remote_command(knock(Some(&made.secret)), 1.0).is_ok());
+
+        // A hook saved before this change with no secret answers nobody, and says why.
+        e.project.smart_home.inbound_hooks[0].secret = String::new();
+        let why = e
+            .run_remote_command(knock(Some("anything")), 2.0)
+            .unwrap_err();
+        assert!(why.contains("no secret"), "{why}");
+        assert_eq!(e.status, why, "the person at the computer sees why");
+        assert!(e.run_remote_command(knock(None), 2.0).is_err());
+    }
 }

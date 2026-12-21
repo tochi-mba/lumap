@@ -1232,6 +1232,7 @@ No projector yet
 No projectors yet
 No room game is running
 No room scan yet
+No secret: off until you set one
 No show running
 No smart home targets yet
 No sound attached
@@ -1319,7 +1320,6 @@ Open this controller now
 Open without saving
 Open...
 Optional .wav / .ogg / .mp3
-Optional Bearer / X-Webhook-Secret
 Options / Start
 Or drag across the camera picture
 Orb
@@ -1573,6 +1573,7 @@ Rename wall button
 Rendering preview...
 Replay knock
 Report a problem
+Required: Bearer / X-Webhook-Secret
 Rescan displays
 Rescan networks
 Rescanning displays...

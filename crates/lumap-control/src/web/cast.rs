@@ -152,6 +152,26 @@ pub fn handle_cast_json_route(
     }
 }
 
+/// The folder phone uploads are written to. A cast of an image or a film may only name a file
+/// that is in it (see [`upload_path_for_id`]); the session checks again before opening one.
+#[must_use]
+pub fn cast_upload_dir() -> PathBuf {
+    std::env::temp_dir().join("lumap-cast-uploads")
+}
+
+/// The path of the upload named `id` (the file name the upload door gave it), or `None` when
+/// `id` is not a bare file name: a phone names an upload, never a place on the disk.
+#[must_use]
+pub fn upload_path_for_id(id: &str) -> Option<PathBuf> {
+    let id = id.trim();
+    let bare = !id.is_empty()
+        && id != "."
+        && id != ".."
+        && !id.contains(['/', '\\', ':'])
+        && !id.chars().any(char::is_control);
+    bare.then(|| cast_upload_dir().join(id))
+}
+
 fn parse_cast_submit(body: &str) -> (ParsedWebRequest, Option<CastRouteAction>) {
     let err = |status: u16, msg: &str| {
         (
@@ -209,7 +229,11 @@ fn parse_cast_submit(body: &str) -> (ParsedWebRequest, Option<CastRouteAction>) 
             }
             t
         }
-        CastKind::Image | CastKind::Video | CastKind::AmbientPreset => {
+        CastKind::Image | CastKind::Video => match upload_path_for_id(&b.payload) {
+            Some(path) => path.to_string_lossy().into_owned(),
+            None => return err(400, "Name an upload by its id."),
+        },
+        CastKind::AmbientPreset => {
             let t = b.payload.trim().to_string();
             if t.is_empty() {
                 return err(400, "Cast payload cannot be empty.");
@@ -432,7 +456,7 @@ fn stream_upload_file(
     } else {
         MAX_CAST_IMAGE_BYTES
     };
-    let dir = std::env::temp_dir().join("lumap-cast-uploads");
+    let dir = cast_upload_dir();
     std::fs::create_dir_all(&dir)
         .map_err(|e| (500, format!("Could not prepare upload dir: {e}")))?;
     let clean = sanitize_upload_filename(safe_name);
@@ -505,6 +529,36 @@ pub fn cast_rules_ui_schema() -> serde_json::Value {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cast_of_an_image_or_film_names_an_upload_never_a_path() {
+        let state = super::super::RemoteState::default();
+        for payload in [
+            r"\\192.168.1.77\share\a.png",
+            "C:/Users/owner/Pictures/private.jpg",
+            "/home/owner/private.jpg",
+            "../../etc/passwd",
+            "..",
+        ] {
+            for kind in ["image", "video"] {
+                let body = serde_json::json!({"kind": kind, "surface": "wall", "payload": payload})
+                    .to_string();
+                let res =
+                    RemoteRole::Room.parse_request_from(None, "POST", "/api/cast", &body, &state);
+                assert_eq!(res.status, 400, "{kind} {payload}: {}", res.body);
+                assert!(res.commands.is_empty(), "{kind} {payload}");
+            }
+        }
+        let body = r#"{"kind":"image","surface":"wall","payload":"cast-7-pic.png"}"#;
+        let res = RemoteRole::Room.parse_request_from(None, "POST", "/api/cast", body, &state);
+        assert_eq!(res.status, 200, "{}", res.body);
+        let expected = cast_upload_dir().join("cast-7-pic.png");
+        assert!(matches!(
+            res.commands.as_slice(),
+            [super::super::RemoteCommand::Cast(CastRouteAction::CastItem { payload, .. })]
+                if std::path::Path::new(payload) == expected
+        ));
+    }
 
     #[test]
     fn guest_role_is_forbidden_from_casting_and_uploading() {

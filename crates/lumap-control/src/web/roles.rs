@@ -176,14 +176,13 @@ impl RemoteRole {
                     self.runs_the_room()
                 }
             },
+            // A player aims and recentres; pressing what is on the wall (a wall button can run
+            // Blackout, a cue or any parameter) stays with the room's links.
             RemoteCommand::PhonePointer(p) => {
                 self.runs_the_room()
                     || (self.plays()
                         && p.grab.is_none()
-                        && matches!(
-                            p.action,
-                            None | Some(PhonePointerAction::Select | PhonePointerAction::Recenter)
-                        ))
+                        && matches!(p.action, None | Some(PhonePointerAction::Recenter)))
             }
             RemoteCommand::InboundHook { .. }
             | RemoteCommand::AssistantAsk(_)
@@ -513,6 +512,7 @@ mod tests {
         let table = [
             (
                 RemoteCommand::PhonePointer(crate::web::wire::PhonePointerInput {
+                    owner: "seat:a".into(),
                     client_id: "p1".into(),
                     seq: 1,
                     mode: crate::web::wire::PhonePointerMode::Gyro,
@@ -531,6 +531,26 @@ mod tests {
             ),
             (
                 RemoteCommand::PhonePointer(crate::web::wire::PhonePointerInput {
+                    owner: "seat:a".into(),
+                    client_id: "p1".into(),
+                    seq: 3,
+                    mode: crate::web::wire::PhonePointerMode::Touchpad,
+                    dx: None,
+                    dy: None,
+                    abs_x: Some(0.3),
+                    abs_y: Some(0.4),
+                    active: true,
+                    locked_beam: false,
+                    grab: None,
+                    recenter: false,
+                    sleep: false,
+                    action: Some(PhonePointerAction::Select),
+                }),
+                &[Full, Room][..],
+            ),
+            (
+                RemoteCommand::PhonePointer(crate::web::wire::PhonePointerInput {
+                    owner: "seat:a".into(),
                     client_id: "p1".into(),
                     seq: 2,
                     mode: crate::web::wire::PhonePointerMode::Touchpad,

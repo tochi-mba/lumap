@@ -1,13 +1,12 @@
 //! Strictly LAN-local outbound Home Assistant / webhook dispatch and host validation.
 
-use crate::http_client::{read_response, HttpResponse};
+use crate::http_client::{Deadline, HttpResponse};
 use lumap_core::smart_home::{SmartHomeTarget, REDACTED};
 use std::fmt;
-use std::io::{BufReader, Write};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Strict connect, write, and read timeout for outbound webhook calls.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -428,8 +427,10 @@ fn execute_http(
                 .into(),
         );
     }
+    // One deadline for the whole exchange: connecting, sending and the full answer.
+    let until = Instant::now() + timeout;
     let addrs = resolve_checked(host_port, allow_non_lan)?;
-    let mut stream = connect_bounded(&addrs, timeout)?;
+    let mut stream = Deadline::new(connect_bounded(&addrs, timeout)?, until);
     let auth = bearer_token
         .filter(|t| !t.is_empty())
         .map_or_else(String::new, |t| format!("Authorization: Bearer {t}\r\n"));
@@ -451,10 +452,11 @@ fn execute_http(
         wire.extend_from_slice(body_bytes);
     }
     stream
-        .write_all(&wire)
-        .and_then(|()| stream.flush())
+        .send(&wire)
         .map_err(|e| format!("Request failed: {e}"))?;
-    read_response(BufReader::new(stream)).map_err(|e| format!("Hub did not respond in time: {e}"))
+    stream
+        .receive()
+        .map_err(|e| format!("Hub did not respond in time: {e}"))
 }
 
 /// Dispatches an outbound webhook or Home Assistant service call with the default LAN-only policy.
@@ -711,7 +713,7 @@ impl Drop for WebhookDispatcher {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use std::io::Read;
+    use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::time::Instant;
 

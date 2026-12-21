@@ -507,7 +507,8 @@
               pointer.grabbing = !pointer.grabbing;
               pointerBuzz(14);
               flushPointerPacket({ grab: pointer.grabbing, action: 'grab_toggle' });
-            } else {
+            } else if (!isGuestSteerOnly()) {
+              // Pressing what is on the wall is the room's; a player's tap only aims.
               flushPointerPacket({ action: 'select' });
             }
             pointer.lastTapAt = now;

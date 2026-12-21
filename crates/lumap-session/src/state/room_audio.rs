@@ -16,12 +16,11 @@ use lumap_sources::audio::feed::{Fed, PcmFeed};
 use lumap_sources::audio::mixer::{MixedAudioOut, PcmClip, BLOCK_FRAMES, CHANNELS, SAMPLE_RATE};
 use lumap_sources::audio::player::Voice;
 use lumap_sources::audio::spatial_sfx::{
-    load_custom_sfx, resolve_grab_event_clip, resolve_piece_event_clip, EffectiveAudioEnv,
-    GyroAudioInput, GyroAudioSynth, MAX_CHIME_CUSTOM_SECS,
+    resolve_grab_event_clip, resolve_piece_event_clip, EffectiveAudioEnv, GyroAudioInput,
+    GyroAudioSynth,
 };
 use std::collections::HashMap;
 use std::f32::consts::TAU;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -108,18 +107,14 @@ pub fn synthesize_soundboard_sfx(clip_id: &str) -> PcmClip {
     }
 }
 
-fn resolve_soundboard_sfx_clip(clip_id: &str) -> PcmClip {
+/// The built-in one-shot for `clip_id`, or `None` when it is not one of [`SOUNDBOARD_SFX`]. A
+/// phone names a sound by id, never by file, so nothing a phone sends is opened from disk.
+fn resolve_soundboard_sfx_clip(clip_id: &str) -> Option<PcmClip> {
     let key = clip_id.trim().to_ascii_lowercase();
-    if SOUNDBOARD_SFX.iter().any(|(id, _)| *id == key) {
-        return synthesize_soundboard_sfx(&key);
-    }
-    let trimmed = clip_id.strip_prefix("custom:").unwrap_or(clip_id).trim();
-    load_custom_sfx(
-        None,
-        Path::new(trimmed),
-        MAX_CHIME_CUSTOM_SECS,
-        synthesize_soundboard_sfx("chime"),
-    )
+    SOUNDBOARD_SFX
+        .iter()
+        .any(|(id, _)| *id == key)
+        .then(|| synthesize_soundboard_sfx(&key))
 }
 
 struct SoundboardVoiceHandle {
@@ -767,7 +762,9 @@ impl Editor {
         uv: Option<[f64; 2]>,
         clip_id: &str,
     ) -> bool {
-        let clip = resolve_soundboard_sfx_clip(clip_id);
+        let Some(clip) = resolve_soundboard_sfx_clip(clip_id) else {
+            return false;
+        };
         let base_gain = self.grab_config().sound_volume.max(0.55);
         let played = self.play_surface_clip(surface_id, uv, &clip, base_gain, 0.0, true);
         if played {

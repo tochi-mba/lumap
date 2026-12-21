@@ -323,6 +323,15 @@ impl Editor {
         let Some(hook) = self.project.smart_home.inbound_hook(id).cloned() else {
             return Err(format!("Unknown inbound webhook \"{id}\"."));
         };
+        if !hook.has_secret() {
+            // The caller gets no answer from this, so the person at the computer is told here.
+            let why = format!(
+                "Webhook \"{}\" has no secret, so it is off until you set one in Controllers.",
+                hook.display_name()
+            );
+            self.status.clone_from(&why);
+            return Err(why);
+        }
         if !hook.matches_secret(secret_or_header) {
             return Err("Unauthorized: webhook secret did not match.".into());
         }

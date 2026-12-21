@@ -93,8 +93,12 @@ Home Assistant, a phone shortcut or any other service can tell lumap that someth
   and inbound webhook endpoints (**+ Add inbound webhook** -> `POST /api/hook/<id>`).
 - Outbound targets stay limited to local network addresses and block cloud metadata endpoints by
   default unless explicitly overridden under *Advanced network settings*.
-- Inbound webhooks accept optional `X-Webhook-Secret`, `Authorization: Bearer`, or `?secret=`
-  credentials per endpoint alongside optional *Notification* webhooks under *Connect other things*.
+- Every inbound webhook needs its secret, sent as `X-Webhook-Secret`, `Authorization: Bearer`, or
+  `?secret=`. **+ Add inbound webhook** makes a random one; type your own in
+  *Shared secret (kept private)* to change it. A hook with no secret (one saved by an older lumap)
+  answers nobody: its card says *No secret: off until you set one*, and a call to it is refused
+  with the same reason in the status line. *Notification* webhooks are under *Connect other
+  things*.
 
 ## Conditions
 
