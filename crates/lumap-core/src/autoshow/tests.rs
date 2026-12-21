@@ -354,9 +354,6 @@ fn looks_keep_time_and_every_room_effect_has_a_name() {
     slugs.sort_unstable();
     slugs.dedup();
     assert_eq!(slugs.len(), RoomEffect::ALL.len());
-    assert_eq!(room_color(RoomEffect::Snow), WHITE);
-    assert_eq!(room_color(RoomEffect::Trace), SIGNAL);
-    assert_eq!(room_color(RoomEffect::MarbleRun), CYAN);
     assert!(is_made("show-wall-stars") && !is_made("wall"));
     let silent = Score::silent(100.0);
     assert_eq!(silent.seconds(), 100.0);

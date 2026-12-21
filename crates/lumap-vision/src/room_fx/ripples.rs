@@ -217,7 +217,7 @@ impl AcousticRipples {
             self.drop_at(p, 0.5 + 0.5 * s);
         }
         let beat = share(drive.beat);
-        if beat > 0.6 && self.beat_was <= 0.6 {
+        if drive.hit() > 0.6 && self.beat_was <= 0.6 {
             let p = if self.spots.is_empty() {
                 [
                     self.rng.unit() as f32 * self.width as f32,
@@ -229,7 +229,7 @@ impl AcousticRipples {
             };
             self.drop_at(p, 1.5 * beat);
         }
-        self.beat_was = beat;
+        self.beat_was = drive.hit();
     }
 
     /// People stepping into or out of the light over a cell push its water up or down.

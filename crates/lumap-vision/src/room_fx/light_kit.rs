@@ -21,6 +21,10 @@ pub struct Drive<'a> {
     /// How hard the room's sound drives it this frame, 0 to 1, already scaled by how much the
     /// show lets sound move it.
     pub audio: f32,
+    /// The beat itself: 1 the moment it lands, dying away after, whatever the show's
+    /// `audio_react` (0 only when that is 0, or nothing plays). It says *when* something
+    /// happens; `audio` says how big it is. Read it through [`Drive::hit`].
+    pub raw_beat: f32,
     /// Keep the light off the clutter the scan marked to keep dark.
     pub respect_clutter: bool,
     /// The lamps standing in the picture.
@@ -42,6 +46,7 @@ impl Default for Drive<'_> {
             color: [1.0; 4],
             intensity: 0.75,
             audio: 0.0,
+            raw_beat: 0.0,
             respect_clutter: true,
             lamps: Lamps::default(),
             trigger: 0.0,
@@ -53,6 +58,13 @@ impl Default for Drive<'_> {
 }
 
 impl Drive<'_> {
+    /// How freshly a beat landed, 0 to 1: what a big moment waits for (`hit() > 0.7`). The
+    /// raw beat, or the sound's own size where that is all a caller gives.
+    #[must_use]
+    pub fn hit(&self) -> f32 {
+        unit(self.raw_beat).max(unit(self.audio))
+    }
+
     /// How much of the effect's light shows, from its intensity and its tint's alpha: never
     /// quite nothing while the tint is opaque, so an effect at 0 is barely there, not gone.
     pub(crate) fn strength(&self) -> f32 {

@@ -27,7 +27,10 @@ fn fireflies_perch_on_the_ledge_and_come_to_flash_together() {
     let drive = Drive::quiet(&f, &people, 1.0);
     let mut swarm = Fireflies::new(&f, 21);
     assert_eq!(swarm.perches().len(), 22);
-    assert!(swarm.perches().iter().all(|p| (p[1] - 53.4).abs() < 1e-3));
+    // On the ledge, each a little out of line.
+    let off: Vec<f32> = swarm.perches().iter().map(|p| 53.4 - p[1]).collect();
+    assert!(off.iter().all(|d| (-0.001..=3.001).contains(d)), "{off:?}");
+    assert!(off.iter().any(|d| (d - off[0]).abs() > 0.5), "{off:?}");
     // 260 clocks started at random barely agree.
     assert!(swarm.order() < 0.3, "{}", swarm.order());
     for _ in 0..300 {
@@ -48,6 +51,40 @@ fn fireflies_perch_on_the_ledge_and_come_to_flash_together() {
     let mut out = Rgba::default();
     swarm.render(&mut out, [0.8, 1.0, 0.3, 1.0], &drive);
     assert!(lit(&out) > 0 && clear_is_black(&out));
+}
+
+#[test]
+fn the_flash_runs_across_the_room_and_a_ring_of_light_sets_them_all_blazing() {
+    let f = ledge_wall();
+    let people = Gray::new(160, 90);
+    let drive = Drive::quiet(&f, &people, 1.0);
+    let mut swarm = Fireflies::new(&f, 25);
+    swarm.centre = [0.0, 45.0];
+    let at = |x: f32| Fly {
+        p: [x, 45.0],
+        v: [0.0; 2],
+        phase: 0.0,
+        omega: 0.0,
+        slot: NONE,
+        perched: false,
+        rest: 0.0,
+        scared: 0.0,
+    };
+    // Two clocks that agree: the near one flashes now, the far one later.
+    assert!(swarm.flash(&at(1.0)).0 > 0.9);
+    assert!(swarm.flash(&at(159.0)).0 < 0.1);
+    // No ring for the first fifteen seconds, one by the twenty-third.
+    let ring = |s: &Fireflies| s.flies.iter().map(|f| s.flash(f).1).fold(0.0, f32::max);
+    for _ in 0..14 * 30 {
+        swarm.step(&drive, DT);
+        assert_eq!(ring(&swarm), 0.0);
+    }
+    let mut most = 0.0f32;
+    for _ in 0..9 * 30 {
+        swarm.step(&drive, DT);
+        most = most.max(ring(&swarm));
+    }
+    assert!(most > 0.7, "{most}");
 }
 
 #[test]

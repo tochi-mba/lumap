@@ -21,7 +21,7 @@ use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
 use lumap_core::pet::PetConfig;
 use lumap_core::project::{
-    Brush, GeneratorCategory, PaintInput, RoomEffect, RoomTuning, Source, SourceKind, TestPattern,
+    Brush, GeneratorCategory, PaintInput, RoomEffect, Source, SourceKind, TestPattern,
 };
 use lumap_sources::last_light_src::mark_last_light_source;
 use lumap_sources::solid_soft::{SolidLightSettings, DEFAULT_SOFT_EDGE_PCT, DEFAULT_WARMTH_K};
@@ -205,14 +205,7 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
                 .primary_rgba()
                 .unwrap_or([0.95, 0.88, 0.12, 1.0]),
         },
-        Tile::Room(effect) => SourceKind::Room {
-            projector: projector()?,
-            effect: *effect,
-            color: [1.0; 4],
-            speed: 1.0,
-            text: String::new(),
-            tuning: RoomTuning::default(),
-        },
+        Tile::Room(effect) => super::room::effect_kind(&projector()?, *effect),
         Tile::Paint(input) => SourceKind::Paint {
             projector: projector()?,
             input: *input,

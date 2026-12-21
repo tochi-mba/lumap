@@ -1,6 +1,7 @@
 //! Next-generation room effects, each drawn from a scan's [`crate::room_fields::RoomFields`]
 //! and what is happening in the room, each in its own file.
 
+pub mod fx_kit;
 mod lamps;
 pub use lamps::{Lamp, Lamps, MAX_LAMPS};
 

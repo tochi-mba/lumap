@@ -5,13 +5,18 @@
 //! located lamp is a lantern, and half of them circle the lanterns; a hand or a shadow among them
 //! scatters them.
 //!
+//! The flash runs across the room rather than coming everywhere at once, each perched firefly
+//! lights the ledge under it, and every fifteen to twenty-odd seconds (on the bar, with music)
+//! a ring of light goes out from one place and every firefly it passes blazes up.
+//!
 //! [`FLIES`] boids, their neighbours found through a spatial hash rebuilt every step with a
 //! counting sort into fixed buffers: nothing is allocated once it runs.
 
+use super::fx_kit::{light_edges_near, swell, Afterglow, BigMoments, Canvas};
 use super::nature::{share, wrap_angle, Drive};
 use super::Lamp;
 use crate::image::Rgba;
-use crate::paint::light;
+use crate::paint::light::{self, Bloom};
 use crate::physics::rng::Rng;
 use crate::room_fields::RoomFields;
 use lumap_core::geom::Vec2;
@@ -38,6 +43,17 @@ const SCATTER: f32 = 80.0;
 const SCARED: f32 = 1.5;
 /// How far the lantern's circle is from it, in pixels.
 const ORBIT: f32 = 18.0;
+/// How far a perch is off its place on the ledge at most, to either side and up, in pixels:
+/// insects never sit in a row.
+const PERCH_JITTER: f32 = 3.0;
+/// How far behind the flash is on the far side of the room, in radians of the rhythm.
+const SWEEP: f32 = 2.6;
+/// How long the light on the ledges and behind a flying one lingers, in seconds.
+const LINGER: f32 = 0.45;
+/// The least and most seconds between two rings of light, and how fast one runs, in frame
+/// heights a second.
+const RING_EVERY: (f32, f32) = (15.0, 22.0);
+const RING_SPEED: f32 = 1.3;
 /// No perch.
 const NONE: u32 = u32::MAX;
 
@@ -74,6 +90,11 @@ pub struct Fireflies {
     time: f32,
     active: usize,
     work: usize,
+    /// Where the flash and the ring of light start from.
+    centre: [f32; 2],
+    moments: BigMoments,
+    glow: Afterglow,
+    bloom: Bloom,
 }
 
 /// `v` at unit length, or zero.
@@ -87,8 +108,9 @@ fn unit(v: [f32; 2]) -> [f32; 2] {
 }
 
 /// The perches in `fields`: along the top of every level rail and in every corner; failing
-/// those along the room's edges; failing those a line across the lower wall.
-fn perches(fields: &RoomFields) -> Vec<[f32; 2]> {
+/// those along the room's edges; failing those a line across the lower wall. Those on a rail
+/// sit a little unevenly.
+fn perches(fields: &RoomFields, rng: &mut Rng) -> Vec<[f32; 2]> {
     let (w, h) = (fields.width, fields.height);
     let mut out = Vec::with_capacity(SLOTS);
     for rail in fields.anchors.rails().filter(|r| r.is_level()) {
@@ -96,7 +118,10 @@ fn perches(fields: &RoomFields) -> Vec<[f32; 2]> {
         for k in 0..=n {
             if out.len() < SLOTS {
                 let p = rail.at(k as f32 / n.max(1) as f32);
-                out.push([p[0], p[1] - 1.5]);
+                let aside = PERCH_JITTER * (2.0 * rng.unit() as f32 - 1.0);
+                let up = PERCH_JITTER * rng.unit() as f32;
+                let x = (p[0] + aside).clamp(0.0, (w as f32 - 0.5).max(0.0));
+                out.push([x, (p[1] - 1.5 - up).max(0.0)]);
             }
         }
     }
@@ -140,7 +165,12 @@ impl Fireflies {
                 scared: 0.0,
             })
             .collect();
-        let slots = perches(fields);
+        let mut own = Rng::new(seed ^ 0x9e7c);
+        let slots = perches(fields, &mut own);
+        let centre = slots
+            .get((own.next_u64() % slots.len().max(1) as u64) as usize)
+            .copied()
+            .unwrap_or_default();
         let (cols, rows) = (
             (w as f32 / SEE).ceil() as usize,
             (h as f32 / SEE).ceil() as usize,
@@ -161,6 +191,10 @@ impl Fireflies {
             time: 0.0,
             active: FLIES,
             work: 0,
+            centre,
+            moments: BigMoments::new(seed, RING_EVERY.0, RING_EVERY.1),
+            glow: Afterglow::new(w, h),
+            bloom: Bloom::default(),
         }
     }
 
@@ -221,6 +255,10 @@ impl Fireflies {
         }
         let dt = dt.min(0.1);
         self.time += dt;
+        self.glow.fade(dt, LINGER);
+        if self.moments.step(dt, drive.hit()) {
+            self.start_ring(drive);
+        }
         let wanted = ((FLIES as f32 * (0.3 + 0.7 * drive.strength())).round() as usize).min(FLIES);
         for i in wanted..self.active {
             self.land_off(i);
@@ -231,6 +269,29 @@ impl Fireflies {
         for i in 0..self.active {
             self.fly(i, drive, dt);
         }
+    }
+
+    /// A ring of light is due: from the next lantern, or one of the perches.
+    fn start_ring(&mut self, drive: &Drive<'_>) {
+        let k = self.rng.next_u64() as usize;
+        let lamp = drive.lamps.whose_turn(k % drive.lamps.len().max(1));
+        if let Some(at) = lamp.map(|l| l.pos).or_else(|| {
+            let n = self.slots.len().max(1);
+            self.slots.get(k % n).copied()
+        }) {
+            self.centre = at;
+        }
+    }
+
+    /// How bright firefly `f` is, 0 to 1: its own flash, later the farther it is from the
+    /// centre, and the ring of light as it passes.
+    fn flash(&self, f: &Fly) -> (f32, f32) {
+        let tall = self.height as f32;
+        let d = (f.p[0] - self.centre[0]).hypot(f.p[1] - self.centre[1]);
+        let across = d / tall.max(self.width as f32);
+        let own = (f.phase - SWEEP * across).cos().max(0.0).powi(6);
+        let ring = swell(self.moments.since() - d / (tall * RING_SPEED), 0.06, 0.5);
+        (own, ring)
     }
 
     /// Pulls every flashing clock toward its neighbours' and the swarm's (Kuramoto).
@@ -422,24 +483,45 @@ impl Fireflies {
         acc
     }
 
-    /// Draws the swarm in `color` onto true black: each firefly a faint body that flares as
-    /// its clock comes round, the lantern's circle in the light bar's colour.
-    pub fn render(&self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
+    /// Draws the swarm in `color` onto true black: each firefly a warm body that flares as
+    /// its clock comes round, with the ledge under it lit, the lantern's circle in the light
+    /// bar's colour.
+    pub fn render(&mut self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>) {
         light::begin(out, self.width, self.height);
         let (rgb, alpha) = light::split(color);
         let alpha = alpha * (0.5 + 0.5 * drive.strength());
         let beat = share(drive.beat);
-        for (i, f) in self.flies[..self.active].iter().enumerate() {
-            let flash = f.phase.cos().max(0.0).powi(6);
-            let glow = alpha * (0.08 + 0.92 * flash) * (0.8 + 0.2 * beat);
+        for i in 0..self.active {
+            let f = self.flies[i];
+            let (own, ring) = self.flash(&f);
+            let flash = own.max(ring);
             let tone = lantern_of(i, drive).map_or(rgb, |l| l.rgb.map(|c| c.max(0.2)));
-            let r = 1.2 + 2.0 * f64::from(flash);
+            if f.perched && flash > 0.1 {
+                // The ledge under it; a ring's blaze reaches farther.
+                let [r, g, b] = tone;
+                let lit = [r, g, b, alpha * (0.45 * own).max(0.9 * ring)];
+                let (radius, decay) = (14.0 + 20.0 * ring, 6.0 + 8.0 * ring);
+                light_edges_near(&mut self.glow, drive.fields, f.p, lit, radius, decay);
+            } else if !f.perched {
+                // A thread of light behind it as it flies.
+                let trail = light::tint(tone, alpha * (0.22 + 0.4 * flash), 0.0);
+                self.glow.shine(f.p[0] as i64, f.p[1] as i64, trail);
+            }
+        }
+        self.glow.draw(out);
+        for i in 0..self.active {
+            let f = self.flies[i];
+            let (own, ring) = self.flash(&f);
+            let flash = own.max(ring);
+            let glow = alpha * (0.2 + 0.15 * beat + 0.8 * flash).min(1.0);
+            let tone = lantern_of(i, drive).map_or(rgb, |l| l.rgb.map(|c| c.max(0.2)));
+            let r = 1.2 + 1.3 * f64::from(own) + 2.2 * f64::from(ring);
             let at = Vec2::new(f64::from(f.p[0]), f64::from(f.p[1]));
-            light::radial(out, at, r + 2.0, |d, _| {
-                light::tint(tone, glow * light::glow(d, r), 0.3 * flash)
+            light::radial_add(out, at, r + 2.0, |d, _| {
+                light::tint(tone, glow * light::glow(d, r), 0.45 * flash)
             });
         }
-        light::finish(out);
+        self.bloom.finish(out, 1.0);
     }
 
     /// How together the swarm flashes: the Kuramoto order parameter, 0 (at random) to 1 (as
@@ -489,7 +571,7 @@ impl Fireflies {
 
     /// The capacities of every buffer: unchanged from one frame to the next once running.
     #[must_use]
-    pub fn capacities(&self) -> [usize; 7] {
+    pub fn capacities(&self) -> [usize; 9] {
         [
             self.flies.capacity(),
             self.slots.capacity(),
@@ -498,6 +580,8 @@ impl Fireflies {
             self.items.capacity(),
             self.cell_of.capacity(),
             self.turn.capacity(),
+            self.glow.capacity(),
+            self.bloom.capacity(),
         ]
     }
 }

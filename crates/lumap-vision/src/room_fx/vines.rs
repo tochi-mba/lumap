@@ -157,10 +157,10 @@ impl ShadowVines {
         let dt = dt.min(0.1);
         self.time += dt;
         let beat = share(drive.beat);
-        if beat > 0.6 && self.beat_was <= 0.6 {
+        if drive.hit() > 0.6 && self.beat_was <= 0.6 {
             self.bloom();
         }
-        self.beat_was = beat;
+        self.beat_was = drive.hit();
         self.sprout(drive, dt);
         let speed = (10.0 + 20.0 * drive.strength()) * (1.0 + 1.5 * beat);
         let branch = 0.08 + 0.12 * beat;
