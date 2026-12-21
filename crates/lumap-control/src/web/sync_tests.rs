@@ -593,10 +593,8 @@ fn a_preview_the_editor_has_not_answered_holds_up_no_other_request() {
     let auth = bearer(server.token());
     let call = r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"lumap_preview","arguments":{"command":{"cmd":"toggle_blackout"}}}}"#;
     let waiting = {
-        let auth = auth.clone();
-        std::thread::spawn(move || {
-            http(addr, "POST", "/api/companion/mcp?profile=show", &auth, call)
-        })
+        let ai = bearer(&server.mcp_token(crate::mcp::McpProfile::Show));
+        std::thread::spawn(move || http(addr, "POST", "/api/companion/mcp", &ai, call))
     };
     // The preview reaches the editor's queue, and the editor (this test) sits on it.
     let mut held = None;

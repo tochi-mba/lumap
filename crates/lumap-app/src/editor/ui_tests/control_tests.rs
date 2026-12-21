@@ -876,8 +876,7 @@ fn mcp_refused_bus_command_returns_is_error_true() {
         .remote
         .as_ref()
         .unwrap()
-        .token()
-        .to_string();
+        .mcp_token(lumap_control::mcp::McpProfile::Show);
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     h.step();
 

@@ -4,8 +4,12 @@
 //! One token gives everything (the default link, and what the PIN pairs to). Each scoped
 //! [`RemoteRole`] has a token of its own, so a link handed to a guest proves only that role:
 //! the server reads the role from the token, never from what the page says it is.
+//!
+//! Each MCP profile ([`McpProfile`]) has a key of its own too, and that key opens the MCP
+//! endpoint and nothing else: what an outside AI may do is read from the key it presents.
 
 use super::roles::RemoteRole;
+use crate::mcp_tools::McpProfile;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -42,6 +46,7 @@ impl PartyCount {
 pub struct RemoteAuth {
     token: String,
     role_tokens: Mutex<RoleTokens>,
+    mcp_tokens: [(McpProfile, String); 3],
     party: PartyCount,
     pairing: Mutex<Pairing>,
     seat_codes: Mutex<HashSet<String>>,
@@ -132,6 +137,11 @@ impl RemoteAuth {
                 tokens: role_tokens,
                 after_party,
             }),
+            mcp_tokens: [
+                (McpProfile::Companion, fresh_token(6)),
+                (McpProfile::Show, fresh_token(7)),
+                (McpProfile::Studio, fresh_token(8)),
+            ],
             party,
             pairing: Mutex::new(Pairing {
                 pin,
@@ -187,6 +197,30 @@ impl RemoteAuth {
         for (role, token) in &self.role_tokens().tokens {
             if ct_eq(candidate, token.as_bytes()) {
                 found = Some(*role);
+            }
+        }
+        found
+    }
+
+    /// The key an outside AI is given for `profile`. It opens the MCP endpoint with that
+    /// profile's tools at most, and no other route.
+    #[must_use]
+    pub fn mcp_token(&self, profile: McpProfile) -> &str {
+        self.mcp_tokens
+            .iter()
+            .find(|(p, _)| *p == profile)
+            .map_or("", |(_, t)| t.as_str())
+    }
+
+    /// The MCP profile `candidate` is the key of, if any. Every key is compared, in constant
+    /// time each. A phone-remote token, the full one included, is the key of no profile.
+    #[must_use]
+    pub fn mcp_profile_of_token(&self, candidate: &str) -> Option<McpProfile> {
+        let candidate = candidate.trim().as_bytes();
+        let mut found = None;
+        for (profile, token) in &self.mcp_tokens {
+            if ct_eq(candidate, token.as_bytes()) {
+                found = Some(*profile);
             }
         }
         found
@@ -488,6 +522,34 @@ mod tests {
         // Only the full token is "the" token: a guest's never passes for it.
         assert!(!auth.verify_token(&auth.token_for(RemoteRole::Guest)));
         assert_ne!(fresh_token(1), fresh_token(1));
+    }
+
+    #[test]
+    fn each_mcp_profile_has_a_key_that_is_no_phone_token() {
+        let party = PartyCount::default();
+        let auth = RemoteAuth::following(party.clone());
+        let profiles = [McpProfile::Companion, McpProfile::Show, McpProfile::Studio];
+        let mut seen: std::collections::BTreeSet<String> =
+            RemoteRole::ALL.iter().map(|&r| auth.token_for(r)).collect();
+        for profile in profiles {
+            let key = auth.mcp_token(profile).to_string();
+            assert_eq!(key.len(), 32);
+            assert!(seen.insert(key.clone()), "{profile:?} shares a token");
+            assert_eq!(auth.mcp_profile_of_token(&key), Some(profile));
+            assert_eq!(
+                auth.mcp_profile_of_token(&format!(" {key} ")),
+                Some(profile)
+            );
+            assert_eq!(auth.role_of_token(&key), None, "{profile:?} opens a role");
+        }
+        for role in RemoteRole::ALL {
+            assert_eq!(auth.mcp_profile_of_token(&auth.token_for(role)), None);
+        }
+        assert_eq!(auth.mcp_profile_of_token(""), None);
+        // Party's over is for guests: an AI's key stays.
+        let studio = auth.mcp_token(McpProfile::Studio).to_string();
+        party.bump();
+        assert_eq!(auth.mcp_profile_of_token(&studio), Some(McpProfile::Studio));
     }
 
     #[test]

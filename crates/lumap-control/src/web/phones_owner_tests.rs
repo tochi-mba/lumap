@@ -7,6 +7,9 @@ use phones::InviteOutcome;
 #[path = "partys_over_tests.rs"]
 mod partys_over_tests;
 
+#[path = "mcp_key_tests.rs"]
+mod mcp_key_tests;
+
 /// The `name=value` part of a `Set-Cookie` header value.
 fn cookie_pair(set_cookie: &str) -> String {
     format!(

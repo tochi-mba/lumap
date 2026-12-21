@@ -11,7 +11,9 @@
 //! Set-up tools (`companion_avatar`, `companion_avatar_rig`, `companion_vision`,
 //! `companion_surfaces`, `companion_dead_zones`) live in [`crate::mcp_config`].
 //! The `show` and `studio` profiles ([`McpProfile`]) add tools generated from the canonical
-//! command and query schemas (`?profile=` on the endpoint, `--profile` on the bridge).
+//! command and query schemas. Over HTTP the profile is the one the caller's key was made for
+//! ([`crate::web::RemoteServer::mcp_token`]); `?profile=` on the endpoint and `--profile` on the
+//! bridge may only ask for less.
 
 pub use crate::mcp_tools::McpProfile;
 use crate::web::{RemoteCommand, RemoteState};
@@ -773,11 +775,8 @@ pub fn bridge_stdio_to_remote_with_profile<R: BufRead, W: Write>(
         .filter(|t| !t.is_empty())
         .map(str::to_string)
         .or(url_token);
-    let path = if profile == McpProfile::Companion {
-        "/api/companion/mcp".to_string()
-    } else {
-        format!("/api/companion/mcp?profile={}", profile.as_str())
-    };
+    // Always named: the key decides what is allowed, and the bridge may ask for less.
+    let path = format!("/api/companion/mcp?profile={}", profile.as_str());
     for line in reader.lines() {
         let line = line?;
         let trimmed = line.trim();
@@ -946,7 +945,7 @@ mod tests {
             Cursor::new(input.as_bytes()),
             &mut output,
             &addr,
-            Some(srv.token()),
+            Some(&srv.mcp_token(McpProfile::Companion)),
         )
         .unwrap();
 

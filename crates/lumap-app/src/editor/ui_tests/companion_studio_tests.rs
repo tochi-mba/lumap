@@ -161,6 +161,58 @@ fn connect_ai_runs_the_server_in_place_and_copies_client_set_up() {
     assert!(h.state().editor.status.contains("Claude Desktop"));
     click(&mut h, &copy_label(McpClient::Cursor));
     assert!(h.state().editor.status.contains(McpClient::Cursor.file()));
+    copied_set_up_holds_only_the_chosen_key(&mut h);
     click(&mut h, SERVER_TOGGLE);
     assert!(h.state().editor.remote.is_none());
+}
+
+/// What the next click on `label` puts on the clipboard.
+fn copied_by(h: &mut Harness<'static, LumapApp>, label: &str) -> String {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(6);
+    h.get_by_label(label).click();
+    h.step();
+    h.output()
+        .platform_output
+        .commands
+        .iter()
+        .find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{label} copied nothing"))
+}
+
+/// The copied set-up carries the key of the profile chosen in **What the AI may do**, and never
+/// the phone remote's own token, which gives everything.
+fn copied_set_up_holds_only_the_chosen_key(h: &mut Harness<'static, LumapApp>) {
+    use lumap_control::mcp::McpProfile;
+    let (full, companion, studio) = {
+        let remote = h.state().editor.remote.as_ref().unwrap();
+        (
+            remote.token().to_string(),
+            remote.mcp_token(McpProfile::Companion),
+            remote.mcp_token(McpProfile::Studio),
+        )
+    };
+    for client in McpClient::ALL {
+        let text = copied_by(h, &copy_label(client));
+        assert!(
+            !text.contains(&full),
+            "{client:?} copies the full token: {text}"
+        );
+        assert!(text.contains(&companion), "{client:?}: {text}");
+        assert!(!text.contains(&studio), "{client:?}: {text}");
+    }
+    click(h, "Everything");
+    for client in McpClient::ALL {
+        let text = copied_by(h, &copy_label(client));
+        assert!(
+            !text.contains(&full),
+            "{client:?} copies the full token: {text}"
+        );
+        assert!(text.contains(&studio), "{client:?}: {text}");
+        assert!(!text.contains(&companion), "{client:?}: {text}");
+    }
+    click(h, "Companion only");
 }

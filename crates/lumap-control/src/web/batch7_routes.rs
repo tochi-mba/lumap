@@ -70,7 +70,21 @@ fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
     }
 }
 
+/// Every token a request presents, in the order they are tried: `?token=`, then the headers.
+fn presented_tokens<'a>(
+    headers: &'a [(String, String)],
+    url: &'a str,
+) -> impl Iterator<Item = &'a str> {
+    auth::query_value(url, "token")
+        .into_iter()
+        .chain(headers.iter().flat_map(|(k, v)| token_from_header(k, v)))
+}
+
 /// Resolves caller role and optional remembered phone identity from query/headers/cookies.
+///
+/// An MCP key ([`RemoteAuth::mcp_token`]) proves no role, except on the MCP endpoint, where it
+/// lets the request in as a guest: [`dispatch_companion_mcp`] reads the key's profile again and
+/// a guest may read no page and run nothing else on that path.
 #[must_use]
 pub(super) fn resolve_caller(
     auth: &RemoteAuth,
@@ -79,7 +93,7 @@ pub(super) fn resolve_caller(
     url: &str,
     now: u64,
 ) -> (Option<RemoteRole>, Option<KnownPhoneSummary>) {
-    if let Some(tok) = auth::query_value(url, "token") {
+    for tok in presented_tokens(headers, url) {
         if let Some(phone) = phones.verify_token(tok, now) {
             return (Some(phone.role), Some(phone));
         }
@@ -87,17 +101,23 @@ pub(super) fn resolve_caller(
             return (Some(role), None);
         }
     }
-    for (k, v) in headers {
-        for tok in token_from_header(k, v) {
-            if let Some(phone) = phones.verify_token(tok, now) {
-                return (Some(phone.role), Some(phone));
-            }
-            if let Some(role) = auth.role_of_token(tok) {
-                return (Some(role), None);
-            }
-        }
+    let path = url.split_once('?').map_or(url, |(p, _)| p);
+    if path == MCP_PATH && mcp_key_profile(auth, headers, url).is_some() {
+        return (Some(RemoteRole::Guest), None);
     }
     (None, None)
+}
+
+/// The MCP endpoint's path.
+const MCP_PATH: &str = "/api/companion/mcp";
+
+/// The profile of the first MCP key a request presents, if it presents one.
+fn mcp_key_profile(
+    auth: &RemoteAuth,
+    headers: &[(String, String)],
+    url: &str,
+) -> Option<crate::mcp_tools::McpProfile> {
+    presented_tokens(headers, url).find_map(|tok| auth.mcp_profile_of_token(tok))
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -340,22 +360,24 @@ pub(super) fn dispatch_companion_mcp(
     request: tiny_http::Request,
     served: &Served<'_>,
     meta: &RequestMeta,
-    role: RemoteRole,
     body: &str,
     snapshot: &super::RemoteState,
 ) {
-    if role != RemoteRole::Full {
-        super::send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
-        return;
-    }
+    let keyed = mcp_key_profile(served.auth, &meta.headers, &meta.url);
+    let profile = match mcp_route::choose_profile(keyed, auth::query_value(&meta.url, "profile")) {
+        Ok(profile) => profile,
+        Err((status, why)) => {
+            let _ = request.respond(mcp_route::reply(status, "text/plain", why));
+            return;
+        }
+    };
     let answer = mcp_route::respond(
-        true,
         body,
         snapshot,
         served.view,
         served.view_req,
         served.tx,
-        auth::query_value(&meta.url, "profile"),
+        profile,
     );
     served.wake.notify();
     match answer {

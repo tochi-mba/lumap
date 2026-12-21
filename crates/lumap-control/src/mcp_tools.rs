@@ -161,6 +161,20 @@ impl McpProfile {
         }
     }
 
+    /// True when every tool of `other` is also a tool of this profile (companion is inside
+    /// show, show inside studio).
+    #[must_use]
+    pub const fn covers(self, other: Self) -> bool {
+        const fn rank(p: McpProfile) -> u8 {
+            match p {
+                McpProfile::Companion => 0,
+                McpProfile::Show => 1,
+                McpProfile::Studio => 2,
+            }
+        }
+        rank(self) >= rank(other)
+    }
+
     /// True when `cmd` is offered in this profile.
     #[must_use]
     pub fn offers(self, cmd: &Command) -> bool {

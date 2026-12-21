@@ -4,10 +4,15 @@
 //! `lumap_preview` does (up to [`crate::mcp_preview::PREVIEW_TIMEOUT`], normally one frame), so
 //! its request is handed to a small worker thread that answers it when the editor has; phones,
 //! the event stream and the companion API keep being served meanwhile.
+//!
+//! What the caller may do is read from the key it presents ([`super::RemoteAuth::mcp_token`]):
+//! a `?profile=` may ask for less than the key allows, never more, and a phone-remote token
+//! (the full one included) opens nothing here.
 
-use super::{RemoteCommand, RemoteState};
+use super::{RemoteCommand, RemoteServer, RemoteState};
 use crate::mcp::McpWait;
 use crate::mcp_preview::PREVIEW_TIMEOUT;
+use crate::mcp_tools::McpProfile;
 use crate::mcp_tools::BUS_TIMEOUT;
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -29,23 +34,62 @@ pub(super) enum McpAnswer {
     Wait(McpWait),
 }
 
-/// Handles one MCP call: queues its commands on `tx` and says how to answer.
+impl RemoteServer {
+    /// The key an outside AI is given for `profile`: it opens the MCP endpoint with that
+    /// profile's tools at most, and no other route. The copied set-up carries this, never
+    /// [`Self::token`].
+    #[must_use]
+    pub fn mcp_token(&self, profile: McpProfile) -> String {
+        self.auth.mcp_token(profile).to_string()
+    }
+}
+
+/// The profile a call gets: the one its key allows (`keyed`), or the narrower one `asked` names.
+///
+/// # Errors
+/// A status and message: 403 when no MCP key was shown, or `asked` wants more than the key
+/// allows; 400 when `asked` names no profile.
+pub(super) fn choose_profile(
+    keyed: Option<McpProfile>,
+    asked: Option<&str>,
+) -> Result<McpProfile, (u16, String)> {
+    let Some(keyed) = keyed else {
+        return Err((
+            403,
+            "This key does not open the MCP server. Copy the set-up again from Companion \
+             studio, Connect AI: its key lets the AI do only what you chose there."
+                .into(),
+        ));
+    };
+    let Some(asked) = asked else {
+        return Ok(keyed);
+    };
+    let asked = McpProfile::parse(asked).map_err(|why| (400, why))?;
+    if keyed.covers(asked) {
+        Ok(asked)
+    } else {
+        Err((
+            403,
+            format!(
+                "The {} profile is refused because this key allows only {}. Choose more in \
+                 Companion studio, Connect AI, and copy the set-up again.",
+                asked.as_str(),
+                keyed.as_str()
+            ),
+        ))
+    }
+}
+
+/// Handles one MCP call with the tools of `profile`: queues its commands on `tx` and says how
+/// to answer.
 pub(super) fn respond(
-    allowed: bool,
     body: &str,
     snapshot: &RemoteState,
     view: &Mutex<Option<Vec<u8>>>,
     view_req: &AtomicU64,
     tx: &Sender<RemoteCommand>,
-    profile: Option<&str>,
+    profile: McpProfile,
 ) -> McpAnswer {
-    if !allowed {
-        return McpAnswer::Now(reply(403, "text/plain", "forbidden".into()));
-    }
-    let profile = match crate::mcp::McpProfile::parse(profile.unwrap_or("")) {
-        Ok(p) => p,
-        Err(why) => return McpAnswer::Now(reply(400, "text/plain", why)),
-    };
     let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view, view_req, profile);
     let status = outcome.status;
     match outcome.hand_off(|c| {
@@ -94,7 +138,8 @@ fn json_reply(status: u16, response: Option<&Value>) -> Reply {
     reply(status, "application/json", text)
 }
 
-fn reply(status: u16, mime: &str, text: String) -> Reply {
+/// A plain-text answer, for a call refused before it reaches the tools.
+pub(super) fn reply(status: u16, mime: &str, text: String) -> Reply {
     let mut response = tiny_http::Response::from_string(text).with_status_code(status);
     if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", mime) {
         response = response.with_header(h);

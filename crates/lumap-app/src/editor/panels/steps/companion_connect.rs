@@ -39,10 +39,7 @@ pub fn connect_tab(
     {
         actions.remote_port = Some(if on { state.remote_port } else { 0 });
     }
-    let (Some(base), Some(token)) = (
-        editor.remote_plain_base_url(),
-        editor.remote.as_ref().map(|r| r.token().to_string()),
-    ) else {
+    let Some(base) = editor.remote_plain_base_url().filter(|_| running) else {
         ui.label(
             RichText::new(format!(
                 "Off. It listens on port {} when on.",
@@ -56,6 +53,13 @@ pub fn connect_tab(
     };
 
     let profile = profile_picker(ui);
+    // The AI gets the key of the profile chosen above, never the phone remote's own token: the
+    // key is the limit, whatever the AI asks for.
+    let token = editor
+        .remote
+        .as_ref()
+        .map(|r| r.mcp_token(profile))
+        .unwrap_or_default();
 
     let endpoint = if profile == McpProfile::Companion {
         format!("{base}/api/companion/mcp")
@@ -88,9 +92,12 @@ pub fn connect_tab(
         }
     });
     ui.label(
-        RichText::new("The set-up holds this computer's token: share it only with your own AI.")
-            .weak()
-            .small(),
+        RichText::new(
+            "The set-up holds a key that lets an AI do only what you chose above. Share it only \
+             with your own AI, and copy it again after you change the choice.",
+        )
+        .weak()
+        .small(),
     );
 
     let tools = lumap_control::mcp::tool_list(profile);
@@ -151,7 +158,7 @@ fn sdk(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
     ui.label(
         RichText::new(
             "The SDK folder also holds mcp_tools.json, avatar_rig_examples.json and Claude \
-             Desktop and Cursor set-up files (paste your token into them).",
+             Desktop and Cursor set-up files (paste the key from a copied set-up into them).",
         )
         .weak()
         .small(),

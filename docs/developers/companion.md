@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [companion-clients.md, mcp.md, ../interactive/companion.md]
 ---
 # The companion API
@@ -101,7 +101,7 @@ The same requests are MCP tools in the `companion` profile (`companion_ambient`,
 
 ### MCP
 
-`POST /api/companion/mcp` (Streamable HTTP, `?token=` or `Authorization: Bearer`) and `lumap mcp-companion --remote <host:port> --token <token> [--profile companion|show|studio]` (stdio) serve the same tools. The `companion` profile has:
+`POST /api/companion/mcp` (Streamable HTTP, `?token=` or `Authorization: Bearer`) and `lumap mcp-companion --remote <host:port> --token <key> [--profile companion|show|studio]` (stdio) serve the same tools. The key is the one Connect AI copies for a profile, and it decides the tools: `--profile` may only ask for fewer (see [MCP](mcp.md)). The `companion` profile has:
 
 - reading: `companion_state`, `companion_zones`, `companion_view` (PNG), `companion_events`, `companion_ambient`;
 - acting: `companion_move`, `companion_say`, `companion_card`, `companion_mood`, `companion_ambient_change`;

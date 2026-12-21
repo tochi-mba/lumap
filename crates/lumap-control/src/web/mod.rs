@@ -611,7 +611,7 @@ fn dispatch(
     let method = meta.method.as_str();
     let snapshot = served.hub.snapshot();
     if method == "POST" && meta.path() == "/api/companion/mcp" {
-        batch7_routes::dispatch_companion_mcp(request, served, meta, role, body, &snapshot);
+        batch7_routes::dispatch_companion_mcp(request, served, meta, body, &snapshot);
         return;
     }
     if method == "POST" && meta.path() == "/api/game/join" {
