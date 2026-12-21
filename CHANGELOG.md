@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A wall loop playing a piece's own sound now plays it in any format, not only WAV, without holding up the picture. If the file is missing or cannot be played, the status line says so once and the loop stays silent instead of playing rain. Moving a surface now moves where its loops are heard straight away.
+- The takes list and *Delete this take* no longer freeze the editor when the recording disk is slow or stuck: lumap looks for takes in the background, keeps showing the last list, and says so if the recording folder stops answering.
 - A guest's sketch stroke, crowd vote or cheer sent a moment before Party's over is now dropped, as joins and moves already were, and a crowd vote that is open when you press it ends without being counted.
 - Camera content now notices a phone camera frozen on one picture and starts it again after half a minute. A camera that comes back showing exactly the same picture is left alone until its picture changes, and the camera finder no longer disturbs a Wi-Fi action camera that lumap is still opening.
 - The companion's spoken lines are now read and started in the background, so the picture never pauses while it talks, and a line that is late or cannot be read is skipped instead of holding up the show.
@@ -16,7 +18,6 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - On the phone remote, a place a guest frees is a guest's again even while the owner's and the show link's kept places are in use.
 - Wall sound loops now go quiet while a show has the room and come back when it ends, follow sleep, Focus and the room's volume, follow undo and redo, and start by themselves when the playlist, the demo or a saved spot brings in the next show.
 - When lumap restarts itself after the graphics card stops answering and the old copy is slow to close, the new one now takes over the one-lumap lock as soon as the old copy ends, so opening lumap again by hand can no longer start a second copy that fights over the projector windows and settings.
-- Unticking the camera, microphone or internet for a show is never lost any more: if another lumap is busy with the consents book, lumap says so and keeps trying until it is saved, and two windows on the same show no longer turn back on a switch the other one turned off.
 - A GIF or folder of pictures no longer holds the show still while it opens: the show appears at once and the GIF fills its surface when it is ready, a GIF that cannot be opened shows magenta and is said in the status line, and the setlist's next show no longer waits on it.
 - A guest's join or move that was already on its way when you pressed Party's over no longer puts that guest back in the game; it is dropped with a line in the log.
 - Deleting a wall, projector, source, cue, camera zone or viewpoint now also clears the cues, controller mappings and rules that pointed at it, so the show stays valid, nothing starts acting on more walls than before, and one Undo brings it all back.

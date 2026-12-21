@@ -125,14 +125,6 @@ impl ShowConsents {
         }
     }
 
-    /// `self` with one writer's change from `before` to `now` put on it, switch by switch:
-    /// what that writer turned off is off, what it turned on is on, and every other switch
-    /// stays as `self` has it. So a switch another writer changed meanwhile is never undone.
-    #[must_use]
-    pub fn changed_by(&self, before: &Self, now: &Self) -> Self {
-        self.without(&before.without(now)).and(&now.without(before))
-    }
-
     /// Turns off in `project` what `self` names.
     pub fn turn_off_in(&self, project: &mut Project) {
         if self.camera_view {
@@ -171,13 +163,22 @@ impl ShowConsents {
     /// this computer has not agreed to. `None` when it names nothing.
     #[must_use]
     pub fn opening_sentence(&self) -> Option<String> {
-        let what = self.names()?;
+        let mut what = Vec::new();
         let mut companion_switches = Vec::new();
         if self.camera_view {
+            what.push("the companion looking through the camera".to_string());
             companion_switches.push("Allow AI to access live camera");
         }
         if self.microphone {
+            what.push("listening through the microphone".to_string());
             companion_switches.push("Listen through microphone");
+        }
+        if !self.internet.is_empty() {
+            let ids: Vec<&str> = self.internet.iter().map(String::as_str).collect();
+            what.push(format!("internet weather for {}", and_list(&ids)));
+        }
+        if what.is_empty() {
+            return None;
         }
         let mut places = Vec::new();
         if !companion_switches.is_empty() {
@@ -190,28 +191,11 @@ impl ShowConsents {
             places.push("Allow internet fetch (opt-in) in the widget's settings".to_string());
         }
         Some(format!(
-            "This show's file turns on {what}, but this computer has not agreed to that for \
-             this show, so it stays off until you tick {}.",
+            "This show's file turns on {}, but this computer has not agreed to that for this \
+             show, so it stays off until you tick {}.",
+            and_list(&what),
             places.join(" and ")
         ))
-    }
-
-    /// What `self` names, in words (`the companion looking through the camera and listening
-    /// through the microphone`). `None` when it names nothing.
-    #[must_use]
-    pub fn names(&self) -> Option<String> {
-        let mut what = Vec::new();
-        if self.camera_view {
-            what.push("the companion looking through the camera".to_string());
-        }
-        if self.microphone {
-            what.push("listening through the microphone".to_string());
-        }
-        if !self.internet.is_empty() {
-            let ids: Vec<&str> = self.internet.iter().map(String::as_str).collect();
-            what.push(format!("internet weather for {}", and_list(&ids)));
-        }
-        (!what.is_empty()).then(|| and_list(&what))
     }
 }
 
@@ -243,23 +227,13 @@ pub fn show_key(path: &Path) -> String {
 pub const LOCK_FILE: &str = "consents.lock";
 
 /// How long a writer waits for the lock before it gives up and writes nothing.
-pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// What is said when the book is there but could not be read (or set aside): nothing is
-/// written over it. What it says is all still there, so it claims only what is true now: a
-/// show opened meanwhile starts with them off, and a change is not kept yet.
-const UNREADABLE: &str = "This computer's consents book (consents.toml) is there but could not \
-                          be read just now, so nothing was written over it: a show opened now \
-                          starts with camera, microphone and internet permissions off, and a \
-                          change you make to them is not kept until the book can be read again.";
-
-/// A save that wrote nothing: what is on disk is as it was, and the change must be tried
-/// again or it is lost.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct NotKept {
-    /// The sentence for the person when the book there could not be read.
-    pub said: Option<String>,
-}
+/// written over it.
+const UNREADABLE: &str = "This computer's consents book (consents.toml) could not be read, so \
+                          nothing was written over it and camera, microphone and internet \
+                          permissions are off for shows until you tick them again.";
 
 /// The one sentence said when the book could not be read and was kept as `aside`.
 #[must_use]
@@ -359,13 +333,8 @@ fn read_book(dir: &Path) -> Found {
                 }
             }
         },
-        // No book: the shows opened here before were noted already if the marker says so, and
-        // are never noted again from a copy some process still holds.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Found {
-            book: ConsentBook {
-                migrated: dir.join(MIGRATED_FILE).exists(),
-                ..ConsentBook::default()
-            },
+            book: ConsentBook::default(),
             said: None,
             hold: false,
             aside: false,
@@ -377,20 +346,20 @@ fn read_book(dir: &Path) -> Found {
     }
 }
 
-/// Takes the lock on the marker at `path`, trying again for `wait`.
-fn wait_for_lock(path: &Path, wait: std::time::Duration) -> Result<std::fs::File, String> {
+/// Takes the lock on the marker at `path`, trying again for [`LOCK_WAIT`].
+fn wait_for_lock(path: &Path) -> Result<std::fs::File, String> {
     let start = std::time::Instant::now();
     loop {
         match crate::folders::hold_lock(path) {
             Ok(held) => return Ok(held),
-            Err(std::fs::TryLockError::WouldBlock) if start.elapsed() < wait => {
+            Err(std::fs::TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
             Err(std::fs::TryLockError::WouldBlock) => {
                 return Err(format!(
-                    "{} was held by another lumap for {} ms",
+                    "{} was held by another lumap for {} s",
                     path.display(),
-                    wait.as_millis()
+                    LOCK_WAIT.as_secs()
                 ));
             }
             Err(std::fs::TryLockError::Error(e)) => return Err(e.to_string()),
@@ -427,15 +396,8 @@ impl ConsentBook {
         } else if !book.migrated {
             book.opened_before = opened_here_before(dir);
             book.migrated = true;
-            // The marker only once the book holding the list is written: a first run whose
-            // save failed notes the shows again next time instead of losing them.
-            match book.save(dir) {
-                Ok(s) => {
-                    note_migrated(dir);
-                    said = s;
-                }
-                Err(not) => said = not.said,
-            }
+            note_migrated(dir);
+            said = book.save(dir);
         } else if !noted_before {
             // Kept by a lumap from before the marker: the marker now says it too.
             note_migrated(dir);
@@ -451,11 +413,8 @@ impl ConsentBook {
     }
 
     /// The book on disk `fresh` with only what this process changed since it read the book
-    /// put on it, switch by switch: for each show, what it turned off since it read is off and
-    /// what it turned on is on, and every other switch is as `fresh` has it, so another lumap's
-    /// untick of a switch this process never touched stays. The shows it took off the list of
-    /// those opened before go too; nothing goes back on that list, so a merge never agrees to
-    /// more.
+    /// put on it: the shows whose consents it changed, and the shows it took off the list of
+    /// those opened before. Nothing goes back on that list, so a merge never agrees to more.
     fn onto(&self, mut fresh: Self) -> Self {
         if self.migrated && !fresh.migrated {
             fresh.migrated = true;
@@ -465,59 +424,37 @@ impl ConsentBook {
                 .opened_before
                 .retain(|k| self.opened_before.contains(k) || !self.opened_read.contains(k));
         }
-        let none = ShowConsents::default();
-        let keys: BTreeSet<String> = self
-            .shows
-            .keys()
-            .chain(self.shows_read.keys())
-            .cloned()
-            .collect();
+        let keys: BTreeSet<&String> = self.shows.keys().chain(self.shows_read.keys()).collect();
         for key in keys {
-            let now = self.shows.get(&key).unwrap_or(&none);
-            let read = self.shows_read.get(&key).unwrap_or(&none);
-            if now == read {
+            let now = self.shows.get(key);
+            if now == self.shows_read.get(key) {
                 continue;
             }
-            let merged = fresh.shows.get(&key).unwrap_or(&none).changed_by(read, now);
-            fresh.set(&key, merged);
+            match now {
+                Some(c) => fresh.shows.insert(key.clone(), c.clone()),
+                None => fresh.shows.remove(key),
+            };
         }
         fresh
     }
 
-    /// Writes what this process changed into the book in the settings folder `dir`, whole.
-    /// Under the lock beside it, the book is read again from disk and only this process's
-    /// changes are put on it, switch by switch, so a tick or an untick another lumap kept
-    /// meanwhile stays. A lock not had within [`LOCK_WAIT`], a book there that cannot be read,
-    /// or a write refused writes nothing and says so: the caller must try again or the change
-    /// is lost. `Ok` holds the sentence for the person when the book on disk could not be read
-    /// and was set aside.
-    ///
-    /// # Errors
-    /// [`NotKept`] when nothing was written.
-    pub fn save(&mut self, dir: &Path) -> Result<Option<String>, NotKept> {
-        self.save_within(dir, LOCK_WAIT)
-    }
-
-    /// [`Self::save`], waiting at most `wait` for the lock.
-    ///
-    /// # Errors
-    /// [`NotKept`] when nothing was written.
-    pub fn save_within(
-        &mut self,
-        dir: &Path,
-        wait: std::time::Duration,
-    ) -> Result<Option<String>, NotKept> {
-        let held = match wait_for_lock(&dir.join(LOCK_FILE), wait) {
+    /// Writes what this process changed into the book in the settings folder `dir`, whole
+    /// (best effort, logged). Under the lock beside it, the book is read again from disk and
+    /// only this process's changes are put on it, so a tick another lumap kept meanwhile
+    /// stays. A lock not had within `LOCK_WAIT`, or a book there that cannot be read, writes
+    /// nothing. Returns the sentence for the person when the book on disk could not be read.
+    pub fn save(&mut self, dir: &Path) -> Option<String> {
+        let held = match wait_for_lock(&dir.join(LOCK_FILE)) {
             Ok(held) => held,
             Err(e) => {
                 log::warn!("consents not kept, nothing written: {e}");
-                return Err(NotKept::default());
+                return None;
             }
         };
         let found = read_book(dir);
         if found.hold {
             log::warn!("consents not kept: the book there could not be read");
-            return Err(NotKept { said: found.said });
+            return found.said;
         }
         if found.aside {
             note_migrated(dir);
@@ -528,15 +465,10 @@ impl ConsentBook {
             .and_then(|text| write_book(&dir.join(FILE_NAME), &text));
         drop(held);
         match written {
-            Ok(()) => {
-                *self = merged.remembered();
-                Ok(found.said)
-            }
-            Err(e) => {
-                log::warn!("consents not kept: {e}");
-                Err(NotKept { said: found.said })
-            }
+            Ok(()) => *self = merged.remembered(),
+            Err(e) => log::warn!("consents not kept: {e}"),
         }
+        found.said
     }
 
     /// What this computer agreed to for the show `key`. A show opened here before this
@@ -603,13 +535,6 @@ pub struct Keeper {
     /// The switches the person changed on this computer since the show was opened: saving
     /// writes their value as it is now.
     pub touched: ShowConsents,
-    /// Changes made here that are not in the book yet (the lock was not had, the book could
-    /// not be read or written): tried again on a later frame until kept, never dropped.
-    pub unkept: Vec<Change>,
-    /// Not before then is keeping [`Self::unkept`] tried again.
-    pub retry_at: Option<std::time::Instant>,
-    /// When the book was last read for a switch another window or lumap turned off.
-    pub looked_at: Option<std::time::Instant>,
 }
 
 impl Keeper {
@@ -652,9 +577,7 @@ pub fn gate(project: &mut Project, path: Option<&Path>, dir: Option<&Path>) -> O
     let (mut book, mut trouble) = ConsentBook::load_saying(dir);
     let (given, changed) = book.given(&key, &says);
     if changed {
-        // Not kept: the show stays on the list of those opened before and is taken as agreed
-        // again next time, which is what it gets now; nothing is turned on that was not.
-        let more = book.save(dir).unwrap_or_else(|not| not.said);
+        let more = book.save(dir);
         trouble = trouble.or(more);
     }
     let off = says.without(&given);
@@ -670,58 +593,14 @@ fn joined(first: Option<String>, then: Option<String>) -> Option<String> {
     }
 }
 
-/// One show's switches as a person changed them here: from `before` (what this editor last
-/// kept, or nothing for a show that just got this name) to `now`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Change {
-    /// The show's file.
-    pub path: PathBuf,
-    /// What its switches were when last kept.
-    pub before: ShowConsents,
-    /// What they are now.
-    pub now: ShowConsents,
-}
-
-/// Puts each of `changes` on the book in the settings folder `dir`, switch by switch: only
-/// what the person turned off or on here is changed, so a switch another window or lumap
-/// changed meanwhile stays as it set it. Waits at most `wait` for the lock. `Ok` holds the
-/// sentence for the person when the book was set aside, and the book as written.
-///
-/// # Errors
-/// [`NotKept`] when nothing was written: the changes must be tried again.
-pub fn keep(
-    dir: &Path,
-    changes: &[Change],
-    wait: std::time::Duration,
-) -> Result<(Option<String>, ConsentBook), NotKept> {
-    let (mut book, trouble) = ConsentBook::load_saying(dir);
-    // As if this process had read `before` and set `now`: saving then puts exactly that
-    // change on the book it reads under the lock, whatever this unlocked read said.
-    for change in changes {
-        let key = show_key(&change.path);
-        book.shows_read.insert(key.clone(), change.before.clone());
-        book.set(&key, change.now.clone());
-    }
-    match book.save_within(dir, wait) {
-        Ok(more) => Ok((trouble.or(more), book)),
-        Err(not) => Err(NotKept {
-            said: not.said.or(trouble),
-        }),
-    }
-}
-
-/// What the book in `dir` agrees to for the show at `path` now, read without the lock and
-/// without changing anything. `None` when there is no book, it cannot be read, or the show is
-/// still on the list of those opened before (the book has not decided for it yet).
+/// Keeps what `project`, open from `path`, turns on as what this computer agrees to for it.
+/// Returns the sentence for the person when the book could not be read.
 #[must_use]
-pub fn agreed_now(path: &Path, dir: &Path) -> Option<ShowConsents> {
-    let text = std::fs::read_to_string(dir.join(FILE_NAME)).ok()?;
-    let book = toml::from_str::<ConsentBook>(&text).ok()?;
-    let key = show_key(path);
-    if book.opened_before.contains(&key) {
-        return None;
-    }
-    Some(book.shows.get(&key).cloned().unwrap_or_default())
+pub fn keep(project: &Project, path: &Path, dir: &Path) -> Option<String> {
+    let (mut book, trouble) = ConsentBook::load_saying(dir);
+    book.set(&show_key(path), ShowConsents::of(project));
+    let more = book.save(dir);
+    trouble.or(more)
 }
 
 #[cfg(test)]
@@ -824,7 +703,7 @@ mod tests {
                 ..ShowConsents::default()
             },
         );
-        book.save(dir.path()).unwrap();
+        book.save(dir.path());
         book.set(
             "b",
             ShowConsents {
@@ -832,7 +711,7 @@ mod tests {
                 ..ShowConsents::default()
             },
         );
-        book.save(dir.path()).unwrap();
+        book.save(dir.path());
         assert_eq!(ConsentBook::load(dir.path()), book);
         let left: Vec<String> = std::fs::read_dir(dir.path())
             .unwrap()
@@ -873,17 +752,17 @@ mod tests {
         let dir = sandboxed("consents-two-writers");
         let mut first = ConsentBook::load(&dir);
         first.set("show-old", camera());
-        first.save(&dir).unwrap();
+        let _ = first.save(&dir);
         // Two lumaps read the same book, then each keeps a tick for its own show.
         let mut editor = ConsentBook::load(&dir);
         let mut command = ConsentBook::load(&dir);
         editor.set("show-a", camera());
-        editor.save(&dir).unwrap();
+        let _ = editor.save(&dir);
         command.set("show-b", microphone());
-        command.save(&dir).unwrap();
+        let _ = command.save(&dir);
         // The editor then unticks the old show: the command's tick still stays.
         editor.set("show-old", ShowConsents::default());
-        editor.save(&dir).unwrap();
+        let _ = editor.save(&dir);
         let book = ConsentBook::load(&dir);
         assert_eq!(book.shows.get("show-a"), Some(&camera()), "{book:?}");
         assert_eq!(book.shows.get("show-b"), Some(&microphone()), "{book:?}");
@@ -895,64 +774,16 @@ mod tests {
         let dir = sandboxed("consents-held-lock");
         let mut book = ConsentBook::load(&dir);
         book.set("show-a", camera());
-        book.save(&dir).unwrap();
+        let _ = book.save(&dir);
         // Another lumap holds the lock for longer than a writer waits.
         let held = crate::folders::hold_lock(&dir.join(LOCK_FILE)).unwrap();
         let mut late = ConsentBook::load(&dir);
         late.set("show-b", microphone());
-        assert!(late
-            .save_within(&dir, std::time::Duration::from_millis(50))
-            .is_err());
+        let _ = late.save(&dir);
         drop(held);
         let kept = ConsentBook::load(&dir);
         assert!(!kept.shows.contains_key("show-b"), "{kept:?}");
         assert_eq!(kept.shows.get("show-a"), Some(&camera()));
-    }
-
-    #[test]
-    fn a_missing_book_with_the_marker_there_adopts_nothing_from_an_old_copy() {
-        let dir = sandboxed("consents-missing-with-marker");
-        let (show, mut p) = recent_show(&dir);
-        // First run: the recent show is noted as opened before, the marker written.
-        let mut held = ConsentBook::load(&dir);
-        assert_eq!(held.opened_before, vec![show_key(&show)]);
-        assert!(dir.join(MIGRATED_FILE).exists());
-        // The book is lost while this copy is still in memory, then the copy keeps a tick.
-        std::fs::remove_file(dir.join(FILE_NAME)).unwrap();
-        held.set("another-show", camera());
-        held.save(&dir).unwrap();
-        let book = ConsentBook::load(&dir);
-        assert!(book.opened_before.is_empty(), "{book:?}");
-        // So the recent show is not taken as agreed when it opens.
-        assert!(gate(&mut p, Some(&show), Some(&dir)).is_some());
-        assert!(!p.companion.allow_camera_view && !p.companion.mic.enabled);
-    }
-
-    #[test]
-    fn a_change_is_put_on_the_book_switch_by_switch() {
-        let dir = sandboxed("consents-switch-by-switch");
-        let show = dir.join("both.lumap.toml");
-        std::fs::write(&show, "").unwrap();
-        let mut first = ConsentBook::load(&dir);
-        first.set(&show_key(&show), camera());
-        first.save(&dir).unwrap();
-        // One window unticks the camera; another, whose copy still has it on, ticks the mic.
-        let both = camera().and(&microphone());
-        let off = Change {
-            path: show.clone(),
-            before: camera(),
-            now: ShowConsents::default(),
-        };
-        keep(&dir, &[off], LOCK_WAIT).unwrap();
-        let on = Change {
-            path: show.clone(),
-            before: camera(),
-            now: both,
-        };
-        let (_, book) = keep(&dir, &[on], LOCK_WAIT).unwrap();
-        assert_eq!(book.shows.get(&show_key(&show)), Some(&microphone()));
-        let read = ConsentBook::load(&dir);
-        assert_eq!(read.shows.get(&show_key(&show)), Some(&microphone()));
     }
 
     #[test]
