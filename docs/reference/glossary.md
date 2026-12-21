@@ -1566,12 +1566,12 @@ Also: lip.
 
 More about it: [Room effects](../design/room-effects.md).
 
-Used on: [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md), [The room games, one by one](../interactive/each-game.md), [AI Companion](../interactive/companion.md), [The game kit](../developers/game-kit.md), [The film kit](../developers/film-kit.md).
+Used on: [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [The room games, one by one](../interactive/each-game.md), [AI Companion](../interactive/companion.md), [The game kit](../developers/game-kit.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 2 more</summary>
 
-[The companion API](../developers/companion.md).
+[The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md).
 
 </details>
 

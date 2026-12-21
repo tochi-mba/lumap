@@ -40,7 +40,7 @@ pub struct SourceSet {
     pub(crate) cache: HashMap<String, Arc<Frame>>,
     /// Each scanned projector's share of the room view, by output id (see
     /// [`SourceSet::set_room_mesh`]).
-    room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
+    pub(crate) room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
     /// The computer's sound meter read without a widget, while the show asks for it (see
     /// [`SourceSet::listen_outside`]).
     pub(crate) outside: crate::now_playing::OutsideMeter,
@@ -838,20 +838,6 @@ impl SourceSet {
         } else {
             self.core.sources.contains_key(id)
         }
-    }
-
-    /// Sets the mesh a room view draws through on output `output`.
-    pub fn set_room_mesh(&mut self, output: &str, mesh: Option<Arc<lumap_core::warp::WarpMesh>>) {
-        if let Some(m) = mesh {
-            self.room_meshes.insert(output.to_string(), m);
-        } else {
-            self.room_meshes.remove(output);
-        }
-    }
-
-    /// The mesh a room view draws through on output `output`, once its scan is in.
-    pub fn room_mesh(&self, output: &str) -> Option<&Arc<lumap_core::warp::WarpMesh>> {
-        self.room_meshes.get(output)
     }
 
     /// Replaces or adds a source at runtime (used by the editor when a source is edited).
