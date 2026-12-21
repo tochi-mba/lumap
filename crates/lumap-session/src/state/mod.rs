@@ -302,6 +302,8 @@ pub struct Editor {
     pub cam_learn: Option<(String, MidiMode)>,
     /// Bumped whenever every source is reopened, so the app can attach live room content.
     pub sources_epoch: u64,
+    /// The films and pictures of the show just opened that are still on their way.
+    pub arriving: Arriving,
     /// What the show's room views have been handed (see [`super::room_view`]).
     pub room_views: super::room_view::RoomViews,
     /// The show's music, playing.
@@ -514,18 +516,20 @@ impl Editor {
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
     ) -> Self {
-        Self::with_cameras_in(project, path, cameras, crate::consents::default_dir())
+        let dir = crate::consents::default_dir();
+        Self::with_cameras_in(project, path, cameras, dir, Opening::Now)
     }
 
     /// [`Editor::with_cameras`] with this computer's consents kept in the settings folder
     /// `consent_dir`. What the show's file turns on that this computer has not agreed to for
-    /// it is off before any content opens.
+    /// it is off before any content opens, which then opens as `content` says.
     #[allow(clippy::too_many_lines)]
     fn with_cameras_in(
         mut project: Project,
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
         consent_dir: Option<PathBuf>,
+        content: Opening,
     ) -> Self {
         static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let file_said = crate::consents::ShowConsents::of(&project);
@@ -543,7 +547,7 @@ impl Editor {
         // that was made a lamp stands where it stood.
         project.game.controller_location = None;
         crate::scan::beacon::forget_lost(None, &mut project);
-        let (sources, status) = Self::open_content(&project, &base, &cameras);
+        let (sources, status, arriving) = Self::open_content_as(&project, &base, &cameras, content);
         Self {
             project,
             path,
@@ -593,6 +597,7 @@ impl Editor {
             hand_cursor: std::collections::HashMap::new(),
             cam_learn: None,
             sources_epoch: 0,
+            arriving,
             room_views: super::room_view::RoomViews::default(),
             jukebox: super::jukebox::Jukebox::default(),
             ambient_sound: super::ambient_sound::AmbientSound::default(),
@@ -696,15 +701,26 @@ impl Editor {
     }
 
     /// [`Editor::open_with`] with this computer's consents kept in the settings folder
-    /// `consent_dir` (a test gives each computer a folder of its own).
+    /// `consent_dir` (a test gives each computer a folder of its own). Its films and pictures
+    /// open on threads of their own and fill in as they arrive (see [`Editor::arriving`]).
     pub fn open_in(
         path: &Path,
         cameras: Arc<dyn CameraBackend>,
         consent_dir: Option<PathBuf>,
     ) -> Result<Self, lumap_core::project::ProjectError> {
+        Self::open_in_as(path, cameras, consent_dir, Opening::Later(None))
+    }
+
+    /// [`Editor::open_in`] with the content opened as `opening` says.
+    pub(crate) fn open_in_as(
+        path: &Path,
+        cameras: Arc<dyn CameraBackend>,
+        consent_dir: Option<PathBuf>,
+        opening: Opening,
+    ) -> Result<Self, lumap_core::project::ProjectError> {
         let (project, repaired) = Project::load_repaired(path)?;
-        let mut editor =
-            Self::with_cameras_in(project, Some(path.to_path_buf()), cameras, consent_dir);
+        let file = Some(path.to_path_buf());
+        let mut editor = Self::with_cameras_in(project, file, cameras, consent_dir, opening);
         // Every message of opening is kept, in this order; none replaces another.
         let mut said: Vec<String> = Vec::new();
         // Opening a show never changes its file: the next save brings the scan along.
@@ -765,8 +781,11 @@ mod companion_runtime;
 mod consent_keep;
 mod editor_ops;
 mod objects_layout;
+mod open_later;
 pub use companion_runtime::ReplyNote;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
+pub use open_later::Arriving;
+use open_later::Opening;
 pub mod ambient;
 pub mod ambient_ask;
 pub mod ambient_presence;

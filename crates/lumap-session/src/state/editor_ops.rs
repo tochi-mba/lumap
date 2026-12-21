@@ -151,6 +151,7 @@ impl Editor {
         if !errors.is_empty() {
             self.status = failed_to_open(&errors);
         }
+        self.settle_arriving();
     }
 
     /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music

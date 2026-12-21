@@ -13,6 +13,12 @@ A show is one file whose name ends in `.lumap.toml`. It is plain text you can re
 only says where they are. A show made with an older lumap is brought up to date when you open it;
 `lumap migrate` writes the new form back to the file. `lumap validate` reports every broken reference or degenerate warp.
 
+Opening a show never makes the window wait for its films and pictures. The show appears at once;
+each film is looked at and each picture is read in the background, and its surface stays empty
+until it is ready, usually well under a second. A film or picture that cannot be opened is said in
+the status line as soon as lumap knows. `lumap render` still waits for everything, so a render
+always shows the whole show.
+
 ## Settings
 
 Preferences live in `settings.toml` in the OS config directory (`%APPDATA%\lumap` on

@@ -3,6 +3,12 @@
 use crate::SourceSet;
 
 impl SourceSet {
+    /// Opens the films added from now on with `tools` instead of the ffmpeg lumap finds (a test
+    /// gives it a stand-in that is slow or fails).
+    pub fn use_video_tools(&mut self, tools: crate::video::Tools) {
+        self.core.video_tools = Some(tools);
+    }
+
     /// True when source `id` is actively trying to play but does not have its current frame ready.
     #[must_use]
     pub fn is_buffering(&self, id: &str) -> bool {

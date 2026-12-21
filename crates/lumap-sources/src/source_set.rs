@@ -29,6 +29,8 @@ pub(crate) struct SourceCore {
     pub hour: Option<ShowHour>,
     pub bands: Option<crate::bands::Bands>,
     pub post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
+    /// The ffmpeg tools films open with: the ones lumap finds when `None`.
+    pub video_tools: Option<crate::video::Tools>,
 }
 
 /// All of a project's sources, opened and ready to be polled each frame.
@@ -99,6 +101,7 @@ impl SourceCore {
             hour: None,
             bands: None,
             post_memo: HashMap::new(),
+            video_tools: None,
         }
     }
 
@@ -196,7 +199,9 @@ impl SourceCore {
                     // Keep any previous frame in `cache` until background probe/decode delivers.
                     let resolved = crate::resolve(path, base_dir);
                     let src = Box::new(crate::video::VideoSource::open_background(
-                        crate::video::Tools::from_env(),
+                        self.video_tools
+                            .clone()
+                            .unwrap_or_else(crate::video::Tools::from_env),
                         &resolved,
                         *playback,
                     ));
