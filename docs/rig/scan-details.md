@@ -32,7 +32,8 @@ said about the room's light and how much of the view the projection fills.
 A new scan never writes over the scan your show has. Each projector's new scan is written whole
 in a folder of its own beside the old one (`<projector>.scanning-...` inside `<show>.scan/`),
 every file is made sure to be on the disk, and only when the scan is taken into the show does
-it take the old folder's place, all at once. So a scan you stop, one that fails part-way (on the
+it go in, all at once: in place of the old folder when nothing names the old scan, otherwise
+in a folder of its own beside it (`<projector>.take-...`), and the old folder stays. So a scan you stop, one that fails part-way (on the
 second projector, say), one you put away with *Keep the old scan* when it asks about surface
 positions, or a computer that stops while it saves, leaves the show and its scan folder as they
 were. A projector whose new folder cannot be put in place (a full disk) keeps its old scan and
@@ -40,6 +41,14 @@ the sheet says so. Files of the old scan that the new one has no more (the views
 since removed) go with the old folder rather than being read as part of the new scan. A
 half-written folder left by a computer that stopped is cleared the next time that projector is
 scanned.
+
+Undo after taking in a new scan brings the old scan back whole, and Redo the new one: each
+stays in its own folder for as long as the show, its undo history, its file or its autosave
+names it, so what the projector's folder holds is always the scan the show says it has. When
+you save the show, and when you open it, the scans none of those names any more are removed,
+so a show opened again keeps only the scan its file names (and one its autosave names, until
+you decide about the autosave). Save As copies only the scans the show has into the new show's
+folder; undo there can still reach the scans in the old show's folder.
 
 A scan is taken only into the show it was made for. If another show was opened, or this one
 saved under a new name, while the scan ran, or a show started, the new scan is put away, the

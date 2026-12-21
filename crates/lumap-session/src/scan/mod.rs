@@ -28,6 +28,7 @@ pub mod session;
 mod store;
 pub mod surface;
 pub mod sync;
+pub mod takes;
 pub mod text_bands;
 pub mod times;
 pub mod walkaround_store;

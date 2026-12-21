@@ -120,6 +120,29 @@ const STAGING: &str = ".scanning-";
 /// may replace `to` (see [`swap_in`]). A projector's id has no `.`, so the name is never
 /// another projector's folder.
 pub fn staging(to: &Path) -> PathBuf {
+    fresh_beside(to, STAGING)
+}
+
+/// What the folder of a scan taken into a show is called when its projector's own folder name
+/// is in use (see [`take`]).
+pub const TAKE: &str = ".take-";
+
+/// A folder beside projector folder `to`, unlike any other, for a scan taken into the show
+/// while the show or its undo history still names the scan in `to`: both stay, so undo and
+/// redo only point the projector at one or the other. A projector's id has no `.`, so the name
+/// is never another projector's folder, nor one [`clear_staging`] clears.
+pub fn take(to: &Path) -> PathBuf {
+    fresh_beside(to, TAKE)
+}
+
+/// The projector whose taken scan the folder `name` holds (see [`take`]), when it is one.
+pub fn take_of(name: &str) -> Option<&str> {
+    let (id, rest) = name.split_once('.')?;
+    (rest.starts_with(&TAKE[1..]) && is_plain_name(id)).then_some(id)
+}
+
+/// The folder beside `to` named `to`'s name, `tag` and a part unlike any other.
+fn fresh_beside(to: &Path, tag: &str) -> PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
     static MADE: AtomicU32 = AtomicU32::new(0);
     let since = std::time::SystemTime::now()
@@ -128,7 +151,7 @@ pub fn staging(to: &Path) -> PathBuf {
     beside(
         to,
         &format!(
-            "{STAGING}{:x}-{:x}-{}",
+            "{tag}{:x}-{:x}-{}",
             since.as_nanos(),
             std::process::id(),
             MADE.fetch_add(1, Ordering::Relaxed)

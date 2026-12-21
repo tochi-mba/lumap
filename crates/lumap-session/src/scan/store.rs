@@ -149,6 +149,10 @@ pub struct ScanStore {
     /// What the extra cameras read of each projector in the last quick (coarse) check, by
     /// projector, with when it landed: Place by light judges a camera's new spot from it.
     coarse: HashMap<String, Coarse>,
+    /// Every scan folder the show named, or was given, this session: in the file it was opened
+    /// from, in any step of its undo history, or taken in. What is not among them, nor named by
+    /// the show's file or its autosave, may be cleared (see `scan::takes`).
+    named: std::collections::HashSet<PathBuf>,
 }
 
 /// One projector's extra-camera views from a quick check, and when it landed.
@@ -179,6 +183,7 @@ impl ScanStore {
             })
             .collect();
         self.view = view;
+        self.named.extend(wanted.values().cloned());
         self.slots.retain(|id, slot| match (wanted.get(id), slot) {
             (Some(path), Slot::Ready(d)) => &d.folder == path && d.stats.view == view,
             (Some(path), Slot::Turned(p, v)) => p == path && *v != view,
@@ -319,6 +324,7 @@ impl ScanStore {
     /// The loaded scan of `projector` is kept in `folder` from now on: it need not load again.
     /// One that is in use this very moment does.
     pub fn relocate(&mut self, projector: &str, folder: &Path) {
+        self.named.insert(folder.to_path_buf());
         if let Some(Slot::Ready(scan)) = self.slots.get_mut(projector) {
             if let Some(scan) = Arc::get_mut(scan) {
                 scan.folder = folder.to_path_buf();
@@ -328,6 +334,7 @@ impl ScanStore {
 
     /// Adopts a scan just taken. Names given to the old scan's found surfaces go with it.
     pub fn put(&mut self, data: ScanData) {
+        self.named.insert(data.folder.clone());
         self.names.retain(|(p, _), _| *p != data.projector);
         self.slots
             .insert(data.projector.clone(), Slot::Ready(Arc::new(data)));
@@ -336,6 +343,7 @@ impl ScanStore {
     /// Adopts a scan that is already shared: the one a repair replaced, back after an undo, or
     /// the repaired one again after a redo.
     pub fn put_shared(&mut self, data: Arc<ScanData>) {
+        self.named.insert(data.folder.clone());
         self.names.retain(|(p, _), _| *p != data.projector);
         self.slots.insert(data.projector.clone(), Slot::Ready(data));
     }
@@ -393,6 +401,11 @@ impl ScanStore {
             });
         }
         count
+    }
+
+    /// Every scan folder the show named, or was given, this session (see `scan::takes`).
+    pub fn named(&self) -> impl Iterator<Item = &Path> {
+        self.named.iter().map(PathBuf::as_path)
     }
 
     /// True while any scan is loading (or being shifted).

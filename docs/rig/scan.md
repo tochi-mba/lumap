@@ -12,7 +12,8 @@ shows white, black and stripe patterns while the others stay black: about twenty
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `direct.png`,
-`glow.png`, `scan.toml`, `room.toml`) and the
+`glow.png`, `scan.toml`, `room.toml`), or in `<show>.scan/<projector>.take-...` beside it
+while the show can still undo back to the scan before, and the
 projector remembers its folder (`scan = "…"` in the project file). The folder is named after the
 projector, so a projector whose name is not only letters, digits, `-` and `_` (or is a name
 Windows keeps, such as `CON`) gets none: a show with one still opens and says so, and the
@@ -59,7 +60,7 @@ pictures. For two similar doors, for example, check the handle and the nearby wa
 *Use new places* moves the surfaces and keeps your edits, names and content. Missing surfaces
 stay in the project with their visibility off. New faces are available in the scan results.
 *Keep the old places* saves the scan without moving any surfaces. Undo reverses the adoption
-and the surface changes together. *Keep the old scan* puts the new scan away: the show, its
+and the surface changes together, and brings the old scan back whole. *Keep the old scan* puts the new scan away: the show, its
 surfaces and its scan folder stay exactly as they were (see
 [When a new scan replaces the old one](scan-details.md#when-a-new-scan-replaces-the-old-one)).
 

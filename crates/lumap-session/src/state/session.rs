@@ -108,6 +108,8 @@ impl Editor {
             log::warn!("not brought beside the show: {what}");
             self.status = format!("saved {}. Still in its old place: {what}", path.display());
         }
+        // Scans nothing names any more (not the show, its undo history or its autosave) go.
+        crate::scan::takes::tidy(self);
         Ok(())
     }
 

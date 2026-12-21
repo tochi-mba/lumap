@@ -721,6 +721,8 @@ impl Editor {
         let (project, repaired) = Project::load_repaired(path)?;
         let file = Some(path.to_path_buf());
         let mut editor = Self::with_cameras_in(project, file, cameras, consent_dir, opening);
+        // Scans neither the file nor its autosave names (a crash before a save) go.
+        super::scan::takes::tidy(&editor);
         // Every message of opening is kept, in this order; none replaces another.
         let mut said: Vec<String> = Vec::new();
         // Opening a show never changes its file: the next save brings the scan along.

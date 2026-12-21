@@ -620,5 +620,8 @@ mod more_tests;
 #[path = "session_multicam_tests.rs"]
 mod multicam_tests;
 #[cfg(test)]
+#[path = "takes_tests.rs"]
+mod takes_tests;
+#[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;

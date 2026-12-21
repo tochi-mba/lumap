@@ -1,9 +1,10 @@
 //! Per-user saved room spots (`mappings/`) and portable `.lumap-map.toml` bundle export/import.
 //!
 //! Each saved spot lives under `<config>/lumap/mappings/` as `<slug>.lumap-map.toml` alongside an
-//! optional `<slug>.scan/<projector>/` folder holding that spot's camera scan (`scan.toml`,
-//! `photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `room.toml`). Moving a
-//! projector to another room or desk, mapping there, and returning later is then a single click.
+//! optional `<slug>.scan/<projector>/` folder holding a whole copy of that spot's camera scan
+//! (every file and folder of it: the maps, the photos, `room.toml`, the error map and the extra
+//! cameras' `views/`). Moving a projector to another room or desk, mapping there, and returning
+//! later is then a single click.
 
 use crate::scan::folders;
 use lumap_core::mapping::{ApplyReport, Mapping, MAPPING_EXTENSION};
@@ -30,19 +31,6 @@ pub struct SavedMapping {
     /// True if at least one projector inside the mapping includes a camera scan folder.
     pub has_scan: bool,
 }
-
-const SCAN_FILES: &[&str] = &[
-    "scan.toml",
-    "photo.png",
-    "camera.png",
-    "white.png",
-    "black.png",
-    "cam2proj.png",
-    "sharp.png",
-    "direct.png",
-    "glow.png",
-    "room.toml",
-];
 
 /// Current wall-clock time as Unix seconds.
 #[must_use]
@@ -136,7 +124,9 @@ pub fn resolve_scan_dir(project_base: &Path, scan_ref: &str) -> PathBuf {
     lumap_sources::resolve(scan_ref, project_base)
 }
 
-/// Copies a scan folder (`scan.toml` + raster maps) cleanly into `dst`.
+/// Copies the scan folder `src` whole into `dst`, in place of whatever is there: every file
+/// and folder in it (the error map, the extra cameras' `views/`), never mixed with what `dst`
+/// held. `Ok(false)` when `src` holds no scan.
 pub fn copy_scan_dir(src: &Path, dst: &Path) -> Result<bool, String> {
     if !src.join("scan.toml").is_file() {
         return Ok(false);
@@ -144,14 +134,12 @@ pub fn copy_scan_dir(src: &Path, dst: &Path) -> Result<bool, String> {
     if src == dst {
         return Ok(true);
     }
-    std::fs::create_dir_all(dst).map_err(|e| format!("{}: {e}", dst.display()))?;
-    for file in SCAN_FILES {
-        let from = src.join(file);
-        if from.is_file() {
-            let to = dst.join(file);
-            std::fs::copy(&from, &to).map_err(|e| format!("copy {}: {e}", from.display()))?;
-        }
-    }
+    let within = dst
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    crate::scan::home::copy_folder(src, dst, within)
+        .map_err(|e| format!("copy {}: {e}", src.display()))?;
     Ok(true)
 }
 
@@ -453,14 +441,26 @@ fn copy_into_unsaved(src: &Path, root: &Path, id: &str) -> Result<PathBuf, Strin
     Ok(home)
 }
 
+/// Copies the saved room's scan `src` of projector `id` whole into a new folder of its own in
+/// the saved show's scan folder `root` (see `scan::takes`): the scans the show had, which its
+/// undo history may name, stay as they were, and nothing of them mixes in. Returns the folder.
+fn copy_into_show(src: &Path, root: &Path, id: &str) -> Result<PathBuf, String> {
+    let home = folders::folder_of(root, id).ok_or_else(|| folders::NOT_A_FOLDER.to_string())?;
+    let at = folders::take(&home);
+    crate::scan::home::copy_folder(src, &at, root).map_err(|e| e.to_string())?;
+    Ok(at)
+}
+
 /// Applies `map_path` onto `project`, copying companion scans into the show's own folders.
 ///
-/// A show saved at `project_path` gets each scan copied beside it. A show with no file yet gets
-/// them copied whole into a new waiting folder of its own (`scan::home::new_unsaved_home`),
-/// which `Editor::scan_root` then answers and the first save brings beside the show. Either
-/// way the show never names the saved room's own folder: a camera shift, a turn or a close-up
-/// in the show changes the show's copy, never the room. A scan that cannot be copied leaves
-/// its projector with none, and is said in the error.
+/// A show saved at `project_path` gets each scan copied whole into a new folder of its own in
+/// its scan folder (`<show>.scan/<id>.take-...`), so applying a spot again, or undoing it,
+/// finds each scan as it was. A show with no file yet gets them copied whole into a new waiting
+/// folder of its own (`scan::home::new_unsaved_home`), which `Editor::scan_root` then answers
+/// and the first save brings beside the show. Either way the show never names the saved room's
+/// own folder: a camera shift, a turn or a close-up in the show changes the show's copy, never
+/// the room. A scan that cannot be copied leaves its projector with none, and is said in the
+/// error.
 pub fn apply_to_project(
     project: &mut Project,
     project_path: Option<&Path>,
@@ -472,10 +472,10 @@ pub fn apply_to_project(
     let project_base = project_path
         .and_then(Path::parent)
         .unwrap_or(Path::new("."));
-    // A fresh waiting folder each time: undo goes back to the scans the show had, untouched.
-    let unsaved_root = project_path
-        .is_none()
-        .then(crate::scan::home::new_unsaved_home);
+    // A fresh folder each time: undo goes back to the scans the show had, untouched.
+    let root = project_path.map_or_else(crate::scan::home::new_unsaved_home, |show| {
+        crate::scan::scan_root(show)
+    });
     let mut restored_scans = 0usize;
     let mut troubles = Vec::new();
     for out in &mut project.outputs {
@@ -483,23 +483,22 @@ pub fn apply_to_project(
             out.scan = None;
             continue;
         };
-        out.scan = if let Some(root) = &unsaved_root {
-            match copy_into_unsaved(src_scan, root, &out.id) {
-                Ok(home) => Some(home.to_string_lossy().into_owned()),
-                Err(e) => {
-                    troubles.push(not_copied(&out.id, &e));
-                    None
-                }
-            }
+        let copied = if project_path.is_some() {
+            copy_into_show(src_scan, &root, &out.id).map(|at| {
+                at.strip_prefix(project_base).map_or_else(
+                    |_| at.to_string_lossy().into_owned(),
+                    |rel| rel.to_string_lossy().replace('\\', "/"),
+                )
+            })
         } else {
-            let rel = format!("{}.scan", slugify(&out.id));
-            match copy_scan_dir(src_scan, &project_base.join(&rel)) {
-                Ok(true) => Some(rel),
-                Ok(false) => None,
-                Err(e) => {
-                    troubles.push(not_copied(&out.id, &e));
-                    None
-                }
+            copy_into_unsaved(src_scan, &root, &out.id)
+                .map(|home| home.to_string_lossy().into_owned())
+        };
+        out.scan = match copied {
+            Ok(name) => Some(name),
+            Err(e) => {
+                troubles.push(not_copied(&out.id, &e));
+                None
             }
         };
         restored_scans += usize::from(out.scan.is_some());
@@ -674,19 +673,12 @@ mod tests {
         assert_eq!(rep.outputs, p.outputs.len());
         assert_eq!(rep.surfaces, p.surfaces.len());
         assert_eq!(rep.scans, 1);
-        assert_eq!(other.outputs[0].scan.as_deref(), Some("left.scan"));
-        assert!(tmp
-            .path()
-            .join("showB")
-            .join("left.scan")
-            .join("scan.toml")
-            .is_file());
-        assert!(tmp
-            .path()
-            .join("showB")
-            .join("left.scan")
-            .join("room.toml")
-            .is_file());
+        // Copied whole into a folder of its own in the show's scan folder.
+        let named = other.outputs[0].scan.clone().unwrap();
+        assert!(named.starts_with("b.scan/left.take-"), "{named}");
+        let copy = tmp.path().join("showB").join(&named);
+        assert!(copy.join("scan.toml").is_file());
+        assert!(copy.join("room.toml").is_file());
 
         delete_in(&lib, &saved.slug).unwrap();
         assert!(list_in(&lib).is_empty());
