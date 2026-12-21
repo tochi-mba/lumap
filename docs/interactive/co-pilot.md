@@ -55,7 +55,8 @@ background while an answer comes in, so the show never waits for the disk; a set
 the same moment is kept, and the saved cost never goes down within a day. When the disk refuses
 for a moment it is tried again, and closing lumap saves it. When lumap could not open the
 settings file at start (it then leaves that file alone), today's cost is kept in `spend.toml`
-beside it, and the next start takes the larger of the two. If lumap or the computer crashes in
+beside it, and the next start takes the larger of the two for the same day (never a day
+later than today, as from a clock that was set forward). If lumap or the computer crashes in
 the moment between an answer and that save, the cost of that last answer can be lost.
 
 *Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next

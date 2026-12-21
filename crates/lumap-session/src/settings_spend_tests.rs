@@ -45,7 +45,7 @@ fn a_held_settings_file_is_never_written_and_the_spend_goes_beside_it() {
     assert_eq!(read_side(&path), Some(SPEND));
     // The next start takes it.
     let mut next = Settings::default();
-    take_side(&mut next, &path);
+    take_side(&mut next, &path, SPEND.day);
     assert_eq!(Spend::of(&next), SPEND);
 }
 
@@ -119,7 +119,7 @@ fn the_side_file_loses_to_more_spent_in_the_settings() {
     let mut settings = Settings::default();
     settings.assistant.today_day = SPEND.day;
     settings.assistant.today_cost_usd = 0.5;
-    take_side(&mut settings, &path);
+    take_side(&mut settings, &path, SPEND.day);
     assert!((settings.assistant.today_cost_usd - 0.5).abs() < 1e-12);
 }
 
@@ -130,4 +130,74 @@ fn save_to_still_refuses_a_held_file() {
     salvage::hold(&path);
     assert!(Settings::default().save_to(&path).is_err());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "x = 1\n");
+}
+
+#[test]
+fn a_rename_that_fails_leaves_the_settings_file_as_it_was() {
+    let (_dir, path) = settings_file();
+    std::fs::write(&path, "show_grid = true\n").unwrap();
+    let tmp = write_temp(&path, "show_grid = false\n").unwrap();
+    // As a file another program holds open on Windows: the rename is refused.
+    let refused = place_with(&tmp, &path, |_, _| {
+        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    });
+    assert!(refused.is_err());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "show_grid = true\n"
+    );
+    assert!(!tmp.exists());
+}
+
+#[test]
+fn a_day_left_from_a_clock_set_forward_does_not_stop_the_spend_being_written() {
+    let (_dir, path) = settings_file();
+    let mut on_disk = Settings::default();
+    on_disk.assistant.today_day = SPEND.day + 5;
+    on_disk.assistant.today_cost_usd = 0.9;
+    on_disk.save_to(&path).unwrap();
+    assert_eq!(
+        merge_into(&path, SPEND, &Settings::default()),
+        Ok(Kept::Written)
+    );
+    assert_eq!(Spend::of(&Settings::load_from(&path).unwrap()), SPEND);
+}
+
+#[test]
+fn a_side_file_from_a_future_day_is_never_taken() {
+    let (_dir, path) = settings_file();
+    let future = Spend {
+        day: SPEND.day + 3,
+        usd: 0.01,
+    };
+    write_side(&path, future).unwrap();
+    let mut settings = Settings::default();
+    settings.assistant.today_day = SPEND.day;
+    settings.assistant.today_cost_usd = 0.04;
+    take_side(&mut settings, &path, SPEND.day);
+    assert_eq!(
+        Spend::of(&settings),
+        Spend {
+            day: SPEND.day,
+            usd: 0.04
+        }
+    );
+}
+
+#[test]
+fn a_side_file_older_than_the_settings_day_is_never_taken() {
+    let (_dir, path) = settings_file();
+    write_side(
+        &path,
+        Spend {
+            day: SPEND.day - 1,
+            usd: 0.5,
+        },
+    )
+    .unwrap();
+    let mut settings = Settings::default();
+    settings.assistant.today_day = SPEND.day;
+    settings.assistant.today_cost_usd = 0.01;
+    take_side(&mut settings, &path, SPEND.day);
+    assert!((settings.assistant.today_cost_usd - 0.01).abs() < 1e-12);
 }

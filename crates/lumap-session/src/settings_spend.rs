@@ -7,6 +7,11 @@
 //! rename. Both refuse a file this run holds ([`super::salvage::held`]): the spend of a held
 //! run goes to a small side file instead ([`SIDE_FILE`]), which the next start reads
 //! ([`take_side`]), the larger spend of the same day winning.
+//!
+//! A file is replaced only by renaming over it, never by removing it first: a file another
+//! program holds open would be removed once it let go, and the next start would find no
+//! settings at all. A rename that fails leaves the file as it was; the spend writer tries
+//! again, and the next save does the rest.
 
 use super::{salvage, Settings};
 use serde::{Deserialize, Serialize};
@@ -42,11 +47,13 @@ pub struct Spend {
 }
 
 impl Spend {
-    /// Whether `self` should replace `kept`: a later day, or more spent on the same day. A spend
-    /// never goes back, so a daily limit cannot be passed after a restart.
+    /// Whether `self`, the newest spend handed over, should replace `kept`: on the same day
+    /// only when more was spent, so a spend never goes back and a daily limit holds after a
+    /// restart; on another day always, earlier or later, so a day left from a clock once set
+    /// forward does not stop every later spend being written.
     #[must_use]
-    pub fn beats(self, kept: Self) -> bool {
-        self.day > kept.day || (self.day == kept.day && self.usd > kept.usd)
+    pub fn replaces(self, kept: Self) -> bool {
+        self.day != kept.day || self.usd > kept.usd
     }
 
     fn of(settings: &Settings) -> Self {
@@ -102,23 +109,24 @@ pub(super) fn write_temp(path: &Path, text: &str) -> Result<PathBuf, String> {
     Ok(tmp)
 }
 
-/// Puts the temporary file `tmp` in the place of `path`; `tmp` is gone either way.
+/// Puts the temporary file `tmp` in the place of `path` by renaming it over `path` (which
+/// replaces it on every platform lumap runs on); `tmp` is gone either way. When the rename
+/// fails, `path` is left exactly as it was: it is never removed to make room.
 pub(super) fn place(tmp: &Path, path: &Path) -> Result<(), String> {
-    if let Err(err) = std::fs::rename(tmp, path) {
-        if err.kind() == std::io::ErrorKind::AlreadyExists
-            || err.kind() == std::io::ErrorKind::PermissionDenied
-        {
-            let _ = std::fs::remove_file(path);
-            if let Err(err2) = std::fs::rename(tmp, path) {
-                let _ = std::fs::remove_file(tmp);
-                return Err(err2.to_string());
-            }
-        } else {
-            let _ = std::fs::remove_file(tmp);
-            return Err(err.to_string());
-        }
-    }
-    Ok(())
+    place_with(tmp, path, |from, to| std::fs::rename(from, to))
+}
+
+/// [`place`] with the rename passed in: tests make it fail, as a file another program holds
+/// open does on Windows.
+pub(super) fn place_with(
+    tmp: &Path,
+    path: &Path,
+    rename: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), String> {
+    rename(tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(tmp);
+        format!("cannot replace {}: {e}", path.display())
+    })
 }
 
 /// The bytes at `path`, or `None` when there is no file.
@@ -157,7 +165,7 @@ pub fn merge_into(path: &Path, spend: Spend, fallback: &Settings) -> Result<Kept
             Some(bytes) => decode(bytes)?,
             None => fallback.clone(),
         };
-        if before.is_some() && !spend.beats(Spend::of(&settings)) {
+        if before.is_some() && !spend.replaces(Spend::of(&settings)) {
             return Ok(Kept::AlreadyThere);
         }
         settings.assistant.today_day = spend.day;
@@ -201,19 +209,25 @@ pub fn read_side(settings_path: &Path) -> Option<Spend> {
 }
 
 /// Writes `spend` to the side file beside `settings_path`, unless it already has as much or
-/// more for that day.
+/// more for that day ([`Spend::replaces`]).
 pub fn write_side(settings_path: &Path, spend: Spend) -> Result<(), NotKept> {
-    if read_side(settings_path).is_some_and(|kept| !spend.beats(kept)) {
+    if read_side(settings_path).is_some_and(|kept| !spend.replaces(kept)) {
         return Ok(());
     }
     let text = toml::to_string(&spend).map_err(|e| NotKept::Failed(e.to_string()))?;
     super::write_whole(&side_path(settings_path), &text).map_err(NotKept::Failed)
 }
 
-/// Takes the side file's spend into `settings` when it beats theirs (the start of the run
-/// after a held one).
-pub fn take_side(settings: &mut Settings, settings_path: &Path) {
-    if let Some(side) = read_side(settings_path).filter(|s| s.beats(Spend::of(settings))) {
+/// Takes the side file's spend into `settings` at the start of the run after a held one: only
+/// a side file whose day is no earlier than the settings' and no later than `today`, and on the
+/// settings' own day only when more was spent. A day in the future (a clock that was set
+/// forward) is never taken, or today would look like a day nothing was spent on.
+pub fn take_side(settings: &mut Settings, settings_path: &Path, today: u64) {
+    let kept = Spend::of(settings);
+    let usable = |side: &Spend| {
+        side.day <= today && (side.day > kept.day || (side.day == kept.day && side.usd > kept.usd))
+    };
+    if let Some(side) = read_side(settings_path).filter(usable) {
         settings.assistant.today_day = side.day;
         settings.assistant.today_cost_usd = side.usd;
     }

@@ -713,7 +713,8 @@ impl Settings {
             |p| {
                 let (mut settings, said) = Self::load_or_set_aside(&p);
                 // A run that could not save its settings kept the day's spend beside them.
-                spend::take_side(&mut settings, &p);
+                let today = crate::assistant_day::current_epoch_day_or(settings.utc_offset);
+                spend::take_side(&mut settings, &p, today);
                 (settings, said)
             },
         )
