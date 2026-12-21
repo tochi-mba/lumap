@@ -1,6 +1,7 @@
 //! Trying an automation by hand: it does for real what it would do by itself, never while a
 //! show runs, and what it changed can be put back. A try is one undo step; putting it back
-//! takes that step away again, and when the try cannot put things back it says why.
+//! takes that step away again, and when the try cannot put things back it says why. Going
+//! live ends a running try first, so nothing of it is left to change the show once it runs.
 
 use super::{Editor, Snapshot};
 use lumap_core::cues::CueRunner;
@@ -29,6 +30,10 @@ pub const NOT_PUT_BACK_CHANGED: &str = "Not put back: the show changed while it 
 /// What the status line says when a show started during a try, so it was left as it is.
 pub const NOT_PUT_BACK_SHOW: &str = "Not put back: a show started while it was being tried, \
      and lumap does not change a running show. What the try did is one step in Undo.";
+
+/// What the status line adds when going live put a running try back first.
+pub const PUT_BACK_FOR_THE_SHOW: &str =
+    "What you were trying was put back first, so the show starts as it was before you tried it.";
 
 /// What the status line adds when the try sent something out that cannot be called back.
 pub const SENT_OUT: &str =
@@ -237,6 +242,22 @@ impl Editor {
         self.restore_tried(tried)
     }
 
+    /// Ends a running try before the show goes live, while the show can still be changed: it
+    /// is put back as it was before the try (the try's step leaves Undo), or, when the show
+    /// was changed since, left as it is. Either way nothing of the try is left to put the show
+    /// back once it runs. Returns the one sentence the status line adds, if any.
+    pub(super) fn settle_try_for_the_show(&mut self) -> Option<String> {
+        let tried = self.rules.tried.take()?;
+        if self.changed_since(&tried) {
+            return self
+                .left_as_it_is(&tried, NOT_PUT_BACK_CHANGED)
+                .then(|| self.status.clone());
+        }
+        let sent = self.sent_out_since(&tried);
+        self.restore_tried(tried);
+        Some(format!("{PUT_BACK_FOR_THE_SHOW}{sent}"))
+    }
+
     /// Puts the room back as it was before rule `id` was tried: the show, the cue and the
     /// ambient scene, and ends its notice, its flashes and its light.
     pub fn put_back_rule(&mut self, id: &str, now: Instant) -> bool {
@@ -250,14 +271,16 @@ impl Editor {
     }
 
     /// Says that `tried` was left as it is, `why`, and what it sent out. Not when the person
-    /// already took the try away with Undo: then there is nothing left to say.
-    fn left_as_it_is(&mut self, tried: &RuleTry, why: &str) {
+    /// already took the try away with Undo: then there is nothing left to say. Returns whether
+    /// it said something.
+    fn left_as_it_is(&mut self, tried: &RuleTry, why: &str) -> bool {
         let undone_by_hand = tried.step
             && self.history.recorded() == tried.recorded
             && self.history.undo_len() < tried.steps;
         if !undone_by_hand {
             self.status = format!("{why}{}", self.sent_out_since(tried));
         }
+        !undone_by_hand
     }
 
     /// [`SENT_OUT`] when `tried` handed calls to the webhook worker, else nothing.

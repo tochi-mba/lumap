@@ -212,9 +212,16 @@ impl Editor {
     /// Enters show mode: edits locked, the projector windows opened (`windows_at_go_live`: an
     /// output that is off but on a display of its own gets one too, black until it is switched
     /// on), a test pattern taken down. Edits nobody has saved are written to the autosave
-    /// first, as nothing writes it during the show.
+    /// first, as nothing writes it during the show. A rule or zone still being tried is ended
+    /// first (`rule_tries.rs`): the show goes live as it was before the try, never to be put
+    /// back by the try once it runs.
     pub fn enter_show_mode(&mut self) {
         self.stop_trying();
+        let try_ended = if self.show_mode {
+            None
+        } else {
+            self.settle_try_for_the_show()
+        };
         self.history.commit();
         let not_kept = if self.dirty && !self.show_mode {
             self.write_autosave(Instant::now()).err()
@@ -236,7 +243,7 @@ impl Editor {
         let off = stays_off_for_the_show(&self.project, monitors, editor_monitor);
         self.ambient
             .arrive(self.sources.time(), self.project.ambient.after_seconds);
-        self.status = match not_kept {
+        let said = match not_kept {
             Some(e) => {
                 log::warn!("autosave before the show: {e}");
                 format!("Live, but your unsaved edits could not be kept in case lumap stops: {e}")
@@ -245,6 +252,10 @@ impl Editor {
                 Some(off) => format!("show mode: press Escape twice to leave. {off}"),
                 None => "show mode: press Escape twice to leave".into(),
             },
+        };
+        self.status = match try_ended {
+            Some(ended) => format!("{}. {ended}", said.trim_end_matches('.')),
+            None => said,
         };
     }
 

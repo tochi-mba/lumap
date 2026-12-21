@@ -411,3 +411,33 @@ fn companion_asks_before_turning_the_music_up_even_in_small_steps() {
     assert!(err.contains("Needs your OK first"), "{err}");
     assert!((e.project.ambient.sound_level - 0.8).abs() < 1e-9);
 }
+
+#[test]
+fn a_try_put_back_by_the_companion_going_live_is_no_line_to_undo_tonight() {
+    use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
+    let mut e = comp_editor();
+    e.add_rule(Rule {
+        id: "r".into(),
+        name: "r".into(),
+        enabled: true,
+        trigger: RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: false,
+        actions: vec![RuleAction::Blackout { on: true }],
+        cooldown_seconds: 0.0,
+    });
+    let lines = e.bus.tonight.len();
+    e.try_rule("r", 1.0, std::time::Instant::now()).unwrap();
+    assert!(e.project.blackout);
+    let live = CommandEnvelope::new(Actor::Companion(CompanionAsker::Phone), Command::GoLive);
+    e.dispatch_approved(live, 1.0).unwrap();
+    assert!(
+        e.show_mode && !e.project.blackout,
+        "live as it was before the try"
+    );
+    assert_eq!(
+        e.bus.tonight.len(),
+        lines,
+        "nothing tonight brings the try back"
+    );
+}

@@ -215,18 +215,103 @@ fn starting_another_try_after_an_edit_says_so_too() {
     assert!(e.project.blackout);
 }
 
+/// Goes live the way the Go live button, the lab and the phone do: through the command bus.
+fn go_live(e: &mut Editor) {
+    use lumap_core::command::{Actor, Command, CommandEnvelope};
+    e.dispatch(CommandEnvelope::new(Actor::Person, Command::GoLive), 1.0)
+        .unwrap();
+    assert!(e.show_mode);
+}
+
 #[test]
-fn a_show_started_during_a_try_is_left_alone_and_said() {
+fn going_live_puts_a_running_try_back_first_and_says_so() {
+    let mut e = two_changes();
+    let (show, dirty, steps) = (e.project.clone(), e.dirty, e.history.undo_len());
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.project.blackout && !wall_left_visible(&e));
+    go_live(&mut e);
+    assert_eq!(
+        e.project, show,
+        "the show goes live as it was before the try"
+    );
+    assert_eq!(
+        e.history.undo_len(),
+        steps,
+        "the try's step left Undo with it"
+    );
+    assert_eq!(e.history.redo_len(), 0, "and is not waiting in Redo");
+    assert_eq!(e.dirty, dirty);
+    assert!(e.status.contains(PUT_BACK_FOR_THE_SHOW), "{}", e.status);
+    assert!(e.status.starts_with("show mode"), "{}", e.status);
+    assert!(!e.can_put_back("r", now), "nothing of the try is left");
+    // Ten seconds on, live or not, the try does nothing more.
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR));
+    e.exit_show_mode();
+    let said = e.status.clone();
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR * 2));
+    assert_eq!(e.project, show);
+    assert_eq!(e.status, said);
+}
+
+#[test]
+fn a_try_ended_by_going_live_never_rolls_back_what_the_show_did() {
+    let mut e = with_rule(vec![
+        RuleAction::CueGo { cue: String::new() },
+        RuleAction::Blackout { on: true },
+    ]);
+    e.store_cue("A look", 0.0);
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.cues.since.is_some() && e.project.blackout);
+    go_live(&mut e);
+    assert!(e.cues.since.is_none(), "the try's cue ended with it");
+    assert!(!e.project.blackout);
+    // The operator runs the show; leaving it later, nothing of the try stops their cue.
+    assert!(e.cue_go(0, 2.0));
+    let live = e.project.clone();
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR));
+    e.exit_show_mode();
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR * 2));
+    assert!(e.cues.since.is_some(), "the show's own cue keeps running");
+    assert_eq!(e.project, live);
+}
+
+#[test]
+fn going_live_after_an_edit_keeps_the_try_and_the_edit_and_says_so() {
+    let mut e = two_changes();
+    let steps = e.history.undo_len();
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    e.edit(|p| p.surfaces[0].opacity = 0.25);
+    go_live(&mut e);
+    assert!(e.status.contains(NOT_PUT_BACK_CHANGED), "{}", e.status);
+    assert!(
+        e.project.blackout && !wall_left_visible(&e),
+        "left as it is"
+    );
+    assert!((e.project.surfaces[0].opacity - 0.25).abs() < 1e-9);
+    assert_eq!(
+        e.history.undo_len(),
+        steps + 2,
+        "the try one step, the edit one"
+    );
+    let live = e.project.clone();
+    e.exit_show_mode();
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR));
+    assert_eq!(e.project, live, "nothing is put back after the show either");
+}
+
+#[test]
+fn going_live_after_undoing_a_try_by_hand_says_nothing_of_it() {
     let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
     let now = Instant::now();
     e.try_rule("r", 1.0, now).unwrap();
-    e.enter_show_mode();
-    assert!(
-        !e.tick_rule_tries(now + PUT_BACK_FOR),
-        "never during a show"
-    );
-    assert!(!e.restore_any_rule_try());
-    assert_eq!(e.status, NOT_PUT_BACK_SHOW);
+    assert!(e.undo());
+    go_live(&mut e);
+    assert!(!e.project.blackout);
+    assert!(!e.status.contains("Not put back"), "{}", e.status);
+    assert!(!e.status.contains(PUT_BACK_FOR_THE_SHOW), "{}", e.status);
 }
 
 #[test]

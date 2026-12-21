@@ -43,6 +43,8 @@ back*: the room is as it was before. While a show runs nothing can be tried. A t
 Undo, however many things it changed, and putting it back takes that step away again. If you
 change the show during those ten seconds, lumap leaves everything as it is rather than throw your
 change away, and the status line says *Not put back*; one Undo after yours takes the try away.
+Going live during those ten seconds puts the try back first, so the show starts as it was
+before you tried it, and the status line says so; nothing of the try touches the show once it runs.
 What a try sent to your smart home or a webhook cannot be called back, and the status line says
 that too. A camera zone's *Try it for real* does the same. *Change* opens the three lane editors; in **AND IF** each check
 shows `[ok]` or `[no]` for the room as it is right now. Right-click a rule's name or its live

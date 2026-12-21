@@ -378,6 +378,11 @@ impl Editor {
         let Actor::Companion(asker) = env.actor else {
             return;
         };
+        // Going live changes nothing of its own. A try it put back first (`rule_tries.rs`) was
+        // not the companion's doing, and undoing it tonight would bring the try back live.
+        if matches!(env.command, Command::GoLive) {
+            return;
+        }
         let CompanionBefore {
             project: before_proj,
             undo_len: before_undo_len,
