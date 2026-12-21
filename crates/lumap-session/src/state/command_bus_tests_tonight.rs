@@ -412,6 +412,10 @@ fn companion_asks_before_turning_the_music_up_even_in_small_steps() {
     assert!((e.project.ambient.sound_level - 0.8).abs() < 1e-9);
 }
 
+/// Going live is the owner's alone (`show.go_live` is a local-UI command no companion asker
+/// may invoke, even with a yes), so the companion can never be the one whose Go live puts a
+/// try back. The real way in: the companion asks and is refused, changing nothing; the owner
+/// goes live, which puts the try back, and that leaves nothing tonight to undo.
 #[test]
 fn a_try_put_back_by_the_companion_going_live_is_no_line_to_undo_tonight() {
     use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
@@ -429,8 +433,21 @@ fn a_try_put_back_by_the_companion_going_live_is_no_line_to_undo_tonight() {
     let lines = e.bus.tonight.len();
     e.try_rule("r", 1.0, Instant::now()).unwrap();
     assert!(e.project.blackout);
-    let live = CommandEnvelope::new(Actor::Companion(CompanionAsker::Phone), Command::GoLive);
-    e.dispatch_approved(live, 1.0).unwrap();
+
+    let asked = CommandEnvelope::new(Actor::Companion(CompanionAsker::Phone), Command::GoLive);
+    let err = e.dispatch_approved(asked, 1.0).unwrap_err();
+    assert!(err.contains("not authorized"), "{err}");
+    assert!(
+        !e.show_mode,
+        "the companion cannot go live, even with a yes"
+    );
+    assert!(
+        e.project.blackout,
+        "and its refused ask leaves the try running"
+    );
+
+    let live = CommandEnvelope::new(Actor::Person, Command::GoLive);
+    e.dispatch(live, 1.0).unwrap();
     assert!(
         e.show_mode && !e.project.blackout,
         "live as it was before the try"
