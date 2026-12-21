@@ -5,7 +5,7 @@ use crate::illusion::IllusionViewpoint;
 
 /// The demo show with a cue, a camera zone, a viewpoint and every table in `extra` that names
 /// an id (see `rename_extra_fixture.toml`).
-fn every_reference_show() -> Project {
+pub(super) fn every_reference_show() -> Project {
     let mut p = demo_project();
     p.extra = include_str!("rename_extra_fixture.toml")
         .parse::<toml::Table>()
@@ -64,7 +64,7 @@ fn extra_names(p: &Project) -> Vec<String> {
 }
 
 /// No key or string in `extra` names `id`, alone or as the id segment of an address.
-fn assert_gone(p: &Project, id: &str) {
+pub(super) fn assert_gone(p: &Project, id: &str) {
     let segment = format!("/{id}/");
     for name in extra_names(p) {
         assert!(name != id, "extra still names {id:?}");
@@ -76,7 +76,7 @@ fn count(p: &Project, id: &str) -> usize {
     extra_names(p).iter().filter(|n| *n == id).count()
 }
 
-fn errors(p: &Project) -> Vec<String> {
+pub(super) fn errors(p: &Project) -> Vec<String> {
     p.validate()
         .into_iter()
         .filter(|i| i.error)
@@ -84,7 +84,7 @@ fn errors(p: &Project) -> Vec<String> {
         .collect()
 }
 
-fn at<'a>(p: &'a Project, path: &[&str]) -> &'a toml::Value {
+pub(super) fn at<'a>(p: &'a Project, path: &[&str]) -> &'a toml::Value {
     let mut v = p.extra.get(path[0]).unwrap();
     for key in &path[1..] {
         v = match key.parse::<usize>() {
@@ -95,7 +95,7 @@ fn at<'a>(p: &'a Project, path: &[&str]) -> &'a toml::Value {
     v
 }
 
-fn s<'a>(p: &'a Project, path: &[&str]) -> &'a str {
+pub(super) fn s<'a>(p: &'a Project, path: &[&str]) -> &'a str {
     at(p, path).as_str().unwrap()
 }
 
@@ -317,10 +317,8 @@ fn a_renamed_entry_wins_over_a_leftover_one_and_survives_save() {
     assert_eq!(saved.extra, p.extra);
 }
 
-#[test]
-fn tables_of_an_unexpected_shape_are_left_alone() {
-    let mut p = demo_project();
-    p.extra = r#"
+/// Every table of `extra` in a shape the walk does not expect (shared with the delete tests).
+pub(super) const ODD_SHAPES: &str = r#"
         borrow_colour_sources = "grid"
         last_light_sources = [1, "grid"]
         cast_rules = "grid"
@@ -340,9 +338,12 @@ fn tables_of_an_unexpected_shape_are_left_alone() {
 
         [rules_held]
         holds = [{ trigger = "cue_go", changes = [{ target = "param" }, { target = { address = 5, kind = "param" } }] }]
-    "#
-    .parse::<toml::Table>()
-    .unwrap();
+    "#;
+
+#[test]
+fn tables_of_an_unexpected_shape_are_left_alone() {
+    let mut p = demo_project();
+    p.extra = ODD_SHAPES.parse::<toml::Table>().unwrap();
     let mut expected = p.extra.clone();
     p.rename_surface("wall-left", "front").unwrap();
     p.rename_source("grid", "lattice").unwrap();

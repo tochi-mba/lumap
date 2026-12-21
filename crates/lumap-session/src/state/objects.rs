@@ -4,7 +4,9 @@ use super::{AlignOp, Editor, Selection};
 use lumap_core::geom::Vec2;
 use lumap_core::mask::Mask;
 use lumap_core::params::ParamValue;
-use lumap_core::project::{Crop, Output, Overlay, Source, SourceKind, Surface, TestPattern};
+use lumap_core::project::{
+    Crop, IdKind, Output, Overlay, Source, SourceKind, Surface, TestPattern,
+};
 use lumap_core::warp::{Quad, WarpKind};
 
 impl Editor {
@@ -321,6 +323,9 @@ impl Editor {
             self.edit_named(format!("Delete {} surfaces", ids.len()), |p| {
                 p.surfaces.retain(|s| !ids.contains(&s.id));
                 p.prune_groups();
+                for id in &ids {
+                    p.forget_extra_ids(IdKind::Surface, id);
+                }
             });
             self.extra_selected.clear();
             if matches!(&self.selection, Selection::Surface { mask: None, .. }) {
@@ -337,6 +342,7 @@ impl Editor {
                 }
                 self.edit_named(format!("Delete source {id}"), |p| {
                     p.sources.retain(|s| s.id != id);
+                    p.forget_extra_ids(IdKind::Source, &id);
                 });
                 self.selection = Selection::None;
             }
@@ -348,9 +354,18 @@ impl Editor {
                     n => format!("Deleted {id} and its {n} surfaces. Undo brings them back."),
                 };
                 self.edit_named(format!("Delete projector {id}"), |p| {
+                    let walls: Vec<String> = p
+                        .surfaces_for_output(&id)
+                        .iter()
+                        .map(|s| s.id.clone())
+                        .collect();
                     p.outputs.retain(|o| o.id != id);
                     p.surfaces.retain(|s| s.output != id);
                     p.prune_groups();
+                    p.forget_extra_ids(IdKind::Output, &id);
+                    for wall in &walls {
+                        p.forget_extra_ids(IdKind::Surface, wall);
+                    }
                 });
                 self.open_outputs.retain(|o| *o != id);
                 self.selection = Selection::None;
@@ -369,6 +384,7 @@ impl Editor {
                 self.edit_named(format!("Delete surface {id}"), |p| {
                     p.surfaces.retain(|s| s.id != id);
                     p.prune_groups();
+                    p.forget_extra_ids(IdKind::Surface, &id);
                 });
                 self.selection = Selection::None;
             }
@@ -613,6 +629,7 @@ impl Editor {
         let target = id.to_string();
         self.edit_named(format!("Remove viewpoint {target}"), move |p| {
             p.viewpoints.retain(|v| v.id != target);
+            p.forget_extra_ids(IdKind::Viewpoint, &target);
         });
     }
 
@@ -672,3 +689,8 @@ impl Editor {
 #[path = "rename_extra_tests.rs"]
 #[allow(clippy::unwrap_used)]
 mod rename_extra_tests;
+
+#[cfg(test)]
+#[path = "delete_extra_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod delete_extra_tests;

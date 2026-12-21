@@ -1,7 +1,8 @@
 # The tables kept in `Project::extra` that name an id, each naming the demo show's
 # wall-left surface, left output and grid source, plus a cue "intro", a camera zone
-# "doorway" and a viewpoint "sofa". Used by the rename tests in lumap-core
-# (`rewrite_extra_tests.rs`) and lumap-session (`state/rename_extra_tests.rs`).
+# "doorway" and a viewpoint "sofa". Used by the rename and delete tests in lumap-core
+# (`rewrite_extra_tests.rs`, `forget_extra_tests.rs`) and lumap-session
+# (`state/rename_extra_tests.rs`, `state/delete_extra_tests.rs`).
 
 borrow_colour_sources = ["grid", "bars"]
 last_light_sources = ["grid"]

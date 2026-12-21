@@ -932,6 +932,9 @@ pub use widget::{
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::too_many_lines)]
+mod forget_extra_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::too_many_lines)]
 mod rewrite_extra_tests;
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
