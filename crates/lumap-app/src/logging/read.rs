@@ -21,17 +21,15 @@ pub fn alive(run: &Run) -> bool {
         .is_some_and(|file| file.try_lock().is_err())
 }
 
-/// The run's JSON lines.
+/// The run's JSON lines: its head and its newest parts, with a line for a middle that was
+/// dropped ([`super::stitch`]).
 fn json_of(run: &Run) -> Result<String, String> {
-    let path = run.json.as_deref().ok_or_else(|| {
-        format!(
+    super::stitch::json_of(run).unwrap_or_else(|| {
+        Err(format!(
             "the run {} has no JSON file (lumap-{}.jsonl)",
             run.id, run.id
-        )
-    })?;
-    std::fs::read(path)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))
+        ))
+    })
 }
 
 /// The first [`HEAD`] bytes of the run's JSON file (a line cut off at the end reads as

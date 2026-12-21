@@ -12,6 +12,7 @@
 //! pipes stderr and never reads it, or a closed stderr, must never hold up or kill the writing
 //! of the files. When the terminal falls behind, its lines are dropped, never the files'.
 
+use super::capped::Capped;
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender, TrySendError};
@@ -149,8 +150,8 @@ pub type DroppedLine = Box<dyn Fn(u64) -> (String, String) + Send>;
 
 /// Where lines end up: the text file, the JSON file and the terminal.
 pub struct Sink {
-    text: Option<Box<dyn Write + Send>>,
-    json: Option<Box<dyn Write + Send>>,
+    text: Option<Capped>,
+    json: Option<Capped>,
     /// Lines are shown on stderr too, as a terminal expects.
     mirror: Option<Mirror>,
     dirty: bool,
@@ -172,8 +173,8 @@ impl std::fmt::Debug for Sink {
 impl Sink {
     /// A sink over the two files (either may be missing).
     pub fn new(
-        text: Option<Box<dyn Write + Send>>,
-        json: Option<Box<dyn Write + Send>>,
+        text: Option<Capped>,
+        json: Option<Capped>,
         mirror: Option<Mirror>,
         dropped: Arc<AtomicU64>,
         dropped_line: DroppedLine,
@@ -210,10 +211,10 @@ impl Sink {
     /// The files first; the terminal's copy is only handed on, never waited for.
     fn put(&mut self, text: Option<&str>, json: &str) {
         if let (Some(text), Some(f)) = (text, self.text.as_mut()) {
-            let _ = writeln!(f, "{text}");
+            f.line(text);
         }
         if let Some(f) = self.json.as_mut() {
-            let _ = writeln!(f, "{json}");
+            f.line(json);
         }
         self.dirty = true;
         if let (Some(text), Some(mirror)) = (text, &self.mirror) {
@@ -240,10 +241,10 @@ impl Sink {
     /// Everything written so far reaches the disk.
     pub fn flush(&mut self, now: Instant) {
         if let Some(f) = self.text.as_mut() {
-            let _ = f.flush();
+            f.flush();
         }
         if let Some(f) = self.json.as_mut() {
-            let _ = f.flush();
+            f.flush();
         }
         self.dirty = false;
         self.flushed = Some(now);
@@ -325,8 +326,8 @@ pub(super) mod tests {
     fn sink(queue: &Queue) -> (Sink, Paper, Paper) {
         let (text, json) = (Paper::default(), Paper::default());
         let sink = Sink::new(
-            Some(Box::new(text.clone())),
-            Some(Box::new(json.clone())),
+            Some(Capped::plain(Box::new(text.clone()))),
+            Some(Capped::plain(Box::new(json.clone()))),
             None,
             queue.dropped(),
             Box::new(|n| (format!("dropped {n}"), format!("{{\"dropped\":{n}}}"))),
@@ -432,8 +433,8 @@ pub(super) mod tests {
         let (queue, _rx) = Queue::new(4);
         let (text, json) = (Paper::default(), Paper::default());
         let mut sink = Sink::new(
-            Some(Box::new(text.clone())),
-            Some(Box::new(json.clone())),
+            Some(Capped::plain(Box::new(text.clone()))),
+            Some(Capped::plain(Box::new(json.clone()))),
             stuck,
             queue.dropped(),
             Box::new(|n| (format!("dropped {n}"), String::new())),
@@ -451,7 +452,7 @@ pub(super) mod tests {
         drop(gate);
         // A closed terminal: the writes fail quietly, nothing panics, the files go on.
         let mut closed = Sink::new(
-            Some(Box::new(text.clone())),
+            Some(Capped::plain(Box::new(text.clone()))),
             None,
             Mirror::to(|| Closed),
             queue.dropped(),

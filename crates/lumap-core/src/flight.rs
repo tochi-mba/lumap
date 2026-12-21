@@ -18,6 +18,12 @@ use std::time::{Duration, Instant};
 pub const LOG: &str = "log";
 /// Lines were dropped because the writer could not keep up; `dropped` says how many.
 pub const LOG_DROPPED: &str = "log.dropped";
+/// A new part of a long run's log began: `number` its number, `before_bytes` and `before_lines`
+/// what the newest parts held before it. The first line of every part after the head.
+pub const LOG_PART: &str = "log.part";
+/// The middle of a long run's log was dropped to keep it small: `from` and `to` the times on
+/// either side of the gap, `dropped_bytes` and `dropped_lines` how much is gone.
+pub const LOG_MIDDLE_DROPPED: &str = "log.middle_dropped";
 /// The run began: version, system, processors, memory, what was asked of lumap.
 pub const RUN_STARTED: &str = "run.started";
 /// The computer this run is on: its system, processors and memory.
@@ -71,6 +77,11 @@ pub const EVENTS: &[(&str, &str)] = &[
     (
         LOG_DROPPED,
         "lines were dropped because the writer could not keep up",
+    ),
+    (LOG_PART, "a new part of a long run's log began"),
+    (
+        LOG_MIDDLE_DROPPED,
+        "the middle of a long run's log was dropped to keep it small",
     ),
     (RUN_STARTED, "the run began"),
     (RUN_MACHINE, "the computer this run is on"),

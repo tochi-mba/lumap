@@ -134,6 +134,33 @@ pub struct LoadSeen {
     pub frame_ms: f64,
 }
 
+/// The middle of a long run's log that was dropped to keep it small.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Middle {
+    /// The time of the last line kept before the gap.
+    pub from: String,
+    /// The time of the first line kept after it.
+    pub to: String,
+    /// Bytes dropped, when the file says.
+    pub bytes: Option<u64>,
+    /// Lines dropped, when the file says.
+    pub lines: Option<u64>,
+}
+
+impl Middle {
+    /// How much is gone, in words.
+    fn how_much(&self) -> String {
+        match (self.lines, self.bytes) {
+            (Some(lines), Some(bytes)) => format!(
+                "{}, {}",
+                counted(lines, "line", "lines"),
+                super::capped::megabytes(bytes)
+            ),
+            _ => "an unknown number of lines".to_string(),
+        }
+    }
+}
+
 /// What a run's file shows.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Verdict {
@@ -181,6 +208,9 @@ pub struct Verdict {
     pub dropped_lines: u64,
     /// Lines of the file that are not JSON (a line cut off by the end, usually).
     pub unreadable_lines: u32,
+    /// The middle of the log that was dropped to keep it small, when one was: the start and
+    /// the end are kept.
+    pub middle_dropped: Option<Middle>,
     /// The last minute's events (heartbeats left out), oldest first.
     pub last_events: Vec<String>,
     /// What this file cannot show.
@@ -297,6 +327,7 @@ pub fn verdict(run: &str, json: &str, alive: bool) -> Verdict {
     let mut missed_pictures = 0_u64;
     let mut missed_by = String::new();
     let mut dropped_lines = 0_u64;
+    let mut middle_dropped = None;
     let mut beats: Vec<&Map<String, Value>> = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let event = text_of(line, "event");
@@ -415,6 +446,14 @@ pub fn verdict(run: &str, json: &str, alive: bool) -> Verdict {
             flight::LOG_DROPPED => {
                 dropped_lines += line.get("dropped").and_then(Value::as_u64).unwrap_or(0);
             }
+            flight::LOG_MIDDLE_DROPPED => {
+                middle_dropped = Some(Middle {
+                    from: text_of(line, "from").to_string(),
+                    to: text_of(line, "to").to_string(),
+                    bytes: line.get("dropped_bytes").and_then(Value::as_u64),
+                    lines: line.get("dropped_lines").and_then(Value::as_u64),
+                });
+            }
             _ => {}
         }
     }
@@ -513,6 +552,7 @@ pub fn verdict(run: &str, json: &str, alive: bool) -> Verdict {
         starved,
         dropped_lines,
         unreadable_lines,
+        middle_dropped,
         last_events,
         cannot_tell: Vec::new(),
     };
@@ -581,6 +621,18 @@ impl Verdict {
         } else if stuck_at_end && self.ending == Ending::HangThenKilled {
             said.push_str(" The hang watch itself wrote nothing.");
         }
+        if let Some(m) = &self.middle_dropped {
+            let _ = write!(
+                said,
+                " The log keeps how the run started, from {}, and how it ended, up to {at}; the \
+                 middle is missing: {} written between {} and {} were dropped to keep the file \
+                 small.",
+                self.started_at.as_deref().unwrap_or("?"),
+                m.how_much(),
+                m.from,
+                m.to
+            );
+        }
         if self.starved {
             if let Some(load) = &self.load_at_end {
                 let _ = write!(
@@ -627,6 +679,16 @@ impl Verdict {
             gaps.push(format!(
                 "What {} said: the writer could not keep up.",
                 counted(self.dropped_lines, "dropped line", "dropped lines")
+            ));
+        }
+        if let Some(m) = &self.middle_dropped {
+            gaps.push(format!(
+                "What happened between {} and {}: the middle of this long run's log ({}) was \
+                 dropped to keep it small. The errors, warnings and slow frames counted here are \
+                 those of the start and the end only.",
+                m.from,
+                m.to,
+                m.how_much()
             ));
         }
         if self.unreadable_lines > 0 {
@@ -698,6 +760,15 @@ impl Verdict {
             counted(self.errors, "error", "errors"),
             counted(self.warnings, "warning", "warnings")
         );
+        if let Some(m) = &self.middle_dropped {
+            let _ = writeln!(
+                out,
+                "Missing middle: from {} to {} ({}), dropped to keep the log small",
+                m.from,
+                m.to,
+                m.how_much()
+            );
+        }
         if let Some(h) = &self.hang {
             let _ = writeln!(out);
             let _ = writeln!(

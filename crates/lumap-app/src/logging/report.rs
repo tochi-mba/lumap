@@ -15,6 +15,7 @@
 
 use super::read;
 use super::runs::{self, Run};
+use super::stitch;
 use super::why;
 use std::path::{Path, PathBuf};
 
@@ -378,13 +379,11 @@ pub fn save(out: &Path, run: &Run, settings: Option<&str>, who: &Who) -> Result<
     };
     std::fs::create_dir_all(&folder)
         .map_err(|e| format!("cannot make {}: {e}", folder.display()))?;
-    let read = |path: &Option<PathBuf>| {
-        path.as_deref()
-            .and_then(|p| std::fs::read(p).ok())
-            .map(|bytes| scrub(&String::from_utf8_lossy(&bytes), who))
-    };
-    let json = read(&run.json);
-    if let Some(text) = read(&run.text) {
+    // Head and newest parts as one file each, with the middle that was dropped said.
+    let json = stitch::json_of(run)
+        .and_then(Result::ok)
+        .map(|text| scrub(&text, who));
+    if let Some(text) = stitch::text_of(run).map(|text| scrub(&text, who)) {
         write(&format!("lumap-{}.log", run.id), &text)?;
     }
     if let Some(json) = &json {

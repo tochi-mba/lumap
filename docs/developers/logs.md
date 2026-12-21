@@ -74,6 +74,7 @@ and the process number, for example `20261220-032000-4711`, and these files:
 | `lumap-<id>.jsonl` | The same lines as JSON, one object a line, plus the heartbeat |
 | `lumap-<id>.running` | A marker held while the run lives; removed when it ends cleanly |
 | `lumap-<id>.died` | Left in place of the marker when the next run finds that this one died; a run that ends cleanly removes its own |
+| `lumap-<id>.part-0001.jsonl`, `.part-0001.log` | The newest lines of a long run, once the first file is full (see below) |
 
 `LUMAP_LOG` sets how much is written, in the usual `env_logger` form (`warn`,
 `info,lumap::editor::scan=trace`). Whatever it says, the events a verdict is read from reach the
@@ -86,6 +87,38 @@ so.
 The newest 20 runs are kept. A run that died is kept apart from that count, up to ten of them, so
 the evidence of a crash is not pushed out by the runs after it. `lumap logs` commands write no
 files of their own.
+
+### A run that lasts for days
+
+A room that plays by itself for a week would write about 45 MB of heartbeats a day. So a run's
+files stop at a size, and keep its start and its end:
+
+| File | Its share | What it holds |
+|---|---|---|
+| `lumap-<id>.jsonl` | 4 MB | How the run started: the version, the computer, the graphics card, the show, then the first hours |
+| `lumap-<id>.part-<n>.jsonl` | Two of 10 MB | The newest lines. When one is full, the one before it is deleted and the next is started |
+| `lumap-<id>.log` and its parts | 2 MB and two of 3 MB | The same for the text |
+
+A run's files never hold more than 32 MB together. What lies between the first file and the
+oldest part kept is dropped, and the first file says so at its end: a `log.middle_dropped` line
+with the times on either side of the gap (`from`, `to`) and how much went (`dropped_lines`,
+`dropped_bytes`). Each part starts with a `log.part` line that counts the lines before it.
+
+`lumap logs why`, `GET /lab/why` and a report read the first file and the parts as one. The verdict
+names when the run started and when it ended, says that the middle is missing and between which
+times, and adds it to what the file cannot tell: the errors and slow frames it counts are those of
+the start and the end. A report has the first file and the parts joined into one file each.
+
+Nothing is ever rewritten: the files are only added to, and moving on to the next part is one
+delete and one new file, on the thread that writes the log. lumap can stop at any moment and leave
+files that read: the first file and one or two parts, never three, and a part cut off in the
+middle of a line reads like any other file cut off by a crash. What is dropped is read from the
+parts on disk, not from the first file's last words about it.
+
+On top of the 20 runs, when lumap starts it deletes the oldest runs while all of them together
+hold more than 224 MB, so that with the run that starts the folder stays under 256 MB. It never
+deletes a run that is going on, nor the ten newest runs that died: nothing marks a crash as read
+yet, so those stay whatever their size.
 
 ## What a line holds
 
@@ -115,6 +148,8 @@ you use it.
 |---|---|---|
 | `log` | A line of free text | none |
 | `log.dropped` | The writer could not keep up and lines were dropped | `dropped` |
+| `log.part` | The first line of each part of a long run's file | `number`, `before_bytes`, `before_lines` |
+| `log.middle_dropped` | The middle of a long run's file was dropped to keep it small | `from`, `to`, `dropped_bytes`, `dropped_lines` |
 | `run.started` | The run began | `version`, `kind` (`editor` or the command), `os`, `arch`, `cpus`, `pid`, `debug_build` |
 | `run.machine` | The app knows the computer it is on | `os_version`, `cpus`, `memory_mb` |
 | `run.gpu` | The window has its graphics card | `adapter`, `backend`, `device_type`, `driver`, `driver_info` |

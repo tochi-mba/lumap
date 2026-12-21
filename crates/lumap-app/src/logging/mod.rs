@@ -9,13 +9,18 @@
 //! Lines travel through a bounded queue to a writer thread ([`queue`]), so logging never holds
 //! up a frame. A panic, a hang and the end of a run are written and flushed on the thread that
 //! reports them, before the process can die. [`runs`] names the files, finds a run that died
-//! and prunes the old ones; [`why`] reads a run back and says how it ended.
+//! and prunes the old ones; [`why`] reads a run back and says how it ended. A long run's
+//! files stop at a size ([`capped`]): the start and the newest lines are kept, the middle is
+//! dropped and says so, and [`stitch`] reads them back as one.
 //!
 //! The level per module comes from `LUMAP_LOG` in the usual `env_logger` form,
 //! for example `info,lumap::editor::scan=trace`. Without it, lumap's own modules log at
 //! debug and everything else at info, with the chatty GPU crates at warn. `LUMAP_LOG_DIR` puts
 //! the files in another folder (tests use it).
 
+#[cfg(test)]
+mod cap_tests;
+pub mod capped;
 mod filter;
 pub mod line;
 pub mod machine;
@@ -23,10 +28,12 @@ pub mod queue;
 pub mod read;
 pub mod report;
 pub mod runs;
+pub mod stitch;
 pub mod why;
 #[cfg(test)]
 pub mod why_tests;
 
+use capped::Capped;
 pub use filter::Filter;
 use filter::DEFAULT_FILTER;
 use line::Entry;
@@ -266,14 +273,26 @@ pub fn init() -> Option<PathBuf> {
         .as_ref()
         .and_then(|(_, p)| run_of(p))
         .unwrap_or_else(|| runs::id(SystemTime::now(), std::process::id()));
-    let json = opened
-        .as_ref()
-        .and_then(|(_, p)| File::create(runs::json_beside(p)).ok());
+    let begun = Instant::now();
+    let json = opened.as_ref().and_then(|(_, p)| {
+        let path = runs::json_beside(p);
+        let file = File::create(&path).ok()?;
+        Some(Capped::run_file(
+            boxed(file),
+            &path,
+            &run,
+            capped::JSON,
+            true,
+            begun,
+        ))
+    });
     let path = opened.as_ref().map(|(_, p)| p.clone());
+    let text =
+        opened.map(|(f, p)| Capped::run_file(boxed(f), &p, &run, capped::TEXT, false, begun));
     let state = Arc::new(start(
         run,
-        opened.map(|(f, _)| boxed(f)),
-        json.map(boxed),
+        text,
+        json,
         true,
         path.as_deref().map(runs::marker_beside),
         dead,
@@ -310,8 +329,8 @@ fn run_of(text: &Path) -> Option<String> {
 /// The shared state of a run that writes to `text` and `json`, and its writer thread.
 fn start(
     run: String,
-    text: Option<Box<dyn Write + Send>>,
-    json: Option<Box<dyn Write + Send>>,
+    text: Option<Capped>,
+    json: Option<Capped>,
     mirror: bool,
     marker_path: Option<PathBuf>,
     dead: Vec<runs::Run>,
@@ -488,9 +507,11 @@ fn open_file(dir: &Path) -> Option<(File, PathBuf)> {
 }
 
 /// Deletes the oldest runs' files so at most `keep` runs remain, not counting the runs that
-/// died and are kept for the asking (see [`runs::prune`]).
+/// died and are kept for the asking (see [`runs::prune`]), then more of the oldest while every
+/// run's files hold more than leaves room for a run that grows to its cap ([`runs::cap_total`]).
 pub fn prune(dir: &Path, keep: usize) {
     runs::prune(dir, keep, runs::KEEP_DIED);
+    runs::cap_total(dir, capped::TOTAL_MOST - capped::RUN_MOST, runs::KEEP_DIED);
 }
 
 fn install_panic_hook() {
@@ -794,8 +815,8 @@ mod tests {
         );
         let state = start(
             "test-run".into(),
-            Some(Box::new(text.clone())),
-            Some(Box::new(json.clone())),
+            Some(Capped::plain(Box::new(text.clone()))),
+            Some(Capped::plain(Box::new(json.clone()))),
             false,
             None,
             Vec::new(),

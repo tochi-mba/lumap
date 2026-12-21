@@ -5,6 +5,11 @@
 //! which the process holds locked and removes when it ends the way it should. A marker nobody
 //! holds at the next start means that run died: it becomes `lumap-<id>.died`, and a run that
 //! died is not pruned with the others (the newest [`KEEP_DIED`] of them stay).
+//!
+//! A long run also has the newest part of each file in `lumap-<id>.part-0001.jsonl` (and
+//! `.log`) and the like ([`super::capped`]); those belong to the run and go with it. On top of
+//! the count of runs kept, the oldest runs are removed while every run's files together hold
+//! more than a total ([`cap_total`]).
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -31,6 +36,29 @@ pub struct Run {
     pub running: Option<PathBuf>,
     /// The marker of a run that was found dead.
     pub died: Option<PathBuf>,
+    /// The newest lines of a long run's text file, in parts, oldest first, with their numbers.
+    pub text_parts: Vec<(u32, PathBuf)>,
+    /// The newest lines of a long run's JSON file, in parts, oldest first, with their numbers.
+    pub json_parts: Vec<(u32, PathBuf)>,
+}
+
+impl Run {
+    /// Every file of the run.
+    fn files(&self) -> impl Iterator<Item = &PathBuf> {
+        [&self.text, &self.json, &self.running, &self.died]
+            .into_iter()
+            .flatten()
+            .chain(self.text_parts.iter().map(|(_, p)| p))
+            .chain(self.json_parts.iter().map(|(_, p)| p))
+    }
+
+    /// The bytes the run's files hold.
+    pub fn bytes(&self) -> u64 {
+        self.files()
+            .filter_map(|f| std::fs::metadata(f).ok())
+            .map(|m| m.len())
+            .sum()
+    }
 }
 
 /// The id of a run that starts at `now` in process `pid`.
@@ -47,6 +75,11 @@ pub fn path(dir: &Path, id: &str, extension: &str) -> PathBuf {
     dir.join(format!("lumap-{id}.{extension}"))
 }
 
+/// The path of part `n` of a run's file: `lumap-<id>.part-0001.<extension>`.
+pub fn part_path(dir: &Path, id: &str, n: u32, extension: &str) -> PathBuf {
+    dir.join(format!("lumap-{id}.part-{n:04}.{extension}"))
+}
+
 /// The JSON file that goes with a text file.
 pub fn json_beside(text: &Path) -> PathBuf {
     text.with_extension(JSON)
@@ -58,10 +91,21 @@ pub fn marker_beside(text: &Path) -> PathBuf {
 }
 
 /// The id in a file name `lumap-<id>.<extension>`, and the extension in lower case.
+#[cfg(test)]
 fn parse(path: &Path) -> Option<(String, String)> {
-    let id = path.file_stem()?.to_str()?.strip_prefix("lumap-")?;
+    let (id, extension, part) = parse_part(path)?;
+    part.is_none().then_some((id, extension))
+}
+
+/// The same, for a part too: `lumap-<id>.part-<n>.<extension>` gives its number.
+fn parse_part(path: &Path) -> Option<(String, String, Option<u32>)> {
+    let stem = path.file_stem()?.to_str()?.strip_prefix("lumap-")?;
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    (!id.is_empty()).then(|| (id.to_string(), extension))
+    let (id, part) = match stem.split_once(".part-") {
+        Some((id, n)) => (id, Some(n.parse().ok()?)),
+        None => (stem, None),
+    };
+    (!id.is_empty() && !id.contains('.')).then(|| (id.to_string(), extension, part))
 }
 
 /// Every run that has a file in `dir`, oldest first.
@@ -70,10 +114,17 @@ pub fn list(dir: &Path) -> Vec<Run> {
         return Vec::new();
     };
     let mut runs: std::collections::BTreeMap<String, Run> = std::collections::BTreeMap::new();
+    let mut parts: Vec<(String, bool, u32, PathBuf)> = Vec::new();
     for file in entries.filter_map(Result::ok).map(|e| e.path()) {
-        let Some((id, extension)) = parse(&file) else {
+        let Some((id, extension, part)) = parse_part(&file) else {
             continue;
         };
+        if let Some(n) = part {
+            if [TEXT, JSON].contains(&extension.as_str()) {
+                parts.push((id, extension == JSON, n, file));
+            }
+            continue;
+        }
         if ![TEXT, JSON, RUNNING, DIED].contains(&extension.as_str()) {
             continue;
         }
@@ -86,6 +137,19 @@ pub fn list(dir: &Path) -> Vec<Run> {
             JSON => run.json = Some(file),
             RUNNING => run.running = Some(file),
             _ => run.died = Some(file),
+        }
+    }
+    // Part order is number order, whatever order the folder lists them in.
+    parts.sort_by_key(|(_, _, n, _)| *n);
+    for (id, json, n, file) in parts {
+        let run = runs.entry(id.clone()).or_insert_with(|| Run {
+            id,
+            ..Run::default()
+        });
+        if json {
+            run.json_parts.push((n, file));
+        } else {
+            run.text_parts.push((n, file));
         }
     }
     // Ids start with the time, so id order is age order.
@@ -137,23 +201,49 @@ pub fn settle(dir: &Path, own: &str) -> Vec<Run> {
     dead
 }
 
-/// Deletes the oldest runs so at most `keep` remain, the text and JSON file of a run together.
+/// The runs that may be removed, oldest first: not running, and not among the newest
+/// `keep_died` runs that died.
+fn removable(runs: &[Run], keep_died: usize) -> Vec<&Run> {
+    let died: Vec<&Run> = runs.iter().filter(|r| r.died.is_some()).collect();
+    let spared = died.len().saturating_sub(keep_died);
+    let exempt: Vec<&str> = died[spared..].iter().map(|r| r.id.as_str()).collect();
+    runs.iter()
+        .filter(|r| r.running.is_none() && !exempt.contains(&r.id.as_str()))
+        .collect()
+}
+
+/// Deletes every file of `run`.
+fn remove(run: &Run) {
+    for file in run.files() {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+/// Deletes the oldest runs so at most `keep` remain, all the files of a run together.
 /// A run that is running is never touched; the newest `keep_died` runs that died are kept on
 /// top of `keep`, and older dead ones are pruned like any other.
 pub fn prune(dir: &Path, keep: usize, keep_died: usize) {
     let runs = list(dir);
-    let died: Vec<&Run> = runs.iter().filter(|r| r.died.is_some()).collect();
-    let spared = died.len().saturating_sub(keep_died);
-    let exempt: Vec<&str> = died[spared..].iter().map(|r| r.id.as_str()).collect();
-    let ordinary: Vec<&Run> = runs
-        .iter()
-        .filter(|r| r.running.is_none() && !exempt.contains(&r.id.as_str()))
-        .collect();
+    let ordinary = removable(&runs, keep_died);
     let extra = ordinary.len().saturating_sub(keep);
     for run in ordinary.into_iter().take(extra) {
-        for file in [&run.text, &run.json, &run.died].into_iter().flatten() {
-            let _ = std::fs::remove_file(file);
+        remove(run);
+    }
+}
+
+/// Deletes the oldest runs while every run's files in `dir` hold more than `total` bytes. The
+/// same runs are spared as by [`prune`]: a run that is running (this one among them) and the
+/// newest `keep_died` runs that died, whose verdict is a crash, a hang or a kill nobody may
+/// have read yet. Their bytes still count.
+pub fn cap_total(dir: &Path, total: u64, keep_died: usize) {
+    let runs = list(dir);
+    let mut held: u64 = runs.iter().map(Run::bytes).sum();
+    for run in removable(&runs, keep_died) {
+        if held <= total {
+            break;
         }
+        held = held.saturating_sub(run.bytes());
+        remove(run);
     }
 }
 
