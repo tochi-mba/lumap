@@ -3,7 +3,9 @@
 //! The file is read as plain TOML first. When the whole of it does not make [`Settings`], the
 //! keys are tried one at a time, in a growing table, and each key that breaks it is left out;
 //! a table that breaks it is opened and its own keys are tried the same way, down to
-//! [`DEEPEST`] tables. Nothing here names a setting, so a new one is covered without code.
+//! [`DEEPEST`] tables. A list that breaks it keeps the entries that read, and each entry left
+//! out is named by its place (`recent[2]`). Nothing here names a setting, so a new one is
+//! covered without code.
 //!
 //! The original file is kept, before anything is written over it, as `settings.bad.toml`,
 //! then `settings.bad.2.toml` and so on: a later failure never replaces an earlier copy, and
@@ -52,6 +54,13 @@ fn keep_in(
             continue;
         }
         let name = format!("{path}{key}");
+        if let Value::Array(items) = &value {
+            if let Some((good, left_out)) = keep_entries(wrap, &kept, &key, items) {
+                kept.insert(key, Value::Array(good));
+                dropped.extend(left_out.into_iter().map(|i| format!("{name}[{i}]")));
+                continue;
+            }
+        }
         if let Value::Table(inner) = value {
             if depth + 1 < DEEPEST {
                 let base = kept.clone();
@@ -72,6 +81,47 @@ fn keep_in(
         dropped.push(name);
     }
     kept
+}
+
+/// The entries of the list `items` at `key` that read, one at a time in a growing list, with the
+/// places of those left out; `None` when no entry reads, and the list goes whole.
+fn keep_entries(
+    wrap: &dyn Fn(Value) -> Value,
+    kept: &Table,
+    key: &str,
+    items: &[Value],
+) -> Option<(Vec<Value>, Vec<usize>)> {
+    let mut good: Vec<Value> = Vec::new();
+    let mut left_out = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let mut longer = good.clone();
+        longer.push(item.clone());
+        let mut with = kept.clone();
+        with.insert(key.to_string(), Value::Array(longer.clone()));
+        if reads(wrap(Value::Table(with))) {
+            good = longer;
+        } else {
+            left_out.push(i);
+        }
+    }
+    (!good.is_empty()).then_some((good, left_out))
+}
+
+/// Paths of settings files that could not be set aside: this run never writes over them.
+static HELD: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Keeps `path` as it is for the rest of this run: [`Settings::save_to`] refuses it.
+pub fn hold(path: &Path) {
+    if let Ok(mut held) = HELD.lock() {
+        if !held.iter().any(|p| p == path) {
+            held.push(path.to_path_buf());
+        }
+    }
+}
+
+/// Whether `path` is kept as it is (see [`hold`]).
+pub fn held(path: &Path) -> bool {
+    HELD.lock().is_ok_and(|held| held.iter().any(|p| p == path))
 }
 
 /// The name of the `n`th set-aside copy of `path` (`settings.bad.toml`, `settings.bad.2.toml`).

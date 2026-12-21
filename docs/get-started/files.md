@@ -32,8 +32,21 @@ other setting keeps its value, and the status line names the settings that went 
 value inside a section, such as `[assistant]`, loses only that one key. Before lumap writes the
 file again, it keeps the old one beside it as `settings.bad.toml`, then `settings.bad.2.toml`,
 `settings.bad.3.toml` and so on, so a later problem never replaces an earlier copy; the newest
-five copies are kept and older ones are removed. A file that is not readable as settings at all
-is moved aside whole the same way, and lumap starts with its own settings.
+five copies are kept and older ones are removed. A list with one bad entry, such as `recent`,
+loses only that entry, and the status line names it by its place, such as `recent[2]`.
+
+A setting that is missing because the file is older than the setting takes lumap's usual
+value. A setting that is there but cannot be read takes the cautious choice instead, and the
+status line says so: updates off, recording off (shows are recorded only when you ask), the
+camera dot shown, the AI assistant off and asking before every look, its limits at the lowest
+the settings offer, the phone remote off, OSC listening on this computer only, and closing
+during a show asking first. When the day's Claude spending cannot be read, the day counts as
+spent up to the daily limit, so nothing more is spent before midnight.
+
+A file that cannot be read as settings at all (not text, not TOML, or the system refuses to
+read it) is moved aside whole the same way, and lumap starts with its own settings on the
+cautious side, says so once, and writes them in its place. If the old file cannot be moved,
+lumap leaves it as it is and does not save over it until it is started again.
 
 ## One lumap at a time
 

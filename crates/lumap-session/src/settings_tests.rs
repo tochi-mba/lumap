@@ -170,9 +170,20 @@ fn a_file_that_is_not_toml_is_still_set_aside_whole_and_numbered() {
     let path = dir.path().join("settings.toml");
     std::fs::write(&path, "\u{0}\u{1} not toml at all [[[").unwrap();
     let (s, said) = Settings::load_or_set_aside(&path);
-    assert_eq!(s, Settings::default());
-    assert!(said.unwrap().contains("damaged"));
-    assert!(!path.exists(), "moved whole, not copied");
+    assert_eq!(s.update.mode, crate::update::flow::Mode::Off, "cautious");
+    assert_eq!(s.record_policy, RecordPolicy::Off);
+    assert!(!s.assistant.enabled && s.camera_dot);
+    let said = said.unwrap();
+    assert!(
+        said.contains("could not be read") && said.contains("cautious"),
+        "{said}"
+    );
+    let (again, said_again) = Settings::load_or_set_aside(&path);
+    assert_eq!(
+        said_again, None,
+        "said once: the cautious settings took its place"
+    );
+    assert_eq!(again, s);
     std::fs::write(&path, "recent = [").unwrap();
     assert!(Settings::load_or_set_aside(&path)
         .1
@@ -422,4 +433,120 @@ fn allow_close_during_show_defaults_false_and_round_trips() {
     };
     s.save_to(&path).unwrap();
     assert!(Settings::load_from(&path).unwrap().allow_close_during_show);
+}
+
+/// A file written by a lumap that had every one of these settings, each with a value that
+/// cannot be read (and a list with one bad entry).
+const UNREADABLE_PERMISSIVE: &str = r#"recent = ["C:/shows/friday.lumap.toml", 7, "C:/shows/gala.lumap.toml"]
+osc_lan = true
+osc_port = "loud"
+remote_port = 8123
+record_policy = "sometimes"
+camera_dot = "yes"
+
+[update]
+mode = "whenever"
+
+[assistant]
+enabled = "sure"
+auto_approve_read_only = 1
+max_budget_usd = "lots"
+companion_day_limit_usd = 0.5
+today_day = "yesterday"
+today_cost_usd = 0.2
+"#;
+
+#[test]
+fn a_setting_there_but_unreadable_takes_the_cautious_side() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, UNREADABLE_PERMISSIVE).unwrap();
+    let before = crate::assistant_day::current_epoch_day_or(None);
+    let (s, said) = Settings::load_or_set_aside(&path);
+    let after = crate::assistant_day::current_epoch_day_or(None);
+    let said = said.unwrap();
+    assert_eq!(s.update.mode, crate::update::flow::Mode::Off, "{said}");
+    assert_eq!(
+        s.record_policy,
+        RecordPolicy::Off,
+        "shows are not recorded unless asked"
+    );
+    assert!(s.camera_dot, "the camera dot is shown");
+    assert!(!s.assistant.enabled);
+    assert!(!s.assistant.auto_approve_read_only);
+    assert!((s.assistant.max_budget_usd - cautious::CAUTIOUS_BUDGET_USD).abs() < 1e-12);
+    assert!(
+        !s.osc_lan,
+        "an unreadable port listens on this computer only"
+    );
+    assert_eq!(s.osc_port, Settings::default().osc_port);
+    assert_eq!(s.remote_port, 8123, "a readable setting keeps its value");
+    // The spending of the day is not known: today counts as spent up to the daily limit.
+    assert!((s.assistant.companion_day_limit_usd - 0.5).abs() < 1e-12);
+    assert!((before..=after).contains(&s.assistant.today_day));
+    assert!((s.assistant.today_cost_usd - 0.5).abs() < 1e-12);
+    // One bad entry loses only itself.
+    assert_eq!(s.recent.len(), 2, "{said}");
+    assert!(s.recent[1].ends_with("gala.lumap.toml"));
+    assert!(said.contains("recent[1]"), "{said}");
+    assert!(said.contains("cautious choice"), "{said}");
+    for key in [
+        "update.mode",
+        "record_policy",
+        "camera_dot",
+        "assistant.enabled",
+    ] {
+        assert!(said.contains(key), "{key} named in: {said}");
+    }
+    let aside = std::fs::read_to_string(dir.path().join("settings.bad.toml")).unwrap();
+    assert_eq!(aside, UNREADABLE_PERMISSIVE, "the person's file is kept");
+    let (again, said_again) = Settings::load_or_set_aside(&path);
+    assert_eq!(said_again, None, "said once");
+    assert_eq!(again, s);
+}
+
+#[test]
+fn a_setting_missing_from_an_older_file_takes_the_documented_default() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "remote_port = 8123\n").unwrap();
+    let (s, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(said, None);
+    let own = Settings::default();
+    assert_eq!(s.update.mode, own.update.mode);
+    assert_eq!(s.record_policy, own.record_policy);
+    assert_eq!(s.camera_dot, own.camera_dot);
+    assert_eq!(s.assistant, own.assistant);
+    assert_eq!(s.remote_port, 8123);
+}
+
+#[test]
+fn a_settings_file_that_is_not_text_is_kept_and_starts_cautious() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    let bytes: &[u8] = b"remote_port = 8123\n\xff\xfe record_policy = \"every_live_show\"\n";
+    std::fs::write(&path, bytes).unwrap();
+    let (s, said) = Settings::load_or_set_aside(&path);
+    let said = said.unwrap();
+    assert!(said.contains("settings.bad.toml"), "{said}");
+    assert_eq!(s.record_policy, RecordPolicy::Off);
+    assert_eq!(s.update.mode, crate::update::flow::Mode::Off);
+    assert!(!s.assistant.enabled && s.camera_dot);
+    // Saving afterwards never writes over the person's file.
+    s.save_to(&path).unwrap();
+    let aside = std::fs::read(dir.path().join("settings.bad.toml")).unwrap();
+    assert_eq!(aside, bytes, "the original bytes are kept");
+    assert_eq!(Settings::load_or_set_aside(&path).1, None, "said once");
+}
+
+#[test]
+fn a_held_settings_file_is_never_saved_over() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "osc_port = 9001\n").unwrap();
+    salvage::hold(&path);
+    assert!(salvage::held(&path));
+    assert!(Settings::default().save_to(&path).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "osc_port = 9001\n");
+    assert!(!salvage::held(&dir.path().join("other.toml")));
 }

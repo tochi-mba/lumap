@@ -2,7 +2,8 @@
 //!
 //! Stored as TOML under the platform config directory (`LUMAP_CONFIG_DIR` overrides it, which
 //! the tests use). Missing settings fall back to defaults; a value that cannot be read falls
-//! back alone (see [`salvage`]); saving is best effort.
+//! back alone (see [`salvage`]), to the cautious side where it has one (see [`cautious`]);
+//! saving is best effort.
 
 use crate::state::pad_book::PadBook;
 use serde::{Deserialize, Serialize};
@@ -738,16 +739,16 @@ impl Settings {
     }
 
     /// [`Self::load_saying`] for the file at `path`. Only a file that was read and makes no
-    /// sense is moved; one that is missing is a first start.
+    /// sense is moved; one that is missing is a first start. A setting that is there but cannot
+    /// be read, and a whole file that cannot be, take the cautious side (see [`cautious`]).
     pub fn load_or_set_aside(path: &Path) -> (Self, Option<String>) {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
+        let text = match std::fs::read(path) {
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(text) => text,
+                Err(e) => return Self::start_cautious(path, &e.to_string()),
+            },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Self::default(), None),
-            Err(e) => {
-                log::warn!("cannot read the settings {}: {e}", path.display());
-                let said = format!("Your settings could not be read, so lumap uses its own: {e}");
-                return (Self::default(), Some(said));
-            }
+            Err(e) => return Self::start_cautious(path, &e.to_string()),
         };
         let whole_error = match toml::from_str(&text) {
             Ok(settings) => return (settings, None),
@@ -755,9 +756,9 @@ impl Settings {
         };
         let table = match toml::from_str::<toml::Table>(&text) {
             Ok(table) => table,
-            Err(e) => return (Self::default(), Some(Self::set_aside_whole(path, &e))),
+            Err(e) => return Self::start_cautious(path, &e.to_string()),
         };
-        let (settings, dropped) = salvage::keep_readable(table);
+        let (mut settings, dropped) = salvage::keep_readable(table);
         if dropped.is_empty() {
             return (settings, None);
         }
@@ -765,44 +766,95 @@ impl Settings {
             "settings {} could not be read ({whole_error}); dropped {dropped:?}",
             path.display()
         );
-        let keys = salvage::and_list(&dropped);
-        let what = if dropped.len() == 1 {
-            format!("The setting {keys} could not be read and is back to lumap's own")
-        } else {
-            format!("The settings {keys} could not be read and are back to lumap's own")
-        };
+        let today = crate::assistant_day::current_epoch_day_or(settings.utc_offset);
+        let careful = cautious::after_dropping(&mut settings, &dropped, today);
+        let what = Self::dropped_says(&dropped, &careful);
         let kept = match salvage::set_aside(path, salvage::Aside::Copy) {
             Ok(aside) => {
                 if let Err(e) = settings.save_to(path) {
                     log::warn!("cannot rewrite the settings {}: {e}", path.display());
                 }
-                format!("; the old file is kept beside it as {aside}.")
+                format!(" The old file is kept beside it as {aside}.")
             }
             Err(e) => {
                 log::warn!("cannot keep a copy of the settings {}: {e}", path.display());
-                ", and a copy of the old file could not be kept.".into()
+                salvage::hold(path);
+                " A copy of the old file could not be kept, so lumap leaves it as it is.".into()
             }
         };
         (settings, Some(format!("{what}{kept}")))
     }
 
-    /// Moves a settings file that is not TOML at all aside whole, and says so.
-    fn set_aside_whole(path: &Path, error: &toml::de::Error) -> String {
-        match salvage::set_aside(path, salvage::Aside::Move) {
-            Ok(aside) => {
-                log::warn!("the settings make no sense and are set aside as {aside}: {error}");
+    /// The sentences naming the settings that were dropped, and those of them that were set to
+    /// the cautious choice instead of lumap's own.
+    fn dropped_says(dropped: &[String], careful: &[String]) -> String {
+        let own: Vec<String> = dropped
+            .iter()
+            .filter(|d| !careful.iter().any(|c| c == *d))
+            .cloned()
+            .collect();
+        let mut said = Vec::new();
+        if !own.is_empty() {
+            let keys = salvage::and_list(&own);
+            said.push(if own.len() == 1 {
+                format!("The setting {keys} could not be read and is back to lumap's own.")
+            } else {
+                format!("The settings {keys} could not be read and are back to lumap's own.")
+            });
+        }
+        if !careful.is_empty() {
+            let keys = salvage::and_list(careful);
+            said.push(if careful.len() == 1 {
                 format!(
-                    "Your settings file is damaged, so lumap starts with its own settings. The \
-                     old file is kept beside it as {aside}."
+                    "The setting {keys} could not be read, so it is set to the cautious choice."
+                )
+            } else {
+                format!(
+                    "The settings {keys} could not be read, so they are set to the cautious choice."
+                )
+            });
+        }
+        said.join(" ")
+    }
+
+    /// lumap's own settings with every caution taken: what a file that cannot be read at all
+    /// starts from.
+    #[must_use]
+    pub fn cautious(today: u64) -> Self {
+        let mut settings = Self::default();
+        cautious::all(&mut settings, today);
+        settings
+    }
+
+    /// Starts from [`Self::cautious`] because the file at `path` cannot be read at all
+    /// (`error`): the file is moved aside whole and the cautious settings are written in its
+    /// place, so the next start reads them and says nothing. A file that cannot be moved is left
+    /// as it is and never written over.
+    fn start_cautious(path: &Path, error: &str) -> (Self, Option<String>) {
+        let settings = Self::cautious(crate::assistant_day::current_epoch_day());
+        let careful = cautious::WHOLE_FILE_SAYS;
+        let said = match salvage::set_aside(path, salvage::Aside::Move) {
+            Ok(aside) => {
+                log::warn!("the settings cannot be read and are set aside as {aside}: {error}");
+                if let Err(e) = settings.save_to(path) {
+                    log::warn!("cannot write the settings {}: {e}", path.display());
+                }
+                format!(
+                    "Your settings file could not be read, so lumap starts with its own, \
+                     cautious settings. {careful} The old file is kept beside it as {aside}."
                 )
             }
             Err(e) => {
-                log::warn!("the settings make no sense and cannot be set aside ({e}): {error}");
-                "Your settings file is damaged, so lumap starts with its own settings, and the \
-                 old file could not be kept."
-                    .into()
+                log::warn!("the settings cannot be read nor set aside ({e}): {error}");
+                salvage::hold(path);
+                format!(
+                    "Your settings file could not be read, so lumap starts with its own, \
+                     cautious settings. {careful} The old file could not be moved, so lumap \
+                     leaves it as it is and does not save over it."
+                )
             }
-        }
+        };
+        (settings, Some(said))
     }
 
     /// Loads from a specific file.
@@ -822,6 +874,11 @@ impl Settings {
 
     /// Saves to a specific file atomically (`temp -> sync_all -> rename`), creating its folder.
     pub fn save_to(&self, path: &Path) -> Result<(), String> {
+        if salvage::held(path) {
+            return Err(
+                "the old settings file could not be set aside, so it is kept as it is".into(),
+            );
+        }
         let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
         write_whole(path, &text)
     }
@@ -851,6 +908,9 @@ impl Settings {
 
 #[path = "settings_salvage.rs"]
 pub mod salvage;
+
+#[path = "settings_cautious.rs"]
+pub mod cautious;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
