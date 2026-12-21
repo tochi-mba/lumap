@@ -142,6 +142,10 @@ pub struct Jukebox {
 
 impl Default for Jukebox {
     fn default() -> Self {
+        // Whether ffplay is there is asked now, aside, so the first song never waits for it.
+        if !cfg!(test) {
+            crate::audio::player_check::ask_early(&crate::video::Tools::from_env());
+        }
         Self::with(Player::System(OnceLock::new()))
     }
 }

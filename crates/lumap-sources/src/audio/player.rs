@@ -171,13 +171,8 @@ impl AudioOut for Ffplay {
     }
 
     fn available(&self) -> bool {
-        crate::live_input::background(super::ffplay(&Tools::from_env()))
-            .arg("-version")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+        // Asked once a run for each ffplay, aside from start-up on (see `player_check`).
+        super::player_check::answer(&Tools::from_env())
     }
 
     fn output_devices(&self) -> Vec<String> {

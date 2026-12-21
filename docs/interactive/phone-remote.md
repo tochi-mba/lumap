@@ -95,3 +95,10 @@ In the **Room** tab (`Full` and `Room` phones), tap **Start Walk the Room** for 
 ## Screen Cover, Trackpad & Couch Keyboard
 
 Shared live windows and displays (see [Screens and windows](../design/screens.md#cover-and-privacy)) appear in the **Cover** bar across the Room tab: every role can tap **Cover** to black them out (`#000000`), while only **Full** remotes can **Uncover** (except after OS lock/sleep, which requires desktop **Uncover**). When enabled on the computer (**Let phones move the pointer** / **Allow remote keyboard**), Full/Room phones also unlock the OLED **Phone Trackpad** and collapsible **Couch Keyboard & Clipboard Drop** drawer with an inline **Cast this URL** shortcut.
+
+On Windows the moves and keys go through a small helper program that runs beside lumap and
+never holds up the picture: each move is passed on at once, and when Windows refuses one (an
+administrator window is in front) the phone hears it with the next move. Whether the computer
+is locked is checked the same way, four times a second, while a show has a screen in it or a
+phone may move the pointer. If the helper stops answering, the phone says so; if it closes,
+lumap starts it again a moment later.

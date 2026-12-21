@@ -9,6 +9,7 @@ pub mod listen;
 pub mod live_ear;
 pub mod mixer;
 pub mod player;
+pub mod player_check;
 pub mod sink;
 #[cfg(test)]
 mod song_tests;
@@ -103,10 +104,28 @@ fn failed(path: &Path, why: impl Into<String>) -> SourceError {
     SourceError::Audio(path.to_path_buf(), why.into())
 }
 
+/// Runs `command` (one of `program`'s, on `path`) and collects what it writes, stopping it
+/// after `timeout`: a file that hangs ffmpeg never holds up whoever waits for the answer.
+///
+/// # Errors
+/// Why it did not run or did not end in time, in words.
+pub(crate) fn run_limited(
+    command: &mut std::process::Command,
+    timeout: std::time::Duration,
+    path: &Path,
+    program: &Path,
+) -> Result<std::process::Output, String> {
+    crate::video::probe::run_with_timeout(command, timeout, path, program).map_err(|e| match e {
+        SourceError::Video(_, why) => why,
+        other => other.to_string(),
+    })
+}
+
 /// Asks ffprobe how long a song is and what it is called.
 pub fn probe(tools: &Tools, path: &Path) -> Result<SongInfo, SourceError> {
     crate::local_path::check_file(path).map_err(|why| failed(path, why))?;
-    let out = crate::live_input::background(&tools.ffprobe)
+    let mut command = crate::live_input::background(&tools.ffprobe);
+    command
         .args(crate::local_path::ONLY_FILES)
         .args([
             "-v",
@@ -117,9 +136,14 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<SongInfo, SourceError> {
             "default=nw=1",
         ])
         .arg(crate::local_path::as_argument(path))
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| failed(path, format!("cannot run {}: {e}", tools.ffprobe.display())))?;
+        .stdin(Stdio::null());
+    let out = run_limited(
+        &mut command,
+        crate::video::PROBE_TIMEOUT,
+        path,
+        &tools.ffprobe,
+    )
+    .map_err(|why| failed(path, why))?;
     if !out.status.success() {
         return Err(failed(path, String::from_utf8_lossy(&out.stderr).trim()));
     }
@@ -154,11 +178,51 @@ pub fn decode_at_most(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| failed(path, format!("cannot run {}: {e}", tools.ffmpeg.display())))?;
-    let read = child.stdout.take().map(|mut out| read_samples(&mut out));
-    let status = child.wait();
-    match read {
-        Some(Ok(pcm)) if status.is_ok_and(|s| s.success()) && !pcm.is_empty() => Ok(pcm),
+    // The samples are read as they come on a thread of their own, so a decode that hangs can be
+    // stopped here after `LISTEN_DECODE_TIMEOUT`.
+    let reader = child
+        .stdout
+        .take()
+        .map(|mut out| std::thread::spawn(move || read_samples(&mut out)));
+    let ended = wait_at_most(&mut child, LISTEN_DECODE_TIMEOUT);
+    let read = reader.map(std::thread::JoinHandle::join);
+    match (ended, read) {
+        (Ok(true), Some(Ok(Ok(pcm)))) if !pcm.is_empty() => Ok(pcm),
+        (Err(why), _) => Err(failed(path, why)),
         _ => Err(failed(path, "ffmpeg could not decode it")),
+    }
+}
+
+/// The longest decoding a song for listening may take before ffmpeg is stopped: two hours of
+/// song decode in well under a minute.
+pub const LISTEN_DECODE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(3);
+
+/// Waits for `child` to end, and stops it after `timeout`. True when it ended well.
+fn wait_at_most(
+    child: &mut std::process::Child,
+    timeout: std::time::Duration,
+) -> Result<bool, String> {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status.success()),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "ffmpeg took longer than {} s to decode it",
+                    timeout.as_secs()
+                ));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("cannot wait for ffmpeg: {e}"));
+            }
+        }
     }
 }
 

@@ -3,11 +3,16 @@
 //! All `cfg(target_os = "windows")` code for pointer/keyboard injection lives exclusively inside
 //! this module under `lumap-sources::live_input` so `xtask check-platforms-isolation` holds. Uses
 //! zero `unsafe` Rust code by delegating `SendInput` and desktop-security P/Invoke calls to a
-//! persistent hidden `PowerShell` helper process on Windows, and exposes [`FakeInputInjector`]
+//! persistent hidden `PowerShell` helper process on Windows, which lives on a thread of its own
+//! (`input_helper.rs`) so the frame loop never waits for it, and exposes [`FakeInputInjector`]
 //! for deterministic unit testing across all platforms.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
+
+#[path = "input_helper.rs"]
+mod helper;
+pub use helper::{HelperStarter, LineHelper, BUSY, SILENT, STOPPED};
 
 /// Exact user-facing message shown when Windows UIPI blocks `SendInput` for an elevated window.
 pub const BLOCKED_BY_WINDOWS_MSG: &str = "Windows does not allow it here";
@@ -504,6 +509,7 @@ public static class LumapInput {
     }
 
     impl Worker {
+        /// Starts the helper. Called on the helper's own thread (see `input_helper.rs`).
         pub(super) fn spawn() -> Result<Self, String> {
             let script = build_ps_script();
             let mut child = super::super::background("powershell")
@@ -521,8 +527,10 @@ public static class LumapInput {
                 stdout,
             })
         }
+    }
 
-        pub(super) fn exchange(&mut self, line: &str) -> Result<String, String> {
+    impl super::LineHelper for Worker {
+        fn exchange(&mut self, line: &str) -> Result<String, String> {
             writeln!(self.stdin, "{line}").map_err(|e| e.to_string())?;
             self.stdin.flush().map_err(|e| e.to_string())?;
             let mut reply = String::new();
@@ -546,10 +554,19 @@ public static class LumapInput {
 }
 
 /// Live OS [`InputInjector`] backed by Windows `SendInput` and desktop security APIs.
-#[derive(Default)]
+///
+/// None of its calls waits for the helper: moves and keys are queued for the helper's own
+/// thread, a move the helper could not make is reported by the next call, and the desktop's
+/// state and the cursor are what the helper said last (asked afresh with each call).
 pub struct OsInputInjector {
-    #[cfg(target_os = "windows")]
-    worker: Mutex<Option<win_helper::Worker>>,
+    /// The helper's thread; `None` where this platform has no helper.
+    link: Option<helper::HelperLink>,
+}
+
+impl Default for OsInputInjector {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl std::fmt::Debug for OsInputInjector {
@@ -559,86 +576,59 @@ impl std::fmt::Debug for OsInputInjector {
 }
 
 impl OsInputInjector {
-    /// Creates an OS input injector (spawns its helper lazily on Windows).
+    /// Creates an OS input injector (its helper and the helper's thread start the first time
+    /// they are needed, on Windows).
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        #[cfg(target_os = "windows")]
+        let link = Some(helper::HelperLink::new(std::sync::Arc::new(|| {
+            win_helper::Worker::spawn().map(|w| Box::new(w) as Box<dyn LineHelper>)
+        })));
+        #[cfg(not(target_os = "windows"))]
+        let link = None;
+        Self { link }
     }
 
-    #[cfg(target_os = "windows")]
-    fn send_line(&self, line: &str) -> Result<String, String> {
-        let mut slot = self
-            .worker
-            .lock()
-            .map_err(|_| "Input injector lock poisoned".to_string())?;
-        if slot.is_none() {
-            *slot = Some(win_helper::Worker::spawn()?);
-        }
-        let worker = slot.as_mut().ok_or("Missing input worker")?;
-        match worker.exchange(line) {
-            Ok(rep) => Ok(rep),
-            Err(e) => {
-                *slot = None;
-                Err(e)
-            }
+    /// An injector whose helper is started by `start` (on the helper's own thread), whatever
+    /// the platform: tests give it a helper of their own.
+    #[must_use]
+    pub fn with_helper(start: HelperStarter) -> Self {
+        Self {
+            link: Some(helper::HelperLink::new(start)),
         }
     }
 }
 
 impl InputInjector for OsInputInjector {
     fn inject_pointer(&self, op: PointerInjectOp) -> InjectOutcome {
-        #[cfg(target_os = "windows")]
-        {
-            match self.send_line(&format_pointer_line(op)) {
-                Ok(rep) => parse_helper_reply(&rep),
-                Err(e) => InjectOutcome::Unavailable(e),
-            }
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = op;
-            InjectOutcome::Unavailable("OS pointer injection is only supported on Windows.".into())
+        match &self.link {
+            Some(link) => link.inject(format_pointer_line(op)),
+            None => InjectOutcome::Unavailable(
+                "OS pointer injection is only supported on Windows.".into(),
+            ),
         }
     }
 
     fn inject_key(&self, op: KeyInjectOp) -> InjectOutcome {
-        #[cfg(target_os = "windows")]
-        {
-            match self.send_line(&format_key_line(&op)) {
-                Ok(rep) => parse_helper_reply(&rep),
-                Err(e) => InjectOutcome::Unavailable(e),
-            }
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = op;
-            InjectOutcome::Unavailable("OS keyboard injection is only supported on Windows.".into())
+        match &self.link {
+            Some(link) => link.inject(format_key_line(&op)),
+            None => InjectOutcome::Unavailable(
+                "OS keyboard injection is only supported on Windows.".into(),
+            ),
         }
     }
 
     fn desktop_state(&self) -> DesktopSecurityState {
-        #[cfg(target_os = "windows")]
-        {
-            self.send_line("Q")
-                .map_or(DesktopSecurityState::Unknown, |r| parse_desktop_reply(&r))
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            DesktopSecurityState::UserDesktop
-        }
+        self.link.as_ref().map_or(
+            DesktopSecurityState::UserDesktop,
+            helper::HelperLink::desktop_state,
+        )
     }
 
     fn cursor_position(&self) -> Option<(i32, i32)> {
-        #[cfg(target_os = "windows")]
-        {
-            self.send_line("P")
-                .ok()
-                .and_then(|r| parse_cursor_reply(&r))
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            None
-        }
+        self.link
+            .as_ref()
+            .and_then(helper::HelperLink::cursor_position)
     }
 }
 

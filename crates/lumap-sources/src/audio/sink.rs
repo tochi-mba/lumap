@@ -21,7 +21,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Decoded interleaved stereo `f32` PCM clip at [`SAMPLE_RATE`].
@@ -59,25 +59,15 @@ impl PcmClip {
     }
 }
 
-/// True when `ffplay` answers `-version`. Asked of the machine once per process: every mixer
-/// made after the first (each `Editor` makes several) is told at once, without a wait.
-pub(super) fn ffplay_present(tools: &Tools) -> bool {
-    static PRESENT: OnceLock<bool> = OnceLock::new();
-    *PRESENT.get_or_init(|| {
-        crate::live_input::background(super::ffplay(tools))
-            .arg("-version")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    })
-}
+/// The longest a sound may take to decode before ffmpeg is stopped.
+pub const DECODE_TIMEOUT: Duration = Duration::from_mins(1);
 
-/// Decodes `path` to interleaved stereo `48 kHz` `f32` PCM via `ffmpeg`.
+/// Decodes `path` to interleaved stereo `48 kHz` `f32` PCM via `ffmpeg`, stopping it after
+/// [`DECODE_TIMEOUT`].
 pub fn decode_ffmpeg(tools: &Tools, path: &Path) -> Result<PcmClip, String> {
     crate::local_path::check_file(path)?;
-    let out = crate::live_input::background(&tools.ffmpeg)
+    let mut command = crate::live_input::background(&tools.ffmpeg);
+    command
         .args(["-hide_banner", "-loglevel", "error"])
         .args(crate::local_path::ONLY_FILES)
         .arg("-i")
@@ -93,10 +83,8 @@ pub fn decode_ffmpeg(tools: &Tools, path: &Path) -> Result<PcmClip, String> {
             "2",
             "pipe:1",
         ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
+        .stdin(Stdio::null());
+    let out = super::run_limited(&mut command, DECODE_TIMEOUT, path, &tools.ffmpeg)
         .map_err(|e| format!("ffmpeg decode failed: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);

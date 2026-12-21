@@ -119,11 +119,13 @@ impl PcmFeed for ClipFeed {
     }
 }
 
-/// Probes the first audio stream's channel count via `ffprobe` (`None` if unavailable/unknown).
+/// Probes the first audio stream's channel count via `ffprobe` (`None` if unavailable/unknown,
+/// or when ffprobe takes longer than [`crate::video::PROBE_TIMEOUT`]).
 #[must_use]
 pub fn probe_audio_channels(tools: &Tools, path: &Path) -> Option<usize> {
     crate::local_path::check_file(path).ok()?;
-    let out = crate::live_input::background(&tools.ffprobe)
+    let mut command = crate::live_input::background(&tools.ffprobe);
+    command
         .args(crate::local_path::ONLY_FILES)
         .args([
             "-v",
@@ -136,10 +138,14 @@ pub fn probe_audio_channels(tools: &Tools, path: &Path) -> Option<usize> {
             "csv=p=0",
         ])
         .arg(crate::local_path::as_argument(path))
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
+        .stdin(Stdio::null());
+    let out = super::run_limited(
+        &mut command,
+        crate::video::PROBE_TIMEOUT,
+        path,
+        &tools.ffprobe,
+    )
+    .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -158,7 +164,13 @@ pub struct FfmpegFeed {
     channels: usize,
     ended: bool,
     stop: Arc<AtomicBool>,
+    /// The channel count the decoding thread is still choosing ([`FfmpegFeed::open_choosing`]),
+    /// until it has said.
+    layout: Option<Receiver<usize>>,
 }
+
+/// Chooses a song's channel count on its decoding thread (it may ask ffprobe).
+pub type ChannelChooser = Box<dyn FnOnce() -> usize + Send>;
 
 impl FfmpegFeed {
     /// Starts decoding `path` from `from` seconds into it as stereo (`2` channels).
@@ -184,6 +196,58 @@ impl FfmpegFeed {
             channels,
             ended: false,
             stop,
+            layout: None,
+        }
+    }
+
+    /// Starts decoding `path` from `from` seconds into it with as many channels as `choose`
+    /// says. `choose` runs on the decoding thread, so a choice that asks ffprobe never holds
+    /// up the caller: the feed hands over nothing, and is stereo, until it has been made.
+    #[must_use]
+    pub fn open_choosing(tools: &Tools, path: &Path, from: f64, choose: ChannelChooser) -> Self {
+        let (tx, pieces) = sync_channel(QUEUE);
+        let (said, layout) = sync_channel(1);
+        let stop = Arc::new(AtomicBool::new(false));
+        let (ffmpeg, path, flag) = (tools.ffmpeg.clone(), path.to_path_buf(), Arc::clone(&stop));
+        let _ = std::thread::Builder::new()
+            .name("lumap-song-decode".into())
+            .spawn(move || {
+                let channels = choose().max(1);
+                if said.send(channels).is_ok() {
+                    decode(&ffmpeg, &path, from, channels, &tx, &flag);
+                }
+            });
+        Self {
+            pieces,
+            piece: Vec::new(),
+            at: 0,
+            channels: CHANNELS,
+            ended: false,
+            stop,
+            layout: Some(layout),
+        }
+    }
+
+    /// Takes the channel count the decoding thread chose, once it has. True while the feed
+    /// must hand over nothing this read: the choice is not made, or has just changed what a
+    /// frame is (the caller sized its buffer by the old [`PcmFeed::channels`]).
+    fn waiting_for_layout(&mut self) -> bool {
+        let Some(layout) = &self.layout else {
+            return false;
+        };
+        match layout.try_recv() {
+            Ok(channels) => {
+                self.layout = None;
+                let changed = channels != self.channels;
+                self.channels = channels;
+                changed
+            }
+            // No piece is sent before the choice, so there is nothing to read yet.
+            Err(TryRecvError::Empty) => true,
+            Err(TryRecvError::Disconnected) => {
+                self.layout = None;
+                false
+            }
         }
     }
 }
@@ -287,6 +351,12 @@ impl PcmFeed for FfmpegFeed {
     }
 
     fn read_channels(&mut self, out: &mut [f32]) -> Fed {
+        if self.waiting_for_layout() {
+            return Fed {
+                frames: 0,
+                ended: false,
+            };
+        }
         let mut n = 0;
         while n < out.len() {
             if self.at >= self.piece.len() {
@@ -461,6 +531,7 @@ mod tests {
             channels: CHANNELS,
             ended: false,
             stop: Arc::new(AtomicBool::new(false)),
+            layout: None,
         };
         let mut out = [0.0_f32; 12];
         // Nothing decoded yet: no frames, and not over.

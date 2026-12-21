@@ -373,12 +373,17 @@ impl Ffmpeg {
         if let Some(codec) = lock(&self.known).get(&tools.ffmpeg) {
             return Ok(*codec);
         }
-        let listing = crate::live_input::background(&tools.ffmpeg)
+        // Stopped after a few seconds: an ffmpeg that hangs never holds up a recording's start.
+        let mut command = crate::live_input::background(&tools.ffmpeg);
+        command
             .args(["-hide_banner", "-encoders"])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map_err(|e| format!("cannot run {}: {e}", tools.ffmpeg.display()))?;
+            .stdin(Stdio::null());
+        let listing = crate::audio::run_limited(
+            &mut command,
+            crate::video::PROBE_TIMEOUT,
+            Path::new(""),
+            &tools.ffmpeg,
+        )?;
         let offered = Codec::offered(&String::from_utf8_lossy(&listing.stdout));
         let mut why = String::from("it has no H.264 or MPEG-4 encoder");
         for codec in offered {

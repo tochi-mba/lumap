@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [pieces.md, ../perform/music.md]
 ---
 # Ambient sound
@@ -35,3 +35,9 @@ and preview the sound once). **Settings** beside it shows what the piece shows i
 on the right; *Back to Ambient* there returns to the room lamp. The phone remote also surfaces ambient sound mute and level controls whenever pieces have
 sound, plus a **Spatial Soundboard** mini-map where you can drag ambient loops onto walls or tap any wall to trigger a one-shot chime from that direction (surfacing accurate panning on **Surround** rigs, left-right panning + depth muffling on **Stereo**, and clear centered playback on **Mono** speakers). Each sound is made ready once with ffmpeg the first time
 it plays (a few seconds), into the computer's temporary folder.
+
+Getting a sound ready never holds up the picture. A sound is decoded in the background and
+starts a moment later; a song on surround speakers starts the same way while lumap asks how
+many channels it has (asked once for each song). Whether ffplay is there is asked once, when
+lumap starts. A sound file that hangs ffmpeg is given up after a while and the sound stays
+silent, with the reason in the log.

@@ -20,6 +20,9 @@ pub struct Bake<'a> {
 /// Each loop starts and ends with this short a fade, so the seam never clicks.
 pub const SEAM: f64 = 0.03;
 
+/// The longest making one sound ready may take before ffmpeg is stopped.
+pub const BAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(2);
+
 /// The arguments `ffmpeg` gets, run from the made file's folder.
 #[must_use]
 pub fn arguments(bake: &Bake<'_>) -> Vec<String> {
@@ -77,14 +80,13 @@ pub fn bake(tools: &Tools, bake: &Bake<'_>) -> Result<(), String> {
             folder.display()
         )
     })?;
-    let made = crate::live_input::background(&tools.ffmpeg)
+    let mut command = crate::live_input::background(&tools.ffmpeg);
+    command
         .args(arguments(bake))
         .current_dir(folder)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("ffmpeg would not start to make the ambient sound: {e}"))?;
+        .stdin(Stdio::null());
+    let made = super::run_limited(&mut command, BAKE_TIMEOUT, bake.input, &tools.ffmpeg)
+        .map_err(|e| format!("ffmpeg could not make the ambient sound ready: {e}"))?;
     if made.status.success() {
         Ok(())
     } else {
