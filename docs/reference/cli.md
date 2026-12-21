@@ -242,7 +242,7 @@ lumap mappings
 
 ## lumap scans
 
-List the room scans in a show's scan folder that nothing names any more, with their sizes; with `--yes`, move them into `<show>.scan/deleted`, kept 30 days.
+List the room scans in a show's scan folder that nothing names any more, with their sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days.
 
 ```text
 lumap scans [OPTIONS] <PROJECT>
