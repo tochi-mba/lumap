@@ -111,7 +111,7 @@ fn draft_edit(
     // The field's id comes from its key alone, not from its place among the panel's widgets:
     // a preview that arrives, or a line that appears above it, while the person types would
     // otherwise give the field a new id, take the focus away and lose what was typed.
-    let edit = edit.id(egui::Id::new(("lumap-draft-field", key)));
+    let edit = edit.id(egui::Id::unique(("lumap-draft-field", key)));
     let r = ui.add(edit.desired_width(w).hint_text(hint));
     if r.changed() {
         *draft = Some((key.to_string(), text.clone()));
