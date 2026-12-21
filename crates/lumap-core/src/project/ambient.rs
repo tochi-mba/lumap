@@ -600,27 +600,6 @@ impl Ambient {
             _ => None,
         }
     }
-
-    /// A renamed surface keeps its pieces.
-    pub(super) fn surface_renamed(&mut self, old: &str, new: &str) {
-        for p in self.pieces.iter_mut().filter(|p| p.surface == old) {
-            p.surface = new.to_string();
-        }
-    }
-
-    /// A renamed source keeps its pieces and layers.
-    pub(super) fn source_renamed(&mut self, old: &str, new: &str) {
-        for p in &mut self.pieces {
-            if p.source == old {
-                p.source = new.to_string();
-            }
-            for layer in &mut p.layers {
-                if layer.source == old {
-                    layer.source = new.to_string();
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]

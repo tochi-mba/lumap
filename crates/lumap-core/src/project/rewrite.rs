@@ -1,9 +1,13 @@
-//! Atomic cross-reference identifier rewriting for [`Project`].
+//! Atomic cross-reference identifier rewriting for [`Project`], and the walk a delete shares.
+//!
+//! One walk describes every typed field that holds an id of each kind. A rename rewrites the id
+//! there; a delete ([`Project::forget_id`], see `forget.rs` for what each place loses) takes it
+//! out. Every place that meets an id goes through [`Ids`], so a rename and a delete can never
+//! disagree about where ids live.
 
 use super::{is_valid_id, Project, ProjectError, SourceKind};
 use crate::cammap::CamKey;
 use crate::rules::{RuleAction, RuleTrigger};
-use std::collections::BTreeMap;
 
 /// Which namespace an identifier belongs to inside a [`Project`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -22,6 +26,81 @@ pub enum IdKind {
     Viewpoint,
 }
 
+/// What the walk does to the id it meets.
+#[derive(Clone, Copy)]
+pub(super) enum Op<'a> {
+    /// Writes the new id in its place.
+    Rename(&'a str),
+    /// Reports where it was, so the caller can take it out.
+    Delete,
+}
+
+/// One id and what happens to it. Every method returns true only when a delete found the id,
+/// so the caller can drop what holds it; a rename rewrites in place and returns false.
+#[derive(Clone, Copy)]
+pub(super) struct Ids<'a> {
+    pub(super) old: &'a str,
+    pub(super) op: Op<'a>,
+}
+
+impl Ids<'_> {
+    pub(super) fn hit(self, s: &mut String) -> bool {
+        if s != self.old {
+            return false;
+        }
+        match self.op {
+            Op::Rename(new) => {
+                *s = new.to_string();
+                false
+            }
+            Op::Delete => true,
+        }
+    }
+
+    /// An optional field: a delete sets it back to none.
+    pub(super) fn hit_opt(self, s: &mut Option<String>) -> bool {
+        let found = s.as_mut().is_some_and(|v| self.hit(v));
+        if found {
+            *s = None;
+        }
+        found
+    }
+
+    /// A list: a delete takes the id out; true when that left the list empty.
+    pub(super) fn list(self, items: &mut Vec<String>) -> bool {
+        let before = items.len();
+        items.retain_mut(|v| !self.hit(v));
+        items.len() < before && items.is_empty()
+    }
+
+    /// A `/<kind>/<id>/...` parameter address.
+    pub(super) fn address(self, kind: IdKind, addr: &mut String) -> bool {
+        let new = match self.op {
+            Op::Rename(new) => new,
+            Op::Delete => self.old,
+        };
+        let Some(updated) = rewrite_param_address(addr, kind, self.old, new) else {
+            return false;
+        };
+        match self.op {
+            Op::Rename(_) => {
+                *addr = updated;
+                false
+            }
+            Op::Delete => true,
+        }
+    }
+}
+
+/// What a delete took away besides the id itself, for the caller to follow.
+#[derive(Default)]
+pub(super) struct Fallout {
+    /// Things that went with it (a projector's walls, the room sources drawn only for it).
+    pub(super) things: Vec<(IdKind, String)>,
+    /// Ambient pieces (and with a layer id, single layers) that went with it.
+    pub(super) pieces: Vec<(String, Option<String>)>,
+}
+
 impl Project {
     /// Atomically renames `old` -> `new` within `kind` and updates every cross-reference
     /// across surfaces, outputs, sources, ambient pieces/layers, cues, MIDI/camera maps,
@@ -32,14 +111,11 @@ impl Project {
         if new == old {
             return Ok(());
         }
-        match kind {
-            IdKind::Surface => self.rewrite_surface_id(old, new),
-            IdKind::Output => self.rewrite_output_id(old, new),
-            IdKind::Source => self.rewrite_source_id(old, new),
-            IdKind::Cue => self.rewrite_cue_id(old, new),
-            IdKind::Zone => self.rewrite_zone_id(old, new),
-            IdKind::Viewpoint => self.rewrite_viewpoint_id(old, new),
-        }
+        let ids = Ids {
+            old,
+            op: Op::Rename(new),
+        };
+        self.walk_ids(kind, ids);
         self.rewrite_extra_ids(kind, old, new);
         Ok(())
     }
@@ -82,252 +158,232 @@ impl Project {
         Ok(())
     }
 
-    fn rewrite_surface_id(&mut self, old: &str, new: &str) {
-        for s in &mut self.surfaces {
-            if s.id == old {
-                s.id = new.to_string();
+    /// The one walk over every typed place that names an id of `kind`.
+    pub(super) fn walk_ids(&mut self, kind: IdKind, ids: Ids<'_>) -> Fallout {
+        let mut out = Fallout::default();
+        match kind {
+            IdKind::Surface => self.walk_surface(ids, &mut out),
+            IdKind::Output => self.walk_output(ids, &mut out),
+            IdKind::Source => self.walk_source(ids, &mut out),
+            IdKind::Cue => self.cues.retain_mut(|c| !ids.hit(&mut c.id)),
+            IdKind::Zone => self.walk_zone(ids),
+            IdKind::Viewpoint => self.walk_viewpoint(ids),
+        }
+        self.walk_followers(kind, ids);
+        self.walk_rules_and_addresses(kind, ids);
+        out
+    }
+
+    fn walk_surface(&mut self, ids: Ids<'_>, out: &mut Fallout) {
+        self.surfaces.retain_mut(|s| !ids.hit(&mut s.id));
+        self.ambient.pieces.retain_mut(|p| {
+            let gone = ids.hit(&mut p.surface);
+            if gone {
+                out.pieces.push((p.id.clone(), None));
             }
-        }
-        self.ambient.surface_renamed(old, new);
-        if self.game.surface_id.as_deref() == Some(old) {
-            self.game.surface_id = Some(new.to_string());
-        }
-        if let Some(role) = self.game.surface_roles.remove(old) {
-            self.game.surface_roles.insert(new.to_string(), role);
+            !gone
+        });
+        ids.hit_opt(&mut self.game.surface_id);
+        if let Some(role) = self.game.surface_roles.remove(ids.old) {
+            if let Op::Rename(new) = ids.op {
+                self.game.surface_roles.insert(new.to_string(), role);
+            }
         }
         for loc in self.game.places_mut() {
-            if loc.surface_id.as_deref() == Some(old) {
-                loc.surface_id = Some(new.to_string());
-            }
+            ids.hit_opt(&mut loc.surface_id);
         }
-        rewrite_list(&mut self.companion.allowed_surfaces, old, new);
-        rewrite_list(&mut self.companion.blocked_surfaces, old, new);
-        for rule in &mut self.rules {
-            for action in &mut rule.actions {
-                match action {
-                    RuleAction::ShowSurface { surface, .. }
-                    | RuleAction::FlashSurface { surface, .. }
-                        if surface == old =>
-                    {
-                        *surface = new.to_string();
-                    }
-                    RuleAction::PathLight { surfaces, .. } => rewrite_list(surfaces, old, new),
-                    _ => {}
-                }
-            }
+        if ids.list(&mut self.companion.allowed_surfaces) {
+            // An empty list would let the companion use every wall: it goes quiet instead.
+            self.companion.enabled = false;
         }
+        ids.list(&mut self.companion.blocked_surfaces);
         for g in &mut self.groups {
-            for member in &mut g.members {
-                if member == old {
-                    *member = new.to_string();
-                }
-            }
+            g.members.retain_mut(|m| !ids.hit(m));
         }
-        self.rewrite_follower_surfaces(old, new);
-        for pin in &mut self.memory_pins.pins {
-            if pin.surface_id == old {
-                pin.surface_id = new.to_string();
-            }
-        }
-        self.rewrite_param_addresses(IdKind::Surface, old, new);
+        self.memory_pins
+            .pins
+            .retain_mut(|pin| !ids.hit(&mut pin.surface_id));
     }
 
-    /// The followers' candidate walls, pins and the walls a zone wakes.
-    fn rewrite_follower_surfaces(&mut self, old: &str, new: &str) {
-        for slot in &mut self.followers.slots {
-            rewrite_list(&mut slot.surfaces, old, new);
-            if slot.pinned_surface.as_deref() == Some(old) {
-                slot.pinned_surface = Some(new.to_string());
+    fn walk_output(&mut self, ids: Ids<'_>, out: &mut Fallout) {
+        self.outputs.retain_mut(|o| !ids.hit(&mut o.id));
+        self.surfaces.retain_mut(|s| {
+            let gone = ids.hit(&mut s.output);
+            if gone {
+                out.things.push((IdKind::Surface, s.id.clone()));
             }
-        }
-        for zone in &mut self.followers.zone_overrides {
-            for surface in zone.pin_followers.values_mut() {
-                if surface == old {
-                    *surface = new.to_string();
-                }
-            }
-            rewrite_list(&mut zone.activate_surfaces, old, new);
-        }
-    }
-
-    fn rewrite_output_id(&mut self, old: &str, new: &str) {
-        for o in &mut self.outputs {
-            if o.id == old {
-                o.id = new.to_string();
-            }
-        }
-        for s in &mut self.surfaces {
-            if s.output == old {
-                s.output = new.to_string();
-            }
-        }
+            !gone
+        });
+        let mut drawn_for_it = Vec::new();
         for s in &mut self.sources {
-            match &mut s.kind {
-                SourceKind::Room { projector, .. }
-                | SourceKind::Paint { projector, .. }
-                | SourceKind::RoomEdges { projector, .. }
-                    if projector == old =>
-                {
-                    *projector = new.to_string();
+            if let SourceKind::Room { projector, .. }
+            | SourceKind::Paint { projector, .. }
+            | SourceKind::RoomEdges { projector, .. } = &mut s.kind
+            {
+                if ids.hit(projector) {
+                    drawn_for_it.push(s.id.clone());
                 }
-                _ => {}
             }
         }
-        if self.companion.projector == old {
-            self.companion.projector = new.to_string();
+        for id in drawn_for_it {
+            // One another projector's wall still shows stays (and still names the projector).
+            if !self.source_in_use(&id) {
+                out.things.push((IdKind::Source, id));
+            }
+        }
+        if ids.hit(&mut self.companion.projector) {
+            // Empty picks the first projector, as a show that never chose one does.
+            self.companion.projector.clear();
         }
         for loc in self.game.places_mut() {
-            if loc.projector.as_deref() == Some(old) {
-                loc.projector = Some(new.to_string());
+            if ids.hit_opt(&mut loc.projector) {
+                loc.projector_pos = None;
             }
         }
-        for g in &mut self.groups {
-            if g.output == old {
-                g.output = new.to_string();
-            }
-        }
-        self.rewrite_param_addresses(IdKind::Output, old, new);
+        self.groups.retain_mut(|g| !ids.hit(&mut g.output));
     }
 
-    fn rewrite_source_id(&mut self, old: &str, new: &str) {
+    fn walk_source(&mut self, ids: Ids<'_>, out: &mut Fallout) {
+        self.sources.retain_mut(|s| !ids.hit(&mut s.id));
+        // A wall or room view that still shows a source keeps it: the editor refuses that
+        // delete, and a delete never takes a wall away for its picture.
         for s in &mut self.sources {
-            if s.id == old {
-                s.id = new.to_string();
-            }
             if let SourceKind::RoomView { content } = &mut s.kind {
-                if content == old {
-                    *content = new.to_string();
-                }
+                ids.hit(content);
             }
         }
         for s in &mut self.surfaces {
-            if s.source == old {
-                s.source = new.to_string();
-            }
+            ids.hit(&mut s.source);
         }
-        for slot in &mut self.followers.slots {
-            if slot.source == old {
-                slot.source = new.to_string();
+        self.ambient.pieces.retain_mut(|p| {
+            let gone = ids.hit(&mut p.source);
+            let piece = p.id.clone();
+            p.layers.retain_mut(|layer| {
+                let gone = ids.hit(&mut layer.source);
+                if gone {
+                    out.pieces.push((piece.clone(), Some(layer.id.clone())));
+                }
+                !gone
+            });
+            if gone {
+                out.pieces.push((piece, None));
             }
-        }
-        self.ambient.source_renamed(old, new);
-        self.rewrite_param_addresses(IdKind::Source, old, new);
+            !gone
+        });
     }
 
-    fn rewrite_cue_id(&mut self, old: &str, new: &str) {
-        for c in &mut self.cues {
-            if c.id == old {
-                c.id = new.to_string();
-            }
-        }
-        for rule in &mut self.rules {
-            if let RuleTrigger::CueGo { cue } = &mut rule.trigger {
-                if cue == old {
-                    *cue = new.to_string();
-                }
-            }
-            for action in &mut rule.actions {
-                if let RuleAction::CueGo { cue } = action {
-                    if cue == old {
-                        *cue = new.to_string();
-                    }
-                }
-            }
-        }
-        self.rewrite_param_addresses(IdKind::Cue, old, new);
-    }
-
-    fn rewrite_zone_id(&mut self, old: &str, new: &str) {
-        for z in &mut self.camera.zones {
-            if z.id == old {
-                z.id = new.to_string();
-            }
-        }
-        for m in &mut self.camera.map.mappings {
-            if let CamKey::Zone { zone } = &mut m.key {
-                if zone == old {
-                    *zone = new.to_string();
-                }
-            }
-        }
-        for rule in &mut self.rules {
-            if let RuleTrigger::CameraZone { zone } = &mut rule.trigger {
-                if zone == old {
-                    *zone = new.to_string();
-                }
-            }
-        }
-        for o in &mut self.followers.zone_overrides {
-            if o.zone_id == old {
-                o.zone_id = new.to_string();
-            }
-        }
+    fn walk_zone(&mut self, ids: Ids<'_>) {
+        self.camera.zones.retain_mut(|z| !ids.hit(&mut z.id));
+        self.camera.map.mappings.retain_mut(|m| match &mut m.key {
+            CamKey::Zone { zone } => !ids.hit(zone),
+            CamKey::Gesture { .. } => true,
+        });
+        self.followers
+            .zone_overrides
+            .retain_mut(|o| !ids.hit(&mut o.zone_id));
         for pin in &mut self.memory_pins.pins {
-            if pin.zone.as_deref() == Some(old) {
-                pin.zone = Some(new.to_string());
-            }
+            // No zone only means nothing brightens the pin.
+            ids.hit_opt(&mut pin.zone);
         }
     }
 
-    fn rewrite_viewpoint_id(&mut self, old: &str, new: &str) {
-        for vp in &mut self.viewpoints {
-            if vp.id == old {
-                vp.id = new.to_string();
-            }
-        }
+    fn walk_viewpoint(&mut self, ids: Ids<'_>) {
+        self.viewpoints.retain_mut(|vp| !ids.hit(&mut vp.id));
         for s in &mut self.sources {
             if let SourceKind::Illusion(cfg) = &mut s.kind {
-                if cfg.viewpoint == old {
-                    cfg.viewpoint = new.to_string();
+                if ids.hit(&mut cfg.viewpoint) {
+                    // Drawn with no viewpoint, as a missing one already was.
+                    cfg.viewpoint.clear();
                 }
             }
         }
     }
 
-    fn rewrite_param_addresses(&mut self, kind: IdKind, old: &str, new: &str) {
+    /// Follower slots fed by a source or bound to walls, and the walls a zone pins or wakes.
+    /// A slot whose wall list a delete empties (empty means any wall) or whose pinned wall went
+    /// goes, so no follower roams wider than before.
+    fn walk_followers(&mut self, kind: IdKind, ids: Ids<'_>) {
+        let mut slots_gone = Vec::new();
+        self.followers.slots.retain_mut(|slot| {
+            let gone = match kind {
+                IdKind::Surface => {
+                    let emptied = ids.list(&mut slot.surfaces);
+                    ids.hit_opt(&mut slot.pinned_surface) || emptied
+                }
+                IdKind::Source => ids.hit(&mut slot.source),
+                _ => false,
+            };
+            if gone {
+                slots_gone.push(slot.id.clone());
+            }
+            !gone
+        });
+        for zone in &mut self.followers.zone_overrides {
+            zone.pin_followers.retain(|slot, wall| {
+                let wall_gone = kind == IdKind::Surface && ids.hit(wall);
+                !wall_gone && !slots_gone.contains(slot)
+            });
+            if kind == IdKind::Surface {
+                ids.list(&mut zone.activate_surfaces);
+            }
+        }
+    }
+
+    /// Rules and parameter addresses (cue values, MIDI and camera mappings, rule parameters).
+    fn walk_rules_and_addresses(&mut self, kind: IdKind, ids: Ids<'_>) {
+        self.walk_addresses(|a| ids.address(kind, a));
+        // A show-surface action may name an ambient piece instead, which keeps it.
+        let piece_named = self.ambient.piece(ids.old).is_some();
+        self.prune_rules(
+            |trigger| match (trigger, kind) {
+                (RuleTrigger::CueGo { cue }, IdKind::Cue) => ids.hit(cue),
+                (RuleTrigger::CameraZone { zone }, IdKind::Zone) => ids.hit(zone),
+                _ => false,
+            },
+            |action| match (action, kind) {
+                (RuleAction::ShowSurface { surface, .. }, IdKind::Surface) => {
+                    ids.hit(surface) && !piece_named
+                }
+                (RuleAction::FlashSurface { surface, .. }, IdKind::Surface) => ids.hit(surface),
+                (RuleAction::PathLight { surfaces, .. }, IdKind::Surface) => ids.list(surfaces),
+                (RuleAction::CreatureAct { creature, .. }, IdKind::Source) => ids.hit(creature),
+                (RuleAction::CueGo { cue }, IdKind::Cue) => ids.hit(cue),
+                (RuleAction::Param { address, .. }, _) => ids.address(kind, address),
+                _ => false,
+            },
+        );
+    }
+
+    /// Passes every stored parameter address (cue values, MIDI and camera mappings) to
+    /// `gone`, which may rewrite it; drops each one it returns true for.
+    pub(super) fn walk_addresses(&mut self, mut gone: impl FnMut(&mut String) -> bool) {
         for cue in &mut self.cues {
-            let changed = cue
-                .values
-                .keys()
-                .any(|k| rewrite_param_address(k, kind, old, new).is_some());
-            if !changed {
-                continue;
-            }
-            let old_map = std::mem::take(&mut cue.values);
-            let mut next = BTreeMap::new();
-            for (k, v) in old_map {
-                let key = rewrite_param_address(&k, kind, old, new).unwrap_or(k);
-                next.insert(key, v);
-            }
-            cue.values = next;
+            cue.values = std::mem::take(&mut cue.values)
+                .into_iter()
+                .filter_map(|(mut k, v)| (!gone(&mut k)).then_some((k, v)))
+                .collect();
         }
-        for m in &mut self.midi.mappings {
-            if let Some(updated) = rewrite_param_address(&m.address, kind, old, new) {
-                m.address = updated;
-            }
-        }
-        for m in &mut self.camera.map.mappings {
-            if let Some(updated) = rewrite_param_address(&m.address, kind, old, new) {
-                m.address = updated;
-            }
-        }
-        for rule in &mut self.rules {
-            for action in &mut rule.actions {
-                if let RuleAction::Param { address, .. } = action {
-                    if let Some(updated) = rewrite_param_address(address, kind, old, new) {
-                        *address = updated;
-                    }
-                }
-            }
-        }
+        self.midi.mappings.retain_mut(|m| !gone(&mut m.address));
+        self.camera
+            .map
+            .mappings
+            .retain_mut(|m| !gone(&mut m.address));
     }
-}
 
-fn rewrite_list(items: &mut [String], old: &str, new: &str) {
-    for item in items {
-        if item == old {
-            *item = new.to_string();
-        }
+    /// Drops every rule whose trigger `trigger_gone` says went, and every action `action_gone`
+    /// says went; a rule left with no action by that goes too. A rule that had none stays.
+    pub(super) fn prune_rules(
+        &mut self,
+        mut trigger_gone: impl FnMut(&mut RuleTrigger) -> bool,
+        mut action_gone: impl FnMut(&mut RuleAction) -> bool,
+    ) {
+        self.rules.retain_mut(|rule| {
+            let started_by_gone = trigger_gone(&mut rule.trigger);
+            let had = !rule.actions.is_empty();
+            rule.actions.retain_mut(|a| !action_gone(a));
+            let emptied = had && rule.actions.is_empty();
+            !started_by_gone && !emptied
+        });
     }
 }
 

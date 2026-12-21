@@ -321,10 +321,8 @@ impl Editor {
                 ids.push(id.clone());
             }
             self.edit_named(format!("Delete {} surfaces", ids.len()), |p| {
-                p.surfaces.retain(|s| !ids.contains(&s.id));
-                p.prune_groups();
                 for id in &ids {
-                    p.forget_extra_ids(IdKind::Surface, id);
+                    p.forget_id(IdKind::Surface, id);
                 }
             });
             self.extra_selected.clear();
@@ -341,8 +339,7 @@ impl Editor {
                     return;
                 }
                 self.edit_named(format!("Delete source {id}"), |p| {
-                    p.sources.retain(|s| s.id != id);
-                    p.forget_extra_ids(IdKind::Source, &id);
+                    p.forget_id(IdKind::Source, &id);
                 });
                 self.selection = Selection::None;
             }
@@ -353,19 +350,9 @@ impl Editor {
                     1 => format!("Deleted {id} and its surface. Undo brings them back."),
                     n => format!("Deleted {id} and its {n} surfaces. Undo brings them back."),
                 };
+                // Its walls, and the room sources drawn only for it, go with it.
                 self.edit_named(format!("Delete projector {id}"), |p| {
-                    let walls: Vec<String> = p
-                        .surfaces_for_output(&id)
-                        .iter()
-                        .map(|s| s.id.clone())
-                        .collect();
-                    p.outputs.retain(|o| o.id != id);
-                    p.surfaces.retain(|s| s.output != id);
-                    p.prune_groups();
-                    p.forget_extra_ids(IdKind::Output, &id);
-                    for wall in &walls {
-                        p.forget_extra_ids(IdKind::Surface, wall);
-                    }
+                    p.forget_id(IdKind::Output, &id);
                 });
                 self.open_outputs.retain(|o| *o != id);
                 self.selection = Selection::None;
@@ -382,9 +369,7 @@ impl Editor {
             }
             Selection::Surface { id, mask: None } => {
                 self.edit_named(format!("Delete surface {id}"), |p| {
-                    p.surfaces.retain(|s| s.id != id);
-                    p.prune_groups();
-                    p.forget_extra_ids(IdKind::Surface, &id);
+                    p.forget_id(IdKind::Surface, &id);
                 });
                 self.selection = Selection::None;
             }
@@ -628,8 +613,7 @@ impl Editor {
         }
         let target = id.to_string();
         self.edit_named(format!("Remove viewpoint {target}"), move |p| {
-            p.viewpoints.retain(|v| v.id != target);
-            p.forget_extra_ids(IdKind::Viewpoint, &target);
+            p.forget_id(IdKind::Viewpoint, &target);
         });
     }
 
@@ -694,3 +678,8 @@ mod rename_extra_tests;
 #[path = "delete_extra_tests.rs"]
 #[allow(clippy::unwrap_used)]
 mod delete_extra_tests;
+
+#[cfg(test)]
+#[path = "delete_typed_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod delete_typed_tests;

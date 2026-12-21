@@ -887,6 +887,7 @@ mod clockface;
 mod colour_params;
 mod demo;
 mod device;
+mod forget;
 mod generators;
 mod groups;
 mod migrate;

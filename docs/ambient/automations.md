@@ -49,6 +49,12 @@ shows `[ok]` or `[no]` for the room as it is right now. Right-click a rule's nam
 trace for *Try it for real*, *Turn rule off* (or on), *Duplicate rule*, *Copy trace line* and
 *Delete this rule*; undo brings a deleted rule back.
 
+Deleting a wall, a projector or a source takes it out of your rules, cues and controllers. A rule
+loses the actions that only acted on it and keeps the rest; a rule left with nothing to do goes.
+Nothing ends up acting on more than before: a path light whose only wall went is dropped rather
+than lighting every wall, and the companion goes quiet when its last allowed wall went. One Undo
+brings all of it back.
+
 ## Triggers
 
 | WHEN | Comes from |
