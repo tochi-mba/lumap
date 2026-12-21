@@ -312,7 +312,11 @@ paths). It carries up to the last 6 exchanges while the newest is under 10 minut
 follow-ups like &quot;the left one&quot; work naturally, asks to hand over to the full <a class="term" data-term="co-pilot" href="co-pilot.html">Co-Pilot</a> for real
 show edits, queues messages visibly while another answer is running, falls back after 15 seconds
 if a connected outside AI stops replying, stops with a plain sentence if <em>Companion day limit</em> is
-reached, and shows today's Claude cost on the Companion card.</li>
+reached, and shows today's Claude cost on the Companion card. The limit is checked before a
+message goes to Claude: an answer already paid for is always said, and the next message is the
+one refused. The day starts again at this computer's local midnight. With <em><a class="term" data-term="private-second-screen" href="phone-remote.html#match-object-sketchpad-pocket--shortcuts">Keep personal on
+phone</a></em> on, an answer that streams in is one note in the phone's private inbox, filled in as it
+arrives, not one note for every moment of it.</li>
 </ul>
 <p><em>Developer plug-in (lumap.companion.v1)</em>, at the end of the card, saves the files a programmer needs
 to connect an assistant.</p>

@@ -185,6 +185,7 @@
           <li class="level-2"><a href="#shadows-from-a-camera-that-runs-late">Shadows from a camera that runs late</a></li>
           <li class="level-2"><a href="#when-the-camera-is-on">When the camera is on</a></li>
           <li class="level-2"><a href="#where-the-pictures-go">Where the pictures go</a></li>
+          <li class="level-3"><a href="#agreed-to-on-this-computer-for-this-show">Agreed to on this computer, for this show</a></li>
           <li class="level-2"><a href="#standard-webcam-vs-optional-dark-room-depth-sensors">Standard webcam vs optional dark-room depth sensors</a></li>
           <li class="level-2"><a href="#use-my-phone">Use my phone</a></li>
         </ul>
@@ -269,11 +270,22 @@ Claude</em> ticked (Settings, or the <a class="term" data-term="co-pilot" href="
 grant consent below</em> while it is off). A step that needs a photo asks first, with <em>Allow photos
 &amp; approve</em>.</li>
 <li><strong>The AI Companion.</strong> It sees the simulated wall, not the camera, unless <em>Allow AI to access
-live camera</em> is ticked (or the <em>Open room</em> privacy tier is chosen). See
-<a href="../developers/companion.html">the AI Companion</a>.</li>
+live camera</em> is ticked (or the <em>Open room</em> privacy tier is chosen). Then, with the AI view mode
+on the live camera and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> on, a program that asks the remote for the companion's view (<code>/api/companion/view.png</code>)
+gets the camera's picture up to twice a second, whether or not anyone is talking to the
+companion. See <a href="../developers/companion.html">the AI Companion</a>.</li>
 <li><strong>The lab.</strong> <code>lumap --lab</code> serves camera photos to programs on this computer only; see
 <a href="../developers/lab.html">the lab</a>.</li>
 </ul>
+<h3 id="agreed-to-on-this-computer-for-this-show">Agreed to on this computer, for this show <a class="heading-link" href="#agreed-to-on-this-computer-for-this-show" aria-label="Link to: Agreed to on this computer, for this show"><span aria-hidden="true">#</span></a></h3>
+<p>The companion's camera view, <em>Listen through microphone</em> and a <a class="term" data-term="widget" href="../design/widgets.html">widget</a>'s <em>Allow internet fetch
+(opt-in)</em> are agreed to on a computer, for one show. A show file someone sent you can say yes
+to them, but on your computer they stay off until you tick them there: opening the show says
+which are off and where to turn them on. What you tick is kept in <code>consents.toml</code> in the
+settings folder, by the show file's full path, so the same show opened on another computer, or
+copied to another name outside lumap, starts with them off (<em>Save As</em> takes them along). Unticking takes the
+consent back. A show never saved keeps what you ticked until it is closed or saved. The shows
+in your recent list when you first ran this version keep what they had, once.</p>
 <h2 id="standard-webcam-vs-optional-dark-room-depth-sensors">Standard webcam vs optional dark-room depth sensors <a class="heading-link" href="#standard-webcam-vs-optional-dark-room-depth-sensors" aria-label="Link to: Standard webcam vs optional dark-room depth sensors"><span aria-hidden="true">#</span></a></h2>
 <p>Standard RGB webcams are what lumap uses, and they need no extra drivers, adapters, or sidecars on
 Windows, macOS, or Linux.</p>
