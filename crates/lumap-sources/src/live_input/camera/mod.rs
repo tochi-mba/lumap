@@ -447,6 +447,11 @@ pub fn shared(
     if let Some(live) = live {
         return Ok(live);
     }
+    // Turned off while this caller waited for the registry or for another opener of the same
+    // camera: that stop may have ended the stream found above, so nothing is opened for it.
+    if let Some(off) = refused() {
+        return Err(off);
+    }
     let opened = view::Viewed::wrap(backend.open(device, settings)?, device);
     // Turned off while it was being opened, which can take half a minute.
     if let Some(off) = refused() {

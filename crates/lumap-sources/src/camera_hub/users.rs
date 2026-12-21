@@ -147,7 +147,9 @@ mod tests {
         let mut content = open_source_with(Arc::clone(&camera) as Arc<dyn CameraBackend>, NAME);
         let red = |f: Option<Arc<crate::Frame>>| f.is_some_and(|f| f.rgba[0] == 200);
         assert!(until(|| red(content.frame(0.0))));
-        assert!(hub.ensure(NAME, Instant::now()).is_some() || hub.starting(NAME));
+        // The hub starts its stream on a thread of its own: wait until that start is over, so
+        // no open the hub began before the camera is turned off can land after it.
+        assert!(until(|| hub.ensure(NAME, Instant::now()).is_some()));
         assert_eq!(hub.sending(), [NAME]);
 
         hub.set_users(vec![
