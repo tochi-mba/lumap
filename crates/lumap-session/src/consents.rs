@@ -253,10 +253,10 @@ impl ConsentBook {
                         crate::settings::salvage::Aside::Move,
                     ) {
                         Ok(aside) => {
-                            log::warn!("consents could not be read ({e}); kept as {aside}")
+                            log::warn!("consents could not be read ({e}); kept as {aside}");
                         }
                         Err(why) => {
-                            log::warn!("consents could not be read ({e}) nor set aside: {why}")
+                            log::warn!("consents could not be read ({e}) nor set aside: {why}");
                         }
                     }
                     return Self::noted(dir);
@@ -535,7 +535,11 @@ mod tests {
         let left: Vec<String> = std::fs::read_dir(dir.path())
             .unwrap()
             .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .filter(|n| n.ends_with(".tmp"))
+            .filter(|n| {
+                Path::new(n)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("tmp"))
+            })
             .collect();
         assert!(left.is_empty(), "{left:?}");
     }

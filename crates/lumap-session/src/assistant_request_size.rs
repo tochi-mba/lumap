@@ -103,6 +103,7 @@ fn json_len<T: serde::Serialize>(v: &T) -> usize {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
