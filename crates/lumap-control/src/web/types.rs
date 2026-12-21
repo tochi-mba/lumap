@@ -432,6 +432,8 @@ pub enum RemoteCommand {
         heartbeat: bool,
         /// `true` when sent from a `Full` role link (host authority fallback).
         is_full: bool,
+        /// The **Party's over** count this input belongs to (see [`RemoteCommand::GameJoin`]).
+        party: Option<u64>,
     },
     /// Ambient room illuminance reading from the phone remote light sensor (lux).
     RoomLightLux(f32),
@@ -503,6 +505,12 @@ pub enum RemoteCommand {
         seat_id: String,
         /// True when the phone uses the `Full` owner link.
         is_full: bool,
+        /// The **Party's over** count the join belongs to: the count the phone was given (the
+        /// event stream's `party`), never newer than the count its link was checked under.
+        /// The session drops a guest's join or input stamped before the last **Party's
+        /// over**, so a request queued just before it seats nobody. `None` (not from a
+        /// phone) is taken as current.
+        party: Option<u64>,
     },
     /// Toggle Private Second Screen personal notification routing.
     SetKeepPersonalOnPhone(bool),
@@ -558,6 +566,8 @@ pub(in crate::web) struct GameInputBody {
     pub(in crate::web) pointer_y: Option<f32>,
     pub(in crate::web) seq: Option<u64>,
     pub(in crate::web) heartbeat: bool,
+    /// The **Party's over** count the page was given in its event stream, if it has one.
+    pub(in crate::web) party: Option<u64>,
 }
 
 impl GameInputBody {

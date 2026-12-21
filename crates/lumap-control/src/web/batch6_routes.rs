@@ -33,21 +33,17 @@ pub(super) fn difficulty_blocked_while_running(
     caller_seat: Option<u8>,
     state: &RemoteState,
 ) -> bool {
-    if role == RemoteRole::Full {
-        return false;
-    }
     let Some(game) = state.game.as_ref() else {
         return false;
     };
-    if !game.seats.is_empty() {
-        let is_host = caller_seat
-            .and_then(|s| game.seats.iter().find(|info| info.seat == s))
-            .is_some_and(|info| info.is_host);
-        if !is_host || (game.active && !game.game_over) {
-            return true;
-        }
-    }
-    false
+    let is_host = caller_seat
+        .and_then(|s| game.seats.iter().find(|info| info.seat == s))
+        .is_some_and(|info| info.is_host);
+    !super::roles::may_change_round(
+        super::roles::RoundCaller::of(role == RemoteRole::Full, is_host),
+        !game.seats.is_empty(),
+        game.active && !game.game_over,
+    )
 }
 
 /// Builds the JSON payload returned by `POST /api/game/join` so phones immediately know

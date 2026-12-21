@@ -422,11 +422,33 @@ pub(super) fn dispatch_companion_mcp(
     }
 }
 
+/// The **Party's over** count a guest's game request belongs to: the count the page says it
+/// was given, but never newer than `party_at`, the count read before the request's link was
+/// checked ([`resolve_caller_at`]). A link is good for one party only, so a page that says no
+/// count (one loaded before lumap sent it) is of the party its link was checked under: a phone
+/// sent home is refused at the door, and one checked just before the **Party's over** is
+/// stamped with the old count and dropped by the session.
+#[must_use]
+pub(super) fn party_of(said: Option<u64>, party_at: u64) -> u64 {
+    said.map_or(party_at, |p| p.min(party_at))
+}
+
+/// Stamps every game input in `commands` with the party it belongs to ([`party_of`]).
+pub(super) fn stamp_party(commands: &mut [super::RemoteCommand], party_at: u64) {
+    for c in commands {
+        if let super::RemoteCommand::GameInput { party, .. } = c {
+            *party = Some(party_of(*party, party_at));
+        }
+    }
+}
+
 pub(super) fn dispatch_game_join(
     request: tiny_http::Request,
     served: &Served<'_>,
     meta: &RequestMeta,
     role: RemoteRole,
+    body: &str,
+    party_at: u64,
 ) {
     if !role.plays() {
         super::send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
@@ -435,9 +457,13 @@ pub(super) fn dispatch_game_join(
     let (seat_id, set_cookie) = served.auth.get_or_issue_seat_code(&meta.headers);
     let snap = served.hub.snapshot();
     let reply_body = super::batch6_routes::build_game_join_response(&snap, &seat_id, role);
+    let said = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("party").and_then(serde_json::Value::as_u64));
     let _ = served.tx.send(super::RemoteCommand::GameJoin {
         seat_id,
         is_full: role == RemoteRole::Full,
+        party: Some(party_of(said, party_at)),
     });
     served.wake.notify();
     super::send_http_text(request, 200, "application/json", reply_body, set_cookie);

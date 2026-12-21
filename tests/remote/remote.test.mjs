@@ -927,3 +927,22 @@ test('Put it back asks lumap for the two photos of a bumped projector, on a show
   assert.deepEqual(tapless(h.posts()), [['/api/put-back', {}]]);
   assert.equal(h.$('put-back-card').getAttribute('data-roles'), 'full show');
 });
+
+test('a game page sends back the Party\'s over count its event stream gave it', async () => {
+  // Only a guest's or player's stream says it, once, in its first state; a later patch and a
+  // plain /api/state read leave it as it was.
+  const h = load({ search: '?role=game' });
+  await h.push('state', { ...showState({ role: 'game' }), party: 4 });
+  h.tap(h.$('game-launch'));
+  await settle();
+  await h.push('patch', { set: { name: 'Later' } });
+  h.$('game-pad').value = '0.5';
+  fire(h.$('game-pad'), 'input');
+  await settle();
+  const game = h.posts().filter(([url]) => url === '/api/game/input');
+  assert.equal(game.length, 2, JSON.stringify(h.posts()));
+  assert.deepEqual(game.map(([, body]) => body.party), [4, 4]);
+  assert.equal(game[1][1].pointer_x, 0.5);
+  // Other requests do not carry it.
+  assert.ok(h.posts().filter(([url]) => url !== '/api/game/input').every(([, body]) => !('party' in body)));
+});

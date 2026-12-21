@@ -541,6 +541,7 @@ fn gamepad_endpoints_parse_and_validate() {
             seq: None,
             heartbeat: false,
             is_full: true,
+            party: None,
         }]
     );
     assert_eq!(
@@ -560,6 +561,7 @@ fn gamepad_endpoints_parse_and_validate() {
             seq: None,
             heartbeat: false,
             is_full: true,
+            party: None,
         }]
     );
 }

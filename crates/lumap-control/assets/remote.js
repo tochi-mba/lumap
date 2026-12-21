@@ -33,7 +33,7 @@ const state = {
 };
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
-  heardAt: 0, askSince: 0, clientId: null,
+  heardAt: 0, askSince: 0, clientId: null, party: null,
 };
 let activeTab = 'show';
 let lastLampMode = 'ambient';
@@ -84,6 +84,15 @@ function toast(text, kind) {
 
 // ---- sending --------------------------------------------------------------------------
 
+// A guest's game join or input says which party it belongs to: the count the event stream
+// gave this page. lumap drops one from before the last Party's over, so a tap queued just
+// before it seats nobody.
+const PARTY_URLS = new Set(['/api/game/input', '/api/game/join']);
+function withParty(url, body) {
+  if (sync.party === null || !PARTY_URLS.has(url)) return body;
+  return { ...body, party: sync.party };
+}
+
 // Sends one request and says so when it did not work. Resolves to whether it did.
 async function post(url, body, quiet, target) {
   const tap = target ? beginTap(url, body, target, quiet) : null;
@@ -93,7 +102,7 @@ async function post(url, body, quiet, target) {
     res = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify((tap ? tap.body : body) ?? {}),
+      body: JSON.stringify(withParty(url, (tap ? tap.body : body) ?? {})),
     });
   } catch (e) {
     if (tap) finishTap(tap);
@@ -359,6 +368,8 @@ function connect() {
 
 function applyState(s) {
   sync.clientId = s.client || null;
+  // Only the event stream's first state says it (a plain /api/state read does not).
+  if (typeof s.party === 'number') sync.party = s.party;
   state.name = s.name || '';
   state.output_names = s.output_names || {};
   state.surface_names = s.surface_names || {};

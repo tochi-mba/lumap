@@ -290,6 +290,13 @@ impl StreamGuard {
         self.phone.is_some() || role.ends_at_party()
     }
 
+    /// The **Party's over** count a stream held to `role` tells its page, which the page sends
+    /// back with its game joins and inputs: only for a guest or game link, the links a party
+    /// ends (the owner's seat stays at **Party's over**, so its page needs none).
+    fn party_for(&self, role: RemoteRole) -> Option<u64> {
+        role.ends_at_party().then_some(self.party_at_open)
+    }
+
     /// Whether the stream held to `role` must end now.
     fn ended(&self, role: RemoteRole) -> bool {
         self.phone
@@ -297,6 +304,22 @@ impl StreamGuard {
             .is_some_and(|id| self.store.is_revoked(id))
             || (role.ends_at_party() && self.store.parties() != self.party_at_open)
     }
+}
+
+/// The first `state` a stream sends: the wire state, the stream's `client` id, and the
+/// **Party's over** count of a party's link ([`StreamGuard::party_for`]). Both are said once:
+/// a party's stream ends at its **Party's over**, and the page keeps them until it reconnects.
+fn first_state(wire: &Value, stream_id: &str, party: Option<u64>) -> Value {
+    let mut init = wire.clone();
+    if let Some(obj) = init.as_object_mut() {
+        if !stream_id.is_empty() {
+            obj.insert("client".into(), Value::String(stream_id.to_string()));
+        }
+        if let Some(party) = party {
+            obj.insert("party".into(), Value::from(party));
+        }
+    }
+    init
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -344,11 +367,8 @@ pub(super) fn run_stream_guarded<W: Write>(
             let wire = wire_state_for_seat(&state, role, caller_seat);
             let event = match &last {
                 None => {
-                    let mut init = wire.clone();
-                    if let Some(obj) = init.as_object_mut().filter(|_| !stream_id.is_empty()) {
-                        obj.insert("client".into(), Value::String(stream_id.to_string()));
-                    }
-                    Some(("state", init.to_string()))
+                    let party = guard.and_then(|g| g.party_for(role));
+                    Some(("state", first_state(&wire, stream_id, party).to_string()))
                 }
                 Some(prev) => diff_wire(prev, &wire).map(|patch| ("patch", patch.to_string())),
             };

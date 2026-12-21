@@ -358,6 +358,40 @@ impl GuestChangeGate {
     }
 }
 
+/// Who asks to change a game's round controls from a phone ([`may_change_round`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoundCaller {
+    /// The owner's own link.
+    Owner,
+    /// A guest's or player's phone in the host's seat.
+    Host,
+    /// Any other guest's or player's phone.
+    Guest,
+}
+
+impl RoundCaller {
+    /// The caller for the owner's link (`is_full`), else the host's seat or another.
+    #[must_use]
+    pub const fn of(is_full: bool, is_host: bool) -> Self {
+        match (is_full, is_host) {
+            (true, _) => Self::Owner,
+            (false, true) => Self::Host,
+            (false, false) => Self::Guest,
+        }
+    }
+}
+
+/// The host-only rule for a game's round controls from a phone (its difficulty, a restart):
+/// the owner's own link always may; a guest's or player's phone may while nobody holds a
+/// seat, or from the host's seat between rounds. The web routes ask it of the state they
+/// were sent, the session of its own seats, so the two never disagree.
+#[must_use]
+pub const fn may_change_round(who: RoundCaller, anyone_seated: bool, round_running: bool) -> bool {
+    matches!(who, RoundCaller::Owner)
+        || !anyone_seated
+        || (matches!(who, RoundCaller::Host) && !round_running)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -429,6 +463,25 @@ mod tests {
     }
 
     #[test]
+    fn round_controls_are_the_owners_and_the_hosts_between_rounds() {
+        let (owner, host, guest) = (
+            RoundCaller::of(true, false),
+            RoundCaller::of(false, true),
+            RoundCaller::of(false, false),
+        );
+        assert_eq!(owner, RoundCaller::Owner);
+        // (who, anyone seated, round running)
+        assert!(may_change_round(owner, true, true), "the owner always");
+        assert!(may_change_round(guest, false, true), "nobody seated yet");
+        assert!(
+            may_change_round(host, true, false),
+            "the host between rounds"
+        );
+        assert!(!may_change_round(host, true, true), "not while it runs");
+        assert!(!may_change_round(guest, true, false), "not a guest");
+    }
+
+    #[test]
     fn each_role_runs_only_its_own_commands() {
         use RemoteRole::{Full, Game, Guest, Room, Show};
         let game = RemoteCommand::GameInput {
@@ -442,6 +495,7 @@ mod tests {
             seq: None,
             heartbeat: false,
             is_full: true,
+            party: None,
         };
         let notify = RemoteCommand::Notify {
             topic: "alert".into(),

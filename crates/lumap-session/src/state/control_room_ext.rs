@@ -102,7 +102,14 @@ impl Editor {
             RemoteCommand::Sketch(act) => self.apply_sketch_route_action(&act, now).map(|()| true),
             RemoteCommand::Soundboard(cmd) => self.run_soundboard_command(cmd),
             RemoteCommand::Shortcut(act) => self.run_shortcut_command(act),
-            RemoteCommand::GameJoin { seat_id, is_full } => {
+            RemoteCommand::GameJoin {
+                seat_id,
+                is_full,
+                party,
+            } => {
+                if self.is_from_an_ended_party(is_full, party, "join") {
+                    return Ok(false);
+                }
                 self.join_phone_seat(&seat_id, is_full, Instant::now(), now);
                 Ok(true)
             }
@@ -117,7 +124,11 @@ impl Editor {
                 seq,
                 heartbeat,
                 is_full,
+                party,
             } => {
+                if self.is_from_an_ended_party(is_full, party, "input") {
+                    return Ok(false);
+                }
                 let pkt = PhoneGamePacket {
                     steer,
                     steer_y,

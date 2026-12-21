@@ -357,6 +357,13 @@
     const setInt = config.setInterval || globalScope.setInterval;
     const clearInt = config.clearInterval || globalScope.clearInterval;
     const nowFn = config.now || (() => Date.now());
+    // The Party's over count the page was given; sent with every join and packet so lumap
+    // drops one from a party that has ended.
+    const partyFn = typeof config.party === 'function' ? config.party : () => null;
+    const stamped = body => {
+      const party = partyFn();
+      return typeof party === 'number' ? { ...body, party } : body;
+    };
 
     let seq = 0;
     let lastDragAt = -Infinity;
@@ -381,7 +388,7 @@
     async function sendPacket(payload) {
       if (typeof fetchFn !== 'function') return false;
       seq += 1;
-      const packet = { ...payload, seq };
+      const packet = stamped({ ...payload, seq });
       try {
         const res = await fetchFn('/api/game/input', {
           method: 'POST',
@@ -472,7 +479,7 @@
         fetchFn('/api/game/input', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ heartbeat: true }),
+          body: JSON.stringify(stamped({ heartbeat: true })),
         }).catch(() => {});
       }, HEARTBEAT_MS);
     }
@@ -489,7 +496,7 @@
       const res = await fetchFn('/api/game/join', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify(stamped({})),
       });
       if (!res || !res.ok) return null;
       const info = await res.json();

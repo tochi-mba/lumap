@@ -548,7 +548,15 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         serve_special_get(request, served, &meta, role, caller_phone.as_ref(), party);
         return;
     }
-    dispatch(request, served, &meta, role, caller_phone.as_ref(), &body);
+    dispatch(
+        request,
+        served,
+        &meta,
+        role,
+        caller_phone.as_ref(),
+        &body,
+        party,
+    );
 }
 
 fn serve_special_get(
@@ -606,6 +614,7 @@ fn dispatch(
     role: RemoteRole,
     caller_phone: Option<&phones::KnownPhoneSummary>,
     body: &str,
+    party: u64,
 ) {
     let method = meta.method.as_str();
     let snapshot = served.hub.snapshot();
@@ -614,7 +623,7 @@ fn dispatch(
         return;
     }
     if method == "POST" && meta.path() == "/api/game/join" {
-        batch7_routes::dispatch_game_join(request, served, meta, role);
+        batch7_routes::dispatch_game_join(request, served, meta, role, body, party);
         return;
     }
     let seat_code = served.auth.seat_code_from_headers(&meta.headers);
@@ -631,7 +640,7 @@ fn dispatch(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
-    let parsed = routes::parse_request_with_context(
+    let mut parsed = routes::parse_request_with_context(
         role,
         seat_code.as_deref(),
         caller_seat,
@@ -642,6 +651,7 @@ fn dispatch(
         body,
         &snapshot,
     );
+    batch7_routes::stamp_party(&mut parsed.commands, party);
     let (status, mime, text) =
         finish_parsed_dispatch(served, parsed, action_id, stream_id.as_deref());
     send_http_text(request, status, mime, text, None);

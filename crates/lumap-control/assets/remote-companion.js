@@ -496,6 +496,7 @@ function renderGame() {
       state._gamePad = pocketApi.createPlayerPad({
         fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
         navigator: globalThis.navigator,
+        party: () => sync.party,
         onPacket: () => {},
       });
     }

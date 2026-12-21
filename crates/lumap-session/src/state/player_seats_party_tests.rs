@@ -12,6 +12,7 @@ fn join(e: &mut Editor, seat_id: &str, is_full: bool) {
         RemoteCommand::GameJoin {
             seat_id: seat_id.into(),
             is_full,
+            party: None,
         },
         1.0,
     )
@@ -137,4 +138,125 @@ fn a_phone_quiet_in_the_crowd_is_let_go_and_no_longer_counted() {
     // If it comes back it waits again, as a phone that has just come.
     e.join_phone_seat("waiting", false, t0 + Duration::from_secs(21), 1.0);
     assert_eq!(e.phone_crowd_count(), 1);
+}
+
+/// Posts `body` to `path` as `token`, with the `cookie` header line if given.
+fn post_as(e: &Editor, path: &str, token: &str, cookie: &str, body: &str) -> String {
+    let port = e.remote.as_ref().unwrap().addr().port();
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        s,
+        "POST {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\n{cookie}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).unwrap();
+    resp
+}
+
+/// The seat cookie a join answered with, as the header line a phone sends back.
+fn seat_cookie(resp: &str) -> String {
+    let at = resp.find("lumap_seat=").unwrap();
+    let pair = resp[at..].split([';', '\r']).next().unwrap();
+    format!("Cookie: {pair}\r\n")
+}
+
+fn token_in(url: &str) -> String {
+    url.split("token=").nth(1).unwrap()[..32].to_string()
+}
+
+/// An editor playing Light Chase with its remote open: the owner's token and the Game link's.
+fn party_room(dir: &tempfile::TempDir) -> (Editor, String, String) {
+    let mut e = editor(dir, GameKind::LightChase);
+    e.start_ephemeral_remote();
+    let owner = token_in(&e.remote_url().unwrap());
+    let game = token_in(&e.remote_role_url(RemoteRole::Game).unwrap());
+    (e, owner, game)
+}
+
+#[test]
+fn a_join_sent_before_partys_over_and_handled_after_seats_nobody_but_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, owner, game) = party_room(&dir);
+    // Both joins are answered and queued; the session has not looked at them yet.
+    for token in [&owner, &game] {
+        let resp = post_as(&e, "/api/game/join", token, "", "{}");
+        assert_eq!(status(&resp), 200, "{resp}");
+    }
+    // The app's button, between the phone's tap and the next frame.
+    e.party_over();
+    e.poll_remote(1.0);
+    assert_eq!(
+        e.phone_seat_map().values().copied().collect::<Vec<_>>(),
+        [1],
+        "the guest's join was from the party that ended: only the owner sits"
+    );
+    assert_eq!(e.phone_crowd_count(), 0);
+}
+
+#[test]
+fn a_join_stamped_after_partys_over_seats_the_guest_and_one_stamped_before_does_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, _owner, _old) = party_room(&dir);
+    e.party_over();
+    let game = token_in(&e.remote_role_url(RemoteRole::Game).unwrap());
+
+    // A page from the old party that somehow holds the new link: what it says wins when older.
+    assert_eq!(
+        status(&post_as(&e, "/api/game/join", &game, "", r#"{"party":0}"#)),
+        200
+    );
+    e.poll_remote(1.0);
+    assert!(e.phone_seat_map().is_empty(), "{:?}", e.phone_seat_map());
+
+    // The page the new party's stream gave count 1 to sits.
+    let resp = post_as(&e, "/api/game/join", &game, "", r#"{"party":1}"#);
+    assert_eq!(status(&resp), 200, "{resp}");
+    e.poll_remote(1.1);
+    assert_eq!(e.phone_seat_map().len(), 1);
+
+    // A page that says no count (loaded before lumap sent one) goes by the link it came in
+    // with, which is the new party's: it sits too.
+    assert_eq!(status(&post_as(&e, "/api/game/join", &game, "", "{}")), 200);
+    e.poll_remote(1.2);
+    assert_eq!(e.phone_seat_map().len(), 2);
+}
+
+#[test]
+fn an_input_from_the_old_party_moves_nothing_and_the_owners_still_steers() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, owner, game) = party_room(&dir);
+    let owner_seat = seat_cookie(&post_as(&e, "/api/game/join", &owner, "", "{}"));
+    let guest_seat = seat_cookie(&post_as(&e, "/api/game/join", &game, "", "{}"));
+    e.poll_remote(1.0);
+    assert_eq!(e.phone_seat_map().len(), 2);
+    e.game.pending_game_osc.clear();
+
+    // Each phone steers; the session has not looked yet when the party ends.
+    let steer = r#"{"steer":1.0,"seq":1}"#;
+    for (token, cookie) in [(&owner, &owner_seat), (&game, &guest_seat)] {
+        let resp = post_as(&e, "/api/game/input", token, cookie, steer);
+        assert_eq!(status(&resp), 200, "{resp}");
+    }
+    e.party_over();
+    e.poll_remote(1.1);
+
+    assert_eq!(
+        e.phone_seat_map().values().copied().collect::<Vec<_>>(),
+        [1],
+        "the guest's input did not seat them again"
+    );
+    let steered: Vec<&str> = e
+        .game
+        .pending_game_osc
+        .iter()
+        .map(|(address, _)| address.as_str())
+        .filter(|a| a.ends_with("/steer"))
+        .collect();
+    assert!(steered.contains(&"/lumap/gamepad/p1/steer"), "{steered:?}");
+    assert!(
+        !steered.contains(&"/lumap/gamepad/p2/steer"),
+        "the guest sent home moves nothing: {steered:?}"
+    );
 }

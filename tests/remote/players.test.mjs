@@ -100,6 +100,7 @@ function createPlayerHarness(options = {}) {
     setInterval: setIntervalFn,
     clearInterval: clearTimerFn,
     now: () => now,
+    party: options.party,
   });
 
   return {
@@ -226,4 +227,27 @@ test('remote-pocket.js has no unsafe HTML sinks and uses ASCII dashes only', () 
     assert.equal(POCKET_JS.includes(forbidden), false, `must not use ${forbidden}`);
   }
   assert.equal(/[\u2013\u2014]/.test(POCKET_JS), false, 'must use ASCII hyphens only');
+});
+
+test('the player pad sends the Party\'s over count it was given with its join, packets and heartbeats', async () => {
+  // The page hands the pad the count its event stream gave it; lumap drops a join or input
+  // from a party that has ended, so one queued just before Party's over seats nobody.
+  let party = 2;
+  const h = createPlayerHarness({ party: () => party });
+  await h.pad.join();
+  h.pad.pointerDown(50, 50, { left: 0, top: 0, width: 100, height: 100 });
+  await h.pad.pressAction();
+  await h.advance(600);
+  const join = h.requests.find(r => r.url === '/api/game/join');
+  assert.deepEqual(join.body, { party: 2 });
+  const inputs = h.requests.filter(r => r.url === '/api/game/input');
+  assert.ok(inputs.some(r => r.body.launch === true));
+  assert.ok(inputs.some(r => r.body.heartbeat === true));
+  assert.ok(inputs.every(r => r.body.party === 2), JSON.stringify(inputs));
+
+  // A page that was given no count sends none, and lumap goes by the link it came in with.
+  party = null;
+  h.pad.pointerUp();
+  await settle();
+  assert.equal('party' in h.requests[h.requests.length - 1].body, false);
 });

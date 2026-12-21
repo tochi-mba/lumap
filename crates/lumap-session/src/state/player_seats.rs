@@ -236,6 +236,31 @@ impl Editor {
         emptied
     }
 
+    /// Whether a guest's game `what` (a join or an input) stamped with the **Party's over**
+    /// count `party` belongs to a party that has ended since, so it would seat or move a phone
+    /// that has been sent home; such a one is dropped with a line in the log, never an error
+    /// for the owner. The owner's own link (`is_full`) keeps its seat at **Party's over**, so
+    /// it is never stale; nor is a command with no count, which comes from no phone (the web
+    /// route stamps every one it passes on).
+    pub(super) fn is_from_an_ended_party(
+        &self,
+        is_full: bool,
+        party: Option<u64>,
+        what: &str,
+    ) -> bool {
+        let Some(party) = party.filter(|_| !is_full) else {
+            return false;
+        };
+        let now = self.phone_store().parties();
+        if party >= now {
+            return false;
+        }
+        log::info!(
+            "phone remote: dropped a game {what} from before Party's over ({party} < {now})"
+        );
+        true
+    }
+
     /// Joins a phone identified by its in-memory `HttpOnly` `seat_id` into the active game.
     pub fn join_phone_seat(
         &mut self,
@@ -425,15 +450,26 @@ impl Editor {
         }
     }
 
-    /// Host-guarded difficulty mutation: rejects non-host guests.
+    /// Host-guarded difficulty mutation, by the rule the web routes use
+    /// ([`lumap_control::web::roles::may_change_round`]).
     pub fn apply_phone_difficulty(
         &mut self,
         seat_id: &str,
         is_full_controller: bool,
         difficulty: Difficulty,
     ) -> Result<bool, String> {
-        if !self.is_phone_host(seat_id, is_full_controller) {
-            return Err("Only the host can change game difficulty.".into());
+        let (anyone_seated, is_host) = with_seats(self.session_id, |hub| {
+            (
+                hub.lobby.player_count() > 0,
+                hub.lobby.can_control_round(seat_id, false),
+            )
+        });
+        let running = self
+            .build_remote_game_state()
+            .is_some_and(|g| g.active && !g.game_over);
+        let who = lumap_control::web::roles::RoundCaller::of(is_full_controller, is_host);
+        if !lumap_control::web::roles::may_change_round(who, anyone_seated, running) {
+            return Err("Only the host can change game difficulty, between rounds.".into());
         }
         self.project.game.difficulty = difficulty;
         self.remote_dirty = true;
@@ -777,6 +813,7 @@ mod tests {
             RemoteCommand::GameJoin {
                 seat_id: seat_id.into(),
                 is_full: false,
+                party: None,
             },
             1.0,
         )
@@ -796,6 +833,7 @@ mod tests {
                 seq: None,
                 heartbeat: true,
                 is_full: false,
+                party: None,
             },
             2.0,
         )
