@@ -565,6 +565,7 @@ impl Editor {
             "Edit companion settings",
             Box::new(super::companion_view::SetCompanion { before, after }),
         );
+        self.keep_consents();
         if commit {
             self.history.commit();
         }

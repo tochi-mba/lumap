@@ -97,10 +97,23 @@ further, and each is off until you turn it on:
   grant consent below* while it is off). A step that needs a photo asks first, with *Allow photos
   & approve*.
 - **The AI Companion.** It sees the simulated wall, not the camera, unless *Allow AI to access
-  live camera* is ticked (or the *Open room* privacy tier is chosen). See
-  [the AI Companion](../developers/companion.md).
+  live camera* is ticked (or the *Open room* privacy tier is chosen). Then, with the AI view mode
+  on the live camera and the phone remote on, a program that asks the remote for the companion's view (`/api/companion/view.png`)
+  gets the camera's picture up to twice a second, whether or not anyone is talking to the
+  companion. See [the AI Companion](../developers/companion.md).
 - **The lab.** `lumap --lab` serves camera photos to programs on this computer only; see
   [the lab](../developers/lab.md).
+
+### Agreed to on this computer, for this show
+
+The companion's camera view, *Listen through microphone* and a widget's *Allow internet fetch
+(opt-in)* are agreed to on a computer, for one show. A show file someone sent you can say yes
+to them, but on your computer they stay off until you tick them there: opening the show says
+which are off and where to turn them on. What you tick is kept in `consents.toml` in the
+settings folder, by the show file's full path, so the same show opened on another computer, or
+copied to another name outside lumap, starts with them off (*Save As* takes them along). Unticking takes the
+consent back. A show never saved keeps what you ticked until it is closed or saved. The shows
+in your recent list when you first ran this version keep what they had, once.
 
 ## Standard webcam vs optional dark-room depth sensors
 

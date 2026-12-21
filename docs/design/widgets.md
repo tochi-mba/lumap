@@ -88,8 +88,10 @@ More on the room and studio widgets (what each draws, how often) is in
 
 ### What leaves the computer
 
-Only the *Weather forecast*, and only with *Allow internet fetch (opt-in)* ticked and a *Weather
-place* typed. Then, on a thread of its own, at most every half hour, lumap runs `curl` (HTTPS
+Only the *Weather forecast*, and only with *Allow internet fetch (opt-in)* ticked on this
+computer and a *Weather place* typed. A show file someone sent with the box ticked opens with it
+unticked until you tick it here (see
+[Agreed to on this computer](../rig/camera.md#agreed-to-on-this-computer-for-this-show)). Then, on a thread of its own, at most every half hour, lumap runs `curl` (HTTPS
 only, 15 s limit) for two requests to Open-Meteo, a free service with no account or key:
 `geocoding-api.open-meteo.com` with the place's name, then `api.open-meteo.com` with the
 latitude and longitude that came back (three decimals). Nothing else is sent; the answer becomes

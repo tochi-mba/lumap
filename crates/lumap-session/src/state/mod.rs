@@ -276,6 +276,8 @@ pub struct Editor {
     pub record_ask: Option<crate::record::Ask>,
     /// A recording is under way (the app says so each frame), for the phone remote.
     pub recording: bool,
+    /// What this computer agreed to for this show: camera view, microphone, internet.
+    pub consents: crate::consents::Keeper,
     /// When the projectors' sync flash for a recording began, while it shows
     /// (`lumap_sources::recorder::multicam::flash_lit`).
     pub sync_flash: Option<Instant>,
@@ -509,11 +511,30 @@ impl Editor {
     /// its own and is black until the first picture arrives.
     #[allow(clippy::too_many_lines)]
     pub fn with_cameras(
-        mut project: Project,
+        project: Project,
         path: Option<PathBuf>,
         cameras: Arc<dyn CameraBackend>,
     ) -> Self {
+        Self::with_cameras_in(project, path, cameras, crate::consents::default_dir())
+    }
+
+    /// [`Editor::with_cameras`] with this computer's consents kept in the settings folder
+    /// `consent_dir`. What the show's file turns on that this computer has not agreed to for
+    /// it is off before any content opens.
+    #[allow(clippy::too_many_lines)]
+    fn with_cameras_in(
+        mut project: Project,
+        path: Option<PathBuf>,
+        cameras: Arc<dyn CameraBackend>,
+        consent_dir: Option<PathBuf>,
+    ) -> Self {
         static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let opening = crate::consents::gate(&mut project, path.as_deref(), consent_dir.as_deref());
+        let consents = crate::consents::Keeper {
+            last: Some((path.clone(), crate::consents::ShowConsents::of(&project))),
+            dir: consent_dir,
+            opening,
+        };
         let session_id = NEXT_SESSION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let base = folder_of(path.as_deref());
         // Where a controller lay when the show was saved says nothing of where it is now. One
@@ -558,6 +579,7 @@ impl Editor {
             feedback: None,
             record_ask: None,
             recording: false,
+            consents,
             sync_flash: None,
             remote: None,
             scans: super::scan::ScanStore::default(),
@@ -671,8 +693,19 @@ impl Editor {
         path: &Path,
         cameras: Arc<dyn CameraBackend>,
     ) -> Result<Self, lumap_core::project::ProjectError> {
+        Self::open_in(path, cameras, crate::consents::default_dir())
+    }
+
+    /// [`Editor::open_with`] with this computer's consents kept in the settings folder
+    /// `consent_dir` (a test gives each computer a folder of its own).
+    pub fn open_in(
+        path: &Path,
+        cameras: Arc<dyn CameraBackend>,
+        consent_dir: Option<PathBuf>,
+    ) -> Result<Self, lumap_core::project::ProjectError> {
         let (project, repaired) = Project::load_repaired(path)?;
-        let mut editor = Self::with_cameras(project, Some(path.to_path_buf()), cameras);
+        let mut editor =
+            Self::with_cameras_in(project, Some(path.to_path_buf()), cameras, consent_dir);
         // Every message of opening is kept, in this order; none replaces another.
         let mut said: Vec<String> = Vec::new();
         // Opening a show never changes its file: the next save brings the scan along.
@@ -692,6 +725,8 @@ impl Editor {
         // What opening put right (numbers the app could not use) is said, never hidden.
         said.extend(repaired);
         said.extend(hooks_without_secret(&editor.project));
+        // What the file turns on that this computer has not agreed to for this show.
+        said.extend(editor.consents.opening.take());
         if !said.is_empty() {
             editor.status = said.join(" ");
         }
@@ -728,6 +763,7 @@ mod ambient_presets;
 mod ambient_recipes;
 mod arcade_play;
 mod companion_runtime;
+mod consent_keep;
 mod editor_ops;
 mod objects_layout;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};

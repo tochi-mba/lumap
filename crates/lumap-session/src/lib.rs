@@ -14,6 +14,7 @@ pub mod assistant_undo;
 pub mod autosave;
 pub mod beam;
 pub mod camera;
+pub mod consents;
 pub mod displays;
 pub mod eyes;
 pub mod flight;

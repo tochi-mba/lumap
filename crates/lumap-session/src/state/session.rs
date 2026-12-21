@@ -69,6 +69,8 @@ impl Editor {
             }
             self.path = Some(path.to_path_buf());
         }
+        // What was agreed to while it had no file, or another, goes with it to its new name.
+        self.keep_consents();
         if moved || project != self.project {
             let base = self.base_dir();
             for output in &project.outputs {
@@ -300,7 +302,14 @@ impl Editor {
             return false;
         };
         match Project::load(&auto) {
-            Ok(p) => {
+            Ok(mut p) => {
+                // A draft is a show's file like any other: it turns on only what this computer
+                // agreed to for the show.
+                let off = crate::consents::gate(
+                    &mut p,
+                    self.path.as_deref(),
+                    self.consents.dir.as_deref(),
+                );
                 let prev = std::mem::replace(&mut self.project, p);
                 self.history.clear();
                 self.dirty = true;
@@ -309,6 +318,9 @@ impl Editor {
                 // Still the only copy until it is saved.
                 self.autosaved = Some(auto);
                 self.status = "recovered autosave; save to keep it".into();
+                if let Some(off) = off {
+                    self.status = format!("{}. {off}", self.status);
+                }
                 true
             }
             Err(e) => {

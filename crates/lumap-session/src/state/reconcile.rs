@@ -173,6 +173,7 @@ impl Editor {
         }
 
         self.invalidate_frame_scenes();
+        self.keep_consents();
     }
 
     fn prune_selection(&mut self) {
