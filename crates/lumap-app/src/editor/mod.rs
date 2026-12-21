@@ -650,8 +650,6 @@ impl LumapApp {
                 true
             }
             Pending::InstallUpdate => {
-                // The moment is taken now, after any save prompt: a show started or a projector
-                // opened while the prompt was up still stops the install.
                 let moment = self.update_moment(Instant::now());
                 if let Some(message) = self.updater.request(
                     &mut self.settings.update,

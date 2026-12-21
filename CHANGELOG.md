@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- *Put it back* names a knocked camera as the camera and a pulled-out cabinet as a moved object, and asks you to scan again rather than move the picture when the camera's view changed too much to trust or the fit is no plausible bump.
 - A very sharp, bright scan records how precise its readings really are (down to a few thousandths of a pixel) instead of rounding them all up to 0.02 px.
 - On the phone remote, only your own paired phone can approve or skip a Co-Pilot step. The full link opened without pairing is told that only the owner can answer, and nothing happens.
 - Running lumap's tests on a show computer can no longer overwrite or delete its crash draft, settings, saved room spots, logs or recorded voice clips. Only the owner's link can allow, remove or sweep known phones, which is now proved over the network.

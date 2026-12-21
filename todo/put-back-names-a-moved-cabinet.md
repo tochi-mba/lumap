@@ -15,3 +15,5 @@ Make the camera measure cope with a large moved object (a robust acceptance scor
 ## Docs & ADRs to update
 
 docs/adr/0009-bumped-put-it-back.md, docs/rig/alignment.md
+
+Note (2026-12-21, claude/lumap-todos-1f7576): 2026-12-21: fixed in PR 65 (realign/fit.rs: camera trust, a moved object read before any projector fit, still-projector rule, implausible fits refused). Not run: keep this open until CI shows 19 of 20 in both runs. Left: realign_from_white_black has no trust check.

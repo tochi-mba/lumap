@@ -222,14 +222,17 @@ what moved:</p>
 <li><strong>The projector</strong> (turned, zoomed or pushed a little): every surface of it moves by that much,
 every corner and every point of a <a class="term" data-term="bezier-mesh" href="../design/bezier-mesh.html">curved mesh</a>, so curves stay curved. It is one step:
 <strong>Undo</strong> takes it back, scan included, and <strong>Redo</strong> brings both again.</li>
-<li><strong>The camera</strong>: the surfaces stay; the scan is moved to where the camera is now.</li>
+<li><strong>The camera</strong>: the surfaces stay; the scan is moved to where the camera is now. When the
+dots, the camera's move taken out, sit within a camera pixel of where the scan saw them, the
+projector has not moved and is left alone.</li>
 <li><strong>One object</strong> (only its dots disagree): nothing changes, and the message names the surface to
-fit again.</li>
+fit again. A thing that moved never moves the picture.</li>
 <li><strong>Nothing</strong> (under one camera pixel): nothing changes.</li>
 </ul>
 <p>When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
-fit that is not clearly better than what is there) nothing changes, and the message says why
-and to scan again. A scan made before lumap kept these places has them chosen from its own
+fit that is not clearly better than what is there, a room that looks too different from the scan
+to believe the camera's move, or a projector move larger or more slanted than a knock gives)
+nothing changes, and the message says why and to scan again. A scan made before lumap kept these places has them chosen from its own
 photos at the moment of the check, which works the same.</p>
 <p><em>Put it back</em> is on the bar <em>The projector was bumped. Put the picture back?</em>, beside the
 sentence of the position check when it found the projector moved, behind <strong><a class="term" data-term="re-align" href="#before-going-live">Re-align</a></strong> in the
