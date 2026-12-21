@@ -1650,6 +1650,7 @@ RS
 Rule name
 Run during show
 Running order
+Safety alert sources
 Same as the canvas
 Saturday
 Save

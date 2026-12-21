@@ -566,17 +566,11 @@ pub fn maybe_publish_companion_view(
     if editor.remote.is_none() {
         return;
     }
-    let vision_off = !editor.project.companion.enabled || !editor.project.companion.vision.enabled;
-    let cam_mode = editor.project.companion.vision.mode == CompanionViewMode::LiveCamera;
-    let cam_blocked = cam_mode && !editor.project.companion.allow_camera_view;
-    if vision_off || cam_blocked {
-        if editor.companion.cached_remote_view_png.take().is_some() {
-            if let Some(r) = &editor.remote {
-                r.publish_companion_view(None);
-            }
-        }
+    if !companion_view_allowed(&editor.project.companion) {
+        editor.withdraw_companion_view();
         return;
     }
+    let cam_mode = editor.project.companion.vision.mode == CompanionViewMode::LiveCamera;
     if (cam_mode && camera_rgba.is_none()) || !should_publish_companion_view(editor, now) {
         return;
     }
@@ -605,6 +599,8 @@ pub fn maybe_publish_companion_view(
     }
     editor.companion.last_view_png_at = Some(now);
     snap.ask(&editor.reader);
+    let epoch = std::sync::Arc::clone(&editor.companion.view_epoch);
+    let asked_at = epoch.load(std::sync::atomic::Ordering::Acquire);
     let spawn = std::thread::Builder::new()
         .name("lumap-companion-view".into())
         .spawn(move || {
@@ -612,7 +608,10 @@ pub fn maybe_publish_companion_view(
             if let Ok(img) = render_snapshot(snap) {
                 if let Ok(png) = encode_png(&img) {
                     if let Ok(mut slot) = target.lock() {
-                        *slot = Some(png);
+                        // Withdrawn while it was drawn (permission off, another show): dropped.
+                        if epoch.load(std::sync::atomic::Ordering::Acquire) == asked_at {
+                            *slot = Some(png);
+                        }
                     }
                 }
             }
@@ -622,6 +621,38 @@ pub fn maybe_publish_companion_view(
             .companion
             .view_worker_busy
             .store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// True while the companion's picture may be published at all: the companion and its view on,
+/// and, when the view is the live camera, the camera-view permission given.
+#[must_use]
+pub fn companion_view_allowed(cfg: &CompanionConfig) -> bool {
+    cfg.enabled
+        && cfg.vision.enabled
+        && (cfg.vision.mode != CompanionViewMode::LiveCamera || cfg.allow_camera_view)
+}
+
+impl Editor {
+    /// Takes the companion's published picture down at once: `GET /api/companion/view.png`
+    /// answers with no picture, and one still being drawn is dropped when it is done.
+    pub fn withdraw_companion_view(&self) {
+        // Bumped before the picture is cleared, so a drawing thread that looks after this
+        // never puts its picture back.
+        self.companion
+            .view_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        if let Some(r) = &self.remote {
+            r.publish_companion_view(None);
+        }
+    }
+
+    /// [`Self::withdraw_companion_view`] when the picture may not be published now; every frame
+    /// and after each change to the companion's settings.
+    pub fn withdraw_companion_view_unless_allowed(&self) {
+        if !companion_view_allowed(&self.project.companion) {
+            self.withdraw_companion_view();
+        }
     }
 }
 

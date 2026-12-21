@@ -2,8 +2,9 @@
 //!
 //! When Focus is active, reactive follower surfaces hold calmly in place, automatic companion
 //! speech and piece chimes stay silent, and non-safety wall banners downgrade to a calm
-//! low-contrast corner indicator dot. Critical safety warnings and error alerts always remain
-//! visible. Turning Focus off restores the prior state cleanly without jarring jumps.
+//! low-contrast corner indicator dot. Safety alerts stay visible: a notification is one only
+//! when it comes from a source the owner marked as one ([`FocusConfig::safety_sources`]), never
+//! because of its words. Turning Focus off restores the prior state cleanly without jarring jumps.
 
 use crate::project::Project;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,12 @@ pub struct FocusConfig {
     /// Replace casual `WallToast` popups with a low-contrast corner indicator dot.
     #[serde(default = "default_true")]
     pub soften_wall_toasts: bool,
+    /// The sources the owner marked as safety: the topics or app names a smoke alarm, a carbon
+    /// monoxide sensor or the doorbell sends its notifications under. Only a notification from
+    /// one of these counts as a safety alert (it breaks through Focus and *Keep personal on
+    /// phone*); what a notification says never makes it one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub safety_sources: Vec<String>,
 }
 
 const fn default_true() -> bool {
@@ -64,6 +71,7 @@ impl Default for FocusConfig {
             mute_companion_voice: true,
             mute_piece_chimes: true,
             soften_wall_toasts: true,
+            safety_sources: Vec::new(),
         }
     }
 }
@@ -115,6 +123,31 @@ impl FocusConfig {
     #[must_use]
     pub const fn should_downgrade_toast(&self, is_safety_warning: bool) -> bool {
         self.enabled && self.soften_wall_toasts && !is_safety_warning
+    }
+
+    /// True when a notification from `source` (the topic or app it came under) is a safety
+    /// alert: the owner marked that source in [`Self::safety_sources`]. A notification's title
+    /// and body are never read here, so no wording can put a personal message on the wall.
+    #[must_use]
+    pub fn is_safety_source(&self, source: &str) -> bool {
+        let source = source.trim();
+        !source.is_empty()
+            && self
+                .safety_sources
+                .iter()
+                .any(|s| s.trim().eq_ignore_ascii_case(source))
+    }
+
+    /// Reads a comma-separated list of safety sources as the owner typed it.
+    #[must_use]
+    pub fn parse_safety_sources(text: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            if !out.iter().any(|o| o.eq_ignore_ascii_case(part)) {
+                out.push(part.to_string());
+            }
+        }
+        out
     }
 }
 
@@ -252,40 +285,6 @@ impl FocusState {
     pub fn clear_soft_toast(&mut self) {
         self.soft_toast = None;
     }
-
-    /// Classifies whether an alert is a critical safety or system-error warning that must remain
-    /// visible even while Focus / Do Not Disturb is active.
-    #[must_use]
-    pub fn is_safety_warning(topic: &str, title: &str, body: &str) -> bool {
-        const SAFETY_TOKENS: &[&str] = &[
-            "safety",
-            "emergency",
-            "alarm",
-            "fire",
-            "smoke",
-            "carbon_monoxide",
-            "leak",
-            "flood",
-            "error",
-            "panic",
-            "blackout",
-            "unplugged",
-            "disconnected",
-            "critical",
-            "warning",
-            "urgent",
-            "security",
-            "intrusion",
-            "medical",
-            "overheat",
-            "fault",
-        ];
-        let combined = format!("{topic} {title} {body}").to_ascii_lowercase();
-        combined
-            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-            .filter(|w| !w.is_empty())
-            .any(|tok| SAFETY_TOKENS.contains(&tok))
-    }
 }
 
 #[cfg(test)]
@@ -379,32 +378,25 @@ mod tests {
     }
 
     #[test]
-    fn safety_warning_classifier_preserves_critical_alerts() {
-        assert!(FocusState::is_safety_warning("alarm", "Smoke detected", ""));
-        assert!(FocusState::is_safety_warning(
-            "system",
-            "Projector unplugged",
-            ""
-        ));
-        assert!(FocusState::is_safety_warning(
-            "safety",
-            "Overheat warning",
-            ""
-        ));
-        assert!(FocusState::is_safety_warning(
-            "mail",
-            "Critical error in rig",
-            ""
-        ));
-        assert!(!FocusState::is_safety_warning(
-            "mail",
-            "Sam pinged",
-            "Grab coffee?"
-        ));
-        assert!(!FocusState::is_safety_warning(
-            "calendar",
-            "Standup in 10m",
-            ""
-        ));
+    fn safety_is_decided_by_the_marked_source_never_by_the_words() {
+        let mut cfg = FocusConfig::default();
+        // Nothing is marked: nothing is a safety alert, whatever it says.
+        assert!(!cfg.is_safety_source("alarm"));
+        assert!(!cfg.is_safety_source("Bank"));
+        cfg.safety_sources =
+            FocusConfig::parse_safety_sources(" Smoke alarm, doorbell,, DOORBELL ");
+        assert_eq!(cfg.safety_sources, vec!["Smoke alarm", "doorbell"]);
+        assert!(cfg.is_safety_source("smoke alarm"));
+        assert!(cfg.is_safety_source(" Doorbell "));
+        assert!(!cfg.is_safety_source(""));
+        // Words such as security code or urgent never make a source a safety one.
+        assert!(!cfg.is_safety_source("security"));
+        assert!(!cfg.is_safety_source("Messages"));
+        let encoded = toml::to_string(&cfg).unwrap();
+        let back: FocusConfig = toml::from_str(&encoded).unwrap();
+        assert_eq!(back, cfg);
+        assert!(!toml::to_string(&FocusConfig::default())
+            .unwrap()
+            .contains("safety_sources"));
     }
 }

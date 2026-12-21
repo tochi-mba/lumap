@@ -54,6 +54,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             }
         });
 
+        safety_sources_row(ui, editor, &cfg);
+
         if !cfg.enabled {
             ui.label(
                 RichText::new(
@@ -104,6 +106,45 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                     editor.clear_focus_toast_indicator();
                 }
             });
+        }
+    });
+}
+
+/// Where safety alerts come from: the only notifications that break through Focus and *Keep
+/// personal on phone*. What a notification says never counts.
+fn safety_sources_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    cfg: &lumap_core::focus::FocusConfig,
+) {
+    let id = ui.make_persistent_id("focus-safety-sources");
+    let mut draft = ui
+        .data(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| cfg.safety_sources.join(", "));
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label("Safety alert sources");
+        let field = ui
+            .add(
+                egui::TextEdit::singleline(&mut draft)
+                    .hint_text("Smoke alarm, Doorbell")
+                    .desired_width(220.0),
+            )
+            .labelled_by(label.id)
+            .on_hover_text(
+                "The apps or topics your smoke alarm, carbon monoxide sensor or doorbell send \
+                 under, separated by commas. Only these reach the wall during Focus or with Keep \
+                 personal on phone on; the words in a notification never count.",
+            );
+        if field.changed() {
+            let sources = lumap_core::focus::FocusConfig::parse_safety_sources(&draft);
+            editor.edit_focus("Change safety alert sources", |c| {
+                c.safety_sources = sources;
+            });
+        }
+        if field.has_focus() {
+            ui.data_mut(|d| d.insert_temp(id, draft));
+        } else {
+            ui.data_mut(|d| d.remove::<String>(id));
         }
     });
 }
@@ -220,5 +261,16 @@ mod tests {
         h.get_by_label("Clear quiet alert").click();
         h.run_steps(3);
         assert!(h.state().focus_toast_indicator().is_none());
+
+        // The owner marks where safety alerts come from; that list alone decides.
+        h.get_by_label("Safety alert sources").focus();
+        h.get_by_label("Safety alert sources")
+            .type_text("Smoke alarm, Doorbell");
+        h.run_steps(3);
+        assert_eq!(
+            h.state().focus_config().safety_sources,
+            vec!["Smoke alarm".to_string(), "Doorbell".to_string()]
+        );
+        assert!(h.state().focus_config().is_safety_source("doorbell"));
     }
 }

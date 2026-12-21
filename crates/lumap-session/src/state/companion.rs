@@ -72,8 +72,8 @@ pub struct CompanionRuntime {
     pub last_sdk_export: Option<PathBuf>,
     /// Last time the remote `view.png` buffer was rendered.
     pub last_view_png_at: Option<Instant>,
-    /// Latest encoded PNG bytes for `GET /api/companion/view.png`.
-    pub cached_remote_view_png: Option<Vec<u8>>,
+    /// Bumped when the published `view.png` is withdrawn: a picture still being drawn is dropped.
+    pub view_epoch: Arc<std::sync::atomic::AtomicU64>,
     /// Rolling buffer of non-presence companion events for `GET /api/companion/events`.
     pub events: VecDeque<CompanionEvent>,
     /// Separate rolling buffer for presence enter/leave events so flickering readings never evict messages.
@@ -157,7 +157,7 @@ impl Default for CompanionRuntime {
             map_stamp: None,
             last_sdk_export: None,
             last_view_png_at: None,
-            cached_remote_view_png: None,
+            view_epoch: Arc::default(),
             events: VecDeque::new(),
             presence_events: VecDeque::new(),
             next_event_seq: 1,
@@ -577,13 +577,7 @@ impl Editor {
         if !self.project.companion.enabled || !self.project.companion.speak_audio {
             self.companion.voice.stop();
         }
-        if (!self.project.companion.enabled || !self.project.companion.vision.enabled)
-            && self.remote.is_some()
-        {
-            if let Some(r) = &self.remote {
-                r.publish_companion_view(None);
-            }
-        }
+        self.withdraw_companion_view_unless_allowed();
         self.sync_companion_source();
         self.rebuild_companion_safe_map();
         if let Some(map) = &self.companion.safe_map {

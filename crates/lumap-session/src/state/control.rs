@@ -251,6 +251,8 @@ impl Editor {
     /// The file the room's ambient scene is kept in comes along too, whichever show is next.
     pub fn adopt_services(&mut self, old: &mut Editor) {
         self.osc = old.osc.take();
+        // The last show's companion picture never stays served for the next one.
+        old.withdraw_companion_view();
         self.remote = old.remote.take();
         self.midi = old.midi.take();
         self.feedback = old.feedback.take();

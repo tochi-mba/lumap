@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [atmospheres.md, pieces.md, presence.md]
 ---
 # The ambient scene
@@ -102,7 +102,8 @@ and expand when active:
   (with an optional soft floor sliver) after sustained stillness.
 - **Focus / Do Not Disturb (`/ambient/focus`).** Freezes non-pinned follower screens, softens
   casual wall notifications into a quiet corner dot (*Calm corner alert* -- dismiss with **Clear quiet alert**),
-  and mutes automatic companion TTS or piece chimes while letting critical safety alerts through.
+  and mutes automatic companion TTS or piece chimes while letting safety alerts through: only those from
+  a source listed in *Safety alert sources*, never because of their words (see [Notifications](notifications.md)).
 - **Saved room Atmospheres & spatial sound (`ambient-room.toml`).** Capture any room layout via
   *Save room as Atmosphere* (for example, *Work mode* or *Movie night*) and recall it over a
   `400 ms` crossfade, paired with surface-anchored **Piece audio & chimes** (tick/tock clocks, minute

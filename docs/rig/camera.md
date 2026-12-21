@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [phone-camera.md, scan.md, several-cameras.md]
 ---
 # The camera
@@ -100,7 +100,9 @@ further, and each is off until you turn it on:
   live camera* is ticked (or the *Open room* privacy tier is chosen). Then, with the AI view mode
   on the live camera and the phone remote on, a program that asks the remote for the companion's view (`/api/companion/view.png`)
   gets the camera's picture up to twice a second, whether or not anyone is talking to the
-  companion. See [the AI Companion](../developers/companion.md).
+  companion. Unticking it (or the permission going off any other way), turning the companion
+  off, or opening another show takes that picture down at once: the remote then answers with no
+  picture until a new one is allowed. See [the AI Companion](../developers/companion.md).
 - **The lab.** `lumap --lab` serves camera photos to programs on this computer only; see
   [the lab](../developers/lab.md).
 

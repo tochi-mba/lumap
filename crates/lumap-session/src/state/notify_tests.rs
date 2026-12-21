@@ -307,6 +307,7 @@ mod focus_tests {
         let mut e = Editor::new(demo_project(), None);
         let now = Instant::now();
         assert!(e.set_focus_enabled(true));
+        e.edit_focus("Mark safety", |c| c.safety_sources = vec!["safety".into()]);
         assert_eq!(
             e.dispatch_wall_toast("mail", "Sam sent a photo", [90, 180, 255], 3000, now),
             WallToastOutcome::CornerDot
@@ -339,6 +340,7 @@ mod focus_tests {
     fn receive_notice_softens_casual_wall_toast_and_preserves_safety_alert_in_focus() {
         let mut e = Editor::new(demo_project(), None);
         assert!(e.set_focus_enabled(true));
+        e.edit_focus("Mark safety", |c| c.safety_sources = vec!["alarm".into()]);
         let before = notices::newest();
         e.receive_notice(
             NoticeOrigin::Web,
@@ -359,6 +361,65 @@ mod focus_tests {
         assert!(notices::since(before)
             .into_iter()
             .any(|n| n.body == "Hallway sensor triggered"));
+    }
+
+    #[test]
+    fn words_never_make_a_personal_notification_a_safety_alert() {
+        let mut e = Editor::new(demo_project(), None);
+        e.set_keep_personal_on_phone(true);
+        e.edit_focus("Mark safety", |c| {
+            c.safety_sources = vec!["Smoke alarm".into()];
+        });
+        let before = notices::newest();
+        // A bank's one-time code and an urgent chat message, worded like alarms, from sources
+        // nobody marked: both stay on the phone, whatever they say.
+        for (at, app, title, body) in [
+            (
+                1.0,
+                "Bank",
+                "Your security code is 4821",
+                "Urgent: fire alarm emergency",
+            ),
+            (
+                2.0,
+                "Messages",
+                "URGENT warning",
+                "smoke leak critical error",
+            ),
+        ] {
+            e.receive_notice(
+                NoticeOrigin::System,
+                Notification::new(app, title, body),
+                None,
+                at,
+            );
+        }
+        assert!(notices::since(before)
+            .into_iter()
+            .all(|n| !n.title.contains("4821") && n.body != "smoke leak critical error"));
+        assert_eq!(e.private_phone_inbox().len(), 2);
+        // The same during Focus: a corner dot at most, never the words.
+        assert!(e.set_focus_enabled(true));
+        e.receive_notice(
+            NoticeOrigin::Web,
+            Notification::new("chat", "Security code 7310", "urgent"),
+            None,
+            5.0,
+        );
+        assert!(notices::since(before)
+            .into_iter()
+            .all(|n| !n.title.contains("7310")));
+        // The marked source breaks through, whatever it says.
+        e.receive_notice(
+            NoticeOrigin::Web,
+            Notification::new("smoke alarm", "Hallway", "Sensor triggered"),
+            None,
+            6.0,
+        );
+        assert!(notices::since(before)
+            .into_iter()
+            .any(|n| n.body == "Sensor triggered"));
+        assert_eq!(e.private_phone_inbox().len(), 3);
     }
 
     #[test]

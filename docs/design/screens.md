@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-21
 related: [media.md, ../interactive/phone-remote.md, ../perform/go-live.md]
 ---
 # Screens and windows
@@ -18,7 +18,7 @@ One press hides everything sensitive without unplugging a cable or stopping a sh
 
 - **Cover all / Uncover.** The top bar (in both the editor and show mode), `GET`/`POST /api/screens/cover`, OSC `/screens/cover`, and the **Cover** bar on the Phone Remote replace every shared screen on the wall with pure `#000000` black. Any connected phone (`Guest` included) can **Cover** screens, while only **Full** remotes or this computer can **Uncover** them.
 - **Automatic lock & sleep protection.** Locking Windows (`Win+L`), opening a secure UAC prompt, or waking from sleep automatically covers shared screens -- and only unlocking and clicking **Uncover** on this computer brings them back.
-- **Leaving-computer redaction.** Every picture that leaves this computer (AI Companion views, `lumap --lab` photos, exported thumbnails, and non-full phone previews) replaces shared or covered screens with a dark redacted card instead of live pixels.
+- **Leaving-computer redaction.** Every picture that leaves this computer (AI Companion views, `lumap --lab` photos, exported thumbnails, and non-full phone previews) replaces shared or covered screens with a dark redacted card instead of live pixels. A lab picture of a projector is always drawn with that card while the show has a screen, and the lab's picture of the editor (`/lab/ui.png`) is refused while a screen is uncovered or the screen picker is open; no setting lets screen pixels out.
 - **Go-Live check.** Pressing **Go live** warns if any screen surface is still uncovered, with a one-click **Cover** button right inside the checklist.
 
 ## Phone Trackpad and Couch Keyboard

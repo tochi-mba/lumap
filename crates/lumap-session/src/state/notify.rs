@@ -13,6 +13,9 @@
 //!   itself maps a notifications banner or glow on one of its surfaces; and in a blackout.
 //! - **Rules** hear every notification that passes except one a rule sent itself, so a rule
 //!   cannot set itself off (the rule engine's own re-entrancy guard is the second lock).
+//! - **Safety**: only a notification from a source the owner marked as safety
+//!   ([`lumap_core::focus::FocusConfig::safety_sources`]) breaks through Focus and *Keep
+//!   personal on phone*. Its words are never read for this, so no wording makes it one.
 //! - **Words**: a computer's own toast's words go to the wall and to the rules only. The
 //!   companion's event feed, the status line and the Automations card's recent list get the
 //!   app's name instead. Nothing is ever written to disk.
@@ -279,7 +282,8 @@ impl Editor {
                 return None;
             }
         };
-        let is_safety = FocusState::is_safety_warning(&notice.topic, &notice.title, &notice.body);
+        // Safety is decided by where it came from (a source the owner marked), never by its words.
+        let is_safety = self.focus_config().is_safety_source(&notice.topic);
         let downgrade = self.focus_state().should_downgrade_toast(is_safety);
         let fired = if route.rules {
             self.dispatch_rule_event(RuleEvent::Notification(notice.clone()), now_s)
@@ -655,8 +659,8 @@ impl Editor {
         let _ = self.tick_followers(now);
     }
 
-    /// Routes a `WallToast` banner through Focus: critical safety/error alerts stay visible,
-    /// while casual notices downgrade to a calm corner indicator dot when Focus is active.
+    /// Routes a `WallToast` banner through Focus: one from a source the owner marked as safety
+    /// stays visible, while casual notices downgrade to a calm corner indicator dot when Focus is active.
     pub fn dispatch_wall_toast(
         &mut self,
         topic: &str,
@@ -668,7 +672,7 @@ impl Editor {
         if self.project.blackout {
             return WallToastOutcome::Suppressed;
         }
-        let is_safety = FocusState::is_safety_warning(topic, text, "");
+        let is_safety = self.focus_config().is_safety_source(topic);
         if self.focus_state().should_downgrade_toast(is_safety) {
             self.record_focus_soft_toast(text, accent);
             return WallToastOutcome::CornerDot;

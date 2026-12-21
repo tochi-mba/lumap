@@ -44,6 +44,8 @@ impl Editor {
     /// Advances companion animation, camera person tracking, speech expiry, and render sync.
     pub fn tick_companion(&mut self, now_inst: Instant, now_secs: f64, seen: Option<&Seen>) {
         self.companion.turn_clock = now_secs;
+        // A withdrawn permission (an undo, the lab, a consent) takes the picture down at once.
+        self.withdraw_companion_view_unless_allowed();
         self.expire_companion_ask(now_secs);
         self.tick_companion_open_hand_hush(now_secs, seen);
         self.tick_memory_pins_from_seen(seen);

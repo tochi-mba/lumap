@@ -321,3 +321,84 @@ fn render_companion_view_png_redacts_image_photo_frame_and_camera_until_shared()
         assert_eq!(source_is_public(&ed.project, "priv", 0), public);
     }
 }
+
+/// `GET /api/companion/view.png` through the phone remote, as a program would ask it.
+fn view_png_status(e: &Editor) -> u16 {
+    use std::io::{Read, Write};
+    let remote = e.remote.as_ref().unwrap();
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", remote.addr().port())).unwrap();
+    write!(
+        s,
+        "GET /api/companion/view.png HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",
+        remote.token()
+    )
+    .unwrap();
+    let mut resp = Vec::new();
+    s.read_to_end(&mut resp).unwrap();
+    String::from_utf8_lossy(&resp)
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+fn publish_camera_picture(e: &Editor) {
+    e.remote
+        .as_ref()
+        .unwrap()
+        .publish_companion_view(Some(b"\x89PNG\r\n\x1a\ncamera".to_vec()));
+}
+
+#[test]
+fn withdrawn_camera_permission_or_another_show_takes_the_companion_picture_down_at_once() {
+    let mut e = Editor::new(demo_project(), None);
+    e.start_ephemeral_remote();
+    assert!(e.companion_settings(|c| {
+        c.enabled = true;
+        c.vision.enabled = true;
+        c.vision.mode = CompanionViewMode::LiveCamera;
+        c.allow_camera_view = true;
+    }));
+    publish_camera_picture(&e);
+    assert_eq!(view_png_status(&e), 200);
+
+    // Unticking the camera permission takes the picture down at once.
+    assert!(e.companion_settings(|c| c.allow_camera_view = false));
+    assert_eq!(view_png_status(&e), 503);
+
+    // So does any other way the permission goes off (an undo, the lab, a consent), on the
+    // next frame.
+    assert!(e.companion_settings(|c| c.allow_camera_view = true));
+    publish_camera_picture(&e);
+    assert_eq!(view_png_status(&e), 200);
+    e.project.companion.allow_camera_view = false;
+    e.tick_companion(std::time::Instant::now(), 1.0, None);
+    assert_eq!(view_png_status(&e), 503);
+
+    // Turning the companion off.
+    e.project.companion.allow_camera_view = true;
+    publish_camera_picture(&e);
+    assert!(e.companion_settings(|c| c.enabled = false));
+    assert_eq!(view_png_status(&e), 503);
+
+    // Another show opens and keeps the remote: the last show's picture is not served.
+    assert!(e.companion_settings(|c| c.enabled = true));
+    publish_camera_picture(&e);
+    assert_eq!(view_png_status(&e), 200);
+    let before = e
+        .companion
+        .view_epoch
+        .load(std::sync::atomic::Ordering::Acquire);
+    let mut next = Editor::new(demo_project(), None);
+    next.adopt_services(&mut e);
+    assert!(next.remote.is_some());
+    assert_eq!(view_png_status(&next), 503);
+    // A picture of the old show still being drawn is dropped when it is done.
+    assert!(
+        e.companion
+            .view_epoch
+            .load(std::sync::atomic::Ordering::Acquire)
+            > before
+    );
+}

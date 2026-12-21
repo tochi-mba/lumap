@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [automations.md, ../design/status-and-now-playing.md]
 ---
 # Notifications on the wall
@@ -84,3 +84,15 @@ it gets (0.6 when not given, live as `/source/<id>/peak`), `color` is its colour
 banner's amber when not given), and `speed`, `passes`, `wide`, `images` and `style` (`/source/<id>/style`)
 must be the banner's so the two keep time (the menu copies them from the show's banner; when
 the show has a notifications banner the glow keeps that banner's time whatever its own say). It is clear while idle.
+
+## Safety alerts and private notifications
+
+With *Focus / Do Not Disturb* on, or with *Keep personal on phone* switched on in the phone
+remote, a notification stays off the wall (a quiet corner dot, or your phone's private inbox).
+Only a safety alert still reaches the wall, and lumap decides what is one by where it came from,
+never by what it says. List those sources in *Safety alert sources* on the Focus card: the app
+names or topics your smoke alarm, carbon monoxide sensor or doorbell send under, separated by
+commas (for example `Smoke alarm, Doorbell`; `focus.safety_sources` in the show file). Nothing is
+listed at first, so nothing breaks through until you list it. A message whose words say
+"security code", "urgent" or "fire" is still personal unless its source is on that list, so a
+one-time code is never projected for the room to read.

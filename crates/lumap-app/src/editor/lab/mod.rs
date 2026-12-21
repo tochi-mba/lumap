@@ -441,9 +441,11 @@ impl LabCore {
                     ));
                     return;
                 }
-                // A minimised editor paints no window, and private media stays redacted when
-                // `share_assistant_media` is off: render through the redacted software pass.
+                // A minimised editor paints no window, private media stays redacted when
+                // `share_assistant_media` is off, and a shared screen's pixels never leave this
+                // computer (there is no switch for them): render through the redacted pass.
                 if !app.editor.share_assistant_media
+                    || drawn::has_screen(&app.editor)
                     || ctx.input(|i| i.viewport().minimized == Some(true))
                 {
                     drawn::answer(app, &id, pending);
@@ -465,6 +467,10 @@ impl LabCore {
                 });
             }
             LabRequest::Ui => {
+                if let Some(why) = drawn::ui_picture_withheld(&app.editor) {
+                    pending.reply(Reply::Error(409, why));
+                    return;
+                }
                 let (tx, rx) = std::sync::mpsc::channel();
                 ctx.request_screenshot(move |img| {
                     let _ = tx.send(img);
@@ -806,8 +812,17 @@ impl LabCore {
                 projector,
             } => match rx.try_recv() {
                 Ok(img) => {
-                    if let Some(id) = projector.filter(|_| !app.editor.share_assistant_media) {
-                        drawn::answer(app, &id, pending);
+                    // A screen shared or a picker opened while the screenshot was on its way.
+                    let redact =
+                        !app.editor.share_assistant_media || drawn::has_screen(&app.editor);
+                    if let Some(id) = projector.as_ref().filter(|_| redact) {
+                        drawn::answer(app, id, pending);
+                    } else if let Some(why) = projector
+                        .is_none()
+                        .then(|| drawn::ui_picture_withheld(&app.editor))
+                        .flatten()
+                    {
+                        pending.reply(Reply::Error(409, why));
                     } else {
                         pending.reply(images::color_image_png(&img));
                     }

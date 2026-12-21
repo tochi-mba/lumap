@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [mcp.md, logs.md, ../reference/cli.md]
 ---
 # The lab
@@ -163,7 +163,10 @@ action list.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
   A projector window that cannot be photographed (the editor is minimised, and then nothing
   paints) is drawn instead by the reference renderer, without the editor's handles or hand
-  cursor. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
+  cursor. A shared screen's pixels never leave in either: while the show has a screen source,
+  a projector's picture is always drawn this way with each screen a dark card carrying its
+  name, and `GET /lab/ui.png` answers `409` while a screen is uncovered or the screen picker is
+  open (cover the screens with *Cover all* first). No switch lets them out. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
   every frame, so the projectors run a little slower.
   `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects ONE event, a single
   object named by `kind` (not a list): `{"kind": "click", "label": "Scan the room"}` (with
