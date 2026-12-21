@@ -3,9 +3,10 @@
 //! Making the source opens nothing. The first poll starts the camera on a thread of its own,
 //! and every poll returns at once: black until the camera's first picture arrives, then always
 //! its newest. A camera that will not open, or that drops out mid-show, is tried again by
-//! itself ([`Reopener`]); meanwhile the source keeps the last picture it had. So is one whose
-//! pictures stop coming while its stream stays open, as a phone's Wi-Fi webcam does when it
-//! freezes ([`Reopener::noticing_quiet`]).
+//! itself ([`Reopener`]); meanwhile the source keeps the last picture it had. So, as a last
+//! resort and slowly, is one whose pictures stop coming while its stream stays open, as a
+//! phone's Wi-Fi webcam does when it freezes ([`Reopener::noticing_quiet`]): never an action
+//! camera, and never while the camera hub watches the same stream.
 
 use super::{CameraBackend, Reopener};
 use crate::{Frame, FrameSource, Standby};

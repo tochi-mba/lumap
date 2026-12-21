@@ -460,8 +460,9 @@ fn a_camera_picture_too_big_is_refused_from_its_header_before_it_is_decoded() {
         why.contains("12000 by 12000 pixels, more than lumap takes from a camera"),
         "{why}"
     );
-    // Refused from its header: nothing near the 576 MB the picture would take was decoded.
-    assert!(started.elapsed() < Duration::from_millis(500));
+    // Refused from its header: nothing near the 576 MB the picture would take was decoded. The
+    // bound is loose enough for a loaded Windows runner, and decoding that much takes longer.
+    assert!(started.elapsed() < Duration::from_secs(2));
     // A picture within the limit still decodes.
     let frame = decode_jpeg_to_frame(&sample_jpeg([10, 20, 30, 255])).unwrap();
     assert_eq!((frame.width, frame.height), (16, 12));

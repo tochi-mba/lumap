@@ -16,8 +16,10 @@ pub const STUCK: Duration = Duration::from_secs(3);
 const FIRST_PICTURE: Duration = Duration::from_secs(10);
 /// How long after opening a stream afresh it is left before that is tried again. It doubles
 /// each time up to [`SLOWEST`], and starts over once the camera has been well for a while.
-const FIRST_WAIT: Duration = Duration::from_secs(8);
-const SLOWEST: Duration = Duration::from_mins(1);
+/// Camera content's quiet watch backs off with the same pauses
+/// ([`crate::live_input::camera::Pause::went_quiet`]).
+pub(crate) const FIRST_WAIT: Duration = Duration::from_secs(8);
+pub(crate) const SLOWEST: Duration = Duration::from_mins(1);
 /// How long the trouble shows before the stream is opened afresh, so that whoever looks at the
 /// camera is told what happened to it.
 const TOLD: Duration = Duration::from_millis(250);
@@ -76,7 +78,8 @@ pub(super) struct Stuck {
 impl Stuck {
     /// Looks at `stream` and returns the trouble it has to be opened afresh for, when it is time
     /// to. `blank` is a picture with nothing on it, which is [`super::dark`]'s to judge. A
-    /// camera that gives its picture only `once` is never opened afresh.
+    /// camera that gives its picture only `once` is never opened afresh
+    /// ([`crate::live_input::camera::gives_picture_once`]).
     pub(super) fn look(
         &mut self,
         stream: &dyn CameraStream,

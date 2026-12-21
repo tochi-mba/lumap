@@ -200,12 +200,21 @@ no other app took it*. The camera's pill says *frozen*, *black*, *paused* or *no
 camera that froze or went quiet again by itself.
 
 A phone's Wi-Fi webcam can also freeze with its connection still open: the picture on the wall
-stops moving. Camera content notices when no new picture has come for ten seconds (twenty just
-after it opened), keeps the last picture up, says *the camera has stopped sending pictures.
-lumap is starting it again by itself*, and opens the camera again. A camera that ran well for
-half a minute or more is opened again at once; one that keeps freezing soon after it opens
-waits 2, 4 and then 8 seconds between tries, so a phone on poor Wi-Fi is not asked over and
-over.
+stops moving. lumap waits before it does anything, because a phone on Wi-Fi often pauses for 10
+or 15 seconds and carries on by itself, and a phone asked to connect again may be slow to
+answer or refuse. While the camera is open in Setup, the scanner or the trackers, lumap's
+camera watch handles it. When the camera is only shown as content on a surface, the content
+waits until no new picture has come for half a minute. Then it keeps the last picture on the
+wall, says *the camera has stopped sending pictures. lumap is starting it again by itself*,
+and opens the camera again. The first time this happens it opens the camera at once. If the
+camera goes quiet again, lumap waits 8 seconds before it opens it again, then 16, then 32, and
+then a minute each time, however long the camera ran in between. The waits start again from
+the beginning once the camera has run for ten minutes, or has dropped out for some other
+reason after running for half a minute.
+
+A Wi-Fi action camera is never opened again because it went quiet. It gives its picture once
+each time it is switched on, so a pause on its Wi-Fi is waited out with the last picture up. If
+the camera really has stopped, lumap says so and asks you to switch it off and on again.
 
 Looking for a Wi-Fi action camera with the camera finder never spends its one picture: a camera
 whose picture lumap already shows is not asked anything, and once its control channel answers,

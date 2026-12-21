@@ -47,6 +47,10 @@ pub use users::User;
 struct Wanted {
     /// Asked for since the last tick.
     used: bool,
+    /// The hub's watch on the stream it keeps, so that camera content showing the same stream
+    /// leaves its freezes and gaps to [`Wanted::free`]. Declared before `camera` so it ends
+    /// before the stream can.
+    watch: Option<camera::Watch>,
     /// The camera, opened and tried again off this thread.
     camera: Reopener,
     /// Whether its stream shows anything.
@@ -81,8 +85,9 @@ impl Wanted {
             return;
         };
         // An action camera gives one picture each time it is switched on: opening it afresh
-        // brings the same stream back, and that ends by itself when it has died.
-        let once = self.camera.device().starts_with("actioncam://");
+        // brings the same stream back, and that ends by itself when it has died. Camera content
+        // asks the same rule.
+        let once = camera::gives_picture_once(self.camera.device());
         let Some(trouble) = self.stuck.look(&**stream, self.dark.blank(), once, now) else {
             return;
         };
@@ -367,6 +372,7 @@ impl CameraHub {
             .unwrap_or_else(|| {
                 self.wanted.push(Wanted {
                     used: true,
+                    watch: None,
                     camera: Reopener::new(device, now),
                     dark: Dark::default(),
                     stuck: Stuck::default(),
@@ -388,7 +394,13 @@ impl CameraHub {
             wanted.stuck.forget();
         }
         wanted.camera.poll(&self.backend, now);
-        wanted.camera.stream().cloned()
+        let stream = wanted.camera.stream().cloned();
+        match &stream {
+            Some(s) if wanted.watch.as_ref().is_some_and(|w| w.on(s)) => {}
+            Some(s) => wanted.watch = Some(camera::Watch::new(s)),
+            None => wanted.watch = None,
+        }
+        stream
     }
 
     /// Stops `device`'s stream so it is opened afresh: a phone that sends only black or a sign

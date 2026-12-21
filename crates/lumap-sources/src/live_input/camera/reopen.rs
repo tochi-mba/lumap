@@ -10,8 +10,11 @@
 //! A stream can also stop sending pictures while it stays open: a phone streaming as a webcam
 //! over Wi-Fi does it when its picture freezes. Camera content asks to have that noticed
 //! ([`Reopener::noticing_quiet`]): such a stream is stopped after [`QUIET`] without a new
-//! picture and opened again with the same pauses as one that dropped. The camera hub has its
-//! own watch over the streams it keeps, so it does not ask.
+//! picture and opened again, each such stop in a row waiting longer than the last
+//! ([`Pause::went_quiet`]). It is the last resort, so it is slow and it holds back: a camera
+//! that gives its picture once is never stopped for it ([`super::gives_picture_once`]), nor is
+//! a stream the camera hub watches ([`super::watched`]), whose own watch is quicker and owns that
+//! case. The camera hub does not ask.
 //!
 //! The pauses themselves are a [`Pause`], which a screen capture that will not start uses too.
 //!
@@ -37,11 +40,23 @@ pub const LOOK: Duration = Duration::from_millis(50);
 /// attempt never looks steady.
 pub const STEADY: Duration = Duration::from_secs(30);
 /// How long a stream that is noticed for it may go without a new picture before it counts as
-/// stopped. Longer than the network cameras' own wait (8 s), so their words come first when
-/// they notice it themselves.
-pub const QUIET: Duration = Duration::from_secs(10);
-/// How long a stream just opened may take over its first picture before it counts as stopped.
-pub const FIRST_PICTURE: Duration = Duration::from_secs(20);
+/// stopped. Stopping a phone's stream is a gamble: a phone webcam app may take seconds to take
+/// the next connection, or refuse it, so a gap it would have got over by itself must never be
+/// turned into a reconnect. Thirty seconds is three times the 10 to 15 s gaps the owner's
+/// Wi-Fi phone makes, nearly four times the network cameras' own wait (8 s, so their words come
+/// first when they notice it themselves), ten times the camera hub's (3 s,
+/// [`crate::camera_hub::frozen::STUCK`]) and longer than its first restart pause (8 s), and it
+/// matches [`STEADY`]: a stream that dropped and one that went quiet are judged over the same
+/// half minute.
+pub const QUIET: Duration = Duration::from_secs(30);
+/// How long a stream just opened may take over its first picture before it counts as stopped:
+/// as long as [`QUIET`], since a phone that has just answered is the slowest to start sending.
+pub const FIRST_PICTURE: Duration = QUIET;
+/// A run that ended in quiet counts as steady, so that its quiet stops in a row are forgotten,
+/// only when it ran this long: twenty times [`QUIET`]. A phone that gaps every minute or two
+/// never reaches it, so each of its quiet stops waits longer than the last however long it ran
+/// in between; one that froze once after ten minutes of pictures is opened again at once.
+pub const QUIET_STEADY: Duration = Duration::from_mins(10);
 /// A stream not looked at for this long was not on show: its quiet is counted again from the
 /// next look, so a camera is never blamed for a gap nobody watched.
 const UNWATCHED: Duration = Duration::from_secs(2);
@@ -49,7 +64,8 @@ const UNWATCHED: Duration = Duration::from_secs(2);
 /// When to try again something that would not start or that stopped: a camera, or a screen
 /// capture. The pause after a failed attempt doubles from [`FIRST_RETRY`] to [`SLOWEST_RETRY`];
 /// after a stop it is none for a steady run or a first quick drop, and grows the same way with
-/// each quick drop in a row (see [`STEADY`]).
+/// each quick drop in a row (see [`STEADY`]). Stops for quiet are counted on their own and
+/// back off further ([`Pause::went_quiet`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pause {
     /// When the last attempt ended (or when the thing was first asked for).
@@ -58,6 +74,9 @@ pub struct Pause {
     wait: Duration,
     /// Runs in a row that stopped within [`STEADY`] of starting.
     drops: u32,
+    /// Runs in a row that were stopped for going quiet, none of them steady (see
+    /// [`QUIET_STEADY`]).
+    quiet_drops: u32,
 }
 
 impl Pause {
@@ -68,6 +87,7 @@ impl Pause {
             since: now,
             wait: Duration::ZERO,
             drops: 0,
+            quiet_drops: 0,
         }
     }
 
@@ -98,10 +118,13 @@ impl Pause {
     /// What was running stopped at `now` after running for `ran`: no pause after a steady run
     /// or after the first quick drop, then growing as a failed attempt's does with each quick
     /// drop in a row.
+    /// A steady run that ended this way also forgets the quiet stops before it: the camera
+    /// worked.
     pub fn stopped(&mut self, ran: Duration, now: Instant) {
         self.since = now;
         if ran >= STEADY {
             self.drops = 0;
+            self.quiet_drops = 0;
         } else {
             self.drops = self.drops.saturating_add(1);
         }
@@ -110,6 +133,25 @@ impl Pause {
             n => FIRST_RETRY
                 .saturating_mul(1 << (n - 2).min(8))
                 .min(SLOWEST_RETRY),
+        };
+    }
+
+    /// What was running was stopped at `now` for sending no new picture, after running for
+    /// `ran`. The first such stop in a row is opened again at once (it has been quiet for
+    /// [`QUIET`] already); each one after it waits longer, from the camera hub's first restart
+    /// pause (8 s) doubling to its slowest (a minute), the same pauses the hub's own watch keeps.
+    /// How long each run lasted does not matter unless it reached [`QUIET_STEADY`], so a phone
+    /// that gaps every minute is not reconnected every minute.
+    pub fn went_quiet(&mut self, ran: Duration, now: Instant) {
+        use crate::camera_hub::frozen::{FIRST_WAIT, SLOWEST};
+        self.since = now;
+        if ran >= QUIET_STEADY {
+            self.quiet_drops = 0;
+        }
+        self.quiet_drops = self.quiet_drops.saturating_add(1);
+        self.wait = match self.quiet_drops {
+            0 | 1 => Duration::ZERO,
+            n => FIRST_WAIT.saturating_mul(1 << (n - 2).min(8)).min(SLOWEST),
         };
     }
 
@@ -149,6 +191,9 @@ pub struct Reopener {
     notice_quiet: bool,
     /// The watch over the running stream's pictures, when it is noticed.
     quiet: Option<Quiet>,
+    /// The running stream was stopped here for going quiet, so its stop waits as one
+    /// ([`Pause::went_quiet`]).
+    hushed: bool,
 }
 
 impl Reopener {
@@ -163,12 +208,15 @@ impl Reopener {
             opened: None,
             notice_quiet: false,
             quiet: None,
+            hushed: false,
         }
     }
 
     /// The same, also stopping a stream that sends no new picture for [`QUIET`] (or none at all
     /// for [`FIRST_PICTURE`] after it opened) though it has not ended, so that it is opened
-    /// again like one that dropped. The stream says why: [`crate::camera_hub::WENT_QUIET`].
+    /// again, each time in a row after a longer pause ([`Pause::went_quiet`]). The stream says
+    /// why: [`crate::camera_hub::WENT_QUIET`]. Never a camera that gives its picture once
+    /// ([`super::gives_picture_once`]) and never while the camera hub watches the stream.
     #[must_use]
     pub fn noticing_quiet(mut self) -> Self {
         self.notice_quiet = true;
@@ -197,8 +245,12 @@ impl Reopener {
             }
         }
         if let Some(opened) = self.opened.take() {
-            self.pause
-                .stopped(now.saturating_duration_since(opened), now);
+            let ran = now.saturating_duration_since(opened);
+            if std::mem::take(&mut self.hushed) {
+                self.pause.went_quiet(ran, now);
+            } else {
+                self.pause.stopped(ran, now);
+            }
         }
         let Some(attempt) = &self.attempt else {
             if self.pause.due(now) {
@@ -229,6 +281,7 @@ impl Reopener {
                 self.error = None;
                 self.opened = Some(now);
                 self.quiet = None;
+                self.hushed = false;
             }
             Err(e) => {
                 self.pause.failed(now);
@@ -238,14 +291,23 @@ impl Reopener {
     }
 
     /// Stops the running stream when it is noticed for it and has sent no new picture for too
-    /// long, saying why. The stop is then seen like any other.
+    /// long, saying why. The stop is then seen like any other, and waits as a quiet one.
+    ///
+    /// A camera that gives its picture once is left running: stopping it would lose it until it
+    /// is power-cycled, where a stall on its Wi-Fi often passes. A stream the camera hub watches
+    /// is left to the hub, whose quicker watch has its own pauses: the gap is not counted
+    /// meanwhile, so content never stops it the moment the hub lets go.
     fn look_for_quiet(&mut self, now: Instant) {
-        if !self.notice_quiet {
+        if !self.notice_quiet || super::gives_picture_once(&self.device) {
             return;
         }
         let Some(stream) = &self.stream else {
             return;
         };
+        if super::watched::by_hub(stream) {
+            self.quiet = None;
+            return;
+        }
         let seen = stream.frames_seen();
         let fresh = Quiet {
             seen,
@@ -261,6 +323,7 @@ impl Reopener {
         let patience = if seen == 0 { FIRST_PICTURE } else { QUIET };
         if now.saturating_duration_since(watch.since) >= patience {
             stream.stop(crate::camera_hub::WENT_QUIET);
+            self.hushed = true;
         }
     }
 

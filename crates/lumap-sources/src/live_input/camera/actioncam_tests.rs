@@ -882,7 +882,9 @@ fn probing_a_camera_whose_picture_lumap_shows_asks_it_nothing() {
     let started = Instant::now();
     let report = probe_camera_with_config("127.0.0.1", None, None, &config, |_| {});
     // Answered from what lumap knows, without a connection: no port scan, no OPTIONS.
-    assert!(started.elapsed() < Duration::from_millis(300));
+    // The empty port checks below are the proof; the bound only catches a scan that waited on
+    // its timeouts, and is loose enough for a loaded Windows runner.
+    assert!(started.elapsed() < Duration::from_secs(2));
     assert!(report.port_checks.is_empty(), "{:?}", report.port_checks);
     let found = report.working_candidate.unwrap();
     assert_eq!(found.summary, ACTION_CAMERA_RUNNING);

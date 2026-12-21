@@ -33,11 +33,14 @@ pub mod netcam_discover;
 pub mod netcam_probe;
 pub mod netcam_wakeup;
 mod parse;
+#[cfg(test)]
+mod quiet_tests;
 mod reopen;
 mod source;
 #[cfg(test)]
 mod tests;
 mod view;
+mod watched;
 
 pub use actioncam::{
     ActionCamBackend, ActionCamConfig, RtpJpegReassembler, ACTIONCAM_AWAY_MSG, ACTIONCAM_BUSY_MSG,
@@ -61,8 +64,11 @@ pub use netcam_probe::{
 #[cfg(test)]
 pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
-pub use reopen::{Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, SLOWEST_RETRY, STEADY};
+pub use reopen::{
+    Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, QUIET_STEADY, SLOWEST_RETRY, STEADY,
+};
 pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
+pub(crate) use watched::Watch;
 
 use crate::{Frame, FrameSource, SourceError};
 use std::collections::{HashMap, HashSet};
@@ -194,6 +200,16 @@ pub fn is_actioncam_key(device: &str) -> bool {
     }
     let host = device.split_once(':').map_or(device, |(h, _)| h);
     host.parse::<std::net::Ipv4Addr>().is_ok()
+}
+
+/// True when `device` gives its live picture once each time it is switched on, so that its
+/// stream must never be stopped to open it afresh: a Wi-Fi action camera. Opening it again brings
+/// back the same stream while that lives and nothing once it has ended, until a person
+/// power-cycles the camera. The one rule for every watch that would stop a stream: the camera
+/// hub's frozen watch and camera content's quiet watch both ask it.
+#[must_use]
+pub fn gives_picture_once(device: &str) -> bool {
+    is_actioncam_key(device)
 }
 
 /// True when `device` names a universal network camera (`rtsp://`, `http://`, `https://`, or
@@ -425,7 +441,9 @@ pub fn shared(
 /// is first polled. The source is black until the first picture arrives, keeps the last one
 /// while the camera is away, and tries a camera that will not open or that drops out again
 /// after 2, 4 and then every 8 seconds. A camera whose pictures stop while its stream stays
-/// open (a phone's Wi-Fi webcam that froze) counts as dropped out after [`QUIET`].
+/// open (a phone's Wi-Fi webcam that froze) is opened afresh after [`QUIET`], each time in a
+/// row after a longer pause, unless it gives its picture once ([`gives_picture_once`]) or the
+/// camera hub watches it.
 pub fn open_source(device: &str) -> Box<dyn FrameSource> {
     open_source_with(backend(), device)
 }
