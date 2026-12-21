@@ -2,7 +2,8 @@
 //! Co-Pilot spent (`todo/freeze-after-telling-the-companion`).
 
 use super::*;
-use crate::editor::spend_keep::{Spend, SpendKeep};
+use crate::editor::spend_keep::SpendKeep;
+use crate::settings::spend::{Kept, Spend};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -25,7 +26,7 @@ fn stuck_writer() -> (SpendKeep, Sender<()>, Receiver<Spend>) {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .recv_timeout(Duration::from_secs(30));
-        Ok(())
+        Ok(Kept::Written)
     }));
     (keep, go, heard)
 }
@@ -83,4 +84,27 @@ fn a_frame_goes_on_while_the_spend_is_still_being_written() {
     );
     go.send(()).unwrap();
     assert!(heard.recv_timeout(Duration::from_millis(200)).is_err());
+}
+
+#[test]
+fn closing_saves_the_spend_itself_when_the_writer_is_still_stuck() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let (keep, go, heard) = stuck_writer();
+    {
+        let app = h.state_mut();
+        app.settings_applied = true;
+        app.live.spend_keep = keep;
+        app.live.assistant.set_day_clock(Arc::new(|| Some(DAY)));
+    }
+    spent(&mut h, 0.003);
+    h.run_steps(1);
+    heard.recv_timeout(Duration::from_secs(10)).unwrap();
+    // The writer is stuck on the disk; lumap closes.
+    h.state_mut().close_confirmed = true;
+    h.run_steps(1);
+    let saved = crate::settings::Settings::load_from(&config_dir().join("settings.toml")).unwrap();
+    assert_eq!(saved.assistant.today_day, DAY);
+    assert!((saved.assistant.today_cost_usd - 0.003).abs() < 1e-9);
+    go.send(()).unwrap();
 }

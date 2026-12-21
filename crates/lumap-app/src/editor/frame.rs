@@ -803,6 +803,7 @@ impl LumapApp {
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {
+            self.finish_spend();
             self.record_last_night(true);
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }

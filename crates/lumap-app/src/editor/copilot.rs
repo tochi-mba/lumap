@@ -129,9 +129,19 @@ impl LumapApp {
             self.settings.assistant.today_day = day;
             self.settings.assistant.today_cost_usd = cost;
             // Written on a thread of its own: this frame never waits for the disk.
-            self.live
-                .spend_keep
-                .keep(super::spend_keep::Spend { day, usd: cost }, &self.settings);
+            self.live.spend_keep.keep(
+                crate::settings::spend::Spend { day, usd: cost },
+                &self.settings,
+            );
+        }
+    }
+
+    /// lumap is closing: a spend the writer's thread has not kept within
+    /// [`super::spend_keep::LAST_WRITE`] is saved here with the whole settings, which are
+    /// current in memory (a held settings file is still never written).
+    pub(super) fn finish_spend(&mut self) {
+        if !self.live.spend_keep.finish(super::spend_keep::LAST_WRITE) && self.settings_applied {
+            self.settings.save();
         }
     }
 

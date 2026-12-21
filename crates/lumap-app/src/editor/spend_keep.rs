@@ -3,44 +3,38 @@
 //! The spend changes while a companion answer comes in, which is the frame after a message to
 //! the companion. Saving the whole settings file there (a write and a flush to the disk) made
 //! the frame wait on the disk, which on a busy laptop can take seconds. Here the frame hands
-//! the newest spend over and goes on; a thread writes it, newest first, a spend that was
-//! overtaken while it waited never written at all.
-//!
-//! The thread changes only the two spend values in the file as it is on the disk, so a
-//! setting the frame saved meanwhile is kept, and it writes through a temporary file of its own
-//! (never the one `Settings::save` uses) that replaces the settings file in one step.
+//! the newest spend over and goes on; a thread writes it through
+//! [`lumap_session::settings::spend::merge_into`], which shares one gate with the frame's own
+//! saves, never writes a held settings file and never lowers a spend. A spend overtaken while it
+//! waited is never written; one the disk refused is tried again a little later; and at close a
+//! spend the thread could not write in time is saved by the frame with the whole settings.
 
-use crate::settings::{settings_path, write_whole, Settings};
-use std::path::Path;
+use crate::settings::spend::{merge_into, Kept, NotKept, Spend};
+use crate::settings::{settings_path, Settings};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// What the Co-Pilot has spent on one day.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Spend {
-    /// The epoch day (`unix_secs / 86400`).
-    pub day: u64,
-    /// US dollars spent on that day.
-    pub usd: f64,
-}
-
 /// Writes one spend: given the settings as the frame had them, for a file that is not there yet.
-pub type SpendWriter = Arc<dyn Fn(Spend, &Settings) -> Result<(), String> + Send + Sync>;
+pub type SpendWriter = Arc<dyn Fn(Spend, &Settings) -> Result<Kept, NotKept> + Send + Sync>;
 
 /// How long closing lumap waits for a spend still being written.
-const LAST_WRITE: Duration = Duration::from_secs(1);
+pub const LAST_WRITE: Duration = Duration::from_secs(1);
 
-/// The file the thread writes before it replaces the settings file with it.
-const ASIDE: &str = "settings.toml.spend";
+/// The first wait before a spend the disk refused is tried again; it doubles up to [`RETRY_MAX`].
+const RETRY_FIRST: Duration = Duration::from_millis(250);
+const RETRY_MAX: Duration = Duration::from_secs(8);
 
-/// How often the thread starts again when the settings file changed under it.
-const TRIES: usize = 3;
-
-/// The spend waiting for the thread, and whether lumap is closing.
+/// The spend waiting for the thread, and how far writing has got.
 #[derive(Default)]
 struct Slot {
-    next: Option<(Spend, Box<Settings>)>,
+    /// The newest spend handed over and not yet taken, with its number.
+    next: Option<(u64, Spend, Box<Settings>)>,
+    /// The number of the newest spend handed over.
+    handed: u64,
+    /// The number of the newest spend that is kept (written, already there, or in the side
+    /// file of a held run).
+    kept: u64,
     closed: bool,
 }
 
@@ -66,7 +60,9 @@ pub struct SpendKeep {
 impl Default for SpendKeep {
     fn default() -> Self {
         Self::with_writer(Arc::new(|spend, fallback: &Settings| {
-            settings_path().map_or(Ok(()), |path| merge_into(&path, spend, fallback))
+            settings_path().map_or(Ok(Kept::AlreadyThere), |path| {
+                merge_into(&path, spend, fallback)
+            })
         }))
     }
 }
@@ -83,39 +79,60 @@ impl SpendKeep {
     }
 
     /// Hands `spend` over to be written, with `settings` for a settings file not there yet.
-    /// Returns at once: a spend still waiting is replaced, never queued behind.
+    /// Returns at once: a spend still waiting is replaced, never queued behind. A thread that
+    /// has ended is started again.
     pub fn keep(&mut self, spend: Spend, settings: &Settings) {
-        self.link.lock().next = Some((spend, Box::new(settings.clone())));
-        self.link.bell.notify_one();
-        if self.thread.is_none() {
+        {
+            let mut slot = self.link.lock();
+            slot.handed += 1;
+            slot.next = Some((slot.handed, spend, Box::new(settings.clone())));
+        }
+        self.link.bell.notify_all();
+        if self.thread.as_ref().is_none_or(JoinHandle::is_finished) {
             let (link, write) = (Arc::clone(&self.link), Arc::clone(&self.write));
             match std::thread::Builder::new()
                 .name("lumap-spend-keep".into())
                 .spawn(move || serve(&link, &write))
             {
                 Ok(handle) => self.thread = Some(handle),
-                Err(e) => log::warn!("What the Co-Pilot spent today was not saved: {e}"),
+                Err(e) => log::warn!("What the Co-Pilot spent today was not saved yet: {e}"),
             }
+        }
+    }
+
+    /// lumap is closing: lets the newest spend be written, waiting `wait` at most. True when
+    /// every spend handed over is kept; false tells the caller to save the whole settings.
+    pub fn finish(&mut self, wait: Duration) -> bool {
+        self.link.lock().closed = true;
+        self.link.bell.notify_all();
+        let until = Instant::now() + wait;
+        loop {
+            let all_kept = {
+                let slot = self.link.lock();
+                slot.kept >= slot.handed
+            };
+            let ended = self.thread.as_ref().is_none_or(JoinHandle::is_finished);
+            if all_kept || ended || Instant::now() >= until {
+                return all_kept;
+            }
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
 }
 
 impl Drop for SpendKeep {
-    /// Lets a spend still waiting be written, for a second at most.
+    /// Tells the thread to end once nothing is left to write; never waits for it.
     fn drop(&mut self) {
         self.link.lock().closed = true;
         self.link.bell.notify_all();
-        if let Some(thread) = self.thread.take() {
-            let until = Instant::now() + LAST_WRITE;
-            while !thread.is_finished() && Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        }
     }
 }
 
 /// Writes each spend handed over, the newest, until lumap closes with nothing left to write.
+/// One the disk refused goes back in the slot (unless a newer one is there) and is tried again
+/// after a pause that doubles; at close it is given up, and the frame saves it.
 fn serve(link: &Link, write: &SpendWriter) {
+    let mut pause = RETRY_FIRST;
     loop {
         let next = {
             let mut slot = link.lock();
@@ -129,49 +146,36 @@ fn serve(link: &Link, write: &SpendWriter) {
                 slot = link.bell.wait(slot).unwrap_or_else(PoisonError::into_inner);
             }
         };
-        let Some((spend, settings)) = next else {
+        let Some((number, spend, settings)) = next else {
             return;
         };
-        if let Err(e) = write(spend, &settings) {
-            log::warn!("What the Co-Pilot spent today was not saved: {e}");
+        match write(spend, &settings) {
+            Ok(_) => {
+                pause = RETRY_FIRST;
+                let mut slot = link.lock();
+                slot.kept = slot.kept.max(number);
+            }
+            Err(NotKept::Unreadable(why)) => {
+                log::warn!("What the Co-Pilot spent today was not saved: {why}");
+            }
+            Err(NotKept::Failed(why)) => {
+                log::warn!("What the Co-Pilot spent today was not saved yet: {why}");
+                let mut slot = link.lock();
+                if slot.closed {
+                    return;
+                }
+                if slot.next.is_none() {
+                    slot.next = Some((number, spend, settings));
+                }
+                // Woken early by a newer spend or by closing; otherwise tried again after it.
+                let _ = link
+                    .bell
+                    .wait_timeout(slot, pause)
+                    .unwrap_or_else(PoisonError::into_inner);
+                pause = (pause * 2).min(RETRY_MAX);
+            }
         }
     }
-}
-
-/// The settings file's text, or `None` when there is none yet.
-fn read(path: &Path) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
-/// Puts `spend` into the settings file at `path`, keeping everything else in it as it is on the
-/// disk (`fallback` when there is no file yet). A file that cannot be read is left alone. When
-/// the file changed while this wrote, it starts again from the new file.
-pub fn merge_into(path: &Path, spend: Spend, fallback: &Settings) -> Result<(), String> {
-    let aside = path.with_file_name(ASIDE);
-    for _ in 0..TRIES {
-        let before = read(path)?;
-        let mut settings = match &before {
-            Some(text) => toml::from_str::<Settings>(text).map_err(|e| e.to_string())?,
-            None => fallback.clone(),
-        };
-        settings.assistant.today_day = spend.day;
-        settings.assistant.today_cost_usd = spend.usd;
-        let text = toml::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-        write_whole(&aside, &text)?;
-        if read(path)? != before {
-            let _ = std::fs::remove_file(&aside);
-            continue;
-        }
-        return std::fs::rename(&aside, path).map_err(|e| {
-            let _ = std::fs::remove_file(&aside);
-            e.to_string()
-        });
-    }
-    Err("the settings file kept changing while it was being written".into())
 }
 
 #[cfg(test)]

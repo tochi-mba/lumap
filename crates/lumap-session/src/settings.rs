@@ -695,41 +695,8 @@ pub fn settings_path_in(override_dir: Option<std::ffi::OsString>) -> Option<Path
 /// Writes `text` to `path` whole or not at all (`temp -> sync_all -> rename`), creating its
 /// folder.
 pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
-    use std::io::Write;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("settings.toml");
-    let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&tmp)
-        .map_err(|e| e.to_string())?;
-    if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
-    drop(f);
-    if let Err(err) = std::fs::rename(&tmp, path) {
-        if err.kind() == std::io::ErrorKind::AlreadyExists
-            || err.kind() == std::io::ErrorKind::PermissionDenied
-        {
-            let _ = std::fs::remove_file(path);
-            if let Err(err2) = std::fs::rename(&tmp, path) {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(err2.to_string());
-            }
-        } else {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(err.to_string());
-        }
-    }
-    Ok(())
+    let tmp = spend::write_temp(path, text)?;
+    spend::place(&tmp, path)
 }
 
 impl Settings {
@@ -741,7 +708,15 @@ impl Settings {
     /// Loads settings, with a sentence for the user when there were some that cannot be read.
     /// That file is set aside, or the next change would be saved over it.
     pub fn load_saying() -> (Self, Option<String>) {
-        settings_path().map_or_else(|| (Self::default(), None), |p| Self::load_or_set_aside(&p))
+        settings_path().map_or_else(
+            || (Self::default(), None),
+            |p| {
+                let (mut settings, said) = Self::load_or_set_aside(&p);
+                // A run that could not save its settings kept the day's spend beside them.
+                spend::take_side(&mut settings, &p);
+                (settings, said)
+            },
+        )
     }
 
     /// [`Self::load_saying`] for the file at `path`. Only a file that was read and makes no
@@ -927,7 +902,17 @@ impl Settings {
             );
         }
         let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        write_whole(path, &text)
+        // Written outside the gate; only looking again and the rename wait for the spend
+        // writer (see [`spend`]).
+        let tmp = spend::write_temp(path, &text)?;
+        let _gate = spend::gate();
+        if salvage::held(path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(
+                "the old settings file could not be set aside, so it is kept as it is".into(),
+            );
+        }
+        spend::place(&tmp, path)
     }
 
     /// Moves `path` to the front of the recent list, dropping duplicates and the overflow.
@@ -958,6 +943,9 @@ pub mod salvage;
 
 #[path = "settings_cautious.rs"]
 pub mod cautious;
+
+#[path = "settings_spend.rs"]
+pub mod spend;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

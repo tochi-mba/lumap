@@ -52,7 +52,11 @@ straight away (the connection closes, so Claude stops writing), and what Claude 
 written before you stopped it still counts toward today's cost.
 Today's cost is kept in the settings file so a restart remembers it. It is written in the
 background while an answer comes in, so the show never waits for the disk; a setting changed at
-the same moment is kept.
+the same moment is kept, and the saved cost never goes down within a day. When the disk refuses
+for a moment it is tried again, and closing lumap saves it. When lumap could not open the
+settings file at start (it then leaves that file alone), today's cost is kept in `spend.toml`
+beside it, and the next start takes the larger of the two. If lumap or the computer crashes in
+the moment between an answer and that save, the cost of that last answer can be lost.
 
 *Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next
 time. The Co-Pilot asks before it keeps a note, the same way it asks before any other change, and it
