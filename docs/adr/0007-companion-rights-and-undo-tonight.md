@@ -19,7 +19,8 @@ it did tonight without losing their own edits made in between.
    `CompanionRight::DoesIt`, `AsksFirst` or `Never` with an exhaustive match and no wildcard, so a new
    command does not compile until it is classified. `set_param` is sorted by address (forbidden
    prefixes first: camera, scan, record, network, remote, sharing, auth, keys, files, the companion's
-   own rights and vision), and sound is `DoesIt` only when it goes down or up by at most `0.15`.
+   own rights and vision), and sound is `DoesIt` only when it goes down or stays (since 2026-12-21 any rise asks first,
+   judged against that sound's own level; before, a rise of up to `0.15` ran).
    `RightContext` can raise a `DoesIt` to `AsksFirst` (a light on a person, a cost over one cent).
    `companion_command_right` and `local_intent_right` classify the HTTP companion commands and the
    offline phrases with the same groups.

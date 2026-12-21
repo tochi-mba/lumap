@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The AI Companion now asks before turning the music or the room sound up by any amount, checking against that sound's own level instead of the ambient sound.
 - A wall's display that keeps its page open is no longer removed to make room for a phone you allow, a guest's open page ends when its 12-hour key runs out, removing or allowing a phone at the computer never stalls the editor, and closing lumap keeps the change.
 - After a silent song lets go of the show, the status line says "Playing on without the music." as the guide says, with the reason kept as the warning.
 - A phone camera lumap starts again by itself now reopens on lumap's own pauses, instead of waiting a few extra seconds on top of them.
