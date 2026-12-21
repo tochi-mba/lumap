@@ -16,7 +16,7 @@ use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
 use lumap_vision::merge::MergedProjectorMap;
-use lumap_vision::{features, find, photo, room_features, screen, snap, unreached, Gray, Rgba};
+use lumap_vision::{find, photo, room_features, screen, snap, unreached, Gray, Rgba};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -39,7 +39,8 @@ pub struct ScanData {
     pub black: Gray,
     /// What the projector "sees": the camera photo warped into its pixels.
     pub photo: Rgba,
-    /// The room's edges in projector pixels (Trace the room, physics).
+    /// The room's edges in projector pixels (Trace the room, physics), without the border of
+    /// the projector's reach: made again from the photo every time a scan is read.
     pub edges: Gray,
     /// Surfaces worth mapping, best first.
     pub found: Vec<find::Suggestion>,
@@ -353,9 +354,12 @@ impl ScanData {
         } = raw;
         let photo = photo::projector_eye(&map, color);
         let grey = Gray::from_rgba(&photo);
-        let edges = features::canny(&features::blur(&grey, 1.2), 25.0, 70.0);
-        let found = find::from_camera(color, &corr, &find::FindSettings::default());
-        let snap = snap::SnapIndex::build(&photo);
+        // Edges, surfaces and snaps never follow the border of the light (see `room_edges`).
+        let reach = super::room_edges::reach_of(&corr, &map);
+        let edges = reach.room_edges(&grey);
+        let mut found = find::from_camera(color, &corr, &find::FindSettings::default());
+        found.retain(|f| !reach.is_outline(&f.points));
+        let snap = snap::SnapIndex::build(&photo, Some(&reach));
         // A wide-angle camera bends the wall: its pixels are straightened before any plane is
         // fitted to them, or the far parts of a flat wall read as standing off it.
         let lens = stats

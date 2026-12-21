@@ -3,8 +3,8 @@
 //! fields, and a new scan (a new `Arc<ScanData>`) gets its own.
 //!
 //! This is where the scan's camera-space layers (how far things stand off the wall, the depth
-//! steps, the unreached patches) are carried into the projector's pixels at the effects' size;
-//! `lumap_vision::room_fields` works out the rest.
+//! steps, the unreached patches, the part of the picture the camera read) are carried into the
+//! projector's pixels at the effects' size; `lumap_vision::room_fields` works out the rest.
 
 use super::solids::shrink_edges;
 use crate::scan::data::RELIEF_FAR;
@@ -115,6 +115,7 @@ pub fn compute(scan: &ScanData, size: (u32, u32)) -> RoomFields {
         photo: &scan.photo,
         blur: Some(&optics.blur),
         projector_per_px: sx as f32,
+        reach: Some(&scan.reach_at(size)),
     })
 }
 

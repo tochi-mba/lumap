@@ -16,6 +16,7 @@ fn found(scan: &DrawnScan) -> Vec<RoomFeature> {
         corr: &scan.corr,
         wall: wall.as_ref(),
         sharp: Some(&scan.sharp),
+        reach: None,
     })
 }
 

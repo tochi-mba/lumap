@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [../rig/scan.md, design-on-the-room.md, looks.md]
 ---
 # Room effects
@@ -44,6 +44,21 @@ The badges over an effect's settings say which parts of the scan it uses, so you
 scan would improve. *Ledges and corners* are the tops and corners that stand out, *Depth* and *Depth
 steps* how far things stand off the wall, *Blind spots* what the projector cannot reach, *Light and
 dark* how pale the wall is, and *Focus* where the picture is sharp.
+
+## Effects fade before the border of the picture
+
+Every room effect fades to nothing before the border of the projector's picture, so none of
+them shows the projector's rectangle. Near the border there is no light at all (about 1.5 %
+of the picture's shorter side, a little more for a camera with few pixels), then it rises
+softly to full light about 4 % to 6 % of the shorter side in. The border here is where the camera stopped reading the picture in the scan (with no
+scan, the edge of the picture itself), and the fade is one rule for every effect, the ones to
+come included. Paint is yours to place and does not fade.
+
+The scan never takes the border of the picture for an edge of the room either (see
+[What counts as an edge](../rig/scan-details.md#what-counts-as-an-edge)), so the effects that
+travel along edges, such as *Trace the room*, *Kintsugi* and *Bioluminescent overgrowth*, never
+travel along it.
+
 ## Light on the room's edges
 
 After a scan, the **Library** lists the shelves, frames and upright edges that look good lit,

@@ -172,6 +172,7 @@ fn fields() -> RoomFields {
         photo: &photo,
         blur: Some(&blur),
         projector_per_px: 3.0,
+        reach: None,
     })
 }
 
@@ -267,6 +268,7 @@ fn missing_layers_read_as_nothing_there() {
         photo: &photo,
         blur: None,
         projector_per_px: f32::NAN,
+        reach: None,
     });
     assert!(f.edge_dt.data.iter().all(|d| *d == 20.0));
     assert!(f.nearest_edge([3.0, 3.0]).is_none());

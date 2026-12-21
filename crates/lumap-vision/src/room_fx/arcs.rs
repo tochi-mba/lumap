@@ -381,6 +381,7 @@ mod tests {
             darkness_pref: Field::filled(w, h, 0.5),
             blur_px: Field::new(w, h),
             anchors,
+            reach: crate::reach::Reach::whole(w, h),
         }
     }
 

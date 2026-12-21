@@ -61,6 +61,7 @@ fn blank(size: (u32, u32)) -> RoomFields {
         photo: &Rgba::new(0, 0),
         blur: None,
         projector_per_px: 1.0,
+        reach: None,
     })
 }
 

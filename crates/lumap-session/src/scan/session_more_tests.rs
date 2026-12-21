@@ -431,7 +431,7 @@ fn decode_saved_captures() {
     );
     eprintln!("find {:?} ({} found)", t.elapsed(), found.len());
     let t = Instant::now();
-    let _ = lumap_vision::snap::SnapIndex::build(&eye);
+    let _ = lumap_vision::snap::SnapIndex::build(&eye, None);
     eprintln!("snap {:?}", t.elapsed());
     image::RgbaImage::from_raw(eye.width, eye.height, eye.data)
         .unwrap()

@@ -70,6 +70,7 @@ fn empty_fields(size: (u32, u32)) -> RoomFields {
         photo: &Rgba::default(),
         blur: None,
         projector_per_px: 1.0,
+        reach: None,
     })
 }
 

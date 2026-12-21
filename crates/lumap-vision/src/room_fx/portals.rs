@@ -317,6 +317,7 @@ mod tests {
             photo: &Rgba::default(),
             blur: None,
             projector_per_px: 1.0,
+            reach: None,
         })
     }
 

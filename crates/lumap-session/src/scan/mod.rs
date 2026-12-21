@@ -106,6 +106,62 @@ pub fn leaning_scan(projector: &str) -> ScanData {
     )
 }
 
+/// A flat wall lit by a 640 by 360 projector, seen by a 720 by 420 camera well past the
+/// projector's light (one camera pixel to a projector pixel, the light from camera x 40 and
+/// y 30), for tests of the border of the light. Every camera pixel in the light reads, but in
+/// the photo its outer `fringe` pixels are as dim as the unlit wall, the way the light fades at
+/// its border through a phone's lens. With `box_at`, a pale box stands from that projector x to
+/// the right of the picture and from projector y 22 down to the floor.
+#[doc(hidden)]
+#[must_use]
+pub fn beam_wall(folder: std::path::PathBuf, fringe: u32, box_at: Option<u32>) -> ScanData {
+    let (cw, ch, pw, ph, ox, oy) = (720u32, 420u32, 640u32, 360u32, 40u32, 30u32);
+    let lit = |x: u32, y: u32| (ox..ox + pw).contains(&x) && (oy..oy + ph).contains(&y);
+    let proj: Vec<[f32; 2]> = (0..ch)
+        .flat_map(|y| (0..cw).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            if lit(x, y) {
+                [(x - ox) as f32 + 0.5, (y - oy) as f32 + 0.5]
+            } else {
+                [f32::NAN, f32::NAN]
+            }
+        })
+        .collect();
+    let corr = lumap_vision::correspondence::Correspondence {
+        cam_w: cw,
+        cam_h: ch,
+        proj_w: pw,
+        proj_h: ph,
+        confidence: vec![255; proj.len()],
+        band: Vec::new(),
+        proj,
+    };
+    let grey = lumap_vision::Gray::from_fn(cw, ch, |x, y| {
+        if !lit(x, y) {
+            return 30;
+        }
+        let (px, py) = (x - ox, y - oy);
+        let rim = px.min(py).min(pw - 1 - px).min(ph - 1 - py);
+        if rim < fringe {
+            30
+        } else if box_at.is_some_and(|b| px >= b && py >= 22) {
+            220
+        } else {
+            160
+        }
+    });
+    ScanData::build(
+        "left",
+        folder,
+        "cam",
+        corr,
+        grey.clone(),
+        lumap_vision::Gray::from_fn(cw, ch, |_, _| 20),
+        &lumap_vision::Rgba::from_gray(&grey),
+        &lumap_vision::graycode::ScanStats::default(),
+    )
+}
+
 /// A scan of a drawn room with real depth ([`lumap_vision::testroom`]), for tests and for the
 /// pictures they draw.
 #[doc(hidden)]

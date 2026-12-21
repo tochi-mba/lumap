@@ -241,6 +241,9 @@ pub struct Scanned<'a> {
     pub wall: Option<&'a Wall>,
     /// How sharp the projector is at each camera pixel (see [`crate::focus`]), when measured.
     pub sharp: Option<&'a Rgba>,
+    /// The projector's reach in its own pixels (see [`crate::reach`]), when known: an edge
+    /// that lies along its border is where the light ends, never an edge of the room.
+    pub reach: Option<&'a crate::reach::Reach>,
 }
 
 /// The most edges offered first, and the most behind them.

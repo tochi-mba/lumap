@@ -254,7 +254,8 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
     let at = |d: f64| face.at((d - half) / half);
     let (a, b) = (at(from), at(to));
     let size = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
-    if on_border(a, b, size) {
+    // The border of the picture, or of the part of it the camera read: where the light ends.
+    if on_border(a, b, size) || scan.reach.is_some_and(|r| r.hugs_border(a, b)) {
         return None;
     }
     let [a, b] = super::clip(a, b, size)?;

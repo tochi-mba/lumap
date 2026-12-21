@@ -1,24 +1,88 @@
 //! The room's edges in a scan: found again whenever the scan learns how sharp the projector
-//! is, and the part of the camera's photo to show them on.
+//! is, and the part of the camera's photo to show them on; and the projector's reach, the part
+//! of its picture the camera read, whose border is never one of the room's edges (see
+//! [`lumap_vision::reach`]).
 
 use super::ScanData;
+use lumap_vision::correspondence::{Correspondence, ProjectorMap};
+use lumap_vision::reach::Reach;
 use lumap_vision::room_features::{self, Scanned};
-use lumap_vision::Rgba;
+use lumap_vision::{Gray, Rgba};
 
 /// The room left round what the projector lights when its part of the photo is shown.
 const MARGIN: f64 = 0.04;
+
+/// Which of `map`'s projector pixels the camera read (255) and which it did not (0): a pixel
+/// some reading lands on, or close by, is read; one the map only filled in is not. An empty
+/// mask when it read none at all (a scan with nothing in it loses no light to its reach).
+#[must_use]
+fn decoded(map: &ProjectorMap) -> Gray {
+    let mask = Gray::from_fn(map.proj_w, map.proj_h, |x, y| {
+        if map.get(x, y).is_some() && !map.is_filled(x, y) {
+            255
+        } else {
+            0
+        }
+    });
+    if mask.data.iter().any(|v| *v > 0) {
+        mask
+    } else {
+        Gray::new(0, 0)
+    }
+}
+
+/// How many projector pixels across one of the camera's pixels covers: what the camera's blur
+/// at the border of the light is measured in.
+fn camera_px(corr: &Correspondence, decoded: &Gray) -> f32 {
+    let read = corr.proj.iter().filter(|p| p[0].is_finite()).count();
+    let covered = decoded.data.iter().filter(|v| **v > 0).count();
+    (covered as f32 / read.max(1) as f32).sqrt()
+}
+
+/// The projector's reach in a scan, in its own pixels.
+#[must_use]
+pub(super) fn reach_of(corr: &Correspondence, map: &ProjectorMap) -> Reach {
+    let decoded = decoded(map);
+    let across = camera_px(corr, &decoded);
+    Reach::seen_by(&decoded, (map.proj_w, map.proj_h), across)
+}
 
 impl ScanData {
     /// Finds the edges worth lighting in what the scan knows now.
     pub(super) fn find_room_edges(&mut self) {
         let sharp = (self.sharp.width, self.sharp.height) == (self.corr.cam_w, self.corr.cam_h);
+        let reach = reach_of(&self.corr, &self.map);
         self.features = room_features::extract(&Scanned {
             white: &self.white,
             black: &self.black,
             corr: &self.corr,
             wall: self.wall.as_ref(),
             sharp: sharp.then_some(&self.sharp),
+            reach: Some(&reach),
         });
+    }
+
+    /// The projector's reach at `size` (the size room effects draw at): what every one of them
+    /// fades to nothing before. Each pixel was read when the projector pixel under its centre
+    /// was; the whole picture when the scan read nothing.
+    #[must_use]
+    pub fn reach_at(&self, size: (u32, u32)) -> Reach {
+        let full = decoded(&self.map);
+        let (pw, ph) = (full.width, full.height);
+        if pw == 0 || ph == 0 || size.0 == 0 || size.1 == 0 {
+            return Reach::whole(size.0, size.1);
+        }
+        let (sx, sy) = (
+            f64::from(pw) / f64::from(size.0),
+            f64::from(ph) / f64::from(size.1),
+        );
+        let small = Gray::from_fn(size.0, size.1, |x, y| {
+            let px = (((f64::from(x) + 0.5) * sx) as u32).min(pw - 1);
+            let py = (((f64::from(y) + 0.5) * sy) as u32).min(ph - 1);
+            full.get(px, py)
+        });
+        let across = camera_px(&self.corr, &full) / sx.max(sy) as f32;
+        Reach::seen_by(&small, size, across)
     }
 
     /// Keeps how sharp the projector is at each camera pixel, and judges the room's edges
@@ -119,3 +183,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "beam_border_tests.rs"]
+mod beam_border_tests;

@@ -13,6 +13,7 @@ use lumap_core::game::ControllerLocation;
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Brush, CameraRole, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
+use lumap_vision::reach::Reach;
 use lumap_vision::room_fx::Lamp;
 use lumap_vision::{letters, paint, physics, shadowplay, trace, Gray, Rgba};
 use std::collections::HashMap;
@@ -20,6 +21,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+mod border_tests;
 pub mod fields;
 pub mod light_fx;
 mod listening;
@@ -207,6 +210,9 @@ pub(crate) struct State {
     size: (u32, u32),
     /// Every edge the scan found, at the source size: what Trace runs along.
     edges: Option<Gray>,
+    /// The projector's reach at the source size: every room effect fades to nothing before
+    /// its border, so none shows the projector's rectangle.
+    reach: Reach,
     /// The edges a particle treats as solid (see `solids::structure`), made when first asked for.
     solids: Option<Gray>,
     trace: Option<trace::Trace>,
@@ -270,6 +276,22 @@ fn render_loop(
     }
 }
 
+impl State {
+    /// What a render thread starts from for `scan` at `size`: its edges at that size and its
+    /// reach (the whole picture with no scan), nothing drawn yet.
+    fn fresh(scan: Option<&ScanData>, scan_key: usize, size: (u32, u32)) -> Self {
+        let reach = scan.map_or_else(|| Reach::whole(size.0, size.1), |s| s.reach_at(size));
+        Self {
+            scan_key,
+            size,
+            edges: scan.map(|s| reach.keep_room_edges(&solids::shrink_edges(&s.edges, size))),
+            reach,
+            out: Rgba::new(size.0, size.1),
+            ..Self::default()
+        }
+    }
+}
+
 /// One frame of a room or paint source.
 pub(crate) fn render(
     kind: &SourceKind,
@@ -282,16 +304,7 @@ pub(crate) fn render(
     let size = source_size(inputs.scan.as_ref());
     let key = inputs.scan.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize);
     if key != state.scan_key || size != state.size {
-        *state = State {
-            scan_key: key,
-            size,
-            edges: inputs
-                .scan
-                .as_ref()
-                .map(|s| solids::shrink_edges(&s.edges, size)),
-            out: Rgba::new(size.0, size.1),
-            ..State::default()
-        };
+        *state = State::fresh(inputs.scan.as_deref(), key, size);
     }
     let (w, h) = size;
     let shadow = shadow_mask(inputs, kind, size);
@@ -368,10 +381,15 @@ pub(crate) fn render(
         }
         _ => {}
     }
+    let mut rgba = state.out.data.clone();
+    if matches!(kind, SourceKind::Room { .. }) {
+        // One falloff for every room effect, those to come included: nothing lights the border.
+        state.reach.fade_rgba(&mut rgba);
+    }
     Frame {
         width: w,
         height: h,
-        rgba: state.out.data.clone(),
+        rgba,
     }
 }
 

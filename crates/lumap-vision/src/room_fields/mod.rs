@@ -4,6 +4,11 @@
 //! projector's light never reached, what is to be kept dark, how light or dark the wall is,
 //! how sharp the projector is there, and the ledges, lips, corners and peaks to hold on to.
 //!
+//! Near the border of the projector's reach (see [`crate::reach`]) the scan knows nothing, so
+//! nothing here is made there: no edge, depth step or rim of an unreached patch runs along it
+//! within its band, and nothing stands off the wall outside it. Every effect reads the same
+//! fields, so none of them can find the projector's rectangle in them.
+//!
 //! The app hands the scan's layers over already in the effect's pixels ([`Layers`]);
 //! [`RoomFields::compute`] does the rest. Everything here is read with the `sample` and `at`
 //! of [`Field`] and [`VecField`] (no allocation), or through the helpers on [`RoomFields`].
@@ -19,6 +24,7 @@ pub use distance::{distance, Distance};
 pub use field::{Field, VecField};
 
 use crate::image::{Gray, Rgba};
+use crate::reach::Reach;
 use crate::room_features::{FeatureKind, RoomFeature};
 use lumap_core::optics::BlurField;
 
@@ -58,6 +64,9 @@ pub struct Layers<'a> {
     pub blur: Option<&'a BlurField>,
     /// Projector pixels to one pixel of the frame (what [`Layers::blur`] is divided by).
     pub projector_per_px: f32,
+    /// The projector's reach at this size. With `None`, or one of another size, only the
+    /// frame's own border is the border of the reach.
+    pub reach: Option<&'a Reach>,
 }
 
 /// Every field of a scan an effect reads, at the size it draws at: see the module's notes.
@@ -103,6 +112,9 @@ pub struct RoomFields {
     pub blur_px: Field,
     /// The ledges, lips, corners and peaks to hold on to.
     pub anchors: RoomAnchors,
+    /// The projector's reach at this size: how far each pixel is from its border, and how much
+    /// light a room effect keeps there.
+    pub reach: Reach,
 }
 
 /// The layer `g` as 0 and 1, or all 0 when it is not `size`.
@@ -236,8 +248,13 @@ impl RoomFields {
     pub fn compute(layers: &Layers<'_>) -> Self {
         let (w, h) = layers.size;
         let short = w.min(h) as f32;
-        let edges = distance(&sized(layers.edges, layers.size));
-        let off = if layers.off_wall.width == w
+        let reach = layers
+            .reach
+            .filter(|r| (r.width, r.height) == layers.size)
+            .map_or_else(|| Reach::whole(w, h), Reach::clone);
+        // The edges again without the border of the reach, whoever found them.
+        let edges = distance(&reach.keep_room_edges(&sized(layers.edges, layers.size)));
+        let mut off = if layers.off_wall.width == w
             && layers.off_wall.height == h
             && layers.off_wall.data.len() == w as usize * h as usize
         {
@@ -245,11 +262,19 @@ impl RoomFields {
         } else {
             Field::new(w, h)
         };
+        // Outside the reach the scan read nothing: what it says there is a guess.
+        for (o, d) in off.data.iter_mut().zip(&reach.dt.data) {
+            if *d <= 0.0 {
+                *o = 0.0;
+            }
+        }
         let smooth = ((short * RELIEF_SMOOTH).round() as u32).max(1);
         let relief = off.blurred(smooth).blurred(smooth);
         let relief_grad = relief.gradient();
         let unreached_mask = sized(layers.unreached, layers.size);
-        let unreached_rim = rim(&unreached_mask);
+        // A patch's rim that runs along the border of the reach is where the light ends, not a
+        // shadow's edge; one that runs across it (a shadow down to the floor) is kept.
+        let unreached_rim = reach.keep_room_edges(&rim(&unreached_mask));
         let unreached_at = distance(&unreached_rim);
         let clutter = distance(&clutter_mask(layers.features, layers.size));
         let feather = (short * CLUTTER_FEATHER).max(2.0);
@@ -287,7 +312,10 @@ impl RoomFields {
             edge_grad: edges.grad,
             relief,
             relief_grad,
-            steps_proj: ones(layers.steps, layers.size),
+            steps_proj: ones(
+                &reach.keep_room_edges(&sized(layers.steps, layers.size)),
+                layers.size,
+            ),
             unreached_mask: ones(&unreached_mask, layers.size),
             unreached_edges: ones(&unreached_rim, layers.size),
             unreached_dt: unreached_at.dt,
@@ -297,6 +325,7 @@ impl RoomFields {
             darkness_pref,
             blur_px,
             anchors,
+            reach,
         }
     }
 
