@@ -828,6 +828,7 @@ mod new_show;
 pub mod notify;
 mod objects;
 pub mod own_games;
+mod owner_only;
 pub mod pad_book;
 pub mod pad_live;
 pub mod pad_motion;

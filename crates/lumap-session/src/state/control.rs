@@ -150,10 +150,7 @@ impl Editor {
                         self.keep_live(patch, now);
                         true
                     }
-                    Err(e) => {
-                        log::debug!("control: {e}");
-                        false
-                    }
+                    Err(e) => self.control_refused(&e),
                 }
             }
         }

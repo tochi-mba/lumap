@@ -158,6 +158,12 @@ fn parse_routes(
             wire_state_for_seat(state, role, caller_seat).to_string(),
         ),
         ("POST", "/api/param") => match serde_json::from_str::<ParamBody>(body) {
+            Ok(b) if lumap_core::project::owner_only_address(&b.address) => reply(
+                403,
+                "application/json",
+                serde_json::json!({ "error": lumap_core::project::owner_only_refusal(&b.address) })
+                    .to_string(),
+            ),
             Ok(b) => {
                 if b.address == "/game/difficulty"
                     && super::batch6_routes::difficulty_blocked_while_running(

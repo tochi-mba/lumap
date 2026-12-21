@@ -43,6 +43,10 @@ pub enum ProjectError {
     /// A parameter received a value of the wrong type.
     #[error("parameter {0} cannot take value {1:?}")]
     BadValue(String, ParamValue),
+    /// A live change to a widget setting that names a file, a folder or a place
+    /// ([`widget::owner_only`]): only the owner at the computer sets those.
+    #[error("{}", widget::owner_only_refusal(.0))]
+    OwnerOnly(String),
 }
 
 mod room_edge;
@@ -928,7 +932,8 @@ pub use rewrite::IdKind;
 pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use widget::{
-    is_date, mode_label, WidgetConfig, WidgetKind, WidgetStyle, MAX_CHECKINS, MAX_TILES,
+    is_date, mode_label, owner_only_address, owner_only_refusal, WidgetConfig, WidgetKind,
+    WidgetStyle, MAX_CHECKINS, MAX_TILES,
 };
 
 #[cfg(test)]

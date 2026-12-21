@@ -83,7 +83,12 @@ impl RemoteRole {
 
     /// Whether this role may set the parameter at `address`.
     #[must_use]
+    /// No link may set a widget's file, folder or place: only the owner at the computer does
+    /// (see [`lumap_core::project::owner_only_address`]).
     pub fn may_set(self, address: &str) -> bool {
+        if lumap_core::project::owner_only_address(address) {
+            return false;
+        }
         if address == "/screens/cover" {
             return true;
         }

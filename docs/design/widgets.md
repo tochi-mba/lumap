@@ -40,6 +40,15 @@ for a shelf), *Accent colour* and *Widget brightness cap* (0.05 to 1, for a dark
 with several looks add *Widget mode*. Live addresses for every widget: `/source/<id>/title`,
 `text`, `wide`, `color` (`#rrggbb`), `peak` and `mode` (a name or its place in the list from 0).
 
+*Local folder / file* and *Weather place* are not live values: they name a file, a folder or a
+place the computer asks the internet about, so only you at the computer set them, in the
+inspector (an ordinary edit that undoes) or by opening a show file. The phone remote (any link),
+OSC, MIDI, rules, the lab and an assistant that try are refused, and the status line says so. A
+cue saved by an older lumap with one of them in it still opens and runs: it leaves the widget's
+file or place as it is and says so once on the status line. A widget reads at most 1 MiB of a
+text file, within two seconds, on a thread of its own; a longer or slower file shows the typed
+*Text*.
+
 *Widget style* is *Minimal* (words and shapes only), *Card* (the default: thin corner brackets in
 the accent colour) or *Editorial* (a rule under the title with a heavier stroke at its left end).
 
@@ -48,11 +57,11 @@ the accent colour) or *Editorial* (a rule under the title with a heavier stroke 
 | *Timer & Pomodoro* | A focus timer with a ring, then a break | *Minutes* (1 to 90), *Break minutes* (0 makes a plain timer), *Start timer* / *Pause timer*, *Reset timer*; `minutes`, `break_minutes`, `paused`, `reset` |
 | *Countdown* | Days and hours to a date, hours, minutes and seconds on the last day, then how long ago | *Target date* (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, local time); `target_date` |
 | *Moon & sun* | Tonight's moon phase and how much is lit, sunrise and sunset | None. Worked out on the computer for the show's place, or a guess from the time zone when none is set |
-| *Photo frame* | The PNG and JPEG photos of a folder, in name order, fading one into the next | *Local folder / file* with *Browse...*, *Seconds per photo*; `path`, `photo_seconds` |
+| *Photo frame* | The PNG and JPEG photos of a folder, in name order, fading one into the next | *Local folder / file* with *Browse...*, *Seconds per photo*; `photo_seconds` |
 | *Quote of the day* | One line of *Text*, a new one at local midnight | One quote per line; a name after ` -- ` |
 | *To-do list* | Up to eight items, `[x]` ticked; `[ ]`, `-` or `*` open | *Local folder / file* for a text file, else *Text* |
 | *Message board* | One note in large letters | *Text*; the phone remote shows the note and can send a new one |
-| *Weather forecast* | Temperature, sky and a bar per hour | *Text* as typed (`14 C Clear sky`, hourly numbers on the next line); *Allow internet fetch (opt-in)* and *Weather place*; `place` |
+| *Weather forecast* | Temperature, sky and a bar per hour | *Text* as typed (`14 C Clear sky`, hourly numbers on the next line); *Allow internet fetch (opt-in)* and *Weather place* |
 | *Audio scope* | Moves with the music lumap hears | *Widget mode*: *Vinyl platter*, *Radial spectrum*, *Oscilloscope ribbon*, *VU meters* |
 | *Habit grid* | Twelve weeks of check-ins as dots, with the streak | *Check in today* / *Undo today's check-in*; `checkin` (`YYYY-MM-DD`, a leading `-` takes a day back), `POST /api/widget/habit` |
 | *Day agenda* | Today's events on a timeline and what is next | `09:00-10:00 Title` lines, or an `.ics` file in *Local folder / file* |

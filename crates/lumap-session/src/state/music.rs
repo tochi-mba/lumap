@@ -71,6 +71,7 @@ impl Editor {
             self.project.cues.len()
         );
         self.cues.go(&self.project, &cue, index, now);
+        self.note_owner_only_cue(&cue);
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);
         self.start_music(index, now);
@@ -550,7 +551,7 @@ impl Editor {
                 break;
             };
             moved += self.apply_fade(at);
-            self.cues.go(&self.project, &cue, index, at);
+            self.go_noting_owner_only(&cue, index, at);
             if index == 0 {
                 // The list came round again: so does the music.
                 self.start_music(0, at);

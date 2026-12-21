@@ -29,6 +29,16 @@ const KEPT: usize = 6;
 const RECHECK: Duration = Duration::from_secs(2);
 /// How many folder listings and text files are kept (a few widgets reading at once).
 const FILES_KEPT: usize = 8;
+/// The most of a text file a widget reads, 1 MiB: far more than a to-do list, a year of an
+/// `.ics` calendar or a song's `.lrc` lyrics. A longer file is not read whole: the read stops
+/// one byte past this and the widget shows its typed *Text*, as for a file that is not there.
+pub const TEXT_CAP: u64 = 1024 * 1024;
+/// The longest a widget's text file read may take, two seconds: a file that comes slower (a
+/// device, a pipe, a dying disk) is given up on and the widget shows its typed *Text*. The read
+/// is on the loader thread, so even a read the system holds up never holds up a frame.
+pub const TEXT_TIME: Duration = Duration::from_secs(2);
+/// How much of a text file is read at a time, between looks at the clock.
+const TEXT_CHUNK: usize = 64 * 1024;
 
 /// A decoded photo: `(width, height, rgba)`.
 pub type Photo = Arc<(u32, u32, Vec<u8>)>;
@@ -60,12 +70,39 @@ impl Disk for RealDisk {
     }
 
     fn read_text(&self, path: &Path) -> Option<String> {
-        std::fs::read_to_string(path).ok()
+        if std::fs::metadata(path).ok()?.len() > TEXT_CAP {
+            return None;
+        }
+        read_capped(std::fs::File::open(path).ok()?, TEXT_CAP, TEXT_TIME)
     }
 
     fn load_photo(&self, path: &Path) -> Option<Frame> {
         Frame::load(path).ok()
     }
+}
+
+/// The text `from` gives, read a chunk at a time: `None` when it is longer than `cap` bytes
+/// (at most `cap` and one chunk are taken from it), takes longer than `limit`, fails or is not
+/// UTF-8.
+fn read_capped(from: impl std::io::Read, cap: u64, limit: Duration) -> Option<String> {
+    use std::io::Read as _;
+    let started = Instant::now();
+    let mut from = from.take(cap.saturating_add(1));
+    let mut bytes = Vec::new();
+    let mut chunk = vec![0u8; TEXT_CHUNK];
+    loop {
+        let n = match from.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        };
+        bytes.extend_from_slice(&chunk[..n]);
+        if bytes.len() as u64 > cap || started.elapsed() > limit {
+            return None;
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// One piece of work for the loader.
@@ -759,6 +796,71 @@ mod tests {
         assert!(settle(LIMIT));
         assert!(changes() > before);
         assert_eq!(listing(&folder, &["txt"]), vec![dir.join("a.txt")]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Endless text that counts every byte taken from it, and can be slow.
+    struct Endless<'a> {
+        taken: &'a AtomicUsize,
+        wait: Duration,
+    }
+
+    impl std::io::Read for Endless<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            std::thread::sleep(self.wait);
+            buf.fill(b'a');
+            self.taken.fetch_add(buf.len(), Ordering::SeqCst);
+            Ok(buf.len())
+        }
+    }
+
+    #[test]
+    fn a_text_file_over_the_cap_or_too_slow_is_not_read_whole() {
+        // The read stops one byte past the cap: the rest of an endless file is never taken.
+        let taken = AtomicUsize::new(0);
+        let endless = Endless {
+            taken: &taken,
+            wait: Duration::ZERO,
+        };
+        assert_eq!(read_capped(endless, TEXT_CAP, LIMIT), None);
+        assert_eq!(taken.load(Ordering::SeqCst) as u64, TEXT_CAP + 1);
+        // A file that comes slower than the time allowed is given up on.
+        let slow = AtomicUsize::new(0);
+        let endless = Endless {
+            taken: &slow,
+            wait: Duration::from_millis(20),
+        };
+        assert_eq!(
+            read_capped(endless, TEXT_CAP, Duration::from_millis(1)),
+            None
+        );
+        assert!(
+            slow.load(Ordering::SeqCst) <= TEXT_CHUNK,
+            "one chunk, then it stopped"
+        );
+        assert_eq!(
+            read_capped(&b"[ ] Water the plants"[..], TEXT_CAP, LIMIT).as_deref(),
+            Some("[ ] Water the plants")
+        );
+        assert_eq!(read_capped(&[0xff, 0xfe][..], TEXT_CAP, LIMIT), None);
+        // Through the loader and the real disk: a to-do file over the cap shows the typed text.
+        let dir = std::env::temp_dir().join(format!("lumap-widget-cap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("big.txt");
+        let fits = dir.join("fits.txt");
+        std::fs::write(&big, vec![b'x'; usize::try_from(TEXT_CAP).unwrap() + 10]).unwrap();
+        std::fs::write(&fits, vec![b'y'; usize::try_from(TEXT_CAP).unwrap()]).unwrap();
+        let (big, fits) = (big.to_string_lossy(), fits.to_string_lossy());
+        let files = Files::new(Box::new(RealDisk), RECHECK);
+        files.text_file(&big);
+        files.text_file(&fits);
+        assert!(files.settle(LIMIT));
+        assert_eq!(files.text_file(&big), None);
+        assert_eq!(
+            files.text_file(&fits).map(|t| t.len() as u64),
+            Some(TEXT_CAP),
+            "a file of exactly the cap is read"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

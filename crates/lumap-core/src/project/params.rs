@@ -327,6 +327,9 @@ impl Project {
                     };
                 }
                 if let SourceKind::Widget(w) = &mut s.kind {
+                    if super::widget::owner_only(rest) {
+                        return Err(ProjectError::OwnerOnly(patch.address.to_string()));
+                    }
                     return match w.apply(rest, &patch.value) {
                         Some(true) => Ok(()),
                         Some(false) => Err(bad()),

@@ -203,6 +203,35 @@ pub fn is_date(text: &str) -> bool {
     (1..=days).contains(&d)
 }
 
+/// Whether `rest` (what follows `/source/<id>/`) is a widget setting that names a file, a
+/// folder or a place the computer asks the internet about: `path` (the *Photo frame* folder,
+/// the *To-do list*, *Day agenda* or *Kinetic lyrics* file) and `place` (the town the *Weather
+/// forecast* sends to Open-Meteo). Only the owner at the computer sets those, in the inspector
+/// or by opening a show file: never a phone, OSC, MIDI, a cue, a rule, the lab or an assistant.
+#[must_use]
+pub fn owner_only(rest: &[&str]) -> bool {
+    matches!(rest, ["path" | "place"])
+}
+
+/// Whether `address` is `/source/<id>/path` or `/source/<id>/place` (see [`owner_only`]).
+#[must_use]
+pub fn owner_only_address(address: &str) -> bool {
+    let segs: Vec<&str> = address.trim_start_matches('/').split('/').collect();
+    match segs.as_slice() {
+        ["source", id, rest @ ..] => !id.is_empty() && owner_only(rest),
+        _ => false,
+    }
+}
+
+/// The sentence said when a live change to `address` (an [`owner_only_address`]) is refused.
+#[must_use]
+pub fn owner_only_refusal(address: &str) -> String {
+    format!(
+        "{address} names a file, a folder or a place, so only the owner at the computer can \
+         change it, in the widget's inspector."
+    )
+}
+
 /// Visual layout style for widgets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -514,7 +543,9 @@ impl WidgetConfig {
 
     /// Writes `/source/<id>/<param>`.
     ///
-    /// `reset` restarts the timer whatever number is sent (it counts the restarts).
+    /// `reset` restarts the timer whatever number is sent (it counts the restarts). `path` and
+    /// `place` are not live values ([`owner_only`]): they answer `None` here, and
+    /// `Project::apply_patch` refuses them with `ProjectError::OwnerOnly`.
     pub fn apply(&mut self, rest: &[&str], value: &crate::params::ParamValue) -> Option<bool> {
         let number = || value.as_f64().filter(|v| v.is_finite());
         let text = |into: &mut String| match value {
@@ -550,8 +581,6 @@ impl WidgetConfig {
             ["title"] => Some(text(&mut self.title)),
             ["text"] => Some(text(&mut self.text)),
             ["target_date"] => Some(text(&mut self.target_date)),
-            ["path"] => Some(text(&mut self.path)),
-            ["place"] => Some(text(&mut self.place)),
             ["mode"] => Some(self.apply_mode(value)),
             ["peak"] => Some(
                 number()
@@ -647,14 +676,20 @@ mod tests {
         let date = ParamValue::Text("2027-01-01".into());
         assert_eq!(cfg.apply(&["target_date"], &date), Some(true));
         assert_eq!(cfg.param(&["target_date"]), Some(date));
-        assert_eq!(cfg.apply(&["path"], &n(3.0)), Some(false));
+        // A file, a folder or a place is not a live value: it is read, never written.
         let photos = ParamValue::Text("/photos".into());
-        assert_eq!(cfg.apply(&["path"], &photos), Some(true));
-        assert_eq!(cfg.param(&["path"]), Some(photos));
+        assert_eq!(cfg.apply(&["path"], &photos), None);
+        assert_eq!(cfg.param(&["path"]), Some(ParamValue::Text(String::new())));
         let town = ParamValue::Text("Lagos".into());
-        assert_eq!(cfg.apply(&["place"], &town), Some(true));
-        assert_eq!(cfg.param(&["place"]), Some(town));
-        assert_eq!(cfg.apply(&["place"], &n(2.0)), Some(false));
+        assert_eq!(cfg.apply(&["place"], &town), None);
+        assert!(cfg.path.is_empty() && cfg.place.is_empty());
+        assert!(owner_only(&["path"]) && owner_only(&["place"]) && !owner_only(&["text"]));
+        assert!(owner_only_address("/source/todo/path"));
+        assert!(owner_only_address("/source/weather/place"));
+        assert!(!owner_only_address("/source/todo/text"));
+        assert!(!owner_only_address("/surface/path/place"));
+        assert!(!owner_only_address("/source//path"));
+        assert!(owner_only_refusal("/source/todo/path").starts_with("/source/todo/path names"));
         assert_eq!(cfg.apply(&["nope"], &n(1.0)), None);
         assert_eq!(cfg.param(&["nope"]), None);
         let (work, rest) = cfg.pomodoro_seconds();
