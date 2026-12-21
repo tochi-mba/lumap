@@ -286,6 +286,7 @@ fn look(h: &mut Harness<'static, LumapApp>, find: fn() -> Found) {
         join: fake_join,
         probe: fake_actioncam_probe,
         discover_lan: no_lan_cams,
+        ..WifiTools::default()
     };
     click(h, "Wi-Fi cameras (Rig)");
     click(h, "Scan nearby Wi-Fi");

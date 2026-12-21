@@ -15,7 +15,9 @@ in front of the wall (the side of a box, under a shelf) or a glossy door glares.
 
 Rig's Camera card lists the main camera at the top and every extra camera under it.
 *+ Add camera* opens a short sheet: the device (any system camera, or *Wi-Fi camera* with an inline *Stream URL*, *Protocol*, and *Open Wi-Fi / probe setup* shortcut),
-its purpose (*Main*, *Second view*, *Audience view*, *Drawing*, *Film only*) and a name. On a *Wi-Fi camera* row, lumap shows its live protocol and resolution badge, redacted URL, and *Edit / Re-test* controls.
+its purpose (*Main*, *Second view*, *Audience view*, *Drawing*, *Film only*) and a name. On a *Wi-Fi camera* row, lumap shows its live protocol and resolution badge, redacted URL, and *Edit / Re-test* controls. *Re-test stream* runs in the background and shows
+*Testing...* until it ends (a few seconds; looking up the Wi-Fi adapter's address is stopped
+after five), and it does not start a second test while one runs.
 
 Every camera is equal to the main one:
 

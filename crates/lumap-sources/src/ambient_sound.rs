@@ -341,6 +341,10 @@ impl AmbientSound {
         let now = Instant::now();
         self.fading_out
             .retain_mut(|f| now < f.until && !f.voice.finished());
+        // A sound decoded on a thread of its own that could not be decoded says so now.
+        if let Some(why) = self.out.take_trouble() {
+            self.trouble = Some(why);
+        }
 
         let a = &project.ambient;
         let effective_mix = if blackout { 0.0 } else { mix.clamp(0.0, 1.0) };

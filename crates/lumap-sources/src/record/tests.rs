@@ -245,6 +245,50 @@ fn an_encoder_that_fails_its_trial_is_passed_over_and_a_full_disk_is_said() {
     assert!(missing.codec().unwrap_err().contains("cannot run"));
 }
 
+#[cfg(unix)]
+#[test]
+fn an_encoder_whose_trial_hangs_is_stopped_at_the_limit_and_the_next_is_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    // OpenH264's trial hangs without reading a frame (a frame is larger than the pipe, so the
+    // writing would wait for ever too); MPEG-4's works.
+    let tools = fake_tools(
+        dir.path(),
+        " V....D libopenh264  OpenH264\n V....D mpeg4   MPEG-4 part 2",
+        "case \" $* \" in *libopenh264*) exec sleep 600;; esac; cat > /dev/null; exit 0",
+        "cat > \"$last\"; exit 0",
+    );
+    let ffmpeg = Ffmpeg::new(tools).trying_for(Duration::from_secs(1));
+    let started = Instant::now();
+    assert_eq!(ffmpeg.codec().unwrap(), Codec::Mpeg4);
+    let took = started.elapsed();
+    assert!(
+        took >= Duration::from_secs(1),
+        "the held trial was waited for up to its limit: {took:?}"
+    );
+    assert!(
+        took < Duration::from_secs(15),
+        "the held trial was stopped at its limit: {took:?}"
+    );
+    // The choice is remembered: the hanging encoder is not tried again.
+    let again = Instant::now();
+    assert_eq!(ffmpeg.codec().unwrap(), Codec::Mpeg4);
+    assert!(again.elapsed() < Duration::from_secs(1));
+    // With nothing to fall back on, the stop is the reason given.
+    let alone = tempfile::tempdir().unwrap();
+    let held = Ffmpeg::new(fake_tools(
+        alone.path(),
+        " V....D libopenh264  OpenH264",
+        "exec sleep 600",
+        "exit 1",
+    ))
+    .trying_for(Duration::from_secs(1));
+    let why = held.codec().unwrap_err();
+    assert!(
+        why.contains("trying libopenh264 took longer than 1 s and was stopped"),
+        "{why}"
+    );
+}
+
 #[test]
 fn real_ffmpeg_records_what_it_is_given_and_a_killed_recording_still_plays() {
     use crate::video::{probe, VideoSource};

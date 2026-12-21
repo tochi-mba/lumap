@@ -271,6 +271,7 @@ pub struct MixerEngine {
     scratch: Vec<f32>,
     meter: Option<Box<crate::bands::BandMeter>>,
     surround: SurroundBus,
+    decode_troubles: aside::DecodeTroubles,
 }
 
 impl Default for MixerEngine {
@@ -292,6 +293,7 @@ impl MixerEngine {
             scratch: Vec::new(),
             meter: None,
             surround: SurroundBus::default(),
+            decode_troubles: aside::DecodeTroubles::default(),
         }
     }
 
@@ -790,13 +792,6 @@ impl MixedAudioOut {
         }
     }
 
-    /// Decodes clips on a thread of their own, as the system mixer does.
-    #[must_use]
-    pub fn decoding_aside(mut self) -> Self {
-        self.decode_aside = true;
-        self
-    }
-
     /// A headless mixer that plays songs fed from `decoder`.
     #[must_use]
     pub fn headless_songs(decoder: ClipDecoder) -> Self {
@@ -979,6 +974,9 @@ impl AudioOut for MixedAudioOut {
 
     fn available(&self) -> bool {
         MixedAudioOut::available(self)
+    }
+    fn take_trouble(&self) -> Option<String> {
+        self.take_decode_trouble()
     }
     fn levels(&self) -> Option<[f32; 2]> {
         Some(self.engine().peaks())

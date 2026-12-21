@@ -7,19 +7,40 @@
 //!
 //! - a clip (`MixedAudioOut::start` of a sound that is not a song) is decoded on a thread of
 //!   its own: its voice exists at once, silent, and sounds as soon as the clip is decoded. A
-//!   sound that cannot be decoded ends, as one that played out would, and says why in the log;
+//!   sound that cannot be decoded ends, as one that played out would, and says why in the log
+//!   and, once for each file, to whoever asks [`MixedAudioOut::take_decode_trouble`] (the
+//!   ambient sounds put it on the status line, as they did when decoding held up the frame);
 //! - a surround song's channel count is asked on its decoding thread (see
 //!   [`FfmpegFeed::open_choosing`]), once for each file, and remembered.
 
 use super::super::feed::{ChannelChooser, FfmpegFeed, PcmFeed, SongOpener};
 use super::{MixedAudioOut, MixerEngine, PcmClip, Play, Voice, CHANNELS};
 use crate::video::Tools;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Asks how many channels a song's first audio stream has (`None` when it cannot tell).
 pub type ChannelProber = Arc<dyn Fn(&Path) -> Option<usize> + Send + Sync>;
+
+/// Why sounds decoded aside could not be decoded: said once for each file, so a sound tried
+/// again (an ambient piece is, a few times) does not say it again.
+#[derive(Default)]
+pub(super) struct DecodeTroubles {
+    /// The files already said.
+    told: HashSet<PathBuf>,
+    /// The latest not yet taken.
+    pending: Option<String>,
+}
+
+impl DecodeTroubles {
+    /// Keeps `why` for `file` to be said, unless that file was said before.
+    fn tell(&mut self, file: &Path, why: String) {
+        if self.told.insert(file.to_path_buf()) {
+            self.pending = Some(why);
+        }
+    }
+}
 
 impl MixerEngine {
     /// Adds a front-stereo clip that is still being decoded: it waits, silent, until
@@ -66,19 +87,36 @@ impl MixedAudioOut {
             .name("lumap-clip-decode".into())
             .spawn(move || {
                 let clip = decoder(&file);
-                if let Err(why) = &clip {
+                let why = clip.as_ref().err().cloned();
+                if let Some(why) = &why {
                     log::warn!("the sound {} could not be decoded: {why}", file.display());
                 }
-                let _ = engine
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .fill_clip(id, clip);
+                let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+                // Said in the same words `start` gave when it decoded the sound itself.
+                if engine.fill_clip(id, clip) {
+                    if let Some(why) = why {
+                        engine.decode_troubles.tell(&file, why);
+                    }
+                }
             });
         if let Err(e) = spawned {
             let _ = self.engine().fill_clip(id, Err(String::new()));
             return Err(format!("The sound could not be made ready: {e}"));
         }
         Ok(self.voice_handle(id, None))
+    }
+
+    /// Decodes clips on a thread of their own, as the system mixer does.
+    #[must_use]
+    pub fn decoding_aside(mut self) -> Self {
+        self.decode_aside = true;
+        self
+    }
+
+    /// Why a sound started earlier could not be decoded, once for each file and once taken:
+    /// found out on its decoding thread, after `start` had returned.
+    pub fn take_decode_trouble(&self) -> Option<String> {
+        self.engine().decode_troubles.pending.take()
     }
 }
 

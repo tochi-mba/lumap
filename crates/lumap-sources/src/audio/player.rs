@@ -83,6 +83,12 @@ pub trait AudioOut: Send + Sync {
     /// True when songs can be played at all (the player is there). Asked before a show, so the
     /// check before going live can say so while there is still time to put it right.
     fn available(&self) -> bool;
+    /// Why a sound started earlier cannot be heard after all, once: what `start` could not
+    /// know yet because the sound is made ready after it returns (a clip decoded on a thread
+    /// of its own). `None` when there is nothing new to say.
+    fn take_trouble(&self) -> Option<String> {
+        None
+    }
     /// How loud what it plays is right now: the peak on the left and on the right, 0 to 1.
     /// `None` when it cannot tell, as with a player that runs outside lumap and reports no
     /// levels.

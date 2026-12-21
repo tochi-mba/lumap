@@ -40,7 +40,8 @@ Getting a sound ready never holds up the picture. A sound is decoded in the back
 starts a moment later; a song on surround speakers starts the same way while lumap asks how
 many channels it has (asked once for each song). Whether ffplay is there is asked once, when
 lumap starts. A sound file that hangs ffmpeg is given up after a while and the sound stays
-silent, with the reason in the log.
+silent. A sound that cannot be decoded says why on the status line, once for each file, and in
+the log.
 
 The last moment of a sound is heard whole. When nothing plays any more, lumap lets ffplay play
 what it was sent to the end before it closes, waiting at most a few seconds and never holding

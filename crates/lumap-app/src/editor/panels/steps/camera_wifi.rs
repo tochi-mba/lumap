@@ -61,6 +61,9 @@ pub struct WifiTools {
     pub probe: CameraProbe,
     /// Discovers ONVIF cameras on the local network.
     pub discover_lan: fn(Option<Ipv4Addr>) -> Result<Vec<DiscoveredLanCamera>, String>,
+    /// The address of the Wi-Fi adapter with this name now (`netsh` on Windows), asked off
+    /// the frame by `Re-test stream`.
+    pub adapter_ip: fn(&str) -> Option<Ipv4Addr>,
 }
 
 impl std::fmt::Debug for WifiTools {
@@ -79,6 +82,7 @@ impl Default for WifiTools {
                 probe_camera(target, bind_addr, creds, on_step)
             },
             discover_lan: discover_lan_cameras,
+            adapter_ip: |name| wifi::address_of(name).ok().flatten(),
         }
     }
 }

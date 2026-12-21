@@ -55,6 +55,9 @@ pub struct CamerasUiState {
     pub draft_wifi_url: String,
     /// Inline `Edit / Re-test` state for a `WifiCam` row under `Additional & role cameras`.
     pub editing_wifi: Option<WifiSlotEdit>,
+    /// True while a `Re-test stream` runs, whichever row started it and even after its
+    /// drawer was closed: a second never starts beside it.
+    pub retest_running: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// What stands in place of the picture of a camera lent to another app.

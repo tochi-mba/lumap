@@ -2,6 +2,7 @@
 //! for `CameraKind::WifiCam` slots in `camera_slots.rs` and `camera.rs`.
 
 use crate::editor::camera::CameraHub;
+use crate::editor::panels::steps::camera_wifi::WifiTools;
 use crate::editor::panels::PanelState;
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
@@ -9,12 +10,11 @@ use eframe::egui::{self, Color32, RichText};
 use lumap_core::project::{
     redact_url, strip_url_credentials, CameraKind, CameraRole, CameraSlot, WifiCamProtocol,
 };
-use lumap_sources::live_input::actioncam_wifi as wifi;
 use lumap_sources::live_input::camera::{
-    get_stream_credentials, probe_camera, set_stream_credentials, stream_metadata,
-    CameraCredentials, ProbeReport,
+    get_stream_credentials, set_stream_credentials, stream_metadata, CameraCredentials, ProbeReport,
 };
 use std::net::Ipv4Addr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Inline edit & re-test state for a `CameraKind::WifiCam` slot row.
@@ -112,12 +112,15 @@ impl WifiSlotEdit {
         self.test_report = Some(report);
     }
 
-    fn start_test(&mut self) {
+    /// Starts the re-test on a thread of its own: the adapter's address (`netsh` on Windows,
+    /// stopped after a few seconds) and the probe (its own few seconds) never hold up a frame.
+    /// Nothing starts while another re-test still runs (`running`).
+    fn start_test(&mut self, tools: WifiTools, running: &Arc<AtomicBool>) {
         let url = self.url.trim().to_string();
-        if url.is_empty() {
+        if url.is_empty() || self.testing.is_some() || running.swap(true, Ordering::SeqCst) {
             return;
         }
-        let bind_addr = resolve_adapter_ip(self.adapter.trim());
+        let adapter = self.adapter.trim().to_string();
         let creds = (!self.username.trim().is_empty() || !self.password.is_empty()).then(|| {
             CameraCredentials {
                 username: self.username.trim().to_string(),
@@ -126,28 +129,37 @@ impl WifiSlotEdit {
         });
         let slot: Arc<Mutex<Option<ProbeReport>>> = Arc::default();
         let out = Arc::clone(&slot);
+        let done = Arc::clone(running);
         self.test_report = None;
         self.test_tex = None;
         self.testing = Some(slot);
-        let _ = std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name("lumap-wifi-slot-retest".into())
             .spawn(move || {
-                let report = probe_camera(&url, bind_addr, creds.as_ref(), |_| {});
+                let bind_addr = resolve_adapter_ip(&adapter, tools.adapter_ip);
+                let report = (tools.probe)(&url, bind_addr, creds.as_ref(), &mut |_| {});
                 if let Ok(mut g) = out.lock() {
                     *g = Some(report);
                 }
+                done.store(false, Ordering::SeqCst);
             });
+        if spawned.is_err() {
+            self.testing = None;
+            running.store(false, Ordering::SeqCst);
+        }
     }
 }
 
-fn resolve_adapter_ip(adapter: &str) -> Option<Ipv4Addr> {
+/// The address to bind the probe to: an address typed as it is, an adapter's name looked up
+/// with `lookup`, nothing when none was given.
+fn resolve_adapter_ip(adapter: &str, lookup: fn(&str) -> Option<Ipv4Addr>) -> Option<Ipv4Addr> {
     if adapter.is_empty() {
         return None;
     }
     if let Ok(ip) = adapter.parse::<Ipv4Addr>() {
         return Some(ip);
     }
-    wifi::address_of(adapter).ok().flatten()
+    lookup(adapter)
 }
 
 /// Renders the protocol/resolution pill and adapter/IP line for a Main-role `WifiCam` on the
@@ -253,10 +265,13 @@ pub(super) fn edit_retest_row(
         return;
     }
 
+    let tools = state.cameras_ui.wifi.tools;
+    let running = Arc::clone(&state.cameras_ui.retest_running);
     let Some(edit) = &mut state.cameras_ui.editing_wifi else {
         return;
     };
     edit.poll(ui.ctx());
+    let testing = edit.testing.is_some() || running.load(Ordering::SeqCst);
 
     let mut close_after = false;
     let mut save_clicked = false;
@@ -312,8 +327,8 @@ pub(super) fn edit_retest_row(
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
-                    edit.testing.is_none() && !edit.url.trim().is_empty(),
-                    egui::Button::new(if edit.testing.is_some() {
+                    !testing && !edit.url.trim().is_empty(),
+                    egui::Button::new(if testing {
                         "Testing..."
                     } else {
                         "Re-test stream"
@@ -325,7 +340,7 @@ pub(super) fn edit_retest_row(
                 )
                 .clicked()
             {
-                edit.start_test();
+                edit.start_test(tools, &running);
             }
             if theme::primary_button(ui, "Save changes").clicked() {
                 save_clicked = true;
@@ -338,6 +353,13 @@ pub(super) fn edit_retest_row(
             }
         });
 
+        if testing {
+            ui.label(
+                RichText::new("Testing the stream. This takes a few seconds.")
+                    .weak()
+                    .small(),
+            );
+        }
         if let Some(report) = &edit.test_report {
             if let Some(cand) = &report.working_candidate {
                 ui.label(RichText::new(&cand.summary).color(theme::SIGNAL).small());
