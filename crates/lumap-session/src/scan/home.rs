@@ -4,7 +4,10 @@
 //! lumap's settings ([`unsaved_dir`]). The first save brings them beside the show, and *Save as*
 //! brings a copy of every scan along and rewrites the media names that were relative to the old
 //! folder. Nothing is moved away: undo can still name the old place, and waiting folders nobody
-//! names any more are removed after [`KEPT_DAYS`].
+//! names any more are removed after [`KEPT_DAYS`]. Nothing already in the new place is written
+//! over: a scan folder there (another show's, as `a.toml`, `a.lumap` and `a.lumap.toml` all keep
+//! theirs in `a.scan`, or a file Save As replaced) stays as it is, and the copy goes in a new
+//! folder beside it.
 
 use super::{folders, scan_root, walkaround_store};
 use lumap_core::project::{Project, SourceKind};
@@ -175,9 +178,11 @@ fn renamed(name: &str, from: &Path, to: &Path) -> Option<String> {
 }
 
 /// Brings what `project` names along as its file goes from `from` (`None`: never saved) to
-/// `to`: scans are copied beside it and media names rewritten. With the same file it only
-/// fetches scans that still wait in [`unsaved_dir`]. Returns what could not be brought, for the
-/// user; such a scan keeps its old place.
+/// `to`: scans are copied beside it, each into its projector's folder when none is there and
+/// otherwise into a new one beside it (never over a folder that is there), and media names
+/// rewritten. A scan already in `to`'s scan folder, by any name, is not copied. With the same
+/// file it only fetches scans that still wait in [`unsaved_dir`]. Returns what could not be
+/// brought, for the user; such a scan keeps its old place.
 pub fn bring_home(project: &mut Project, from: Option<&Path>, to: &Path) -> Vec<String> {
     let (old, new) = (base_of(from), base_of(Some(to)));
     let moved = from != Some(to);
@@ -191,13 +196,18 @@ pub fn bring_home(project: &mut Project, from: Option<&Path>, to: &Path) -> Vec<
         if !(moved || is_unsaved(&at)) || !at.join("scan.toml").is_file() {
             continue;
         }
-        if at.starts_with(&root) {
+        // Already in the new show's scan folder, by this name or another (`a.toml` and
+        // `a.lumap.toml` share `a.scan`; `..` or a link): named as it is, nothing copied.
+        if at.starts_with(&root) || folders::holds(&root, &at) {
             output.scan = Some(name_in(&at, &new));
             continue;
         }
-        // An id from a show someone sent may name any folder: it gets none, and keeps its scan
-        // where it was.
-        let Some(home) = folders::folder_of(&root, &output.id) else {
+        // Its projector's own folder when nothing is there; otherwise a new folder beside it,
+        // so a folder that is there (another show's scan, one Undo names, a leftover) is never
+        // written over (see `scan::takes`). The copy is named by the file being saved, so it is
+        // never one the next save may tidy away. An id from a show someone sent may name any
+        // folder: it gets none, and keeps its scan where it was.
+        let Some(home) = super::takes::place_for(&root, &output.id) else {
             troubles.push(format!(
                 "the scan of {:?} ({})",
                 output.id,
@@ -219,8 +229,23 @@ pub fn bring_home(project: &mut Project, from: Option<&Path>, to: &Path) -> Vec<
     }
     let spots = from.map(|from| walkaround_store::folder(&scan_root(from)));
     if let Some(spots) = spots.filter(|dir| dir.is_dir()) {
-        if let Err(e) = copy_folder(&spots, &walkaround_store::folder(&root), &root) {
-            troubles.push(format!("the walkaround photos ({e})"));
+        let there = walkaround_store::folder(&root);
+        // The same folder by another name has nothing to bring. Photos already there (another
+        // show's) are never written over: these stay in their old place.
+        let trouble = if folders::overlap(&spots, &there) {
+            None
+        } else if there.symlink_metadata().is_ok() {
+            Some(format!(
+                "{} already holds walkaround photos",
+                there.display()
+            ))
+        } else {
+            copy_folder(&spots, &there, &root)
+                .err()
+                .map(|e| e.to_string())
+        };
+        if let Some(why) = trouble {
+            troubles.push(format!("the walkaround photos ({why})"));
         }
     }
     each_media_name(project, &mut |name| {

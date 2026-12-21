@@ -15,7 +15,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// A folder of its own in the sandbox for the test `name`, empty.
-fn folder(name: &str) -> PathBuf {
+pub(super) fn folder(name: &str) -> PathBuf {
     let dir = crate::folders::sandbox_root().join("scan-takes").join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -24,17 +24,17 @@ fn folder(name: &str) -> PathBuf {
 
 /// Runs a whole scan of `p` through the camera `name` for the show `dir/show.lumap.toml`,
 /// until it is done, not yet taken in.
-fn scanned(name: &str, dir: &Path) -> (ScanSession, Editor) {
+pub(super) fn scanned(name: &str, dir: &Path) -> (ScanSession, Editor) {
     let (session, editor) = run_scan(name, 0, |n| n.saturating_sub(9), usize::MAX, dir);
     assert_eq!(session.phase(), &Phase::Done, "{:?}", session.problems());
     (session, editor)
 }
 
 /// Every file of a folder, by its name inside it, with what it holds.
-type Files = BTreeMap<PathBuf, Vec<u8>>;
+pub(super) type Files = BTreeMap<PathBuf, Vec<u8>>;
 
 /// Every file under `dir`, by its name inside `dir`, with what it holds.
-fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+pub(super) fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     fn walk(dir: &Path, top: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
@@ -52,7 +52,7 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 /// Takes in what the scan store loads until it is done.
-fn settle(e: &mut Editor) {
+pub(super) fn settle(e: &mut Editor) {
     let until = Instant::now() + Duration::from_mins(2);
     while e.scans.any_loading() && Instant::now() < until {
         e.scans.receive();
@@ -63,14 +63,14 @@ fn settle(e: &mut Editor) {
 }
 
 /// The folder the show points projector `id` at.
-fn named(e: &Editor, id: &str) -> PathBuf {
+pub(super) fn named(e: &Editor, id: &str) -> PathBuf {
     let name = e.project.output(id).unwrap().scan.clone().expect("a scan");
     lumap_sources::resolve(&name, &e.base_dir())
 }
 
 /// The folder holds what the show says projector `p` has, and the store serves the scan in it,
 /// taken through the camera `camera`.
-fn serves(e: &mut Editor, want: &BTreeMap<PathBuf, Vec<u8>>, camera: &str) {
+pub(super) fn serves(e: &mut Editor, want: &BTreeMap<PathBuf, Vec<u8>>, camera: &str) {
     settle(e);
     let at = named(e, "p");
     assert!(files(&at) == *want, "{} holds another scan", at.display());

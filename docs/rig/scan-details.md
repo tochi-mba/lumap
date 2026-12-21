@@ -56,7 +56,16 @@ autosave once named, the ones Undo could still bring back when the show was last
 it was closed, scans taken before an autosave was brought back, a scan taken in shortly before
 lumap stopped and never saved, and folders another window made. They take room on the disk and do nothing else. Save As copies only
 the scans the show has into the new show's folder; undo there can still reach the scans in the
-old show's folder.
+old show's folder. Save As never writes over a scan that is already in the new place. When you
+save over another show's file, or beside a show whose scans share the folder (`gala.toml`,
+`gala.lumap` and `gala.lumap.toml` all keep theirs in `gala.scan`), or a show is saved for the
+first time into a folder that still holds a scan, the scan already there keeps every file, and
+the show you saved gets its own copy in a new folder beside it (`<projector>.take-...`). That
+copy is named by the file you saved, so it is never removed. Walkaround photos already in the
+new place are kept too; the show's own then stay in its old folder, and the status bar says
+so. Save As onto the show's own file, however it is written, copies nothing. Plain Save to the
+show's own file copies nothing either: it only brings in a scan still waiting from before the
+show had a file.
 
 A scan is taken only into the show it was made for. If another show was opened, or this one
 saved under a new name, while the scan ran, or a show started, the new scan is put away, the
