@@ -254,6 +254,10 @@ fn render_project(
         eprintln!("warning: {w}");
     }
     lumap_session::room_scan::attach(&project, &scans, &mut sources);
+    // Hand the project to its sources, as the editor's frame does before it draws: a solid's
+    // soft light, a Last Light or a Borrow a Colour piece reads its settings from the project
+    // here, and would otherwise draw as a plain flat colour.
+    sources.sync(&project);
     lumap_sources::live_input::localtime::wait_ready(FILE_WAIT);
     sources.poll();
     wait_for_widget_files(&mut sources);

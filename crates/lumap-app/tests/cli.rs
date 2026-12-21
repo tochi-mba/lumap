@@ -236,6 +236,49 @@ fn render_writes_pngs_with_the_software_renderer() {
         .failure();
 }
 
+/// A solid marked with soft-light settings in the show file (`[solid_light.<id>]`) renders
+/// warm with a dark soft edge, as the editor draws it, not as a plain flat white.
+#[test]
+fn render_draws_a_solid_with_its_soft_light_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lamp.lumap.toml");
+    std::fs::write(
+        &path,
+        "schema_version = 1\n\
+         name = \"Lamp\"\n\n\
+         [[sources]]\nid = \"lamp\"\nkind = \"solid\"\ncolor = [1.0, 1.0, 1.0, 1.0]\n\n\
+         [[outputs]]\nid = \"main\"\nwidth = 320\nheight = 180\n\n\
+         [[surfaces]]\nid = \"wall\"\noutput = \"main\"\nsource = \"lamp\"\n\n\
+         [solid_light.lamp]\nwarmth_k = 2400.0\nsoft_edge_pct = 20.0\n",
+    )
+    .unwrap();
+    let out = dir.path().join("lamp.png");
+    lumap()
+        .args([
+            "render",
+            path.to_str().unwrap(),
+            "--software",
+            "--out",
+            out.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let img = image::open(&out).unwrap().to_rgba8();
+    let (w, h) = img.dimensions();
+    let corner = img.get_pixel(0, 0).0;
+    let centre = img.get_pixel(w / 2, h / 2).0;
+    // The soft edge fades to black at the border; a flat white solid is white there.
+    assert!(
+        corner[0] < 60 && corner[1] < 60 && corner[2] < 60,
+        "the corner should be dark, got {corner:?}"
+    );
+    // 2400 K is warm: more red than blue in the middle, where a flat white is even.
+    assert!(
+        centre[0] > 200 && i32::from(centre[0]) - i32::from(centre[2]) > 40,
+        "the middle should be warm white, got {centre:?}"
+    );
+}
+
 #[test]
 fn render_uses_the_gpu_when_one_is_available() {
     let dir = tempfile::tempdir().unwrap();
