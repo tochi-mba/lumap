@@ -240,6 +240,26 @@ Example: List the rooms you saved.
 lumap mappings
 ```
 
+## lumap scans
+
+List the room scans in a show's scan folder that nothing names any more, with their sizes; with `--yes`, move them into `<show>.scan/deleted`, kept 30 days.
+
+```text
+lumap scans [OPTIONS] <PROJECT>
+```
+
+| Option | What it does | If you leave it out |
+|---|---|---|
+| `--clean` | Look for scans nothing names (what this command does; the flag says so in scripts) | - |
+| `--yes` | Move the listed scans away. Refused while lumap is open | - |
+| `<PROJECT>` | The show file | you must give it |
+
+Example: List the room scans the show no longer uses, with their sizes; add --yes to move them away.
+
+```text
+lumap scans --clean show.lumap.toml
+```
+
 ## lumap logs why
 
 Say how a run ended and why, as far as its log shows: clean, a crash, a hang, a kill; what was slow; how busy the machine was; the last minute; what the log cannot tell.
