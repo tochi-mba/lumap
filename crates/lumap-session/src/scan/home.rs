@@ -7,7 +7,8 @@
 //! names any more are removed after [`KEPT_DAYS`]. Nothing already in the new place is written
 //! over: a scan folder there (another show's, as `a.toml`, `a.lumap` and `a.lumap.toml` all keep
 //! theirs in `a.scan`, or a file Save As replaced) stays as it is, and the copy goes in a new
-//! folder beside it.
+//! folder beside it. Walkaround photos too: when another show's are in the new scan folder,
+//! this show's copy goes in a folder beside them that the show file names (`walkaround`).
 
 use super::{folders, scan_root, walkaround_store};
 use lumap_core::project::{Project, SourceKind};
@@ -227,26 +228,9 @@ pub fn bring_home(project: &mut Project, from: Option<&Path>, to: &Path) -> Vec<
     if !moved {
         return troubles;
     }
-    let spots = from.map(|from| walkaround_store::folder(&scan_root(from)));
-    if let Some(spots) = spots.filter(|dir| dir.is_dir()) {
-        let there = walkaround_store::folder(&root);
-        // The same folder by another name has nothing to bring. Photos already there (another
-        // show's) are never written over: these stay in their old place.
-        let trouble = if folders::overlap(&spots, &there) {
-            None
-        } else if there.symlink_metadata().is_ok() {
-            Some(format!(
-                "{} already holds walkaround photos",
-                there.display()
-            ))
-        } else {
-            copy_folder(&spots, &there, &root)
-                .err()
-                .map(|e| e.to_string())
-        };
-        if let Some(why) = trouble {
-            troubles.push(format!("the walkaround photos ({why})"));
-        }
+    let spots = from.map(|from| walkaround_store::photos_of(project, &old, &scan_root(from)));
+    if let Some(why) = bring_photos(project, spots.as_deref(), &new, &root) {
+        troubles.push(format!("the walkaround photos ({why})"));
     }
     each_media_name(project, &mut |name| {
         if let Some(now) = renamed(name, &old, &new) {
@@ -254,6 +238,44 @@ pub fn bring_home(project: &mut Project, from: Option<&Path>, to: &Path) -> Vec<
         }
     });
     troubles
+}
+
+/// Brings the walkaround photos at `spots` (`None`: an unsaved show, its photos not on disk yet)
+/// into the scan folder `root` of the show whose folder is `new`, and names where they are in
+/// `project`. Into `root`'s own walkaround folder when nothing is there; otherwise into a new
+/// folder beside it, so another show's photos there are never written over or read as these.
+/// The copy is whole or not there at all: when it fails, the show goes on naming its photos in
+/// their old place, which nothing changes, and why is returned for the user.
+fn bring_photos(
+    project: &mut Project,
+    spots: Option<&Path>,
+    new: &Path,
+    root: &Path,
+) -> Option<String> {
+    let there = walkaround_store::folder(root);
+    let taken = there.symlink_metadata().is_ok();
+    let spots = spots.filter(|dir| dir.is_dir());
+    let (name, trouble) = match spots {
+        // The same folder by another name has nothing to bring.
+        Some(spots) if folders::overlap(spots, &there) => (None, None),
+        // Already beside the new show's scans (`a.toml` and `a.lumap.toml` share `a.scan`).
+        Some(spots) if folders::holds(root, spots) => (Some(name_in(spots, new)), None),
+        Some(spots) => {
+            let home = if taken {
+                folders::photos(&there)
+            } else {
+                there.clone()
+            };
+            match copy_folder(spots, &home, root) {
+                Ok(()) => ((home != there).then(|| name_in(&home, new)), None),
+                Err(e) => (Some(name_in(spots, new)), Some(e.to_string())),
+            }
+        }
+        // No photos yet: those there are another show's, so these get a place of their own.
+        None => (taken.then(|| name_in(&folders::photos(&there), new)), None),
+    };
+    project.walkaround = name;
+    trouble
 }
 
 /// After undo in a show that has moved: names that are relative to one of the folders it was in

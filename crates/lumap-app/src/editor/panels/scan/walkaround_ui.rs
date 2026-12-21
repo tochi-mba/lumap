@@ -365,9 +365,9 @@ fn check_live_spot(wk: &mut WalkaroundState, live: &Gray) {
     wk.last_check = Some(check);
 }
 
-/// Where a show's walkaround spots are kept: beside its scans.
+/// Where a show's walkaround spots are kept: beside its scans, or where its file names them.
 fn spots_folder(editor: &Editor) -> std::path::PathBuf {
-    walkaround_store::folder(&editor.scan_root())
+    editor.walkaround_dir()
 }
 
 /// Saves the spots with the show's scans; says so when that fails. An unsaved show keeps them

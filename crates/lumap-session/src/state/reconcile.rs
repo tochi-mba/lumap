@@ -82,6 +82,8 @@ impl Editor {
         let prev = self.project.clone();
         let did = self.history.undo(&mut self.project);
         if did {
+            // Where the walkaround photos are is not an edit: only Save As moves them.
+            self.project.walkaround.clone_from(&prev.walkaround);
             self.find_moved_files();
             self.dirty = true;
             self.reconcile_after_project_change(&prev);
@@ -110,6 +112,8 @@ impl Editor {
         let prev = self.project.clone();
         let did = self.history.redo(&mut self.project);
         if did {
+            // Where the walkaround photos are is not an edit: only Save As moves them.
+            self.project.walkaround.clone_from(&prev.walkaround);
             self.find_moved_files();
             self.dirty = true;
             self.reconcile_after_project_change(&prev);

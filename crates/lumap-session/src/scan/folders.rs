@@ -135,6 +135,13 @@ pub fn take(to: &Path) -> PathBuf {
     fresh_beside(to, TAKE)
 }
 
+/// A folder beside walkaround folder `to`, unlike any other, for a show's walkaround photos
+/// when another show's are in `to` (see `scan::home::bring_home`). Never a projector's folder
+/// nor a take of one ([`take_of`] does not read it).
+pub fn photos(to: &Path) -> PathBuf {
+    fresh_beside(to, ".photos-")
+}
+
 /// The projector whose taken scan the folder `name` holds (see [`take`]), when it is one.
 pub fn take_of(name: &str) -> Option<&str> {
     let (id, rest) = name.split_once('.')?;

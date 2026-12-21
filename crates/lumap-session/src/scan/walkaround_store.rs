@@ -13,6 +13,16 @@ pub fn folder(scan_root: &Path) -> PathBuf {
     scan_root.join("walkaround")
 }
 
+/// Where the walkaround photos of `project` are, the show's folder being `base` and its scans
+/// in `scan_root`: the folder the show names (after a Save As beside another show's photos),
+/// otherwise [`folder`].
+pub fn photos_of(project: &lumap_core::Project, base: &Path, scan_root: &Path) -> PathBuf {
+    project.walkaround.as_deref().map_or_else(
+        || folder(scan_root),
+        |name| lumap_sources::resolve(name, base),
+    )
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Stored {
     label: String,

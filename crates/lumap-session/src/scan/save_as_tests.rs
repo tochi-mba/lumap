@@ -2,7 +2,8 @@
 //! show whose file name shares its scan folder (`a.toml` and `a.lumap.toml` both keep theirs in
 //! `a.scan`), or a first save into a folder with a scan left there, the scan folder that is
 //! there keeps every file, and the saved show gets its own copy in a new folder beside it. Save
-//! As onto the show's own file copies nothing. Whole scans through a fake camera, in folders
+//! As onto the show's own file copies nothing. Walkaround photos the same: never written over,
+//! never read as the saved show's, its own copied beside them. Whole scans through a fake camera, in folders
 //! inside the test sandbox.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -66,13 +67,36 @@ fn save_as_onto_another_shows_file_keeps_that_shows_scan_whole() {
     drop(b);
     // Each show has walkaround photos too.
     let b_spot = walkaround(&scan_root(&b_show), "b's spot");
-    walkaround(&scan_root(a.path.as_deref().unwrap()), "a's spot");
+    let a_spot = walkaround(&scan_root(a.path.as_deref().unwrap()), "a's spot");
 
     // Show a is saved as show b's file, which the person agreed to replace.
     a.save_as(&b_show).unwrap();
     assert!(files(&b_scan) == b_files, "show b's scan was written over");
     assert_eq!(std::fs::read_to_string(&b_spot).unwrap(), "b's spot");
-    assert!(a.status.contains("walkaround photos"), "{}", a.status);
+    // Show a's photos get their own copy beside show b's, and the old ones stay.
+    assert!(!a.status.contains("walkaround photos"), "{}", a.status);
+    assert_eq!(std::fs::read_to_string(&a_spot).unwrap(), "a's spot");
+    let photos = a.walkaround_dir();
+    let b_photos = scan_root(&b_show).join("walkaround");
+    assert_ne!(
+        photos.canonicalize().unwrap(),
+        b_photos.canonicalize().unwrap()
+    );
+    assert!(
+        folders::holds(&scan_root(&b_show), &photos),
+        "{}",
+        photos.display()
+    );
+    let copied = photos.join("spot-1").join("spot.toml");
+    assert_eq!(std::fs::read_to_string(copied).unwrap(), "a's spot");
+    assert!(!listed(&scan_root(&b_show))
+        .iter()
+        .any(|n| n.ends_with(".coming")));
+    // Undo does not send the show back to show b's photos; the saved file names its own.
+    a.edit(|p| p.name = "later".into());
+    assert!(a.undo());
+    assert_eq!(a.walkaround_dir(), photos);
+    assert_eq!(Editor::open(&b_show).unwrap().walkaround_dir(), photos);
     let now = named(&a, "p");
     assert_ne!(now, b_scan);
     assert!(
@@ -85,7 +109,8 @@ fn save_as_onto_another_shows_file_keeps_that_shows_scan_whole() {
         "the copy is not show a's whole scan"
     );
     // The walkaround folders hold files no scan reads: out of the way before the shows open.
-    std::fs::remove_dir_all(scan_root(&b_show).join("walkaround")).unwrap();
+    std::fs::remove_dir_all(&b_photos).unwrap();
+    std::fs::remove_dir_all(&photos).unwrap();
 
     // The saved file serves show a's scan; the copy of show b's still serves show b's.
     serves(&mut opened(&b_show), &a_files, cams[0]);
@@ -200,4 +225,26 @@ fn a_first_save_beside_a_scan_left_there_keeps_it_and_brings_its_own() {
     );
     std::fs::remove_dir_all(&waiting).unwrap();
     serves(&mut opened(&night), &mine, cams[0]);
+}
+
+#[test]
+fn save_as_beside_another_shows_walkaround_photos_gives_this_show_a_place_of_its_own() {
+    let (src, to_dir) = (folder("photos-own-src"), folder("photos-own-to"));
+    // Another show's photos in `night.scan/walkaround`, its file gone.
+    let night = to_dir.join("night.lumap.toml");
+    let theirs = walkaround(&scan_root(&night), "theirs");
+
+    // A show with no walkaround photos yet is saved as `night`.
+    let (mut e, _) = saved_show("camera (photos own place test)", &src);
+    e.save_as(&night).unwrap();
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs");
+    let mine = e.walkaround_dir();
+    assert_ne!(mine, scan_root(&night).join("walkaround"));
+    assert!(mine.starts_with(scan_root(&night)), "{}", mine.display());
+    assert!(!mine.exists(), "nothing is made before a photo is taken");
+    // Photos saved where the show keeps them never land among the other show's.
+    crate::scan::walkaround_store::save(&mine, &[]).unwrap();
+    assert!(mine.is_dir());
+    assert_eq!(Editor::open(&night).unwrap().walkaround_dir(), mine);
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs");
 }

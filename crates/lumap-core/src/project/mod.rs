@@ -254,6 +254,10 @@ pub struct Project {
     /// (`/show/go_guard`). 0 switches the guard off.
     #[serde(default, skip_serializing_if = "is_no_guard")]
     pub go_guard: f64,
+    /// Where the walkaround photos are when not in `<show>.scan/walkaround`, as scans are named
+    /// (from the show's folder): Save As puts its copy beside another show's photos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walkaround: Option<String>,
     /// Sources.
     #[serde(default)]
     pub sources: Vec<Source>,
@@ -345,6 +349,7 @@ impl Default for Project {
             music_volume: 1.0,
             outside_music: false,
             go_guard: 0.0,
+            walkaround: None,
             sources: Vec::new(),
             outputs: Vec::new(),
             surfaces: Vec::new(),

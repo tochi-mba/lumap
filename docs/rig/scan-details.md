@@ -62,8 +62,11 @@ save over another show's file, or beside a show whose scans share the folder (`g
 first time into a folder that still holds a scan, the scan already there keeps every file, and
 the show you saved gets its own copy in a new folder beside it (`<projector>.take-...`). That
 copy is named by the file you saved, so it is never removed. Walkaround photos already in the
-new place are kept too; the show's own then stay in its old folder, and the status bar says
-so. Save As onto the show's own file, however it is written, copies nothing. Plain Save to the
+new place are kept too: the show's own photos get their own copy in a new folder beside them
+(`walkaround.photos-...`), which the show file names, and a show with no photos yet gets a
+place of its own there, so it never reads another show's photos as its own. The old show's
+photos stay where they are. If the copy cannot be made, nothing half-copied is left, the show
+goes on using its photos in the old folder, and the status bar says so. Save As onto the show's own file, however it is written, copies nothing. Plain Save to the
 show's own file copies nothing either: it only brings in a scan still waiting from before the
 show had a file.
 

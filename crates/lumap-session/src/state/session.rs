@@ -60,6 +60,12 @@ impl Editor {
             .map_or_else(|| self.homes.unsaved.clone(), Path::to_path_buf)
     }
 
+    /// Where this show's walkaround photos are kept: beside its scans, or in the folder its file
+    /// names when Save As found another show's photos there (see `scan::home::bring_home`).
+    pub fn walkaround_dir(&self) -> PathBuf {
+        crate::scan::walkaround_store::photos_of(&self.project, &self.base_dir(), &self.scan_root())
+    }
+
     /// Saves to `path` and adopts it. The show's scans and the names of its media come along
     /// (see `scan::home`).
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
