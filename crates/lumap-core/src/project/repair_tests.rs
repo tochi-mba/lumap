@@ -123,6 +123,146 @@ fn a_damaged_file_opens_with_every_number_in_range_and_says_what_changed() {
     assert!(again.repair().is_empty());
 }
 
+/// A show whose room, music and cue times were written as `nan` and `inf` by hand.
+const NOT_NUMBERS: &str = r#"
+schema_version = 2
+name = "not numbers"
+
+[[outputs]]
+id = "o"
+width = 1280
+height = 720
+
+[[sources]]
+id = "red"
+kind = "solid"
+color = [1.0, 0.0, 0.0, 1.0]
+
+[[surfaces]]
+id = "s"
+output = "o"
+source = "red"
+
+[[cues]]
+id = "a"
+fade_seconds = inf
+follow_seconds = nan
+
+[[cues]]
+id = "b"
+fade_seconds = nan
+
+[soundtrack]
+crossfade = nan
+length = inf
+
+[[soundtrack.tracks]]
+path = "song.mp3"
+seconds = nan
+
+[ambient]
+enabled = true
+fade_seconds = nan
+after_seconds = inf
+sound_level = nan
+part_cross_minutes = -inf
+
+[ambient.presence]
+motion_threshold = inf
+stay_threshold = nan
+rest_level = -inf
+
+[[ambient.pieces]]
+id = "clock"
+surface = "s"
+source = "red"
+opacity = nan
+
+[ambient.pieces.zone]
+x = 0.1
+y = nan
+w = inf
+h = 0.2
+"#;
+
+#[test]
+fn nan_and_inf_anywhere_open_as_defaults_and_each_is_said() {
+    let (p, said) = Project::from_toml_repaired(NOT_NUMBERS).unwrap();
+    let a = &p.ambient;
+    assert_eq!(a.fade_seconds, 3.0);
+    assert_eq!(a.leave_seconds(), crate::project::FASTEST_LEAVE);
+    assert_eq!(a.after_seconds, 20.0);
+    assert_eq!(a.sound_level, 0.8);
+    assert_eq!(a.part_cross_minutes, 5.0);
+    let presence = &a.presence;
+    assert_eq!(presence.motion_threshold, 0.06);
+    let fresh = crate::presence::PresenceConfig::default();
+    assert_eq!(presence.stay_threshold, fresh.stay_threshold);
+    assert_eq!(presence.rest_level, fresh.rest_level);
+    let piece = &a.pieces[0];
+    assert_eq!(piece.opacity, 1.0);
+    let zone = piece.zone.unwrap();
+    assert_eq!((zone.x, zone.y, zone.w, zone.h), (0.0, 0.0, 1.0, 1.0));
+    assert_eq!(
+        (p.cues[0].fade_seconds, p.cues[0].follow_seconds),
+        (0.0, None)
+    );
+    assert_eq!(p.cues[1].fade_seconds, 0.0);
+    assert_eq!(p.soundtrack.crossfade, 0.0);
+    assert_eq!(p.soundtrack.length, None);
+    assert_eq!(p.soundtrack.tracks[0].seconds, 0.0);
+    for needle in [
+        "motion_threshold",
+        "stay_threshold",
+        "rest_level",
+        "ambient scene's fade",
+        "ambient scene's wait",
+        "ambient scene's volume",
+        "day-part crossfade",
+        "Ambient piece clock's opacity",
+        "Ambient piece clock's zone",
+        "Cue a's fade",
+        "Cue a's follow time",
+        "Cue b's fade",
+        "music's crossfade",
+        "music's length",
+        "length of song.mp3",
+    ] {
+        assert!(
+            said.iter().any(|s| s.contains(needle)),
+            "{needle}: {said:?}"
+        );
+    }
+    assert_eq!(said.len(), 15, "{said:?}");
+    assert!(
+        said.iter().all(|s| !s.contains("NaN in the file, outside")),
+        "{said:?}"
+    );
+    // What opening put right is saved as numbers and opens again with nothing to say.
+    let (again, said) = Project::from_toml_repaired(&p.to_toml().unwrap()).unwrap();
+    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(again, p);
+}
+
+#[test]
+fn a_show_opened_with_nan_and_inf_runs_its_cues_and_room_without_ending_lumap() {
+    let mut p = Project::from_toml(NOT_NUMBERS).unwrap();
+    let mut runner = crate::cues::CueRunner::default();
+    let cues = p.cues.clone();
+    runner.go(&p, &cues[0], 0, 0.0);
+    for patch in runner.tick(0.5) {
+        let _ = p.apply_patch(&patch);
+    }
+    assert_eq!(runner.fade.as_ref().map_or(1.0, |f| f.progress(0.5)), 1.0);
+    assert_eq!(crate::cues::run_seconds(&p.cues), None);
+    assert!(p.soundtrack.seconds().is_finite());
+    let mut flow = crate::presence::PresenceFlow::default();
+    for k in 0..20 {
+        let out = flow.tick(f64::from(k), 0.0, None, &p.ambient.presence);
+        assert!(out.shown_level().is_finite());
+    }
+}
+
 #[test]
 fn a_sound_file_is_left_exactly_as_it_was() {
     let demo = super::super::demo_project();

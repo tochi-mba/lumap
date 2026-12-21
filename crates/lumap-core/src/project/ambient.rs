@@ -476,9 +476,14 @@ impl Ambient {
         self.pieces.iter().any(|p| p.hours.is_some())
     }
 
-    /// Seconds the scene takes to leave when a show starts.
+    /// Seconds the scene takes to leave when a show starts: always a number from 0 to
+    /// [`FASTEST_LEAVE`], even for a fade that is not one.
     pub fn leave_seconds(&self) -> f64 {
-        self.fade_seconds.clamp(0.0, FASTEST_LEAVE)
+        if self.fade_seconds.is_finite() {
+            self.fade_seconds.clamp(0.0, FASTEST_LEAVE)
+        } else {
+            FASTEST_LEAVE
+        }
     }
 
     /// Reads `/ambient/...`.

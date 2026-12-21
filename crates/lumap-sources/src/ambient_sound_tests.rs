@@ -135,6 +135,25 @@ fn live_level_changes_without_restart_and_go_fades_out_smoothly() {
 }
 
 #[test]
+fn a_leave_fade_that_is_not_a_number_still_fades_the_sounds_out() {
+    let out = Arc::new(crate::audio::player::FakeOut::default());
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("loop.wav");
+    std::fs::write(&wav, b"RIFF").unwrap();
+    let mut mgr = dummy_mgr(out.clone(), dir.path().join("cache"));
+    let mut p = demo_project();
+    put_sound(&mut p, "bird", &wav, 1.0);
+    start_sounding(&mut mgr, &out, &p, dir.path());
+    assert_eq!(mgr.sounding(), vec!["bird"]);
+    // Blackout with a leave time that is not a number: the sounds go, lumap keeps running.
+    mgr.tick_mix(&p, dir.path(), 1.0, true, f64::NAN, None, None);
+    assert!(mgr.sounding().is_empty());
+    start_sounding(&mut mgr, &out, &p, dir.path());
+    mgr.fade_out_all(f64::INFINITY);
+    assert!(mgr.sounding().is_empty());
+}
+
+#[test]
 fn a_built_in_soundscape_is_computed_into_the_cache_then_placed_and_played() {
     let out = Arc::new(crate::audio::player::FakeOut::default());
     let dir = tempfile::tempdir().unwrap();

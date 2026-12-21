@@ -32,6 +32,17 @@ impl Said {
             *v = held;
         }
     }
+
+    /// Puts `default` in place of a value that is not a number at all, leaving every number
+    /// as it is: for a time whose range the app keeps where it uses it.
+    fn finite(&mut self, what: &str, v: &mut f64, default: f64) {
+        if !v.is_finite() {
+            self.0.push(format!(
+                "{what} was {v} in the file, not a number: it is {default} now."
+            ));
+            *v = default;
+        }
+    }
 }
 
 /// True for a crop that keeps inside its source and at least [`MIN_CROP`] each way.
@@ -130,11 +141,95 @@ impl Project {
             );
             self.night_mode = night;
         }
+        repair_ambient(&mut self.ambient, &mut said);
+        repair_cues(&mut self.cues, &mut said);
+        repair_soundtrack(&mut self.soundtrack, &mut said);
         for song in &mut self.beatmap.songs {
             repair_song(song, &mut said);
         }
         said.0.extend(crate::autoshow::free_own_ids(self));
         said.0
+    }
+}
+
+/// The ambient scene's times, levels, pieces and zones (its presence numbers are done with the
+/// rest of the room's).
+fn repair_ambient(a: &mut super::Ambient, said: &mut Said) {
+    let d = super::Ambient::default();
+    said.finite(
+        "The ambient scene's wait",
+        &mut a.after_seconds,
+        d.after_seconds,
+    );
+    said.finite(
+        "The ambient scene's fade",
+        &mut a.fade_seconds,
+        d.fade_seconds,
+    );
+    let cross = &mut a.part_cross_minutes;
+    said.number(
+        "The ambient scene's day-part crossfade",
+        cross,
+        0.0,
+        60.0,
+        d.part_cross_minutes,
+    );
+    said.number(
+        "The ambient scene's brightness",
+        &mut a.level,
+        0.0,
+        1.0,
+        d.level,
+    );
+    let loud = &mut a.sound_level;
+    said.number("The ambient scene's volume", loud, 0.0, 1.0, d.sound_level);
+    for piece in &mut a.pieces {
+        let id = piece.id.clone();
+        let what = format!("Ambient piece {id}'s opacity");
+        said.number(&what, &mut piece.opacity, 0.0, 1.0, 1.0);
+        for layer in &mut piece.layers {
+            let what = format!("Layer {} of ambient piece {id}'s opacity", layer.id);
+            said.number(&what, &mut layer.opacity, 0.0, 1.0, 1.0);
+        }
+        let Some(z) = piece.zone else { continue };
+        if ![z.x, z.y, z.w, z.h].iter().all(|v| v.is_finite()) {
+            said.0.push(format!(
+                "Ambient piece {id}'s zone was not a place in the file: it takes the whole \
+                 surface now."
+            ));
+            piece.zone = Some(crate::ambient::zones::Zone::new(z.x, z.y, z.w, z.h));
+        }
+    }
+}
+
+/// A cue's fade and follow time: a fade that is not a number is a cut, and a follow time that
+/// is not a number waits for GO.
+fn repair_cues(cues: &mut [crate::cues::Cue], said: &mut Said) {
+    for cue in cues {
+        let what = format!("Cue {}'s fade", cue.id);
+        said.finite(&what, &mut cue.fade_seconds, 0.0);
+        if cue.follow_seconds.is_some_and(|w| !w.is_finite()) {
+            said.0.push(format!(
+                "Cue {}'s follow time was not a number in the file: it waits for GO now.",
+                cue.id
+            ));
+            cue.follow_seconds = None;
+        }
+    }
+}
+
+/// The music's crossfade, length and song lengths.
+fn repair_soundtrack(s: &mut crate::soundtrack::Soundtrack, said: &mut Said) {
+    said.finite("The music's crossfade", &mut s.crossfade, 0.0);
+    if s.length.is_some_and(|l| !l.is_finite()) {
+        said.0.push(
+            "The music's length was not a number in the file: it plays to the end now.".into(),
+        );
+        s.length = None;
+    }
+    for track in &mut s.tracks {
+        let what = format!("The length of {}", track.path);
+        said.finite(&what, &mut track.seconds, 0.0);
     }
 }
 
