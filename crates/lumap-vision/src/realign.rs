@@ -274,7 +274,8 @@ pub fn realign_from_dot_photos(
         scan_corr,
         settings,
     ) {
-        Ok(ok) => CameraMove::from_measure(ok, settings),
+        Ok(Some(measure)) => CameraMove::from_measure(measure, settings),
+        Ok(None) => CameraMove::unmeasured(),
         Err(reason) => return RealignVerdict::ScanAgain { reason },
     };
     let matches = detect_dot_matches(
@@ -316,9 +317,16 @@ pub fn realign_from_dot_photos(
             reason: "Too many matched spots landed outside the scanned map; scan again.".into(),
         };
     }
+    let face_spots: Vec<(Vec2, &str)> = spots
+        .iter()
+        .filter_map(|s| s.face_id.as_deref().map(|f| (s.proj, f)))
+        .collect();
     fit::evaluate_projector_fit(
         &pairs,
-        &tags,
+        &fit::Tags {
+            per_pair: &tags,
+            face_spots: &face_spots,
+        },
         (spots.len(), matches.len()),
         scan_corr,
         cam,
@@ -347,10 +355,11 @@ pub fn realign_from_white_black(
         scan_corr,
         settings,
     ) {
-        Ok(ok) => ok,
+        Ok(Some(measure)) => CameraMove::from_measure(measure, settings),
+        Ok(None) => CameraMove::unmeasured(),
         Err(reason) => return RealignVerdict::ScanAgain { reason },
     };
-    let Ok(cam_inv) = Homography::from_matrix(*cam.0.inverse_matrix()) else {
+    let Ok(cam_inv) = Homography::from_matrix(*cam.homography.inverse_matrix()) else {
         return RealignVerdict::ScanAgain {
             reason: "Camera homography was singular; scan again.".into(),
         };
@@ -387,18 +396,23 @@ pub fn realign_from_white_black(
     finish_white_black(scan_corr, cam, then_c, now_c, settings)
 }
 
+/// The verdict from the projector's footprint corners in the scan (`then_c`) and now (`now_c`,
+/// the camera's move taken out), under the same guards as the dots: a camera move that is not
+/// believed (or not measured) leaves only "unchanged", and a footprint move no knock gives a
+/// projector is "scan again".
 fn finish_white_black(
     corr: &Correspondence,
-    (cam_move, camera_score, camera_shift_px): (Homography, f64, f64),
+    cam: CameraMove,
     then_c: [Vec2; 4],
     now_c: [Vec2; 4],
     settings: &RealignSettings,
 ) -> RealignVerdict {
+    let (cam_move, camera_shift_px) = (cam.homography, cam.shift_px);
     let mut res = RealignResult {
         subject: MovedSubject::None,
         camera_move: Homography::identity(),
         projector_move: Homography::identity(),
-        camera_score,
+        camera_score: cam.score,
         camera_shift_px,
         projector_shift_px: 0.0,
         matched_spots: 4,
@@ -421,6 +435,11 @@ fn finish_white_black(
         res.subject = MovedSubject::Camera;
         res.camera_move = cam_move;
         return RealignVerdict::Repaired(res);
+    }
+    if !cam.trusted {
+        return RealignVerdict::ScanAgain {
+            reason: cam.why_not_trusted(),
+        };
     }
     let pc = shift::image_corners(corr.proj_w, corr.proj_h);
     let (Ok(ho), Ok(hn)) = (
@@ -445,6 +464,13 @@ fn finish_white_black(
     ) {
         return RealignVerdict::ScanAgain {
             reason: "Footprint homography was ill-conditioned; scan again.".into(),
+        };
+    }
+    if !fit::plausible_bump(&proj_move, corr.proj_w, corr.proj_h) {
+        return RealignVerdict::ScanAgain {
+            reason: "The projector's fitted move is larger or more slanted than a bump gives; \
+                     scan again."
+                .into(),
         };
     }
     let ps = shift::measure_shifts(&proj_move, corr.proj_w, corr.proj_h).0;
@@ -590,7 +616,7 @@ fn estimate_camera_move(
     now: NowPhotos<'_>,
     corr: &Correspondence,
     settings: &RealignSettings,
-) -> Result<(Homography, f64, f64), String> {
+) -> Result<Option<(Homography, f64, f64)>, String> {
     let (mask, cnt) = camera_mask(corr);
     let room_scan = blend_mid(sw, sb);
     let masked = |photo: &Gray| {
@@ -617,16 +643,16 @@ fn estimate_camera_move(
         } else {
             Homography::identity()
         };
-        return Ok((h, res.score, res.max_corner_shift));
+        return Ok(Some((h, res.score, res.max_corner_shift)));
     }
     // No answer comes both when the scan's photos have too little texture to measure anything
     // (a bare wall: the camera is taken as still) and when they have enough and the photo now
     // does not match them (somebody in most of the picture, a blank photo): only the first may
-    // be taken as a still camera.
+    // be taken as a still camera, and even that is a guess no repair may rest on (`None`).
     let measurable =
         has_texture(sb) || (cnt >= 128 && ecc_can_measure(&room_scan, &mask, &settings.ecc));
     if !measurable {
-        return Ok((Homography::identity(), 1.0, 0.0));
+        return Ok(None);
     }
     Err("Camera view did not match the scan room photo (blocked, blank, or moved too far); scan again.".into())
 }

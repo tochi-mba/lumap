@@ -1,6 +1,7 @@
 //! What moved, from the guard dots once the camera's move is taken out of them: nothing, the
-//! camera, the projector (one homography moves every dot) or a thing in the room (a cluster of
-//! a named face's dots moved and the rest stayed where the scan saw them).
+//! camera, the projector (one homography moves every dot) or a thing in the room (a named
+//! face's dots and the dots around it moved, and the rest, spread over the picture, stayed
+//! where the scan saw them).
 
 use super::{proj_per_cam, MovedSubject, RealignResult, RealignSettings, RealignVerdict};
 use crate::{correspondence::Correspondence, homography, shift};
@@ -14,6 +15,14 @@ use std::collections::HashMap;
 /// camera's.
 pub(super) const CAMERA_TRUST: f64 = 0.75;
 
+/// Which named face each dot is on, and where every named face's guard spots are.
+pub(super) struct Tags<'a> {
+    /// The face of each pair's dot, in the order of the pairs (`None`: not on a named face).
+    pub per_pair: &'a [Option<&'a str>],
+    /// Every guard spot on a named face, matched now or not: its projector pixel and its face.
+    pub face_spots: &'a [(Vec2, &'a str)],
+}
+
 /// The camera's move the dots are read through.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct CameraMove {
@@ -23,9 +32,13 @@ pub(super) struct CameraMove {
     pub score: f64,
     /// Its largest corner shift, in camera pixels (0 when the camera is taken as still).
     pub shift_px: f64,
-    /// Whether a repair may rest on it. When the measured move was not believed the camera is
-    /// taken as still, and only "unchanged" or "a thing moved" may be answered from it.
+    /// Whether a repair may rest on it. When the measured move was not believed, or nothing
+    /// could be measured, the camera is taken as still, and only "unchanged" or "a thing moved"
+    /// may be answered from it.
     pub trusted: bool,
+    /// Whether the room's photo let the camera's move be measured at all (a bare wall does
+    /// not).
+    pub measured: bool,
 }
 
 impl CameraMove {
@@ -42,6 +55,7 @@ impl CameraMove {
                 score,
                 shift_px: 0.0,
                 trusted: false,
+                measured: true,
             }
         } else {
             Self {
@@ -49,7 +63,35 @@ impl CameraMove {
                 score,
                 shift_px,
                 trusted: true,
+                measured: true,
             }
+        }
+    }
+
+    /// The camera when the scan's photos have too little texture to measure its move (a bare
+    /// wall): taken as still, with no correlation (score 0), and never trusted. On such a wall
+    /// a knocked camera moves every dot by one homography just as a bumped projector does, so
+    /// a repair from it would be a guess, and would move a picture that had not moved.
+    pub(super) fn unmeasured() -> Self {
+        Self {
+            homography: Homography::identity(),
+            score: 0.0,
+            shift_px: 0.0,
+            trusted: false,
+            measured: false,
+        }
+    }
+
+    /// Why no repair may rest on this camera (when it is not trusted).
+    pub(super) fn why_not_trusted(&self) -> String {
+        if self.measured {
+            "The camera's view of the room changed too much to tell what moved; step out of the \
+             picture and check again, or scan again."
+                .into()
+        } else {
+            "The room has too little texture for the camera's own position to be checked, so a \
+             moved camera cannot be told from a moved projector; scan again."
+                .into()
         }
     }
 }
@@ -58,7 +100,7 @@ impl CameraMove {
 /// the dot)`, read through `cam`.
 pub(super) fn evaluate_projector_fit(
     pairs: &[(Vec2, Vec2)],
-    tags: &[Option<&str>],
+    tags: &Tags<'_>,
     (total_spots, matched_spots): (usize, usize),
     corr: &Correspondence,
     cam: CameraMove,
@@ -84,37 +126,51 @@ pub(super) fn evaluate_projector_fit(
         return RealignVerdict::Unchanged(res);
     }
     res.camera_move = cam.homography;
-    if let Some(found) = object_on_a_still_projector(pairs, tags, ppc, settings, res.clone()) {
+    if let Some(found) = object_on_a_still_projector(pairs, tags, corr, settings, res.clone()) {
         return found;
     }
     if !cam.trusted {
-        // The room's photo changed too much for its move to be believed, and the dots do not
-        // show a thing that moved on a still projector: a repair would rest on a guess.
+        // The room's photo changed too much for its move to be believed, or could not measure
+        // it at all, and the dots do not show a thing that moved on a still projector: a repair
+        // would rest on a guess.
         return RealignVerdict::ScanAgain {
-            reason: "The camera's view of the room changed too much to tell what moved; step out \
-                     of the picture and check again, or scan again."
-                .into(),
+            reason: cam.why_not_trusted(),
         };
     }
     fit_a_moved_projector(pairs, tags, corr, cam, settings, res)
 }
 
-/// A thing that moved while the projector stayed: at least half of the dots (and enough to
-/// fit) sit within a camera pixel of where the scan saw them, and the dots that moved are a
-/// named face's. A projector that moved moves nearly every dot by one homography, so this is
-/// read first: a homography fitted to the still dots and some of the moved ones (a tilt that
-/// takes in part of the cabinet) is never taken for a projector move.
+/// A thing that moved while the projector and the camera stayed: at least half of the dots
+/// (and enough to fit) sit within a camera pixel of where the scan saw them and are spread over
+/// the picture, and the dots that moved are a named face's and its neighbours'.
+///
+/// The still dots are the proof that neither the projector nor the camera moved: a move of
+/// either moves every dot by one homography, and the only homography that leaves enough dots
+/// spread over the picture in place is none. That is why this is read first, whatever the
+/// camera's measure said (a pulled cabinet drags it): a homography fitted to the still dots and
+/// some of the moved ones (a tilt that takes in part of the cabinet) is never taken for a
+/// projector move. Dots bunched in one part of the picture prove nothing about the rest, so
+/// they must reach across at least half of its width and half of its height.
 fn object_on_a_still_projector(
     pairs: &[(Vec2, Vec2)],
-    tags: &[Option<&str>],
-    ppc: f64,
+    tags: &Tags<'_>,
+    corr: &Correspondence,
     settings: &RealignSettings,
     mut res: RealignResult,
 ) -> Option<RealignVerdict> {
+    let ppc = proj_per_cam(corr);
     let tol = settings.still_cam_px * ppc;
     let mask: Vec<bool> = pairs.iter().map(|&(a, b)| a.distance(b) < tol).collect();
     let still = mask.iter().filter(|&&k| k).count();
     if still < settings.min_spots || still * 2 < pairs.len() {
+        return None;
+    }
+    let kept = pairs
+        .iter()
+        .zip(&mask)
+        .filter(|&(_, &k)| k)
+        .map(|(p, _)| p.1);
+    if !spans_half(kept, corr.proj_w, corr.proj_h) {
         return None;
     }
     let id = Homography::identity();
@@ -130,7 +186,7 @@ fn object_on_a_still_projector(
 
 fn fit_a_moved_projector(
     pairs: &[(Vec2, Vec2)],
-    tags: &[Option<&str>],
+    tags: &Tags<'_>,
     corr: &Correspondence,
     cam: CameraMove,
     settings: &RealignSettings,
@@ -213,6 +269,24 @@ fn fit_a_moved_projector(
     RealignVerdict::Repaired(res)
 }
 
+/// Whether `pts` reach across at least half of a `w` by `h` picture's width and half of its
+/// height.
+fn spans_half(pts: impl Iterator<Item = Vec2>, w: u32, h: u32) -> bool {
+    let (lo, hi) = pts.fold(
+        (
+            Vec2::new(f64::INFINITY, f64::INFINITY),
+            Vec2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+        ),
+        |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
+    );
+    hi.x - lo.x >= 0.5 * f64::from(w) && hi.y - lo.y >= 0.5 * f64::from(h)
+}
+
 /// Whether `h` (old projector pixel to new) is a move a knock gives a projector: no corner
 /// moved by more than 15 % of the picture's width, the picture's area within 15 % and each of
 /// its sides within 8 % of its length (a turn of several degrees, a nudged zoom). A fit that
@@ -243,36 +317,79 @@ pub(super) fn plausible_bump(h: &Homography, w: u32, ht: u32) -> bool {
     })
 }
 
+/// The named faces that moved, from the dots `mask` leaves out that `h` misses by 3.5 camera
+/// pixels or more: a face is named when two or more of its own dots moved, and the answer holds
+/// only when most of the moved dots are on a named face or next to one.
+///
+/// A thing pulled out from the wall moves more than its own dots: it now covers the wall dots
+/// beside it, its shadow from the projector grows over others, and it hides more of the wall
+/// from the camera. Those dots are not on the face, but they are nearer to one of its guard
+/// spots than to any dot that stayed (`mask`): the wall around them is what changed. A moved
+/// dot no nearer to a moved face than to a dot that stayed is not the face's doing (a second
+/// thing moved, or a misread), and when such dots are more than half of those that moved, the
+/// face does not explain what the camera sees.
 fn detect_moved_objects(
     pairs: &[(Vec2, Vec2)],
-    tags: &[Option<&str>],
+    tags: &Tags<'_>,
     mask: &[bool],
     h: &Homography,
     ppc: f64,
 ) -> Option<Vec<String>> {
     let min_err = 3.5 * ppc;
-    let (mut by_face, mut total, mut untagged) = (HashMap::<&str, usize>::new(), 0usize, 0usize);
-    for ((&(old_p, new_p), &inlier), tag) in pairs.iter().zip(mask).zip(tags) {
-        if inlier || h.map(old_p).map_or(f64::INFINITY, |q| q.distance(new_p)) < min_err {
-            continue;
-        }
-        total += 1;
-        if let Some(f) = tag {
-            *by_face.entry(f).or_insert(0) += 1;
-        } else {
-            untagged += 1;
-        }
-    }
-    if total < 2 || untagged * 2 > total {
+    let moved: Vec<usize> = (0..pairs.len())
+        .filter(|&i| {
+            let (old_p, new_p) = pairs[i];
+            !mask[i] && h.map(old_p).map_or(f64::INFINITY, |q| q.distance(new_p)) >= min_err
+        })
+        .collect();
+    if moved.len() < 2 {
         return None;
     }
-    let mut faces: Vec<String> = by_face
+    let mut by_face = HashMap::<&str, usize>::new();
+    for f in moved
+        .iter()
+        .filter_map(|&i| tags.per_pair.get(i).copied().flatten())
+    {
+        *by_face.entry(f).or_insert(0) += 1;
+    }
+    let mut faces: Vec<&str> = by_face
         .into_iter()
         .filter(|&(_, c)| c >= 2)
-        .map(|(id, _)| id.to_string())
+        .map(|(id, _)| id)
         .collect();
-    faces.sort();
-    (!faces.is_empty()).then_some(faces)
+    if faces.is_empty() {
+        return None;
+    }
+    faces.sort_unstable();
+    let named = |t: Option<&str>| t.is_some_and(|f| faces.contains(&f));
+    let near = |p: Vec2, of: &mut dyn Iterator<Item = Vec2>| {
+        of.map(|q| q.distance(p)).fold(f64::INFINITY, f64::min)
+    };
+    let unexplained = moved
+        .iter()
+        .filter(|&&i| !named(tags.per_pair.get(i).copied().flatten()))
+        .filter(|&&i| {
+            let p = pairs[i].1;
+            let to_face = near(
+                p,
+                &mut tags
+                    .face_spots
+                    .iter()
+                    .filter(|&&(_, f)| faces.contains(&f))
+                    .map(|&(q, _)| q),
+            );
+            let to_still = near(
+                p,
+                &mut pairs
+                    .iter()
+                    .zip(mask)
+                    .filter(|&(_, &k)| k)
+                    .map(|(q, _)| q.1),
+            );
+            to_face >= to_still
+        })
+        .count();
+    (unexplained * 2 <= moved.len()).then(|| faces.into_iter().map(String::from).collect())
 }
 
 fn rms_for_mask(pairs: &[(Vec2, Vec2)], mask: &[bool], h: &Homography) -> f64 {
@@ -347,11 +464,22 @@ mod tests {
         CameraMove::from_measure((h, score, shift_px), &RealignSettings::default())
     }
 
+    /// The verdict on `pairs`, whose dots are the grid of [`dots`] in order (their faces in
+    /// `tags`).
     fn verdict(pairs: &[(Vec2, Vec2)], tags: &[Option<&str>], cam: CameraMove) -> RealignVerdict {
         let n = pairs.len();
+        let (pts, _) = dots();
+        let face_spots: Vec<(Vec2, &str)> = pts
+            .iter()
+            .zip(tags)
+            .filter_map(|(&p, t)| t.map(|f| (p, f)))
+            .collect();
         evaluate_projector_fit(
             pairs,
-            tags,
+            &Tags {
+                per_pair: tags,
+                face_spots: &face_spots,
+            },
             (n, n),
             &small_map(),
             cam,
@@ -442,6 +570,140 @@ mod tests {
             );
             assert!(r.projector_shift_px.abs() < 1e-12);
         }
+    }
+
+    /// The dots of CI's first-twenty trial 7 (a cabinet pulled 30 to 45 cm out), as the check
+    /// read them: `(projector pixel, how far the dot moved from where the scan saw it, face)`.
+    /// Fourteen dots over the whole picture stayed within 0.3 projector pixels; the cabinet's
+    /// two read dots moved 18 pixels, and five wall dots beside it (now covered, shadowed or
+    /// hidden by it) moved 8 to 35 pixels: more of the moved dots are off the face than on it.
+    const PULLED_CABINET: [(f64, f64, f64, f64, Option<&str>); 21] = [
+        (144.6, 44.1, -0.06, 0.04, None),
+        (140.3, 106.6, -0.06, 0.04, None),
+        (211.0, 45.2, -0.16, -0.05, None),
+        (224.2, 136.9, 0.05, 0.09, None),
+        (120.9, 4.8, 0.0, 0.04, None),
+        (176.4, 72.9, -0.03, 0.0, None),
+        (240.1, 9.4, 0.0, -0.01, None),
+        (244.5, 77.3, 0.02, 0.01, None),
+        (158.8, 139.5, 0.03, -0.03, None),
+        (9.8, 5.6, 0.02, -0.05, None),
+        (185.4, 110.3, 0.0, -0.07, None),
+        (162.6, 6.4, 0.0, -0.06, None),
+        (202.3, 8.0, 0.13, 0.04, None),
+        (211.2, 86.7, 0.23, 0.05, None),
+        (10.3, 88.5, -5.39, 6.54, None),
+        (10.1, 47.0, -12.30, 14.71, None),
+        (73.2, 131.7, 18.14, -2.31, Some("cabinet")),
+        (52.7, 107.0, 34.63, -3.87, None),
+        (57.1, 27.5, -22.43, -16.04, None),
+        (107.6, 91.1, 17.77, -2.12, Some("cabinet")),
+        (112.6, 130.4, 17.87, -2.10, None),
+    ];
+
+    #[test]
+    fn a_pulled_cabinet_that_disturbs_the_wall_beside_it_is_named() {
+        let pairs: Vec<(Vec2, Vec2)> = PULLED_CABINET
+            .iter()
+            .map(|&(x, y, dx, dy, _)| (Vec2::new(x - dx, y - dy), Vec2::new(x, y)))
+            .collect();
+        let tags: Vec<Option<&str>> = PULLED_CABINET.iter().map(|r| r.4).collect();
+        // All four of the cabinet's guard spots, two of which were not read now.
+        let face_spots: Vec<(Vec2, &str)> =
+            [(73.0, 132.0), (98.0, 42.0), (53.0, 76.0), (108.0, 91.0)]
+                .iter()
+                .map(|&(x, y)| (Vec2::new(x, y), "cabinet"))
+                .collect();
+        let tags = Tags {
+            per_pair: &tags,
+            face_spots: &face_spots,
+        };
+        // The camera's measure as CI had it: a move not believed (0.62), and one under a pixel.
+        for cam in [camera(2.5, 0.62), camera(0.0, 0.62), camera(0.0, 0.98)] {
+            let n = pairs.len();
+            let v = evaluate_projector_fit(
+                &pairs,
+                &tags,
+                (24, n),
+                &small_map(),
+                cam,
+                &RealignSettings::default(),
+            );
+            let RealignVerdict::ObjectMoved(r) = &v else {
+                panic!("expected the cabinet, got {v:?}");
+            };
+            assert_eq!(
+                r.subject,
+                MovedSubject::Object {
+                    faces: vec!["cabinet".into()]
+                }
+            );
+            assert_eq!(r.inliers, 14);
+        }
+    }
+
+    #[test]
+    fn a_cabinet_and_a_second_change_far_from_it_are_not_named_the_cabinet() {
+        // The cabinet's four dots moved, and so did five dots in the far right corner, nearer to
+        // wall dots that stayed than to the cabinet: the cabinet does not explain them.
+        let (pts, tags) = dots();
+        let pairs: Vec<_> = pts
+            .iter()
+            .enumerate()
+            .map(|(k, &p)| {
+                let (i, j) = (k % 6, k / 6);
+                let far = (j == 3 && i >= 3) || (j == 2 && i >= 4);
+                let moved = tags[k].is_some() || far;
+                (p, if moved { p + Vec2::new(-15.0, 3.0) } else { p })
+            })
+            .collect();
+        let v = verdict(&pairs, &tags, camera(2.5, 0.6));
+        assert!(matches!(v, RealignVerdict::ScanAgain { .. }), "{v:?}");
+    }
+
+    #[test]
+    fn still_dots_bunched_in_one_part_of_the_picture_prove_nothing() {
+        // Only the right half's dots (149 to 235 projector pixels across, of 256) stayed: they
+        // do not show that the projector did not move, so the cabinet is not named from them.
+        let (pts, tags) = dots();
+        let pairs: Vec<_> = pts
+            .iter()
+            .enumerate()
+            .map(|(k, &p)| {
+                (
+                    p,
+                    if k % 6 < 3 {
+                        p + Vec2::new(-15.0, 3.0)
+                    } else {
+                        p
+                    },
+                )
+            })
+            .collect();
+        let v = verdict(&pairs, &tags, camera(2.5, 0.6));
+        assert!(matches!(v, RealignVerdict::ScanAgain { .. }), "{v:?}");
+    }
+
+    #[test]
+    fn a_camera_that_could_not_be_measured_never_leads_to_a_repair() {
+        // A bare wall: the scan's photos have no texture to measure the camera on. Every dot
+        // moved by one homography, which a knocked camera gives just as a bumped projector
+        // does: no repair, and the answer says why.
+        let (pts, tags) = dots();
+        let bump = zoomed(1.015, Vec2::new(4.0, -1.5));
+        let pairs: Vec<_> = pts.iter().map(|&p| (p, bump.map(p).unwrap())).collect();
+        let v = verdict(&pairs, &tags, CameraMove::unmeasured());
+        let RealignVerdict::ScanAgain { reason } = &v else {
+            panic!("expected scan again, got {v:?}");
+        };
+        assert!(reason.contains("too little texture"), "{reason}");
+        // The dots alone still settle the rest: nothing moved, or only the cabinet.
+        let still: Vec<_> = pts.iter().map(|&p| (p, p)).collect();
+        let v = verdict(&still, &tags, CameraMove::unmeasured());
+        assert!(matches!(v, RealignVerdict::Unchanged(_)), "{v:?}");
+        let (pulled, tags) = cabinet_pulled();
+        let v = verdict(&pulled, &tags, CameraMove::unmeasured());
+        assert!(matches!(v, RealignVerdict::ObjectMoved(_)), "{v:?}");
     }
 
     #[test]

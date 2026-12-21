@@ -367,3 +367,60 @@ fn single_moved_object_is_detected_without_corrupting_room() {
         "{verdict:?}"
     );
 }
+
+/// A map of the rates bench's sizes (only its picture's size is read by the footprint check).
+fn footprint_map() -> Correspondence {
+    Correspondence {
+        cam_w: 128,
+        cam_h: 72,
+        proj_w: 256,
+        proj_h: 144,
+        proj: vec![[f32::NAN; 2]; 128 * 72],
+        confidence: vec![0; 128 * 72],
+        band: Vec::new(),
+    }
+}
+
+/// The projector's footprint corners in the camera, moved by `by` and scaled by `s` about the
+/// picture's middle.
+fn footprint(s: f64, by: Vec2) -> [Vec2; 4] {
+    let mid = Vec2::new(64.0, 36.0);
+    [
+        Vec2::new(20.0, 10.0),
+        Vec2::new(108.0, 10.0),
+        Vec2::new(108.0, 62.0),
+        Vec2::new(20.0, 62.0),
+    ]
+    .map(|c| mid + (c - mid).scale(s) + by)
+}
+
+#[test]
+fn the_white_and_black_check_repairs_only_from_a_believed_camera_and_a_bump_sized_move() {
+    let s = RealignSettings::default();
+    let corr = footprint_map();
+    let then = footprint(1.0, Vec2::ZERO);
+    let moved = footprint(1.0, Vec2::new(3.0, 1.0));
+    let knocked = Homography::from_points(then, moved).unwrap();
+    let believed = |shift: f64| CameraMove::from_measure((Homography::identity(), 0.98, shift), &s);
+    // A believed camera and a footprint moved a bump's worth: the projector is put back.
+    let v = finish_white_black(&corr, believed(0.0), then, moved, &s);
+    assert!(
+        matches!(&v, RealignVerdict::Repaired(r) if r.subject == MovedSubject::Projector),
+        "{v:?}"
+    );
+    // A camera move measured at 0.6 (a pulled cabinet drags the measure) is not believed, nor is
+    // a camera that could not be measured: the footprint's move cannot be told from the
+    // camera's, so nothing is repaired.
+    let dragged = CameraMove::from_measure((knocked, 0.6, 3.2), &s);
+    for cam in [dragged, CameraMove::unmeasured()] {
+        let v = finish_white_black(&corr, cam, then, moved, &s);
+        assert!(matches!(v, RealignVerdict::ScanAgain { .. }), "{v:?}");
+        // With the footprint where the scan saw it, nothing moved.
+        let v = finish_white_black(&corr, cam, then, then, &s);
+        assert!(matches!(v, RealignVerdict::Unchanged(_)), "{v:?}");
+    }
+    // A footprint shrunk to 0.7 of its width is no bump: never repaired.
+    let wild = footprint(0.7, Vec2::new(4.0, 2.0));
+    let v = finish_white_black(&corr, believed(0.0), then, wild, &s);
+    assert!(matches!(v, RealignVerdict::ScanAgain { .. }), "{v:?}");
+}
