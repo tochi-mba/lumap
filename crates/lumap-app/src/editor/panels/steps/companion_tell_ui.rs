@@ -41,7 +41,18 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
     let comp_name = companion_display_name(editor).to_string();
     ui.add_space(4.0);
 
-    let turns = editor.companion.tell.recent_turns(4);
+    // The question waiting for a yes is drawn once, beside its Yes and No
+    // (`render_pending_ask`): the companion's line that asked it stays out of the turns above
+    // until it is answered, so the same sentence is never on screen twice.
+    let waiting = editor
+        .bus
+        .companion_ask
+        .as_ref()
+        .map(lumap_session::state::companion_rights::CompanionAsk::question);
+    let mut turns = editor.companion.tell.recent_turns(4);
+    turns.retain(|t| {
+        t.speaker != TellSpeaker::Companion || waiting.as_deref() != Some(t.text.as_str())
+    });
     if !turns.is_empty() {
         render_recent_turns(ui, editor, &comp_name, &turns);
         ui.add_space(4.0);
