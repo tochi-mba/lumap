@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [../reference/troubleshooting.md, ../ambient/after-a-restart.md]
 ---
 # When something fails in a show
@@ -18,6 +18,16 @@ never restarted. lumap starts itself again at most three times in half an hour: 
 starting again is plainly not curing it, so it stops and the log says, in one sentence, that it is
 not starting itself again and why. A fault in lumap's own drawing code (not in the graphics card
 or its driver) never restarts it, because the same show would only stop it again.
+
+When the graphics card is taken away without lumap stopping (the driver resets, the card is
+unplugged, or a display that goes to sleep takes it along on some drivers), nothing can be drawn
+on it again, so lumap starts itself again in the same way within about a second, with the same
+limits. Until it does, a projector keeps the last picture it was given or goes black, as its
+driver decides; while the new lumap opens, for a few seconds, the projector shows the computer's
+desktop, and then the show is back. If lumap started itself again less than a minute before, it
+waits out that minute first, with the wall standing still. Once it has started itself again three
+times in half an hour it stops trying: the wall stays as it is and the log says so in one
+sentence. Close lumap and start it again yourself, and update the graphics driver.
 
 When a projector's cable comes out during a show, the health strip says **Projector: unplugged** in
 red, its picture on the console is dimmed and says so too, and the status line no longer counts its

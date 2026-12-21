@@ -14,6 +14,7 @@ use crate::watchdog::{Hang, Heartbeat, Watchdog, HANG};
 use lumap_core::flight;
 use lumap_session::flight::{slow_budget, Idle, SlowFrames, Stats, HEARTBEAT_EVERY};
 use lumap_session::missed::refresh_of;
+use lumap_session::recover::{DeviceLost, LostWatch};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -101,6 +102,24 @@ pub(super) struct Flight {
     sampler: Option<Sampler>,
     /// What to tell the operator when the app draws on the processor instead of a graphics card.
     cpu: Option<String>,
+    /// Raised when the driver takes the graphics device away.
+    lost: DeviceLost,
+}
+
+/// The device's lost callback: says so in the log and raises `lost`, which the heartbeat
+/// thread turns into a restart. A device lumap itself destroyed (closing) is not lost.
+pub(super) fn device_lost(lost: &DeviceLost, reason: wgpu::DeviceLostReason, message: &str) {
+    if matches!(reason, wgpu::DeviceLostReason::Destroyed) {
+        return;
+    }
+    log::error!(
+        target: "lumap::flight",
+        event = flight::GPU_DEVICE_LOST,
+        reason:? = reason,
+        said = message;
+        "the graphics card stopped answering: {message}"
+    );
+    lost.report();
 }
 
 impl Flight {
@@ -111,17 +130,11 @@ impl Flight {
         device: &wgpu::Device,
         heartbeat: &Heartbeat,
     ) {
-        // Nothing else says so when the graphics card goes: the picture just stops.
-        device.set_device_lost_callback(|reason, message| {
-            if !matches!(reason, wgpu::DeviceLostReason::Destroyed) {
-                log::error!(
-                    target: "lumap::flight",
-                    event = flight::GPU_DEVICE_LOST,
-                    reason:? = reason,
-                    said = message.as_str();
-                    "the graphics card stopped answering: {message}"
-                );
-            }
+        // Nothing else says so when the graphics card goes: the picture just stops. The
+        // heartbeat thread starts lumap again from the flag this raises.
+        let lost = self.lost.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            device_lost(&lost, reason, &message);
         });
         log::info!(
             target: "lumap::flight",
@@ -145,6 +158,7 @@ impl Flight {
             self.stats.clone(),
             heartbeat.clone(),
             Arc::clone(&self.q_content),
+            LostWatch::new(self.lost.clone()),
         ));
     }
 }
@@ -461,7 +475,12 @@ pub(super) struct Sampler {
 }
 
 impl Sampler {
-    fn spawn(stats: Stats, heartbeat: Heartbeat, q_content: Arc<AtomicUsize>) -> Self {
+    fn spawn(
+        stats: Stats,
+        heartbeat: Heartbeat,
+        q_content: Arc<AtomicUsize>,
+        mut lost: LostWatch,
+    ) -> Self {
         let stop = Arc::new((Mutex::new(false), Condvar::new()));
         let stopper = Arc::clone(&stop);
         let thread = std::thread::Builder::new()
@@ -493,6 +512,8 @@ impl Sampler {
                         return;
                     }
                     drop(stopped);
+                    // Ends this process when it starts lumap again.
+                    lumap_session::recover::after_device_lost(&mut lost);
                     let load = machine.as_mut().map(Machine::sample).unwrap_or_default();
                     beat(&stats, &heartbeat, &load, &q_content, &mut idle);
                 }
@@ -651,5 +672,26 @@ mod tests {
         assert!(flight
             .drawing_on_cpu()
             .is_some_and(|s| s.contains("llvmpipe")));
+    }
+
+    #[test]
+    fn a_lost_graphics_card_raises_the_flag_the_heartbeat_restarts_from() {
+        use lumap_session::recover::Lost;
+        let lost = DeviceLost::default();
+        let mut watch = LostWatch::new(lost.clone());
+        // lumap closing destroys its own device: that is no reason to start again.
+        device_lost(&lost, wgpu::DeviceLostReason::Destroyed, "closing");
+        assert!(!lost.is_lost());
+        assert_eq!(watch.handle(&[], 1000), Lost::Fine);
+        // A driver reset, as wgpu reports it to the callback `take_off` sets.
+        device_lost(&lost, wgpu::DeviceLostReason::Unknown, "device lost");
+        assert!(lost.is_lost());
+        assert_eq!(watch.handle(&[], 1000), Lost::Restart);
+        // A lumap that already started itself again three times in half an hour stops.
+        let capped: Vec<std::ffi::OsString> = ["--resumed-at=990", "--resumed-before=100,500"]
+            .iter()
+            .map(std::ffi::OsString::from)
+            .collect();
+        assert_eq!(LostWatch::new(lost).handle(&capped, 1000), Lost::GiveUp);
     }
 }

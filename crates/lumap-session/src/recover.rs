@@ -9,7 +9,8 @@
 //! most, and no more than [`MOST_RESTARTS`] in [`RESTART_WINDOW`] seconds: the times of the
 //! earlier restarts go along in the arguments, so a card that is truly gone, or a panic that
 //! comes back a while after each start, does not become a loop. A live show whose frame is
-//! stuck comes back by the same road (see `crate::watchdog`), once in ten minutes at most.
+//! stuck comes back by the same road (see `crate::watchdog`), once in ten minutes at most. A
+//! device the driver takes away without a panic comes back by it too (see `lost`).
 
 use serde::{Deserialize, Serialize};
 use std::ffi::{OsStr, OsString};
@@ -95,8 +96,10 @@ pub fn note(resume: Resume) {
 
 mod cap;
 mod card;
+mod lost;
 pub use cap::{not_again_sentence, restarts, too_many, MOST_RESTARTS, RESTART_WINDOW};
 pub use card::graphics;
+pub use lost::{after_device_lost, decide as decide_lost, DeviceLost, Lost, LostWatch, WHY_LOST};
 
 /// When these arguments say lumap was last restarted (`--resumed-at=N` or `--resumed-at N`).
 pub fn last(args: &[OsString]) -> Option<u64> {
