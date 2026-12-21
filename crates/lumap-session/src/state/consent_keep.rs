@@ -31,7 +31,7 @@ impl Editor {
     /// Keeps what the person changed among the open show's switches as what this computer
     /// agrees to for it. Opening turned off whatever the file alone turned on, so a change now
     /// was made here, by a person. Called after every edit and on every frame: a change that
-    /// could not be kept is tried again, at most every [`RETRY_PAUSE`], until it is. A show
+    /// could not be kept is tried again, at most every `RETRY_PAUSE`, until it is. A show
     /// never saved keeps it in the open project only.
     pub fn keep_consents(&mut self) {
         self.keep_consents_at(Instant::now());

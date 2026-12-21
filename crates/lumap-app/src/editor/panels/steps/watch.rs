@@ -79,7 +79,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     editor.edit(move |p| {
                         p.camera.zones.retain(|q| q.id != id);
                         p.camera.map.forget_zone(&id);
-                        p.forget_extra_ids(lumap_core::project::IdKind::Zone, &id);
+                        p.forget_id(lumap_core::project::IdKind::Zone, &id);
                     });
                 }
             });

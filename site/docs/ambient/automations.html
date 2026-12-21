@@ -230,6 +230,11 @@ that too. A camera zone's <em>Try it for real</em> does the same. <em>Change</em
 shows <code>[ok]</code> or <code>[no]</code> for the room as it is right now. Right-click a rule's name or its live
 trace for <em>Try it for real</em>, <em>Turn rule off</em> (or on), <em>Duplicate rule</em>, <em>Copy trace line</em> and
 <em>Delete this rule</em>; undo brings a deleted rule back.</p>
+<p>Deleting a wall, a projector or a source takes it out of your rules, <a class="term" data-term="cue" href="../perform/cues.html">cues</a> and controllers. A rule
+loses the actions that only acted on it and keeps the rest; a rule left with nothing to do goes.
+Nothing ends up acting on more than before: a path light whose only wall went is dropped rather
+than lighting every wall, and the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> goes quiet when its last allowed wall went. One Undo
+brings all of it back.</p>
 <h2 id="triggers">Triggers <a class="heading-link" href="#triggers" aria-label="Link to: Triggers"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Triggers"><table class="api-table">
 <thead><tr><th scope="col">WHEN</th><th scope="col">Comes from</th></tr></thead>

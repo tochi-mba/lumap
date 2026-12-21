@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Unticking the camera, microphone or internet for a show is never lost any more: if another lumap is busy with the consents book, lumap says so and keeps trying until it is saved, and two windows on the same show no longer turn back on a switch the other one turned off.
+- A GIF or folder of pictures no longer holds the show still while it opens: the show appears at once and the GIF fills its surface when it is ready, a GIF that cannot be opened shows magenta and is said in the status line, and the setlist's next show no longer waits on it.
+- A guest's join or move that was already on its way when you pressed Party's over no longer puts that guest back in the game; it is dropped with a line in the log.
+- Deleting a wall, projector, source, cue, camera zone or viewpoint now also clears the cues, controller mappings and rules that pointed at it, so the show stays valid, nothing starts acting on more walls than before, and one Undo brings it all back.
 - The end of a song, and the last sound in the room, is now heard to the end instead of being cut off when the music stops.
 - Opening another show or starting a new one now stops the last show's wall loops, and the next show's loops start straight away.
 - Apply corrections no longer crashes when a surface was changed after its alignment check; it leaves the show as it was, says the check is out of date, and offers Check again.

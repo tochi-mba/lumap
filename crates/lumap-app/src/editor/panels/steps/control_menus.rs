@@ -166,7 +166,7 @@ pub fn zone(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         editor.edit_named("Delete camera zone", move |p| {
             p.camera.zones.retain(|q| q.id != id);
             p.camera.map.forget_zone(&id);
-            p.forget_extra_ids(lumap_core::project::IdKind::Zone, &id);
+            p.forget_id(lumap_core::project::IdKind::Zone, &id);
         });
         ui.close();
     }
