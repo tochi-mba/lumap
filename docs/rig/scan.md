@@ -16,10 +16,12 @@ one exposure before reading the patterns, measures the room's light and adjusts 
 projector remembers its folder (`scan = "…"` in the project file). The folder is named after the
 projector, so a projector whose name is not only letters, digits, `-` and `_` (or is a name
 Windows keeps, such as `CON`) gets none: a show with one still opens and says so, and the
-projector is scanned once it is renamed. A scan folder whose pictures are not all the size of its
-map (the files of two scans mixed) is not loaded, and the status says which picture differs. If
-the camera changes its picture size during a scan, that projector's scan stops and says so, and
-its previous scan is kept. At its end the scan also picks
+projector is scanned once it is renamed. A scan folder whose white or black picture is not the
+size of its map (the files of two scans mixed) is not loaded, and the status says which picture
+differs; a colour photo (`camera.png`) of another size is only set aside, and the scan loads
+shown by its white picture. If the camera changes its picture size during a scan, that
+projector's scan stops and says so, and its previous scan is kept. Blackout keeps the stripes off
+the wall, so pressing it during a scan stops the scan, and the previous calibration is unchanged. At its end the scan also picks
 about two dozen well-read, matte places on the wall and keeps them in `scan.toml`: after a bump,
 *Put it back* shows dots on them and puts the picture back from two photos (see
 [Check the alignment](alignment.md#when-the-projector-is-bumped)).

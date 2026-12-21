@@ -13,8 +13,8 @@ use lumap_sources::Frame;
 pub const MAX_SOURCE_SIDE: u32 = 8192;
 
 /// `frame` halved until neither side is over `max_side` (taken as at least 1), or `None` when
-/// it already fits. Each halving averages 2 by 2 pixels, rounding to nearest, with an odd last
-/// row or column repeated, the way the oracle builds its mipmaps.
+/// it already fits. Each halving averages 2 by 2 pixels, rounding to nearest; an odd last row or
+/// column is left out (a side one pixel long stays one, its pixel counted twice).
 #[must_use]
 pub fn fit_source(frame: &Frame, max_side: u32) -> Option<Frame> {
     let max_side = max_side.max(1);

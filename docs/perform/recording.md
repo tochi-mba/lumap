@@ -53,7 +53,7 @@ the running time is in the top bar and on the show-mode screen.
 - **Films from several cameras can be lined up.** The **sync flash** is half a second of light from
   the projectors at the start of each take. lumap looks for it in every film and lines them up by
   it. Once the show has more than one camera, tick *Flash the projectors to line the cameras up* on
-  the Recording card. It never flashes while a show runs or while Blackout is on (the status line says so). Choose the cameras under *Other cameras that
+  the Recording card. It never flashes while a show runs or while Blackout is on (the status line says so); Blackout pressed during the flash cuts it short, and that take's films are lined up as if there had been none. Choose the cameras under *Other cameras that
   film each take:* before you start; while a recording runs the choice is fixed.
 - **It cannot hurt the show.** The film is written by a thread of its own. When the computer is
   too busy to keep up, pictures are left out of the film and the result says how much is

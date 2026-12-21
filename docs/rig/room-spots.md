@@ -22,7 +22,8 @@ Move a projector to a second shelf or venue without losing your calibration:
   a `.lumap-map.toml` alongside its `<name>.scan/` folder so you can back up or share room setups.
   Saving a spot again copies its scans beside the old ones and swaps them in only once the copy
   is whole. A spot is never saved over the folder holding the scans it saves (a show started
-  from that spot, or a map exported beside its show under the show's own name): lumap refuses
-  and leaves everything as it was, so save it under another name or save the show first.
+  from that spot), nor over the open show's own scan folder (a map exported beside its show
+  under the show's own name, whatever scans it includes): lumap refuses and leaves everything
+  as it was, so save it under another name, in another folder, or save the show first.
   If you put the projector back nearly where it stood, recall the spot and run *Check alignment* to
   snap every corner back onto the real edges.
