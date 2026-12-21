@@ -87,7 +87,7 @@ pub(crate) fn answer_with(program: &Path, check: impl FnOnce(&Path) -> bool) -> 
     *answer.get_or_init(|| check(program))
 }
 
-/// Whether the `ffplay` beside `tools`' ffmpeg is there (see [`answer_with`]).
+/// Whether the `ffplay` beside `tools`' ffmpeg is there (see `answer_with`).
 #[must_use]
 pub fn answer(tools: &Tools) -> bool {
     answer_program(&super::ffplay(tools))

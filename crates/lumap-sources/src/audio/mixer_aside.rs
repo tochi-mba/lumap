@@ -5,7 +5,7 @@
 //! every song start and every move), takes from a moment to for ever on a file that hangs
 //! ffmpeg, and it used to happen right there, holding up the picture. Now:
 //!
-//! - a clip ([`MixedAudioOut::start`] of a sound that is not a song) is decoded on a thread of
+//! - a clip (`MixedAudioOut::start` of a sound that is not a song) is decoded on a thread of
 //!   its own: its voice exists at once, silent, and sounds as soon as the clip is decoded. A
 //!   sound that cannot be decoded ends, as one that played out would, and says why in the log;
 //! - a surround song's channel count is asked on its decoding thread (see

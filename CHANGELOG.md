@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Phone trackpad, couch keyboard and the screen-lock check no longer pause the show while Windows' input helper starts or hangs; if Windows refuses a move, the phone says so on the next one.
+- Ambient sounds and surround songs now start without freezing the picture while ffmpeg reads them, ffplay is checked once at start-up instead of on every reload, and a sound file that hangs ffmpeg is given up after a while instead of stalling lumap.
 - Last Light now follows your room: once its projector is scanned, the shelves the scan found hold the sunset light longest, and with presence on, a room left empty for half an hour gets its sunset early, going back to the clock as soon as somebody walks in.
 - However many guest phones are connected, sending slowly or uploading, the owner's phone and the Show link are answered at once: the remote keeps a worker, connections and live updates for them, and closes connections left unused for a minute.
 - A phone's Wi-Fi webcam that freezes with its connection still open is noticed after ten seconds and opened again by itself, waiting a little longer each time it keeps freezing. A screen capture that will not start is retried after a pause instead of every frame, and looking for an action camera with the camera finder never uses up its one live picture.

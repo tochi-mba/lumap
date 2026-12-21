@@ -152,13 +152,11 @@ fn the_update_mode_is_chosen_in_the_show_inspector_and_saved() {
         Instant::now(),
     );
     click(&mut h, "Check for updates");
+    // The stand-in answers at once, so the answer may already be in by the end of the click.
+    let said = h.state().editor.status.clone();
     assert!(
-        h.state()
-            .editor
-            .status
-            .starts_with("Checking for a newer lumap"),
-        "{}",
-        h.state().editor.status
+        said.starts_with("Checking for a newer lumap") || said == "lumap 0.9.0 is available.",
+        "{said}"
     );
     for _ in 0..200 {
         if h.state().editor.status == "lumap 0.9.0 is available." {

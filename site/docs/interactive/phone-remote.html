@@ -258,6 +258,12 @@ for the companion: it may ask, but its &quot;yes&quot; does nothing.</p>
 </ol>
 <h2 id="screen-cover-trackpad--couch-keyboard">Screen Cover, Trackpad &amp; Couch Keyboard <a class="heading-link" href="#screen-cover-trackpad--couch-keyboard" aria-label="Link to: Screen Cover, Trackpad &amp; Couch Keyboard"><span aria-hidden="true">#</span></a></h2>
 <p>Shared live windows and displays (see <a class="term" data-term="screen-or-window" href="../design/screens.html#cover-and-privacy">Screens and windows</a>) appear in the <strong>Cover</strong> bar across the Room tab: every role can tap <strong>Cover</strong> to black them out (<code>#000000</code>), while only <strong>Full</strong> remotes can <strong>Uncover</strong> (except after OS lock/sleep, which requires desktop <strong>Uncover</strong>). When enabled on the computer (<strong>Let phones move the pointer</strong> / <strong>Allow remote keyboard</strong>), Full/Room phones also unlock the OLED <strong>Phone Trackpad</strong> and collapsible <strong>Couch Keyboard &amp; Clipboard Drop</strong> drawer with an inline <strong>Cast this URL</strong> shortcut.</p>
+<p>On Windows the moves and keys go through a small helper program that runs beside lumap and
+never holds up the picture: each move is passed on at once, and when Windows refuses one (an
+administrator window is in front) the phone hears it with the next move. Whether the computer
+is locked is checked the same way, four times a second, while a show has a screen in it or a
+phone may move the pointer. If the helper stops answering, the phone says so; if it closes,
+lumap starts it again a moment later.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

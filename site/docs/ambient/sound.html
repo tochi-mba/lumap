@@ -204,6 +204,11 @@ and preview the sound once). <strong>Settings</strong> beside it shows what the 
 on the right; <em>Back to Ambient</em> there returns to the <a class="term" data-term="room-lamp" href="room-lamp.html">room lamp</a>. The <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> also surfaces ambient sound mute and level controls whenever pieces have
 sound, plus a <strong>Spatial Soundboard</strong> mini-map where you can drag ambient loops onto walls or tap any wall to trigger a one-shot chime from that direction (surfacing accurate panning on <strong>Surround</strong> rigs, left-right panning + depth muffling on <strong>Stereo</strong>, and clear centered playback on <strong>Mono</strong> speakers). Each sound is made ready once with <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> the first time
 it plays (a few seconds), into the computer's temporary folder.</p>
+<p>Getting a sound ready never holds up the picture. A sound is decoded in the background and
+starts a moment later; a song on surround speakers starts the same way while lumap asks how
+many channels it has (asked once for each song). Whether ffplay is there is asked once, when
+lumap starts. A sound file that hangs ffmpeg is given up after a while and the sound stays
+silent, with the reason in the log.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -214,7 +219,7 @@ it plays (a few seconds), into the computer's temporary folder.</p>
             <a class="prev" rel="prev" href="day-parts.html"><span>Previous</span>Parts of the day</a>
             <a class="next" rel="next" href="notifications.html"><span>Next</span>Notifications on the wall</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/sound.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Ambient%20sound&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fsound.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/sound.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Ambient%20sound&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fsound.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
