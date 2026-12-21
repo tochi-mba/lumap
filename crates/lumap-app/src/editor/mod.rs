@@ -753,7 +753,7 @@ impl LumapApp {
     /// its autosave, or the next start would offer what they just gave up. If it has not gone
     /// after all (the other show would not open), the autosave stays with it.
     pub fn perform_without_saving(&mut self, action: Pending) {
-        let given_up = self.editor.autosaved.take();
+        let given_up = self.editor.take_own_autosave();
         if !self.perform(action) {
             self.editor.autosaved = given_up;
         } else if let Some(auto) = given_up.filter(|a| self.editor.recovery.as_ref() != Some(a)) {

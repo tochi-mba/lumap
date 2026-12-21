@@ -134,7 +134,8 @@ impl Editor {
                 if rules {
                     show.rules.clone_from(&self.project.rules);
                 }
-                show.save(file).map(|()| show)
+                // An autosave stays the work of the editor that wrote it.
+                crate::autosave::save_keeping_mark(&show, file).map(|()| show)
             })
         };
         let written = put_into(&path);

@@ -14,6 +14,13 @@ use std::time::{Duration, Instant};
 pub const REPLACED_FOUND: &str = "Found the unsaved work of the show this file held before \
      another show was saved over it. Recover would put that older show in place of this one:";
 
+/// What the status line says when the autosave on offer is the unsaved work another lumap
+/// window had for this file when this file was saved from a different one (see
+/// `autosave::keep_aside`), followed by its path.
+pub const OTHER_FOUND: &str = "Found unsaved work that another lumap window had for this show \
+     when the show was saved from a different window. Recover would put it in place of what is \
+     open:";
+
 impl Editor {
     /// Asks to do `action`; returns true when it may proceed now, false when the user must
     /// first decide about unsaved changes (the action is parked in `pending`).
@@ -113,8 +120,7 @@ impl Editor {
             }
         }
         let beside = autosave::autosave_path(path);
-        let ours =
-            self.recovery.as_ref() == Some(&beside) || self.autosaved.as_ref() == Some(&beside);
+        let ours = self.recovery.as_ref() == Some(&beside) || self.wrote_autosave(&beside);
         match replaced {
             // Saved over another show: its unsaved work is kept aside and offered at its next
             // open, said as from before this file was replaced.
@@ -123,7 +129,8 @@ impl Editor {
             }
             // One on offer is still somebody's to decide about; this window's own goes below.
             _ if self.recovery.as_ref() == Some(&beside) => {}
-            _ => autosave::discard(path),
+            // Only what this editor wrote goes: another window's stays, aside.
+            _ => self.settle_autosaves(path),
         }
         // A draft that is not this show's may be the only copy of another: it stays.
         self.drop_autosave();
@@ -146,6 +153,51 @@ impl Editor {
         // after the project is as saved, so nothing below puts back what this turns off.
         self.keep_consents();
         Ok(())
+    }
+
+    /// True when the autosave `auto` is this editor's: marked with its id, or the one it brought
+    /// back, still with the mark it had then (an older lumap's has none). One another window or
+    /// lumap wrote, or wrote over since, is not.
+    pub fn wrote_autosave(&self, auto: &Path) -> bool {
+        let by = autosave::written_by(auto);
+        by.as_deref() == Some(self.autosave_id.as_str())
+            || self
+                .autosave_adopted
+                .as_ref()
+                .is_some_and(|(adopted, mark)| adopted == auto && *mark == by)
+    }
+
+    /// Takes the autosave holding this editor's edits, to give them up: `None` when it has
+    /// none, or when another window or lumap has written over it since, as that is their work.
+    pub fn take_own_autosave(&mut self) -> Option<PathBuf> {
+        let auto = self.autosaved.take()?;
+        self.wrote_autosave(&auto).then_some(auto)
+    }
+
+    /// After `path` was saved from this editor: the autosaves of it this editor wrote are done
+    /// with and go, beside the file and set aside alike. One another editor wrote beside it
+    /// is that editor's unsaved work: it is set aside (`autosave::keep_aside`) so this editor's
+    /// next autosave does not write over it, and offered at the next open.
+    fn settle_autosaves(&self, path: &Path) {
+        let beside = autosave::autosave_path(path);
+        for auto in std::iter::once(beside.clone()).chain(autosave::other_paths(path)) {
+            if auto.is_file() && self.wrote_autosave(&auto) {
+                autosave::remove(&auto);
+            }
+        }
+        if beside.is_file() {
+            autosave::keep_aside(path);
+        }
+    }
+
+    /// Removes the copies of this editor's work set aside by another editor's save of `path`:
+    /// the autosave it has just written holds all of it, so only one is ever offered.
+    fn drop_own_asides(&self, path: &Path) {
+        for aside in autosave::other_paths(path) {
+            if aside.is_file() && self.wrote_autosave(&aside) {
+                autosave::remove(&aside);
+            }
+        }
     }
 
     /// Time until the next autosave would be due (zero when due or not applicable).
@@ -200,9 +252,11 @@ impl Editor {
         if self.recovery.as_ref() == Some(&auto) {
             return Ok(false);
         }
-        self.for_the_file(&self.project)
-            .save(&auto)
+        autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id)
             .map_err(|e| e.to_string())?;
+        if let Some(path) = &self.path {
+            self.drop_own_asides(path);
+        }
         log::info!(
             event = lumap_core::flight::AUTOSAVE_SAVED,
             draft = self.path.is_none();
@@ -210,11 +264,10 @@ impl Editor {
         );
         // A set-aside autosave that was brought back lives on in this one now.
         if let Some(before) = self.autosaved.replace(auto) {
-            let aside = self
-                .path
-                .as_deref()
-                .is_some_and(|p| autosave::is_replaced(p, &before));
-            if aside && self.autosaved.as_ref() != Some(&before) {
+            let aside = self.path.as_deref().is_some_and(|p| {
+                autosave::is_replaced(p, &before) || autosave::is_other(p, &before)
+            });
+            if aside && self.autosaved.as_ref() != Some(&before) && self.wrote_autosave(&before) {
                 autosave::remove(&before);
             }
         }
@@ -377,8 +430,14 @@ impl Editor {
             .path
             .as_deref()
             .is_some_and(|p| autosave::is_replaced(p, &auto));
+        let other = self
+            .path
+            .as_deref()
+            .is_some_and(|p| autosave::is_other(p, &auto));
         let found = if replaced {
             format!("{REPLACED_FOUND} {}", auto.display())
+        } else if other {
+            format!("{OTHER_FOUND} {}", auto.display())
         } else {
             format!("autosave found: {}", auto.display())
         };
@@ -413,7 +472,8 @@ impl Editor {
                 self.dirty = true;
                 self.reconcile_after_project_change(&prev);
                 self.reload_sources();
-                // Still the only copy until it is saved.
+                // Still the only copy until it is saved, and this editor's from now on.
+                self.autosave_adopted = Some((auto.clone(), autosave::written_by(&auto)));
                 self.autosaved = Some(auto);
                 self.status = "recovered autosave; save to keep it".into();
                 if let Some(off) = off {
@@ -438,13 +498,15 @@ impl Editor {
     }
 
     /// Deletes the autosave holding this editor's edits, now that they are saved or were given
-    /// up on purpose. One that is on offer again stays.
+    /// up on purpose. One that is on offer again stays, and so does one another window or lumap
+    /// has written over since (see [`Self::wrote_autosave`]).
     pub fn drop_autosave(&mut self) {
         if let Some(auto) = self.autosaved.take() {
-            if self.recovery.as_ref() != Some(&auto) {
+            if self.recovery.as_ref() != Some(&auto) && self.wrote_autosave(&auto) {
                 autosave::remove(&auto);
             }
         }
+        self.autosave_adopted = None;
     }
 
     /// Toggles an output window.

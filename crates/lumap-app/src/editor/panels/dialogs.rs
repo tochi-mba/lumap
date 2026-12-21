@@ -83,10 +83,20 @@ pub fn dialogs(
                     .path
                     .as_deref()
                     .is_some_and(|p| crate::autosave::is_replaced(p, &auto));
+                let other = editor
+                    .path
+                    .as_deref()
+                    .is_some_and(|p| crate::autosave::is_other(p, &auto));
                 ui.label(match editor.path.as_deref().and_then(|p| p.file_name()) {
                     Some(name) if replaced => format!(
                         "Another show was saved over {}. This is the unsaved work of the show \
                          that file held before. {modified_note}",
+                        name.to_string_lossy()
+                    ),
+                    Some(name) if other => format!(
+                        "{} was open in another lumap window that had not saved its changes \
+                         when this show was saved. This is that window's unsaved work. \
+                         {modified_note}",
                         name.to_string_lossy()
                     ),
                     Some(name) => format!(

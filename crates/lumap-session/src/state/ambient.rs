@@ -645,7 +645,7 @@ impl Editor {
         if self.recovery.as_ref() == Some(&auto) {
             return;
         }
-        match self.for_the_file(&self.project).save(&auto) {
+        match crate::autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id) {
             Ok(()) => {
                 self.autosaved = Some(auto);
                 self.autosave.mark_saved(std::time::Instant::now());

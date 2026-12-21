@@ -380,6 +380,12 @@ another show was saved over the file and that it is the unsaved work of the show
 held before. **Recover** then puts that older show in place of the one open, so save it under
 another name to keep both.
 
+With one show open in two lumap windows, saving in one never deletes the autosave the other
+window wrote: each window deletes only its own. The other window's is set aside as
+`<name>.other.autosave` and offered once, the next time the show is opened, saying it is the
+unsaved work another window had. If that window saves or autosaves again later, the copy set
+aside goes, so work that was kept since is never offered a second time.
+
 ### lumap stopped, froze or closed by itself
 
 lumap keeps a log of every run, and can read it for you.

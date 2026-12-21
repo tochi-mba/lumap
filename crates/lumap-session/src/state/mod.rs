@@ -241,6 +241,11 @@ pub struct Editor {
     /// The autosave file that holds this editor's unsaved edits: the one it wrote, or was
     /// recovered from. Only this one may be deleted when the edits are saved or given up.
     pub autosaved: Option<PathBuf>,
+    /// The id this editor marks its autosaves with (see `autosave::writer_id`).
+    pub autosave_id: String,
+    /// The autosave this editor brought back, with the mark it had then: its own to delete
+    /// once saved, unless another editor has written over it since.
+    pub autosave_adopted: Option<(PathBuf, Option<String>)>,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -569,6 +574,8 @@ impl Editor {
             last_patch: None,
             recovery: None,
             autosaved: None,
+            autosave_id: autosave::writer_id(),
+            autosave_adopted: None,
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             camera_dot: false,
@@ -909,6 +916,9 @@ mod save_as_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod two_windows_tests;
 
 /// A scan pattern a projector window has put on its display.
 #[derive(Debug, Clone, PartialEq, Eq)]

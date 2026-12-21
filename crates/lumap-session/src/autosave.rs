@@ -2,16 +2,86 @@
 //!
 //! While a project is dirty the editor writes `<project>.autosave` on an interval, atomically.
 //! On the next open, an autosave that holds something else than the project file is offered for
-//! recovery. It is deleted on a clean save.
+//! recovery. It is deleted on a clean save by the editor that wrote it.
 //!
 //! Save As onto another show's file does not delete that file's autosave, which another window
 //! or an earlier run wrote and may be the only copy of its edits: it is set aside as
 //! `<project>.replaced.autosave` (see [`set_aside`]) and offered at the next open of that file,
 //! said as the work of the show the file held before it was replaced.
+//!
+//! Each editor marks the autosaves it writes with an id of its own ([`writer_id`], a comment on
+//! the first line, see [`write`]), so two windows or two lumaps on one show can tell whose an
+//! autosave is. A save removes only the ones its editor wrote (or brought back); one another
+//! editor wrote is kept, set aside as `<project>.other.autosave` (see [`keep_aside`]) so the
+//! saving editor's next autosave does not write over it, and offered at the next open.
 
-use lumap_core::project::Project;
+use lumap_core::project::{Project, ProjectError};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+
+/// What the first line of an autosave starts with, followed by the id of the editor that wrote
+/// it. A TOML comment, so the file opens as a show like any other.
+const MARK: &str = "# lumap autosave written by ";
+
+/// A new id for one editor's autosaves: this process, the time it was made and a count, so no
+/// other window of this lumap and no other lumap on this computer has the same one.
+pub fn writer_id() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    format!(
+        "{}-{nanos}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// The id of the editor that wrote the autosave `auto`; `None` when it has no mark (an older
+/// lumap wrote it, or a person) or cannot be read.
+pub fn written_by(auto: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(auto).ok()?;
+    let first = text.lines().next()?;
+    let id = first.strip_prefix(MARK)?.trim();
+    (!id.is_empty()).then(|| id.to_string())
+}
+
+/// Writes `project` to the autosave `auto`, marked as written by the editor `by`, atomically:
+/// a sibling file is written and flushed, then renamed over `auto`.
+pub fn write(project: &Project, auto: &Path, by: &str) -> Result<(), ProjectError> {
+    let text = format!("{MARK}{by}\n{}", project.to_toml()?);
+    let dir = auto
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let name = auto
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = dir.join(format!(".{name}.tmp-{by}"));
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+    }
+    if let Err(e) = std::fs::rename(&tmp, auto) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+/// Writes `project` over `file` keeping the mark the file had: an autosave stays the work of
+/// the editor that wrote it; a show's own file (no mark) is saved as any show is.
+pub fn save_keeping_mark(project: &Project, file: &Path) -> Result<(), ProjectError> {
+    match written_by(file) {
+        Some(by) => write(project, file, &by),
+        None => project.save(file),
+    }
+}
 
 /// Default interval between autosaves.
 pub const DEFAULT_INTERVAL: Duration = Duration::from_secs(10);
@@ -34,11 +104,13 @@ const ASIDE_MAX: u32 = 20;
 /// live show writes its projectors' settings into the project file by itself, which makes that
 /// file the newer one without the edits nobody saved. An autosave with nothing of its own is
 /// deleted, so nobody is asked about it. With none beside the file, the first autosave set aside
-/// when another show was saved over it ([`replaced_path`]) is offered, by the same rule.
+/// when another show was saved over it ([`replaced_path`]) is offered, by the same rule, and
+/// then the first set aside because another editor saved this file ([`other_path`]).
 pub fn recoverable(project: &Path) -> Option<PathBuf> {
     offered(project, autosave_path(project)).or_else(|| {
         (1..=ASIDE_MAX)
             .map(|n| replaced_path(project, n))
+            .chain((1..=ASIDE_MAX).map(|n| other_path(project, n)))
             .find_map(|aside| offered(project, aside))
     })
 }
@@ -67,14 +139,26 @@ fn offered(project: &Path, auto: PathBuf) -> Option<PathBuf> {
 /// The `n`th name an autosave of `project` is set aside under when another show is saved over
 /// that file: `<project>.replaced.autosave`, then `<project>.replaced-2.autosave` and on.
 pub fn replaced_path(project: &Path, n: u32) -> PathBuf {
+    aside_path(project, "replaced", n)
+}
+
+/// The `n`th name an autosave of `project` that another editor wrote is set aside under when
+/// this editor saves that file: `<project>.other.autosave`, then `<project>.other-2.autosave`
+/// and on.
+pub fn other_path(project: &Path, n: u32) -> PathBuf {
+    aside_path(project, "other", n)
+}
+
+/// `<project>.<kind>.autosave` for `n` 1, `<project>.<kind>-<n>.autosave` after.
+fn aside_path(project: &Path, kind: &str, n: u32) -> PathBuf {
     let mut name = project
         .file_name()
         .map(std::ffi::OsStr::to_os_string)
         .unwrap_or_default();
     if n <= 1 {
-        name.push(".replaced.autosave");
+        name.push(format!(".{kind}.autosave"));
     } else {
-        name.push(format!(".replaced-{n}.autosave"));
+        name.push(format!(".{kind}-{n}.autosave"));
     }
     project.with_file_name(name)
 }
@@ -83,6 +167,50 @@ pub fn replaced_path(project: &Path, n: u32) -> PathBuf {
 /// that file: what it holds is the work of the show the file held before, not of the one in it.
 pub fn is_replaced(project: &Path, auto: &Path) -> bool {
     (1..=ASIDE_MAX).any(|n| replaced_path(project, n) == auto)
+}
+
+/// True when `auto` is an autosave of `project` that another editor wrote, set aside when this
+/// file was saved from a different window or lumap.
+pub fn is_other(project: &Path, auto: &Path) -> bool {
+    (1..=ASIDE_MAX).any(|n| other_path(project, n) == auto)
+}
+
+/// Every name an autosave of `project` written by another editor may be set aside under.
+pub fn other_paths(project: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    (1..=ASIDE_MAX).map(|n| other_path(project, n))
+}
+
+/// Keeps the autosave beside `project`, which another editor wrote, now that this editor has
+/// saved the file: one that holds the very show the file now holds goes (nothing of its own),
+/// any other (also one that cannot be read) is moved to the first free [`other_path`], keeping
+/// its time and its mark, and offered at the next open. One that cannot be moved stays where it
+/// is. It is never deleted for holding something else. Returns where it went.
+pub fn keep_aside(project: &Path) -> Option<PathBuf> {
+    let auto = autosave_path(project);
+    if !auto.is_file() {
+        return None;
+    }
+    if Project::load(&auto).is_ok_and(|kept| Project::load(project).is_ok_and(|s| s == kept)) {
+        remove(&auto);
+        return None;
+    }
+    let Some(aside) = other_paths(project).find(|p| !p.exists()) else {
+        log::warn!(
+            "another window's autosave {} stays where it is: {ASIDE_MAX} are already set aside",
+            auto.display()
+        );
+        return None;
+    };
+    match std::fs::rename(&auto, &aside) {
+        Ok(()) => Some(aside),
+        Err(e) => {
+            log::warn!(
+                "another window's autosave {} could not be set aside: {e}",
+                auto.display()
+            );
+            None
+        }
+    }
 }
 
 /// Sets aside the autosave beside `project` once another show has been saved over that file.
@@ -222,6 +350,12 @@ mod tests {
             replaced_path(show, 3),
             PathBuf::from("/shows/a.lumap.toml.replaced-3.autosave")
         );
+        assert_eq!(
+            other_path(show, 2),
+            PathBuf::from("/shows/a.lumap.toml.other-2.autosave")
+        );
+        assert!(is_other(show, &other_path(show, 1)));
+        assert!(!is_other(show, &replaced_path(show, 1)));
         assert!(is_replaced(show, &replaced_path(show, 2)));
         assert!(!is_replaced(show, &autosave_path(show)));
         assert!(!is_replaced(
