@@ -117,10 +117,18 @@ fn opening_a_take_s_delete_reads_nothing_and_offers_what_its_scan_measured() {
     item(&mut h, DELETE_TAKE);
     assert!(h.query_by_label("Delete Take 01?").is_some());
     assert_eq!(stand.calls(), 1, "opening the delete scanned the folder");
+    // Everything the dialog says and deletes, compared field by field: once drawn it has
+    // given Cancel the keyboard focus, which a dialog made fresh here has not.
+    let shown = h.state().panels.cut.delete.clone().unwrap();
+    let want = DeleteTake::of_listed(&listed, sizes);
+    assert_eq!(shown.take, want.take);
+    assert_eq!(shown.confirm.title, want.confirm.title);
+    assert_eq!(shown.confirm.name, want.confirm.name);
     assert_eq!(
-        h.state().panels.cut.delete,
-        Some(DeleteTake::of_listed(&listed, sizes))
+        shown.confirm.bytes, want.confirm.bytes,
+        "what the scan measured"
     );
+    assert_eq!(shown.confirm.extra, want.confirm.extra);
 }
 
 #[test]
