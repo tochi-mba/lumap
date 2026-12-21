@@ -314,6 +314,8 @@ fn tools_menu(
         .on_hover_text(
             "Save where the projector sits and every surface's shape, or bring one back",
         );
+        ui.separator();
+        super::super::unused_scans::menu_item(ui, actions);
     });
     menu.response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, TOOLS_MENU));

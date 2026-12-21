@@ -943,6 +943,7 @@ Keep running
 Keep the camera open
 Keep the scene off
 Keep the song's beat
+Keep them
 Keep-out zone
 Keeping lumap current
 Keeps
@@ -1160,6 +1161,7 @@ Move layer up
 Move one layer behind (Ctrl+[)
 Move one layer forward (Ctrl+])
 Move paddle / ship
+Move these scans away
 Move this show earlier
 Move this show later
 Move this song down
@@ -1564,6 +1566,7 @@ Remove this camera
 Remove this condition
 Remove this game
 Remove this pin
+Remove unused scans...
 Rename
 Rename group
 Rename it

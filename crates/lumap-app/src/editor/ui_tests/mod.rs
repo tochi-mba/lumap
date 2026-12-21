@@ -352,6 +352,7 @@ mod takes_scan_tests;
 mod terms_tests;
 mod text_size_tests;
 mod turn_tests;
+mod unused_scans_tests;
 mod update_tests;
 mod wall_sim_tests;
 mod wifi_camera_tests;

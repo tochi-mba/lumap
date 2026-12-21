@@ -628,3 +628,6 @@ mod takes_tests;
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "unused_tests.rs"]
+mod unused_tests;

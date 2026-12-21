@@ -391,6 +391,9 @@ impl LumapApp {
             self.panels.ask_delete_room = rooms.iter().find(|m| m.slug == slug).cloned();
         }
         self.run_room_library_actions(actions.delete_room, actions.bring_back_room);
+        if let Some(what) = actions.unused_scans {
+            self.run_unused_scans(what);
+        }
         if actions.rescan_displays {
             self.rescan_displays = true;
             self.editor.status = "Rescanning displays…".into();

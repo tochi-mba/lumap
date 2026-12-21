@@ -380,6 +380,13 @@ impl<M> History<M> {
         self.undo.get(index).map(|e| e.cmd.as_ref())
     }
 
+    /// Exposes the redo step at `index` (`0` is the one redone last) for inspection, as
+    /// [`Self::command_at`] does for undo steps.
+    #[must_use]
+    pub fn redo_command_at(&self, index: usize) -> Option<&dyn Command<M>> {
+        self.redo.get(index).map(|e| e.cmd.as_ref())
+    }
+
     /// Name of the next step that [`Self::undo`] would revert, if it has one.
     #[must_use]
     pub fn undo_label(&self) -> Option<&str> {

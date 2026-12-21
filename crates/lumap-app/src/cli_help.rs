@@ -54,6 +54,11 @@ pub const EXAMPLES: &[(&str, &str, &str)] = &[
     ),
     ("mappings", "lumap mappings", "List the rooms you saved."),
     (
+        "scans",
+        "lumap scans --clean show.lumap.toml",
+        "List the room scans the show no longer uses, with their sizes; add --yes to move them away.",
+    ),
+    (
         "logs why",
         "lumap logs why",
         "lumap failed: read what its last run left behind, and how it ended.",

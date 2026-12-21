@@ -11,6 +11,7 @@ mod cli;
 mod cli_assistant;
 mod cli_help;
 mod cli_logs;
+mod cli_scans;
 mod editor;
 mod logging;
 mod one_lumap;
@@ -202,6 +203,18 @@ enum Command {
     },
     /// List saved room spots in the user library.
     Mappings,
+    /// List the room scans in a show's scan folder that nothing names any more, with their
+    /// sizes; with `--yes`, move them into `<show>.scan/deleted`, kept 30 days.
+    Scans {
+        /// Look for scans nothing names (what this command does; the flag says so in scripts).
+        #[arg(long)]
+        clean: bool,
+        /// Move the listed scans away. Refused while lumap is open.
+        #[arg(long)]
+        yes: bool,
+        /// The show file.
+        project: PathBuf,
+    },
     /// Read lumap's own logs: why the last run failed, which runs are kept, a report to send.
     Logs {
         /// What to do with them.
@@ -377,6 +390,11 @@ fn main() -> ExitCode {
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
+        Some(Command::Scans {
+            project,
+            clean,
+            yes,
+        }) => cli_scans::run(&project, clean, yes),
         Some(Command::Logs { what }) => cli_logs::run(&what),
         Some(Command::ExportStage {
             project,

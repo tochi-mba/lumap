@@ -143,6 +143,21 @@ impl Editor {
         Some(names)
     }
 
+    /// Every show an undo or a redo step can bring back whole, both sides of each step (only
+    /// whole-show steps change a projector's scan). `None` when a step cannot be read.
+    pub(crate) fn shows_in_history(&self) -> Option<Vec<Arc<Project>>> {
+        let mut shows = Vec::new();
+        let undo = (0..self.history.undo_len()).map(|i| self.history.command_at(i));
+        let redo = (0..self.history.redo_len()).map(|i| self.history.redo_command_at(i));
+        for step in undo.chain(redo) {
+            if let Some(snap) = step?.as_any().downcast_ref::<Snapshot>() {
+                shows.push(Arc::clone(&snap.before));
+                shows.push(Arc::clone(&snap.after));
+            }
+        }
+        Some(shows)
+    }
+
     /// Reconciles transient editor runtime state after `self.project` transitions from `prev`
     /// (on undo, redo, structural edit, recovery, or ambient undo).
     pub fn reconcile_after_project_change(&mut self, prev: &Project) {

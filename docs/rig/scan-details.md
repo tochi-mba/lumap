@@ -54,7 +54,7 @@ saving removes nothing, and after you bring back an autosave the scans taken bef
 the show's scan folder can be left holding scans nothing uses: every scan a saved file or an
 autosave once named, the ones Undo could still bring back when the show was last saved before
 it was closed, scans taken before an autosave was brought back, a scan taken in shortly before
-lumap stopped and never saved, and folders another window made. They take room on the disk and do nothing else. Save As copies only
+lumap stopped and never saved, and folders another window made. They take room on the disk and do nothing else, until you clear them with *Remove unused scans* (below). Save As copies only
 the scans the show has into the new show's folder; undo there can still reach the scans in the
 old show's folder. Save As never writes over a scan that is already in the new place. When you
 save over another show's file, or beside a show whose scans share the folder (`gala.toml`,
@@ -74,6 +74,36 @@ A scan is taken only into the show it was made for. If another show was opened, 
 saved under a new name, while the scan ran, or a show started, the new scan is put away, the
 show is not changed, and the sheet says why: scan again. A projector removed or given another
 size while it was being scanned keeps the scan it had, and so do its surfaces.
+
+## Removing scans nothing uses
+
+*Remove unused scans...*, in the **Tools** menu of the Map, lists the scan folders in the show's
+`<show>.scan` folder that nothing names any more, each with its size and when it last changed,
+and asks before it does anything. *Keep them* is the default (Enter and Escape keep them too);
+only *Move these scans away* moves them. From the command line, `lumap scans --clean
+show.lumap.toml` prints the same list and moves nothing; add `--yes` to move them, which it
+refuses while lumap is open on the computer, since it cannot see what that window's Undo and
+Redo bring back.
+
+A folder is listed only when it holds a whole scan (its `scan.toml`), is a projector's folder or
+a scan taken in beside one (`<projector>.take-...`), and nothing names it: not the show as it
+is in the window, saved or not, not a step of Undo or Redo, not a scan the window loaded this
+session, not its autosave, and not any show, autosave or room mapping file in the show's own
+folder (`gala.toml`, `gala.lumap`, `gala.lumap.toml` and a copy a file manager made beside them
+all count, by every scan and media name they hold and by any path in them that ends in the
+folder's name). The `walkaround` and `deleted` folders are never listed.
+
+It lists nothing and says why while the show has never been saved, while a scan runs, during a
+show, while a file in the show's folder cannot be read as a show or a room mapping (move it out
+or open it in lumap and save it), while the show or its autosave names a scan that is not on
+this computer, and while a link or junction stands where a scan folder would be: lumap never
+moves a scan through a link.
+
+Moving is a rename on the same disk, never a copy: each folder goes whole into
+`<show>.scan/deleted/<seconds>-<name>`, and the status bar says where. lumap keeps them there
+for 30 days, as it keeps a deleted room, and deletes them for good the next time scans are
+removed after that. To bring one back within those days, move its folder back by hand and give
+it its old name.
 
 ## How the scan checks itself
 

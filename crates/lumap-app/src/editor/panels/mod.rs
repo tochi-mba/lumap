@@ -161,6 +161,8 @@ pub struct Actions {
     pub delete_room: Option<crate::mappings::SavedMapping>,
     /// Bring back the saved spot deleted last.
     pub bring_back_room: bool,
+    /// List the show's unused scans, or move the ones the person agreed to.
+    pub unused_scans: Option<unused_scans::Do>,
     /// Export current mapping via a file dialog.
     pub export_mapping: bool,
     /// Import a mapping file via a file dialog onto the current show.
@@ -528,6 +530,8 @@ pub struct PanelState {
     pub output_popover_open: bool,
     /// The saved room the person is asked about before it is deleted.
     pub ask_delete_room: Option<crate::mappings::SavedMapping>,
+    /// The window about the show's unused scans, while it is open.
+    pub unused_scans: Option<unused_scans::Ask>,
     /// The saved room deleted last in this session, which can be brought back.
     pub deleted_room: Option<crate::mappings::SavedMapping>,
     /// Leave the Welcome screen after the current Unsaved Changes prompt resolves.
@@ -697,6 +701,7 @@ impl Default for PanelState {
             lab: crate::editor::lab::activity::LabUiState::default(),
             output_popover_open: false,
             ask_delete_room: None,
+            unused_scans: None,
             deleted_room: None,
             leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
@@ -964,6 +969,7 @@ pub mod delete_room;
 pub mod dialogs;
 mod show_mode;
 mod status_bar;
+pub mod unused_scans;
 
 #[cfg(test)]
 mod shortcuts_tests {
