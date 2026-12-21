@@ -61,6 +61,24 @@ pub struct CamerasUiState {
     pub retest_running: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
+/// Drops every camera picture the camera card keeps, on screen and in memory: the main
+/// camera's, each extra camera's tile, and the pictures a Wi-Fi probe or re-test brought. Called
+/// every frame while cameras are turned off in lumap, so no picture of the room outlives it.
+pub fn forget_pictures(state: &mut PanelState, ctx: &egui::Context, slots: &[CameraSlot]) {
+    state.camera_tex = None;
+    state.camera_frame = None;
+    state.cameras_ui.wifi.forget_pictures();
+    if let Some(edit) = &mut state.cameras_ui.editing_wifi {
+        edit.forget_pictures();
+    }
+    ctx.data_mut(|d| {
+        for slot in slots {
+            let id = egui::Id::NULL.with(("lumap-camera-tile", &slot.id));
+            d.remove::<(f64, egui::TextureHandle)>(id);
+        }
+    });
+}
+
 /// What stands in place of the picture of a camera lent to another app.
 pub const LENT: &str = "Lent to another app.";
 

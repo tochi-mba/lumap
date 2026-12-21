@@ -375,6 +375,30 @@ pub(super) struct ReportInput<'a> {
     pub override_advice: Option<String>,
 }
 
+/// What a probe says while cameras are turned off in lumap.
+const TURNED_OFF_ADVICE: &str = "Cameras are turned off in lumap, so this camera was not tried. \
+    Turn the cameras on and try again.";
+
+/// The report of a probe of `host` while cameras are turned off, or that they were turned off
+/// during: nothing it found is given back, no picture above all.
+pub(super) fn turned_off_report(
+    host: String,
+    bind_addr: Option<Ipv4Addr>,
+    creds: Option<&CameraCredentials>,
+) -> ProbeReport {
+    build_report(ReportInput {
+        host,
+        bind_addr,
+        creds,
+        working: None,
+        needs_auth: false,
+        auth_urls: Vec::new(),
+        port_checks: Vec::new(),
+        tried: vec![super::super::TURNED_OFF.to_string()],
+        override_advice: Some(TURNED_OFF_ADVICE.to_string()),
+    })
+}
+
 pub(super) fn zero_open_ports_advice(host: &str, checks: &[PortCheck]) -> String {
     let any_refused = checks.iter().any(|c| c.state == PortState::Refused);
     let any_filtered = checks.iter().any(|c| c.state == PortState::Filtered);

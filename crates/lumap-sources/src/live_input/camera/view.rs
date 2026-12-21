@@ -209,6 +209,10 @@ impl CameraStream for Viewed {
 
     fn stop(&self, why: &str) {
         self.inner.stop(why);
+        if why == super::TURNED_OFF {
+            // The last picture it set upright goes too: turned off, nothing of it is kept.
+            *lock(&self.last) = None;
+        }
     }
 }
 

@@ -40,6 +40,7 @@ fn test_config_with_ports(scan_ports: Vec<u16>) -> ProbeConfig {
         http_ports: Vec::new(),
         http_cgi_port: 0,
         generalplus_ports: (0, 0),
+        scope: 0,
     }
 }
 
@@ -528,4 +529,79 @@ fn an_address_given_as_an_action_camera_is_not_probed_on_its_other_ports() {
         report.tried_endpoints
     );
     stop.store(true, Ordering::Release);
+}
+
+#[test]
+fn a_probe_turned_off_between_stages_asks_the_camera_nothing_more() {
+    use super::super::{turn_off, CameraBackend, FakeCamera, TURNED_OFF};
+    use std::sync::atomic::AtomicUsize;
+    // Cameras of their own, so turning them off reaches no other test.
+    let scope = FakeCamera::solid("Probe scope (probe test)", 4, 2, [0, 0, 0, 255]).scope();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (connections, done) = (
+        Arc::new(AtomicUsize::new(0)),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let (count, stop) = (Arc::clone(&connections), Arc::clone(&done));
+    let camera = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        while !stop.load(Ordering::Acquire) {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    count.fetch_add(1, Ordering::AcqRel);
+                    held.push(stream);
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+    });
+    let config = ProbeConfig {
+        rtsp_ports: vec![port],
+        scope,
+        ..test_config_with_ports(vec![port])
+    };
+    let settle = || std::thread::sleep(Duration::from_millis(200));
+    let mut at_turn_off = None;
+    let report = probe_camera_with_config(
+        &format!("rtsp://127.0.0.1:{port}/live"),
+        None,
+        None,
+        &config,
+        |step| {
+            // Ports scanned, the stream about to be asked: the cameras are turned off here.
+            if step.starts_with("Checking") && at_turn_off.is_none() {
+                settle();
+                at_turn_off = Some(connections.load(Ordering::Acquire));
+                turn_off(scope, true);
+            }
+        },
+    );
+    settle();
+    let at_turn_off = at_turn_off.expect("the probe reached the stream's stage");
+    assert!(
+        at_turn_off >= 1,
+        "the ports were scanned before the turn-off"
+    );
+    assert_eq!(
+        connections.load(Ordering::Acquire),
+        at_turn_off,
+        "no connection after the turn-off"
+    );
+    assert!(report.working_candidate.is_none(), "{report:?}");
+    assert!(report.tried_endpoints.iter().any(|t| t == TURNED_OFF));
+    assert!(report.advice.contains("turned off"), "{}", report.advice);
+
+    let again = probe_camera_with_config(&format!("127.0.0.1:{port}"), None, None, &config, |_| {});
+    settle();
+    assert_eq!(
+        connections.load(Ordering::Acquire),
+        at_turn_off,
+        "off, nothing is tried"
+    );
+    assert!(again.advice.contains("turned off"));
+    turn_off(scope, false);
+    done.store(true, Ordering::Release);
+    camera.join().unwrap();
 }

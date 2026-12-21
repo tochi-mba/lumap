@@ -22,7 +22,7 @@ use super::netcam_wakeup::{parse_http_url, resolve_socket_addr, split_url};
 use lumap_core::project::{strip_url_credentials, WifiCamProtocol};
 use report::{
     build_report, check_generalplus, port_role_note, push_unique, run_stage_d_wakeups,
-    zero_open_ports_advice, GeneralplusOutcome, ReportInput,
+    turned_off_report, zero_open_ports_advice, GeneralplusOutcome, ReportInput,
 };
 use rtsp::{
     extract_inline_credentials, probe_http_url, probe_rtsp_port_paths, probe_single_rtsp_url,
@@ -179,6 +179,8 @@ pub struct ProbeConfig {
     pub http_cgi_port: u16,
     /// `(rtsp_port, gpsocket_port)` pair checked in Stage C (defaults to `(8080, 8081)`).
     pub generalplus_ports: (u16, u16),
+    /// Whose cameras it looks at, for turning them off (`0`, the system's, by default).
+    pub scope: u64,
 }
 
 impl Default for ProbeConfig {
@@ -194,6 +196,7 @@ impl Default for ProbeConfig {
             http_ports: COMMON_HTTP_PORTS.to_vec(),
             http_cgi_port: 80,
             generalplus_ports: (8080, 8081),
+            scope: 0,
         }
     }
 }
@@ -215,47 +218,20 @@ struct ParsedProbeInput {
 
 /// Probes `target_host_or_url` (an IP, `host:port`, or `rtsp://`/`http://`/`actioncam://` URL)
 /// using bounded `<= 4.0 s` stages and returns a redaction-safe [`ProbeReport`].
-///
-/// A probe looks at the system's cameras like any open does: while cameras are turned off in
-/// lumap it asks nothing, and a probe that was under way when they were turned off gives back
-/// no picture and no stream, only that they are turned off.
 pub fn probe_camera(
     target_host_or_url: &str,
     bind_addr: Option<Ipv4Addr>,
     creds: Option<&CameraCredentials>,
     on_step: impl FnMut(&str),
 ) -> ProbeReport {
-    let turned_off = || {
-        quick_error_report(
-            redact_url(target_host_or_url),
-            bind_addr,
-            creds,
-            Vec::new(),
-            vec![super::TURNED_OFF.to_string()],
-            TURNED_OFF_ADVICE.to_string(),
-        )
-    };
-    // The system's cameras are the registry's scope 0.
-    let Some(turn) = super::power::begin(0) else {
-        return turned_off();
-    };
-    let report = probe_camera_with_config(
+    probe_camera_with_config(
         target_host_or_url,
         bind_addr,
         creds,
         &ProbeConfig::default(),
         on_step,
-    );
-    if super::power::still_on(turn) {
-        report
-    } else {
-        turned_off()
-    }
+    )
 }
-
-/// What a probe says while cameras are turned off in lumap.
-const TURNED_OFF_ADVICE: &str =
-    "Cameras are turned off in lumap, so this camera was not tried. Turn the cameras on and try again.";
 
 fn quick_error_report(
     host: String,
@@ -279,6 +255,10 @@ fn quick_error_report(
 }
 
 /// [`probe_camera`] with an explicit [`ProbeConfig`] (for tests or custom budgets).
+///
+/// A probe looks at cameras like any open does: while the cameras of `config.scope` are
+/// turned off in lumap it asks nothing, and turned off while it runs, it asks nothing more
+/// from the next stage on and gives back no picture and no stream, only that they are off.
 pub fn probe_camera_with_config(
     target_host_or_url: &str,
     bind_addr: Option<Ipv4Addr>,
@@ -286,6 +266,11 @@ pub fn probe_camera_with_config(
     config: &ProbeConfig,
     mut on_step: impl FnMut(&str),
 ) -> ProbeReport {
+    let turned_off = || turned_off_report(redact_url(target_host_or_url), bind_addr, creds);
+    let Some(turn) = super::power::begin(config.scope) else {
+        return turned_off();
+    };
+    let off = || !super::power::still_on(turn);
     let parsed = match parse_probe_input(target_host_or_url) {
         Ok(p) => p,
         Err(why) => {
@@ -312,6 +297,9 @@ pub fn probe_camera_with_config(
     let deadline = Instant::now() + config.total_budget;
 
     on_step(&format!("Scanning ports on {}", parsed.host));
+    if off() {
+        return turned_off();
+    }
     let (port_checks, open_ports) = match stage_a(&parsed, bind_addr, creds_ref, config) {
         Ok(found) => found,
         Err(report) => return *report,
@@ -322,6 +310,9 @@ pub fn probe_camera_with_config(
     let mut needs_auth = false;
     let mut working = parsed.explicit_url.as_ref().and_then(|(kind, url, port)| {
         on_step(&format!("Checking {}", redact_url(url)));
+        if off() {
+            return None;
+        }
         run_stage_b(
             kind,
             url,
@@ -342,19 +333,22 @@ pub fn probe_camera_with_config(
         // the wrong one could be the one connection it answers.
         tried.push(ACTION_CAMERA_LEFT.to_string());
     }
-    if working.is_none() && !needs_auth && !action_camera {
+    if working.is_none() && !needs_auth && !action_camera && !off() {
         working = probe_stages_cde(
             &parsed.host,
             &open_ports,
             bind_addr,
             creds_ref,
             config,
-            deadline,
+            (deadline, turn),
             &mut tried,
             &mut needs_auth,
             &mut auth_urls,
             &mut on_step,
         );
+    }
+    if off() {
+        return turned_off();
     }
     build_report(ReportInput {
         host: parsed.host,
@@ -490,7 +484,7 @@ fn probe_stages_cde(
     bind_addr: Option<Ipv4Addr>,
     creds: Option<&CameraCredentials>,
     config: &ProbeConfig,
-    deadline: Instant,
+    (deadline, turn): (Instant, super::power::Turn),
     tried: &mut Vec<String>,
     needs_auth: &mut bool,
     auth_urls: &mut Vec<String>,
@@ -537,6 +531,10 @@ fn probe_stages_cde(
         .collect();
     let open_ports = open.as_slice();
 
+    // Turned off in lumap since the probe began: no stage asks the camera anything more.
+    if !super::power::still_on(turn) {
+        return None;
+    }
     // Stage D: Bodycam / Dashcam HTTP CGI wakeups + RTSP path discovery.
     if let Some(candidate) = run_stage_d_all(
         host, open_ports, bind_addr, creds, config, deadline, tried, needs_auth, auth_urls, on_step,
@@ -549,7 +547,7 @@ fn probe_stages_cde(
         if !open_ports.contains(&port) {
             continue;
         }
-        if Instant::now() >= deadline {
+        if Instant::now() >= deadline || !super::power::still_on(turn) {
             break;
         }
         if let Some(candidate) = probe_http_port_paths(

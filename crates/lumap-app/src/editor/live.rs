@@ -715,6 +715,14 @@ impl LumapApp {
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
         // Before anything opens a camera: one lent to another app stays closed.
         self.lend_cameras();
+        if self.live.camera_busy {
+            // Turned off in lumap: no picture of the room stays on screen or in memory.
+            panels::steps::camera_slots::forget_pictures(
+                &mut self.panels,
+                ctx,
+                &self.editor.project.camera.views,
+            );
+        }
         // Before anything looks through the camera: its pictures come out upright.
         let setup = &self.editor.project.camera;
         self.camera.show_view(&setup.device, setup.view);

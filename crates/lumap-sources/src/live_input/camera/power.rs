@@ -94,13 +94,17 @@ pub fn admit(
 
 /// Turns the cameras of `scope` off (counting a turn) or back on. Returns the streams that were
 /// handed out and still live, for the caller to stop; never waits for an open under way.
+/// Turning off cameras that are off already does nothing and returns none: it is asked every
+/// frame while they stay off.
 pub fn set(scope: u64, off: bool) -> Vec<Arc<dyn CameraStream>> {
     let mut gate = lock(gate());
     if !off {
         gate.off.remove(&scope);
         return Vec::new();
     }
-    gate.off.insert(scope);
+    if !gate.off.insert(scope) {
+        return Vec::new();
+    }
     *gate.turns.entry(scope).or_default() += 1;
     gate.handed.retain(|(_, s)| s.strong_count() > 0);
     gate.handed
@@ -108,4 +112,54 @@ pub fn set(scope: u64, off: bool) -> Vec<Arc<dyn CameraStream>> {
         .filter(|(of, _)| *of == scope)
         .filter_map(|(_, s)| s.upgrade())
         .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::live_input::camera::{shared, CameraBackend, CaptureSettings, FakeCamera};
+
+    const NAME: &str = "Power camera (gate test)";
+
+    #[test]
+    fn turning_off_cameras_that_are_off_already_does_nothing() {
+        let camera = FakeCamera::solid(NAME, 4, 2, [200, 10, 10, 255]);
+        let scope = camera.scope();
+        let turn = begin(scope).unwrap();
+        let stream = camera.open(NAME, &CaptureSettings::default()).unwrap();
+        let stream = admit(turn, stream, |_| {}).unwrap();
+
+        assert_eq!(
+            set(scope, true).len(),
+            1,
+            "the first turn-off reaches the stream"
+        );
+        assert!(set(scope, true).is_empty(), "the next ones return nothing");
+        assert!(set(scope, true).is_empty());
+        set(scope, false);
+        let after = begin(scope).unwrap();
+        assert_eq!(
+            after.count,
+            turn.count + 1,
+            "however often it was asked, one turn"
+        );
+        assert!(still_on(after));
+        drop(stream);
+    }
+
+    #[test]
+    fn a_stream_turned_off_gives_no_picture_to_whoever_still_holds_it() {
+        let camera = FakeCamera::solid(NAME, 4, 2, [200, 10, 10, 255]);
+        let held = shared(&camera, NAME, &CaptureSettings::default()).unwrap();
+        assert!(held.latest().is_some());
+
+        crate::live_input::camera::turn_off(camera.scope(), true);
+        assert!(held.latest().is_none(), "no picture, not even the last one");
+        assert!(held.raw().is_none(), "nor as the camera sent it");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(held.latest().is_none(), "nor one that came after");
+        assert_eq!(camera.closes(), 1);
+        crate::live_input::camera::turn_off(camera.scope(), false);
+    }
 }

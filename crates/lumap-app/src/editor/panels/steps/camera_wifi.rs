@@ -327,6 +327,18 @@ impl WifiUi {
         self.probe_report = Some((outcome.origin, outcome.report));
     }
 
+    /// Drops the probe's picture, on screen and in memory: for cameras turned off in lumap.
+    pub fn forget_pictures(&mut self) {
+        self.probe_preview_tex = None;
+        if let Some(c) = self
+            .probe_report
+            .as_mut()
+            .and_then(|(_, r)| r.working_candidate.as_mut())
+        {
+            c.preview = None;
+        }
+    }
+
     fn upload_preview(&mut self, ctx: &egui::Context, prev: &ProbePreview) {
         let (w, h) = (prev.size.0 as usize, prev.size.1 as usize);
         if w == 0 || h == 0 || prev.rgba.len() != w * h * 4 {

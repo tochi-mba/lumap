@@ -82,7 +82,7 @@ pub(crate) use watched::Watch;
 use crate::{Frame, FrameSource, SourceError};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 /// The size asked for when the settings leave it open; cameras without it use their default.
@@ -304,17 +304,29 @@ struct Slot {
     latest: Mutex<Option<Arc<Frame>>>,
     seen: AtomicU64,
     error: Mutex<Option<String>>,
+    /// Set when the camera was turned off in lumap: no picture comes out of it again, not even
+    /// the last one, whoever still holds the stream.
+    dark: AtomicBool,
 }
 
 impl Slot {
-    /// Makes `frame` the newest and returns the one it replaces.
+    /// Makes `frame` the newest and returns the one it replaces. A slot gone dark keeps none.
     fn publish(&self, frame: Arc<Frame>) -> Option<Arc<Frame>> {
-        let old = lock(&self.latest).replace(frame);
+        let mut latest = lock(&self.latest);
+        let old = if self.dark.load(Ordering::Acquire) {
+            latest.take()
+        } else {
+            latest.replace(frame)
+        };
+        drop(latest);
         self.seen.fetch_add(1, Ordering::AcqRel);
         old
     }
 
     fn latest(&self) -> Option<Arc<Frame>> {
+        if self.dark.load(Ordering::Acquire) {
+            return None;
+        }
         lock(&self.latest).clone()
     }
 
@@ -328,8 +340,14 @@ impl Slot {
         self.seen.load(Ordering::Acquire)
     }
 
-    /// Records why the camera stopped; the first reason wins.
+    /// Records why the camera stopped; the first reason wins. Stopped because cameras were
+    /// turned off ([`TURNED_OFF`]), it also goes dark: its last picture is dropped and no other
+    /// is kept, even when it had stopped for another reason before.
     fn fail(&self, reason: String) {
+        if reason == TURNED_OFF {
+            self.dark.store(true, Ordering::Release);
+            *lock(&self.latest) = None;
+        }
         lock(&self.error).get_or_insert(reason);
     }
 

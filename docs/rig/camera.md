@@ -85,9 +85,11 @@ shown as content on the wall, which goes black; a film under way ends. The camer
 *Turn the camera on again*. A camera that was still starting when you turned it off (a phone or
 a network camera can take half a minute) is closed the moment it answers, and nothing sees its
 picture, even after you turn the cameras on again. While the cameras are off, looking for a Wi-Fi
-camera tries nothing and says that the cameras are turned off. *Show a small dot on the wall while it is on* puts a dot in the corner
-of every projector, for guests. An action camera keeps sending, because it would not start again,
-but nothing looks at its picture.
+camera tries nothing and says that the cameras are turned off, a search under way stops asking
+the camera anything, and a picture a search or *Re-test stream* showed is taken off the screen.
+*Show a small dot on the wall while it is on* puts a dot in the corner of every projector, for
+guests. An action camera keeps sending, because it would not start again, but nothing looks at
+its picture, and a picture it sent before is not kept.
 
 ## Where the pictures go
 

@@ -81,6 +81,18 @@ impl WifiSlotEdit {
         })
     }
 
+    /// Drops the re-test's picture, on screen and in memory: for cameras turned off in lumap.
+    pub fn forget_pictures(&mut self) {
+        self.test_tex = None;
+        if let Some(c) = self
+            .test_report
+            .as_mut()
+            .and_then(|r| r.working_candidate.as_mut())
+        {
+            c.preview = None;
+        }
+    }
+
     fn poll(&mut self, ctx: &egui::Context) {
         let Some(pending) = &self.testing else {
             return;

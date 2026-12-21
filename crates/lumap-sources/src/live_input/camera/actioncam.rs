@@ -288,7 +288,8 @@ fn camera_key(cfg: &ActionCamConfig, host: Ipv4Addr) -> String {
 }
 
 /// One watcher of an action camera's stream. Stopping or dropping it leaves the stream
-/// running: the camera would not give another.
+/// running: the camera would not give another. A stopped watcher gives no picture and no
+/// longer counts as watching, whoever still holds it.
 pub struct ActionCamStream {
     name: String,
     session: Arc<Session>,
@@ -298,6 +299,9 @@ pub struct ActionCamStream {
 
 impl CameraStream for ActionCamStream {
     fn latest(&self) -> Option<Arc<Frame>> {
+        if lock(&self.stopped).is_some() {
+            return None;
+        }
         self.session.slot.latest()
     }
 
@@ -322,17 +326,33 @@ impl CameraStream for ActionCamStream {
             .or_else(|| self.session.slot.error())
     }
 
-    /// Stops this watcher only. Whoever asks for the camera next gets a fresh watcher of the
-    /// same stream, at once: nothing is closed, because the camera answers one stream
-    /// connection each time it is switched on.
+    /// Stops this watcher only: it gives no picture from now on and no longer counts as
+    /// watching, so with nobody else watching nothing is decoded and the last picture is
+    /// dropped. Whoever asks for the camera next gets a fresh watcher of the same stream, at
+    /// once: nothing is closed, because the camera answers one stream connection each time it
+    /// is switched on.
     fn stop(&self, why: &str) {
-        lock(&self.stopped).get_or_insert_with(|| why.to_string());
+        let mut stopped = lock(&self.stopped);
+        if stopped.is_none() {
+            *stopped = Some(why.to_string());
+            unwatch(&self.session);
+        }
     }
 }
 
 impl Drop for ActionCamStream {
     fn drop(&mut self) {
-        self.session.watchers.fetch_sub(1, Ordering::AcqRel);
+        // A stopped watcher has let go already.
+        if lock(&self.stopped).is_none() {
+            unwatch(&self.session);
+        }
+    }
+}
+
+/// One watcher of `session` fewer; the last one gone, its last picture goes too.
+fn unwatch(session: &Session) {
+    if session.watchers.fetch_sub(1, Ordering::AcqRel) == 1 {
+        session.slot.forget();
     }
 }
 
@@ -848,3 +868,7 @@ impl CameraBackend for ActionCamBackend {
 #[allow(clippy::unwrap_used)]
 #[path = "actioncam_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "actioncam_watch_tests.rs"]
+mod watch_tests;
