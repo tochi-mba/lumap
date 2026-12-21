@@ -44,6 +44,13 @@
     const setTimer = config.setTimeout || globalScope.setTimeout;
     const clearTimer = config.clearTimeout || globalScope.clearTimeout;
     const nowFn = config.now || (() => Date.now());
+    // The Party's over count the page was given; sent with every vote, cheer and Watch so
+    // lumap drops one from a party that has ended.
+    const partyFn = typeof config.party === 'function' ? config.party : () => null;
+    const stamped = body => {
+      const party = partyFn();
+      return typeof party === 'number' ? { ...body, party } : body;
+    };
 
     let latestState = {
       round_id: 0,
@@ -101,7 +108,7 @@
         const res = await fetchFn('/api/game/crowd/vote', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ round_id: roundId, choice: choiceIdx }),
+          body: JSON.stringify(stamped({ round_id: roundId, choice: choiceIdx })),
         });
         return { ok: Boolean(res && res.ok) };
       } catch (_e) {
@@ -137,7 +144,7 @@
         const res = await fetchFn('/api/game/crowd/cheer', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: '{}',
+          body: JSON.stringify(stamped({})),
         });
         return { ok: Boolean(res && res.ok) };
       } catch (_e) {
@@ -155,7 +162,7 @@
         const res = await fetchFn('/api/game/crowd/watch', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ watch }),
+          body: JSON.stringify(stamped({ watch })),
         });
         return { ok: Boolean(res && res.ok), watching: watch };
       } catch (_e) {

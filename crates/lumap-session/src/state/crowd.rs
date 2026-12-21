@@ -79,6 +79,18 @@ impl CrowdController {
         self.fallback_rounds = 0;
     }
 
+    /// At **Party's over**: ends the open round without counting it and forgets every phone
+    /// (its vote, cheer and Watch), since they are of guests sent home, so none of them
+    /// changes the game. The round number goes on from where it was, so the next round is a
+    /// new one: a vote for the ended round is refused as stale. The game's own choice stands
+    /// until the next round opens, with the next frame if the game still offers one.
+    pub fn end_party(&mut self) {
+        self.aggregator.reset();
+        self.active_prompt = None;
+        self.last_tally = CrowdVoteTally::default();
+        self.bar_share = 0.5;
+    }
+
     /// Advances cheer decay, polls the aggregator at 10 Hz, and closes/starts 10-second rounds.
     pub fn step(&mut self, game: &mut dyn RoomGame, dt: f32, now_ms: u64) -> CrowdTickOutcome {
         let mut outcome = CrowdTickOutcome::default();
@@ -253,6 +265,15 @@ impl Editor {
     pub fn reset_crowd(&mut self) {
         let ctrl = controller_for(self.session_id);
         ctrl.lock().unwrap_or_else(PoisonError::into_inner).reset();
+        self.remote_dirty = true;
+    }
+
+    /// Ends the crowd's open vote at **Party's over**, uncounted ([`CrowdController::end_party`]).
+    pub(super) fn end_crowd_round_at_partys_over(&mut self) {
+        let ctrl = controller_for(self.session_id);
+        ctrl.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .end_party();
         self.remote_dirty = true;
     }
 

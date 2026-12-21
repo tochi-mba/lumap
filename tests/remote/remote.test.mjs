@@ -943,6 +943,17 @@ test('a game page sends back the Party\'s over count its event stream gave it', 
   assert.equal(game.length, 2, JSON.stringify(h.posts()));
   assert.deepEqual(game.map(([, body]) => body.party), [4, 4]);
   assert.equal(game[1][1].pointer_x, 0.5);
-  // Other requests do not carry it.
-  assert.ok(h.posts().filter(([url]) => url !== '/api/game/input').every(([, body]) => !('party' in body)));
+  // Whatever else the page asks carries it too: lumap stamps every request of a party's link.
+  assert.ok(h.posts().every(([, body]) => body.party === 4), JSON.stringify(h.posts()));
+});
+
+test('a page given no Party\'s over count sends none', async () => {
+  // The owner's stream gives no count, so the owner's requests are never from an ended party.
+  const h = load({ search: '?role=game' });
+  await h.push('state', showState({ role: 'game' }));
+  h.tap(h.$('game-launch'));
+  await settle();
+  const game = h.posts().filter(([url]) => url === '/api/game/input');
+  assert.equal(game.length, 1, JSON.stringify(h.posts()));
+  assert.equal('party' in game[0][1], false);
 });

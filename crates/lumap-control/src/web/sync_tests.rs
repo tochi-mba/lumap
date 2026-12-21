@@ -363,6 +363,10 @@ fn a_role_link_sets_its_cookie_and_the_server_holds_it_to_the_role() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(commands.len(), 3, "{commands:?}");
+    // Each carries its party (RemoteCommand::OfParty), so one sent before Party's over is dropped.
+    let stamped = |c: &RemoteCommand| matches!(c, RemoteCommand::OfParty { .. });
+    assert!(commands.iter().all(stamped), "{commands:?}");
+    let commands: Vec<_> = commands.iter().map(|c| c.without_party().clone()).collect();
     assert!(
         matches!(&commands[0], RemoteCommand::Param(p) if p.address.to_string() == "/lightbar/rgb")
     );

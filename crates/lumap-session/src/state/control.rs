@@ -606,6 +606,7 @@ impl Editor {
                 reply.finish(done);
                 res
             }
+            RemoteCommand::OfParty { party, command } => self.run_of_party(party, *command, now),
             RemoteCommand::BusCall(req) => {
                 let res = self.dispatch(
                     lumap_core::command::CommandEnvelope::new(

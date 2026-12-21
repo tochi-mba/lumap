@@ -178,6 +178,8 @@
     const doc = opts?.document || opts?.doc || root.document;
     const fetchImpl = opts?.fetch || opts?.fetchImpl || root.fetch?.bind(root);
     const nowFn = typeof opts?.now === 'function' ? opts.now : () => Date.now();
+    // The Party's over count the page was given (a guest's event stream says it).
+    const partyFn = typeof opts?.party === 'function' ? opts.party : () => null;
     const clientId = opts?.clientId || `sk-${Math.random().toString(36).slice(2, 10)}`;
 
     let remoteState = opts?.initialState || { role: 'full', sketch: { surfaces: [], strokes: [] } };
@@ -369,10 +371,13 @@
 
     async function sendJson(url, payload) {
       if (typeof fetchImpl !== 'function') return { ok: false, status: 0 };
+      // A guest's page says which party it belongs to, so lumap drops a stroke sent just
+      // before Party's over.
+      const party = partyFn();
       const res = await fetchImpl(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(typeof party === 'number' ? { ...payload, party } : payload),
       });
       return res;
     }

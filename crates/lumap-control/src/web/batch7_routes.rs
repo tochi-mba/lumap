@@ -422,7 +422,7 @@ pub(super) fn dispatch_companion_mcp(
     }
 }
 
-/// The **Party's over** count a guest's game request belongs to: the count the page says it
+/// The **Party's over** count a guest's request belongs to: the count the page says it
 /// was given, but never newer than `party_at`, the count read before the request's link was
 /// checked ([`resolve_caller_at`]). A link is good for one party only, so a page that says no
 /// count (one loaded before lumap sent it) is of the party its link was checked under: a phone
@@ -433,13 +433,51 @@ pub(super) fn party_of(said: Option<u64>, party_at: u64) -> u64 {
     said.map_or(party_at, |p| p.min(party_at))
 }
 
-/// Stamps every game input in `commands` with the party it belongs to ([`party_of`]).
-pub(super) fn stamp_party(commands: &mut [super::RemoteCommand], party_at: u64) {
-    for c in commands {
-        if let super::RemoteCommand::GameInput { party, .. } = c {
-            *party = Some(party_of(*party, party_at));
+/// The **Party's over** count a request's JSON `body` says its page was given, if it says one.
+fn said_party(body: &str) -> Option<u64> {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("party").and_then(serde_json::Value::as_u64))
+}
+
+/// `command`, sent with `role`'s token, stamped with the party it belongs to ([`party_of`])
+/// in a [`super::RemoteCommand::OfParty`] when `role` is a party's link (a guest's or a
+/// player's, [`RemoteRole::ends_at_party`]); the owner's links are never stale, so theirs
+/// is passed on as it is.
+fn stamped(
+    role: RemoteRole,
+    said: Option<u64>,
+    party_at: u64,
+    command: super::RemoteCommand,
+) -> super::RemoteCommand {
+    if role.ends_at_party() {
+        super::RemoteCommand::OfParty {
+            party: party_of(said, party_at),
+            command: Box::new(command),
         }
+    } else {
+        command
     }
+}
+
+/// Stamps every command a request sent with `role`'s token asks for with the party it belongs
+/// to ([`stamped`]): the one place a request's commands are stamped before they are queued, so
+/// every kind a guest's link may send (a join, a move, a sketch stroke, a vote or cheer, the
+/// lamp's colour) is dropped alike when it comes from a party that has ended.
+pub(super) fn stamp_party(
+    commands: &mut Vec<super::RemoteCommand>,
+    role: RemoteRole,
+    body: &str,
+    party_at: u64,
+) {
+    if !role.ends_at_party() {
+        return;
+    }
+    let said = said_party(body);
+    *commands = std::mem::take(commands)
+        .into_iter()
+        .map(|c| stamped(role, said, party_at, c))
+        .collect();
 }
 
 pub(super) fn dispatch_game_join(
@@ -457,14 +495,13 @@ pub(super) fn dispatch_game_join(
     let (seat_id, set_cookie) = served.auth.get_or_issue_seat_code(&meta.headers);
     let snap = served.hub.snapshot();
     let reply_body = super::batch6_routes::build_game_join_response(&snap, &seat_id, role);
-    let said = serde_json::from_str::<serde_json::Value>(body)
-        .ok()
-        .and_then(|v| v.get("party").and_then(serde_json::Value::as_u64));
-    let _ = served.tx.send(super::RemoteCommand::GameJoin {
+    let join = super::RemoteCommand::GameJoin {
         seat_id,
         is_full: role == RemoteRole::Full,
-        party: Some(party_of(said, party_at)),
-    });
+    };
+    let _ = served
+        .tx
+        .send(stamped(role, said_party(body), party_at, join));
     served.wake.notify();
     super::send_http_text(request, 200, "application/json", reply_body, set_cookie);
 }

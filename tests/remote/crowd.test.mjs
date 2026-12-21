@@ -132,6 +132,7 @@ function createCrowdHarness(options = {}) {
     setTimeout: setTimeoutFn,
     clearTimeout: clearTimeoutFn,
     now: () => now,
+    party: options.party,
   });
 
   return {
@@ -270,6 +271,36 @@ test('overflowed phone shows seats full crowd state and tie/0-vote text is clear
   assert.equal(watchBtn.textContent, 'Crowd (seats full)');
   const label = nodes.find(n => n.className.includes('crowd-bar-label'));
   assert.ok(label.textContent.includes('Tied 5 -- 5'));
+});
+
+test('the crowd pad sends the Party\'s over count it was given with its vote, cheer and Watch', async () => {
+  // lumap drops a vote or cheer from a party that has ended, so one queued just before
+  // Party's over counts nothing.
+  let party = 3;
+  const h = createCrowdHarness({ party: () => party });
+  h.pad.render(h.container, {
+    round_id: 7,
+    choices: [{ id: 'a', label: 'Fast' }, { id: 'b', label: 'Slow' }],
+    votes: [0, 0],
+    share_first: 0.5,
+    seconds_left: 9,
+    watching: false,
+    overflowed_to_crowd: false,
+  }, { doc: h.document });
+  await h.pad.vote(1);
+  await h.pad.setWatch(true);
+  await h.pad.cheer();
+  const sent = url => h.requests.find(r => r.url === url).body;
+  assert.deepEqual(sent('/api/game/crowd/vote'), { round_id: 7, choice: 1, party: 3 });
+  assert.deepEqual(sent('/api/game/crowd/watch'), { watch: true, party: 3 });
+  assert.deepEqual(sent('/api/game/crowd/cheer'), { party: 3 });
+
+  // A page given no count (the owner's) sends none.
+  party = null;
+  h.advance(1000);
+  await h.pad.cheer();
+  const cheers = h.requests.filter(r => r.url === '/api/game/crowd/cheer');
+  assert.deepEqual(cheers[cheers.length - 1].body, {});
 });
 
 test('remote-crowd.js has zero inline scripts/styles/style=/innerHTML and uses ASCII dashes only', () => {

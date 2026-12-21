@@ -305,7 +305,8 @@ impl StreamGuard {
     }
 
     /// The **Party's over** count a stream held to `role` tells its page, which the page sends
-    /// back with its game joins and inputs: only for a guest or game link, the links a party
+    /// back with what it asks for (a join, a move, a sketch stroke, a vote): only for a guest
+    /// or game link, the links a party
     /// ends (the owner's seat stays at **Party's over**, so its page needs none).
     fn party_for(&self, role: RemoteRole) -> Option<u64> {
         role.ends_at_party().then_some(self.party_at_open)

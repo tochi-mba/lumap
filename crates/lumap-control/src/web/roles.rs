@@ -192,9 +192,9 @@ impl RemoteRole {
             | RemoteCommand::Bus(_)
             | RemoteCommand::BusCall(_)
             | RemoteCommand::Preview(_) => self == Self::Full,
-            RemoteCommand::Tracked { command, .. } | RemoteCommand::Asked { command, .. } => {
-                self.permits(command)
-            }
+            RemoteCommand::Tracked { command, .. }
+            | RemoteCommand::Asked { command, .. }
+            | RemoteCommand::OfParty { command, .. } => self.permits(command),
         }
     }
 
@@ -495,7 +495,6 @@ mod tests {
             seq: None,
             heartbeat: false,
             is_full: true,
-            party: None,
         };
         let notify = RemoteCommand::Notify {
             topic: "alert".into(),

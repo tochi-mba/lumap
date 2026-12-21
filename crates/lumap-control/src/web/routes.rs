@@ -406,7 +406,6 @@ fn parse_routes(
                         seq: g.seq,
                         heartbeat: g.heartbeat,
                         is_full: role == RemoteRole::Full,
-                        party: g.party,
                     }])
                 }
                 Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),

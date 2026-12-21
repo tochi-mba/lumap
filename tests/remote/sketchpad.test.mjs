@@ -243,3 +243,51 @@ test('Guest permission gating, >=44px touch targets, wall outlines, and Keep Ske
   await Promise.resolve();
   assert.deepEqual(posts[1], ['/api/sketch/undo', { surface: 'wall-a' }]);
 });
+
+test('a guest\'s strokes and undo carry the Party\'s over count the page was given', async () => {
+  // lumap drops a stroke from a party that has ended, so one sent just before Party's over
+  // draws nothing; a page given no count (the owner's) sends none.
+  const h = load();
+  const host = h.document.createElement('div');
+  const posts = [];
+  let party = 5;
+  const panel = LumapSketchpad.mountSketchpadPanel(host, {
+    document: h.document,
+    now: () => 5000,
+    party: () => party,
+    fetch: async (url, init) => {
+      posts.push([url, JSON.parse(init.body)]);
+      return { ok: true, status: 200, async json() { return { ok: true }; } };
+    },
+    initialState: {
+      role: 'guest',
+      sketch: {
+        allow_guest_sketch: true,
+        allowed_surfaces: [],
+        surfaces: [{ id: 'wall-a', name: 'Sofa Wall', aspect: 2.0, items: [] }],
+        strokes: [],
+        client_accent: [56, 189, 248],
+      },
+    },
+  });
+  panel.setSurface('wall-a');
+  fire(findById(host, 'sketch-mode-keep'), 'click');
+  const canvas = findById(host, 'sketch-canvas');
+  fire(canvas, 'pointerdown', { clientX: 120, clientY: 220 });
+  fire(canvas, 'pointerup', { clientX: 280, clientY: 320 });
+  await Promise.resolve();
+  fire(findById(host, 'sketch-undo'), 'click');
+  await Promise.resolve();
+  const strokes = posts.filter(([url]) => url === '/api/sketch/stroke');
+  assert.ok(strokes.length >= 1, JSON.stringify(posts));
+  assert.ok(strokes.every(([, body]) => body.party === 5), JSON.stringify(strokes));
+  assert.deepEqual(posts.find(([url]) => url === '/api/sketch/undo'), [
+    '/api/sketch/undo',
+    { surface: 'wall-a', party: 5 },
+  ]);
+
+  party = null;
+  fire(findById(host, 'sketch-undo'), 'click');
+  await Promise.resolve();
+  assert.deepEqual(posts[posts.length - 1], ['/api/sketch/undo', { surface: 'wall-a' }]);
+});

@@ -140,11 +140,12 @@ impl PhoneSeatsHub {
     /// At a **Party's over** since the last look (`parties` is the count now), empties every
     /// seat but those of the owner's own link, and the whole Crowd. The phones that came by
     /// the QR codes are let in no more, so their seats would only hold the game for nobody.
-    /// Returns whether anyone was let go.
-    fn after_party(&mut self, parties: u64) -> bool {
+    /// Returns whether there was a **Party's over** since the last look, and whether anyone
+    /// was let go.
+    fn after_party(&mut self, parties: u64) -> (bool, bool) {
         let seen = self.party_seen.replace(parties);
         if seen.is_none_or(|s| s == parties) {
-            return false;
+            return (false, false);
         }
         let guests: Vec<(u8, String)> = self
             .lobby
@@ -161,7 +162,7 @@ impl PhoneSeatsHub {
         for id in &crowd {
             self.lobby.leave(id);
         }
-        !guests.is_empty() || !crowd.is_empty()
+        (true, !guests.is_empty() || !crowd.is_empty())
     }
 }
 
@@ -225,40 +226,41 @@ impl Editor {
     /// Crowd, so the game neither waits for nor counts the phones whose links it just made
     /// dead. Looks at the [`Self::phone_store`]'s count, so a **Party's over** from the
     /// owner's phone is seen too: [`Self::poll_remote`] asks after the commands of each frame,
-    /// so a seat asked for just before the party is emptied with the rest. Returns whether
-    /// anyone was let go.
+    /// so a seat asked for just before the party is emptied with the rest. The crowd's open
+    /// vote ends too, uncounted, and the crowd forgets its phones: its votes are of
+    /// phones sent home. Returns whether anyone was let go.
     pub fn empty_seats_after_partys_over(&mut self) -> bool {
         let parties = self.phone_store().parties();
-        let emptied = with_seats_mut(self.session_id, |hub| hub.after_party(parties));
+        let (ended, emptied) = with_seats_mut(self.session_id, |hub| hub.after_party(parties));
+        if ended {
+            self.end_crowd_round_at_partys_over();
+        }
         if emptied {
             self.remote_dirty = true;
         }
         emptied
     }
 
-    /// Whether a guest's game `what` (a join or an input) stamped with the **Party's over**
-    /// count `party` belongs to a party that has ended since, so it would seat or move a phone
-    /// that has been sent home; such a one is dropped with a line in the log, never an error
-    /// for the owner. The owner's own link (`is_full`) keeps its seat at **Party's over**, so
-    /// it is never stale; nor is a command with no count, which comes from no phone (the web
-    /// route stamps every one it passes on).
-    pub(super) fn is_from_an_ended_party(
-        &self,
-        is_full: bool,
-        party: Option<u64>,
-        what: &str,
-    ) -> bool {
-        let Some(party) = party.filter(|_| !is_full) else {
-            return false;
-        };
-        let now = self.phone_store().parties();
-        if party >= now {
-            return false;
+    /// Runs a guest's `command` the web route stamped with the **Party's over** count `party`
+    /// ([`lumap_control::web::RemoteCommand::OfParty`]), unless that party has ended since:
+    /// then the command would act for a phone that has been sent home (seat or move it, draw
+    /// its stroke, count its vote), so it is dropped, before anything looks at what it asks,
+    /// with a line in the log and no error. Only a guest's or player's link is stamped: the
+    /// owner's links keep their place at **Party's over**, so theirs are never stale.
+    pub(super) fn run_of_party(
+        &mut self,
+        party: u64,
+        command: lumap_control::web::RemoteCommand,
+        now: f64,
+    ) -> Result<bool, String> {
+        let parties = self.phone_store().parties();
+        if party < parties {
+            log::info!(
+                "phone remote: dropped a guest's request from before Party's over ({party} < {parties})"
+            );
+            return Ok(false);
         }
-        log::info!(
-            "phone remote: dropped a game {what} from before Party's over ({party} < {now})"
-        );
-        true
+        self.run_remote_command(command, now)
     }
 
     /// Joins a phone identified by its in-memory `HttpOnly` `seat_id` into the active game.
@@ -813,7 +815,6 @@ mod tests {
             RemoteCommand::GameJoin {
                 seat_id: seat_id.into(),
                 is_full: false,
-                party: None,
             },
             1.0,
         )
@@ -833,7 +834,6 @@ mod tests {
                 seq: None,
                 heartbeat: true,
                 is_full: false,
-                party: None,
             },
             2.0,
         )

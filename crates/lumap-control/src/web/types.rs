@@ -432,8 +432,6 @@ pub enum RemoteCommand {
         heartbeat: bool,
         /// `true` when sent from a `Full` role link (host authority fallback).
         is_full: bool,
-        /// The **Party's over** count this input belongs to (see [`RemoteCommand::GameJoin`]).
-        party: Option<u64>,
     },
     /// Ambient room illuminance reading from the phone remote light sensor (lux).
     RoomLightLux(f32),
@@ -505,12 +503,6 @@ pub enum RemoteCommand {
         seat_id: String,
         /// True when the phone uses the `Full` owner link.
         is_full: bool,
-        /// The **Party's over** count the join belongs to: the count the phone was given (the
-        /// event stream's `party`), never newer than the count its link was checked under.
-        /// The session drops a guest's join or input stamped before the last **Party's
-        /// over**, so a request queued just before it seats nobody. `None` (not from a
-        /// phone) is taken as current.
-        party: Option<u64>,
     },
     /// Toggle Private Second Screen personal notification routing.
     SetKeepPersonalOnPhone(bool),
@@ -522,6 +514,31 @@ pub enum RemoteCommand {
     RoomWalk(super::room_walk::RoomWalkAction),
     /// Interactive Crowd voting, cheering, or Watch toggle command (`/api/game/crowd/*`).
     Crowd(super::crowd::CrowdRouteAction),
+    /// A command sent with a Guest or Game link's token, stamped with the **Party's over**
+    /// count it belongs to: the count the page was given (its event stream's first `party`),
+    /// never newer than the count its link was checked under. The web route wraps every
+    /// command of such a link in this, at the one place a request's commands are queued; the
+    /// session drops one stamped before the last **Party's over**, before it looks at what it
+    /// asks, so a tap queued just before it (a join, a move, a sketch stroke, a vote) does
+    /// nothing for a guest who has been sent home. The owner's links are never wrapped.
+    OfParty {
+        /// The **Party's over** count the command belongs to.
+        party: u64,
+        /// The command.
+        command: Box<RemoteCommand>,
+    },
+}
+
+impl RemoteCommand {
+    /// The command itself, without the **Party's over** stamp a guest's carries
+    /// ([`RemoteCommand::OfParty`]).
+    #[must_use]
+    pub fn without_party(&self) -> &Self {
+        match self {
+            Self::OfParty { command, .. } => command,
+            other => other,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -566,8 +583,6 @@ pub(in crate::web) struct GameInputBody {
     pub(in crate::web) pointer_y: Option<f32>,
     pub(in crate::web) seq: Option<u64>,
     pub(in crate::web) heartbeat: bool,
-    /// The **Party's over** count the page was given in its event stream, if it has one.
-    pub(in crate::web) party: Option<u64>,
 }
 
 impl GameInputBody {

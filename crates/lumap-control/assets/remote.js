@@ -84,12 +84,12 @@ function toast(text, kind) {
 
 // ---- sending --------------------------------------------------------------------------
 
-// A guest's game join or input says which party it belongs to: the count the event stream
-// gave this page. lumap drops one from before the last Party's over, so a tap queued just
-// before it seats nobody.
-const PARTY_URLS = new Set(['/api/game/input', '/api/game/join']);
-function withParty(url, body) {
-  if (sync.party === null || !PARTY_URLS.has(url)) return body;
+// Everything a guest's or player's page asks says which party it belongs to: the count the
+// event stream gave this page (only a party's stream gives one). lumap drops a request from
+// before the last Party's over, so a tap queued just before it does nothing for a guest sent
+// home. The sketchpad, the crowd pad and the player pad send it the same way.
+function withParty(body) {
+  if (sync.party === null || !body || typeof body !== 'object' || Array.isArray(body)) return body;
   return { ...body, party: sync.party };
 }
 
@@ -102,7 +102,7 @@ async function post(url, body, quiet, target) {
     res = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify(withParty(url, (tap ? tap.body : body) ?? {})),
+      body: JSON.stringify(withParty((tap ? tap.body : body) ?? {})),
     });
   } catch (e) {
     if (tap) finishTap(tap);

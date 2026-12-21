@@ -12,7 +12,6 @@ fn join(e: &mut Editor, seat_id: &str, is_full: bool) {
         RemoteCommand::GameJoin {
             seat_id: seat_id.into(),
             is_full,
-            party: None,
         },
         1.0,
     )
@@ -259,4 +258,95 @@ fn an_input_from_the_old_party_moves_nothing_and_the_owners_still_steers() {
         !steered.contains(&"/lumap/gamepad/p2/steer"),
         "the guest sent home moves nothing: {steered:?}"
     );
+}
+
+/// A stroke's body for `/api/sketch/stroke` on `wall` with `brush`, from the page `client`.
+fn stroke(wall: &str, brush: &str, client: &str) -> String {
+    format!(
+        r#"{{"surface":"{wall}","brush":"{brush}","points":[[0.2,0.2],[0.8,0.8]],"client_id":"{client}"}}"#
+    )
+}
+
+#[test]
+fn a_guests_stroke_sent_before_partys_over_draws_nothing_and_the_owners_still_draws() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, owner, _game) = party_room(&dir);
+    let guest = token_in(&e.remote_role_url(RemoteRole::Guest).unwrap());
+    let wall = e.project.surfaces[0].id.clone();
+    // The owner lets guests sketch; the next frame tells the web routes.
+    assert!(e.set_allow_guest_sketch(true));
+    e.poll_remote(0.5);
+
+    // A kept stroke and a laser stroke from the guest, and a kept one from the owner, all
+    // answered and queued before the session looks.
+    for (token, body) in [
+        (&guest, stroke(&wall, "keep_sketch", "guest-phone")),
+        (&guest, stroke(&wall, "laser_ink", "guest-phone")),
+        (&owner, stroke(&wall, "keep_sketch", "owner-phone")),
+    ] {
+        let resp = post_as(&e, "/api/sketch/stroke", token, "", &body);
+        assert_eq!(status(&resp), 200, "{resp}");
+    }
+    e.party_over();
+    e.poll_remote(1.0);
+
+    let drawn: Vec<String> = e
+        .active_sketch_strokes(Some(&wall), 1.0)
+        .into_iter()
+        .map(|s| s.client_id)
+        .collect();
+    assert_eq!(
+        drawn,
+        ["owner-phone"],
+        "the guest sent home draws nothing, kept or laser; the owner's stroke stays"
+    );
+    assert_eq!(e.sketch_config().wall_strokes(&wall).len(), 1);
+}
+
+#[test]
+fn a_guests_vote_and_cheer_sent_before_partys_over_count_nothing_and_the_owners_vote_counts() {
+    use lumap_core::arcade::crowd::{Choice, CrowdPrompt};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, owner, game) = party_room(&dir);
+    let owner_seat = seat_cookie(&post_as(&e, "/api/game/join", &owner, "", "{}"));
+    let guest_seat = seat_cookie(&post_as(&e, "/api/game/join", &game, "", "{}"));
+    e.poll_remote(0.5);
+    assert_eq!(e.phone_seat_map().len(), 2);
+    let prompt = |round_id| CrowdPrompt {
+        round_id,
+        prompt: "Crowd vote".into(),
+        choices: ["Fast", "Slow"].map(|label| Choice {
+            id: label.to_ascii_lowercase(),
+            label: label.into(),
+            rgb: None,
+        }),
+        seconds_left: 10.0,
+    };
+    e.crowd_aggregator().start_round(1, prompt(1));
+
+    // The guest votes and cheers; the session has not looked yet when the party ends.
+    let vote = r#"{"round_id":1,"choice":0}"#;
+    let resp = post_as(&e, "/api/game/crowd/vote", &game, &guest_seat, vote);
+    assert_eq!(status(&resp), 200, "{resp}");
+    let resp = post_as(&e, "/api/game/crowd/cheer", &game, &guest_seat, "{}");
+    assert_eq!(status(&resp), 200, "{resp}");
+    e.party_over();
+    e.poll_remote(1.0);
+    let after = e.crowd_aggregator().snapshot();
+    assert_eq!(after.tally.votes, [0, 0], "the guest's vote did not count");
+    assert_eq!(after.total_cheers, 0, "nor did the guest's cheer");
+    assert_eq!(after.round_id, 0, "the open vote ended with the party");
+
+    // The next round counts the owner's vote, which is never from an ended party.
+    e.crowd_aggregator().start_round(2, prompt(2));
+    let resp = post_as(
+        &e,
+        "/api/game/crowd/vote",
+        &owner,
+        &owner_seat,
+        r#"{"round_id":2,"choice":1}"#,
+    );
+    assert_eq!(status(&resp), 200, "{resp}");
+    e.poll_remote(1.1);
+    assert_eq!(e.crowd_aggregator().snapshot().tally.votes, [0, 1]);
 }

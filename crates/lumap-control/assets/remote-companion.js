@@ -540,6 +540,7 @@ function renderGame() {
       state._crowdPad = crowdApi.createCrowdPad({
         fetch: globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined,
         navigator: globalThis.navigator,
+        party: () => sync.party,
       });
     }
     const showCrowd = Boolean(g && g.active && (g.crowd || (Array.isArray(g.seats) && g.seats.length > 0)));

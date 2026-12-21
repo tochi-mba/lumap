@@ -651,7 +651,7 @@ fn dispatch(
         body,
         &snapshot,
     );
-    batch7_routes::stamp_party(&mut parsed.commands, party);
+    batch7_routes::stamp_party(&mut parsed.commands, role, body, party);
     let (status, mime, text) =
         finish_parsed_dispatch(served, parsed, action_id, stream_id.as_deref());
     send_http_text(request, status, mime, text, None);

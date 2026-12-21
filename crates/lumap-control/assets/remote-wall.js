@@ -749,6 +749,7 @@
       wall.sketchHandle = globalThis.LumapSketchpad.mountSketchpadPanel(sketchSlot, {
         doc: document,
         getState: () => state,
+        party: () => sync.party,
         toast,
       });
     }
