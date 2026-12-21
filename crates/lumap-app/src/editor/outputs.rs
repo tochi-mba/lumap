@@ -232,6 +232,13 @@ pub fn waiting_for_monitor(output: &lumap_core::project::Output, monitors: &[Mon
         && super::displays::placed_on_index(output, monitors).is_none()
 }
 
+/// True when projector `id` is switched off (`/output/<id>/enabled` false, from a cue, a
+/// controller or the menu) during a show: its window stays open, as taking a full-screen
+/// window down and back up mid-show is not safe, and paints black with nothing over it.
+pub fn dark_in_show(editor: &Editor, id: &str) -> bool {
+    editor.show_mode && editor.project.output(id).is_some_and(|o| !o.enabled)
+}
+
 /// Shows every open output window.
 ///
 /// Outside show mode the windows carry the same handles as the canvas when
@@ -345,7 +352,10 @@ pub fn show_output_windows(
             .scan_pattern
             .as_ref()
             .map(|(pid, f)| (*pid == id, Arc::clone(f)));
-        let scene = if scan.is_some() || beacon_running {
+        // Blackout, or this projector switched off during the show: the wall is black.
+        let off = dark_in_show(editor, &id);
+        let blackout = editor.project.blackout || off;
+        let scene = if scan.is_some() || beacon_running || off {
             None
         } else {
             editor.output_scene(&id)
@@ -354,7 +364,7 @@ pub fn show_output_windows(
         let revealed = editor
             .reveal
             .as_ref()
-            .filter(|r| !editor.project.blackout && scan.is_none() && r.covers(&id))
+            .filter(|r| !blackout && scan.is_none() && r.covers(&id))
             .and_then(|r| r.at(now))
             .zip(editor.scans.get(&id));
         let reveal_lamps: Vec<[f32; 2]> = if revealed.is_some() {
@@ -381,10 +391,8 @@ pub fn show_output_windows(
         state.handles.snap = snap;
         state.handles.grid = grid;
         state.handles.wall = editor.scans.get(&id);
-        let editing = !editor.project.blackout
-            && editor.edit_on_wall_active()
-            && scan.is_none()
-            && revealed.is_none();
+        let editing =
+            !blackout && editor.edit_on_wall_active() && scan.is_none() && revealed.is_none();
         let mut child_escape = false;
         let mut child_blackout = false;
         let mut child_go = false;
@@ -407,7 +415,7 @@ pub fn show_output_windows(
                 paint_scene(ui, rect, format!("output:{id}"), Arc::clone(scene), format);
             }
             // Under Blackout the pattern is not drawn either; the scan sees Blackout and stops.
-            if let Some((true, frame)) = scan.as_ref().filter(|_| !editor.project.blackout) {
+            if let Some((true, frame)) = scan.as_ref().filter(|_| !blackout) {
                 paint_pattern(ui, rect, &id, frame, &mut state.pattern);
                 let tool = editor.tool_stage_snapshot();
                 if tool.active && tool.projector.as_deref() == Some(id.as_str()) {
@@ -454,12 +462,12 @@ pub fn show_output_windows(
                 );
                 ui.ctx().request_repaint_after(Duration::from_millis(16));
             }
-            if !editor.project.blackout {
+            if !blackout {
                 if let Some(p) = hand {
                     draw_hand_cursor(ui.painter(), rect, p);
                 }
             }
-            if !editor.project.blackout && scan.is_none() && !beacon_running && revealed.is_none() {
+            if !blackout && scan.is_none() && !beacon_running && revealed.is_none() {
                 for (bridge, mix) in super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
@@ -506,10 +514,10 @@ pub fn show_output_windows(
                 state.handles.grid = grid;
                 handles::interact(ui, editor, &mut state.handles, &response, &map, &id);
             }
-            if identify && scan.is_none() && !editor.project.blackout {
+            if identify && scan.is_none() && !blackout {
                 handles::draw_identify(ui.painter(), rect, &id, output.width, output.height, index);
             }
-            if scan.is_none() {
+            if scan.is_none() && !off {
                 super::batch7_sync::paint_picker_surface_outline(
                     ui,
                     editor,
@@ -517,7 +525,7 @@ pub fn show_output_windows(
                     &Mapping { rect },
                 );
             }
-            if let Some(lit) = flash.filter(|_| scan.is_none() && !editor.project.blackout) {
+            if let Some(lit) = flash.filter(|_| scan.is_none() && !blackout) {
                 let colour = if lit {
                     egui::Color32::WHITE
                 } else {

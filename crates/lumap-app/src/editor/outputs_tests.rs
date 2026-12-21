@@ -275,3 +275,42 @@ fn ctrl_shift_d_in_a_projector_window_never_closes_the_live_show() {
     assert!(close_all_projector_windows(&mut editor));
     assert!(editor.open_outputs.is_empty());
 }
+
+/// `/output/<id>/enabled 0` from a controller or a cue during the show turns that projector's
+/// wall black; its window stays open, and the other projector keeps the show.
+#[test]
+fn a_projector_switched_off_during_the_show_goes_dark_and_comes_back() {
+    use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+    let switch = |editor: &mut Editor, on: bool| {
+        let patch = ParamPatch {
+            address: ParamAddress::parse("/output/right/enabled").unwrap(),
+            value: ParamValue::Bool(on),
+        };
+        let now = editor.sources.time();
+        assert!(editor.handle_control(&patch, now));
+    };
+    let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+    editor.enter_show_mode();
+    assert!(editor.open_outputs.contains(&"right".to_string()));
+    assert!(!dark_in_show(&editor, "right") && !dark_in_show(&editor, "left"));
+    switch(&mut editor, false);
+    assert!(
+        dark_in_show(&editor, "right"),
+        "the switched-off projector still lit the wall"
+    );
+    assert!(!dark_in_show(&editor, "left"));
+    assert!(
+        editor.open_outputs.contains(&"right".to_string()),
+        "its window stays up, black, ready to come back"
+    );
+    switch(&mut editor, true);
+    assert!(
+        !dark_in_show(&editor, "right"),
+        "switched on again, it shows"
+    );
+    // Outside a show an output that is off is not blacked out under the person editing it.
+    switch(&mut editor, false);
+    editor.exit_show_mode();
+    assert!(!dark_in_show(&editor, "right"));
+    assert!(!dark_in_show(&editor, "nobody"));
+}

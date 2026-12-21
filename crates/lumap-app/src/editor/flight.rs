@@ -99,6 +99,8 @@ pub(super) struct Flight {
     /// Sources the content thread is drawing, for the heartbeat.
     q_content: Arc<AtomicUsize>,
     sampler: Option<Sampler>,
+    /// What to tell the operator when the app draws on the processor instead of a graphics card.
+    cpu: Option<String>,
 }
 
 impl Flight {
@@ -135,12 +137,41 @@ impl Flight {
             gpu.driver,
             gpu.driver_info
         );
+        self.cpu = on_the_cpu(gpu.device_type, &gpu.name);
+        if let Some(said) = &self.cpu {
+            log::warn!(target: "lumap::flight", "{said}");
+        }
         self.sampler = Some(Sampler::spawn(
             self.stats.clone(),
             heartbeat.clone(),
             Arc::clone(&self.q_content),
         ));
     }
+}
+
+impl Flight {
+    /// The warning to show on the status bar and in the check before going live while the app
+    /// draws without a graphics card; `None` on a real one.
+    pub(super) fn drawing_on_cpu(&self) -> Option<&str> {
+        self.cpu.as_deref()
+    }
+
+    /// As [`Flight::take_off`] leaves it on a machine with no graphics card, for tests.
+    #[cfg(test)]
+    pub(super) fn drawing_on(&mut self, device_type: wgpu::DeviceType, name: &str) {
+        self.cpu = on_the_cpu(device_type, name);
+    }
+}
+
+/// What to tell the operator when the adapter wgpu chose is the processor (a software
+/// renderer such as WARP or lavapipe): the wall works but stutters at show sizes.
+pub(super) fn on_the_cpu(device_type: wgpu::DeviceType, name: &str) -> Option<String> {
+    (device_type == wgpu::DeviceType::Cpu).then(|| {
+        format!(
+            "lumap is drawing without a graphics card ({name}), so the wall may stutter. \
+             Update or reinstall the graphics driver, then start lumap again."
+        )
+    })
 }
 
 /// The missed pictures as `/lab/state` gives them.
@@ -598,5 +629,27 @@ mod tests {
         assert_eq!(json["show"], 2);
         assert_eq!(json["projectors"][0]["projector"], "left");
         assert_eq!(json["projectors"][0]["last_minute"], 2);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn drawing_on_the_processor_is_said_and_a_graphics_card_is_not() {
+        let said = on_the_cpu(wgpu::DeviceType::Cpu, "Microsoft Basic Render Driver").unwrap();
+        assert!(said.contains("without a graphics card"), "{said}");
+        assert!(said.contains("Microsoft Basic Render Driver"), "{said}");
+        for real in [
+            wgpu::DeviceType::DiscreteGpu,
+            wgpu::DeviceType::IntegratedGpu,
+            wgpu::DeviceType::VirtualGpu,
+            wgpu::DeviceType::Other,
+        ] {
+            assert_eq!(on_the_cpu(real, "card"), None, "{real:?}");
+        }
+        let mut flight = Flight::default();
+        assert_eq!(flight.drawing_on_cpu(), None);
+        flight.cpu = on_the_cpu(wgpu::DeviceType::Cpu, "llvmpipe");
+        assert!(flight
+            .drawing_on_cpu()
+            .is_some_and(|s| s.contains("llvmpipe")));
     }
 }

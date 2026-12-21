@@ -322,6 +322,7 @@ impl LumapApp {
                 workspace: ws,
                 selection: &self.editor.selection,
                 info_hint: active_hint.as_deref(),
+                cpu: self.flight.drawing_on_cpu(),
             },
             &mut actions,
         );
@@ -363,6 +364,7 @@ impl LumapApp {
             &scan_again,
             &self.pace,
             &self.camera,
+            self.flight.drawing_on_cpu(),
             &mut actions,
         );
         panels::looks_wrong::window(

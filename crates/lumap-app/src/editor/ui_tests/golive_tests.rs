@@ -345,3 +345,23 @@ fn busy_computer_warns_on_show_screen_and_go_live_sheet() {
         .query_by_label_contains("The computer is busy: playing at")
         .is_some());
 }
+
+/// Drawing on the processor (no graphics card, or its driver gone) is said before the show,
+/// not found out on the wall.
+#[test]
+fn going_live_without_a_graphics_card_says_so() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut()
+        .flight
+        .drawing_on(wgpu::DeviceType::Cpu, "Microsoft Basic Render Driver");
+    click(&mut h, "Go live");
+    let said =
+        crate::editor::flight::on_the_cpu(wgpu::DeviceType::Cpu, "Microsoft Basic Render Driver")
+            .unwrap();
+    assert!(
+        h.query_by_label(&said).is_some(),
+        "the check does not say it"
+    );
+    assert!(h.query_by_label("No graphics card").is_some());
+}

@@ -1222,6 +1222,7 @@ No controller detected
 No edge is lit
 No entrance
 No frames from the game yet
+No graphics card
 No handles, no accidental drags (L)
 No matches
 No matching commands

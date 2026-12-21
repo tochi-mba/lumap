@@ -22,6 +22,7 @@ pub fn sheet(
     scan_again: &[String],
     pace: &crate::editor::pace::Pace,
     hub: &lumap_sources::camera_hub::CameraHub,
+    cpu: Option<&str>,
     actions: &mut Actions,
 ) {
     if !state.golive {
@@ -87,6 +88,7 @@ pub fn sheet(
             fix: None,
         });
     }
+    checks.extend(cpu_check(cpu));
     // Keep remediation first without changing the order inside either group.
     checks.sort_by_key(|check| check.ok);
     let ready = checks.iter().all(|c| c.ok) && screen_checks.iter().all(|sc| sc.check.ok);
@@ -356,4 +358,14 @@ fn apply(
         }
         Fix::Ambient => go_to(Workspace::Ambient, None, state),
     }
+}
+
+/// The line in the check before going live while the app draws without a graphics card: not
+/// ticked, and nothing in lumap puts it right.
+pub fn cpu_check(cpu: Option<&str>) -> Option<Check> {
+    cpu.map(|said| Check {
+        ok: false,
+        text: said.to_string(),
+        fix: None,
+    })
 }
