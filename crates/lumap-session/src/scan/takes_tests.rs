@@ -111,28 +111,32 @@ fn undo_and_redo_after_a_new_scan_bring_back_each_scan_whole() {
 #[test]
 fn saving_removes_only_a_scan_neither_undo_nor_redo_can_reach() {
     let dir = folder("save-reach");
-    let (mut e, [(cam1, one), (cam2, two)]) = scanned_twice(&dir);
-    let first = crate::scan::scan_root(e.path.as_ref().unwrap()).join("p");
+    let (mut e, [(cam1, one), (_, two)]) = scanned_twice(&dir);
+    let show = e.path.clone().unwrap();
+    let auto = crate::autosave::autosave_path(&show);
+    let first = crate::scan::scan_root(&show).join("p");
     let second = named(&e, "p");
     assert_ne!(second, first);
-    e.save().unwrap();
-    // Undone, the second scan is a redo away: saving keeps it.
+    // The second scan is undone before any file names it: saving keeps it, a redo away.
     assert!(e.undo());
     e.save().unwrap();
     assert!(files(&second) == two, "redo's scan went");
-    assert!(e.redo());
-    serves(&mut e, &two, &cam2);
-    // Undone and replaced by a third scan, nothing can reach it any more: saving removes it,
-    // and keeps what undo reaches.
-    assert!(e.undo());
+    // Replaced by a third scan, the second can no longer be reached, and no saved file or
+    // autosave ever named it: the next save removes it, and keeps what undo reaches.
     let (mut third, _) = scanned("third camera (takes test)", &dir);
     assert_eq!(third.adopt(&mut e), 1);
     let now = named(&e, "p");
+    assert!(
+        !auto.exists(),
+        "an autosave was written, so the removal proves nothing"
+    );
     e.save().unwrap();
     assert!(!second.exists(), "a scan nothing can reach stayed");
     assert!(now.join("scan.toml").is_file());
     assert!(e.undo());
     serves(&mut e, &one, &cam1);
+    assert!(e.redo());
+    assert_eq!(named(&e, "p"), now);
 }
 
 #[test]
