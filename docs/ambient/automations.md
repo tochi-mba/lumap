@@ -132,8 +132,17 @@ live is written to the show file a moment later, so the room keeps it after a re
 While you edit the show, a rule that fires by itself changes the show you will save, so what it
 changed is one step in Undo named *Automation:* and the rule's name, however many things it
 changed. Undo takes the automation's change away rather than skipping over it, and your next edit
-is a step of its own. When a rule that holds a change ends and puts things back, that is a step
-too, named *Automation ended:* and the rule's name. A rule that fires and changes nothing leaves no
+is a step of its own. The step holds only what the rule changed, so Undo and Redo put back the
+rule's change and nothing else: a fader you moved from OSC, MIDI or the phone after the rule fired
+stays where you moved it. Where the rule put up something whole, such as an Atmosphere in place of
+the ambient scene, Undo puts back the whole scene it replaced. When a rule that holds a change ends
+and puts things back after an edit of yours, that is a step too, named *Automation ended:* and the
+rule's name.
+
+The same rule firing again with no edit of yours in between adds to its step instead of making a
+new one, so a rule that fires every few seconds while you edit leaves one step, and your own edits
+stay in Undo. A rule that holds a change and ends it with no edit of yours in between leaves no
+step at all, because the show is back as it was. A rule that fires and changes nothing leaves no
 step and does not make the show unsaved.
 
 While the show is live, a rule moves live values the way OSC, MIDI, the phone and the cues do: a
@@ -141,8 +150,10 @@ surface hidden, a blackout, the pet's pose. Those leave no step in Undo and do n
 as changed, so a rule that fires every minute through the night never fills the history or asks
 you to save. A projector setting a rule changes while live (its brightness, say) is not written
 into the show file the way one you change yourself is: the rule sets it again the next time it
-fires. The one change a rule makes live that the show keeps, an Atmosphere put up in place of the
-ambient scene, is one *Automation:* step you can undo after the show.
+fires. That is so even when you press the rule's **Test** button, because the value is still the
+rule's and not a projector setting you chose. The one change a rule makes live that the show
+keeps, an Atmosphere put up in place of the ambient scene, is one *Automation:* step you can undo
+after the show.
 
 ## Where to find them
 

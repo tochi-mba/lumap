@@ -254,15 +254,40 @@ impl<M> History<M> {
     /// shows what they did) and records `cmd`, already applied, in their place as one step
     /// named `label`. With `n` 0 it only records `cmd`.
     pub fn squash_top(&mut self, n: usize, label: Option<String>, cmd: Box<dyn Command<M>>) {
+        self.drop_top(n);
+        self.coalescing_open = false;
+        self.record(cmd, label);
+        self.coalescing_open = false;
+    }
+
+    /// Like [`Self::squash_top`], but `cmd` is merged into the step then on top when that step
+    /// has the same [`Command::coalesce_key`] and accepts it, whatever ended the coalescing run
+    /// since (nothing is merged while there is something to redo). Returns true when merged;
+    /// otherwise `cmd` is recorded as its own step named `label`.
+    pub fn fold_top(&mut self, n: usize, label: Option<String>, cmd: Box<dyn Command<M>>) -> bool {
+        self.drop_top(n);
+        self.coalescing_open = false;
+        if self.redo.is_empty() {
+            if let (Some(last), Some(key)) = (self.undo.back_mut(), cmd.coalesce_key()) {
+                if last.cmd.coalesce_key().as_deref() == Some(key.as_str())
+                    && last.cmd.merge(cmd.as_ref())
+                {
+                    return true;
+                }
+            }
+        }
+        self.record(cmd, label);
+        self.coalescing_open = false;
+        false
+    }
+
+    fn drop_top(&mut self, n: usize) {
         for _ in 0..n.min(self.undo.len()) {
             // A folded step's change stays in the model, so a tag on it reads as done.
             if let Some(entry) = self.undo.pop_back() {
                 self.forget(entry.tag, true);
             }
         }
-        self.coalescing_open = false;
-        self.record(cmd, label);
-        self.coalescing_open = false;
     }
 
     /// Drops the newest step without reverting it, for a change the model was already put back
@@ -597,6 +622,39 @@ mod tests {
         let n = small.recorded();
         small.push(&mut m, set("q", 0.0, 1.0));
         assert_eq!((small.undo_len(), small.recorded()), (1, n + 1));
+    }
+
+    #[test]
+    fn a_step_folds_into_the_one_on_top_with_the_same_key_and_nothing_to_redo() {
+        let mut m = Model::default();
+        let mut h = History::default();
+        h.push_named(&mut m, "Rule", set("x", 0.0, 1.0));
+        h.commit();
+        // The firing's own step is dropped and its change merged into the step below.
+        h.push(&mut m, set("y", 0.0, 1.0));
+        m.0.insert("x".into(), 2.0);
+        assert!(h.fold_top(1, Some("Again".into()), set("x", 1.0, 2.0)));
+        assert_eq!(h.undo_len(), 1);
+        assert_eq!(h.undo_label(), Some("Rule"), "the first name stays");
+        assert!(h.undo(&mut m));
+        assert_eq!(m.0["x"], 0.0, "one undo takes both away");
+        assert!(h.redo(&mut m));
+        assert_eq!(m.0["x"], 2.0);
+        // Another key, or a command with none, is a step of its own.
+        assert!(!h.fold_top(0, Some("Other".into()), set("z", 0.0, 1.0)));
+        assert!(!h.fold_top(0, None, Box::new(Toggle)));
+        assert_eq!(h.undo_len(), 3);
+        // Nothing folds while there is something to redo, and the redo is dropped.
+        h.push(&mut m, set("w", 0.0, 1.0));
+        h.commit();
+        h.push(&mut m, set("w", 1.0, 2.0));
+        assert!(h.undo(&mut m));
+        assert!(!h.fold_top(0, None, set("w", 1.0, 3.0)));
+        assert_eq!((h.undo_len(), h.redo_len()), (5, 0));
+        // On an empty history it is recorded.
+        let mut empty = History::default();
+        assert!(!empty.fold_top(3, None, set("v", 0.0, 1.0)));
+        assert_eq!(empty.undo_len(), 1);
     }
 
     #[test]

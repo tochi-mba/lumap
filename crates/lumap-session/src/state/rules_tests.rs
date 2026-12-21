@@ -966,6 +966,9 @@ fn a_held_rule_ending_while_editing_is_its_own_named_step() {
     e.add_rule(r);
     e.dispatch_notification(Notification::new("doorbell", "Door", ""), 1.0);
     assert!(e.rules.held.is_holding("hide"));
+    // An edit of the person's comes between (with none, the end folds into the firing).
+    assert!(e.set_param("/show/master", ParamValue::Number(0.3)));
+    e.commit();
     let steps = e.history.undo_len();
     e.tick_rule_watches(70.0);
     assert!(!e.rules.held.is_holding("hide"));

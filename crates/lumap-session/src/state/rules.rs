@@ -90,6 +90,8 @@ pub struct RuleRuntime {
     pub(super) dispatching: bool,
     /// True while a firing (or a try) is being recorded as one undo step (`rule_steps.rs`).
     pub(super) automation_step: bool,
+    /// The history's count of steps just after a rule's step was recorded, to fold into it.
+    pub(super) automation_top: Option<u64>,
     /// What the rule tried last found, to put back.
     pub(super) tried: Option<super::rule_tries::RuleTry>,
     /// Edge detector for Ambient mode visibility transitions.
@@ -581,6 +583,7 @@ impl Editor {
     /// show, none when they only move live values (see `rule_steps.rs`).
     pub(super) fn execute_rule_actions(&mut self, fired: &FiredRule, now_s: f64, now: Instant) {
         self.as_automation(
+            &fired.rule_id,
             || super::rule_steps::automation_step_name(&fired.rule_name),
             |e| e.execute_rule_actions_now(fired, now_s, now),
         );

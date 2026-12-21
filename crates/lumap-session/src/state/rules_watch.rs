@@ -503,6 +503,7 @@ impl Editor {
             .find(|r| r.id == rule_id)
             .map_or_else(|| rule_id.to_string(), |r| r.name.clone());
         self.as_automation(
+            rule_id,
             || super::rule_steps::automation_end_step_name(&name),
             |e| e.put_back_held(restore, now_s),
         );
