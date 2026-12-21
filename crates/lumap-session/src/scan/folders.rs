@@ -127,14 +127,35 @@ pub fn swap_in(coming: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
 fn swap(coming: &Path, to: &Path, within: &Path) -> std::io::Result<()> {
     strictly_inside(to, within)?;
     strictly_inside(coming, within)?;
+    let going = beside(to, ".going");
+    if to.symlink_metadata().is_err() && going.symlink_metadata().is_ok() {
+        // An earlier swap set the old folder aside and could not put it back: it is the only
+        // copy, so it goes back in its place rather than being removed below.
+        strictly_inside(&going, within)?;
+        log::warn!(
+            "putting the old scans at {} back at {}",
+            going.display(),
+            to.display()
+        );
+        std::fs::rename(&going, to)?;
+    }
     if to.symlink_metadata().is_err() {
         return std::fs::rename(coming, to);
     }
-    let going = beside(to, ".going");
     remove_inside(&going, within)?;
     std::fs::rename(to, &going)?;
     if let Err(e) = std::fs::rename(coming, to) {
-        let _ = std::fs::rename(&going, to);
+        if let Err(back) = std::fs::rename(&going, to) {
+            log::error!(
+                "the old scans are at {}: they could not be put back at {}: {back}",
+                going.display(),
+                to.display()
+            );
+            return Err(std::io::Error::other(format!(
+                "{e}. The old scans could not be put back and are at {}",
+                going.display()
+            )));
+        }
         return Err(e);
     }
     if let Err(e) = remove_inside(&going, within) {
@@ -198,5 +219,38 @@ mod tests {
         swap_in(&coming, &to, &root).unwrap();
         assert!(to.join("new.txt").is_file() && !to.join("old.txt").exists());
         assert!(!coming.exists() && !beside(&to, ".going").exists());
+    }
+
+    #[test]
+    fn old_scans_left_set_aside_go_back_before_the_next_swap() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let to = root.join("gala.scan");
+        // An earlier swap moved the old folder aside and could not put it back.
+        let going = beside(&to, ".going");
+        std::fs::create_dir_all(going.join("left")).unwrap();
+        std::fs::write(going.join("left").join("scan.toml"), "old").unwrap();
+        let coming = beside(&to, ".coming");
+        std::fs::create_dir_all(&coming).unwrap();
+        std::fs::write(coming.join("new.txt"), "new").unwrap();
+        // The next swap puts it back first, then replaces it as a swap does, rather than
+        // deleting it unseen as a leftover.
+        swap_in(&coming, &to, root).unwrap();
+        assert!(to.join("new.txt").is_file());
+        assert!(!going.exists() && !coming.exists());
+        // When the swap cannot go ahead, the old scans are back in their own place.
+        std::fs::remove_dir_all(&to).unwrap();
+        std::fs::create_dir_all(going.join("left")).unwrap();
+        std::fs::write(going.join("left").join("scan.toml"), "old").unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        assert!(swap_in(&outside.path().join("x"), &to, root).is_err());
+        assert!(going.exists(), "a refused swap moves nothing");
+        // With nothing coming, the rename fails and the old scans stay where they belong.
+        assert!(swap_in(&coming, &to, root).is_err());
+        assert_eq!(
+            std::fs::read_to_string(to.join("left").join("scan.toml")).unwrap(),
+            "old"
+        );
+        assert!(!going.exists());
     }
 }
