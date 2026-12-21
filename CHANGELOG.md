@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Party's over** now asks once before it ends the party, and when it does, every guest and game phone also loses its game seat and its place in the waiting crowd at once (only the owner's seat stays), so a game no longer waits 20 seconds for players who were just sent home.
+- Renaming a wall, projector, source or cue now carries the new name into every feature setting that pointed at the old one: cast rules, path light, sketchpad, wall buttons, sound loops, snow domes, light settings, shortcuts, saved atmospheres and held rules.
 - An automation that changes your show while you edit is now one step in Undo called "Automation: <its name>", and during a live show automations move the picture without filling Undo, without marking the show unsaved, and without writing projector settings into the show file.
 - Saving a show on another computer no longer takes away its camera, microphone and internet consents, a lost consents file no longer agrees to every recent show, and the autosave notice at start-up no longer hides the consent sentence.
 - A request to Claude can no longer cost more than what is left of today's limit.
