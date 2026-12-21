@@ -113,12 +113,10 @@ pub fn guard(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AlreadyOpen;
 
-/// Says [`ALREADY_OPEN`] in the log, on the console and in a message box (a lumap started from
+/// Says [`ALREADY_OPEN`] in the log (which the console mirrors) and in a message box (a lumap started from
 /// the Start menu or with the computer has no console), and gives the exit code to close with.
-#[allow(clippy::print_stderr)]
 pub fn say_already_open() -> ExitCode {
     log::warn!("{ALREADY_OPEN}");
-    eprintln!("{ALREADY_OPEN}");
     let _ = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Info)
         .set_title("lumap is open already")

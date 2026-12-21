@@ -180,6 +180,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#show-files">Show files</a></li>
           <li class="level-2"><a href="#settings">Settings</a></li>
+          <li class="level-2"><a href="#one-lumap-at-a-time">One lumap at a time</a></li>
           <li class="level-2"><a href="#larger-text-and-screen-readers">Larger text and screen readers</a></li>
           <li class="level-2"><a href="#where-ffmpeg-comes-from">Where ffmpeg comes from</a></li>
           <li class="level-2"><a href="#updates">Updates</a></li>
@@ -194,6 +195,11 @@
 <a href="../reference/project-file.html">The show file</a>. Films and pictures stay beside it, and the show file
 only says where they are. A show made with an older lumap is brought up to date when you open it;
 <code>lumap migrate</code> writes the new form back to the file. <code>lumap validate</code> reports every broken reference or degenerate <a class="term" data-term="warp" href="../design/surfaces.html">warp</a>.</p>
+<p>Opening a show never makes the window wait for its films and pictures. The show appears at once;
+each film is looked at and each picture is read in the background, and its surface stays empty
+until it is ready, usually well under a second. A film or picture that cannot be opened is said in
+the status line as soon as lumap knows. <code>lumap render</code> still waits for everything, so a render
+always shows the whole show.</p>
 <h2 id="settings">Settings <a class="heading-link" href="#settings" aria-label="Link to: Settings"><span aria-hidden="true">#</span></a></h2>
 <p>Preferences live in <code>settings.toml</code> in the OS config directory (<code>%APPDATA%\lumap</code> on
 Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> port, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> port, OSC feedback
@@ -207,6 +213,18 @@ file again, it keeps the old one beside it as <code>settings.bad.toml</code>, th
 <code>settings.bad.3.toml</code> and so on, so a later problem never replaces an earlier copy; the newest
 five copies are kept and older ones are removed. A file that is not readable as settings at all
 is moved aside whole the same way, and lumap starts with its own settings.</p>
+<h2 id="one-lumap-at-a-time">One lumap at a time <a class="heading-link" href="#one-lumap-at-a-time" aria-label="Link to: One lumap at a time"><span aria-hidden="true">#</span></a></h2>
+<p>Only one lumap editor or show runs on a computer at a time, so two of them never fight over the
+projector windows, the ports, the autosave or the settings. If lumap is already open (for
+example it started with Windows and then somebody opened it from the Start menu), the second
+one says &quot;lumap is open already on this computer, so this second one has closed&quot; and closes:
+use the window that is open. lumap knows by a lock that the open one holds on <code>lumap.lock</code>
+beside <code>settings.toml</code>; the system lets go of it when that lumap ends, even if it crashed, so a
+file left behind never stops lumap from starting. When lumap starts itself again after the
+<a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a> stopped answering, the new one waits up to 20 seconds for the old one to finish
+closing. The commands that open no window, such as <code>lumap render</code>, <code>validate</code>, <code>migrate</code> and
+<code>new</code>, run beside an open editor. A lumap started with a different <code>LUMAP_CONFIG_DIR</code> counts as
+a lumap of its own.</p>
 <p><em>Show the start page when lumap opens</em> decides whether you see the welcome screen first or go straight
 to the editor.</p>
 <h2 id="larger-text-and-screen-readers">Larger text and screen readers <a class="heading-link" href="#larger-text-and-screen-readers" aria-label="Link to: Larger text and screen readers"><span aria-hidden="true">#</span></a></h2>

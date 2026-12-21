@@ -273,12 +273,12 @@ Also: graphics card.
 
 More about it: [System requirements](requirements.md#graphics).
 
-Used on: [Go live](../perform/go-live.md), [When something fails in a show](../perform/when-something-fails.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md).
+Used on: [Files, settings and updates](../get-started/files.md), [Go live](../perform/go-live.md), [When something fails in a show](../perform/when-something-fails.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 3 more</summary>
 
-[The lab](../developers/lab.md), [The logs](../developers/logs.md).
+[Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
 
 </details>
 
@@ -1231,7 +1231,14 @@ A small sports camera that makes its own Wi-Fi network. lumap can use its pictur
 
 More about it: [Wi-Fi cameras](../rig/action-camera.md).
 
-Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Platforms](platforms.md), [System requirements](requirements.md), [What's new in lumap 0.15](whats-new/0-15.md), [The lab](../developers/lab.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.15](whats-new/0-15.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The lab](../developers/lab.md).
+
+</details>
 
 ### USB tether
 

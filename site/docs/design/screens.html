@@ -191,6 +191,7 @@
 <li><strong>Pick a window or display.</strong> Choose from <em>Windows</em> or <em>Whole displays</em>. Give it a plain name in lumap (window titles never leave the picker or get written to disk or logs), and toggle <em>Show mouse pointer</em> as needed.</li>
 <li><strong>Projector safety.</strong> Displays hosting a lumap projector window are locked out of capture so you cannot create a mirror loop. On Windows 10 (2004 / build 19041) or newer, capturing the editor's own display automatically excludes the lumap window itself. If you drag an open projector onto a captured display, capture stops cleanly and says why.</li>
 <li><strong>Show it, Choose again, Take off.</strong> Screen sources start in <em>Waiting</em> on show load or Undo so nothing shares your screen unasked. Use <em>Show it</em> to start, <em>Choose again</em> if a window closed, or <em>Take off</em> to restore whatever was on the surface before.</li>
+<li><strong>A capture that will not start waits before it tries again.</strong> When a capture fails to start, or a whole-display capture ends, lumap tries again after 2, 4 and then every 8 seconds, as it does for a camera, instead of on every frame.</li>
 </ul>
 <h2 id="cover-and-privacy">Cover and privacy <a class="heading-link" href="#cover-and-privacy" aria-label="Link to: Cover and privacy"><span aria-hidden="true">#</span></a></h2>
 <p>One press hides everything sensitive without unplugging a cable or stopping a show:</p>
