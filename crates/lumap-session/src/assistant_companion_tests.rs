@@ -710,18 +710,20 @@ fn an_answer_paid_for_past_the_day_limit_is_said_and_the_next_message_is_refused
         companion_day_limit_usd: 0.25,
         ..AssistantSettings::default()
     };
-    // A hair under the limit: the answer below costs more than what is left.
+    // Just under the limit: the request's worst case, as lumap counts it, fits what is left,
+    // but the answer is billed for far more input than that (an estimate can be short), so it
+    // costs more than what is left.
     let (factory, bodies) = recording_factory(vec![vec![Ok(sse_script(
         "The room is calm tonight.",
         &[],
-        10_000,
+        100_000,
         1_000,
     ))]]);
     let mut s = AssistantState::default();
     s.set_sidecar(Box::new(NativeSidecar::new(factory)));
     s.set_day_clock(std::sync::Arc::new(|| Some(20_000)));
     s.today_day = 20_000;
-    s.today_cost_usd = 0.2499;
+    s.today_cost_usd = 0.248;
     assert!(s.start_companion_run(&e, &settings, "how is the room?"));
     pump_companion(&mut s, &mut e, &settings, |a| !a.running);
     let reply = s.take_companion_reply().unwrap();
@@ -832,4 +834,53 @@ fn a_hand_over_run_spends_under_the_same_day_limit() {
         panic!("no run started: {sent:?}");
     };
     assert!((max_budget_usd - 0.05).abs() < 1e-9, "{max_budget_usd}");
+}
+
+#[test]
+fn a_hand_over_asks_for_no_more_output_than_what_is_left_can_pay_for() {
+    use crate::assistant::NativeSidecar;
+    use crate::assistant_anthropic::{sse_script, DEFAULT_MODEL};
+
+    let mut e = companion_room();
+    let settings = AssistantSettings {
+        enabled: true,
+        companion_day_limit_usd: 0.25,
+        max_budget_usd: 2.0,
+        ..AssistantSettings::default()
+    };
+    assert_eq!(settings.model, DEFAULT_MODEL);
+    let (factory, bodies) = recording_factory(vec![vec![Ok(sse_script(
+        "Lined up.",
+        &[],
+        1_000,
+        100,
+    ))]]);
+    let mut s = AssistantState::default();
+    s.set_sidecar(Box::new(NativeSidecar::new(factory)));
+    s.set_day_clock(std::sync::Arc::new(|| Some(20_000)));
+    s.today_day = 20_000;
+
+    // A tenth of a cent left: the full model cannot write even a short answer for that, so
+    // nothing is sent and the day-limit sentence is said.
+    s.today_cost_usd = 0.249;
+    let why = s
+        .start_hand_over_run(&e, &settings, "line up the logo")
+        .unwrap_err();
+    assert!(why.contains("$0.25"), "{why}");
+    assert!(bodies.lock().unwrap().is_empty());
+
+    // The whole day left: sent, with max_tokens lowered from 64 000 so that the output alone
+    // (Opus 5.5 at $20 a million) stays under the 25 cents left: 12 500 tokens at most, less
+    // what the input could cost.
+    s.today_cost_usd = 0.0;
+    s.start_hand_over_run(&e, &settings, "line up the logo")
+        .unwrap();
+    pump_companion(&mut s, &mut e, &settings, |a| !a.running);
+    let recorded = bodies.lock().unwrap();
+    let max_tokens = recorded[0]["max_tokens"].as_u64().unwrap();
+    assert!(max_tokens <= 12_500, "{max_tokens}");
+    assert!(
+        max_tokens >= u64::from(crate::assistant_request_size::SMALLEST_ANSWER_TOKENS),
+        "{max_tokens}"
+    );
 }

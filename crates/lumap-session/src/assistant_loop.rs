@@ -4,6 +4,7 @@
 //! [`super::assistant_anthropic::AnthropicClient`], tests use [`FakeModelClient`].
 
 use super::assistant::{AssistantEvent, DiffLine, GhostShape};
+use super::assistant_request_size as request_size;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -689,6 +690,7 @@ impl AgentLoop {
         let max_turns = self.config.effective_max_turns();
 
         let mut cost = 0.0;
+        let mut sized = self.config.clone();
         for turn_idx in 0..max_turns {
             // The budget is checked before a request is sent, never after: an answer already
             // paid for is always shown, and the request that would go over is the one refused.
@@ -697,7 +699,15 @@ impl AgentLoop {
                 t.emit(AssistantEvent::Error(msg.clone()));
                 return self.outcome(msg, turn_idx, true, t);
             }
-            let turn = match client.step(&system_prompt, &self.config, &messages, &tools) {
+            // And the request is sized so that even its worst case fits what is left.
+            match self.size_request(mode, cost, &system_prompt, &messages, &tools) {
+                Ok(max_tokens) => sized.max_tokens = Some(max_tokens),
+                Err(msg) => {
+                    t.emit(AssistantEvent::Error(msg.clone()));
+                    return self.outcome(msg, turn_idx, true, t);
+                }
+            }
+            let turn = match client.step(&system_prompt, &sized, &messages, &tools) {
                 Ok(turn) => turn,
                 Err(e) => {
                     // A stopped or broken turn was still billed for what streamed before it
@@ -754,6 +764,34 @@ impl AgentLoop {
         let limit_msg = format!("Reached turn limit ({max_turns}) without finishing.");
         t.emit(AssistantEvent::Error(limit_msg.clone()));
         self.outcome(limit_msg, max_turns, false, t)
+    }
+
+    /// The `max_tokens` for the next request, with `cost` spent so far, so that its worst case
+    /// fits what is left of the budget (see `assistant_request_size`); why it is not sent
+    /// otherwise.
+    fn size_request(
+        &self,
+        mode: PromptMode,
+        cost: f64,
+        system_prompt: &str,
+        messages: &[TurnMessage],
+        tools: &[Value],
+    ) -> Result<u32, String> {
+        let left = self.config.max_budget_usd - cost;
+        let input = request_size::input_tokens(system_prompt, messages, tools);
+        let configured = self
+            .config
+            .max_tokens
+            .unwrap_or(super::assistant_anthropic::MAX_TOKENS);
+        request_size::sized_max_tokens(&self.config.model, configured, input, left).ok_or_else(
+            || {
+                if mode == PromptMode::Companion {
+                    budget_sentence(mode, cost, self.config.max_budget_usd)
+                } else {
+                    request_size::too_little_sentence(left)
+                }
+            },
+        )
     }
 
     fn outcome(&self, text: String, turns: usize, over: bool, t: Tally<'_>) -> LoopOutcome {

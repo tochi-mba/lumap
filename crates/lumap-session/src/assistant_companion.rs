@@ -419,8 +419,9 @@ impl AssistantState {
 
     /// Starts the full Co-Pilot run a companion run handed over to (`prompt` is
     /// [`CompanionReply::hand_over_prompt`]) under the same day limit: refused with the plain
-    /// day-limit sentence, sending nothing, once today's spend has reached it, and never
-    /// allowed to spend more than what is left of it.
+    /// day-limit sentence, sending nothing, once what is left of it cannot pay for a short
+    /// answer, and never allowed to spend more than what is left of it (each request's
+    /// `max_tokens` is lowered so its worst case fits).
     pub fn start_hand_over_run(
         &mut self,
         editor: &Editor,
@@ -434,7 +435,16 @@ impl AssistantState {
             return Ok(());
         }
         let left = limit - self.today_cost_usd;
-        if left <= 0.0 {
+        // Refused too when what is left cannot pay for even a short answer to the prompt alone
+        // on the full model: every request of the run is sized to what is left, so it would
+        // stop before asking anyway.
+        let smallest = crate::assistant_request_size::sized_max_tokens(
+            &settings.model,
+            super::assistant_anthropic::MAX_TOKENS,
+            crate::assistant_request_size::tokens_of_chars(prompt.len()),
+            left,
+        );
+        if left <= 0.0 || smallest.is_none() {
             let why = day_limit_sentence(limit);
             self.last_error = Some(why.clone());
             return Err(why);

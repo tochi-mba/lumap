@@ -42,7 +42,12 @@ The budget and the day limit are checked before each question goes to Claude, ne
 answer Claude has already written (and that has been paid for) is always shown, and it is the next
 question that is refused. The day starts again at midnight by this computer's own clock, not at
 midnight UTC. A hand-over from the companion to the full Co-Pilot counts toward the same
-*Companion day limit* and may spend only what is left of it. *Stop* ends the request to Claude
+*Companion day limit* and may spend only what is left of it. Before each question is sent, lumap
+works out the most it could cost (the question counted high, plus the longest answer it lets Claude
+write, at the model's price) and shortens the longest answer allowed until that fits what is left of
+the budget or the day. When what is left cannot pay for even a short answer (1,024 tokens,
+some 750 words, or the companion's own shorter ceiling), nothing is sent and lumap says so.
+*Stop* ends the request to Claude
 straight away (the connection closes, so Claude stops writing), and what Claude had already
 written before you stopped it still counts toward today's cost.
 

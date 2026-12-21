@@ -11,6 +11,7 @@ pub mod assistant_eval;
 pub mod assistant_loop;
 pub mod assistant_native;
 pub mod assistant_notes;
+pub mod assistant_request_size;
 pub mod assistant_tools;
 pub mod assistant_undo;
 pub mod autosave;
