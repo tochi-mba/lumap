@@ -959,7 +959,7 @@ mod tests {
         let fifo = dir.join("todo.txt");
         let made = std::process::Command::new("mkfifo").arg(&fifo).status();
         if !made.is_ok_and(|s| s.success()) {
-            eprintln!("mkfifo is not here: the pipe test is skipped");
+            // No `mkfifo` here: there is no pipe to try.
             return;
         }
         let asked = Instant::now();
