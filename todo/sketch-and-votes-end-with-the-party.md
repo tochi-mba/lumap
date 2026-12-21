@@ -13,3 +13,5 @@ Left from queued-join-after-partys-over (2026-12-21), which stamped GameJoin and
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-21, claude/lumap-todos-1f7576): 2026-12-21: the first part is done (every guest command is stamped with the party, RemoteCommand::OfParty; an open crowd round ends uncounted at Party's over). Left: the forget_id / rules_held / atmosphere pins / validate() cue-trigger item and the ConsentBook::load_saying lock item. The game-restart check (player_seats.rs about 343) differs from roles::may_change_round on purpose: aligning them makes restart stricter for the host mid-round.

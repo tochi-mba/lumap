@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A guest's sketch stroke, crowd vote or cheer sent a moment before Party's over is now dropped, as joins and moves already were, and a crowd vote that is open when you press it ends without being counted.
+- Camera content now notices a phone camera frozen on one picture and starts it again after half a minute. A camera that comes back showing exactly the same picture is left alone until its picture changes, and the camera finder no longer disturbs a Wi-Fi action camera that lumap is still opening.
 - The companion's spoken lines are now read and started in the background, so the picture never pauses while it talks, and a line that is late or cannot be read is skipped instead of holding up the show.
 - When a recording ends, lumap now writes the files that line a take up and cut it to the beat in the background, so the editor no longer stalls on a slow disk; if the disk stopped answering it writes nothing more there, and the result says so.
 - Deleting a game's wall now stops the game instead of spreading it over every wall, deleting the companion's projector switches the companion off instead of moving it, and deleting a projector keeps any room effect that another projector's walls still show through an ambient piece or follower.
