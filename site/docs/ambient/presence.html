@@ -208,8 +208,9 @@ camera can still see whoever walks in.</li>
 <li><strong>Presence: Cannot see</strong>: the camera view is too dark or unavailable to judge presence. The
 room holds its last state instead of going dark by mistake.</li>
 <li><strong>Presence: Manual only</strong>: there is no fresh camera picture (none is set up, it would not
-open, or its pictures stopped coming for three seconds, as a phone webcam's do). Presence
-then decides nothing: the scene stays as bright as it is set and the room is run by hand.</li>
+open, or its pictures stopped coming for three seconds, as a phone webcam's do). With no
+camera at all, presence decides nothing: the scene stays as bright as it is set and the room
+is run by hand. Pictures that stop after presence has had some are a gap, below.</li>
 </ul>
 <p>When a scan is on the wall, presence subtracts lumap's own projected picture before looking for
 people, and estimates the <a class="term" data-term="phone-camera" href="../rig/phone-camera.html">phone camera</a>'s <a class="term" data-term="exposure" href="../rig/action-camera.html">exposure</a> per frame, so a moving look or blinking clock
@@ -218,8 +219,16 @@ someone</strong> beside the badge and keeps the room awake. Pick <strong>Less se
 <strong>More sensitive</strong> directly on the card, or open <em>Presence fine tuning</em> for the individual timings and
 thresholds.</p>
 <p>A scan or a position check needs the camera for itself. Presence then holds still: the quiet time
-goes on from where it was once the camera looks at the room again. Only a camera that is gone
-starts it from nothing.</p>
+goes on from where it was once the camera looks at the room again.</p>
+<p>A gap in the camera's pictures (a phone webcam that <a class="term" data-term="lag" href="../rig/several-cameras.html">lags</a> or freezes, a network camera that
+reconnects) is never somebody arriving or leaving. While the pictures are away the room is
+unknown: presence holds what it last knew, and neither the quiet time nor the empty minutes
+count on. The first three seconds of pictures after a gap are not read, because a camera finding
+its exposure shows motion nobody made. After that somebody who came in meanwhile wakes the room
+as usual, once they have been seen for <em>Wake after motion for</em>. If the pictures stay away for
+30 seconds the scene is drawn as bright as it is set, so a room is never left dark by a camera
+that has gone, but presence still holds its state and the rules hear nothing until the camera is
+back.</p>
 <p>lumap waits a moment before it believes a change, so a flicker never wakes a dark room and someone
 sitting still is not dimmed on: waking needs motion over <em>Wake threshold</em> that lasts <em>Wake after
 motion for</em>; once awake, motion over the lower <em>Stay threshold</em> keeps the room awake.
@@ -292,7 +301,7 @@ kept with the scene in the show and in <code>ambient-room.toml</code>.</p>
             <a class="prev" rel="prev" href="automations.html"><span>Previous</span>Automations</a>
             <a class="next" rel="next" href="after-a-restart.html"><span>Next</span>Keep the room running</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

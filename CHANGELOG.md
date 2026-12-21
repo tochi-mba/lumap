@@ -176,6 +176,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A camera that freezes or reconnects no longer counts as someone walking in or leaving: presence waits until the picture is back and settled, and a dead camera lights the room instead of leaving it dark.
 - The Path Light over a sleeping room now reaches the wall at the level it is set to; it was dimmed twice and could not be seen.
 - A Path Light that has only just been turned on can be cancelled: it fades out instead of running its whole time.
 - A camera turned off while something was waiting to open it is no longer opened afterwards.

@@ -265,7 +265,10 @@ brings all of it back.</p>
 <p>Battery, Wi-Fi and the media session are only read while a rule waits for them. The camera is the
 same: a rule that is on and waits for a zone, a gesture or an empty room starts it and keeps it
 running. One visit fires a <em>Camera zone</em> rule once: somebody who comes in, stands still and walks
-out again is one visit, however long they stay (up to five minutes without moving).</p>
+out again is one visit, however long they stay (up to five minutes without moving). A gap in the
+camera's pictures (a webcam that freezes, a camera that reconnects) is nobody coming or going:
+<em>Someone comes in</em>, <em>Room empty</em> and <em>Presence</em> rules wait it out, as
+<a href="presence.html">presence</a> explains.</p>
 <p>A trigger can be wide or narrow. Left empty, it means any: <em>Any camera zone</em>, <em>Any hand gesture</em>,
 <em>Presence changes</em>. On the card the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> reads <em>Ambient turns on</em> or <em>Ambient turns off</em>, and
 shaking a phone that is the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> reads <em>Controller shaken</em>.</p>

@@ -1295,7 +1295,7 @@ How far the camera's picture runs behind what the projector shows. lumap measure
 
 More about it: [Several cameras](../rig/several-cameras.md).
 
-Used on: [The camera](../rig/camera.md), [The lab](../developers/lab.md).
+Used on: [The camera](../rig/camera.md), [Presence and the manual override](../ambient/presence.md), [The lab](../developers/lab.md).
 
 ### second view
 
