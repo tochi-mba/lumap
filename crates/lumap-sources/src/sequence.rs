@@ -18,23 +18,45 @@ pub const MAX_WIDTH: u32 = 1920;
 pub const PHOTO_LONG_SIDE: u32 = 4096;
 /// Pixel memory kept ahead of the playhead for folder sequences (64 MB).
 pub const CACHE_BUDGET_BYTES: usize = 64 * 1024 * 1024;
-/// The most pixels a picture, a GIF or one frame of a sequence may have to be opened at all:
-/// 100 megapixels, twice a 48 megapixel phone photo and 400 MB once decoded, which is already
-/// more than any projector shows. A bigger file is refused, read from its header before any
-/// of it is decoded, with a sentence that says so, instead of taking the computer's memory.
+/// The most pixels a GIF or one frame of a sequence may have to be opened at all: 100
+/// megapixels, 400 MB once decoded, which is already more than any projector shows, and many
+/// frames multiply it. A bigger file is refused, read from its header before any of it is
+/// decoded, with a sentence that says so, instead of taking the computer's memory.
 pub const MAX_PICTURE_PIXELS: u64 = 100_000_000;
+/// The most pixels a single still photo may have to be opened: 256 megapixels, so the 108 and
+/// 200 megapixel photos of today's phones open. A photo is decoded once and shrunk straight
+/// to [`PHOTO_LONG_SIDE`] before it is turned upright, so the most it holds at once is the
+/// decoded file (a 200 megapixel JPEG is 600 MB; 256 megapixels with transparency, 1 GB) and
+/// a 50 MB copy, and only for the moment it opens. Bigger is refused with a sentence.
+pub const MAX_PHOTO_PIXELS: u64 = 256_000_000;
+/// The decoder's memory allowance for a still photo: [`MAX_PHOTO_PIXELS`] at four bytes a
+/// pixel, rounded up to 1 GiB. (The image crate's own default, 512 MiB, would refuse a
+/// 200 megapixel PNG.)
+const PHOTO_DECODE_BYTES: u64 = 1 << 30;
 /// The most pixel memory a GIF or a folder of frames loaded whole may take (1 GB, about 290
 /// frames of 720p): frames after that are left out, and the log says so.
 pub const MAX_CLIP_BYTES: usize = 1024 * 1024 * 1024;
 
-/// The sentence a picture of `w` by `h` pixels is refused with, or `None` when it may open.
+/// The sentence a frame of a GIF or a sequence of `w` by `h` pixels is refused with, or
+/// `None` when it may open (up to [`MAX_PICTURE_PIXELS`]).
 #[must_use]
 pub fn too_many_pixels(w: u32, h: u32) -> Option<String> {
-    (u64::from(w) * u64::from(h) > MAX_PICTURE_PIXELS).then(|| {
+    pixels_over(w, h, MAX_PICTURE_PIXELS)
+}
+
+/// The sentence a still photo of `w` by `h` pixels is refused with, or `None` when it may
+/// open (up to [`MAX_PHOTO_PIXELS`]).
+#[must_use]
+pub fn photo_too_big(w: u32, h: u32) -> Option<String> {
+    pixels_over(w, h, MAX_PHOTO_PIXELS)
+}
+
+fn pixels_over(w: u32, h: u32, most: u64) -> Option<String> {
+    (u64::from(w) * u64::from(h) > most).then(|| {
         format!(
             "This picture is {w} by {h} pixels, too big to open: lumap opens pictures of up to \
              {} megapixels. Save a smaller copy and choose that.",
-            MAX_PICTURE_PIXELS / 1_000_000
+            most / 1_000_000
         )
     })
 }
@@ -220,22 +242,28 @@ fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
 
 /// Loads one PNG or JPEG, applying its EXIF orientation and scaling down to [`MAX_WIDTH`].
 pub fn load_oriented_frame(path: &Path) -> Result<Frame, SourceError> {
-    Ok(fit_width(into_frame(decode_oriented(path)?)))
+    let (mut img, orientation) = decode(path, Decoding::Frame)?;
+    img.apply_orientation(orientation);
+    Ok(fit_width(into_frame(img)))
 }
 
-/// Loads one photo (PNG or JPEG), turned upright by its EXIF orientation and, when its longest
-/// side is over [`PHOTO_LONG_SIDE`], shrunk (with averaging, so it does not sparkle) until that
-/// side is exactly that long, keeping its shape.
+/// Loads one photo (PNG or JPEG, up to [`MAX_PHOTO_PIXELS`]), turned upright by its EXIF
+/// orientation and, when its longest side is over [`PHOTO_LONG_SIDE`], shrunk (with
+/// averaging, so it does not sparkle) until that side is exactly that long, keeping its shape.
+/// It is shrunk before it is turned, so a big photo is never copied whole.
 pub fn load_photo(path: &Path) -> Result<Frame, SourceError> {
-    let img = decode_oriented(path)?;
-    let Some((w, h)) = photo_size(img.width(), img.height()) else {
-        return Ok(into_frame(img));
+    let (img, orientation) = decode(path, Decoding::Photo)?;
+    let mut img = match photo_size(img.width(), img.height()) {
+        None => img,
+        // Far bigger than it is shown: a box average straight to the size, which needs no
+        // working copy of the whole photo (the 108 and 200 megapixel phone photos).
+        Some((w, h)) if img.width().max(img.height()) > 2 * PHOTO_LONG_SIDE => {
+            img.thumbnail_exact(w, h)
+        }
+        Some((w, h)) => img.resize_exact(w, h, image::imageops::FilterType::Triangle),
     };
-    Ok(into_frame(img.resize_exact(
-        w,
-        h,
-        image::imageops::FilterType::Triangle,
-    )))
+    img.apply_orientation(orientation);
+    Ok(into_frame(img))
 }
 
 /// The size a `w` by `h` photo is shrunk to, or `None` when its longest side already fits
@@ -266,26 +294,55 @@ fn into_frame(img: image::DynamicImage) -> Frame {
     }
 }
 
-/// Decodes a PNG or JPEG and turns it upright by its EXIF orientation.
-fn decode_oriented(path: &Path) -> Result<image::DynamicImage, SourceError> {
-    let reader = image::ImageReader::open(path)
+/// What a picture is decoded as, which sets how big it may be.
+#[derive(Clone, Copy)]
+enum Decoding {
+    /// One frame of a sequence: up to [`MAX_PICTURE_PIXELS`], with the decoder's own limits.
+    Frame,
+    /// A single still photo: up to [`MAX_PHOTO_PIXELS`].
+    Photo,
+}
+
+/// Decodes a PNG or JPEG, refusing one too big for `what` from its header, and says how its
+/// EXIF orientation turns it upright.
+fn decode(
+    path: &Path,
+    what: Decoding,
+) -> Result<(image::DynamicImage, image::metadata::Orientation), SourceError> {
+    let fail = |e: image::ImageError| SourceError::Image(path.to_path_buf(), e.to_string());
+    let mut reader = image::ImageReader::open(path)
         .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?
         .with_guessed_format()
         .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-    let mut decoder = reader
-        .into_decoder()
-        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+    if matches!(what, Decoding::Photo) {
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(PHOTO_DECODE_BYTES);
+        reader.limits(limits);
+    }
+    let mut decoder = reader.into_decoder().map_err(fail)?;
     let (w, h) = decoder.dimensions();
-    if let Some(why) = too_many_pixels(w, h) {
+    let refused = match what {
+        Decoding::Frame => too_many_pixels(w, h),
+        Decoding::Photo => photo_too_big(w, h),
+    };
+    if let Some(why) = refused {
         return Err(SourceError::Image(path.to_path_buf(), why));
     }
     let orientation = decoder
         .orientation()
         .unwrap_or(image::metadata::Orientation::NoTransforms);
-    let mut img = image::DynamicImage::from_decoder(decoder)
-        .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-    img.apply_orientation(orientation);
-    Ok(img)
+    let img = image::DynamicImage::from_decoder(decoder).map_err(|e| match e {
+        // Within the pixels but not the memory (a 16-bit picture, say): the same plain words.
+        image::ImageError::Limits(_) => SourceError::Image(
+            path.to_path_buf(),
+            format!(
+                "This picture is {w} by {h} pixels and needs more memory than lumap gives one \
+                 picture. Save a smaller copy and choose that."
+            ),
+        ),
+        other => fail(other),
+    })?;
+    Ok((img, orientation))
 }
 
 fn decode_folder_frames(files: &[PathBuf]) -> Result<Vec<Arc<Frame>>, SourceError> {
@@ -653,333 +710,5 @@ impl FrameSource for SequenceSource {
     clippy::float_cmp,
     clippy::field_reassign_with_default
 )]
-mod tests {
-    use super::*;
-
-    fn frame(v: u8) -> Arc<Frame> {
-        Arc::new(Frame::solid(2, 2, [v, v, v, 255]))
-    }
-
-    /// Minimal JPEG with an EXIF APP1 orientation tag (`1..=8`) around a `4 x 2` asymmetric
-    /// pixel pattern (top-left `[255, 0, 0]`, bottom-right `[0, 0, 255]`).
-    fn jpeg_with_orientation(orientation: u16) -> Vec<u8> {
-        let mut img = image::RgbImage::from_pixel(4, 2, image::Rgb([10, 200, 10]));
-        img.put_pixel(0, 0, image::Rgb([255, 0, 0]));
-        img.put_pixel(3, 1, image::Rgb([0, 0, 255]));
-        let mut buf = Vec::new();
-        let mut enc = image::codecs::jpeg::JpegEncoder::new(&mut buf);
-        enc.encode_image(&image::DynamicImage::ImageRgb8(img))
-            .unwrap();
-        // Build EXIF APP1 segment (little-endian TIFF header + 1 IFD0 entry: tag 0x0112 Orientation).
-        let mut exif = Vec::new();
-        exif.extend_from_slice(b"Exif\0\0");
-        exif.extend_from_slice(b"II"); // little-endian
-        exif.extend_from_slice(&42u16.to_le_bytes());
-        exif.extend_from_slice(&8u32.to_le_bytes()); // IFD0 offset
-        exif.extend_from_slice(&1u16.to_le_bytes()); // 1 entry
-        exif.extend_from_slice(&0x0112u16.to_le_bytes()); // Orientation tag
-        exif.extend_from_slice(&3u16.to_le_bytes()); // SHORT
-        exif.extend_from_slice(&1u32.to_le_bytes()); // count
-        exif.extend_from_slice(&orientation.to_le_bytes());
-        exif.extend_from_slice(&0u16.to_le_bytes()); // padding
-        exif.extend_from_slice(&0u32.to_le_bytes()); // next IFD
-        let seg_len = (exif.len() + 2) as u16;
-        let mut out = Vec::with_capacity(buf.len() + exif.len() + 4);
-        out.extend_from_slice(&buf[..2]); // SOI 0xFF 0xD8
-        out.extend_from_slice(&[0xFF, 0xE1]);
-        out.extend_from_slice(&seg_len.to_be_bytes());
-        out.extend_from_slice(&exif);
-        out.extend_from_slice(&buf[2..]);
-        out
-    }
-
-    #[test]
-    fn clip_timing() {
-        let c = Clip::constant_rate(vec![frame(0), frame(1), frame(2)], 10.0);
-        assert_eq!(c.duration, 0.3);
-        assert_eq!(c.index_at(0.0), Some(0));
-        assert_eq!(c.index_at(0.15), Some(1));
-        assert_eq!(c.index_at(0.29), Some(2));
-        assert_eq!(c.index_at(5.0), Some(2));
-        assert_eq!(
-            Clip::constant_rate(vec![frame(0)], 0.0).duration,
-            1.0 / 25.0,
-            "bad fps falls back"
-        );
-        assert_eq!(Clip::constant_rate(vec![], 10.0).index_at(0.0), None);
-        let d = Clip::with_delays(vec![frame(0), frame(1)], &[0.5]);
-        assert_eq!(d.starts, [0.0, 0.5]);
-        assert!(
-            (d.duration - 0.6).abs() < 1e-9,
-            "missing delays default to 0.1 s"
-        );
-        assert_eq!(d.index_at(0.49), Some(0));
-        assert_eq!(d.index_at(0.5), Some(1));
-    }
-
-    /// CRC-32 as PNG chunks use it, to give a picture's header a size it does not have.
-    fn png_crc(bytes: &[u8]) -> u32 {
-        let mut crc = 0xFFFF_FFFFu32;
-        for &b in bytes {
-            crc ^= u32::from(b);
-            for _ in 0..8 {
-                crc = if crc & 1 == 1 {
-                    (crc >> 1) ^ 0xEDB8_8320
-                } else {
-                    crc >> 1
-                };
-            }
-        }
-        !crc
-    }
-
-    #[test]
-    fn a_picture_too_big_to_open_is_refused_from_its_header_with_a_sentence() {
-        let dir = tempfile::tempdir().unwrap();
-        // A small PNG whose header says 20000 by 20000 pixels (1.6 GB once decoded).
-        let mut png = Vec::new();
-        image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255]))
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
-        png[16..20].copy_from_slice(&20_000u32.to_be_bytes());
-        png[20..24].copy_from_slice(&20_000u32.to_be_bytes());
-        let crc = png_crc(&png[12..29]);
-        png[29..33].copy_from_slice(&crc.to_be_bytes());
-        let huge = dir.path().join("huge.png");
-        std::fs::write(&huge, &png).unwrap();
-        let why = Frame::load(&huge).unwrap_err().to_string();
-        assert!(
-            why.contains("20000 by 20000 pixels, too big to open"),
-            "{why}"
-        );
-        // The same file as a frame of a sequence is refused the same way.
-        let seq = dir.path().join("seq");
-        std::fs::create_dir(&seq).unwrap();
-        std::fs::write(seq.join("frame_000.png"), &png).unwrap();
-        let why = SequenceSource::open(&seq, 10.0, Playback::default())
-            .err()
-            .unwrap()
-            .to_string();
-        assert!(why.contains("too big to open"), "{why}");
-        // A GIF whose screen is 20000 by 20000 is refused before a frame is decoded.
-        let gif = dir.path().join("huge.gif");
-        {
-            let file = std::fs::File::create(&gif).unwrap();
-            let mut enc = image::codecs::gif::GifEncoder::new(file);
-            let img = image::RgbaImage::from_pixel(3, 3, image::Rgba([1, 2, 3, 255]));
-            enc.encode_frame(image::Frame::new(img)).unwrap();
-        }
-        let mut bytes = std::fs::read(&gif).unwrap();
-        bytes[6..8].copy_from_slice(&20_000u16.to_le_bytes());
-        bytes[8..10].copy_from_slice(&20_000u16.to_le_bytes());
-        std::fs::write(&gif, &bytes).unwrap();
-        let why = SequenceSource::open(&gif, 25.0, Playback::default())
-            .err()
-            .unwrap()
-            .to_string();
-        assert!(why.contains("too big to open"), "{why}");
-        // Up to the limit a picture may open; past it, never.
-        assert!(too_many_pixels(10_000, 10_000).is_none());
-        assert!(too_many_pixels(10_000, 10_001).is_some());
-        assert!(too_many_pixels(u32::MAX, u32::MAX).is_some());
-    }
-
-    #[test]
-    fn a_long_gif_keeps_only_the_frames_that_fit_in_memory() {
-        let mut gif = Vec::new();
-        {
-            let mut enc = image::codecs::gif::GifEncoder::new(&mut gif);
-            for v in 0..6u8 {
-                let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([v, v, v, 255]));
-                enc.encode_frame(image::Frame::new(img)).unwrap();
-            }
-        }
-        // Frames of 64 bytes against a budget of 200: four are kept (the fourth crosses it),
-        // and the fifth and sixth are never decoded.
-        let mut seen = 0usize;
-        let clip = Clip::read_gif_within(std::io::Cursor::new(&gif), MAX_FRAMES, 200, |f| {
-            seen += 1;
-            f
-        })
-        .unwrap();
-        assert_eq!(clip.frames.len(), 4);
-        assert_eq!(seen, 4);
-        // Within the real budget every frame stays.
-        let all = Clip::read_gif(std::io::Cursor::new(&gif), MAX_FRAMES, fit_width).unwrap();
-        assert_eq!(all.frames.len(), 6);
-    }
-
-    #[test]
-    fn folder_and_gif_sources() {
-        let dir = tempfile::tempdir().unwrap();
-        let seq = dir.path().join("seq");
-        std::fs::create_dir(&seq).unwrap();
-        for i in 0..3 {
-            image::RgbaImage::from_pixel(4, 2, image::Rgba([i * 50, 0, 0, 255]))
-                .save(seq.join(format!("frame_{i:03}.png")))
-                .unwrap();
-        }
-        std::fs::write(seq.join("notes.txt"), "ignored").unwrap();
-        let mut s = SequenceSource::open(&seq, 10.0, Playback::default()).unwrap();
-        assert!(s.is_live());
-        assert_eq!(s.frame(0.0).unwrap().pixel(0, 0)[0], 0);
-        assert_eq!(s.frame(0.15).unwrap().pixel(0, 0)[0], 50);
-        assert_eq!(s.frame(0.35).unwrap().pixel(0, 0)[0], 0, "looped");
-        let mut once = Playback::default();
-        once.looping = false;
-        s.set_playback(&once);
-        assert_eq!(
-            s.frame(5.0).unwrap().pixel(0, 0)[0],
-            100,
-            "holds the last frame"
-        );
-        once.restart_token = 1;
-        s.set_playback(&once);
-        assert_eq!(s.position(), 0.0);
-
-        // GIF with two frames.
-        let gif = dir.path().join("anim.gif");
-        {
-            let file = std::fs::File::create(&gif).unwrap();
-            let mut enc = image::codecs::gif::GifEncoder::new(file);
-            enc.set_repeat(image::codecs::gif::Repeat::Infinite)
-                .unwrap();
-            for v in [10u8, 200u8] {
-                let img = image::RgbaImage::from_pixel(3, 3, image::Rgba([v, v, v, 255]));
-                let f =
-                    image::Frame::from_parts(img, 0, 0, image::Delay::from_numer_denom_ms(200, 1));
-                enc.encode_frame(f).unwrap();
-            }
-        }
-        let mut g = SequenceSource::open(&gif, 25.0, Playback::default()).unwrap();
-        assert_eq!(g.frame(0.0).unwrap().pixel(0, 0)[0], 10);
-        assert_eq!(g.frame(0.25).unwrap().pixel(0, 0)[0], 200);
-
-        let empty = dir.path().join("empty");
-        std::fs::create_dir(&empty).unwrap();
-        assert!(SequenceSource::open(&empty, 25.0, Playback::default()).is_err());
-        assert!(
-            SequenceSource::open(&dir.path().join("missing"), 25.0, Playback::default()).is_err()
-        );
-        std::fs::write(dir.path().join("bad.gif"), b"GIF89a junk").unwrap();
-        assert!(
-            SequenceSource::open(&dir.path().join("bad.gif"), 25.0, Playback::default()).is_err()
-        );
-        let single = SequenceSource::new(
-            Clip::constant_rate(vec![frame(1)], 1.0),
-            Playback::default(),
-        );
-        assert!(!single.is_live());
-    }
-
-    #[test]
-    fn oversized_frames_are_scaled_down() {
-        let big = Frame::from_fn(4000, 1000, |x, _| [(x % 256) as u8, 0, 0, 255]);
-        let small = fit_width(big);
-        assert_eq!((small.width, small.height), (1920, 480));
-        assert_eq!(fit_width(Frame::solid(10, 10, [0; 4])).width, 10);
-    }
-
-    #[test]
-    fn parallel_folder_load_preserves_frame_order_and_errors() {
-        let dir = tempfile::tempdir().unwrap();
-        let seq = dir.path().join("many");
-        std::fs::create_dir(&seq).unwrap();
-        for i in 0..8u8 {
-            image::RgbaImage::from_pixel(2, 2, image::Rgba([i * 20, i, 0, 255]))
-                .save(seq.join(format!("frame_{i:03}.png")))
-                .unwrap();
-        }
-        let mut s = SequenceSource::open(&seq, 10.0, Playback::default()).unwrap();
-        for i in 0..8u8 {
-            let f = s.frame(f64::from(i) * 0.1 + 0.01).unwrap();
-            assert_eq!(f.pixel(0, 0), [i * 20, i, 0, 255]);
-        }
-        // Corrupt file in the middle reports error cleanly.
-        std::fs::write(seq.join("frame_005.png"), b"not a png").unwrap();
-        assert!(SequenceSource::open(&seq, 10.0, Playback::default()).is_err());
-    }
-
-    #[test]
-    fn folder_sequence_applies_all_eight_exif_orientations() {
-        let dir = tempfile::tempdir().unwrap();
-        for orientation in 1u16..=8 {
-            let p = dir.path().join(format!("o{orientation}.jpg"));
-            std::fs::write(&p, jpeg_with_orientation(orientation)).unwrap();
-            let f = load_oriented_frame(&p).unwrap();
-            let expected_size = if orientation >= 5 { (2, 4) } else { (4, 2) };
-            assert_eq!(
-                (f.width, f.height),
-                expected_size,
-                "EXIF orientation {orientation} dimensions"
-            );
-        }
-        // Orientation 6 (Rotate 90 CW) turns 4x2 (red at (0,0)) into 2x4 (red at top-right (1,0)).
-        let p6 = dir.path().join("o6.jpg");
-        let f6 = load_oriented_frame(&p6).unwrap();
-        assert!(f6.pixel(1, 0)[0] > 180 && f6.pixel(0, 0)[1] > 120);
-    }
-
-    #[test]
-    fn a_photo_is_upright_and_its_longest_side_is_shrunk_to_4096() {
-        let dir = tempfile::tempdir().unwrap();
-        // A phone photo taken upright (EXIF direction 6) stands upright, as its thumbnail does.
-        let p6 = dir.path().join("o6.jpg");
-        std::fs::write(&p6, jpeg_with_orientation(6)).unwrap();
-        let f6 = load_photo(&p6).unwrap();
-        assert_eq!((f6.width, f6.height), (2, 4));
-        assert!(f6.pixel(1, 0)[0] > 180 && f6.pixel(0, 0)[1] > 120);
-        // Small enough photos keep their size; sequences still stop at 1920 wide.
-        assert_eq!(photo_size(4096, 3000), None);
-        assert_eq!(photo_size(100, 100), None);
-        // Over 4096 on the long side, upright or flat, the long side becomes 4096.
-        assert_eq!(photo_size(8000, 6000), Some((4096, 3072)));
-        assert_eq!(photo_size(6000, 8000), Some((3072, 4096)));
-        assert_eq!(photo_size(9000, 1), Some((4096, 1)));
-        // A tall photo, from a file: its height was never limited before.
-        let tall = dir.path().join("tall.png");
-        image::RgbaImage::from_fn(60, 5000, |_, y| {
-            image::Rgba([if y < 2500 { 255 } else { 0 }, 0, 0, 255])
-        })
-        .save(&tall)
-        .unwrap();
-        let f = load_photo(&tall).unwrap();
-        assert_eq!((f.width, f.height), (49, 4096));
-        assert!(f.pixel(24, 100)[0] > 250 && f.pixel(24, 4000)[0] < 5);
-        // The same file as a frame of a sequence keeps the sequence's rule (width only).
-        let seq = load_oriented_frame(&tall).unwrap();
-        assert_eq!((seq.width, seq.height), (60, 5000));
-    }
-
-    #[test]
-    fn folder_sequence_keeps_budget_ahead_of_playhead_without_2000_cap() {
-        let dir = tempfile::tempdir().unwrap();
-        let seq = dir.path().join("streamed");
-        std::fs::create_dir(&seq).unwrap();
-        // Each 8x8 frame is 256 bytes; a 768-byte budget holds 3 frames ahead of the playhead.
-        for i in 0..10u8 {
-            image::RgbaImage::from_pixel(8, 8, image::Rgba([i * 25, 0, 0, 255]))
-                .save(seq.join(format!("f_{i:03}.png")))
-                .unwrap();
-        }
-        let mut s = SequenceSource::open_with_budget(&seq, 10.0, Playback::default(), 768).unwrap();
-        if let Backing::Folder(ref f) = s.backing {
-            assert!(
-                f.cache_bytes <= 768,
-                "initial cache {} <= 768",
-                f.cache_bytes
-            );
-        }
-        for i in 0..10u8 {
-            let f = s.frame(f64::from(i) * 0.1 + 0.01).unwrap();
-            assert_eq!(f.pixel(0, 0)[0], i * 25);
-        }
-        if let Backing::Folder(ref f) = s.backing {
-            assert!(
-                f.cache_bytes <= 768 + 256,
-                "streaming cache {} stays bounded near budget",
-                f.cache_bytes
-            );
-        }
-    }
-}
+#[path = "sequence_tests.rs"]
+mod tests;

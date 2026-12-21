@@ -46,9 +46,12 @@ Up to **eight players** can also join straight from their phones by scanning the
 free seat and colour (using Seat 1 as host when no PC controller holds host rights), gets a tailored
 touch pad for the running game with haptic taps, and keeps its seat alive on heartbeat. When a
 phone goes quiet for three seconds (it slept, or lost the Wi-Fi), the game waits for it. A phone
-quiet for 20 seconds gives its seat back and the game goes on without it: a phone waiting in the
-crowd, or a new one, can take that seat, and the quiet phone, when it comes back, joins again as a
-new player in the next free seat. Only the host seat (or *Full remote*) can change
+quiet for 20 seconds gives its seat back and the game goes on without it: the phone that has
+waited longest in the crowd takes that seat (a new phone takes it only when nobody is waiting),
+and the quiet phone, when it comes back, joins again as a new player in the next free seat. When
+you pause the game yourself, no phone is timed out while it stays paused, since people put their
+phones down on a break; only *Resume game* starts it again, and every phone's three and 20
+seconds count from then. Only the host seat (or *Full remote*) can change
 round difficulty or restart an active round. Secret hands, a card or prompt shown only on one
 player's phone, are planned: no game deals one yet.
 

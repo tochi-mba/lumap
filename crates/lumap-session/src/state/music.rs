@@ -515,6 +515,9 @@ impl Editor {
         if let Some(pos) = sync_step.align_audio_to {
             self.jukebox.sync_origin_to(pos, now);
         }
+        if let Some(pos) = sync_step.seek_audio_to {
+            self.jukebox.seek(pos, now);
+        }
         for (id, pos) in sync_step.resync_videos {
             let _ = self.sources.seek(&id, pos);
         }

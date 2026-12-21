@@ -452,8 +452,12 @@ impl Editor {
         self.night_layer().map(|night| night.lay_over(p)).is_some()
     }
 
-    /// What the night does to a picture now; `None` when it does nothing.
+    /// What the night does to a picture now; `None` when it does nothing. In show mode it
+    /// does nothing at all: the operator has the wall, and the show plays as it was made.
     fn night_layer(&self) -> Option<NightLayer> {
+        if self.show_mode {
+            return None;
+        }
         let now = self.sources.time();
         let (path_lvl, path_warmth) = with_night(self.session_id, |rt| {
             (compute_path_light_level(rt, now), rt.path_light_warmth)
@@ -488,8 +492,9 @@ impl NightLayer {
         if st.sleep_fade > 1e-6 {
             let sleep_master = p.master * (1.0 - st.sleep_fade);
             if path_on {
+                // The glow lifts the night's own dark, never a Blackout the picture already
+                // had: the operator's Blackout stays black.
                 p.master = sleep_master.max(f64::from(path_lvl)).clamp(0.0, 1.0);
-                p.blackout = false;
             } else {
                 p.master = sleep_master.clamp(0.0, 1.0);
                 if st.sleep_fade >= 0.999 && !st.orientation_sliver {
@@ -649,6 +654,68 @@ mod tests {
             glow.post.master > 0.09,
             "the Path Light shows over the ambient look: master {}",
             glow.post.master
+        );
+    }
+
+    /// A room asleep with the Path Light glowing (someone got up), over an ambient look.
+    fn asleep_with_the_path_light_on() -> (Editor, String) {
+        use lumap_core::project::{day_part, Piece};
+        let mut p = demo_project();
+        let (surface, source) = (p.surfaces[0].id.clone(), p.sources[0].id.clone());
+        let output = p.surfaces[0].output.clone();
+        let mut evening = Piece::new("evening", &surface, &source);
+        evening.hours = Some(day_part("evening").unwrap().hours);
+        p.ambient.pieces = vec![evening];
+        p.ambient.enabled = true;
+        p.ambient.fade_seconds = 1.0;
+        let mut e = Editor::new(p, None);
+        e.fixed_clock_secs = Some(21.0 * 3600.0);
+        e.start_up();
+        for now in [0.0, 1.0, 2.0, 5.0] {
+            e.tick_show(now);
+        }
+        e.edit_night_mode("Configure sleep", |cfg| {
+            cfg.enabled = true;
+            cfg.sleep_after_minutes = 1;
+            cfg.orientation_sliver = false;
+        });
+        e.enter_follower_zone("bed", 10.0);
+        let _ = e.tick_night_mode(10.0, Some(21.0));
+        assert!(e.tick_night_mode(90.0, Some(21.0)).asleep);
+        assert!(e.trigger_standup_path_light_if_asleep(90.0));
+        e.sources.set_time(100.0);
+        assert!(e.path_light_level(100.0) > 0.09);
+        (e, output)
+    }
+
+    #[test]
+    fn the_path_light_never_lights_a_wall_the_operator_blacked_out() {
+        let (mut e, output) = asleep_with_the_path_light_on();
+        assert!(e.toggle_blackout(100.0));
+        assert!(e.project.blackout);
+        let scene = crate::helpers::scene_for_companion(&mut e, &output, false).unwrap();
+        assert!(scene.post.blackout, "the operator's Blackout stays black");
+        // Without an ambient look the same rule holds.
+        let mut bare = e.project.clone();
+        bare.ambient.enabled = false;
+        assert!(e.lay_night_over(&mut bare));
+        assert!(bare.blackout);
+    }
+
+    #[test]
+    fn nothing_of_the_night_applies_in_show_mode() {
+        let (mut e, output) = asleep_with_the_path_light_on();
+        e.enter_show_mode();
+        assert!(e.effective_project_for_night().is_none());
+        let mut p = e.project.clone();
+        assert!(!e.lay_night_over(&mut p), "the night leaves the show alone");
+        assert_eq!(p, e.project);
+        let scene = crate::helpers::scene_for_companion(&mut e, &output, false).unwrap();
+        assert!(!scene.post.blackout);
+        assert!(
+            scene.post.master > 0.5,
+            "the show plays at its own master, not the night's glow: {}",
+            scene.post.master
         );
     }
 }

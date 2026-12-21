@@ -143,6 +143,14 @@ fn heartbeat_timeout() -> Duration {
 }
 
 impl Editor {
+    /// Makes a pause that is in place for a quiet phone the owner's own: it then ends only when
+    /// the owner resumes, not when the phone comes back. Returns whether there was one.
+    pub(super) fn owner_takes_phone_pause(&mut self) -> bool {
+        with_seats_mut(self.session_id, |hub| {
+            std::mem::take(&mut hub.paused_by_phone_timeout)
+        })
+    }
+
     /// Resets per-seat phone inputs and lobby tracking when a room game starts or stops.
     pub fn reset_phone_seats(&mut self, kind: GameKind, now_s: f64) {
         with_seats_mut(self.session_id, |hub| {
@@ -400,10 +408,22 @@ impl Editor {
     /// [`PHONE_SEAT_RELEASE_SECS`] gives its seat back, so another phone can take it and the
     /// game is not held for one that has gone. Runs while the game is paused too, or a game
     /// paused for a phone would never let go of it. Returns timed-out 1-based seats.
+    ///
+    /// A pause this check did not make (the owner pressed Pause, or the game waits for a
+    /// gamepad player) is never ended here, and while it lasts no phone is timed out at all:
+    /// people put their phones down on a break and the screens lock. Every phone's clock
+    /// starts again from the moment the game goes on.
     pub fn check_phone_heartbeats(&mut self, now: Instant) -> Vec<u8> {
         let timeout = heartbeat_timeout();
         let release_after = Duration::from_secs_f32(PHONE_SEAT_RELEASE_SECS);
+        let paused_by_someone_else = self.game.paused;
         let (away, released, resumed) = with_seats_mut(self.session_id, |hub| {
+            if paused_by_someone_else && !hub.paused_by_phone_timeout {
+                for st in hub.inputs.values_mut() {
+                    st.last_heartbeat = st.last_heartbeat.max(now);
+                }
+                return (Vec::new(), Vec::new(), false);
+            }
             let mut released: Vec<u8> = hub
                 .inputs
                 .iter()
@@ -731,5 +751,62 @@ mod tests {
         remote_heartbeat(&mut e, "quiet");
         assert_eq!(e.phone_crowd_count(), 1);
         assert_eq!(e.phone_seat_map().get("waiting"), Some(&1));
+    }
+
+    #[test]
+    fn a_game_the_owner_paused_stays_paused_however_long_the_phones_are_down() {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(GameKind::RoomBreaker);
+        let t0 = Instant::now();
+        remote_join(&mut e, "player");
+        e.tick_builtin_game(t0, ArcadeInput::default());
+        assert!(!e.game.paused);
+
+        // The owner pauses for a break; the phone is put down and goes quiet.
+        e.pause_builtin_game(true);
+        for s in [1, 4, 10, 21, 25, 60] {
+            e.tick_builtin_game(t0 + Duration::from_secs(s), ArcadeInput::default());
+            assert!(
+                e.builtin_game_paused(),
+                "still paused by the owner at {s} s"
+            );
+        }
+        assert_eq!(
+            e.phone_seat_map().get("player"),
+            Some(&1),
+            "no phone is timed out while the owner has paused"
+        );
+
+        // The owner resumes: the phone's clock starts again from here, so the game neither
+        // waits for it straight away nor takes its seat.
+        e.pause_builtin_game(false);
+        e.tick_builtin_game(t0 + Duration::from_secs(61), ArcadeInput::default());
+        assert!(!e.game.paused, "a fresh 3 s from the resume");
+        e.tick_builtin_game(t0 + Duration::from_secs(64), ArcadeInput::default());
+        assert!(
+            e.game.paused,
+            "quiet 3 s after the resume: waited for again"
+        );
+        assert_eq!(e.phone_seat_map().get("player"), Some(&1));
+    }
+
+    #[test]
+    fn the_owner_pausing_while_the_game_waits_for_a_phone_makes_the_pause_theirs() {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_room_game(GameKind::RoomBreaker);
+        let t0 = Instant::now();
+        remote_join(&mut e, "player");
+        e.tick_builtin_game(t0 + Duration::from_secs(4), ArcadeInput::default());
+        assert!(e.game.paused, "waiting for the quiet phone");
+
+        e.pause_builtin_game(true);
+        // The phone comes back: only the owner's Resume ends the pause now.
+        remote_heartbeat(&mut e, "player");
+        e.tick_builtin_game(t0 + Duration::from_secs(5), ArcadeInput::default());
+        assert!(e.builtin_game_paused());
+        e.tick_builtin_game(t0 + Duration::from_secs(30), ArcadeInput::default());
+        assert!(e.builtin_game_paused(), "nor every seat being given back");
+        e.pause_builtin_game(false);
+        assert!(!e.game.paused);
     }
 }

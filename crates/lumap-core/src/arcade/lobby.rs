@@ -38,7 +38,8 @@ pub struct ArcadeLobby {
     max_players: u8,
     opened_at_s: Option<f64>,
     seats: Vec<LobbySeatEntry>,
-    crowd: Vec<String>,
+    /// Phones waiting for a seat, in the order they came, each with when it was last heard.
+    crowd: Vec<(String, f64)>,
 }
 
 impl Default for ArcadeLobby {
@@ -83,7 +84,9 @@ impl ArcadeLobby {
 
     /// Joins `seat_id` into the game, returning an existing seat if already joined, assigning
     /// the next free player seat (`1..=max_players`), or overflowing into Crowd when full. A
-    /// phone in the Crowd takes a seat that has come free.
+    /// seat that comes free goes to the phone that has waited longest in the Crowd and is still
+    /// there (heard from within [`PHONE_HEARTBEAT_TIMEOUT_SECS`]), not to whichever phone
+    /// happens to send the next packet.
     pub fn join(&mut self, seat_id: &str, is_full_controller: bool, now_s: f64) -> JoinOutcome {
         let pad = self.pad_kind();
         if let Some(existing) = self.seats.iter_mut().find(|s| s.seat_id == seat_id) {
@@ -95,17 +98,24 @@ impl ArcadeLobby {
             return outcome_for_entry(existing, pad);
         }
         let next_seat = (1..=self.max_players).find(|&n| !self.seats.iter().any(|s| s.seat == n));
-        let in_crowd = self.crowd.iter().position(|id| id == seat_id);
-        let Some(seat) = next_seat else {
-            if in_crowd.is_none() {
-                self.crowd.push(seat_id.to_string());
+        let in_crowd = self.crowd.iter().position(|(id, _)| id == seat_id);
+        match in_crowd {
+            Some(pos) => self.crowd[pos].1 = now_s,
+            None if next_seat.is_none() || self.first_waiting(now_s).is_some() => {
+                self.crowd.push((seat_id.to_string(), now_s));
             }
+            None => {}
+        }
+        let Some(seat) = next_seat else {
             return crowd_outcome(is_full_controller, self.pad_kind());
         };
-        // A seat came free (a player left or went quiet): the phone waiting in the crowd
-        // takes it on its next packet.
-        if let Some(pos) = in_crowd {
-            self.crowd.remove(pos);
+        // A seat came free (a player left or went quiet): it is kept for the phone that has
+        // waited longest, which takes it on its next packet. Everyone else waits behind it.
+        if let Some(first) = self.first_waiting(now_s) {
+            if self.crowd[first].0 != seat_id {
+                return crowd_outcome(is_full_controller, self.pad_kind());
+            }
+            self.crowd.remove(first);
         }
         let has_host = self.seats.iter().any(|s| s.is_host);
         let is_host = is_full_controller || !has_host;
@@ -123,6 +133,12 @@ impl ArcadeLobby {
         out
     }
 
+    /// The place in the Crowd of the phone that has waited longest and is still heard from.
+    fn first_waiting(&self, now_s: f64) -> Option<usize> {
+        let quiet = f64::from(PHONE_HEARTBEAT_TIMEOUT_SECS);
+        self.crowd.iter().position(|(_, seen)| now_s - seen < quiet)
+    }
+
     /// Removes `seat_id` from the lobby; promotes the earliest remaining phone if the host left.
     pub fn leave(&mut self, seat_id: &str) -> bool {
         if let Some(pos) = self.seats.iter().position(|s| s.seat_id == seat_id) {
@@ -138,7 +154,7 @@ impl ArcadeLobby {
             }
             return true;
         }
-        if let Some(pos) = self.crowd.iter().position(|id| id == seat_id) {
+        if let Some(pos) = self.crowd.iter().position(|(id, _)| id == seat_id) {
             self.crowd.remove(pos);
             return true;
         }
@@ -165,7 +181,7 @@ impl ArcadeLobby {
     /// True when `seat_id` overflowed into the Crowd role.
     #[must_use]
     pub fn is_crowd(&self, seat_id: &str) -> bool {
-        self.crowd.iter().any(|id| id == seat_id)
+        self.crowd.iter().any(|(id, _)| id == seat_id)
     }
 
     /// True when `seat_id` (or a `Full` controller) may restart, change difficulty, or advance.
@@ -340,6 +356,39 @@ mod tests {
         assert!(out.is_host);
         assert_eq!(lobby.crowd_count(), 0);
         assert!(!lobby.is_crowd("waiting"));
+    }
+
+    #[test]
+    fn a_freed_seat_goes_to_the_phone_that_waited_longest_not_the_quickest_packet() {
+        let mut lobby = ArcadeLobby::new(GameKind::RoomBreaker, 0.0);
+        assert_eq!(lobby.join("first", false, 1.0).seat, 1);
+        assert!(lobby.join("waited-longest", false, 2.0).overflowed_to_crowd);
+        assert!(lobby.join("came-later", false, 2.5).overflowed_to_crowd);
+        assert!(lobby.leave("first"));
+        // The later phone's packet happens to arrive first: it keeps waiting.
+        assert!(lobby.join("came-later", false, 3.0).overflowed_to_crowd);
+        // So does a phone that was never in the crowd, and the one that just left.
+        assert!(lobby.join("new-phone", false, 3.1).overflowed_to_crowd);
+        assert!(lobby.join("first", false, 3.2).overflowed_to_crowd);
+        let out = lobby.join("waited-longest", false, 3.4);
+        assert_eq!(out.seat, 1);
+        assert!(!out.overflowed_to_crowd);
+        assert!(lobby.is_crowd("came-later"));
+        assert!(lobby.seat_of("came-later").is_none());
+    }
+
+    #[test]
+    fn a_crowd_phone_that_went_quiet_does_not_hold_up_the_freed_seat() {
+        let mut lobby = ArcadeLobby::new(GameKind::RoomBreaker, 0.0);
+        assert_eq!(lobby.join("first", false, 1.0).seat, 1);
+        assert!(lobby.join("gone-home", false, 2.0).overflowed_to_crowd);
+        assert!(lobby.join("still-here", false, 2.5).overflowed_to_crowd);
+        assert!(lobby.leave("first"));
+        // "gone-home" was last heard at 2.0; at 10.0 it is passed over.
+        let out = lobby.join("still-here", false, 10.0);
+        assert_eq!(out.seat, 1);
+        assert!(!out.overflowed_to_crowd);
+        assert!(lobby.is_crowd("gone-home"));
     }
 
     #[test]

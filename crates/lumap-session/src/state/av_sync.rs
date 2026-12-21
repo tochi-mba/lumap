@@ -163,6 +163,10 @@ pub struct AvSyncStep {
     pub soft_resume_audio: bool,
     /// When set, align the jukebox timeline origin to this authoritative audio position.
     pub align_audio_to: Option<f64>,
+    /// When set, move the song itself (the player) to this place on its timeline: a song that
+    /// comes back after the show stopped waiting for it is brought to the show, never the
+    /// show back to the song.
+    pub seek_audio_to: Option<f64>,
     /// Videos that recovered in `NeverPauseAudio` mode and should re-seek to `show_clock`.
     pub resync_videos: Vec<(String, f64)>,
     /// Plain-English status line to show while syncing or waiting.
@@ -189,9 +193,23 @@ pub struct AvSyncCoordinator {
     ignored_videos: BTreeSet<String>,
     /// Videos currently buffering in `NeverPauseAudio` mode so recovery triggers a re-seek.
     live_dj_stalled: BTreeSet<String>,
+    /// Whether the show has stopped waiting for a song that went silent.
+    music: MusicFollow,
+}
+
+/// How the show clock follows the music after a long silence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum MusicFollow {
+    /// The clock follows the player.
+    #[default]
+    Following,
     /// The music stalled for longer than [`BUFFER_HOLD_TIMEOUT_SECS`]: the show plays on by
     /// the wall clock and does not wait for it again until it has played once more.
-    audio_given_up: bool,
+    GivenUp,
+    /// The song the show stopped waiting for is playing again, from wherever its player
+    /// stopped: the next step that moves the clock keeps the show where it is and moves the
+    /// song to it.
+    Returning,
 }
 
 impl Default for AvSyncCoordinator {
@@ -206,7 +224,7 @@ impl Default for AvSyncCoordinator {
             frozen_source_time: None,
             ignored_videos: BTreeSet::new(),
             live_dj_stalled: BTreeSet::new(),
-            audio_given_up: false,
+            music: MusicFollow::Following,
         }
     }
 }
@@ -273,7 +291,7 @@ impl AvSyncCoordinator {
         self.frozen_source_time = None;
         self.live_dj_stalled.clear();
         self.last_wall_now = None;
-        self.audio_given_up = false;
+        self.music = MusicFollow::Following;
     }
 
     /// Begins a bounded pre-roll ready barrier on `GO` or cue jump so audio and all active
@@ -291,7 +309,7 @@ impl AvSyncCoordinator {
         self.frozen_source_time = None;
         self.ignored_videos.clear();
         self.live_dj_stalled.clear();
-        self.audio_given_up = false;
+        self.music = MusicFollow::Following;
         self.phase = if active_videos.is_empty() {
             AvSyncPhase::Locked
         } else {
@@ -311,6 +329,7 @@ impl AvSyncCoordinator {
             soft_pause_audio: false,
             soft_resume_audio: false,
             align_audio_to: None,
+            seek_audio_to: None,
             resync_videos: Vec::new(),
             status: None,
             warning: None,
@@ -382,7 +401,7 @@ impl AvSyncCoordinator {
             self.phase = AvSyncPhase::Idle;
             self.video_stall_since = None;
             self.live_dj_stalled.clear();
-            self.audio_given_up = false;
+            self.music = MusicFollow::Following;
             if self.audio_held {
                 step.soft_resume_audio = true;
                 self.audio_held = false;
@@ -395,11 +414,16 @@ impl AvSyncCoordinator {
         // Case A: audio is buffering/underrunning/stalled -> freeze master clock and videos,
         // for at most BUFFER_HOLD_TIMEOUT_SECS: a player that has gone silent for good must not
         // hold the show for ever.
-        if !input.audio_stalled && self.audio_given_up {
-            self.audio_given_up = false;
+        let given_up = self.music == MusicFollow::GivenUp;
+        if !input.audio_stalled && given_up {
+            self.music = MusicFollow::Returning;
             step.status = Some("Playing on.".to_string());
         }
-        if input.audio_playing && input.audio_stalled && !self.audio_held && !self.audio_given_up {
+        if input.audio_playing
+            && input.audio_stalled
+            && !self.audio_held
+            && self.music != MusicFollow::GivenUp
+        {
             let started_at = match &self.phase {
                 AvSyncPhase::WaitingForAudio { started_at } => *started_at,
                 _ => input.now,
@@ -413,7 +437,7 @@ impl AvSyncCoordinator {
                 step.warning = join_warnings(&warnings);
                 return step;
             }
-            self.audio_given_up = true;
+            self.music = MusicFollow::GivenUp;
             self.phase = AvSyncPhase::Locked;
             warnings.push(format!(
                 "The music has not played for {BUFFER_HOLD_TIMEOUT_SECS:.0} s, so the show goes on \
@@ -530,8 +554,18 @@ impl AvSyncCoordinator {
 
     fn advance_clock(&mut self, input: &AvSyncInput, step: &mut AvSyncStep) {
         // A song the show stopped waiting for stands still: the wall clock leads until it plays.
-        if input.audio_playing && !self.audio_held && !self.audio_given_up {
+        if input.audio_playing && !self.audio_held && self.music != MusicFollow::GivenUp {
             if let Some(audio_pos) = input.audio_position.filter(|p| p.is_finite()) {
+                if self.music == MusicFollow::Returning {
+                    // Its player comes back where it stopped, the whole outage behind the
+                    // show and the cues: the show stays, and the song is moved to it.
+                    self.music = MusicFollow::Following;
+                    self.advance_by_wall(input, step);
+                    if (audio_pos - self.master_clock).abs() > MAX_SYNC_DRIFT_SECS {
+                        step.seek_audio_to = Some(self.master_clock);
+                    }
+                    return;
+                }
                 let target = audio_pos.max(0.0);
                 if (target - self.master_clock).abs() > MAX_SYNC_DRIFT_SECS {
                     step.align_audio_to = Some(target);
@@ -542,6 +576,10 @@ impl AvSyncCoordinator {
                 return;
             }
         }
+        self.advance_by_wall(input, step);
+    }
+
+    fn advance_by_wall(&mut self, input: &AvSyncInput, step: &mut AvSyncStep) {
         let dt = self
             .last_wall_now
             .map_or(0.0, |prev| (input.now - prev).max(0.0));

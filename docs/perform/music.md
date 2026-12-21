@@ -50,8 +50,9 @@ one undo step, and while the show is locked live it waits for the unlock:
 - **Keep audio and video locked (wait on buffer)** (default): if audio buffers or stalls, the show
   clock, videos, cues, and beat-locked visuals wait (*Waiting for audio...*), for `8 s` at most: a
   song whose player has gone silent does not hold the show for ever. After that the show plays on
-  by the clock (*Playing on without the music.*), says why, and follows the song again once it
-  plays. If any active cue
+  by the clock (*Playing on without the music.*) and says why. When the song plays again it is
+  moved to where the show has got to, so the show, the videos and the cues never jump back to
+  where the music stopped, and from then on the show follows the song again. If any active cue
   video stalls past a short `120 ms` grace window, audio soft-pauses with a `12 ms` micro-fade to
   avoid pops and waits (`Waiting for <source>...`) until the decoder catches up, up to an `8 s`
   safety cap so a broken file reports an error instead of deadlocking the show.

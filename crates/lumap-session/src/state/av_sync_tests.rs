@@ -147,17 +147,39 @@ fn a_song_that_stays_silent_holds_the_show_for_eight_seconds_at_most() {
     assert!(!later.clock_frozen);
     assert!(later.warning.is_none());
     assert!((later.show_clock - 7.0).abs() < 1e-9);
-    // The song plays again: the show follows it, and a later stall is waited for once more.
+    // The song plays again from where its player stopped, the whole outage behind: the show
+    // clock stays where it is (no jump back, no video seeking back, the cues stay with it) and
+    // the song is moved to the show.
     let back = sync.step(&input(
         16.0,
         ShowAvSyncMode::StrictLock,
-        Some(7.5),
+        Some(5.0),
         false,
         &[],
     ));
     assert!(!back.clock_frozen);
     assert_eq!(back.status.as_deref(), Some("Playing on."));
-    assert!((back.show_clock - 7.5).abs() < 1e-9);
+    assert!(
+        (back.show_clock - 7.5).abs() < 1e-9,
+        "the show clock runs on, it is not dragged back to the stale song: {}",
+        back.show_clock
+    );
+    assert_eq!(
+        back.seek_audio_to,
+        Some(7.5),
+        "the song is brought to the show"
+    );
+    assert!(back.align_audio_to.is_none());
+    // Once moved, the song leads the clock again, and a later stall is waited for once more.
+    let led = sync.step(&input(
+        16.2,
+        ShowAvSyncMode::StrictLock,
+        Some(7.7),
+        false,
+        &[],
+    ));
+    assert!((led.show_clock - 7.7).abs() < 1e-9);
+    assert!(led.seek_audio_to.is_none());
     let again = sync.step(&input(16.5, ShowAvSyncMode::StrictLock, None, true, &[]));
     assert!(again.clock_frozen);
 }
@@ -537,5 +559,31 @@ fn editor_wiring_handles_video_stall_audio_stall_live_dj_and_safety_cap() {
     assert!(
         !e.av_sync.cues_held,
         "and are not held again by the same silence"
+    );
+
+    // 6) The player comes back long after, from where it stopped (its own clock stood still
+    // through the outage): the show does not jump back; the song is moved to the show.
+    e.tick_show(75.0);
+    let show_before = e.av_sync.master_clock();
+    let seeks_before = out.seeks().len();
+    out.set_stalled(false);
+    out.set_now(25.5);
+    let stale = e.jukebox.authoritative_position().unwrap();
+    e.tick_show(75.1);
+    let show_after = e.av_sync.master_clock();
+    assert!(
+        show_after >= show_before,
+        "the show clock is not dragged back to the stale song: {show_before} then {show_after}"
+    );
+    assert!(
+        show_after - stale > 30.0,
+        "the outage really left the song behind"
+    );
+    let seeks = out.seeks();
+    assert!(seeks.len() > seeks_before, "the song is moved to the show");
+    assert!(
+        seeks.last().is_some_and(|&to| to - stale > 30.0),
+        "the song is moved forward to the show, not left {:.0} s behind: {seeks:?}",
+        show_after - stale
     );
 }
