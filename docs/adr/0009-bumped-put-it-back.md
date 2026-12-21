@@ -62,7 +62,14 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
    moved is read before any projector fit: when at least half the dots (and six) sit within a
    camera pixel of where the scan saw them and the dots that moved are mostly a named
    surface's, the verdict is *ObjectMoved*, so a homography fitted to the still dots and part
-   of the moved ones is never taken for a projector move. A thing pulled out drags the
+   of the moved ones is never taken for a projector move. Still dots in three corners are not
+   proof on their own, though: a projector whose one corner moved (its four-corner keystone
+   nudged) keeps the other three, so before a surface is named, one homography a bump gives is
+   fitted to all the dots, and when it puts 85 % of them within a camera pixel, and with them
+   more than half of the ones that moved, it is the projector or the camera, not the thing. On
+   the rates bench a pulled cabinet leaves 13 to 16 of 21 dots still (62 to 76 %) and moves
+   its own by parallax in the middle of the picture, which no single homography gives, so it
+   is still named. A thing pulled out drags the
    camera's ECC with it (the room's photo correlates at about 0.6 with the scan's, against
    0.98 for a knocked camera): such a move is not believed, the camera is taken as still, and
    from that only *Unchanged* or *ObjectMoved* may follow, never a repair. Only a scan whose photos have too little texture

@@ -151,6 +151,12 @@ pub(super) fn evaluate_projector_fit(
 /// some of the moved ones (a tilt that takes in part of the cabinet) is never taken for a
 /// projector move. Dots bunched in one part of the picture prove nothing about the rest, so
 /// they must reach across at least half of its width and half of its height.
+///
+/// Still dots spread over the picture are not proof enough on their own: a move of the
+/// projector's corner (its four-corner keystone nudged, a lens or mount twist) keeps three
+/// corners where they were and moves the fourth, so the dots in three corners stay still and
+/// the ones by the fourth move. So before a face is named, one move must not explain them all
+/// ([`one_move_explains`]).
 fn object_on_a_still_projector(
     pairs: &[(Vec2, Vec2)],
     tags: &Tags<'_>,
@@ -173,6 +179,9 @@ fn object_on_a_still_projector(
     if !spans_half(kept, corr.proj_w, corr.proj_h) {
         return None;
     }
+    if one_move_explains(pairs, &mask, corr, tol) {
+        return None;
+    }
     let id = Homography::identity();
     let faces = detect_moved_objects(pairs, tags, &mask, &id, ppc)?;
     let rms = rms_for_mask(pairs, &mask, &id);
@@ -182,6 +191,44 @@ fn object_on_a_still_projector(
     res.rms_before_proj_px = rms;
     res.subject = MovedSubject::Object { faces };
     Some(RealignVerdict::ObjectMoved(res))
+}
+
+/// The share of all the read dots one move of the projector or the camera must explain
+/// before the dots that moved are taken for its doing, not a thing's.
+const ONE_MOVE_SHARE: f64 = 0.85;
+
+/// Whether one plausible move (a homography a bump gives, [`plausible_bump`]) puts at least
+/// [`ONE_MOVE_SHARE`] of all the dots within `tol` projector pixels of where they were read,
+/// and with them more than half of the ones that moved (those `still` leaves out). Then the
+/// projector or the camera moved, whatever the still dots seemed to say.
+///
+/// The second half is what keeps a pulled cabinet a cabinet: the dots that stayed (13 to 16 of
+/// 21 on the rates bench) fit no move but none, and a cabinet's face and the wall it disturbs
+/// move by parallax and shadow, in the middle of the picture with still dots all round them,
+/// which no single homography gives. A share alone would not do: a cabinet that moves only a
+/// few dots leaves most of them still, explained by the identity.
+fn one_move_explains(
+    pairs: &[(Vec2, Vec2)],
+    still: &[bool],
+    corr: &Correspondence,
+    tol: f64,
+) -> bool {
+    let Some((h, fit)) = homography::ransac(
+        pairs,
+        &homography::RansacSettings {
+            threshold: tol,
+            iterations: 450,
+            seed: 1,
+        },
+    ) else {
+        return false;
+    };
+    let explained = fit.iter().filter(|&&k| k).count();
+    let moved = still.iter().filter(|&&k| !k).count();
+    let moved_explained = fit.iter().zip(still).filter(|&(&f, &s)| f && !s).count();
+    explained as f64 >= ONE_MOVE_SHARE * pairs.len() as f64
+        && moved_explained * 2 > moved
+        && plausible_bump(&h, corr.proj_w, corr.proj_h)
 }
 
 fn fit_a_moved_projector(
@@ -640,6 +687,39 @@ mod tests {
             );
             assert_eq!(r.inliers, 14);
         }
+    }
+
+    #[test]
+    fn a_projector_corner_moved_with_three_kept_is_not_a_cabinet_in_that_corner() {
+        // The projector's top left corner nudged 14 by 8 projector pixels (7 by 4 camera
+        // pixels), the other three kept: 14 of the 24 dots stay within a camera pixel and reach
+        // across the picture, and three of the cabinet's four dots, in that corner, move by 7.5
+        // to 12 pixels. One move explains every dot, so it is the projector, not the cabinet.
+        let (pts, tags) = dots();
+        let keystone = moved_by(|p| {
+            if p.x < 1.0 && p.y < 1.0 {
+                p + Vec2::new(-14.0, -8.0)
+            } else {
+                p
+            }
+        });
+        let pairs: Vec<_> = pts.iter().map(|&p| (p, keystone.map(p).unwrap())).collect();
+        let tol = RealignSettings::default().still_cam_px * 2.0;
+        let still = pairs.iter().filter(|(a, b)| a.distance(*b) < tol).count();
+        assert!(
+            still * 2 >= pairs.len(),
+            "{still} still: the old rule's case"
+        );
+        let v = verdict(&pairs, &tags, camera(0.0, 0.98));
+        let RealignVerdict::Repaired(r) = &v else {
+            panic!("expected a repair of the projector, got {v:?}");
+        };
+        assert_eq!(r.subject, MovedSubject::Projector);
+        let q = r.projector_move.map(Vec2::new(30.0, 20.0)).unwrap();
+        assert!(q.distance(keystone.map(Vec2::new(30.0, 20.0)).unwrap()) < 0.5);
+        // With a camera that is not believed, nothing is repaired, and no cabinet is named.
+        let v = verdict(&pairs, &tags, camera(2.5, 0.6));
+        assert!(matches!(v, RealignVerdict::ScanAgain { .. }), "{v:?}");
     }
 
     #[test]
