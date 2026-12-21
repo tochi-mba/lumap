@@ -7,20 +7,24 @@
 //! will not open, or that stops, is tried again a little less often each time, and its stream
 //! comes back by itself when the camera does.
 //!
-//! A stream can also stop sending pictures while it stays open: a phone streaming as a webcam
-//! over Wi-Fi does it when its picture freezes. Camera content asks to have that noticed
-//! ([`Reopener::noticing_quiet`]): such a stream is stopped after [`QUIET`] without a new
-//! picture and opened again, each such stop in a row waiting longer than the last
-//! ([`Pause::went_quiet`]). It is the last resort, so it is slow and it holds back: a camera
-//! that gives its picture once is never stopped for it ([`super::gives_picture_once`]), nor is
-//! a stream the camera hub watches ([`super::watched`]), whose own watch is quicker and owns that
-//! case. The camera hub does not ask.
+//! A stream can also get stuck while it stays open: a phone streaming as a webcam over Wi-Fi
+//! stops sending pictures when its picture freezes, or keeps sending the very same picture.
+//! Camera content asks to have that noticed ([`Reopener::noticing_quiet`]): such a stream is
+//! stopped after [`QUIET`] without a new picture, or of the same picture, and opened again, each
+//! such stop in a row waiting longer than the last ([`Pause::went_quiet`]). A stream that comes
+//! back with the very picture it was stuck on is taken to show something that really does not
+//! change, and is left alone until its picture changes. What counts as stuck and as the same
+//! picture is the camera hub's rule too (`camera_hub::stuck_rule`). It is the last resort, so
+//! it is slow and it holds back: a camera that gives its picture once is never stopped for it
+//! ([`super::gives_picture_once`]), nor is a stream the camera hub watches ([`super::watched`]),
+//! whose own watch is quicker and owns that case. The camera hub does not ask.
 //!
 //! The pauses themselves are a [`Pause`], which a screen capture that will not start uses too.
 //!
 //! The editor's camera hub and camera content both keep their cameras this way.
 
 use super::{shared, CameraBackend, CameraStream, CaptureSettings};
+use crate::camera_hub::stuck_rule::{Patience, Pictures};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -39,12 +43,13 @@ pub const LOOK: Duration = Duration::from_millis(50);
 /// second. Thirty seconds is longer than the slowest pause, so a camera that drops on every
 /// attempt never looks steady.
 pub const STEADY: Duration = Duration::from_secs(30);
-/// How long a stream that is noticed for it may go without a new picture before it counts as
-/// stopped. Stopping a phone's stream is a gamble: a phone webcam app may take seconds to take
-/// the next connection, or refuse it, so a gap it would have got over by itself must never be
-/// turned into a reconnect. Thirty seconds is three times the 10 to 15 s gaps the owner's
-/// Wi-Fi phone makes, nearly four times the network cameras' own wait (8 s, so their words come
-/// first when they notice it themselves), ten times the camera hub's (3 s,
+/// How long a stream that is noticed for it may go without a new picture, or send the same
+/// picture over and over, before it counts as stopped. Stopping a phone's stream is a gamble:
+/// a phone webcam app may take seconds to take the next connection, or refuse it, so a gap it
+/// would have got over by itself must never be turned into a reconnect. Thirty seconds is three
+/// times the 10 to 15 s gaps the owner's Wi-Fi phone makes, nearly four times the network
+/// cameras' own wait (8 s, so their words come first when they notice it themselves), ten times
+/// the camera hub's (3 s,
 /// [`crate::camera_hub::frozen::STUCK`]) and longer than its first restart pause (8 s), and it
 /// matches [`STEADY`]: a stream that dropped and one that went quiet are judged over the same
 /// half minute.
@@ -161,12 +166,18 @@ impl Pause {
     }
 }
 
+/// How patient camera content's watch is: [`FIRST_PICTURE`] for a first picture, then
+/// [`QUIET`].
+const PATIENCE: Patience = Patience {
+    first: FIRST_PICTURE,
+    stuck: QUIET,
+};
+
 /// The watch over a running stream's pictures, for [`Reopener::noticing_quiet`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Quiet {
-    /// The stream's picture count when it last grew, and when that was.
-    seen: u64,
-    since: Instant,
+    /// What has been seen of its pictures, as the one rule reads them.
+    pictures: Pictures,
     /// When the stream was last looked at.
     looked: Instant,
 }
@@ -189,7 +200,8 @@ pub struct Reopener {
     opened: Option<Instant>,
     /// Whether a stream that stops sending pictures without ending is stopped here.
     notice_quiet: bool,
-    /// The watch over the running stream's pictures, when it is noticed.
+    /// The watch over the running stream's pictures, when it is noticed. It outlives a stream
+    /// stopped for being stuck, so the next one is not stopped again for the same picture.
     quiet: Option<Quiet>,
     /// The running stream was stopped here for going quiet, so its stop waits as one
     /// ([`Pause::went_quiet`]).
@@ -213,10 +225,13 @@ impl Reopener {
     }
 
     /// The same, also stopping a stream that sends no new picture for [`QUIET`] (or none at all
-    /// for [`FIRST_PICTURE`] after it opened) though it has not ended, so that it is opened
-    /// again, each time in a row after a longer pause ([`Pause::went_quiet`]). The stream says
-    /// why: [`crate::camera_hub::WENT_QUIET`]. Never a camera that gives its picture once
-    /// ([`super::gives_picture_once`]) and never while the camera hub watches the stream.
+    /// for [`FIRST_PICTURE`] after it opened), or sends nothing but the same picture for
+    /// [`QUIET`], though it has not ended, so that it is opened again, each time in a row after
+    /// a longer pause ([`Pause::went_quiet`]). The stream says why:
+    /// [`crate::camera_hub::WENT_QUIET`] or [`crate::camera_hub::WENT_STILL`]. One that comes
+    /// back with the picture it was stuck on is left alone until that picture changes. Never a
+    /// camera that gives its picture once ([`super::gives_picture_once`]) and never while the
+    /// camera hub watches the stream.
     #[must_use]
     pub fn noticing_quiet(mut self) -> Self {
         self.notice_quiet = true;
@@ -280,7 +295,9 @@ impl Reopener {
                 self.stream = Some(stream);
                 self.error = None;
                 self.opened = Some(now);
-                self.quiet = None;
+                if let Some(quiet) = &mut self.quiet {
+                    quiet.pictures.forget();
+                }
                 self.hushed = false;
             }
             Err(e) => {
@@ -290,8 +307,9 @@ impl Reopener {
         }
     }
 
-    /// Stops the running stream when it is noticed for it and has sent no new picture for too
-    /// long, saying why. The stop is then seen like any other, and waits as a quiet one.
+    /// Stops the running stream when it is noticed for it and is stuck by the one rule: no new
+    /// picture, or only the same one, for too long. It says why; the stop is then seen like any
+    /// other, and waits as a quiet one.
     ///
     /// A camera that gives its picture once is left running: stopping it would lose it until it
     /// is power-cycled, where a stall on its Wi-Fi often passes. A stream the camera hub watches
@@ -308,21 +326,20 @@ impl Reopener {
             self.quiet = None;
             return;
         }
-        let seen = stream.frames_seen();
-        let fresh = Quiet {
-            seen,
-            since: now,
+        let watch = self.quiet.get_or_insert_with(|| Quiet {
+            pictures: Pictures::default(),
             looked: now,
-        };
-        let watch = self.quiet.get_or_insert(fresh);
-        if seen != watch.seen || now.saturating_duration_since(watch.looked) >= UNWATCHED {
-            *watch = fresh;
-            return;
+        });
+        if now.saturating_duration_since(watch.looked) >= UNWATCHED {
+            watch.pictures.unwatched(now);
         }
         watch.looked = now;
-        let patience = if seen == 0 { FIRST_PICTURE } else { QUIET };
-        if now.saturating_duration_since(watch.since) >= patience {
-            stream.stop(crate::camera_hub::WENT_QUIET);
+        // Content has no judge of a blank picture: a phone that sends the very same black for
+        // half a minute is opened afresh once, like any other picture that froze.
+        watch.pictures.take(&**stream, false, now);
+        if let Some(trouble) = watch.pictures.stuck(now, PATIENCE) {
+            stream.stop(trouble.words());
+            watch.pictures.restarted();
             self.hushed = true;
         }
     }

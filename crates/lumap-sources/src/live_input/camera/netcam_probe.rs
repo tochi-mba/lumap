@@ -392,9 +392,14 @@ const ACTION_CAMERA_LEFT: &str = "Action camera: its other ports were not tried,
 pub const ACTION_CAMERA_RUNNING: &str = "lumap is showing this action camera's live picture \
     now, so it was not asked again: it gives its picture once each time it is switched on";
 
-/// The report for an action camera whose one picture lumap shows now, without a single
-/// connection to it; `None` for any other camera. The probe would otherwise ask it on
-/// the very ports its picture runs on.
+/// Said of an action camera lumap is asking for its picture at this moment.
+pub const ACTION_CAMERA_OPENING: &str = "lumap is opening this action camera's live picture \
+    now, so it was not asked anything: it answers one app at a time and gives its picture once \
+    each time it is switched on. Try again in a few seconds";
+
+/// The report for an action camera whose one picture lumap shows now, or is asking for now,
+/// without a single connection to it; `None` for any other camera. The probe would otherwise
+/// ask it on the very ports its picture runs on.
 fn held_action_camera(
     parsed: &ParsedProbeInput,
     bind_addr: Option<Ipv4Addr>,
@@ -418,9 +423,16 @@ fn held_action_camera(
     );
     // A picture that ended is left to the probe: there is nothing left to spend, and the
     // camera may have been switched off and on again since.
-    if actioncam::life(&key) != Life::Running {
+    // Asked while lumap opens it, the camera might give its one picture to the probe's
+    // connection, or hang, and lumap's own start then fails: the camera is spent until somebody
+    // power-cycles it. `life` cannot tell an opening camera from one never asked, so ask first.
+    let said = if actioncam::opening(&key) {
+        ACTION_CAMERA_OPENING
+    } else if actioncam::life(&key) == Life::Running {
+        ACTION_CAMERA_RUNNING
+    } else {
         return None;
-    }
+    };
     let url = format!("rtsp://{}:{rtsp_port}/?action=stream", parsed.host);
     Some(build_report(ReportInput {
         host: parsed.host.clone(),
@@ -432,13 +444,13 @@ fn held_action_camera(
             wakeup_url: None,
             size: Some(ACTIONCAM_SIZE),
             preview: None,
-            summary: ACTION_CAMERA_RUNNING.to_string(),
+            summary: said.to_string(),
         }),
         needs_auth: false,
         auth_urls: Vec::new(),
         port_checks: Vec::new(),
-        tried: vec![format!("{rtsp_port}/ACTIONCAM: {ACTION_CAMERA_RUNNING}")],
-        override_advice: Some(format!("{ACTION_CAMERA_RUNNING}.")),
+        tried: vec![format!("{rtsp_port}/ACTIONCAM: {said}")],
+        override_advice: Some(format!("{said}.")),
     }))
 }
 

@@ -227,6 +227,42 @@ pub fn life(device: &str) -> Life {
     }
 }
 
+/// True while lumap is asking the camera `device` names for its picture (its `actioncam://`
+/// key), which takes up to ten seconds: [`life`] says [`Life::NotAsked`] meanwhile, since it cannot
+/// look without waiting. Whatever would ask the camera anything (a probe of its address) must
+/// not then: the camera answers one client and gives one picture each time it is switched on,
+/// so a second connection while it starts can cost lumap that picture until a person
+/// power-cycles it. Never waits.
+#[must_use]
+pub fn opening(device: &str) -> bool {
+    camera_of(device).is_some_and(|key| lock(asking()).contains(&key))
+}
+
+/// The cameras being asked for their picture now, by [`camera_key`], once for each asker.
+fn asking() -> &'static Mutex<Vec<String>> {
+    static ASKING: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+    ASKING.get_or_init(Mutex::default)
+}
+
+/// One asker of a camera's picture, in [`asking`] for as long as it is held.
+struct Asking(String);
+
+impl Asking {
+    fn new(key: String) -> Self {
+        lock(asking()).push(key.clone());
+        Self(key)
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        let mut all = lock(asking());
+        if let Some(at) = all.iter().position(|k| *k == self.0) {
+            all.swap_remove(at);
+        }
+    }
+}
+
 /// [`camera_key`] of the camera `device` names, or `None` when its address is no address.
 pub(super) fn camera_of(device: &str) -> Option<String> {
     let cfg = ActionCamBackend::default().resolve_target(device);
@@ -711,6 +747,9 @@ impl CameraBackend for ActionCamBackend {
             device.to_string()
         };
         let camera = { Arc::clone(lock(cameras()).entry(camera_key(&cfg, host)).or_default()) };
+        // Said for as long as this asks, and made before the camera's lock so it ends after it:
+        // nobody looking finds the camera neither opening nor running in between.
+        let _asking = Asking::new(camera_key(&cfg, host));
         // Held while the camera starts, so two askers never make two connections.
         let mut known = lock(&camera);
         if let Some(session) = known.session.take() {

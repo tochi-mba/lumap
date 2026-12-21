@@ -21,6 +21,8 @@ pub mod actioncam;
 mod actioncam_connect;
 mod actioncam_exposure;
 pub mod actioncam_fake;
+#[cfg(test)]
+mod actioncam_opening_tests;
 mod actioncam_rtp;
 mod actioncam_tally;
 mod actioncam_wire;

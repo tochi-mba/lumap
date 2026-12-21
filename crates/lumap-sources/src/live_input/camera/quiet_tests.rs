@@ -1,14 +1,16 @@
 //! Camera content's quiet watch: the last resort for a stream that stays open and sends
-//! nothing. It holds back for an action camera and for a stream the camera hub watches, and it
-//! backs off further with each quiet stop in a row.
+//! nothing, or nothing but the same picture. It holds back for an action camera and for a
+//! stream the camera hub watches, it backs off further with each quiet stop in a row, and it
+//! leaves alone a stream that comes back with the very picture it was stuck on.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::source::CameraSource;
 use super::{CameraBackend, CameraInfo, FakeCamera, QUIET};
 use crate::camera_hub::frozen::{FIRST_WAIT, SLOWEST};
-use crate::camera_hub::{CameraHub, WENT_QUIET};
-use crate::{FrameSource, Standby};
+use crate::camera_hub::{CameraHub, WENT_QUIET, WENT_STILL};
+use crate::{Frame, FrameSource, Standby};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -21,7 +23,7 @@ const STEP: Duration = Duration::from_millis(500);
 fn phone(name: &str) -> Arc<FakeCamera> {
     Arc::new(FakeCamera::stepped(
         vec![CameraInfo::new(name, name)],
-        Arc::new(|n| crate::Frame::solid(4, 2, [(n % 250) as u8 + 1, 0, 0, 255])),
+        Arc::new(|n| Frame::solid(4, 2, [(n % 250) as u8 + 1, 0, 0, 255])),
     ))
 }
 
@@ -208,4 +210,175 @@ fn a_phone_that_gaps_every_forty_seconds_waits_longer_each_time_it_is_reconnecte
     assert_eq!(at, last, "a dropped steady camera is opened again at once");
     let (stopped, _) = run_then_gap(&mut source, &camera, at);
     assert_eq!(reopened(&mut source, &camera, stopped), stopped);
+}
+
+/// A camera called `name` that sends a picture only when the test asks: each a shade brighter
+/// than the last while `frozen` is unset, and the very same bytes while it is set, as a phone
+/// webcam app does when it freezes and keeps streaming.
+fn freezing(name: &str, frozen: &Arc<AtomicBool>) -> Arc<FakeCamera> {
+    let frozen = Arc::clone(frozen);
+    Arc::new(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(move |n| {
+            if frozen.load(Ordering::Acquire) {
+                Frame::solid(4, 2, [7, 7, 7, 255])
+            } else {
+                Frame::solid(4, 2, [(n % 200) as u8 + 10, 0, 0, 255])
+            }
+        }),
+    ))
+}
+
+/// A camera called `name` that sends the same picture every time the test asks.
+fn still(name: &str) -> Arc<FakeCamera> {
+    Arc::new(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(|_| Frame::solid(4, 2, [7, 7, 7, 255])),
+    ))
+}
+
+/// Frames with the same new picture on each from `froze` (the frame before the first repeat)
+/// until content stops the stream. Returns when it stopped it.
+fn repeat_until_stopped(source: &mut CameraSource, camera: &FakeCamera, froze: Instant) -> Instant {
+    let mut at = froze;
+    while source.camera.running() {
+        at += STEP;
+        camera.advance();
+        source.frame_at(at);
+        assert!(
+            at <= froze + QUIET + STEP * 2,
+            "stopped once it has repeated one picture for QUIET"
+        );
+    }
+    assert!(
+        at >= froze + QUIET,
+        "a repeat shorter than QUIET is waited out"
+    );
+    at
+}
+
+#[test]
+fn a_stream_repeating_one_picture_is_reopened_once_and_then_left_until_the_picture_changes() {
+    let name = "phone app frozen on one picture (repeat test)";
+    let frozen = Arc::new(AtomicBool::new(false));
+    let camera = freezing(name, &frozen);
+    let mut source = CameraSource::new(Arc::clone(&camera) as Arc<dyn CameraBackend>, name);
+    let start = Instant::now();
+    settle(&mut source, &camera, start, 1);
+    let at = frames(
+        &mut source,
+        &camera,
+        start,
+        start + Duration::from_secs(5),
+        true,
+    );
+
+    // The app freezes: pictures keep coming, every one bit for bit the same.
+    frozen.store(true, Ordering::Release);
+    let stopped = repeat_until_stopped(&mut source, &camera, at);
+    let Some(Standby::Retrying(why)) = source.standby() else {
+        panic!("the frozen camera says why it is away")
+    };
+    assert!(why.contains(WENT_STILL), "{why}");
+    let at = reopened(&mut source, &camera, stopped);
+    assert_eq!(
+        at, stopped,
+        "the first stop in a row is opened again at once"
+    );
+    assert_eq!(camera.opens(), 2);
+
+    // The fresh stream comes back with the very same picture: it shows something that really
+    // does not change, and reopening it every half minute would only blink the wall.
+    let at = frames(&mut source, &camera, at, at + Duration::from_mins(3), true);
+    assert_eq!(camera.opens(), 2, "not reopened again for the same picture");
+    assert_eq!(source.standby(), None);
+    assert_eq!(source.frame_at(at).pixel(0, 0), [7, 7, 7, 255]);
+
+    // The picture changes, and later freezes again: that is a new freeze, caught again.
+    frozen.store(false, Ordering::Release);
+    let at = frames(&mut source, &camera, at, at + Duration::from_secs(2), true);
+    frozen.store(true, Ordering::Release);
+    let stopped = repeat_until_stopped(&mut source, &camera, at);
+    reopened(&mut source, &camera, stopped);
+    assert_eq!(camera.opens(), 3);
+}
+
+#[test]
+fn a_still_room_with_sensor_noise_is_never_reopened() {
+    // A tripod camera on a dark, still room: every picture differs from the last by a level in
+    // one byte, which is no freeze.
+    let name = "camera on a dark still room (repeat test)";
+    let camera = Arc::new(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(|n| {
+            let mut picture = Frame::solid(4, 2, [12, 12, 12, 255]);
+            picture.rgba[5] = 12 + (n % 2) as u8;
+            picture
+        }),
+    ));
+    let mut source = CameraSource::new(Arc::clone(&camera) as Arc<dyn CameraBackend>, name);
+    let start = Instant::now();
+    settle(&mut source, &camera, start, 1);
+    frames(
+        &mut source,
+        &camera,
+        start,
+        start + Duration::from_mins(3),
+        true,
+    );
+    assert_eq!(camera.opens(), 1);
+    assert_eq!(source.standby(), None);
+    let stream = source.camera.stream().expect("its stream");
+    assert_eq!(stream.error(), None);
+}
+
+#[test]
+fn an_action_camera_repeating_one_picture_is_not_stopped() {
+    let name = "actioncam://127.0.0.8:8080";
+    let camera = still(name);
+    let mut source = CameraSource::new(Arc::clone(&camera) as Arc<dyn CameraBackend>, name);
+    let start = Instant::now();
+    settle(&mut source, &camera, start, 1);
+    frames(
+        &mut source,
+        &camera,
+        start,
+        start + Duration::from_mins(2),
+        true,
+    );
+    assert_eq!(camera.opens(), 1, "its one stream is never opened afresh");
+    let stream = source.camera.stream().expect("its stream");
+    assert_eq!(stream.error(), None, "and never stopped");
+    assert_eq!(source.standby(), None);
+}
+
+#[test]
+fn a_stream_the_camera_hub_watches_repeating_one_picture_is_left_to_the_hub() {
+    let name = "phone the hub watches, frozen (repeat test)";
+    let camera = still(name);
+    let backend = Arc::clone(&camera) as Arc<dyn CameraBackend>;
+    let mut hub = CameraHub::new(Arc::clone(&backend));
+    let start = Instant::now();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while hub.ensure(name, start).is_none() {
+        assert!(Instant::now() < deadline, "the hub never opened it");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let mut source = CameraSource::new(backend, name);
+    settle(&mut source, &camera, start, 1);
+    frames(
+        &mut source,
+        &camera,
+        start,
+        start + Duration::from_secs(90),
+        true,
+    );
+    assert_eq!(camera.opens(), 1, "content opened nothing afresh");
+    let shared = hub.stream(name).expect("the hub's stream");
+    assert_eq!(
+        shared.error(),
+        None,
+        "content did not stop the hub's stream"
+    );
+    assert_eq!(source.standby(), None);
 }

@@ -212,12 +212,21 @@ then a minute each time, however long the camera ran in between. The waits start
 the beginning once the camera has run for ten minutes, or has dropped out for some other
 reason after running for half a minute.
 
+A frozen phone app can also keep sending the very same picture over and over. The content treats
+that the same way: after half a minute of exactly the same picture it says *the camera is frozen
+on one picture. lumap is starting it again by itself* and opens the camera again. If the camera
+comes back with that very same picture, lumap takes it to be showing something that really does
+not change, such as a still slide on a capture card, and leaves it alone until its picture
+changes. A camera pointed at a still, dark room is never taken for frozen, because the noise of
+its sensor changes every picture a little.
+
 A Wi-Fi action camera is never opened again because it went quiet. It gives its picture once
 each time it is switched on, so a pause on its Wi-Fi is waited out with the last picture up. If
 the camera really has stopped, lumap says so and asks you to switch it off and on again.
 
 Looking for a Wi-Fi action camera with the camera finder never spends its one picture: a camera
-whose picture lumap already shows is not asked anything, and once its control channel answers,
+whose picture lumap already shows, or is opening at that moment, is not asked anything (the
+finder then says to try again in a few seconds), and once its control channel answers,
 nothing more is asked of it than whether its stream is there.
 
 1. Unlock the phone and keep its camera app open on screen.

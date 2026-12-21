@@ -1,10 +1,12 @@
 //! Watching a running camera that is stuck: its stream goes on sending one and the same picture
 //! (a phone webcam does that), or sends no more pictures without ever ending. `Stuck` looks
 //! at a stream on every frame it is wanted and says when to open it afresh, which is often all
-//! it takes. Until then nobody may take its picture for the room as it is now.
+//! it takes. Until then nobody may take its picture for the room as it is now. What counts as
+//! stuck, and as the same picture, is the one rule camera content asks too
+//! (`camera_hub::stuck_rule`); the hub is the quicker of the two.
 
+use super::stuck_rule::{Patience, Pictures, Took};
 use crate::live_input::camera::CameraStream;
-use crate::Frame;
 use std::time::{Duration, Instant};
 
 /// Consecutive identical pictures it takes to call a stream frozen, over [`STUCK`] or longer:
@@ -13,7 +15,7 @@ pub const FROZEN_FRAMES: u32 = 30;
 /// How long a stream may repeat one picture, or send none, before it counts as stuck.
 pub const STUCK: Duration = Duration::from_secs(3);
 /// How long a stream just opened may take over its first picture.
-const FIRST_PICTURE: Duration = Duration::from_secs(10);
+pub(crate) const FIRST_PICTURE: Duration = Duration::from_secs(10);
 /// How long after opening a stream afresh it is left before that is tried again. It doubles
 /// each time up to [`SLOWEST`], and starts over once the camera has been well for a while.
 /// Camera content's quiet watch backs off with the same pauses
@@ -33,7 +35,7 @@ pub const WENT_QUIET: &str =
 
 /// What is wrong with a stream that has not ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Trouble {
+pub(crate) enum Trouble {
     /// The same picture again and again.
     Frozen,
     /// No new pictures.
@@ -42,7 +44,7 @@ pub(super) enum Trouble {
 
 impl Trouble {
     /// What to say of it.
-    pub(super) const fn words(self) -> &'static str {
+    pub(crate) const fn words(self) -> &'static str {
         match self {
             Self::Frozen => WENT_STILL,
             Self::Quiet => WENT_QUIET,
@@ -50,24 +52,22 @@ impl Trouble {
     }
 }
 
+/// How patient the hub's watch is: [`FIRST_PICTURE`] for a first picture, then [`STUCK`].
+pub(crate) const PATIENCE: Patience = Patience {
+    first: FIRST_PICTURE,
+    stuck: STUCK,
+};
+
 /// How a stream has been doing.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Stuck {
-    /// The stream's frame count when it was last looked at, and when that last grew.
-    seen: u64,
-    new_at: Option<Instant>,
-    /// The last picture, how often it came in a row, and since when.
-    picture: Option<u64>,
-    same: u32,
-    same_since: Option<Instant>,
+    /// Its pictures, as the one rule reads them ([`super::stuck_rule`]).
+    pictures: Pictures,
     /// What is wrong now, and since when that is known.
     trouble: Option<(Trouble, Instant)>,
     /// The picture has not changed for long enough to be frozen, whether or not that is taken
     /// for a fault.
     unchanging: bool,
-    /// The picture the stream was stuck on when it was opened afresh. Coming back with that very
-    /// picture, the camera is taken to look at something that really does not change.
-    before: Option<u64>,
     /// It was opened afresh for sending nothing, and has sent nothing since.
     waiting: bool,
     /// When it was last opened afresh, and how long to leave it from then.
@@ -87,24 +87,18 @@ impl Stuck {
         once: bool,
         now: Instant,
     ) -> Option<Trouble> {
-        let new_at = *self.new_at.get_or_insert(now);
-        let seen = stream.frames_seen();
-        let found = if seen == self.seen {
-            let patience = if seen == 0 { FIRST_PICTURE } else { STUCK };
-            if now.saturating_duration_since(new_at) >= patience {
-                Some(Trouble::Quiet)
-            } else {
-                self.trouble.map(|(t, _)| t)
+        let took = self.pictures.take(stream, blank, now);
+        if took != Took::Nothing {
+            self.waiting = false;
+        }
+        if took == Took::Changed {
+            let well = |at| now.saturating_duration_since(at) >= self.wait;
+            if self.restarted.is_some_and(well) {
+                (self.restarted, self.wait) = (None, Duration::ZERO);
             }
-        } else {
-            (self.seen, self.new_at, self.waiting) = (seen, Some(now), false);
-            if let Some(picture) = stream.latest().filter(|_| !blank) {
-                self.compare(hash_frame(&picture), now);
-            } else {
-                (self.picture, self.same, self.unchanging) = (None, 0, false);
-            }
-            (self.unchanging && self.before != self.picture).then_some(Trouble::Frozen)
-        };
+        }
+        self.unchanging = self.pictures.unchanging(now, PATIENCE);
+        let found = self.pictures.stuck(now, PATIENCE);
         let known = self.trouble;
         self.trouble = found.map(|t| (t, known.filter(|k| k.0 == t).map_or(now, |k| k.1)));
         let (trouble, since) = self.trouble.filter(|_| !once)?;
@@ -115,38 +109,16 @@ impl Stuck {
         due.then(|| {
             self.restarted = Some(now);
             self.wait = (self.wait * 2).clamp(FIRST_WAIT, SLOWEST);
-            self.before = self.picture;
+            self.pictures.restarted();
             self.waiting = trouble == Trouble::Quiet;
             trouble
         })
     }
 
-    /// Takes in the next picture.
-    fn compare(&mut self, picture: u64, now: Instant) {
-        if self.picture != Some(picture) {
-            let first = self.picture.is_none();
-            (self.picture, self.same, self.same_since) = (Some(picture), 1, Some(now));
-            self.unchanging = false;
-            if !first {
-                self.before = None;
-                let well = |at| now.saturating_duration_since(at) >= self.wait;
-                if self.restarted.is_some_and(well) {
-                    (self.restarted, self.wait) = (None, Duration::ZERO);
-                }
-            }
-            return;
-        }
-        self.same = self.same.saturating_add(1);
-        let long = self
-            .same_since
-            .is_some_and(|since| now.saturating_duration_since(since) >= STUCK);
-        self.unchanging = self.same >= FROZEN_FRAMES && long;
-    }
-
     /// The stream it watched is gone: the next one is watched from its first picture.
     pub(super) fn forget(&mut self) {
-        (self.seen, self.new_at, self.trouble) = (0, None, None);
-        (self.picture, self.same, self.unchanging) = (None, 0, false);
+        self.pictures.forget();
+        (self.trouble, self.unchanging) = (None, false);
     }
 
     /// What is wrong, if anything is.
@@ -158,37 +130,15 @@ impl Stuck {
 
     /// Number of consecutive identical pictures so far.
     pub(super) const fn same_frames(&self) -> u32 {
-        self.same
+        self.pictures.same_frames()
     }
 
     /// True while the picture says nothing of the room as it is now: none has come, or it is
     /// always the same one, down to the last bit. A real camera's noise changes every picture,
     /// so even one that is taken to look at something still is not believed here.
     pub(super) fn blind(&self) -> bool {
-        self.seen == 0 || self.unchanging || self.trouble().is_some()
+        self.pictures.none_yet() || self.unchanging || self.trouble().is_some()
     }
-}
-
-fn hash_frame(frame: &Frame) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in frame
-        .width
-        .to_le_bytes()
-        .into_iter()
-        .chain(frame.height.to_le_bytes())
-    {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    // Sample across the buffer smoothly while visiting every byte on typical webcam frames,
-    // staying fast even on 4K frames.
-    let step = (frame.rgba.len() / 8192).max(1);
-    for &b in frame.rgba.iter().step_by(step) {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h ^= frame.rgba.len() as u64;
-    h
 }
 
 #[cfg(test)]
@@ -197,6 +147,7 @@ mod tests {
     use super::super::{CameraHub, CameraStatus};
     use super::*;
     use crate::live_input::camera::{CameraBackend, CameraInfo, FakeCamera};
+    use crate::Frame;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
