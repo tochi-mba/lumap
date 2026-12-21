@@ -4,11 +4,12 @@
 use super::Editor;
 use crate::displays::{placed_on, MonitorInfo};
 use crate::recover::{LastNight, LastWindow, LastWorkspace};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Placement, Project};
 use lumap_core::words::count;
 
 /// What was open when lumap stopped answering (see `crate::recover`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Resumed {
     /// Outputs that had a projector window open.
     pub windows: Vec<String>,
@@ -16,13 +17,18 @@ pub struct Resumed {
     pub show: bool,
     /// The cue that was on the wall.
     pub cue: Option<String>,
+    /// Blackout was on.
+    pub blackout: bool,
+    /// Where Master stood, when it was known.
+    pub master: Option<f64>,
     /// The part of a frame it was stuck in, when that is why.
     pub stuck: Option<String>,
 }
 
 impl Resumed {
-    /// Back into the live show it was: show mode, and the cue that was on the wall from its
-    /// start. Says what happened again, since going live says something of its own.
+    /// Back into the live show it was: show mode, Blackout and Master as they were (pressed
+    /// live, they are in no file), and the cue that was on the wall from its start. Says what
+    /// happened again, since going live says something of its own.
     pub fn go_live(&self, editor: &mut Editor) {
         if !self.show {
             return;
@@ -30,11 +36,42 @@ impl Resumed {
         let said = std::mem::take(&mut editor.status);
         editor.enter_show_mode();
         let clock = editor.sources.time();
+        // Before the cue, so the wall is never lit for a frame it was not lit before.
+        self.put_back_the_light(editor, clock);
         if let Some(cue) = &self.cue {
-            editor.cue_go_id(cue, clock);
+            let index = editor.project.cues.iter().position(|c| c.id == *cue);
+            match index {
+                // A cue from an older file may carry Blackout off: under Blackout it is only
+                // selected, so coming back never lifts it.
+                Some(i) if self.blackout && lifts_blackout(&editor.project.cues[i]) => {
+                    editor.selected_cue = Some(i);
+                    editor.cues.current = Some(i);
+                }
+                _ => {
+                    editor.cue_go_id(cue, clock);
+                }
+            }
         }
         editor.status = said;
     }
+
+    /// Blackout and Master as they were, live the way a controller sets them.
+    fn put_back_the_light(&self, editor: &mut Editor, clock: f64) {
+        let mut patches = vec![("/show/blackout", ParamValue::Bool(self.blackout))];
+        if let Some(master) = self.master.filter(|m| m.is_finite()) {
+            patches.push(("/show/master", ParamValue::Number(master.clamp(0.0, 1.0))));
+        }
+        for (address, value) in patches {
+            if let Ok(address) = ParamAddress::parse(address) {
+                editor.handle_control(&ParamPatch { address, value }, clock);
+            }
+        }
+    }
+}
+
+/// True when running `cue` would switch Blackout off.
+fn lifts_blackout(cue: &lumap_core::cues::Cue) -> bool {
+    cue.values.get("/show/blackout") == Some(&ParamValue::Bool(false))
 }
 
 /// Puts back what was open: the edits from the autosave, the projector windows that still
@@ -590,10 +627,9 @@ mod tests {
         let mut editor = Editor::new(proj, None);
         editor.store_cue("Bright", 0.0);
         // A cue from an older file that would lift Blackout if it ran.
-        editor.project.cues[0].values.insert(
-            "/show/blackout".into(),
-            lumap_core::params::ParamValue::Bool(false),
-        );
+        editor.project.cues[0]
+            .values
+            .insert("/show/blackout".into(), ParamValue::Bool(false));
         let last = LastNight {
             path: None,
             show_name: "Garden".into(),

@@ -406,7 +406,8 @@ pub fn show_output_windows(
             if let Some(scene) = &scene {
                 paint_scene(ui, rect, format!("output:{id}"), Arc::clone(scene), format);
             }
-            if let Some((true, frame)) = &scan {
+            // Under Blackout the pattern is not drawn either, and a scan waits for it to be.
+            if let Some((true, frame)) = scan.as_ref().filter(|_| !editor.project.blackout) {
                 paint_pattern(ui, rect, &id, frame, &mut state.pattern);
                 let tool = editor.tool_stage_snapshot();
                 if tool.active && tool.projector.as_deref() == Some(id.as_str()) {
@@ -516,7 +517,7 @@ pub fn show_output_windows(
                     &Mapping { rect },
                 );
             }
-            if let Some(lit) = flash.filter(|_| scan.is_none()) {
+            if let Some(lit) = flash.filter(|_| scan.is_none() && !editor.project.blackout) {
                 let colour = if lit {
                     egui::Color32::WHITE
                 } else {
@@ -594,8 +595,7 @@ pub fn show_output_windows(
             ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
         }
         if child_close_all {
-            editor.open_outputs.clear();
-            editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
+            close_all_projector_windows(editor);
         }
         if child_escape {
             if !editor.show_mode && editor.builtin_game_active() {
@@ -670,6 +670,23 @@ pub fn show_output_windows(
         }
     }
 }
+
+/// Ctrl+Shift+D in a projector window: closes every projector window, as the editor's own key
+/// does, but never in show mode, where the audience is looking at them (the window's own close
+/// is refused there too). Returns true when it closed them.
+pub(super) fn close_all_projector_windows(editor: &mut Editor) -> bool {
+    if editor.show_mode {
+        editor.status = SHOW_KEEPS_WINDOWS.into();
+        return false;
+    }
+    editor.open_outputs.clear();
+    editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
+    true
+}
+
+/// What Ctrl+Shift+D in a projector window says in show mode.
+pub(super) const SHOW_KEEPS_WINDOWS: &str =
+    "The show is live, so the projector windows stay open. Leave show mode to close them.";
 
 #[cfg(test)]
 #[path = "outputs_tests.rs"]

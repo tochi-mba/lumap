@@ -19,6 +19,8 @@ pub(crate) mod guard;
 mod images;
 pub(crate) mod lint;
 #[cfg(test)]
+mod live_safety_tests;
+#[cfg(test)]
 mod perf_tests;
 pub(crate) mod photo;
 pub(crate) mod placed;

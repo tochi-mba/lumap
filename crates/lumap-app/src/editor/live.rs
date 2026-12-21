@@ -318,6 +318,18 @@ impl LumapApp {
             || self.live.closer.busy()
     }
 
+    /// Why no scan may start now, whatever else is going on: a live show, or a Blackout (a
+    /// scan lights the wall the top bar says is dark).
+    fn scan_refused(&self) -> Option<&'static str> {
+        if self.editor.show_mode {
+            Some("Leave show mode to scan.")
+        } else if self.editor.project.blackout {
+            Some("The wall is blacked out: end the blackout to scan.")
+        } else {
+            None
+        }
+    }
+
     /// Starts a scan, drift check or re-align of one projector, or of every projector that is
     /// on in show mode (re-align and drift: every scanned projector).
     pub(crate) fn start_scan(
@@ -328,8 +340,8 @@ impl LumapApp {
     ) -> Result<(), String> {
         let careful = std::mem::take(&mut self.live.careful);
         self.stop_sight();
-        if self.editor.show_mode {
-            return Err("Leave show mode to scan.".into());
+        if let Some(why) = self.scan_refused() {
+            return Err(why.into());
         }
         if self.live.put_back.busy() {
             return Err(super::put_back::PUT_BACK_BUSY.into());

@@ -472,8 +472,13 @@ impl Command {
                     None => format!("clear overlay on {output}"),
                 },
                 place: Some("Rig"),
-                live_policy: LivePolicy::AllowedWhenWallFree,
-                live_refusal: Some("A show is running: wait for it to end, or leave show mode, to put up a pattern."),
+                // Taking a pattern down only gives the wall back to the show: always allowed.
+                live_policy: if overlay.is_some() {
+                    LivePolicy::AllowedWhenWallFree
+                } else {
+                    LivePolicy::Allowed
+                },
+                live_refusal: overlay.map(|_| "A show is running: wait for it to end, or leave show mode, to put up a pattern."),
                 undo_mode: UndoMode::Undoable,
                 risk: Risk::StageVisible,
                 auth_scope: AuthScope::LocalUi,

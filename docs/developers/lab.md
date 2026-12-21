@@ -365,7 +365,9 @@ not make. What a button, a key, the phone or OSC also does is the same command f
 keeps the same rules: `go` is held back by the GO guard and starts the countdown before a show
 (the answer's `counting_down`, and the state's, are the seconds left), and an address that is a
 command (`/cue/stop`) works in `param` as it does over OSC. A close-up, projector check or outline check has the wall to itself: a scan, another
-check or `show_pattern` asked for meanwhile is refused until it is done.
+check or `show_pattern` asked for meanwhile is refused until it is done. Under Blackout
+`show_pattern` is refused too, and `go_live` takes down a pattern left up; taking one down
+(`show_pattern` with `clear`, `overlay` off) is always allowed, live too.
 
 The person at the editor comes first. While they drag, type in a field, adjust a scan they
 started, or have Settings, the Go live check or a question open, a request that changes something

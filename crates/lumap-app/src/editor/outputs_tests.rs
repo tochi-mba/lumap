@@ -256,3 +256,22 @@ fn the_editor_says_so_when_a_window_stays_short_of_fullscreen() {
     };
     assert!(s.falls_short(), "never asked for at all");
 }
+
+/// Ctrl+Shift+D in a projector window closes them all while editing, and never while live:
+/// the audience is looking at them, and nothing opens them again.
+#[test]
+fn ctrl_shift_d_in_a_projector_window_never_closes_the_live_show() {
+    let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+    editor.enter_show_mode();
+    let open = editor.open_outputs.clone();
+    assert!(!open.is_empty());
+    assert!(!close_all_projector_windows(&mut editor));
+    assert_eq!(
+        editor.open_outputs, open,
+        "the wall went to the desktop mid-show"
+    );
+    assert_eq!(editor.status, SHOW_KEEPS_WINDOWS);
+    editor.exit_show_mode();
+    assert!(close_all_projector_windows(&mut editor));
+    assert!(editor.open_outputs.is_empty());
+}

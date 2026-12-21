@@ -36,6 +36,10 @@ pub const WINDOW: &str = "--resume-window";
 pub const SHOW: &str = "--resume-show";
 /// The cue that was on the wall, by its id.
 pub const CUE: &str = "--resume-cue";
+/// Blackout was on.
+pub const BLACKOUT: &str = "--resume-blackout";
+/// Where Master stood, 0 to 1.
+pub const MASTER: &str = "--resume-master";
 /// The part of the frame a live show was stuck in.
 pub const STUCK: &str = "--resume-stuck";
 
@@ -54,7 +58,7 @@ pub fn said(stuck: Option<&str>, runs_on: bool) -> String {
 }
 
 /// What the app had open.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Resume {
     /// The show's file, when it has one.
     pub project: Option<PathBuf>,
@@ -64,6 +68,10 @@ pub struct Resume {
     pub show: bool,
     /// The cue on the wall during a live show.
     pub cue: Option<String>,
+    /// Blackout was on. Pressed live it is only in memory, so the show's file cannot say it.
+    pub blackout: bool,
+    /// Where Master stood, when known: like Blackout, moved live it is only in memory.
+    pub master: Option<f64>,
     /// The part of the frame it was stuck in, when that is why lumap starts again.
     pub stuck: Option<String>,
 }
@@ -113,12 +121,12 @@ pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
     for arg in original {
         if skip {
             skip = false;
-        } else if [AT, PROJECT, WINDOW, CUE, STUCK]
+        } else if [AT, PROJECT, WINDOW, CUE, MASTER, STUCK]
             .iter()
             .any(|flag| arg == OsStr::new(flag))
         {
             skip = true;
-        } else if arg != OsStr::new(SHOW) {
+        } else if arg != OsStr::new(SHOW) && arg != OsStr::new(BLACKOUT) {
             out.push(arg.clone());
         }
     }
@@ -134,6 +142,13 @@ pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
     }
     if resume.show {
         out.push(SHOW.into());
+    }
+    if resume.blackout {
+        out.push(BLACKOUT.into());
+    }
+    if let Some(master) = resume.master.filter(|m| m.is_finite()) {
+        out.push(MASTER.into());
+        out.push(master.to_string().into());
     }
     for (flag, value) in [(CUE, &resume.cue), (STUCK, &resume.stuck)] {
         if let Some(value) = value {
@@ -687,6 +702,8 @@ mod tests {
             windows: vec!["wall".into(), "floor".into()],
             show: true,
             cue: Some("c2".into()),
+            blackout: true,
+            master: Some(0.25),
             stuck: Some("the panels".into()),
         };
         let first = args(
@@ -710,6 +727,9 @@ mod tests {
                 WINDOW,
                 "floor",
                 SHOW,
+                BLACKOUT,
+                MASTER,
+                "0.25",
                 CUE,
                 "c2",
                 STUCK,

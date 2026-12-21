@@ -10,7 +10,8 @@ If the graphics card stops answering (a driver that hangs, a display that reconn
 starts itself again with the same show, its projector windows and show mode, and says so in
 the status line. Edits since the last save come back from the autosave, also in a show that was
 never saved: going live writes it first, and what is kept while live goes into it too. The cue that
-was on the wall runs again from its start; a song starts with its cue. A live show whose picture
+was on the wall runs again from its start; a song starts with its cue. Blackout and Master come
+back as they were, also when they were pressed live: a wall that was blacked out stays dark. A live show whose picture
 stands still because lumap is stuck (20 seconds in one part of a frame) comes back in the same way,
 at most once in ten minutes. The log names what it was stuck in. An editor with nothing to draw is
 never restarted.

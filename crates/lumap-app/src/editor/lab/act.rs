@@ -17,6 +17,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// Why the lab puts no pattern up under Blackout: the top bar says the wall is dark, so it
+/// stays dark. Taking a pattern down is always allowed.
+pub(crate) const BLACKED_OUT_PATTERN: &str =
+    "The wall is blacked out: end the blackout to put up a pattern.";
+
 /// Runs one action and reports `{ "do": ..., "ok": ..., "error"?: ... }`.
 pub fn run(app: &mut LumapApp, ctx: &egui::Context, action: &Action, now: Instant) -> Value {
     let name = serde_json::to_value(action)
@@ -359,6 +364,9 @@ fn apply(
                 .output(projector)
                 .map(|o| (o.width, o.height))
                 .ok_or_else(|| format!("No projector {projector}."))?;
+            if e.project.blackout && *pattern != Pattern::Clear {
+                return Err(BLACKED_OUT_PATTERN.into());
+            }
             if !e.open_outputs.contains(projector) {
                 e.open_outputs.push(projector.clone());
             }

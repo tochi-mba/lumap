@@ -457,6 +457,18 @@ impl Recorder {
         }
     }
 
+    /// Takes back an asked-for sync flash that has not been shown, so it never is: Blackout
+    /// went on, and nothing lights a blacked-out wall. True when there was one to take back.
+    pub fn drop_flash(&mut self) -> bool {
+        match &mut self.job {
+            Some(job) if matches!(job.flash, Flash::Asked(_)) => {
+                job.flash = Flash::No;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// True, once, when the asked-for sync flash is to be shown now: the projectors show
     /// [`multicam::SYNC_FLASH_CODE`] for [`angles::FLASH`] from `now`, and the films are lined
     /// up by it when the take is over.

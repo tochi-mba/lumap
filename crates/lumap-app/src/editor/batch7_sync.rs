@@ -264,6 +264,22 @@ pub(super) fn top_bar_privacy_and_pointer(ui: &mut egui::Ui, editor: &mut Editor
     }
 }
 
+/// The surface the **Screen or window** picker outlines on projector `output_id`: none under
+/// Blackout, where nothing lights the wall.
+pub(super) fn picker_outline_on_wall<'e>(
+    editor: &'e Editor,
+    output_id: &str,
+) -> Option<&'e lumap_core::project::Surface> {
+    if editor.project.blackout {
+        return None;
+    }
+    let sid = screens_picker::preview_highlight_surface(editor)?;
+    editor
+        .project
+        .surface(&sid)
+        .filter(|s| s.output == output_id)
+}
+
 /// Outlines the destination surface on projector windows while **Screen or window** picker is open.
 pub(super) fn paint_picker_surface_outline(
     ui: &egui::Ui,
@@ -271,14 +287,7 @@ pub(super) fn paint_picker_surface_outline(
     output_id: &str,
     map: &Mapping,
 ) {
-    let Some(sid) = screens_picker::preview_highlight_surface(editor) else {
-        return;
-    };
-    let Some(sf) = editor
-        .project
-        .surface(&sid)
-        .filter(|s| s.output == output_id)
-    else {
+    let Some(sf) = picker_outline_on_wall(editor, output_id) else {
         return;
     };
     let pts: Vec<egui::Pos2> = sf

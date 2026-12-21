@@ -29,11 +29,16 @@ impl LumapApp {
             Ordering::Relaxed,
         );
         let cue = self.editor.cue_on_the_wall();
+        // Pressed live, Blackout and Master are in no file: a restart has to be told them.
+        let blackout = self.editor.project.blackout;
+        let master = self.editor.project.master;
         let same = self.last_resume.as_ref().is_some_and(|last| {
             last.project == self.editor.path
                 && last.windows == self.editor.open_outputs
                 && last.show == show
                 && last.cue.as_deref() == cue
+                && last.blackout == blackout
+                && last.master.map(f64::to_bits) == Some(master.to_bits())
         });
         if !same {
             let resume = crate::recover::Resume {
@@ -41,6 +46,8 @@ impl LumapApp {
                 windows: self.editor.open_outputs.clone(),
                 show,
                 cue: cue.map(str::to_string),
+                blackout,
+                master: Some(master),
                 stuck: None,
             };
             self.last_resume = Some(resume.clone());

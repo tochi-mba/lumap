@@ -164,8 +164,9 @@ impl Editor {
         Ok(true)
     }
 
-    /// Enters show mode: edits locked, every enabled output window opened. Edits nobody has
-    /// saved are written to the autosave first, as nothing writes it during the show.
+    /// Enters show mode: edits locked, every enabled output window opened, a test pattern
+    /// taken down. Edits nobody has saved are written to the autosave first, as nothing writes
+    /// it during the show.
     pub fn enter_show_mode(&mut self) {
         self.stop_trying();
         self.history.commit();
@@ -175,6 +176,10 @@ impl Editor {
             None
         };
         self.show_mode = true;
+        // A test pattern left up (a Set up tool, the lab's ShowPattern) would cover the show on
+        // its projector: the show takes the wall back. A real scan stops itself on show mode.
+        self.exit_tool_stage();
+        self.scan_pattern = None;
         // A question asked before the show was about the room as it was; it does not carry over.
         self.forget_companion_ask();
         self.preview_hour = None;

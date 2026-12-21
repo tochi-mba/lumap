@@ -73,6 +73,14 @@ struct Args {
     #[arg(long, hide = true, global = true)]
     resume_cue: Option<String>,
 
+    /// Blackout was on then.
+    #[arg(long, hide = true, global = true)]
+    resume_blackout: bool,
+
+    /// Where Master stood then, 0 to 1.
+    #[arg(long, hide = true, global = true)]
+    resume_master: Option<f64>,
+
     /// What lumap was stuck in, when that is why it started again.
     #[arg(long, hide = true, global = true)]
     resume_stuck: Option<String>,
@@ -248,6 +256,18 @@ fn log_start(log_file: Option<&std::path::Path>, kind: &str) {
     );
 }
 
+/// What was open before lumap started itself again, when these arguments say it did.
+fn resumed(args: &Args) -> Option<editor::Resumed> {
+    args.resumed_at.map(|_| editor::Resumed {
+        windows: args.resume_window.clone(),
+        show: args.resume_show,
+        cue: args.resume_cue.clone(),
+        blackout: args.resume_blackout,
+        master: args.resume_master,
+        stuck: args.resume_stuck.clone(),
+    })
+}
+
 fn main() -> ExitCode {
     let log_file = logging::init();
     set_tile_aside();
@@ -255,12 +275,7 @@ fn main() -> ExitCode {
     let kind = matches.subcommand_name().unwrap_or("editor").to_string();
     let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     log_start(log_file.as_deref(), &kind);
-    let resumed = args.resumed_at.map(|_| editor::Resumed {
-        windows: args.resume_window.clone(),
-        show: args.resume_show,
-        cue: args.resume_cue.clone(),
-        stuck: args.resume_stuck.clone(),
-    });
+    let resumed = resumed(&args);
     let came_back = resumed.is_some();
     let result = match args.command {
         None => editor::run(&editor::Launch {
@@ -396,6 +411,56 @@ mod launch_tests {
             Args::try_parse_from(["lumap", "show", "room.toml"].into_iter().chain(again)).unwrap();
         assert_eq!(show.resumed_at, Some(50));
         assert_eq!(show.resume_window, ["wall", "floor"]);
+    }
+
+    /// A restart in the middle of a show comes back with Blackout and Master as they were
+    /// pressed live, not as the show's file has them.
+    #[test]
+    fn a_restart_mid_show_keeps_blackout_and_master_as_they_were_live() {
+        let start = |file_blackout: bool, resume: &recover::Resume| {
+            let mut project = lumap_core::project::demo_project();
+            project.blackout = file_blackout;
+            project.master = 1.0;
+            let mut editor = editor::Editor::new(project, None);
+            editor.store_cue("first", 0.0);
+            let resume = recover::Resume {
+                show: true,
+                cue: Some(editor.project.cues[0].id.clone()),
+                ..resume.clone()
+            };
+            let again = recover::args(&[], &resume, 50);
+            let args = Args::try_parse_from(
+                std::iter::once(std::ffi::OsString::from("lumap")).chain(again),
+            )
+            .unwrap();
+            let resumed = resumed(&args).unwrap();
+            resumed.go_live(&mut editor);
+            assert!(editor.show_mode);
+            editor
+        };
+        // Blacked out and Master pulled to 20 % live, then stuck: it comes back dark.
+        let dark = recover::Resume {
+            blackout: true,
+            master: Some(0.2),
+            ..recover::Resume::default()
+        };
+        let editor = start(false, &dark);
+        assert!(editor.project.blackout, "the wall came back lit");
+        assert!((editor.project.master - 0.2).abs() < 1e-9);
+        // Blackout was on when it went live (so the autosave has it) and lifted since: it
+        // comes back lit, with the cue on the wall.
+        let lit = recover::Resume {
+            blackout: false,
+            master: Some(0.8),
+            ..recover::Resume::default()
+        };
+        let editor = start(true, &lit);
+        assert!(!editor.project.blackout, "a lifted Blackout came back on");
+        assert!((editor.project.master - 0.8).abs() < 1e-9);
+        assert_eq!(
+            editor.cue_on_the_wall(),
+            Some(editor.project.cues[0].id.as_str())
+        );
     }
 
     #[test]

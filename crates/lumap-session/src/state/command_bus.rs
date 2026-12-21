@@ -2,13 +2,14 @@
 //! policy, hardware busy guards, dry-run validation, camera-privacy audit trail, and event stream.
 
 use super::{Editor, Selection};
-use lumap_control::lab::Action;
+use lumap_control::lab::{Action, Pattern};
 use lumap_core::command::{
     Actor, Command, CommandEnvelope, CommandEvent, CommandMeta, CommandOutcome, LivePolicy, Risk,
 };
 use lumap_core::companion::{CompanionCommand, CompanionMood};
 use lumap_core::looks;
 use lumap_core::params::{ParamAddress, ParamPatch};
+use lumap_core::project::Overlay;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
@@ -169,6 +170,19 @@ impl LiveRule {
     }
 }
 
+/// The rule of putting a pattern up on `projector`, or of taking it down (`clear`): which pattern
+/// makes no difference to when one may go up, and taking one down is always allowed (the rule
+/// of `SetOverlay` with none).
+fn pattern_rule(projector: &str, clear: bool) -> LiveRule {
+    LiveRule::of(
+        &Command::SetOverlay {
+            output: projector.to_string(),
+            overlay: (!clear).then_some(Overlay::Grid),
+        }
+        .meta(),
+    )
+}
+
 /// The rule of each action (`lumap --lab`). Exhaustive over every `Action` variant with no
 /// catch-all, so a new action has to say which rule it keeps. One that a [`Command`] also does
 /// keeps that command's, and never has a rule of its own here.
@@ -198,12 +212,11 @@ fn lab_rule(action: &Action) -> LiveRule {
             look: look.clone(),
             surface: surface.clone(),
         }),
-        // Which pattern makes no difference to when one may go up.
-        Action::Overlay { projector, .. } | Action::ShowPattern { projector, .. } => {
-            like(Command::SetOverlay {
-                output: projector.clone(),
-                overlay: None,
-            })
+        Action::Overlay { projector, overlay } => {
+            pattern_rule(projector, matches!(overlay.as_deref(), None | Some("off" | "")))
+        }
+        Action::ShowPattern { projector, pattern } => {
+            pattern_rule(projector, matches!(pattern, Pattern::Clear))
         }
         Action::OpenWindow { projector } => like(Command::OpenWindow {
             output: projector.clone(),

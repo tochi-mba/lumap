@@ -22,6 +22,10 @@ const TWICE: Duration = Duration::from_secs(2);
 pub(crate) const RECORD_NEXT: &str =
     "The last recording is still being finished. This one starts right after it.";
 
+/// What the status line says when Blackout keeps the sync flash off the wall.
+pub(in crate::editor) const NO_FLASH_UNDER_BLACKOUT: &str =
+    "The wall is blacked out, so the projectors did not flash to line the cameras up.";
+
 impl LumapApp {
     /// The recorder's part of a frame: what controllers and buttons asked for, recording
     /// shows that go live, the camera kept on and handed over, and how a recording that ended
@@ -175,9 +179,14 @@ impl LumapApp {
 
     /// The projectors' sync flash: asked for when a recording starts with it on and no show
     /// running, shown once every camera films, and over after half a second. A show that goes
-    /// live meanwhile is never interrupted by it.
+    /// live meanwhile is never interrupted by it, and a Blackout takes it back: the wall stays
+    /// dark, and the status line says why.
     fn tick_flash(&mut self, now: Instant) {
-        if !self.editor.show_mode && self.record.flash_due(now) {
+        if self.editor.project.blackout {
+            if self.record.drop_flash() {
+                self.editor.status = NO_FLASH_UNDER_BLACKOUT.into();
+            }
+        } else if !self.editor.show_mode && self.record.flash_due(now) {
             self.editor.sync_flash = Some(now);
         }
         if self
@@ -330,12 +339,15 @@ impl LumapApp {
                 plan.show = name;
             }
             if self.record.start(plan, by) {
-                // Lights the projectors only when no show is on.
-                if self.settings.record_flash && !self.editor.show_mode {
+                // Lights the projectors only when no show is on and the wall is not blacked out.
+                let dark = self.editor.project.blackout;
+                if self.settings.record_flash && !self.editor.show_mode && !dark {
                     self.record.ask_flash(now);
                 }
                 self.editor.status = if self.record.phase() == Phase::Waiting {
                     crate::editor::lab::warm::WAKE_PHONE.into()
+                } else if dark && self.settings.record_flash && !self.editor.show_mode {
+                    format!("Recording through the camera. {NO_FLASH_UNDER_BLACKOUT}")
                 } else {
                     "Recording through the camera.".into()
                 };
