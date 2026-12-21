@@ -54,12 +54,16 @@ pub(super) struct Hub {
     inner: Mutex<Published>,
     changed: Condvar,
     streams: AtomicUsize,
+    /// How many of those are from links that may not take a kept place.
+    guests: AtomicUsize,
 }
 
 /// One of the [`MAX_STREAMS`] places, given back when dropped.
 pub(super) struct Slot {
     hub: Arc<Hub>,
     id: String,
+    /// True for a link that may not take a kept place: it is counted among the guests too.
+    guest: bool,
 }
 
 impl Slot {
@@ -72,6 +76,9 @@ impl Drop for Slot {
     fn drop(&mut self) {
         self.hub.lock().done.remove(&self.id);
         self.hub.streams.fetch_sub(1, Ordering::SeqCst);
+        if self.guest {
+            self.hub.guests.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -87,6 +94,7 @@ impl Hub {
             }),
             changed: Condvar::new(),
             streams: AtomicUsize::new(0),
+            guests: AtomicUsize::new(0),
         }
     }
 
@@ -146,13 +154,18 @@ impl Hub {
     /// that role may take are all taken. Only the show's own links may take the last
     /// [`KEPT_STREAMS`].
     pub(super) fn claim(self: &Arc<Self>, role: RemoteRole) -> Option<Slot> {
-        let places = if super::intake::keeps_a_place(role) {
-            MAX_STREAMS
-        } else {
-            MAX_STREAMS - KEPT_STREAMS
-        };
-        if self.streams.fetch_add(1, Ordering::SeqCst) >= places {
+        // Guests are counted by themselves, so the show's own links holding their kept places
+        // never cost the guests one of theirs.
+        let guest = !super::intake::keeps_a_place(role);
+        if guest && self.guests.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS - KEPT_STREAMS {
+            self.guests.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        if self.streams.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS {
             self.streams.fetch_sub(1, Ordering::SeqCst);
+            if guest {
+                self.guests.fetch_sub(1, Ordering::SeqCst);
+            }
             return None;
         }
         let mut inner = self.lock();
@@ -163,6 +176,7 @@ impl Hub {
         Some(Slot {
             hub: Arc::clone(self),
             id,
+            guest,
         })
     }
 
