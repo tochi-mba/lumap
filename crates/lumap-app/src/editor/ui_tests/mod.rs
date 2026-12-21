@@ -342,6 +342,7 @@ mod shortcut_tests;
 mod show_tests;
 mod slider_tests;
 mod soundtrack_tests;
+mod spend_keep_tests;
 mod stage_tests;
 mod start_page_tests;
 mod startup_tests;

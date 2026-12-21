@@ -128,7 +128,10 @@ impl LumapApp {
         {
             self.settings.assistant.today_day = day;
             self.settings.assistant.today_cost_usd = cost;
-            self.settings.save();
+            // Written on a thread of its own: this frame never waits for the disk.
+            self.live
+                .spend_keep
+                .keep(super::spend_keep::Spend { day, usd: cost }, &self.settings);
         }
     }
 

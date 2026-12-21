@@ -163,6 +163,8 @@ pub struct LiveState {
     pub(crate) put_back: super::put_back::PutBack,
     /// Dockable Claude assistant sidecar bridge state.
     pub(crate) assistant: super::assistant::AssistantState,
+    /// Writes what the Co-Pilot spent today to the settings file, off the frame.
+    pub(crate) spend_keep: super::spend_keep::SpendKeep,
     /// Non-blocking microphone wake-word & STT bridge for AI Companion.
     pub(crate) companion_mic: super::state::companion_mic::CompanionMicHub,
     /// Non-blocking retro game sound-effect synthesizer/player for Room Breaker.

@@ -158,7 +158,7 @@ you use it.
 | `run.panic` | A thread panicked; on disk before the process ends | `panicked_thread`, `place`, `threads` |
 | `run.hang` | A frame has stood still for 2 seconds; on disk at once | `part`, `for_ms`, `threads` |
 | `run.hang_ended` | That frame came back | `part`, `lasted_ms` |
-| `log` *lumap has stopped answering* | A frame has stood still for 5 seconds: the part it is in, then the four parts it came through. Once the companion was told something, its answer has parts of its own: *the Co-Pilot's steps*, *the companion's answer and its voice*, *saving what the Co-Pilot spent today* | none |
+| `log` *lumap has stopped answering* | A frame has stood still for 5 seconds: the part it is in, then the four parts it came through. Once the companion was told something, its answer has parts of its own: *the Co-Pilot's steps*, *the companion's answer and its voice*, *saving what the Co-Pilot spent today* (which only hands the spend to the thread `lumap-spend-keep` that writes it, so the frame never waits for the disk there) | none |
 | `run.restarting` | lumap starts itself again | `why`, `stuck_in` |
 | `heartbeat` | Once a second (JSON file only) | see below |
 | `frame.slow` | A frame took more than two refreshes of the display; at most one line a second | `part`, `part_ms`, `took_ms`, `budget_ms`, `work_ms`, the parts in ms, `source1` to `source3` with `_ms`, `passed_over`, `on_air` |

@@ -49,6 +49,7 @@ pub(crate) mod scan;
 mod sees;
 mod setlist;
 mod shortcuts;
+mod spend_keep;
 mod stage;
 mod startup;
 mod texture_hold;

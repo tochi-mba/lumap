@@ -50,6 +50,9 @@ some 750 words, or the companion's own shorter ceiling), nothing is sent and lum
 *Stop* ends the request to Claude
 straight away (the connection closes, so Claude stops writing), and what Claude had already
 written before you stopped it still counts toward today's cost.
+Today's cost is kept in the settings file so a restart remembers it. It is written in the
+background while an answer comes in, so the show never waits for the disk; a setting changed at
+the same moment is kept.
 
 *Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next
 time. The Co-Pilot asks before it keeps a note, the same way it asks before any other change, and it
