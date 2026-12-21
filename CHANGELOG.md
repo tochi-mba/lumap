@@ -177,6 +177,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A camera you turn off in lumap now stays off even if it was still starting: a phone or network camera that answers after you turned it off is closed at once and nobody sees its picture, and looking for a Wi-Fi camera tries nothing while cameras are off.
+- Turning the camera off now also takes every picture it gave off the screen and out of memory, including the Wi-Fi camera search's picture and an action camera's last frame, and a camera search under way stops asking the camera anything.
 - When the speakers or headphones are unplugged or switched off during a show, lumap now says so on the status line and brings the sound back by itself once they return, and closing lumap or opening another show is never held up by it.
 - A camera that freezes or reconnects no longer counts as someone walking in or leaving: presence waits until the picture is back and settled, and a dead camera lights the room instead of leaving it dark.
 - The Path Light over a sleeping room now reaches the wall at the level it is set to; it was dimmed twice and could not be seen.
