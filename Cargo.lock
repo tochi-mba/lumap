@@ -2379,7 +2379,6 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
- "fs4",
  "image",
  "log",
  "lumap-control",
@@ -2445,7 +2444,6 @@ dependencies = [
  "lumap-sources",
  "pollster 0.4.0",
  "proptest",
- "tempfile",
  "thiserror 2.0.21",
  "wgpu",
 ]
@@ -2456,7 +2454,6 @@ version = "0.16.0"
 dependencies = [
  "anyhow",
  "dirs",
- "fs4",
  "image",
  "log",
  "lumap-control",
@@ -2464,7 +2461,6 @@ dependencies = [
  "lumap-render",
  "lumap-sources",
  "lumap-vision",
- "proptest",
  "serde",
  "serde_json",
  "tempfile",

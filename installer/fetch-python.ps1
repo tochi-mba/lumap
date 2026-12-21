@@ -47,18 +47,18 @@ if ($pth) {
     $lines | Set-Content -Path $pth.FullName -Encoding ascii
 }
 
-@(
-    "Python $Version (Windows x64 embeddable runtime)",
-    "Downloaded from $Url",
-    "SHA-256 of the archive: $Sha256",
-    "Licensed under the Python Software Foundation License Version 2 (PSF-2.0): https://docs.python.org/3/license.html",
-    "Bundled to run lumap-assistant (PolyForm-Noncommercial-1.0.0) without requiring a system Python installation."
-) | Set-Content -Path (Join-Path $Destination "LICENSE.txt") -Encoding ascii
+# The archive's own LICENSE.txt is Python's full licence text and ships unchanged beside python.exe
+# (NOTICE.md says so). Never overwrite it: where it came from goes in VERSION.txt instead.
+if (-not (Test-Path (Join-Path $Destination "LICENSE.txt"))) {
+    throw "The Python embeddable archive has no LICENSE.txt. Not shipping Python without its licence."
+}
 
 @(
     "python $Version embed-amd64",
     "URL: $Url",
-    "SHA-256: $Sha256"
+    "SHA-256: $Sha256",
+    "Licence: LICENSE.txt in this folder, from the archive unchanged (Python Software Foundation License Version 2, PSF-2.0; https://docs.python.org/3/license.html)",
+    "Bundled to run lumap-assistant without requiring a system Python installation."
 ) | Set-Content -Path (Join-Path $Destination "VERSION.txt") -Encoding ascii
 
 & (Join-Path $Destination "python.exe") --version 2>&1 | ForEach-Object { Write-Host "Bundled $_" }
