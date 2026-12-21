@@ -682,6 +682,13 @@ fn source_inspector_transport_and_generator_controls() {
     fake(&mut h, |d| d.folder = Some(seq.clone()));
     click(&mut h, "Add frame folder…");
     assert!(h.state().editor.project.source("frames").is_some());
+    // Frames are drawn on the content thread and arrive a frame or more later: a thumbnail is
+    // made once one has. Wait for that (never long), then require it.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while h.state().panels.thumbs.is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
     assert!(
         !h.state().panels.thumbs.is_empty(),
         "thumbnails are built for sources with frames"
