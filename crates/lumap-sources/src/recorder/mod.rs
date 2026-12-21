@@ -457,16 +457,24 @@ impl Recorder {
         }
     }
 
-    /// Takes back an asked-for sync flash that has not been shown, so it never is: Blackout
-    /// went on, and nothing lights a blacked-out wall. True when there was one to take back.
-    pub fn drop_flash(&mut self) -> bool {
-        match &mut self.job {
-            Some(job) if matches!(job.flash, Flash::Asked(_)) => {
-                job.flash = Flash::No;
-                true
-            }
-            _ => false,
+    /// Takes back the sync flash when Blackout goes on at `now`, since nothing lights a
+    /// blacked-out wall: one asked for and not shown is never shown, and one still on the wall
+    /// (shown less than [`angles::FLASH`] ago) is cut short and the films are not lined up by
+    /// it, as in a take with no flash. A flash already over is kept. True when there was one to
+    /// take back.
+    pub fn drop_flash(&mut self, now: Instant) -> bool {
+        let Some(job) = &mut self.job else {
+            return false;
+        };
+        let dropped = match job.flash {
+            Flash::Asked(_) => true,
+            Flash::Shown(at) => now.saturating_duration_since(at) < angles::FLASH,
+            Flash::No => false,
+        };
+        if dropped {
+            job.flash = Flash::No;
         }
+        dropped
     }
 
     /// True, once, when the asked-for sync flash is to be shown now: the projectors show

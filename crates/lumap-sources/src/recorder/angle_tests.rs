@@ -182,6 +182,53 @@ fn a_camera_that_never_sends_a_picture_films_nothing_and_says_so() {
 }
 
 #[test]
+fn blackout_takes_back_a_flash_on_the_wall_and_the_films_are_not_lined_up_by_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let main = Cam::new("show camera of a take blacked out mid-flash (record test)");
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    // Nothing to take back before a flash is asked for.
+    assert!(!rec.drop_flash(Instant::now()));
+    rec.ask_flash(Instant::now());
+    rec.feed(Some(Arc::clone(&main.stream)));
+    main.show(room(60));
+    assert!(eventually(|| rec.rolling()));
+    let shown = Instant::now();
+    assert!(rec.flash_due(shown));
+    // Blackout goes on while the flash is on the wall: it is over, as if never shown.
+    assert!(rec.drop_flash(shown + angles::FLASH / 2));
+    assert_eq!(rec.job.as_ref().unwrap().flash, Flash::No);
+    assert!(!rec.drop_flash(shown + angles::FLASH / 2), "taken back once");
+    assert!(!rec.flash_due(shown + FLASH_WAIT));
+    assert!(eventually(|| fake.frames() >= 3));
+    assert!(rec.stop(Duration::ZERO, Instant::now()));
+    let outcome = finish(&mut rec);
+    assert_eq!(outcome.files.len(), 1);
+}
+
+#[test]
+fn a_flash_already_over_is_kept_when_blackout_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let main = Cam::new("show camera of a take blacked out after its flash (record test)");
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    rec.ask_flash(Instant::now());
+    rec.feed(Some(Arc::clone(&main.stream)));
+    main.show(room(60));
+    assert!(eventually(|| rec.rolling()));
+    let shown = Instant::now();
+    assert!(rec.flash_due(shown));
+    assert!(!rec.drop_flash(shown + angles::FLASH));
+    assert_eq!(rec.job.as_ref().unwrap().flash, Flash::Shown(shown));
+    assert!(rec.stop(Duration::ZERO, Instant::now()));
+    finish(&mut rec);
+}
+
+#[test]
 fn a_card_is_pulled_only_while_nothing_records_and_its_end_is_said_once() {
     let dir = tempfile::tempdir().unwrap();
     let fake = FakeEncoders::default();

@@ -179,11 +179,13 @@ impl LumapApp {
 
     /// The projectors' sync flash: asked for when a recording starts with it on and no show
     /// running, shown once every camera films, and over after half a second. A show that goes
-    /// live meanwhile is never interrupted by it, and a Blackout takes it back: the wall stays
-    /// dark, and the status line says why.
+    /// live meanwhile is never interrupted by it, and a Blackout takes it back, even one on the
+    /// wall: the wall stays dark, the films are not lined up by a flash cut short, and the
+    /// status line says why.
     fn tick_flash(&mut self, now: Instant) {
         if self.editor.project.blackout {
-            if self.record.drop_flash() {
+            if self.record.drop_flash(now) {
+                self.editor.sync_flash = None;
                 self.editor.status = NO_FLASH_UNDER_BLACKOUT.into();
             }
         } else if !self.editor.show_mode && self.record.flash_due(now) {
