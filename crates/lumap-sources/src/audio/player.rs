@@ -201,7 +201,7 @@ fn start_ffplay(path: &Path, play: &Play, device: Option<&str>) -> Result<Box<dy
     let mut child = command
         .args(arguments(play))
         .args(crate::local_path::ONLY_FILES)
-        .arg(path)
+        .arg(crate::local_path::as_argument(path))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

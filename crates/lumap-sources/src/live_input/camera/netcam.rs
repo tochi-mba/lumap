@@ -15,8 +15,8 @@ mod http_transport;
 
 use super::actioncam::{ActionCamBackend, ACTIONCAM_DEFAULT_HOST, ACTIONCAM_RTSP_PORT};
 use super::netcam_wakeup::{
-    extract_url_host, maybe_wakeup, parse_http_url, read_http_body, HttpResponseHead,
-    ParsedHttpUrl, DEFAULT_WAKEUP_TIMEOUT,
+    extract_url_host, maybe_wakeup, parse_camera_url, parse_http_url, read_http_body, split_url,
+    HttpResponseHead, ParsedHttpUrl, DEFAULT_WAKEUP_TIMEOUT,
 };
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::video::Tools;
@@ -259,7 +259,10 @@ pub fn parse_target(device: &str) -> Result<NetCamTarget, String> {
             };
             let val = decode_wificam_param(v);
             match k {
-                "url" => target.url = strip_url_credentials(&val),
+                "url" => {
+                    split_url(&val)?;
+                    target.url = strip_url_credentials(&val);
+                }
                 "protocol" => {
                     if let Some(p) = WifiCamProtocol::from_tag(&val) {
                         target.protocol = p;
@@ -274,6 +277,7 @@ pub fn parse_target(device: &str) -> Result<NetCamTarget, String> {
                     target.adapter = Some(val.trim().to_string());
                 }
                 "wakeup" => {
+                    split_url(&val)?;
                     let clean = strip_url_credentials(&val);
                     if !clean.is_empty() {
                         target.wakeup_url = Some(clean);
@@ -293,6 +297,9 @@ pub fn parse_target(device: &str) -> Result<NetCamTarget, String> {
 
     if lower.starts_with("rtsp://") || lower.starts_with("http://") || lower.starts_with("https://")
     {
+        // Checked as written, before the userinfo is stripped: a URL two readers could read
+        // differently is refused rather than tidied into one of its readings.
+        split_url(trimmed)?;
         return Ok(NetCamTarget {
             url: strip_url_credentials(trimmed),
             protocol: WifiCamProtocol::Auto,
@@ -447,6 +454,7 @@ impl CameraBackend for NetCamBackend {
         let display_name = redact_url(device);
         let inline_creds = extract_inline_credentials(device);
         let mut target = parse_target(device).map_err(|e| camera_error(&display_name, e))?;
+        refuse_ambiguous_urls(&target).map_err(|e| camera_error(&display_name, e))?;
         let inline_target_creds = extract_inline_credentials(&target.url);
         let creds = resolve_credentials(
             device,
@@ -496,6 +504,16 @@ impl CameraBackend for NetCamBackend {
     }
 }
 
+/// Refuses a stream or wake-up URL the one camera URL parser refuses, before anything connects or
+/// ffmpeg is handed it, so no reader can read a different host from it than the check did.
+fn refuse_ambiguous_urls(target: &NetCamTarget) -> Result<(), String> {
+    parse_camera_url(&target.url)?;
+    if let Some(wakeup) = target.wakeup_url.as_deref() {
+        parse_http_url(wakeup)?;
+    }
+    Ok(())
+}
+
 fn should_adopt_discovered_rtsp(target: &NetCamTarget) -> bool {
     let lower = target.url.to_ascii_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") {
@@ -542,11 +560,7 @@ fn build_generalplus_key(target: &NetCamTarget, bind_addr: Option<Ipv4Addr>) -> 
 }
 
 fn parse_url_port(url: &str) -> Option<u16> {
-    let (_, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host_port = authority.rsplit_once('@').map_or(authority, |(_, hp)| hp);
-    let (_, p) = host_port.rsplit_once(':')?;
-    p.parse::<u16>().ok()
+    split_url(url).ok()?.port
 }
 
 impl NetCamBackend {
@@ -864,3 +878,7 @@ impl NetCamBackend {
 #[cfg(test)]
 #[path = "netcam_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "netcam_url_tests.rs"]
+mod url_tests;

@@ -300,14 +300,15 @@ pub(super) fn take_off_active_tile(
     done
 }
 
-/// The folder that holds file content `id`'s file, resolved against the show's folder.
+/// The folder that holds file content `id`'s file, resolved against the show's folder; `None`
+/// for a path not on this computer (a network share is never opened in the file manager).
 #[must_use]
 pub fn containing_folder(editor: &Editor, id: &str) -> Option<PathBuf> {
     let path = editor.project.source(id)?.kind.path()?;
-    if path.trim().is_empty() {
+    if path.trim().is_empty() || !lumap_sources::local_path::is_local(path) {
         return None;
     }
-    let full = editor.base_dir().join(path);
+    let full = lumap_sources::resolve(path, &editor.base_dir());
     full.parent().map(std::path::Path::to_path_buf)
 }
 
@@ -769,6 +770,23 @@ mod tests {
         assert!(folder.ends_with("pictures"), "{}", folder.display());
         assert_eq!(containing_folder(&e, "grid"), None);
         assert_eq!(containing_folder(&e, "gone"), None);
+    }
+
+    #[test]
+    fn a_files_folder_on_a_network_share_is_never_offered() {
+        let mut e = editor();
+        for share in [
+            "\\\\203.0.113.9\\x\\a.png",
+            "\\??\\UNC\\203.0.113.9\\x\\a.png",
+            "//203.0.113.9/x/a.png",
+        ] {
+            let src = e.project.sources.iter_mut().find(|s| s.id == "poster");
+            let Some(src) = src else {
+                panic!("the demo has a poster");
+            };
+            src.kind = SourceKind::Image { path: share.into() };
+            assert_eq!(containing_folder(&e, "poster"), None, "{share}");
+        }
     }
 
     #[test]

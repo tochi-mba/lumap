@@ -502,6 +502,9 @@ pub fn try_load_custom_sfx(
     path: &Path,
     max_secs: f32,
 ) -> Result<PcmClip, String> {
+    // A show names these files; one not on this computer is refused before anything (even a
+    // check that it exists) touches it.
+    crate::local_path::check_file(path)?;
     if path.as_os_str().is_empty() || !path.is_file() {
         return Err(format!("custom sound file not found: {}", path.display()));
     }

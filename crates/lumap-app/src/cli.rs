@@ -199,8 +199,8 @@ pub fn output_path(out: Option<&Path>, output_id: &str, single: bool) -> PathBuf
 /// `lumap render`.
 pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
     let project = load(&args.project)?;
-    let base_dir = args.project.parent().unwrap_or(Path::new("."));
-    render_project(project, base_dir, args)
+    let base_dir = lumap_sources::local_path::show_folder(Some(args.project.as_path()));
+    render_project(project, &base_dir, args)
 }
 
 /// Polls `sources` again while the widgets' files arrive, for up to [`FILE_WAIT`], so a Photo
@@ -315,11 +315,11 @@ fn render_project(
 pub fn crop_recording(video: &Path, show: &Path, force: bool) -> anyhow::Result<ExitCode> {
     use lumap_sources::record::{crop, Ffmpeg};
     let project = load(show)?;
-    let base = show.parent().unwrap_or(Path::new("."));
+    let base = lumap_sources::local_path::show_folder(Some(show));
     let mut lit = Vec::new();
     for o in &project.outputs {
         let Some(scan) = &o.scan else { continue };
-        let folder = lumap_sources::resolve(scan, base);
+        let folder = lumap_sources::resolve(scan, &base);
         let data = crate::editor::scan::ScanData::load(&o.id, &folder)
             .map_err(|e| anyhow::anyhow!("reading the scan in {}: {e}", folder.display()))?;
         lit.extend(crate::editor::scan::surface::shown(
@@ -338,9 +338,12 @@ pub fn crop_recording(video: &Path, show: &Path, force: bool) -> anyhow::Result<
         return Ok(ExitCode::SUCCESS);
     };
     let tools = lumap_sources::video::Tools::from_env();
+    // Absolute, so a video named `-x.mp4` is a file to ffprobe and ffmpeg, never an option.
+    let video = &std::path::absolute(video).unwrap_or_else(|_| video.to_path_buf());
     let probe = std::process::Command::new(&tools.ffprobe)
         .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
         .args(["stream=width,height", "-of", "csv=p=0:s=x"])
+        .args(lumap_sources::local_path::ONLY_FILES)
         .arg(video)
         .output()
         .with_context(|| format!("running {}", tools.ffprobe.display()))?;
@@ -361,7 +364,9 @@ pub fn crop_recording(video: &Path, show: &Path, force: bool) -> anyhow::Result<
         .codec()
         .map_err(anyhow::Error::msg)?;
     let status = std::process::Command::new(&tools.ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(lumap_sources::local_path::ONLY_FILES)
+        .arg("-i")
         .arg(video)
         .args([
             "-vf",

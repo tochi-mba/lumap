@@ -112,7 +112,7 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<SongInfo, SourceError> {
             "-of",
             "default=nw=1",
         ])
-        .arg(path)
+        .arg(crate::local_path::as_argument(path))
         .stdin(Stdio::null())
         .output()
         .map_err(|e| failed(path, format!("cannot run {}: {e}", tools.ffprobe.display())))?;

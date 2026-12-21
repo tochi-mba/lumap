@@ -16,9 +16,13 @@ files) is not content: it joins the show's music, and lumap opens Perform on the
 Every picture, film, frame folder and song a show names must be a file on this computer. A
 path that is a web address (`http://...`), a network share (`\\server\share\...`) or a
 Windows device path is refused when the show opens, and the status line says which source it
-was; this keeps a show someone sent you from fetching anything or reaching another machine. To
-use a file from a share, copy it onto this computer first (a mapped drive letter such as `Z:`
-still works).
+was; this keeps a show someone sent you from fetching anything or reaching another machine. The
+same goes for every other file or folder a show names: a widget's photo folder, to-do, calendar
+and lyric files (also when a cue or a controller sets the path live), the companion's avatar and
+rig pictures, custom clock, chime and soundboard sounds, and a projector's scan folder. Those are
+read as missing (the widget shows its placeholder, the companion its drawn face, the sound its
+built-in one). To use a file from a share, copy it onto this computer first (a mapped drive
+letter such as `Z:` still works).
 
 | Kind | Notes |
 |---|---|

@@ -175,6 +175,47 @@ fn custom_wav_loads_caps_duration_and_missing_path_falls_back_safely() {
 }
 
 #[test]
+fn a_custom_sound_named_as_a_network_share_is_never_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav_path = dir.path().join("tick.wav");
+    let frames = 2_400u32;
+    let mut raw = Vec::new();
+    raw.extend_from_slice(b"RIFF");
+    raw.extend_from_slice(&(36 + frames * 2).to_le_bytes());
+    raw.extend_from_slice(b"WAVEfmt ");
+    raw.extend_from_slice(&16u32.to_le_bytes());
+    raw.extend_from_slice(&1u16.to_le_bytes());
+    raw.extend_from_slice(&1u16.to_le_bytes());
+    raw.extend_from_slice(&24_000u32.to_le_bytes());
+    raw.extend_from_slice(&48_000u32.to_le_bytes());
+    raw.extend_from_slice(&2u16.to_le_bytes());
+    raw.extend_from_slice(&16u16.to_le_bytes());
+    raw.extend_from_slice(b"data");
+    raw.extend_from_slice(&(frames * 2).to_le_bytes());
+    for i in 0..frames {
+        raw.extend_from_slice(&(((i % 40) as i16 - 20) * 500).to_le_bytes());
+    }
+    std::fs::write(&wav_path, raw).unwrap();
+    assert!(try_load_custom_sfx(None, &wav_path, 1.0).is_ok());
+
+    // The same file spelled as a share (`//` + the absolute path on Linux and macOS, which opens
+    // it there) or a device path on Windows: refused before anything touches it.
+    let abs = std::path::absolute(&wav_path)
+        .unwrap()
+        .display()
+        .to_string();
+    let share = if abs.starts_with('/') {
+        format!("/{abs}")
+    } else {
+        format!("\\\\?\\GLOBALROOT\\??\\{abs}")
+    };
+    let err = try_load_custom_sfx(None, Path::new(&share), 1.0).unwrap_err();
+    assert!(err.contains("not a file on this computer"), "{err}");
+    let err = try_load_custom_sfx(None, Path::new("\\\\203.0.113.9\\x\\t.wav"), 1.0).unwrap_err();
+    assert!(err.contains("not a file on this computer"), "{err}");
+}
+
+#[test]
 fn env_gating_attenuates_wind_down_and_mutes_focus_asleep_and_show() {
     let clip = synthesize_chime_bell(ChimeBellStyle::MinimalTone, 1, 1);
     let full = spatialize_clip(&clip, 0.5, 0.0, false, &EffectiveAudioEnv::default());

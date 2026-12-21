@@ -25,7 +25,7 @@ impl RigCache {
             return None;
         }
         if !self.bitmaps.contains_key(trimmed) {
-            let decoded = match image::open(trimmed) {
+            let decoded = match crate::local_path::open_image(trimmed) {
                 Ok(img) => {
                     let rgba = img.into_rgba8();
                     let (w, h) = rgba.dimensions();
@@ -321,5 +321,49 @@ mod tests {
         let speaking_open = src.frame(0.0).unwrap();
         let speaking_closed = src.frame(0.13).unwrap();
         assert_ne!(center_pixel(&speaking_open), center_pixel(&speaking_closed));
+    }
+
+    /// The same local file spelled the way a network share or device path is spelled: `//` and
+    /// the absolute path on Linux and macOS (which open it as the local file), and
+    /// `\\?\GLOBALROOT\??\` and the drive path on Windows (which does too).
+    fn share_spelling(file: &std::path::Path) -> String {
+        let abs = std::path::absolute(file).unwrap().display().to_string();
+        if abs.starts_with('/') {
+            format!("/{abs}")
+        } else {
+            format!("\\\\?\\GLOBALROOT\\??\\{abs}")
+        }
+    }
+
+    #[test]
+    fn an_avatar_or_rig_picture_named_as_a_share_is_never_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("avatar.png");
+        write_solid_png(&png, 32, 32, [250, 20, 200, 255]);
+        let share = share_spelling(&png);
+        assert!(!crate::local_path::is_local(&share), "{share}");
+
+        let frame_with = |avatar_path: String| {
+            let shared = Arc::new(Mutex::new(CompanionRenderState {
+                avatar_path,
+                ..Default::default()
+            }));
+            CompanionFrameSource::new(shared).frame(1.0).unwrap()
+        };
+        let none = frame_with(String::new());
+        let local = frame_with(png.display().to_string());
+        assert_ne!(
+            none.rgba, local.rgba,
+            "the avatar is drawn from a local path"
+        );
+        let refused = frame_with(share.clone());
+        assert_eq!(none.rgba, refused.rgba, "{share} was opened");
+
+        let mut cache = RigCache::default();
+        assert!(cache.load_bitmap(&png.display().to_string()).is_some());
+        assert!(cache.load_bitmap(&share).is_none(), "{share} was opened");
+        assert!(crate::local_path::open_image("\\\\203.0.113.9\\x\\a.png")
+            .unwrap_err()
+            .contains("a network share, not a file on this computer"));
     }
 }

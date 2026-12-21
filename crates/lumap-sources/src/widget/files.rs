@@ -8,7 +8,12 @@
 //! most every two seconds, and a file is only re-read, or a photo re-decoded, when its modified
 //! time changes. A slow or sleeping disk (a network share, a USB stick) holds up the loader,
 //! never a frame. The photo after the one showing is decoded ahead, so it is ready to fade in.
+//!
+//! A folder or file a show names that is not on this computer (a network share such as
+//! `\\host\share`, a device path or a web address; see [`crate::local_path`]) is never asked
+//! for: the widget reads it as missing, and nothing connects out.
 
+use crate::local_path::is_local;
 use crate::Frame;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
@@ -286,7 +291,7 @@ impl Files {
 
     fn listing(&self, folder: &str, exts: &[&str]) -> Vec<PathBuf> {
         let folder = folder.trim();
-        if folder.is_empty() {
+        if folder.is_empty() || !is_local(folder) {
             return Vec::new();
         }
         let key = format!("{folder}\n{}", exts.join(","));
@@ -307,6 +312,9 @@ impl Files {
     }
 
     fn photo(&self, path: &Path) -> Option<Photo> {
+        if !is_local(&path.to_string_lossy()) {
+            return None;
+        }
         let mut c = self.shared.lock();
         let Some(i) = c.photos.iter().position(|d| d.path == path) else {
             self.ask(&mut c, Job::Photo(path.to_path_buf()));
@@ -334,7 +342,7 @@ impl Files {
 
     fn text_file(&self, path: &str) -> Option<String> {
         let path = path.trim();
-        if path.is_empty() {
+        if path.is_empty() || !is_local(path) {
             return None;
         }
         let mut c = self.shared.lock();
@@ -700,6 +708,31 @@ mod tests {
         assert_eq!(files.text_file(&pb).as_deref(), Some("[00:01]One"));
         assert_eq!(files.listing(&folder, &["lrc"]), vec![b.clone()]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_or_file_on_a_network_share_is_never_asked_of_the_disk() {
+        let shares = [
+            "\\\\203.0.113.9\\x\\a.png",
+            "//203.0.113.9/x/a.png",
+            "\\??\\UNC\\203.0.113.9\\x\\a.png",
+            "\\\\?\\UNC\\203.0.113.9\\x\\a.png",
+            "http://203.0.113.9/a.png",
+        ];
+        let fake = Fake::new(&shares, true);
+        let files = fake_files(&fake, Duration::ZERO);
+        for path in shares {
+            let folder = path.rsplit_once(['/', '\\']).map_or(path, |(f, _)| f);
+            assert!(files.listing(folder, &PICTURES).is_empty(), "{path}");
+            assert!(files.listing(path, &PICTURES).is_empty(), "{path}");
+            assert!(files.photo(Path::new(path)).is_none(), "{path}");
+            assert_eq!(files.text_file(path), None, "{path}");
+        }
+        assert!(files.shared.lock().pending.is_empty(), "nothing was asked");
+        assert!(files.settle(LIMIT));
+        assert_eq!(fake.decodes.load(Ordering::SeqCst), 0);
+        assert_eq!(fake.reads.load(Ordering::SeqCst), 0);
+        assert_eq!(files.changes(), 0);
     }
 
     #[test]

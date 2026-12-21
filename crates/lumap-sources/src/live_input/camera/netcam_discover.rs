@@ -5,13 +5,14 @@
 //! stream URLs when unauthenticated ONVIF SOAP access is enabled.
 //!
 //! Only addresses on a local network are followed ([`is_followable_camera_url`]), a camera may
-//! only point us on to its own host, at most [`MAX_FOLLOWED_CAMERAS`] are asked within
+//! only point the search's requests on to its own host (a stream address it names may be any
+//! local-network address, and is only listed, never sent a password), at most [`MAX_FOLLOWED_CAMERAS`] are asked within
 //! [`RESOLVE_BUDGET`], and no password or `Authorization` header is ever sent while searching.
 
 use super::actioncam_connect;
 use super::netcam_wakeup::{
-    extract_url_host, is_followable_camera_url, parse_http_url, read_http_body, read_http_head,
-    resolve_socket_addr, CameraOrigin,
+    extract_url_host, is_followable_camera_target, is_followable_camera_url, parse_camera_url,
+    parse_http_url, read_http_body, read_http_head, resolve_socket_addr, CameraOrigin, CameraUrl,
 };
 use lumap_core::project::strip_url_credentials;
 use std::io::{ErrorKind, Write};
@@ -327,17 +328,23 @@ pub fn resolve_onvif_stream_uri(
         "<Category>Media</Category></GetCapabilities></s:Body></s:Envelope>"
     );
     // The camera may only send us on to its own host: a media address elsewhere is ignored.
-    let device = CameraOrigin::of(&cam.xaddr);
-    let on_device = |url: &str| device.as_ref().is_some_and(|d| d.same_host(url));
-    let media_xaddr = match soap_post(&cam.xaddr, "", cap_body, bind_addr, timeout) {
+    // Each address is parsed once, and the parsed target that passed the check is the one
+    // connected to.
+    let Ok(device_target) = parse_http_url(&cam.xaddr) else {
+        return;
+    };
+    let device = CameraOrigin::of_target(&device_target);
+    let on_device = |t: &CameraUrl| device.as_ref().is_some_and(|d| d.same_host_target(t));
+    let media_xaddr = match soap_post(&device_target, "", cap_body, bind_addr, timeout) {
         SoapOutcome::Ok(xml) => parse_onvif_media_xaddr(&xml)
-            .filter(|u| on_device(u))
-            .unwrap_or_else(|| cam.xaddr.clone()),
+            .and_then(|u| parse_http_url(&u).ok())
+            .filter(|t| on_device(t))
+            .unwrap_or_else(|| device_target.clone()),
         SoapOutcome::AuthRequired => {
             cam.needs_auth = true;
             return;
         }
-        SoapOutcome::Failed => cam.xaddr.clone(),
+        SoapOutcome::Failed => device_target.clone(),
     };
 
     let prof_body = concat!(
@@ -373,9 +380,10 @@ pub fn resolve_onvif_stream_uri(
     );
     match soap_post(&media_xaddr, "", &uri_body, bind_addr, timeout) {
         SoapOutcome::Ok(xml) => {
-            if let Some(uri) = parse_onvif_stream_uri(&xml)
-                .filter(|u| on_device(u) || is_followable_camera_url(u, None))
-            {
+            if let Some(uri) = parse_onvif_stream_uri(&xml).filter(|u| {
+                parse_camera_url(u)
+                    .is_ok_and(|t| on_device(&t) || is_followable_camera_target(&t, None))
+            }) {
                 cam.stream_url = Some(strip_url_credentials(&uri));
             }
         }
@@ -391,15 +399,12 @@ enum SoapOutcome {
 }
 
 fn soap_post(
-    url: &str,
+    parsed: &CameraUrl,
     action: &str,
     body: &str,
     bind_addr: Option<Ipv4Addr>,
     timeout: Duration,
 ) -> SoapOutcome {
-    let Ok(parsed) = parse_http_url(url) else {
-        return SoapOutcome::Failed;
-    };
     if parsed.scheme != "http" {
         return SoapOutcome::Failed;
     }

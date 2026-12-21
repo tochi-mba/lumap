@@ -599,7 +599,7 @@ pub fn probe_with_timeout(
         "-of",
         "json",
     ])
-    .arg(path)
+    .arg(crate::local_path::as_argument(path))
     .stdin(Stdio::null());
     let out = run_with_timeout(&mut cmd, timeout, path, &tools.ffprobe)?;
     if !out.status.success() {

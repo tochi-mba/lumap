@@ -131,12 +131,9 @@ fn bundle_stem(map_path: &Path) -> String {
 /// Resolves an output's configured scan directory against `project_base`.
 #[must_use]
 pub fn resolve_scan_dir(project_base: &Path, scan_ref: &str) -> PathBuf {
-    let p = Path::new(scan_ref);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        project_base.join(p)
-    }
+    // Through the one resolver: a scan folder a show or a map bundle names on a network share
+    // resolves to a folder that is not there, so nothing connects out.
+    lumap_sources::resolve(scan_ref, project_base)
 }
 
 /// Copies a scan folder (`scan.toml` + raster maps) cleanly into `dst`.

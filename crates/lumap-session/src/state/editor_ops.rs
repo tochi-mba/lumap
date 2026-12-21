@@ -7,7 +7,7 @@ use lumap_core::project::{Crop, SourceKind};
 use lumap_core::undo::SetValue;
 use lumap_core::warp::WarpKind;
 use lumap_core::words::count;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The status line for content that failed to open: how many pieces, then the sentence of each
 /// one the show was refused (a path that is not a file on this computer), so the person hears
@@ -36,16 +36,11 @@ impl Editor {
     }
 
     /// Folder relative paths resolve against: the show file's folder, or the folder lumap was
-    /// started in for a show not saved yet. Always absolute, so a show opened by its bare file
-    /// name never turns a media path into something `ffmpeg` reads as an address.
+    /// started in for a show not saved yet. Made absolute (when the working folder can be read),
+    /// so a show opened by its bare file name never turns a media path into something `ffmpeg`
+    /// reads as an address or an option.
     pub fn base_dir(&self) -> PathBuf {
-        let dir = self
-            .path
-            .as_deref()
-            .and_then(Path::parent)
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
+        super::folder_of(self.path.as_deref())
     }
 
     /// Incrementally updates opened sources (after sources were added, removed or edited).

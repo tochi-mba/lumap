@@ -11,7 +11,7 @@ mod rtsp;
 
 use super::actioncam_connect;
 use super::netcam::{redact_url, CameraCredentials};
-use super::netcam_wakeup::{parse_http_url, resolve_socket_addr};
+use super::netcam_wakeup::{parse_http_url, resolve_socket_addr, split_url};
 use lumap_core::project::{strip_url_credentials, WifiCamProtocol};
 use report::{
     build_report, check_generalplus, port_role_note, push_unique, run_stage_d_wakeups,
@@ -499,6 +499,7 @@ fn parse_probe_input(raw: &str) -> Result<ParsedProbeInput, String> {
         return parse_probe_input(&target.url);
     }
     if lower.starts_with("http://") || lower.starts_with("https://") {
+        split_url(trimmed)?;
         let inline_creds = extract_inline_credentials(trimmed);
         let clean = strip_url_credentials(trimmed);
         let parsed = parse_http_url(&clean)?;
@@ -510,6 +511,7 @@ fn parse_probe_input(raw: &str) -> Result<ParsedProbeInput, String> {
         });
     }
     if lower.starts_with("rtsp://") {
+        split_url(trimmed)?;
         let inline_creds = extract_inline_credentials(trimmed);
         let clean = strip_url_credentials(trimmed);
         let (host, port) = parse_authority_host_port(&clean, 554)?;
@@ -543,13 +545,9 @@ pub(super) fn parse_authority_host_port(
     url: &str,
     default_port: u16,
 ) -> Result<(String, u16), String> {
-    let (_, rest) = url
-        .split_once("://")
-        .ok_or_else(|| format!("invalid URL {}", redact_url(url)))?;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host_port = authority.rsplit_once('@').map_or(authority, |(_, hp)| hp);
-    let (host, port) = split_bare_host_port(host_port)?;
-    Ok((host, port.unwrap_or(default_port)))
+    // The one camera URL parser: the host probed is the host every other reader sees.
+    let parts = split_url(url).map_err(|e| format!("{e}: {}", redact_url(url)))?;
+    Ok((parts.host, parts.port.unwrap_or(default_port)))
 }
 
 fn split_bare_host_port(raw: &str) -> Result<(String, Option<u16>), String> {

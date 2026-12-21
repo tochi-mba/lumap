@@ -21,9 +21,10 @@ pub const ONLY_FILES: [&str; 2] = ["-protocol_whitelist", "file,pipe"];
 pub enum Remote {
     /// A web address or another protocol (`http://`, `rtsp://`, `concat:`).
     Address,
-    /// A network share (`\\host\share`, `//host/share`, `\\?\UNC\host\share`).
+    /// A network share (`\\host\share`, `//host/share`, `\\?\UNC\host\share`,
+    /// `\??\UNC\host\share`).
     Share,
-    /// A Windows device path (`\\.\pipe\x`, `\\?\GLOBALROOT\...`).
+    /// A Windows device path (`\\.\pipe\x`, `\\?\GLOBALROOT\...`, `\\?\Volume{...}\`).
     Device,
 }
 
@@ -46,6 +47,17 @@ impl Remote {
 pub fn remote(path: &str) -> Option<Remote> {
     let path = path.trim_start();
     let slash = |c: char| c == '\\' || c == '/';
+    // `\??\` is the NT object-manager prefix: Windows hands a path that starts with it to the
+    // kernel unchanged, so `\??\UNC\host\share` opens a share and `\??\C:\` a drive, exactly
+    // like the `\\?\` form.
+    let mut head = path.chars();
+    if head.next().is_some_and(slash)
+        && head.next() == Some('?')
+        && head.next() == Some('?')
+        && head.next().is_some_and(slash)
+    {
+        return verbatim(&path[4..]);
+    }
     let mut chars = path.chars();
     if chars.next().is_some_and(slash) && chars.next().is_some_and(slash) {
         let rest = &path[2..];
@@ -136,6 +148,46 @@ pub fn check_file(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Opens a picture a show names (a companion avatar, an avatar rig's layer) only when the path
+/// is a file on this computer: a network share, device path or web address is refused before
+/// anything touches it, with the sentence the error carries.
+///
+/// # Errors
+/// The refusal sentence, or the decoder's error for a local file that does not open.
+pub fn open_image(path: &str) -> Result<image::DynamicImage, String> {
+    if let Some(why) = remote(path) {
+        return Err(format!(
+            "The show names the picture \"{path}\", which is {}, so lumap did not open it.",
+            why.what()
+        ));
+    }
+    image::open(path).map_err(|e| e.to_string())
+}
+
+/// The folder a show's relative paths resolve against: the folder of the show file at `show`, or
+/// the folder lumap was started in for a show not saved yet or named by its bare file name. Made
+/// absolute (when the working folder can be read), so every resolved media path is absolute and
+/// none is read by `ffmpeg`, `ffprobe` or `ffplay` as an option or by Windows another way.
+#[must_use]
+pub fn show_folder(show: Option<&Path>) -> PathBuf {
+    let dir = show
+        .and_then(Path::parent)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
+}
+
+/// `path` as a program argument that cannot be read as an option: made absolute (or `./` put
+/// before it when the working folder cannot be read), so a media name such as `-report.mp4`
+/// handed to `ffprobe` or `ffplay`, which take the file positionally, is a file to them.
+#[must_use]
+pub fn as_argument(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+    std::path::absolute(path).unwrap_or_else(|_| Path::new(".").join(path))
+}
+
 /// The name [`crate::resolve`] gives a path it refuses: a file in the show's folder that is not
 /// there, so whatever looks for it finds nothing and nothing reaches the network.
 pub const REFUSED: &str = "lumap-refused-a-path-not-on-this-computer";
@@ -171,6 +223,7 @@ mod tests {
             "\\\\?\\C:\\Users\\someone\\a.mp4",
             "//?/d:/a.mp4",
             "\\\\.\\C:\\a.mp4",
+            "\\??\\C:\\shows\\a.mp4",
             "\\shows\\a.mp4",
             "my clip: the long one.mp4",
             "",
@@ -194,9 +247,38 @@ mod tests {
             ("\\\\?\\unc/host/share/a.mp4", Remote::Share),
             ("\\\\.\\pipe\\x", Remote::Device),
             ("\\\\?\\GLOBALROOT\\Device\\x", Remote::Device),
+            ("\\??\\UNC\\203.0.113.9\\x\\a.png", Remote::Share),
+            ("/??/UNC/host/share/a.png", Remote::Share),
+            ("\\??/unc\\host\\share\\a.png", Remote::Share),
+            ("\\??\\GLOBALROOT\\Device\\Mup\\host\\a.png", Remote::Device),
+            ("\\??\\pipe\\x", Remote::Device),
+            (
+                "\\\\?\\Volume{6b29fc40-ca47-1067-b31d-00dd010662da}\\a.png",
+                Remote::Device,
+            ),
+            ("//?/GLOBALROOT/Device/x", Remote::Device),
+            ("/\\?\\UNC\\host\\share\\a.png", Remote::Share),
+            ("\\/./UNC/host/share", Remote::Share),
         ] {
             assert_eq!(remote(path), Some(want), "{path}");
         }
+    }
+
+    #[test]
+    fn a_show_named_by_its_bare_file_name_resolves_against_an_absolute_folder() {
+        let here = std::path::absolute(".").unwrap();
+        assert_eq!(show_folder(Some(Path::new("show.lumap.toml"))), here);
+        assert_eq!(show_folder(None), here);
+        let media = resolve(
+            "-report.mp4",
+            &show_folder(Some(Path::new("show.lumap.toml"))),
+        );
+        assert!(media.is_absolute(), "{media:?}");
+        assert!(!media.to_string_lossy().starts_with('-'), "{media:?}");
+        let arg = as_argument(Path::new("-report.mp4"));
+        assert!(arg.is_absolute(), "{arg:?}");
+        assert!(!arg.to_string_lossy().starts_with('-'), "{arg:?}");
+        assert_eq!(as_argument(&here), here);
     }
 
     #[test]

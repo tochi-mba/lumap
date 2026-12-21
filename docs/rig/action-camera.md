@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-21
 related: [several-cameras.md, camera.md]
 ---
 # Wi-Fi cameras
@@ -22,7 +22,7 @@ Open **Wi-Fi cameras** on Rig's Camera card or in the Calibration Studio. It has
 ## Network camera / URL
 
 - **Find cameras on this network:** Runs ONVIF discovery on your LAN and lists cameras with **Use this** and **Test** buttons. It only follows addresses on the networks this computer is on, asks at most 16 cameras for their stream within about five seconds, and never sends a password.
-- **Manual URL & credentials:** Enter a **Stream URL** (`rtsp://...` or `http://...`), choose a **Protocol** (*Auto*, *RTSP*, *HTTP MJPEG*, *JPEG Snapshot*, *Novatek RTSP*, *Viidure RTSP*, *Generalplus ActionCam*), optional **Username** and **Password** (kept in memory for this session only, never saved), and an optional **Wi-Fi adapter** bind. The password is sent only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, and a camera that sends lumap on to another address does not get it passed along.
+- **Manual URL & credentials:** Enter a **Stream URL** (`rtsp://...` or `http://...`), choose a **Protocol** (*Auto*, *RTSP*, *HTTP MJPEG*, *JPEG Snapshot*, *Novatek RTSP*, *Viidure RTSP*, *Generalplus ActionCam*), optional **Username** and **Password** (kept in memory for this session only, never saved), and an optional **Wi-Fi adapter** bind. lumap sends the password only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, an address written in a way two programs could read as two different computers (a `#` or a second `@` before the path, a backslash or a space in the address, or an IP address written as one long number) is refused, and lumap's own picture readers do not follow a camera that sends them on to another address. An `https://` or RTSP stream is decoded by ffmpeg, which is given the password in the address; if that camera sends ffmpeg on to another address, what ffmpeg does with it is up to ffmpeg.
 - Use **Auto-probe IP** or **Test stream** to verify a 1-frame preview before clicking **Add camera**.
 
 ## Action cameras over Wi-Fi

@@ -1,4 +1,12 @@
 //! Bundled `ffmpeg` low-latency decoder for RTSP and HTTP network camera streams.
+//!
+//! A camera password reaches `ffmpeg` in the stream URL's userinfo (`scheme://user:pass@host`).
+//! lumap checks that URL with the one camera URL parser first, so `ffmpeg` is only handed a URL
+//! whose host is unambiguous and is the camera's. What `ffmpeg` then does when the camera answers
+//! with a redirect (HTTP 30x, or an RTSP redirect) is `ffmpeg`'s own behaviour, and lumap does not
+//! control it: `-reconnect` does not govern redirects, and not every `ffmpeg` build has an option
+//! that forbids following them, so none is passed here. Unlike lumap's own HTTP readers, this path
+//! is not promised never to follow a redirect.
 
 use super::super::parse::Banner;
 use super::super::{lock, Slot};

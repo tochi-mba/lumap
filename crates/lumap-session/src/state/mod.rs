@@ -482,11 +482,11 @@ pub enum AlignOp {
     MatchSourceAspect,
 }
 
-/// The folder the file at `path` is in, which its content is looked for in.
+/// The folder the file at `path` is in, which its content is looked for in: the folder lumap was
+/// started in for a show not saved yet, or one opened by its bare file name. Made absolute, so a
+/// relative media name is never handed on as something `ffmpeg` or Windows reads another way.
 fn folder_of(path: Option<&Path>) -> PathBuf {
-    path.and_then(Path::parent)
-        .unwrap_or(Path::new("."))
-        .to_path_buf()
+    lumap_sources::local_path::show_folder(path)
 }
 
 impl Editor {
@@ -891,4 +891,25 @@ pub struct ScanShown {
     pub generation: u64,
     /// Frames the window has drawn it for, filling its display.
     pub frames: u32,
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod folder_tests {
+    use super::folder_of;
+    use std::path::Path;
+
+    #[test]
+    fn a_show_opened_by_its_bare_name_looks_for_its_content_in_an_absolute_folder() {
+        for path in [Some(Path::new("show.lumap.toml")), None] {
+            let base = folder_of(path);
+            assert!(base.is_absolute(), "{base:?}");
+            assert_eq!(base, std::path::absolute(".").unwrap());
+        }
+        let nested = folder_of(Some(Path::new("shows/a.lumap.toml")));
+        assert!(
+            nested.is_absolute() && nested.ends_with("shows"),
+            "{nested:?}"
+        );
+    }
 }

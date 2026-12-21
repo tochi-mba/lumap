@@ -135,7 +135,7 @@ pub fn probe_audio_channels(tools: &Tools, path: &Path) -> Option<usize> {
             "-of",
             "csv=p=0",
         ])
-        .arg(path)
+        .arg(crate::local_path::as_argument(path))
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
