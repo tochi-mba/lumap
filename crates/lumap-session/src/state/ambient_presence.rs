@@ -5,8 +5,8 @@
 //! switch's "Auto Between Shows" does as people come and go: full while somebody is there, a
 //! greeting when someone walks in, a dim clock-only rest when it is quiet, dark when it stays
 //! empty, and a [`RuleEvent::RoomEmpty`] for each whole minute nobody is seen. Without a camera
-//! (none set up, it will not open, or its pictures stopped coming) it decides nothing: the
-//! room is run by hand.
+//! (none set up, or it will not open) it decides nothing: the room is run by hand. Pictures
+//! that stop after presence has had some are a gap ([`gap`]): nobody arrives or leaves.
 //!
 //! The manual override is the guardrail a smart home has: when a person changes the room by
 //! hand (On Now or Off on the room switch, the brightness, an Atmosphere, `/ambient/...` from
@@ -28,6 +28,9 @@ use lumap_sources::status::canvas::{Canvas, Ink};
 use lumap_sources::{Frame, FrameSource};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+
+#[path = "presence_gap.rs"]
+pub mod gap;
 
 /// Duration of the companion's crisp pointing ray (seconds).
 pub const POINTING_RAY_SECS: f64 = 2.0;
@@ -294,6 +297,8 @@ pub struct PresenceRoom {
     pub(super) hydrated: bool,
     /// Last seen `project.ambient.level` when no override held (helps detect controller brightness changes).
     pub(super) last_level: Option<f64>,
+    /// A gap in the camera's pictures, which never counts as anybody arriving or leaving.
+    gap: gap::PresenceGap,
 }
 
 /// The most empty minutes caught up in one frame (a long stall does not flood the rules).
@@ -342,7 +347,7 @@ impl Editor {
     /// hand, or while presence is off or has no camera.
     #[must_use]
     pub fn presence_look(&self) -> PresenceOutput {
-        if self.presence.takeover.is_some() {
+        if self.presence.takeover.is_some() || self.presence_camera_gone() {
             PresenceOutput::default()
         } else {
             self.ambient.presence_output()
@@ -356,16 +361,20 @@ impl Editor {
     }
 
     /// Moves presence to `now` with this frame's camera `reading`; `None` when there is no
-    /// fresh picture, which leaves the room to be run by hand. Sends the empty-room minutes
-    /// to the rules and ends an override once the room has been empty long enough.
+    /// fresh picture, which leaves the room to be run by hand, or, once presence has had
+    /// pictures, holds it through the gap ([`gap`]). Sends the empty-room minutes to the
+    /// rules and ends an override once the room has been empty long enough.
     pub fn feed_presence(&mut self, now: f64, reading: Option<PresenceReading>) {
         self.hydrate_takeover();
         if self.presence.takeover.is_none() {
             self.presence.last_level = Some(self.project.ambient.level);
         }
         let cfg = self.project.ambient.presence.clone();
-        let other_signs = self.other_presence_signs();
         let reading = reading.filter(|_| cfg.enabled);
+        if self.hold_presence_through_gap(now, reading.is_some()) {
+            return;
+        }
+        let other_signs = self.other_presence_signs();
         self.presence.seeing = reading.is_some();
         if reading.is_some_and(|r| r.is_cannot_see()) {
             self.presence.cannot_see = true;

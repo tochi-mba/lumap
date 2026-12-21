@@ -137,12 +137,19 @@ fn a_camera_busy_elsewhere_holds_presence_still_and_a_gone_one_starts_it_again()
     }
     assert_eq!(e.presence_state(), PresenceState::Dark);
     assert!(e.rules.last_fired_ui.contains_key(&id));
-    // Dark stays dark while the camera is away for a moment; with no camera at all the room is
-    // lit, as it must be when nobody can be seen.
+    // Dark stays dark while the camera is away for a moment, and through a gap in its
+    // pictures; once they have been gone a while the scene is lit, as it must be when nobody
+    // can be seen, while presence still holds what it knew.
     e.pause_presence(181.0);
     assert_eq!(e.presence_state(), PresenceState::Dark);
     e.feed_presence(182.0, None);
-    assert_ne!(e.presence_state(), PresenceState::Dark);
+    assert_eq!(e.presence_state(), PresenceState::Dark);
+    assert_eq!(e.presence_look().shown_level(), 0.0);
+    let _ = e.presence_moved();
+    e.feed_presence(182.0 + gap::GONE_SECS, None);
+    assert_eq!(e.presence_state(), PresenceState::Dark);
+    assert_eq!(e.presence_look(), PresenceOutput::default());
+    assert!(e.presence_moved(), "the lit scene is drawn");
 }
 
 #[test]
@@ -233,16 +240,23 @@ fn an_empty_room_ends_the_override_and_without_a_camera_the_room_is_run_by_hand(
     assert!(e.presence.takeover.is_none());
     assert!(e.status.contains("Nobody in the room"), "{}", e.status);
 
-    // No camera (or a frozen one): presence decides nothing, and nothing expires.
+    // Pictures that stop (a frozen camera) are a gap: presence holds what it knew, and nothing
+    // expires.
     assert!(e.take_over("again"));
     e.feed_presence(400.0, None);
     assert!(!e.presence.seeing);
-    assert_eq!(e.presence_state(), PresenceState::Active);
-    assert_eq!(e.ambient.presence_output(), PresenceOutput::default());
+    assert_eq!(e.presence_state(), PresenceState::Dark);
     e.feed_presence(2000.0, None);
     assert!(e.presence.takeover.is_some());
     let line = e.takeover_line().unwrap();
     assert!(!line.contains("ends by itself"), "{line}");
+
+    // No camera at all: presence decides nothing.
+    let mut none = room();
+    none.feed_presence(0.0, None);
+    assert!(!none.presence.seeing);
+    assert_eq!(none.presence_state(), PresenceState::Active);
+    assert_eq!(none.ambient.presence_output(), PresenceOutput::default());
 
     // Presence switched off: no camera wanted, and readings are ignored.
     e.project.ambient.presence.enabled = false;

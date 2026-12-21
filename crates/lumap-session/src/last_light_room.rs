@@ -32,10 +32,12 @@ impl Editor {
     }
 
     /// Whole minutes the camera has seen the room empty (0 while someone is there, or while
-    /// no camera watches it): what starts Last Light's sunset early.
+    /// no camera watches it): what starts Last Light's sunset early. A short gap in the
+    /// pictures holds them where they were.
     #[must_use]
     pub fn empty_room_minutes(&self) -> u32 {
-        if self.project.ambient.presence.enabled && self.presence.seeing {
+        let watched = self.presence.seeing || self.presence_held_through_gap();
+        if self.project.ambient.presence.enabled && watched {
             self.presence.empty_minutes
         } else {
             0
