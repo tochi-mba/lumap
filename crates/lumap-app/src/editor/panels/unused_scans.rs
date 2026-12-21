@@ -1,26 +1,32 @@
 //! "Remove unused scans..." in the Map toolbar's Tools menu: the show's scan folders that
-//! nothing names (see `lumap_session::scan::unused`), each with its size, and the question
-//! before they are moved into the scan folder's `deleted` folder. Keeping them is the default:
-//! Enter and Escape both keep them.
+//! nothing names (see `lumap_session::scan::unused`), each with its size, and the scans removed
+//! more than 30 days ago, with the one question before the first are moved into the scan
+//! folder's `.lumap-removed` folder and the second deleted for good. Keeping everything is the
+//! default: Enter and Escape both keep them.
 
 use super::Actions;
 use eframe::egui::{self, RichText};
-use lumap_session::scan::unused::{self, Survey, DELETED, KEPT_DAYS};
+use lumap_session::scan::unused::{self, Survey, KEPT_DAYS, REMOVED};
 use std::path::PathBuf;
 
 /// The menu item.
 pub const MENU_ITEM: &str = "Remove unused scans\u{2026}";
 /// The window's heading.
 pub const TITLE: &str = "Remove unused scans";
-/// The button that moves the listed scans away.
+/// The button that moves the listed scans away (and deletes the old ones, when listed).
 pub const REMOVE: &str = "Move these scans away";
+/// [`REMOVE`] when scans past their days are listed too.
+pub const REMOVE_AND_DELETE: &str = "Move and delete as listed";
 /// The button that keeps them, and what Enter and Escape do.
 pub const KEEP: &str = "Keep them";
 /// The button that closes the window when there is nothing to ask.
 pub const CLOSE: &str = "Close";
 /// Said when every scan is in use.
 pub const ALL_USED: &str = "Every scan in this show's scan folder is used by the show, by Undo \
-     or Redo, by its autosave or by another show file beside it. There is nothing to remove.";
+     or Redo, by its autosave or by another show lumap knows of. There is nothing to remove.";
+/// What lumap cannot see, said every time.
+pub const UNSEEN: &str = "lumap cannot see a lumap started with another settings folder: close \
+     any other lumap on this computer before you go on.";
 
 /// What the window shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +42,7 @@ pub enum Ask {
 pub enum Do {
     /// Look at the scan folder and open the window.
     Ask,
-    /// Move these folders away, if they are still unused when looked at again.
+    /// Move or delete these folders, if they are still as listed when looked at again.
     Remove(Vec<PathBuf>),
 }
 
@@ -73,15 +79,14 @@ pub fn sheet(ctx: &egui::Context, asked: &mut Option<Ask>, actions: &mut Actions
                     ui.label(why.as_str());
                     close = closing_button(ui);
                 }
-                Ask::Listed(survey) if survey.unused.is_empty() => {
+                Ask::Listed(survey) if survey.is_empty() => {
                     ui.label(ALL_USED);
                     close = closing_button(ui);
                 }
                 Ask::Listed(survey) => {
-                    if let Some(remove) = listed(ui, survey) {
-                        if remove {
-                            let folders = survey.unused.iter().map(|u| u.folder.clone());
-                            actions.unused_scans = Some(Do::Remove(folders.collect()));
+                    if let Some(go) = listed(ui, survey) {
+                        if go {
+                            actions.unused_scans = Some(Do::Remove(survey.chosen()));
                         }
                         close = true;
                     }
@@ -102,28 +107,41 @@ fn closing_button(ui: &mut egui::Ui) -> bool {
     button.clicked()
 }
 
-/// The list and the question. `Some(true)` to move them away, `Some(false)` to keep them.
+/// The lists and the question. `Some(true)` to go ahead, `Some(false)` to keep everything.
 fn listed(ui: &mut egui::Ui, survey: &Survey) -> Option<bool> {
-    ui.label(format!(
-        "Nothing names these folders in {}: not the show, not Undo or Redo, not its autosave \
-         and not another show file beside it.",
-        survey.root.display()
-    ));
-    ui.add_space(4.0);
     let now = std::time::SystemTime::now();
+    let secs = lumap_session::mappings::now_unix();
     egui::ScrollArea::vertical()
-        .max_height(220.0)
+        .max_height(260.0)
         .show(ui, |ui| {
-            for folder in &survey.unused {
-                ui.label(RichText::new(folder.line(now)).monospace());
+            if !survey.unused.is_empty() {
+                ui.label(format!(
+                    "Nothing names these folders in {}: not the show, not Undo or Redo, not its \
+                     autosave and not another show lumap knows of. They are moved to {} and kept \
+                     there for {KEPT_DAYS} days ({} in all).",
+                    survey.root.display(),
+                    survey.root.join(REMOVED).display(),
+                    unused::size_words(survey.bytes())
+                ));
+                for folder in &survey.unused {
+                    ui.label(RichText::new(folder.line(now)).monospace());
+                }
+            }
+            if !survey.expired.is_empty() {
+                ui.add_space(4.0);
+                ui.colored_label(
+                    crate::theme::LIVE,
+                    format!(
+                        "These were removed more than {KEPT_DAYS} days ago and are now deleted \
+                         for good. This cannot be undone."
+                    ),
+                );
+                for old in &survey.expired {
+                    ui.label(RichText::new(old.line(secs)).monospace());
+                }
             }
         });
-    ui.label(format!(
-        "{} in all. They are moved to {} and kept there for {KEPT_DAYS} days, then deleted for \
-         good.",
-        unused::size_words(survey.bytes()),
-        survey.root.join(DELETED).display()
-    ));
+    ui.label(RichText::new(UNSEEN).weak());
     ui.add_space(10.0);
     let mut answer = None;
     ui.horizontal(|ui| {
@@ -134,7 +152,12 @@ fn listed(ui: &mut egui::Ui, survey: &Survey) -> Option<bool> {
         if keep.clicked() {
             answer = Some(false);
         }
-        if crate::theme::danger_button(ui, REMOVE).clicked() {
+        let label = if survey.expired.is_empty() {
+            REMOVE
+        } else {
+            REMOVE_AND_DELETE
+        };
+        if crate::theme::danger_button(ui, label).clicked() {
             answer = Some(true);
         }
     });
@@ -142,21 +165,37 @@ fn listed(ui: &mut egui::Ui, survey: &Survey) -> Option<bool> {
 }
 
 impl crate::editor::LumapApp {
-    /// Runs what the window asked for: looks at the scan folder, or moves the scans the person
-    /// agreed to (each looked at again first). Refused while a scan runs.
+    /// The show files lumap knows of besides the open one: the recent list and the playlist.
+    fn known_shows(&self) -> Vec<PathBuf> {
+        let mut shows = self.settings.recent.clone();
+        let playlist = &self.panels.playlist.playlist.entries;
+        shows.extend(playlist.iter().map(|e| PathBuf::from(&e.path)));
+        shows
+    }
+
+    /// Runs what the window asked for: looks at the scan folder, or moves and deletes what the
+    /// person agreed to (each looked at again first). Refused while a scan runs or another
+    /// lumap holds the one-lumap lock.
     pub(in crate::editor) fn run_unused_scans(&mut self, what: Do) {
         let scanning = self.scan.is_some();
+        let others = self.known_shows();
+        let alone = crate::one_lumap::alone().map_err(str::to_string);
         match what {
             Do::Ask => {
-                self.panels.unused_scans = Some(match unused::survey(&self.editor, scanning) {
+                let looked = alone.and_then(|()| unused::survey(&self.editor, scanning, others));
+                self.panels.unused_scans = Some(match looked {
                     Ok(survey) => Ask::Listed(survey),
                     Err(why) => Ask::Refused(why),
                 });
             }
-            Do::Remove(chosen) => match unused::remove(&self.editor, scanning, &chosen) {
-                Ok(moved) => self.editor.status = moved.said(),
-                Err(why) => self.panels.unused_scans = Some(Ask::Refused(why)),
-            },
+            Do::Remove(chosen) => {
+                let done =
+                    alone.and_then(|()| unused::remove(&self.editor, scanning, others, &chosen));
+                match done {
+                    Ok(moved) => self.editor.status = moved.said(),
+                    Err(why) => self.panels.unused_scans = Some(Ask::Refused(why)),
+                }
+            }
         }
     }
 }

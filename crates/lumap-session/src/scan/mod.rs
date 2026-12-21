@@ -32,6 +32,8 @@ pub mod takes;
 pub mod text_bands;
 pub mod times;
 pub mod unused;
+mod unused_names;
+mod unused_removed;
 pub mod walkaround_store;
 pub use lumap_vision::walkaround;
 pub use store::room_model_io::{load_room_model, save_room_model};

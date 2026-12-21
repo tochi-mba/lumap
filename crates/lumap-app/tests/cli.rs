@@ -766,7 +766,7 @@ fn plant_scan(at: &Path, what: &str) {
 }
 
 /// `lumap scans --clean` lists only what nothing names and changes nothing; `--yes` moves it
-/// whole into `deleted/`, never while an editor is open, and a file beside the show that does
+/// whole into `.lumap-removed/`, never while an editor is open, and a file beside the show that does
 /// not read refuses.
 #[test]
 fn scans_clean_lists_by_default_and_moves_only_with_yes() {
@@ -802,7 +802,7 @@ fn scans_clean_lists_by_default_and_moves_only_with_yes() {
             .and(predicate::str::contains("left (").not()),
     );
     assert!(old.join("scan.toml").is_file());
-    assert!(!root.join("deleted").exists());
+    assert!(!root.join(".lumap-removed").exists());
 
     // An open editor holds the lock: --yes moves nothing.
     let open_editor = lumap_session::folders::hold_lock(&config.join("lumap.lock")).unwrap();
@@ -829,13 +829,22 @@ fn scans_clean_lists_by_default_and_moves_only_with_yes() {
         .stdout(predicate::str::contains("30 days"));
     assert!(!old.exists());
     assert!(root.join("left").join("scan.toml").is_file());
-    let moved: Vec<_> = std::fs::read_dir(root.join("deleted"))
+    let holds: Vec<_> = std::fs::read_dir(root.join(".lumap-removed"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .collect();
-    assert_eq!(moved.len(), 1);
-    assert_eq!(
-        std::fs::read(moved[0].join("captures").join("one.png")).unwrap(),
-        bytes
-    );
+    assert_eq!(holds.len(), 1);
+    let moved = holds[0]
+        .join("left.take-old")
+        .join("captures")
+        .join("one.png");
+    assert_eq!(std::fs::read(moved).unwrap(), bytes);
+    // A folder given in place of the show's file is said to be one.
+    lumap()
+        .env("LUMAP_CONFIG_DIR", &config)
+        .args(["scans", "--clean"])
+        .arg(dir.path())
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("is a folder"));
 }

@@ -23,6 +23,7 @@
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
@@ -91,8 +92,45 @@ pub struct Guard {
     slot: Arc<Mutex<Option<File>>>,
 }
 
+/// True once this process holds the lock (see [`alone`]).
+static HELD: AtomicBool = AtomicBool::new(false);
+
+/// Said when another lumap holds the lock.
+pub const ANOTHER_OPEN: &str = "Another lumap is open on this computer, and lumap cannot see what its Undo and Redo bring back. Close it first.";
+
+/// Ok when no other lumap with these settings is open: this one holds the lock, or nobody does.
+/// An editor started with another settings folder is not seen.
+///
+/// # Errors
+///
+/// [`ANOTHER_OPEN`] while another lumap holds the lock, and a sentence when it cannot be asked.
+pub fn alone() -> Result<(), &'static str> {
+    if HELD.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    let Some(marker) = marker() else {
+        return Err(
+            "lumap has no settings folder here, so it cannot tell whether another lumap is open.",
+        );
+    };
+    // Asked a few times: another thread of this lumap may be asking at the same moment.
+    for _ in 0..5 {
+        match lumap_session::folders::hold_lock(&marker) {
+            Ok(_) => return Ok(()),
+            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(40)),
+            Err(TryLockError::Error(_)) => {
+                return Err("lumap could not tell whether another lumap is open on this computer.")
+            }
+        }
+    }
+    Err(ANOTHER_OPEN)
+}
+
 impl Guard {
     fn with(file: Option<File>) -> Self {
+        if file.is_some() {
+            HELD.store(true, Ordering::Relaxed);
+        }
         Self {
             slot: Arc::new(Mutex::new(file)),
         }
@@ -171,6 +209,7 @@ fn keep_asking(marker: &Path, slot: &Weak<Mutex<Option<File>>>) {
         match lumap_session::folders::hold_lock(marker) {
             Ok(file) => {
                 *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(file);
+                HELD.store(true, Ordering::Relaxed);
                 log::info!("the lumap before this restart has ended; this one holds the marker");
                 return;
             }

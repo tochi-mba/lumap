@@ -27,6 +27,8 @@ fn on_map(dir: &Path) -> Harness<'static, LumapApp> {
     let show = dir.join("gala.lumap.toml");
     project.save(&show).unwrap();
     let mut h = harness(Editor::open(&show).unwrap());
+    // No show another test left on the recent list counts here.
+    h.state_mut().settings.recent.clear();
     design_surfaces(&mut h);
     h
 }
@@ -60,15 +62,16 @@ fn the_tools_menu_lists_only_unused_scans_and_moves_them_only_when_told() {
     click(&mut h, REMOVE);
     assert!(!old.exists());
     assert!(root.join("left").join("scan.toml").is_file());
-    let moved: Vec<_> = std::fs::read_dir(root.join("deleted"))
+    let holds: Vec<_> = std::fs::read_dir(root.join(".lumap-removed"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .collect();
-    assert_eq!(moved.len(), 1);
-    assert_eq!(
-        std::fs::read(moved[0].join("captures").join("one.png")).unwrap(),
-        before
-    );
+    assert_eq!(holds.len(), 1);
+    let moved = holds[0]
+        .join("left.take-old")
+        .join("captures")
+        .join("one.png");
+    assert_eq!(std::fs::read(moved).unwrap(), before);
 
     // Now nothing is unused.
     open_window(&mut h);

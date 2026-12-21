@@ -81,29 +81,37 @@ size while it was being scanned keeps the scan it had, and so do its surfaces.
 `<show>.scan` folder that nothing names any more, each with its size and when it last changed,
 and asks before it does anything. *Keep them* is the default (Enter and Escape keep them too);
 only *Move these scans away* moves them. From the command line, `lumap scans --clean
-show.lumap.toml` prints the same list and moves nothing; add `--yes` to move them, which it
-refuses while lumap is open on the computer, since it cannot see what that window's Undo and
-Redo bring back.
+show.lumap.toml` prints the same list and changes nothing; add `--yes` to go ahead. Both refuse
+while another lumap is open on the computer, since they cannot see what its Undo and Redo bring
+back; a lumap started with another settings folder cannot be seen at all, so close any other
+lumap first.
 
 A folder is listed only when it holds a whole scan (its `scan.toml`), is a projector's folder or
 a scan taken in beside one (`<projector>.take-...`), and nothing names it: not the show as it
-is in the window, saved or not, not a step of Undo or Redo, not a scan the window loaded this
-session, not its autosave, and not any show, autosave or room mapping file in the show's own
-folder (`gala.toml`, `gala.lumap`, `gala.lumap.toml` and a copy a file manager made beside them
-all count, by every scan and media name they hold and by any path in them that ends in the
-folder's name). The `walkaround` and `deleted` folders are never listed.
+is in the window, saved or not; not any state Undo or Redo can bring back, whatever the step;
+not the changes on the undo-tonight list; not a scan the window loaded this session; not its
+autosave; not any show, autosave or room mapping file in the show's own folder (`gala.toml`,
+`gala.lumap`, `gala.lumap.toml` and a copy a file manager made beside them all count); and not
+the shows on the recent list or in the playlist, wherever they are. Each counts by every scan
+and media name it holds and by any path in it that ends in the folder's name. A TOML file in the
+show's folder that is plainly not a show counts only by its text. The `walkaround` folder is
+never listed.
 
 It lists nothing and says why while the show has never been saved, while a scan runs, during a
-show, while a file in the show's folder cannot be read as a show or a room mapping (move it out
-or open it in lumap and save it), while the show or its autosave names a scan that is not on
-this computer, and while a link or junction stands where a scan folder would be: lumap never
-moves a scan through a link.
+show, while a rule is being tried, while a file that could be a show cannot be read as one (move
+it out or open it in lumap and save it), while a show on the recent list or in the playlist is
+on a drive or in a folder that is not here, while the show or its autosave names a scan that is
+not on this computer, and while a link or junction stands where a scan folder would be: lumap
+never moves a scan through a link.
 
-Moving is a rename on the same disk, never a copy: each folder goes whole into
-`<show>.scan/deleted/<seconds>-<name>`, and the status bar says where. lumap keeps them there
-for 30 days, as it keeps a deleted room, and deletes them for good the next time scans are
-removed after that. To bring one back within those days, move its folder back by hand and give
-it its old name.
+Moving is a rename on the same disk, never a copy: each folder goes whole into a folder of its
+own in `<show>.scan/.lumap-removed/`, beside a small file that says lumap moved it and when, and
+the status bar says where. After 30 days, as for a deleted room, the same window and command
+list it again under *These were removed more than 30 days ago*, and it is deleted for good only
+when you go ahead (the button then reads *Move and delete as listed*). lumap never deletes
+anything in that folder without its file, nor one whose date is before 2020 or ahead of the
+computer's clock, so a wrong clock keeps scans longer, never shorter. To bring one back within
+those days, move its folder back into `<show>.scan` by hand.
 
 ## How the scan checks itself
 

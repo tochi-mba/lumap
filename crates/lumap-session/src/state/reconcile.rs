@@ -143,19 +143,34 @@ impl Editor {
         Some(names)
     }
 
-    /// Every show an undo or a redo step can bring back whole, both sides of each step (only
-    /// whole-show steps change a projector's scan). `None` when a step cannot be read.
+    /// Every state of the show an undo or a redo step can bring back, rebuilt on copies of the
+    /// show (each undo step reverted in turn, each redo step applied in turn), whatever kind of
+    /// step it is, and both sides of every change on the undo-tonight list. `None` when a step
+    /// cannot be read.
     pub(crate) fn shows_in_history(&self) -> Option<Vec<Arc<Project>>> {
         let mut shows = Vec::new();
-        let undo = (0..self.history.undo_len()).map(|i| self.history.command_at(i));
-        let redo = (0..self.history.redo_len()).map(|i| self.history.redo_command_at(i));
-        for step in undo.chain(redo) {
-            if let Some(snap) = step?.as_any().downcast_ref::<Snapshot>() {
-                shows.push(Arc::clone(&snap.before));
-                shows.push(Arc::clone(&snap.after));
+        let mut back = self.project.clone();
+        for i in (0..self.history.undo_len()).rev() {
+            self.history.command_at(i)?.revert(&mut back);
+            shows.push(Arc::new(back.clone()));
+        }
+        let mut ahead = self.project.clone();
+        for i in (0..self.history.redo_len()).rev() {
+            self.history.redo_command_at(i)?.apply(&mut ahead);
+            shows.push(Arc::new(ahead.clone()));
+        }
+        for entry in &self.bus.tonight {
+            if let super::command_bus::TonightRevert::Project { before, after } = &entry.revert {
+                shows.push(Arc::clone(before));
+                shows.push(Arc::clone(after));
             }
         }
         Some(shows)
+    }
+
+    /// True while a rule is being tried: the show it would put back is held aside.
+    pub(crate) fn trying_a_rule(&self) -> bool {
+        self.rules.tried.is_some()
     }
 
     /// Reconciles transient editor runtime state after `self.project` transitions from `prev`

@@ -4,34 +4,37 @@
 //! A room scan is hours of a person's work, so this refuses rather than guesses. A folder is
 //! listed only when it is a projector's folder (`<id>`) or a scan taken in beside one
 //! (`<id>.take-...`), a real folder (never a link or a junction) right inside the scan folder
-//! holding a whole scan (its `scan.toml`), and named by none of: the open show as it is now, a step of its undo or redo history, a scan
-//! the window loaded or named this session, and every show, autosave or room mapping file in the
-//! show's own folder (`a.toml`, `a.lumap` and `a.lumap.toml` share `a.scan`, and so do copies a
-//! file manager makes beside them). A file there counts by every scan and media name it holds
-//! and by any path in its text that ends in the folder's name. Nothing is listed while the show
-//! has never been saved, while a scan runs, during a show, while a file in the show's folder
-//! cannot be read as a show or a room mapping, while the show or its autosave names a scan
-//! folder that is not there, while the undo history cannot be read, or while a link or junction
-//! stands where a scan folder would be.
+//! holding a whole scan (its `scan.toml`), and named by none of (see `unused_names`): the open
+//! show as it is now; every state its undo and redo steps can bring back; the undo-tonight list;
+//! a scan the window loaded or named this session; every show, autosave or room mapping file in
+//! the show's own folder (`a.toml`, `a.lumap`, `a.lumap.toml` and copies a file manager makes
+//! beside them share `a.scan`); and the shows on the recent list and in the playlist. A file
+//! counts by every scan and media name it holds and by any path in its text that ends in the
+//! folder's name.
 //!
-//! Removing moves each folder whole, by a rename on the same disk, into
-//! `<show>.scan/deleted/<seconds>-<name>`. Folders there are deleted for good after
-//! [`KEPT_DAYS`], the rule saved room spots follow (see `mappings::delete_in`), the next time
-//! scans are removed.
+//! Nothing is listed while the show has never been saved, while a scan runs, during a show,
+//! while a rule is being tried, while a file that could be a show does not read as one, while a
+//! show lumap knows of is on a drive or in a folder that is not here, while the show or its
+//! autosave names a scan folder that is not there, while the undo history cannot be read, or
+//! while a link or junction stands where a scan folder would be.
+//!
+//! Removing moves each folder whole, by a rename on the same disk, into the scan folder's
+//! [`REMOVED`] folder beside a marker (see `unused_removed`). After [`KEPT_DAYS`] (the rule
+//! deleted rooms follow, `mappings::DELETED_DAYS`) they are listed again, to be deleted for good
+//! only when the person agrees.
 
+use super::unused_names::{missing_in, read_folder, read_others, Names};
 use super::{folders, scan_root};
 use crate::state::Editor;
-use lumap_core::mapping::Mapping;
 use lumap_core::Project;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-/// The folder inside the scan folder removed scans are moved to.
-pub const DELETED: &str = "deleted";
+pub use super::unused_removed::{Expired, REMOVED};
 
-/// Days a removed scan is kept in [`DELETED`] before it is deleted for good.
+/// Days a removed scan is kept in [`REMOVED`] before it is offered for deleting for good.
 pub const KEPT_DAYS: u64 = crate::mappings::DELETED_DAYS;
 
 /// Said when the show was never saved.
@@ -42,6 +45,9 @@ pub const SHOW_RUNNING: &str = "Leave show mode first: scans are not removed dur
 /// Said while a scan runs.
 pub const SCANNING: &str =
     "Wait for the scan to finish: its new folder is not named by the show until it is taken in.";
+/// Said while a rule is being tried.
+pub const TRYING: &str =
+    "Put back or keep the rule you are trying first: the show it would put back may name scans.";
 /// Said when the undo history cannot be read.
 pub const HISTORY: &str = "lumap cannot read every step of Undo and Redo, so it cannot tell \
      which scans they bring back. Save and open the show again, then try again.";
@@ -78,13 +84,15 @@ impl Unused {
     }
 }
 
-/// What the scan folder holds that nothing names.
+/// What the scan folder holds that nothing names, and the removed scans past their days.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Survey {
     /// The show's scan folder.
     pub root: PathBuf,
     /// The folders nothing names, by name.
     pub unused: Vec<Unused>,
+    /// Scans removed more than [`KEPT_DAYS`] ago, to delete for good.
+    pub expired: Vec<Expired>,
 }
 
 impl Survey {
@@ -93,28 +101,47 @@ impl Survey {
     pub fn bytes(&self) -> u64 {
         self.unused.iter().map(|u| u.bytes).sum()
     }
+
+    /// True when there is nothing to ask about.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.unused.is_empty() && self.expired.is_empty()
+    }
+
+    /// Every folder the person is asked about: the unused scans and the removed ones to delete.
+    #[must_use]
+    pub fn chosen(&self) -> Vec<PathBuf> {
+        let unused = self.unused.iter().map(|u| u.folder.clone());
+        unused
+            .chain(self.expired.iter().map(|e| e.hold.clone()))
+            .collect()
+    }
 }
 
-/// What the open show holds besides its file: the show as it is now, every show its undo and
-/// redo steps can bring back, and the scan folders the window loaded or named.
+/// What the open show holds besides its file: the show as it is now, every show its history can
+/// bring back, the scan folders the window loaded or named, and the other shows lumap knows of.
 #[derive(Debug, Clone, Default)]
 pub struct Open {
     /// The show as it is in the window, saved or not.
     pub current: Option<Project>,
-    /// Both sides of every whole-show undo and redo step.
+    /// Every state the history (and the undo-tonight list) can bring back.
     pub history: Vec<Arc<Project>>,
     /// Scan folders the window loaded or named this session.
     pub folders: Vec<PathBuf>,
+    /// Show files on the recent list and in the playlist.
+    pub others: Vec<PathBuf>,
 }
 
-/// What was moved, and where to.
+/// What was moved or deleted, and where to.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Moved {
     /// The folder they went to.
-    pub deleted: PathBuf,
+    pub removed: PathBuf,
     /// The folders moved.
     pub moved: Vec<Unused>,
-    /// The folders that stayed, and why.
+    /// The removed scans deleted for good.
+    pub deleted: Vec<Expired>,
+    /// What stayed, and why.
     pub stayed: Vec<(String, String)>,
 }
 
@@ -127,13 +154,20 @@ impl Moved {
         } else {
             let bytes = self.moved.iter().map(|u| u.bytes).sum();
             format!(
-                "Moved {} ({}) to {}. lumap keeps them there for {KEPT_DAYS} days, then \
-                 deletes them for good.",
+                "Moved {} ({}) to {}. lumap keeps them there for {KEPT_DAYS} days, then asks \
+                 before it deletes them for good.",
                 lumap_core::words::count(self.moved.len(), "unused scan"),
                 size_words(bytes),
-                self.deleted.display()
+                self.removed.display()
             )
         };
+        if !self.deleted.is_empty() {
+            let _ = write!(
+                out,
+                " Deleted {} removed more than {KEPT_DAYS} days ago for good.",
+                lumap_core::words::count(self.deleted.len(), "scan")
+            );
+        }
         for (name, why) in &self.stayed {
             let _ = write!(out, " {name} stayed where it was: {why}.");
         }
@@ -155,15 +189,23 @@ pub fn size_words(bytes: u64) -> String {
     }
 }
 
-/// What the open show in `editor` holds besides its file, and its file. Refused during a show,
-/// while a scan runs (`scanning`, or a pattern is up), for a show never saved, and when an undo
-/// or redo step cannot be read.
-pub fn open_of(editor: &Editor, scanning: bool) -> Result<(PathBuf, Open), String> {
+/// What the open show in `editor` holds besides its file, and its file. `others` are the show
+/// files lumap knows of elsewhere. Refused during a show, while a scan runs (`scanning`, or a
+/// pattern is up), while a rule is tried, for a show never saved, and when a step of the
+/// history cannot be read.
+pub fn open_of(
+    editor: &Editor,
+    scanning: bool,
+    others: Vec<PathBuf>,
+) -> Result<(PathBuf, Open), String> {
     if editor.show_mode {
         return Err(SHOW_RUNNING.into());
     }
     if scanning || editor.scan_pattern.is_some() {
         return Err(SCANNING.into());
+    }
+    if editor.trying_a_rule() {
+        return Err(TRYING.into());
     }
     let path = editor.path.clone().ok_or(NOT_SAVED)?;
     let history = editor.shows_in_history().ok_or(HISTORY)?;
@@ -175,152 +217,31 @@ pub fn open_of(editor: &Editor, scanning: bool) -> Result<(PathBuf, Open), Strin
             current: Some(editor.project.clone()),
             history,
             folders: held,
+            others,
         },
     ))
 }
 
 /// The scan folders of the show open in `editor` that nothing names (see the module).
-pub fn survey(editor: &Editor, scanning: bool) -> Result<Survey, String> {
-    let (path, open) = open_of(editor, scanning)?;
-    survey_show(&path, &open)
+pub fn survey(editor: &Editor, scanning: bool, others: Vec<PathBuf>) -> Result<Survey, String> {
+    let (path, open) = open_of(editor, scanning, others)?;
+    survey_show(&path, &open, crate::mappings::now_unix())
 }
 
-/// Moves the folders in `chosen` that are still unused (looked at again now) out of the show
-/// open in `editor`'s scan folder (see the module).
-pub fn remove(editor: &Editor, scanning: bool, chosen: &[PathBuf]) -> Result<Moved, String> {
-    let (path, open) = open_of(editor, scanning)?;
+/// Moves the folders in `chosen` that are still unused, and deletes the removed scans in it
+/// still past their days (all looked at again now), for the show open in `editor`.
+pub fn remove(
+    editor: &Editor,
+    scanning: bool,
+    others: Vec<PathBuf>,
+    chosen: &[PathBuf],
+) -> Result<Moved, String> {
+    let (path, open) = open_of(editor, scanning, others)?;
     remove_from_show(&path, &open, chosen, crate::mappings::now_unix())
 }
 
-/// A file in a show's folder that may name scans: a show, an autosave or a room mapping.
-fn may_name_scans(file: &Path) -> bool {
-    let name = file
-        .file_name()
-        .map(|n| n.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    [".toml", ".lumap", ".autosave"]
-        .iter()
-        .any(|end| name.ends_with(end))
-}
-
-/// The scan and media folders `project` names, from its folder `base`.
-fn names_in(project: &Project, base: &Path) -> Vec<PathBuf> {
-    let scans = project.outputs.iter().filter_map(|o| o.scan.clone());
-    scans
-        .chain(super::home::media_names(project))
-        .filter(|n| !n.is_empty())
-        .map(|n| lumap_sources::resolve(&n, base))
-        .collect()
-}
-
-/// The scan folders `project` names, from `base`, that are not there.
-fn missing_in(project: &Project, base: &Path) -> Option<PathBuf> {
-    project
-        .outputs
-        .iter()
-        .filter_map(|o| o.scan.as_deref())
-        .map(|s| lumap_sources::resolve(s, base))
-        .find(|at| at.symlink_metadata().is_err())
-}
-
-/// True when `text` holds a path that ends in the folder `name` (after `/` or `\`, and before
-/// anything that cannot be part of a folder's name). Letters are compared without case, as
-/// Windows does.
-fn mentions(text: &str, name: &str) -> bool {
-    let (text, name) = (text.to_ascii_lowercase(), name.to_ascii_lowercase());
-    text.match_indices(&name).any(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        let after = text[at + name.len()..].chars().next();
-        matches!(before, Some('/' | '\\'))
-            && !after.is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-    })
-}
-
-/// Everything that names a scan folder: paths, and texts any path in which counts.
-#[derive(Default)]
-struct Names {
-    paths: Vec<PathBuf>,
-    texts: Vec<String>,
-}
-
-impl Names {
-    fn add_show(&mut self, project: &Project, base: &Path) {
-        self.paths.extend(names_in(project, base));
-        if let Ok(text) = project.to_toml() {
-            self.texts.push(text);
-        }
-    }
-
-    /// True when anything names the folder `dir`, called `name`.
-    fn name(&self, dir: &Path, name: &str) -> bool {
-        self.paths
-            .iter()
-            .any(|p| p.starts_with(dir) || folders::overlap(p, dir))
-            || self.texts.iter().any(|t| mentions(t, name))
-    }
-}
-
-/// Reads every file in the show's folder `base` that may name scans (and `extra`, the show's
-/// own file and autosave, whatever they are called). Refuses when one cannot be read as a show
-/// or a room mapping, or when the show's file or autosave names a scan that is not there.
-fn read_files(base: &Path, own: &[PathBuf], names: &mut Names) -> Result<(), String> {
-    let entries = std::fs::read_dir(base).map_err(|e| {
-        format!(
-            "lumap could not read the show's folder {}: {e}",
-            base.display()
-        )
-    })?;
-    let mut files: Vec<PathBuf> = Vec::new();
-    for entry in entries {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        if path.is_file() && may_name_scans(&path) {
-            files.push(path);
-        }
-    }
-    for path in own {
-        if path.symlink_metadata().is_ok() && !files.contains(path) {
-            files.push(path.clone());
-        }
-    }
-    for path in &files {
-        let text = std::fs::read_to_string(path).map_err(|e| unreadable(path, &e.to_string()))?;
-        if let Ok(project) = Project::from_toml(&text) {
-            if own.contains(path) {
-                if let Some(gone) = missing_in(&project, base) {
-                    return Err(format!(
-                        "{} names the scan {}, which is not on this computer. Nothing is \
-                         removed while a scan the show names is missing.",
-                        path.display(),
-                        gone.display()
-                    ));
-                }
-            }
-            names.add_show(&project, base);
-        } else if let Ok(mapping) = Mapping::load(path) {
-            let scans = mapping.outputs.iter().filter_map(|o| o.scan.as_deref());
-            names
-                .paths
-                .extend(scans.map(|s| lumap_sources::resolve(s, base)));
-        } else {
-            return Err(unreadable(
-                path,
-                "it is not a show or a room mapping lumap can read",
-            ));
-        }
-        names.texts.push(text);
-    }
-    Ok(())
-}
-
-fn unreadable(path: &Path, why: &str) -> String {
-    format!(
-        "{} may name scans, and lumap cannot read it ({why}). Nothing is removed until it can: \
-         move the file out of the show's folder, or open it in lumap and save it.",
-        path.display()
-    )
-}
-
-fn linked(path: &Path) -> String {
+/// Said when a link stands where lumap would move a folder.
+pub(super) fn linked(path: &Path) -> String {
     format!(
         "{} is a link to another folder. lumap never removes scans through a link: remove it \
          yourself or put the folder there.",
@@ -330,9 +251,8 @@ fn linked(path: &Path) -> String {
 
 /// True when `name` can be a scan folder this lists: a projector's own, or a take beside one.
 fn is_scan_name(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
     // The walkaround photos' folder (`walkaround_store::folder`) is not a scan.
-    if lower == DELETED || lower == "walkaround" {
+    if name.eq_ignore_ascii_case("walkaround") {
         return false;
     }
     folders::is_plain_name(name) || folders::take_of(name).is_some()
@@ -349,9 +269,7 @@ fn scan_folders(root: &Path) -> Result<Vec<(PathBuf, String)>, String> {
             continue;
         };
         let meta = path.symlink_metadata().map_err(|e| e.to_string())?;
-        if meta.file_type().is_symlink()
-            && (is_scan_name(&name) || name.eq_ignore_ascii_case(DELETED))
-        {
+        if meta.file_type().is_symlink() && is_scan_name(&name) {
             return Err(linked(&path));
         }
         if !meta.is_dir() || !is_scan_name(&name) {
@@ -373,7 +291,7 @@ fn scan_folders(root: &Path) -> Result<Vec<(PathBuf, String)>, String> {
 }
 
 /// The bytes in `dir` and when its newest file changed, never following a link.
-fn measure(dir: &Path) -> std::io::Result<(u64, Option<SystemTime>)> {
+pub(super) fn measure(dir: &Path) -> std::io::Result<(u64, Option<SystemTime>)> {
     let (mut bytes, mut newest) = (0, None);
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
@@ -390,29 +308,13 @@ fn measure(dir: &Path) -> std::io::Result<(u64, Option<SystemTime>)> {
     Ok((bytes, newest))
 }
 
-/// The scan folders of the show saved at `show` that nothing names, with `open` what the
-/// window holds besides its file (empty from the command line). See the module for the rule
-/// and every refusal.
-pub fn survey_show(show: &Path, open: &Open) -> Result<Survey, String> {
-    let show = std::path::absolute(show).map_err(|e| e.to_string())?;
-    if !show.is_file() {
-        return Err(NOT_SAVED.into());
-    }
+/// Everything that names a scan folder of the show at `show` (absolute), with `open`.
+fn names_for(show: &Path, open: &Open) -> Result<Names, String> {
     let base = show.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let root = scan_root(&show);
-    let mut survey = Survey {
-        root: root.clone(),
-        unused: Vec::new(),
-    };
-    match root.symlink_metadata() {
-        Err(_) => return Ok(survey),
-        Ok(meta) if meta.file_type().is_symlink() => return Err(linked(&root)),
-        Ok(meta) if !meta.is_dir() => return Ok(survey),
-        Ok(_) => {}
-    }
     let mut names = Names::default();
-    let own = [show.clone(), crate::autosave::autosave_path(&show)];
-    read_files(&base, &own, &mut names)?;
+    let own = [show.to_path_buf(), crate::autosave::autosave_path(show)];
+    read_folder(&base, &own, &mut names)?;
+    read_others(&open.others, show, &mut names)?;
     if let Some(current) = &open.current {
         if let Some(gone) = missing_in(current, &base) {
             return Err(format!(
@@ -427,14 +329,36 @@ pub fn survey_show(show: &Path, open: &Open) -> Result<Survey, String> {
         names.add_show(step, &base);
     }
     names.paths.extend(open.folders.iter().cloned());
-    let deleted = root.join(DELETED);
-    if deleted.join("scan.toml").exists() || names.paths.iter().any(|p| p.starts_with(&deleted)) {
+    Ok(names)
+}
+
+/// The scan folders of the show saved at `show` that nothing names, and the removed scans past
+/// their days at `now` (seconds since 1970), with `open` what lumap holds besides the show's
+/// file (empty but for `others` from the command line). See the module for the rule and every
+/// refusal.
+pub fn survey_show(show: &Path, open: &Open, now: u64) -> Result<Survey, String> {
+    let show = std::path::absolute(show).map_err(|e| e.to_string())?;
+    if show.is_dir() {
         return Err(format!(
-            "A projector's scan is in {}, the folder removed scans go to. Rename that \
-             projector first.",
-            deleted.display()
+            "{} is a folder. Give the show's file, such as gala.lumap.toml.",
+            show.display()
         ));
     }
+    if !show.is_file() {
+        return Err(NOT_SAVED.into());
+    }
+    let root = scan_root(&show);
+    let mut survey = Survey {
+        root: root.clone(),
+        ..Survey::default()
+    };
+    match root.symlink_metadata() {
+        Err(_) => return Ok(survey),
+        Ok(meta) if meta.file_type().is_symlink() => return Err(linked(&root)),
+        Ok(meta) if !meta.is_dir() => return Ok(survey),
+        Ok(_) => {}
+    }
+    let names = names_for(&show, open)?;
     for (dir, name) in scan_folders(&root)? {
         if names.name(&dir, &name) {
             continue;
@@ -448,107 +372,44 @@ pub fn survey_show(show: &Path, open: &Open) -> Result<Survey, String> {
             newest,
         });
     }
+    survey.expired = super::unused_removed::expired(&root, &names, now)?;
     Ok(survey)
 }
 
-/// The [`DELETED`] folder of `root`, made when it is not there. Refused when it is a link or
-/// not a folder.
-fn deleted_folder(root: &Path) -> Result<PathBuf, String> {
-    let deleted = root.join(DELETED);
-    match deleted.symlink_metadata() {
-        Ok(meta) if meta.file_type().is_symlink() => return Err(linked(&deleted)),
-        Ok(meta) if !meta.is_dir() => {
-            return Err(format!("{} is a file, not a folder.", deleted.display()))
-        }
-        Ok(_) => {}
-        Err(_) => std::fs::create_dir(&deleted).map_err(|e| e.to_string())?,
-    }
-    folders::strictly_inside(&deleted, root).map_err(|e| e.to_string())?;
-    Ok(deleted)
-}
-
-/// When the folder `name` in [`DELETED`] was moved there, in seconds.
-fn moved_at(name: &str) -> Option<u64> {
-    name.split_once('-')?.0.parse().ok()
-}
-
-/// Deletes for good the folders moved into `deleted` more than [`KEPT_DAYS`] before `now`.
-fn empty_deleted(deleted: &Path, now: u64) {
-    let Ok(entries) = std::fs::read_dir(deleted) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(at) = moved_at(&name) else {
-            continue;
-        };
-        let real_dir = entry
-            .path()
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink());
-        if real_dir && now.saturating_sub(at) > KEPT_DAYS * 86_400 {
-            if let Err(e) = folders::remove_inside(&entry.path(), deleted) {
-                log::warn!(
-                    "an old removed scan stays at {}: {e}",
-                    entry.path().display()
-                );
-            }
-        }
-    }
-}
-
 /// Moves the folders in `chosen` that are still unused when looked at again now (see
-/// [`survey_show`]) into the scan folder's [`DELETED`] folder, each by a rename, at `now`
-/// (seconds since 1970). Folders moved there more than [`KEPT_DAYS`] before are deleted first.
+/// [`survey_show`]) into the scan folder's [`REMOVED`] folder, each by a rename, at `now`
+/// (seconds since 1970), and deletes for good the removed scans in `chosen` still past their
+/// days. Nothing the person was not shown goes.
 pub fn remove_from_show(
     show: &Path,
     open: &Open,
     chosen: &[PathBuf],
     now: u64,
 ) -> Result<Moved, String> {
-    let survey = survey_show(show, open)?;
-    let going: Vec<&Unused> = survey
-        .unused
-        .iter()
-        .filter(|u| chosen.contains(&u.folder))
-        .collect();
-    let mut moved = Moved {
-        deleted: survey.root.join(DELETED),
+    let survey = survey_show(show, open, now)?;
+    let mut done = Moved {
+        removed: survey.root.join(REMOVED),
         ..Moved::default()
     };
-    if going.is_empty() {
-        return Ok(moved);
-    }
-    let deleted = deleted_folder(&survey.root)?;
-    empty_deleted(&deleted, now);
-    for unused in going {
-        match move_one(unused, &survey.root, &deleted, now) {
+    for unused in survey.unused.iter().filter(|u| chosen.contains(&u.folder)) {
+        match super::unused_removed::move_away(&unused.folder, &unused.name, &survey.root, now) {
             Ok(to) => {
                 log::info!("moved the unused scan {} to {}", unused.name, to.display());
-                moved.moved.push(unused.clone());
+                done.moved.push(unused.clone());
             }
-            Err(e) => moved.stayed.push((unused.name.clone(), e)),
+            Err(e) => done.stayed.push((unused.name.clone(), e)),
         }
     }
-    Ok(moved)
-}
-
-/// Moves one folder into `deleted`, whole, by a rename: never a copy, never through a link.
-fn move_one(unused: &Unused, root: &Path, deleted: &Path, now: u64) -> Result<PathBuf, String> {
-    let meta = unused
-        .folder
-        .symlink_metadata()
-        .map_err(|e| e.to_string())?;
-    if meta.file_type().is_symlink() || !meta.is_dir() {
-        return Err(linked(&unused.folder));
+    for old in survey.expired.iter().filter(|e| chosen.contains(&e.hold)) {
+        match super::unused_removed::delete(old, &survey.root) {
+            Ok(()) => {
+                log::info!("deleted the removed scan {} for good", old.hold.display());
+                done.deleted.push(old.clone());
+            }
+            Err(e) => done.stayed.push((old.name.clone(), e)),
+        }
     }
-    folders::strictly_inside(&unused.folder, root).map_err(|e| e.to_string())?;
-    let to = (now..now + 100)
-        .map(|at| deleted.join(format!("{at}-{}", unused.name)))
-        .find(|p| p.symlink_metadata().is_err())
-        .ok_or("there is no free name for it in the deleted folder")?;
-    std::fs::rename(&unused.folder, &to).map_err(|e| e.to_string())?;
-    Ok(to)
+    Ok(done)
 }
 
 #[cfg(test)]
@@ -556,21 +417,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_path_names_a_folder_only_when_it_ends_in_its_whole_name() {
-        assert!(mentions("scan = \"gala.scan/left\"", "left"));
-        assert!(mentions("scan = 'C:\\\\a\\\\gala.scan\\\\LEFT'", "left"));
-        assert!(!mentions("scan = \"gala.scan/left.take-1\"", "left"));
-        assert!(mentions("scan = \"gala.scan/left.take-1\"", "left.take-1"));
-        assert!(!mentions("id = \"left\"", "left"));
-        assert!(!mentions("scan = \"gala.scan/left-2\"", "left"));
-    }
-
-    #[test]
     fn sizes_read_as_a_person_says_them() {
         assert_eq!(size_words(1), "1 KB");
         assert_eq!(size_words(5 * 1024 * 1024), "5 MB");
         assert_eq!(size_words(3 * 1024 * 1024 * 1024 / 2), "1.5 GB");
-        assert_eq!(moved_at("1766000000-left.take-1a-2-0"), Some(1_766_000_000));
-        assert_eq!(moved_at("left"), None);
     }
 }

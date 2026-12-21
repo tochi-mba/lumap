@@ -204,7 +204,7 @@ enum Command {
     /// List saved room spots in the user library.
     Mappings,
     /// List the room scans in a show's scan folder that nothing names any more, with their
-    /// sizes; with `--yes`, move them into `<show>.scan/deleted`, kept 30 days.
+    /// sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days.
     Scans {
         /// Look for scans nothing names (what this command does; the flag says so in scripts).
         #[arg(long)]
