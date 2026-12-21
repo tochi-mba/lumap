@@ -336,6 +336,11 @@ impl AssistantSidecar for NativeSidecar {
                     } else {
                         notes_file.map(Into::into)
                     },
+                    notes_book: if companion {
+                        None
+                    } else {
+                        crate::consents::default_dir()
+                    },
                     max_turns,
                     max_tokens,
                     system_prompt,

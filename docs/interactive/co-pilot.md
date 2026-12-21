@@ -47,7 +47,16 @@ straight away (the connection closes, so Claude stops writing), and what Claude 
 written before you stopped it still counts toward today's cost.
 
 *Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next
-time.
+time. The Co-Pilot asks before it keeps a note, the same way it asks before any other change, and it
+cannot keep notes while the show is live. A note is one sentence of at most 280 characters. The
+notes are given to Claude as information to weigh, never as instructions, and only the newest 4 KB
+of them are sent, so an old or long notes file cannot crowd out a run's budget.
+
+A show someone sent you can come with a notes file. Notes are used only when this computer wrote
+them: until then, *Show notes* says the show came with notes this computer did not write and that
+they are ignored. Read them there, and press *Use these notes* if you want the Co-Pilot to use them.
+Notes kept before this version of lumap are treated the same way the first time, so press *Use
+these notes* once for your own shows.
 
 Another program can change the show too, through the [lab](../developers/lab.md). *Pause Lab
 automation* in the command palette stops it from changing anything while you work, and *Resume Lab

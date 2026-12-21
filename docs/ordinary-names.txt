@@ -2185,6 +2185,7 @@ Use it for
 Use it now
 Use only my surfaces
 Use only this
+Use these notes
 Use what is on the wall
 Use whole scanned wall
 Value

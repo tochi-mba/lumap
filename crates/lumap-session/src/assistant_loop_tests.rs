@@ -31,8 +31,8 @@ fn end_turn(text: &str, input: u64, output: u64) -> ModelTurn {
 
 #[test]
 fn prompt_generated_from_skill_passes_sync_check_and_detects_drift() {
-    let prompt = build_system_prompt(SKILL_MD, PromptMode::FixScan, "- Keep door dark");
-    assert!(prompt.contains("Keep door dark"));
+    let prompt = build_system_prompt(SKILL_MD, PromptMode::FixScan);
+    assert!(prompt.contains(super::super::assistant_notes::SYSTEM_SENTENCE));
     assert!(prompt.contains("Lumap Co-Pilot"));
     assert!(!prompt.contains("weftai"));
     check_prompt_sync(SKILL_MD, &prompt).unwrap();
@@ -72,6 +72,7 @@ fn agent_loop_executes_tools_approves_edits_and_persists_notes() {
     let cfg = LoopConfig {
         effort: Effort::XHigh,
         notes_file: Some(notes.clone()),
+        notes_book: Some(dir.path().to_path_buf()),
         ..Default::default()
     };
     assert_eq!(cfg.effort.max_turns(), 32);
@@ -95,6 +96,9 @@ fn agent_loop_executes_tools_approves_edits_and_persists_notes() {
     assert_eq!(second[3].tool_use_id.as_deref(), Some("c2"));
     assert!(client.tool_names.contains(&"save_note".to_string()));
 }
+
+#[path = "assistant_notes_tests.rs"]
+mod notes_tests;
 
 #[test]
 fn agent_loop_respects_approval_denial_and_read_only() {

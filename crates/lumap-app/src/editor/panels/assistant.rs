@@ -9,6 +9,7 @@ use crate::settings::Settings;
 use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
 use lumap_core::words::count;
+use lumap_session::assistant_notes as saved_notes;
 
 /// Why the buttons that change the room are greyed out during a show.
 const SHOW_IS_LIVE: &str = "The show is live: Claude cannot change the room until it ends.";
@@ -172,29 +173,55 @@ pub fn show(
                             path: Option<std::path::PathBuf>,
                             at: f64,
                             text: String,
+                            foreign: bool,
                         }
                         let t = ui.input(|i| i.time);
                         let p = editor.path.clone();
                         let cache_id = egui::Id::NULL.with("lumap-assistant-notes-cache");
-                        let notes = match ui.ctx().data(|d| d.get_temp::<CachedNotes>(cache_id)) {
-                            Some(hit) if hit.path == p && (t - hit.at).abs() < 1.0 => hit.text,
-                            _ => {
-                                let text = crate::editor::assistant_tools::load_notes(
-                                    editor.path.as_deref(),
-                                );
-                                ui.ctx().data_mut(|d| {
-                                    d.insert_temp(
-                                        cache_id,
-                                        CachedNotes {
-                                            path: p,
-                                            at: t,
-                                            text: text.clone(),
-                                        },
+                        let notes_file =
+                            crate::editor::assistant_tools::notes_path(editor.path.as_deref());
+                        let book = lumap_session::consents::default_dir();
+                        let (notes, foreign) =
+                            match ui.ctx().data(|d| d.get_temp::<CachedNotes>(cache_id)) {
+                                Some(hit) if hit.path == p && (t - hit.at).abs() < 1.0 => {
+                                    (hit.text, hit.foreign)
+                                }
+                                _ => {
+                                    let text = crate::editor::assistant_tools::load_notes(
+                                        editor.path.as_deref(),
                                     );
-                                });
-                                text
+                                    let foreign =
+                                        saved_notes::read(notes_file.as_deref(), book.as_deref())
+                                            == saved_notes::Notes::Foreign;
+                                    ui.ctx().data_mut(|d| {
+                                        d.insert_temp(
+                                            cache_id,
+                                            CachedNotes {
+                                                path: p,
+                                                at: t,
+                                                text: text.clone(),
+                                                foreign,
+                                            },
+                                        );
+                                    });
+                                    (text, foreign)
+                                }
+                            };
+                        if foreign {
+                            ui.label(
+                                RichText::new(saved_notes::FOREIGN_SENTENCE)
+                                    .small()
+                                    .color(WARNING),
+                            );
+                            if let (Some(file), Some(book)) = (&notes_file, &book) {
+                                if ui.button("Use these notes").clicked() {
+                                    if let Err(e) = saved_notes::use_these_notes(file, book) {
+                                        editor.status = format!("The notes could not be used: {e}");
+                                    }
+                                    ui.ctx().data_mut(|d| d.remove::<CachedNotes>(cache_id));
+                                }
                             }
-                        };
+                        }
                         if notes.trim().is_empty() {
                             ui.label(
                                 RichText::new("No per-show assistant notes yet.")

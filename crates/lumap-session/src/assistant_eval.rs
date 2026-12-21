@@ -114,7 +114,7 @@ pub fn run_eval_suite() -> Vec<(String, Result<(), String>)> {
     let mut results = Vec::new();
 
     // 1. Prompt sync check.
-    let generated = build_system_prompt(SKILL_MD, PromptMode::FixScan, "");
+    let generated = build_system_prompt(SKILL_MD, PromptMode::FixScan);
     results.push((
         "prompt-sync".to_string(),
         check_prompt_sync(SKILL_MD, &generated).map_err(|errs| errs.join("; ")),
