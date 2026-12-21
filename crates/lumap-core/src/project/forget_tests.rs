@@ -420,7 +420,8 @@ fn deleting_a_projector_takes_its_walls_and_room_sources_with_it() {
         );
     }
     assert!(p.output("right").is_some() && p.surface("logo").is_some());
-    assert_eq!(p.companion.projector, "", "back to the first projector");
+    assert_eq!(p.companion.projector, "");
+    assert!(!p.companion.enabled);
     let place = p.game.controller_location.as_ref().unwrap();
     assert_eq!(
         (place.projector.as_deref(), place.projector_pos),
@@ -439,8 +440,148 @@ fn a_room_source_another_projector_still_shows_stays() {
         .unwrap()
         .source = "room-fx".into();
     p.forget_id(IdKind::Output, BEAM);
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
     assert!(p.source("room-fx").is_some(), "a wall still shows it");
+    assert!(matches!(
+        &p.source("room-fx").unwrap().kind,
+        SourceKind::Room { projector, .. } if projector == "right"
+    ));
     assert!(p.source("edges-fx").is_none());
+}
+
+#[test]
+fn deleting_the_game_wall_stops_the_game_instead_of_spreading_it() {
+    let mut p = every_place();
+    p.game.enabled = true;
+    p.rename_surface(WALL, "door-pine").unwrap();
+    assert!(p.game.enabled, "a rename leaves the game alone");
+    p.forget_id(IdKind::Surface, "door-pine");
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    assert!(!p.game.enabled, "no wall would mean the whole stage");
+    assert_eq!(p.game.surface_id, None);
+    assert_eq!(p.game_surface(), None);
+}
+
+#[test]
+fn deleting_a_projector_switches_the_companion_off() {
+    let mut p = every_place();
+    p.companion.allowed_surfaces = vec!["logo".into()];
+    p.forget_id(IdKind::Output, BEAM);
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    assert!(!p.companion.enabled, "it would move to another projector");
+    assert_eq!(p.companion.projector, "");
+    assert_eq!(p.companion.allowed_surfaces, ["logo"]);
+}
+
+/// The fixture with `setup` applied, after deleting projector `beam-west`.
+fn without_the_projector(setup: impl FnOnce(&mut Project)) -> Project {
+    let mut p = every_place();
+    setup(&mut p);
+    p.forget_id(IdKind::Output, BEAM);
+    assert!(errors(&p).is_empty(), "{:?}", errors(&p));
+    p
+}
+
+fn drawn_for(p: &Project, id: &str) -> Option<String> {
+    match &p.source(id)?.kind {
+        SourceKind::Room { projector, .. } | SourceKind::RoomEdges { projector, .. } => {
+            Some(projector.clone())
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn a_piece_on_another_projector_keeps_the_room_source_it_shows() {
+    let p = without_the_projector(|p| {
+        p.ambient
+            .pieces
+            .push(Piece::new("snowfall", "logo", "room-fx"));
+        p.midi
+            .mappings
+            .push(midi(9, "/ambient/piece/snowfall/opacity"));
+        p.rules.push(rule(
+            "snow_rule",
+            RuleTrigger::RoomActive,
+            vec![RuleAction::AmbientPieceVisible {
+                piece: "snowfall".into(),
+                visible: true,
+            }],
+        ));
+        let halo = p
+            .ambient
+            .pieces
+            .iter_mut()
+            .find(|x| x.id == "halo")
+            .unwrap();
+        halo.layers.push(PieceLayer::new("edgelayer", "edges-fx"));
+    });
+    assert_eq!(drawn_for(&p, "room-fx").as_deref(), Some("right"));
+    assert_eq!(drawn_for(&p, "edges-fx").as_deref(), Some("right"));
+    assert!(p.ambient.piece("snowfall").is_some());
+    let halo = p.ambient.piece("halo").unwrap();
+    assert!(halo.layers.iter().any(|l| l.id == "edgelayer"));
+    assert!(rule_ids(&p).contains(&"snow_rule"));
+    assert!(p
+        .midi
+        .mappings
+        .iter()
+        .any(|m| m.address == "/ambient/piece/snowfall/opacity"));
+    assert!(mentions(&p, BEAM).is_empty(), "{:?}", mentions(&p, BEAM));
+}
+
+#[test]
+fn a_follower_or_room_view_that_may_still_show_a_room_source_keeps_it() {
+    for (name, kept) in [
+        ("pinned", slot("pin-fx", "room-fx", &[], Some("logo"))),
+        ("listed", slot("list-fx", "room-fx", &[WALL, "logo"], None)),
+        ("any wall", slot("any-fx", "room-fx", &[], None)),
+    ] {
+        let p = without_the_projector(|p| p.followers.slots.push(kept.clone()));
+        assert_eq!(drawn_for(&p, "room-fx").as_deref(), Some("right"), "{name}");
+        assert!(p.followers.slots.iter().any(|s| s.id == kept.id), "{name}");
+    }
+    let p = without_the_projector(|p| {
+        p.sources.push(Source {
+            id: "view-fx".into(),
+            kind: SourceKind::RoomView {
+                content: "room-fx".into(),
+            },
+        });
+    });
+    assert_eq!(drawn_for(&p, "room-fx").as_deref(), Some("right"));
+}
+
+#[test]
+fn a_room_source_only_the_projectors_own_walls_show_goes_with_them() {
+    let p = without_the_projector(|p| {
+        p.ambient
+            .pieces
+            .push(Piece::new("snowfall", WALL, "room-fx"));
+        p.rules.push(rule(
+            "snow_rule",
+            RuleTrigger::RoomActive,
+            vec![RuleAction::AmbientPieceVisible {
+                piece: "snowfall".into(),
+                visible: true,
+            }],
+        ));
+        p.followers
+            .slots
+            .push(slot("pin-fx", "room-fx", &[], Some(WALL)));
+        p.followers
+            .slots
+            .push(slot("list-fx", "room-fx", &[WALL], None));
+    });
+    assert!(p.source("room-fx").is_none());
+    assert!(p.ambient.piece("snowfall").is_none());
+    assert!(!rule_ids(&p).contains(&"snow_rule"));
+    assert!(p.followers.slots.iter().all(|s| !s.id.ends_with("-fx")));
+    assert!(
+        mentions(&p, "room-fx").is_empty(),
+        "{:?}",
+        mentions(&p, "room-fx")
+    );
 }
 
 #[test]

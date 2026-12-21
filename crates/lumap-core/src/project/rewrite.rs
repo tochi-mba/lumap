@@ -183,7 +183,10 @@ impl Project {
             }
             !gone
         });
-        ids.hit_opt(&mut self.game.surface_id);
+        if ids.hit_opt(&mut self.game.surface_id) {
+            // No wall means the whole stage: the game stops instead of spreading over it.
+            self.game.enabled = false;
+        }
         if let Some(role) = self.game.surface_roles.remove(ids.old) {
             if let Op::Rename(new) = ids.op {
                 self.game.surface_roles.insert(new.to_string(), role);
@@ -226,14 +229,16 @@ impl Project {
             }
         }
         for id in drawn_for_it {
-            // One another projector's wall still shows stays (and still names the projector).
-            if !self.source_in_use(&id) {
-                out.things.push((IdKind::Source, id));
+            // One a surviving wall still shows stays, drawn for that wall's projector.
+            match self.projector_still_showing(&id) {
+                Some(projector) => self.redraw_for(&id, &projector),
+                None => out.things.push((IdKind::Source, id)),
             }
         }
         if ids.hit(&mut self.companion.projector) {
-            // Empty picks the first projector, as a show that never chose one does.
+            // Empty would pick the first projector and move it there: it goes quiet instead.
             self.companion.projector.clear();
+            self.companion.enabled = false;
         }
         for loc in self.game.places_mut() {
             if ids.hit_opt(&mut loc.projector) {
