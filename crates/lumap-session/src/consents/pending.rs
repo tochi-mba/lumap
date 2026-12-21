@@ -76,11 +76,17 @@ impl Found {
             .filter_map(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
             .collect();
+        let folder = self
+            .broken
+            .first()
+            .and_then(|p| p.parent())
+            .map(|d| d.display().to_string())
+            .unwrap_or_default();
         (!names.is_empty()).then(|| {
             format!(
-                "A file of unticks waiting beside this computer's consents book ({}) could not \
-                 be read, so camera, microphone and internet permissions stay off for every \
-                 show until it is removed.",
+                "A file of unticks waiting beside this computer's consents book ({} in {folder}) \
+                 could not be read, so camera, microphone and internet permissions stay off for \
+                 every show until it is removed.",
                 names.join(", ")
             )
         })
@@ -98,19 +104,28 @@ pub fn now_ms() -> u64 {
 /// Every file of waiting unticks in the settings folder `dir`.
 #[must_use]
 pub fn waiting(dir: &Path) -> Found {
-    let mut found = Found::default();
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return found;
+        return Found::default();
     };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let path = entry.path();
-        if !name.starts_with(PREFIX) {
-            continue;
-        }
-        let parsed = std::fs::read_to_string(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|text| toml::from_str::<Offs>(&text).map_err(|e| e.to_string()));
+    read_listed(
+        entries
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(PREFIX))
+            .map(|e| e.path()),
+    )
+}
+
+/// Reads each listed file of waiting unticks. One gone since it was listed (another lumap put
+/// it in the book and removed it) is not broken: it is skipped.
+fn read_listed(paths: impl Iterator<Item = PathBuf>) -> Found {
+    let mut found = Found::default();
+    for path in paths {
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => Err(e.to_string()),
+        };
+        let parsed = text.and_then(|text| toml::from_str::<Offs>(&text).map_err(|e| e.to_string()));
         match parsed {
             Ok(offs) => found.files.push((path, offs.offs)),
             Err(e) => {
@@ -125,8 +140,15 @@ pub fn waiting(dir: &Path) -> Found {
     found
 }
 
+/// How much newer than an untick a tick must be stamped to win over it. The stamps are this
+/// computer's wall clock, which can step back (a time sync, a daylight or zone change); five
+/// seconds lets a tie, and the clock stepping back a little between a tick and a later untick,
+/// go to the untick, so an untick is never lost to the clock, while a tick a person makes after
+/// an untick file that could not be removed is still kept (that takes longer than this).
+pub const TICK_WINS_BY_MS: u64 = 5_000;
+
 /// Takes off what `book` agrees to each waiting untick whose show's file can be found, for each
-/// switch the book last ticked before the untick was made. A show still on the list of those
+/// switch the book did not tick clearly after the untick was made ([`TICK_WINS_BY_MS`]). A show still on the list of those
 /// opened before leaves that list, so its file's yes is not taken as agreed over the untick.
 pub fn take_off(book: &mut ConsentBook, found: &Found) {
     for (key, w) in found.resolved() {
@@ -135,7 +157,7 @@ pub fn take_off(book: &mut ConsentBook, found: &Found) {
         let older = |switch: &str| {
             ticked
                 .and_then(|t| t.get(switch))
-                .is_none_or(|at| *at <= w.at)
+                .is_none_or(|at| *at <= w.at.saturating_add(TICK_WINS_BY_MS))
         };
         let off = w.off.only(older);
         if let Some(agreed) = book.shows.get(&key).cloned() {
@@ -237,4 +259,33 @@ pub fn settle(dir: &Path) {
         Err(e) => log::warn!("waiting unticks not put on the consents book yet: {e}"),
     }
     drop(held);
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_gone_between_the_listing_and_the_read_is_not_broken() {
+        let dir = crate::folders::sandbox_root().join("consents-pending-gone");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let gone = dir.join(format!("{PREFIX}1.2-0.toml"));
+        let found = read_listed(std::iter::once(gone));
+        assert!(found.broken.is_empty() && found.is_empty(), "{found:?}");
+        assert_eq!(found.broken_sentence(), None);
+    }
+
+    #[test]
+    fn the_broken_sentence_names_the_folder() {
+        let dir = crate::folders::sandbox_root().join("consents-pending-named");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let junk = dir.join(format!("{PREFIX}junk.toml"));
+        std::fs::write(&junk, "offs = [half").unwrap();
+        let said = waiting(&dir).broken_sentence().unwrap();
+        assert!(said.contains(&dir.display().to_string()), "{said}");
+        assert!(said.contains("junk.toml"), "{said}");
+    }
 }

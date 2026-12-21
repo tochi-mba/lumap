@@ -1,7 +1,7 @@
 //! A stored copy, a first save, a tick box, a waiting untick and a broken file never turn a
 //! camera, microphone or internet permission on that nobody ticked here.
 
-use crate::consents::{self, Change, ConsentBook, ShowConsents};
+use crate::consents::{self, ConsentBook, ShowConsents};
 use crate::state::Editor;
 use lumap_core::ambient_snapshots::{
     read_custom_atmospheres, write_custom_atmospheres, CustomAtmosphere,
@@ -179,9 +179,22 @@ fn a_widget_edit_through_a_tick_box_never_carries_another_turn_on() {
     assert!(!agreed(&computer, &show).camera_view);
 }
 
-#[test]
-fn an_untick_file_that_could_not_be_removed_never_takes_back_a_later_tick() {
-    let dir = sandboxed("consents-pending-not-removed");
+/// Leaves beside the book an untick of the camera view for `show`, stamped `ago_ms` before now,
+/// as a window that closed would have, in a file of its own.
+fn untick_left(computer: &Path, show: &Path, ago_ms: u64) -> PathBuf {
+    let at = consents::pending::now_ms().saturating_sub(ago_ms);
+    let file = computer.join(format!("{}test-{ago_ms}.toml", consents::pending::PREFIX));
+    let text = format!(
+        "[[offs]]\npath = '{}'\nat = {at}\n[offs.off]\ncamera_view = true\n",
+        show.display()
+    );
+    std::fs::write(&file, text).unwrap();
+    file
+}
+
+/// A show whose file turns the camera view on, ticked here, in its own sandbox.
+fn ticked_camera(name: &str) -> (PathBuf, PathBuf) {
+    let dir = sandboxed(name);
     let computer = dir.join("this-computer");
     let show = dir.join("mine.lumap.toml");
     let mut p = demo_project();
@@ -189,32 +202,37 @@ fn an_untick_file_that_could_not_be_removed_never_takes_back_a_later_tick() {
     p.save(&show).unwrap();
     let mut a = open(&show, &computer);
     assert!(tick(&mut a, |c| c.allow_camera_view = true));
-    drop(a);
-    // An untick left by a window that closed.
-    let change = Change {
-        path: show.clone(),
-        before: ShowConsents {
-            camera_view: true,
-            ..ShowConsents::default()
-        },
-        now: ShowConsents::default(),
-    };
-    let left = consents::pending::leave(&computer, &[change])
-        .unwrap()
-        .unwrap();
-    let text = std::fs::read_to_string(&left).unwrap();
-    std::thread::sleep(Duration::from_millis(20));
+    assert!(agreed(&computer, &show).camera_view);
+    (computer, show)
+}
+
+#[test]
+fn an_untick_file_that_could_not_be_removed_never_takes_back_a_later_tick() {
+    let (computer, show) = ticked_camera("consents-pending-not-removed");
     let mut a = open(&show, &computer);
-    assert!(!a.project.companion.allow_camera_view, "applied at open");
-    // Ticked again after it; then the file turns out never to have been removed.
-    assert!(tick(&mut a, |c| c.allow_camera_view = true));
-    std::fs::write(&left, &text).unwrap();
+    assert!(a.project.companion.allow_camera_view);
+    // An untick a minute older than the tick, in a file that was never removed.
+    let left = untick_left(&computer, &show, 60_000);
     a.keep_consents_at(later(Instant::now()));
     assert!(a.project.companion.allow_camera_view, "{}", a.status);
-    assert!(agreed(&computer, &show).camera_view);
     drop(a);
     assert!(open(&show, &computer).project.companion.allow_camera_view);
     assert!(agreed(&computer, &show).camera_view);
+    assert!(!left.exists(), "put in the book and removed");
+}
+
+#[test]
+fn an_untick_stamped_a_little_before_the_tick_still_wins() {
+    // The clock stepped back two seconds between the tick and the untick.
+    let (computer, show) = ticked_camera("consents-pending-clock-back");
+    untick_left(&computer, &show, 2_000);
+    let again = open(&show, &computer);
+    assert!(
+        !again.project.companion.allow_camera_view,
+        "{}",
+        again.status
+    );
+    assert!(!agreed(&computer, &show).camera_view);
 }
 
 #[test]
