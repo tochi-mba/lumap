@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A camera driver that stops answering no longer leaves lumap looking for cameras for ever, and stopping a camera never makes the show wait for the camera to let go: the cameras found before stay listed with a sentence saying why, and a stuck Windows input helper is restarted by itself.
 - Saving a show as another show's file, or into a folder that already holds a room scan, no longer replaces that scan: the scan there stays as it was and your show gets its own copy beside it.
 - A room left running for days no longer fills the disk with its log: each run keeps at most 32 MB (how it started and its newest hours, with a note saying what was dropped in between), all logs together stay under 256 MB, and `lumap logs why` still says how such a run started and ended.
 - A photo or film sent from a phone is never cut short or emptied by another upload with the same name, including a cast kept from an earlier session.
