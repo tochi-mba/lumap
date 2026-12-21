@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Undo after taking in a new room scan now brings the old scan back whole, and Redo the new one. A new scan never writes over a scan folder that is already there, and lumap only removes, when saving, scans this window made that no saved file or autosave ever named and nothing can bring back.
+- Recalling a saved spot in a saved show copies its scans whole into folders of their own, so recalling a second spot brings nothing of the first and Undo goes back to the scans the show had.
+- A saved or exported room spot now keeps each scan whole, including its error map and the extra cameras' views.
+- An ambient sound that cannot be played says why on the status line again, recording no longer hangs when ffmpeg stalls while trying an encoder (it moves on to the next one), and *Re-test stream* on a Wi-Fi camera never freezes the screen or runs twice at once.
 - A wall loop playing a piece's own sound now plays it in any format, not only WAV, without holding up the picture. If the file is missing or cannot be played, the status line says so once and the loop stays silent instead of playing rain. Moving a surface now moves where its loops are heard straight away.
 - The takes list and *Delete this take* no longer freeze the editor when the recording disk is slow or stuck: lumap looks for takes in the background, keeps showing the last list, and says so if the recording folder stops answering.
 - A guest's sketch stroke, crowd vote or cheer sent a moment before Party's over is now dropped, as joins and moves already were, and a crowd vote that is open when you press it ends without being counted.

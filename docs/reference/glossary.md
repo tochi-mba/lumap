@@ -218,7 +218,7 @@ lumap saving your show by itself every so often, so a crash or a power cut loses
 
 More about it: [Files, settings and updates](../get-started/files.md).
 
-Used on: [When something fails in a show](../perform/when-something-fails.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
+Used on: [How a scan works](../rig/scan-details.md), [When something fails in a show](../perform/when-something-fails.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md).
 
 ### ffmpeg
 

@@ -244,7 +244,10 @@ music to be added, for up to two minutes; after that the video stays silent.</li
 <li>A recording started by hand runs until you stop it, also after the show ends. Opening or
 starting another show ends it. Updates never install while one is being written.</li>
 <li>It needs <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> (the Windows installer brings it; see <em>Where ffmpeg comes from</em>). lumap uses
-the fastest way of writing the film that works on this computer.</li>
+the fastest way of writing the film that works on this computer. Each way is tried on two
+frames before the first recording; one whose try takes longer than 20 seconds is stopped and
+the next is tried, down to MPEG-4, which every ffmpeg can write. The log says why each way
+was passed over.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
