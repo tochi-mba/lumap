@@ -225,12 +225,18 @@ back</em>: the room is as it was before. While a show runs nothing can be tried.
 Undo, however many things it changed, and putting it back takes that step away again. If you
 change the show during those ten seconds, lumap leaves everything as it is rather than throw your
 change away, and the status line says <em>Not put back</em>; one Undo after yours takes the try away.
+Going live during those ten seconds puts the try back first, so the show starts as it was
+before you tried it, and the status line says so; nothing of the try touches the show once it runs.
+Saving during a try puts it back first too, so the file never keeps what was only tried. A <a class="term" data-term="cue" href="../perform/cues.html">cue</a>
+<a class="term" data-term="go" href="../perform/cues.html">GO</a>, a controller, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> or the phone moving something during the try counts as changing the
+show, so the try is left as it is; whatever it held for a while is put back right then, never
+later in a show, and a Path Light it turned on fades out.
 What a try sent to your smart home or a <a class="term" data-term="webhook" href="#let-another-service-start-a-rule">webhook</a> cannot be called back, and the status line says
 that too. A camera zone's <em>Try it for real</em> does the same. <em>Change</em> opens the three lane editors; in <strong>AND IF</strong> each check
 shows <code>[ok]</code> or <code>[no]</code> for the room as it is right now. Right-click a rule's name or its live
 trace for <em>Try it for real</em>, <em>Turn rule off</em> (or on), <em>Duplicate rule</em>, <em>Copy trace line</em> and
 <em>Delete this rule</em>; undo brings a deleted rule back.</p>
-<p>Deleting a wall, a projector or a source takes it out of your rules, <a class="term" data-term="cue" href="../perform/cues.html">cues</a> and controllers. A rule
+<p>Deleting a wall, a projector or a source takes it out of your rules, cues and controllers. A rule
 loses the actions that only acted on it and keeps the rest; a rule left with nothing to do goes.
 Nothing ends up acting on more than before: a path light whose only wall went is dropped rather
 than lighting every wall, and the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> goes quiet when its last allowed wall went. One Undo

@@ -746,7 +746,7 @@ impl Settings {
 
     /// [`Self::load_saying`] for the file at `path`. Only a file that was read and makes no
     /// sense is moved; one that is missing is a first start, and one the system will not let
-    /// lumap read is left exactly as it is (see [`Self::read_patiently`]). A setting that is
+    /// lumap read is left exactly as it is (see `read_patiently`). A setting that is
     /// there but cannot be read, and a whole file that cannot be, take the cautious side (see
     /// [`cautious`]).
     pub fn load_or_set_aside(path: &Path) -> (Self, Option<String>) {
