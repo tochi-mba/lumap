@@ -200,7 +200,13 @@ Keep the camera still and stay out of the light. Lights on or off, lumap brings 
 one <a class="term" data-term="exposure" href="action-camera.html">exposure</a> before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/</code>
 (<code>photo.png</code>, <code>camera.png</code>, <code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>sharp.png</code>, <code>direct.png</code>,
 <code>glow.png</code>, <code>scan.toml</code>, <code>room.toml</code>) and the
-projector remembers its folder (<code>scan = &quot;…&quot;</code> in the project file). At its end the scan also picks
+projector remembers its folder (<code>scan = &quot;…&quot;</code> in the project file). The folder is named after the
+projector, so a projector whose name is not only letters, digits, <code>-</code> and <code>_</code> (or is a name
+Windows keeps, such as <code>CON</code>) gets none: a show with one still opens and says so, and the
+projector is scanned once it is renamed. A scan folder whose pictures are not all the size of its
+map (the files of two scans mixed) is not loaded, and the status says which picture differs. If
+the camera changes its picture size during a scan, that projector's scan stops and says so, and
+its previous scan is kept. At its end the scan also picks
 about two dozen well-read, matte places on the wall and keeps them in <code>scan.toml</code>: after a bump,
 <em>Put it back</em> shows dots on them and puts the picture back from two photos (see
 <a href="alignment.html#when-the-projector-is-bumped">Check the alignment</a>).

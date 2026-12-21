@@ -393,12 +393,12 @@ A still picture for lining projectors up: a grid, a crosshair, colour bars, grey
 
 More about it: [Test patterns](../rig/test-patterns.md).
 
-Used on: [Edge blending](../rig/edge-blending.md), [When somebody stands in the beam](../rig/beam-dimming.md), [The canvas](../design/canvas.md), [Images, video and other content](../design/media.md), [The ambient scene](../ambient/room-switch.md), [Troubleshooting](troubleshooting.md).
+Used on: [Edge blending](../rig/edge-blending.md), [When somebody stands in the beam](../rig/beam-dimming.md), [The canvas](../design/canvas.md), [Images, video and other content](../design/media.md), [The ambient scene](../ambient/room-switch.md), [Go live](../perform/go-live.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 2 more</summary>
 
-[The lab](../developers/lab.md).
+[Troubleshooting](troubleshooting.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2901,9 +2901,9 @@ More about it: [Cues and GO](../perform/cues.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Scan the room](../rig/scan.md), [Check the alignment](../rig/alignment.md), [Controllers](../rig/controllers.md), [The ambient scene](../ambient/room-switch.md).
 
 <details>
-<summary>and 16 more</summary>
+<summary>and 19 more</summary>
 
-[The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md).
+[The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Zones and gestures](../interactive/zones-and-gestures.md), [The Perform console](../perform/console.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 

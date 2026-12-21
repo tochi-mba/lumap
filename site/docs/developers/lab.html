@@ -522,7 +522,9 @@ not make. What a button, a key, the phone or OSC also does is the same command f
 keeps the same rules: <code>go</code> is held back by the <a class="term" data-term="go-guard" href="../perform/cues.html">GO guard</a> and starts the countdown before a show
 (the answer's <code>counting_down</code>, and the state's, are the seconds left), and an address that is a
 command (<code>/cue/stop</code>) works in <code>param</code> as it does over OSC. A close-up, projector check or outline check has the wall to itself: a scan, another
-check or <code>show_pattern</code> asked for meanwhile is refused until it is done.</p>
+check or <code>show_pattern</code> asked for meanwhile is refused until it is done. Under <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a>
+<code>show_pattern</code> is refused too, and <code>go_live</code> takes down a pattern left up; taking one down
+(<code>show_pattern</code> with <code>clear</code>, <code>overlay</code> off) is always allowed, live too.</p>
 <p>The person at the editor comes first. While they drag, type in a field, adjust a scan they
 started, or have Settings, the Go live check or a question open, a request that changes something
 waits up to 10 s and then answers <code>409</code> with what they are doing: ask again. Reads never wait.
