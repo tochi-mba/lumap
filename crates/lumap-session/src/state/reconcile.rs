@@ -142,6 +142,9 @@ impl Editor {
     /// Reconciles transient editor runtime state after `self.project` transitions from `prev`
     /// (on undo, redo, structural edit, recovery, or ambient undo).
     pub fn reconcile_after_project_change(&mut self, prev: &Project) {
+        // First: a permission the restored project turns on without the person's tick is put
+        // back off before anything below can act on it.
+        self.keep_consents();
         self.prune_selection();
         self.keep_cue_places(prev);
         self.prune_cue_state();
@@ -192,7 +195,6 @@ impl Editor {
         }
 
         self.invalidate_frame_scenes();
-        self.keep_consents();
     }
 
     fn prune_selection(&mut self) {

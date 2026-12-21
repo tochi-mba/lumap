@@ -224,7 +224,9 @@ impl Editor {
         self.show_mode = false;
         self.forget_companion_ask();
         self.escape_armed = None;
-        self.status = "editing".into();
+        // An untick that could not be kept is still said.
+        self.status = super::consent_keep::said_at_closing(&self.status)
+            .map_or_else(|| "editing".into(), |said| format!("editing. {said}"));
     }
 
     /// Applies a saved or imported `.lumap-map.toml` room mapping to the current show as a

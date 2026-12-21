@@ -140,7 +140,7 @@ fn items(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         .on_hover_text("Lets the AI ask for what the camera sees of the room")
         .clicked()
     {
-        editor.companion_settings(|c| c.allow_camera_view = share);
+        editor.by_consent_control(|e| e.companion_settings(|c| c.allow_camera_view = share));
         ui.close();
     }
     ui.separator();

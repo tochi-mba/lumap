@@ -89,11 +89,13 @@ pub(super) fn vision_section(
         || allow_override != editor.project.companion.allow_ai_vision_override
         || allow_ambient != editor.project.companion.allow_ambient_edits
     {
-        editor.companion_settings(|c| {
-            c.vision = cfg.clone();
-            c.allow_camera_view = allow_cam;
-            c.allow_ai_vision_override = allow_override;
-            c.allow_ambient_edits = allow_ambient;
+        editor.by_consent_control(|e| {
+            e.companion_settings(|c| {
+                c.vision = cfg.clone();
+                c.allow_camera_view = allow_cam;
+                c.allow_ai_vision_override = allow_override;
+                c.allow_ambient_edits = allow_ambient;
+            })
         });
     }
 

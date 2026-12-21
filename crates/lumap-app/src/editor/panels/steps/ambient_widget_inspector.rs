@@ -107,7 +107,10 @@ pub fn widget_controls(
         changed = true;
     }
     if changed {
-        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
+        // The widget's own panel: its Allow internet fetch box is a consent control.
+        editor.by_consent_control(|e| {
+            e.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next))
+        });
     }
     finish_drag(editor, &col_r);
     colour_menu(&col_r, editor, id);

@@ -129,7 +129,7 @@ fn privacy_section(ui: &mut egui::Ui, editor: &mut Editor) {
                 .clicked()
                 && current != Some(tier)
             {
-                editor.companion_settings(|c| tier.apply(c));
+                editor.by_consent_control(|e| e.companion_settings(|c| tier.apply(c)));
             }
         }
     });
@@ -298,7 +298,7 @@ fn ears_controls(
     }
 
     if next != cfg.mic {
-        editor.companion_settings(|c| c.mic = next);
+        editor.by_consent_control(|e| e.companion_settings(|c| c.mic = next));
     }
 }
 

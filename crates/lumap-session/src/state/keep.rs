@@ -101,8 +101,12 @@ impl Editor {
     /// wrote.
     pub fn write_kept(&mut self, now: f64) -> bool {
         // A consent change not kept yet is tried again here, on every frame (at most every
-        // few seconds), until it is.
-        self.keep_consents();
+        // few seconds), until it is; on closing and leaving show mode once more in full.
+        if now.is_infinite() {
+            self.keep_consents_before_closing();
+        } else {
+            self.keep_consents();
+        }
         let settled = self
             .kept
             .last
