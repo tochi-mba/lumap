@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A phone on the Wi-Fi can no longer fill lumap's memory or its remembered-phones file by joining, drawing or redeeming a link over and over: past generous limits a phone that came in without Allow is told "This computer already remembers as many phones as it can", a phone you press Allow for always gets in, a seated player keeps their seat however many phones join, and a guest's sketchpad shows only the walls they may draw on.
 - On Windows, if the companion's voice gets stuck on a line, lumap now restarts the voice by itself, skips that line and speaks the next one, instead of staying silent until lumap is restarted.
 - Only your own tick turns on a camera, microphone or internet permission: Undo, Redo, a saved Atmosphere, the assistant, or a show someone sent can no longer turn one on, or fetch from the internet, before you tick it yourself.
 - An untick is never lost: one made while the show's file or the consents book was out of reach is left beside the book and applied the next time a show opens, another lumap tidying it away no longer switches off permissions in an open show, and a clock that slips back a few seconds cannot cancel it.
