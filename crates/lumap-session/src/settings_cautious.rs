@@ -7,7 +7,8 @@
 //! - a whole file that cannot be read starts from [`super::Settings::cautious`]: lumap's own
 //!   settings with every caution applied.
 //!
-//! The cautious choice for the network is closed, for the updater off, for recording off (shows
+//! The cautious choice for the network is closed, for the updater to say a newer version
+//! exists and fetch nothing unasked, for recording off (shows
 //! are not recorded unless asked), for the camera the dot shown, for the assistant off, asking
 //! before every call, with the lowest limits the settings offer, and today's Claude spending
 //! stopped until midnight (lumap cannot say how much was spent). Closing during a show asks.
@@ -52,7 +53,9 @@ fn apply(settings: &mut Settings, name: &str, today: u64) {
         "osc_feedback" => settings.osc_feedback.clear(),
         "remote_port" => settings.remote_port = 0,
         "allow_close_during_show" => settings.allow_close_during_show = false,
-        "update.mode" => settings.update.mode = crate::update::flow::Mode::Off,
+        // Say a newer version exists, never fetch it unasked: off would be written back and
+        // stop every later offer after one status line.
+        "update.mode" => settings.update.mode = crate::update::flow::Mode::Notify,
         "record_policy" => settings.record_policy = RecordPolicy::Off,
         "record_cameras" => settings.record_cameras.clear(),
         "record_flash" => settings.record_flash = false,
@@ -117,8 +120,8 @@ pub fn all(settings: &mut Settings, today: u64) {
 }
 
 /// What the cautious start means, in a sentence for the status line.
-pub const WHOLE_FILE_SAYS: &str = "Updates, recording, the phone remote and the AI assistant are \
-                                   off until you turn them on again in Settings.";
+pub const WHOLE_FILE_SAYS: &str = "Recording, the phone remote and the AI assistant are off, and \
+                                   updates are only offered, until you change them in Settings.";
 
 #[cfg(test)]
 mod tests {
@@ -150,7 +153,7 @@ mod tests {
         assert!(!s.allow_close_during_show);
         assert!(s.camera_dot);
         assert_eq!(s.record_policy, RecordPolicy::Off);
-        assert_eq!(s.update.mode, crate::update::flow::Mode::Off);
+        assert_eq!(s.update.mode, crate::update::flow::Mode::Notify);
         assert!(!s.assistant.enabled);
         assert!(!s.assistant.auto_approve_read_only);
         assert_eq!(s.assistant.today_day, 20_000);

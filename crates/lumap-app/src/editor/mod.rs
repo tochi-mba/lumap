@@ -248,7 +248,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
                 heartbeat: app.heartbeat.clone(),
                 closing: Rc::clone(&app.closing),
             });
-            app.apply_settings(Settings::load());
+            // The settings read once at the start: a second read could tell another story.
+            app.apply_settings(settings);
             if let Some(settings) = crate::settings::settings_path() {
                 let times = settings.with_file_name(scan::times::FILE);
                 app.editor.scans.keep_times(&times);

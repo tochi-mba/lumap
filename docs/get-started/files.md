@@ -33,20 +33,24 @@ value inside a section, such as `[assistant]`, loses only that one key. Before l
 file again, it keeps the old one beside it as `settings.bad.toml`, then `settings.bad.2.toml`,
 `settings.bad.3.toml` and so on, so a later problem never replaces an earlier copy; the newest
 five copies are kept and older ones are removed. A list with one bad entry, such as `recent`,
-loses only that entry, and the status line names it by its place, such as `recent[2]`.
+loses only that entry, and the status line names it by its place, such as `recent[2]`. Letters
+that are not UTF-8 (an old path written in another code page) lose only the setting or entry
+they are in, and a byte-order mark at the start of the file is fine.
 
 A setting that is missing because the file is older than the setting takes lumap's usual
 value. A setting that is there but cannot be read takes the cautious choice instead, and the
-status line says so: updates off, recording off (shows are recorded only when you ask), the
-camera dot shown, the AI assistant off and asking before every look, its limits at the lowest
-the settings offer, the phone remote off, OSC listening on this computer only, and closing
-during a show asking first. When the day's Claude spending cannot be read, the day counts as
-spent up to the daily limit, so nothing more is spent before midnight.
+status line says so: updates only offered, never fetched unasked; recording off (shows are
+recorded only when you ask); the camera dot shown; the AI assistant off and asking before every
+look, its limits at the lowest the settings offer; the phone remote off; OSC listening on this
+computer only; and closing during a show asking first. When the day's Claude spending cannot be
+read, the day counts as spent up to the daily limit, so nothing more is spent before midnight.
 
-A file that cannot be read as settings at all (not text, not TOML, or the system refuses to
-read it) is moved aside whole the same way, and lumap starts with its own settings on the
-cautious side, says so once, and writes them in its place. If the old file cannot be moved,
-lumap leaves it as it is and does not save over it until it is started again.
+A file that was read but makes no sense as settings at all is kept aside whole the same way, and
+lumap starts with its own settings on the cautious side, says so once, and writes them in its
+place. A file the system will not let lumap open (an antivirus or a backup holding it, say) is
+tried again for about a second; if it still cannot be opened, lumap uses the cautious settings
+for that run only, leaves the file exactly as it is and saves nothing over it, so the next start
+reads it again. The same goes for a file whose copy could not be kept.
 
 ## One lumap at a time
 

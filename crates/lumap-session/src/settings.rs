@@ -12,6 +12,12 @@ use std::path::{Path, PathBuf};
 /// Maximum entries in the recent list.
 pub const MAX_RECENT: usize = 10;
 
+/// How many times a settings file the system refuses is read before lumap gives up for this run.
+const READ_TRIES: u32 = 5;
+
+/// The pause between those reads (about a second in all).
+const READ_PAUSE: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// User preferences.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -739,31 +745,35 @@ impl Settings {
     }
 
     /// [`Self::load_saying`] for the file at `path`. Only a file that was read and makes no
-    /// sense is moved; one that is missing is a first start. A setting that is there but cannot
-    /// be read, and a whole file that cannot be, take the cautious side (see [`cautious`]).
+    /// sense is moved; one that is missing is a first start, and one the system will not let
+    /// lumap read is left exactly as it is (see [`Self::read_patiently`]). A setting that is
+    /// there but cannot be read, and a whole file that cannot be, take the cautious side (see
+    /// [`cautious`]).
     pub fn load_or_set_aside(path: &Path) -> (Self, Option<String>) {
-        let text = match std::fs::read(path) {
-            Ok(bytes) => match String::from_utf8(bytes) {
-                Ok(text) => text,
-                Err(e) => return Self::start_cautious(path, &e.to_string()),
-            },
+        let bytes = match Self::read_patiently(path) {
+            Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Self::default(), None),
-            Err(e) => return Self::start_cautious(path, &e.to_string()),
+            Err(e) => return Self::cautious_for_now(path, &e),
         };
-        let whole_error = match toml::from_str(&text) {
-            Ok(settings) => return (settings, None),
-            Err(e) => e,
-        };
-        let table = match toml::from_str::<toml::Table>(&text) {
+        let (text, replaced) = salvage::decode(&bytes);
+        if !replaced {
+            if let Ok(settings) = toml::from_str(&text) {
+                return (settings, None);
+            }
+        }
+        let mut table = match toml::from_str::<toml::Table>(&text) {
             Ok(table) => table,
             Err(e) => return Self::start_cautious(path, &e.to_string()),
         };
-        let (mut settings, dropped) = salvage::keep_readable(table);
+        let mut dropped = Vec::new();
+        salvage::drop_replaced(&mut table, "", &mut dropped);
+        let (mut settings, unreadable) = salvage::keep_readable(table);
+        dropped.extend(unreadable);
         if dropped.is_empty() {
             return (settings, None);
         }
         log::warn!(
-            "settings {} could not be read ({whole_error}); dropped {dropped:?}",
+            "settings {} could not all be read; dropped {dropped:?}",
             path.display()
         );
         let today = crate::assistant_day::current_epoch_day_or(settings.utc_offset);
@@ -783,6 +793,40 @@ impl Settings {
             }
         };
         (settings, Some(format!("{what}{kept}")))
+    }
+
+    /// Reads `path`, trying again for about a second while the system refuses (an antivirus
+    /// or a backup holding the file at start). A missing file is said at once.
+    fn read_patiently(path: &Path) -> std::io::Result<Vec<u8>> {
+        let mut tries = 1;
+        loop {
+            match std::fs::read(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound && tries < READ_TRIES => {
+                    log::warn!("cannot read the settings {} yet: {e}", path.display());
+                    tries += 1;
+                    std::thread::sleep(READ_PAUSE);
+                }
+                read => return read,
+            }
+        }
+    }
+
+    /// The settings for this run only when the file at `path` is there but the system will not
+    /// let lumap read it: nothing is moved or written, and the file is never saved over in this
+    /// run, so the next start reads it again.
+    fn cautious_for_now(path: &Path, error: &std::io::Error) -> (Self, Option<String>) {
+        log::warn!("cannot read the settings {}: {error}", path.display());
+        salvage::hold(path);
+        let careful = cautious::WHOLE_FILE_SAYS;
+        let said = format!(
+            "Your settings file could not be opened ({error}), so lumap uses cautious settings \
+             until it is started again. {careful} The file is left as it is and nothing is saved \
+             over it."
+        );
+        (
+            Self::cautious(crate::assistant_day::current_epoch_day()),
+            Some(said),
+        )
     }
 
     /// The sentences naming the settings that were dropped, and those of them that were set to
@@ -826,8 +870,8 @@ impl Settings {
         settings
     }
 
-    /// Starts from [`Self::cautious`] because the file at `path` cannot be read at all
-    /// (`error`): the file is moved aside whole and the cautious settings are written in its
+    /// Starts from [`Self::cautious`] because the file at `path` was read but makes no sense
+    /// at all (`error`): the file is set aside whole and the cautious settings are written in its
     /// place, so the next start reads them and says nothing. A file that cannot be moved is left
     /// as it is and never written over.
     fn start_cautious(path: &Path, error: &str) -> (Self, Option<String>) {
@@ -849,8 +893,8 @@ impl Settings {
                 salvage::hold(path);
                 format!(
                     "Your settings file could not be read, so lumap starts with its own, \
-                     cautious settings. {careful} The old file could not be moved, so lumap \
-                     leaves it as it is and does not save over it."
+                     cautious settings. {careful} The old file could not be kept aside, so \
+                     lumap leaves it as it is and does not save over it."
                 )
             }
         };

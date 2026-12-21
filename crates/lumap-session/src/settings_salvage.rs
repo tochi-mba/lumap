@@ -180,13 +180,7 @@ pub enum Aside {
 pub fn set_aside(path: &Path, how: Aside) -> Result<String, String> {
     let earlier = bad_numbers(path);
     let next = earlier.last().map_or(1, |n| n.saturating_add(1));
-    let aside = bad_name(path, next);
-    match how {
-        Aside::Move => std::fs::rename(path, &aside).map_err(|e| e.to_string())?,
-        Aside::Copy => {
-            std::fs::copy(path, &aside).map_err(|e| e.to_string())?;
-        }
-    }
+    let aside = set_aside_from(path, how, next)?;
     let surplus = (earlier.len() + 1).saturating_sub(KEEP_BAD);
     for n in earlier.into_iter().take(surplus) {
         let old = bad_name(path, n);
@@ -194,10 +188,109 @@ pub fn set_aside(path: &Path, how: Aside) -> Result<String, String> {
             log::warn!("cannot remove the old copy {}: {e}", old.display());
         }
     }
+    Ok(aside)
+}
+
+/// How many names past the first free one are tried before setting aside gives up.
+const NAME_TRIES: u32 = 1000;
+
+/// Copies `path` to the first name from number `first` on that does not exist yet, made with
+/// `create_new` so a copy another lumap has just made is never written over, and for
+/// [`Aside::Move`] removes `path` after. The name it was given.
+pub fn set_aside_from(path: &Path, how: Aside, first: u32) -> Result<String, String> {
+    use std::io::Write;
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut n = first.max(1);
+    let (aside, mut file) = loop {
+        let aside = bad_name(path, n);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&aside)
+        {
+            Ok(file) => break (aside, file),
+            Err(e)
+                if e.kind() == std::io::ErrorKind::AlreadyExists
+                    && n < first.saturating_add(NAME_TRIES) =>
+            {
+                n += 1;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    if let Err(e) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(&aside);
+        return Err(e.to_string());
+    }
+    if how == Aside::Move {
+        if let Err(e) = std::fs::remove_file(path) {
+            log::warn!("cannot remove {} after keeping it: {e}", path.display());
+        }
+    }
     Ok(aside
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default())
+}
+
+/// The text of a settings file: a byte-order mark at its start is left out, and bytes that are
+/// not UTF-8 become U+FFFD. True when some did, so the keys holding them can be dropped (see
+/// [`drop_replaced`]) instead of the whole file.
+pub fn decode(bytes: &[u8]) -> (String, bool) {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    match String::from_utf8_lossy(bytes) {
+        std::borrow::Cow::Borrowed(text) => (text.to_string(), false),
+        std::borrow::Cow::Owned(text) => (text, true),
+    }
+}
+
+/// Whether `value` holds a U+FFFD anywhere: a byte that was not UTF-8.
+fn has_replaced(value: &Value) -> bool {
+    match value {
+        Value::String(text) => text.contains('\u{FFFD}'),
+        Value::Array(items) => items.iter().any(has_replaced),
+        Value::Table(table) => table
+            .iter()
+            .any(|(key, v)| key.contains('\u{FFFD}') || has_replaced(v)),
+        _ => false,
+    }
+}
+
+/// Takes out of `table` every key, and every entry of a list, holding a byte that was not
+/// UTF-8, adding their dotted names (`recent[2]`) to `dropped`. A table is opened, not dropped.
+pub fn drop_replaced(table: &mut Table, path: &str, dropped: &mut Vec<String>) {
+    let keys: Vec<String> = table.keys().cloned().collect();
+    for key in keys {
+        let name = format!("{path}{key}");
+        if key.contains('\u{FFFD}') {
+            table.remove(&key);
+            dropped.push(name);
+            continue;
+        }
+        match table.get_mut(&key) {
+            Some(Value::Table(inner)) => drop_replaced(inner, &format!("{name}."), dropped),
+            Some(Value::Array(items)) if items.iter().any(has_replaced) => {
+                let mut place = 0;
+                items.retain(|item| {
+                    let bad = has_replaced(item);
+                    if bad {
+                        dropped.push(format!("{name}[{place}]"));
+                    }
+                    place += 1;
+                    !bad
+                });
+                if items.is_empty() {
+                    table.remove(&key);
+                }
+            }
+            Some(value) if has_replaced(value) => {
+                table.remove(&key);
+                dropped.push(name);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// `a`, `a and b`, `a, b and c`.

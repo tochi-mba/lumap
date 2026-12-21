@@ -170,7 +170,7 @@ fn a_file_that_is_not_toml_is_still_set_aside_whole_and_numbered() {
     let path = dir.path().join("settings.toml");
     std::fs::write(&path, "\u{0}\u{1} not toml at all [[[").unwrap();
     let (s, said) = Settings::load_or_set_aside(&path);
-    assert_eq!(s.update.mode, crate::update::flow::Mode::Off, "cautious");
+    assert_eq!(s.update.mode, crate::update::flow::Mode::Notify, "cautious");
     assert_eq!(s.record_policy, RecordPolicy::Off);
     assert!(!s.assistant.enabled && s.camera_dot);
     let said = said.unwrap();
@@ -465,7 +465,7 @@ fn a_setting_there_but_unreadable_takes_the_cautious_side() {
     let (s, said) = Settings::load_or_set_aside(&path);
     let after = crate::assistant_day::current_epoch_day_or(None);
     let said = said.unwrap();
-    assert_eq!(s.update.mode, crate::update::flow::Mode::Off, "{said}");
+    assert_eq!(s.update.mode, crate::update::flow::Mode::Notify, "{said}");
     assert_eq!(
         s.record_policy,
         RecordPolicy::Off,
@@ -521,22 +521,82 @@ fn a_setting_missing_from_an_older_file_takes_the_documented_default() {
 }
 
 #[test]
-fn a_settings_file_that_is_not_text_is_kept_and_starts_cautious() {
+fn a_path_that_is_not_utf8_loses_only_itself() {
     let dir = sandboxed_dir();
     let path = dir.path().join("settings.toml");
-    let bytes: &[u8] = b"remote_port = 8123\n\xff\xfe record_policy = \"every_live_show\"\n";
+    // A Latin-1 e-acute in one recent path, the rest plain.
+    let bytes: &[u8] =
+        b"recent = [\"C:/shows/caf\xe9.lumap.toml\", \"C:/shows/gala.lumap.toml\"]\n\
+        remote_port = 8123\nrecord_policy = \"every_live_show\"\n";
     std::fs::write(&path, bytes).unwrap();
     let (s, said) = Settings::load_or_set_aside(&path);
     let said = said.unwrap();
+    assert!(said.contains("recent[0]"), "{said}");
     assert!(said.contains("settings.bad.toml"), "{said}");
-    assert_eq!(s.record_policy, RecordPolicy::Off);
-    assert_eq!(s.update.mode, crate::update::flow::Mode::Off);
-    assert!(!s.assistant.enabled && s.camera_dot);
+    assert_eq!(s.recent.len(), 1);
+    assert!(s.recent[0].ends_with("gala.lumap.toml"));
+    assert_eq!(s.remote_port, 8123, "the rest of the file is kept");
+    assert_eq!(s.record_policy, RecordPolicy::EveryLiveShow);
     // Saving afterwards never writes over the person's file.
     s.save_to(&path).unwrap();
     let aside = std::fs::read(dir.path().join("settings.bad.toml")).unwrap();
     assert_eq!(aside, bytes, "the original bytes are kept");
     assert_eq!(Settings::load_or_set_aside(&path).1, None, "said once");
+}
+
+#[test]
+fn a_byte_order_mark_at_the_start_is_read_as_nothing() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "\u{FEFF}remote_port = 8123\nskip_welcome = true\n").unwrap();
+    let (s, said) = Settings::load_or_set_aside(&path);
+    assert_eq!(said, None);
+    assert_eq!(s.remote_port, 8123);
+    assert!(s.skip_welcome);
+    assert!(!dir.path().join("settings.bad.toml").exists());
+}
+
+#[test]
+fn a_file_the_system_will_not_let_lumap_read_is_left_alone_and_not_saved_over() {
+    let dir = sandboxed_dir();
+    // A folder where the file should be: there, but every read is refused.
+    let path = dir.path().join("settings.toml");
+    std::fs::create_dir(&path).unwrap();
+    std::fs::write(path.join("inside.txt"), "kept").unwrap();
+    let (s, said) = Settings::load_or_set_aside(&path);
+    let said = said.unwrap();
+    assert!(said.contains("could not be opened"), "{said}");
+    assert!(path.is_dir(), "nothing was moved");
+    assert_eq!(
+        std::fs::read_to_string(path.join("inside.txt")).unwrap(),
+        "kept"
+    );
+    assert!(
+        !dir.path().join("settings.bad.toml").exists(),
+        "nothing set aside"
+    );
+    assert!(salvage::held(&path), "never saved over in this run");
+    assert!(s.save_to(&path).is_err());
+    assert_eq!(s.record_policy, RecordPolicy::Off, "cautious for this run");
+    assert_eq!(s.update.mode, crate::update::flow::Mode::Notify);
+}
+
+#[test]
+fn a_copy_set_aside_never_writes_over_one_another_lumap_just_made() {
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "osc_port = \"loud\"\n").unwrap();
+    std::fs::write(dir.path().join("settings.bad.toml"), "earlier copy").unwrap();
+    // Both lumaps counted the same free number: the second takes the next one.
+    let name = salvage::set_aside_from(&path, salvage::Aside::Copy, 1).unwrap();
+    assert_eq!(name, "settings.bad.2.toml");
+    let read = |n: &str| std::fs::read_to_string(dir.path().join(n)).unwrap();
+    assert_eq!(read("settings.bad.toml"), "earlier copy");
+    assert_eq!(read("settings.bad.2.toml"), "osc_port = \"loud\"\n");
+    assert!(path.exists(), "a copy leaves the file in place");
+    let moved = salvage::set_aside_from(&path, salvage::Aside::Move, 1).unwrap();
+    assert_eq!(moved, "settings.bad.3.toml");
+    assert!(!path.exists(), "a move takes it away");
 }
 
 #[test]
