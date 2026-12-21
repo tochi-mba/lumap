@@ -10,12 +10,20 @@
 //! rest) never ask for it: they run beside an open editor. A lumap that started itself again
 //! after the graphics card stopped answering waits for the one before to finish ending.
 //!
+//! A process stuck in the graphics driver can outlast that wait, and the restart starts
+//! without the lock rather than leave the wall dark. It then keeps asking for the lock on a
+//! thread of its own, every [`POLL`], and keeps it from the moment the stuck one ends, in the
+//! same [`Guard`] a lock taken at start lives in. While the stuck one lives it holds the lock,
+//! so a start by hand is turned away; between its end and the next ask (at most one [`POLL`],
+//! a tenth of a second) a start by hand could get in, and the restart then never gets the lock.
+//!
 //! The marker sits in the settings folder, so `LUMAP_CONFIG_DIR` pointing somewhere else is a
 //! lumap of its own, and a test build's lock is inside its own sandbox.
 
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 /// The marker's name, beside `settings.toml`.
@@ -25,8 +33,9 @@ pub const FILE: &str = "lumap.lock";
 /// ends straight after starting it, but a process stuck in the graphics driver can take a while.
 pub const RESTART_WAIT: Duration = Duration::from_secs(20);
 
-/// How often the lock is asked for again while waiting.
-const POLL: Duration = Duration::from_millis(100);
+/// How often the lock is asked for again while waiting, and by a restart that started without
+/// it: the longest a start by hand could slip in after the lumap before ends.
+pub const POLL: Duration = Duration::from_millis(100);
 
 /// What a second lumap says before it closes.
 pub const ALREADY_OPEN: &str = "lumap is open already on this computer, so this second one has \
@@ -74,12 +83,38 @@ pub fn take(marker: Option<&Path>, wait: Duration) -> Start {
     }
 }
 
-/// The lock for an editor about to start, kept open while it runs (`Ok(None)` when it starts
-/// without one), or `Err` when another lumap is open and this one is to close.
+/// The one-lumap lock of a running editor: the open marker, or nothing while it runs without
+/// one. Kept for as long as the editor runs; dropping it lets the lock go. A restart that
+/// started without the lock has it filled in by [`take_later`] once the lumap before ends.
+#[derive(Debug)]
+pub struct Guard {
+    slot: Arc<Mutex<Option<File>>>,
+}
+
+impl Guard {
+    fn with(file: Option<File>) -> Self {
+        Self {
+            slot: Arc::new(Mutex::new(file)),
+        }
+    }
+
+    /// True when this lumap holds the lock now.
+    #[must_use]
+    pub fn holds(&self) -> bool {
+        self.slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
+    }
+}
+
+/// The lock for an editor about to start, kept open while it runs (a [`Guard`] holding nothing
+/// when it starts without one), or `Err` when another lumap is open and this one is to close.
 ///
 /// A lumap that started itself again (`resumed`) waits up to `restart_wait` for the one before
 /// to end, and starts even if it has not by then: the show coming back matters more, and the
-/// one before is on its way out.
+/// one before is on its way out. It then takes the lock as soon as that one ends (see
+/// [`take_later`]).
 ///
 /// # Errors
 ///
@@ -88,24 +123,63 @@ pub fn guard(
     marker: Option<&Path>,
     resumed: bool,
     restart_wait: Duration,
-) -> Result<Option<File>, AlreadyOpen> {
+) -> Result<Guard, AlreadyOpen> {
     let wait = if resumed {
         restart_wait
     } else {
         Duration::ZERO
     };
     match take(marker, wait) {
-        Start::Only(file) => Ok(Some(file)),
-        Start::Unguarded => Ok(None),
+        Start::Only(file) => Ok(Guard::with(Some(file))),
+        Start::Unguarded => Ok(Guard::with(None)),
         Start::AlreadyOpen if resumed => {
             log::warn!(
                 "the lumap before this restart still holds the one-lumap marker after {} s; \
-                 starting anyway",
+                 starting anyway and taking it once that one ends",
                 restart_wait.as_secs()
             );
-            Ok(None)
+            let guard = Guard::with(None);
+            if let Some(marker) = marker {
+                take_later(marker.to_path_buf(), &guard);
+            }
+            Ok(guard)
         }
         Start::AlreadyOpen => Err(AlreadyOpen),
+    }
+}
+
+/// Asks for the lock on `marker` every [`POLL`] on a thread of its own and puts it in `guard`
+/// once it is free. The thread holds only a weak link to the guard, so it stops at the next
+/// ask after the guard is dropped and never takes the lock for an editor that has ended; it is
+/// never joined, and the process ending stops it too.
+fn take_later(marker: PathBuf, guard: &Guard) {
+    let slot = Arc::downgrade(&guard.slot);
+    let spawned = std::thread::Builder::new()
+        .name("one-lumap-later".into())
+        .spawn(move || keep_asking(&marker, &slot));
+    if let Err(e) = spawned {
+        log::warn!("could not keep asking for the one-lumap marker: {e}");
+    }
+}
+
+fn keep_asking(marker: &Path, slot: &Weak<Mutex<Option<File>>>) {
+    loop {
+        std::thread::sleep(POLL);
+        let Some(slot) = slot.upgrade() else {
+            return;
+        };
+        match lumap_session::folders::hold_lock(marker) {
+            Ok(file) => {
+                *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(file);
+                log::info!("the lumap before this restart has ended; this one holds the marker");
+                return;
+            }
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(e)) => {
+                log::warn!("stopped asking for the one-lumap marker: {e}");
+                return;
+            }
+        }
     }
 }
 
@@ -170,7 +244,7 @@ mod tests {
     fn a_second_editor_is_turned_away_while_the_first_runs() {
         let marker = marker_in("second");
         let first = guard(Some(&marker), false, RESTART_WAIT).unwrap();
-        assert!(first.is_some(), "the first lumap holds the lock");
+        assert!(first.holds(), "the first lumap holds the lock");
         let started = Instant::now();
         assert!(matches!(
             guard(Some(&marker), false, RESTART_WAIT),
@@ -181,7 +255,7 @@ mod tests {
             "a second start by hand does not wait for the first"
         );
         drop(first);
-        assert!(guard(Some(&marker), false, RESTART_WAIT).unwrap().is_some());
+        assert!(guard(Some(&marker), false, RESTART_WAIT).unwrap().holds());
     }
 
     #[test]
@@ -198,17 +272,14 @@ mod tests {
     #[test]
     fn a_restart_waits_for_the_lumap_before_to_end() {
         let marker = marker_in("restart");
-        let before = guard(Some(&marker), false, RESTART_WAIT).unwrap().unwrap();
+        let before = guard(Some(&marker), false, RESTART_WAIT).unwrap();
         let ending = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(400));
             drop(before);
         });
         let started = Instant::now();
         let held = guard(Some(&marker), true, RESTART_WAIT).unwrap();
-        assert!(
-            held.is_some(),
-            "the restart took the lock once it was let go"
-        );
+        assert!(held.holds(), "the restart took the lock once it was let go");
         assert!(started.elapsed() >= Duration::from_millis(300), "it waited");
         ending.join().unwrap();
     }
@@ -216,11 +287,64 @@ mod tests {
     #[test]
     fn a_restart_starts_anyway_when_the_lumap_before_never_lets_go() {
         let marker = marker_in("stuck");
-        let _before = guard(Some(&marker), false, RESTART_WAIT).unwrap().unwrap();
+        let _before = guard(Some(&marker), false, RESTART_WAIT).unwrap();
         let wait = Duration::from_millis(300);
         let started = Instant::now();
-        assert_eq!(guard(Some(&marker), true, wait).unwrap().map(|_| ()), None);
+        assert!(!guard(Some(&marker), true, wait).unwrap().holds());
         assert!(started.elapsed() >= wait);
+    }
+
+    /// Asks `guard` until it holds the lock or `within` has passed.
+    fn holds_within(guard: &Guard, within: Duration) -> bool {
+        let until = Instant::now() + within;
+        while Instant::now() < until {
+            if guard.holds() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        guard.holds()
+    }
+
+    #[test]
+    fn a_restart_that_started_without_the_lock_takes_it_once_the_lumap_before_ends() {
+        let marker = marker_in("later");
+        let stuck = guard(Some(&marker), false, RESTART_WAIT).unwrap();
+        let restart = guard(Some(&marker), true, Duration::from_millis(200)).unwrap();
+        assert!(!restart.holds(), "it started without the lock");
+        assert!(
+            matches!(guard(Some(&marker), false, RESTART_WAIT), Err(AlreadyOpen)),
+            "while the stuck lumap lives, a start by hand is turned away"
+        );
+        drop(stuck);
+        assert!(
+            holds_within(&restart, Duration::from_secs(5)),
+            "the restart took the lock soon after the stuck lumap ended"
+        );
+        assert!(
+            matches!(guard(Some(&marker), false, RESTART_WAIT), Err(AlreadyOpen)),
+            "a start by hand after that is turned away"
+        );
+        drop(restart);
+        assert!(
+            guard(Some(&marker), false, RESTART_WAIT).unwrap().holds(),
+            "the restart's lock went when its guard did"
+        );
+    }
+
+    #[test]
+    fn a_restart_that_ended_without_the_lock_never_takes_it_afterwards() {
+        let marker = marker_in("later-ended");
+        let stuck = guard(Some(&marker), false, RESTART_WAIT).unwrap();
+        let restart = guard(Some(&marker), true, Duration::from_millis(200)).unwrap();
+        drop(restart);
+        std::thread::sleep(POLL * 3);
+        drop(stuck);
+        std::thread::sleep(POLL * 5);
+        assert!(
+            guard(Some(&marker), false, RESTART_WAIT).unwrap().holds(),
+            "nothing is left asking for the lock once the restart's guard is gone"
+        );
     }
 
     #[test]
@@ -248,6 +372,6 @@ mod tests {
             take(Some(&marker), Duration::ZERO),
             Start::Unguarded
         ));
-        assert!(guard(Some(&marker), false, RESTART_WAIT).unwrap().is_none());
+        assert!(!guard(Some(&marker), false, RESTART_WAIT).unwrap().holds());
     }
 }

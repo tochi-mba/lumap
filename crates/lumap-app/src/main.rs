@@ -295,15 +295,20 @@ fn resumed(args: &Args) -> Option<editor::Resumed> {
 
 /// Runs the editor (or `lumap show`) as the only lumap on this computer, or says one is open
 /// already and closes. The lock is held until the editor returns, and the system lets go of it
-/// however this process ends.
+/// however this process ends. A restart that started without it (the lumap before stuck in the
+/// graphics driver) gets it in the same guard once the one before ends.
 fn editor_alone(launch: &editor::Launch) -> anyhow::Result<ExitCode> {
     let marker = one_lumap::marker();
     let resumed = launch.resumed.is_some();
-    let Ok(_alone) = one_lumap::guard(marker.as_deref(), resumed, one_lumap::RESTART_WAIT) else {
+    let Ok(alone) = one_lumap::guard(marker.as_deref(), resumed, one_lumap::RESTART_WAIT) else {
         let lab = launch.lab.is_some();
         let with_a_box = one_lumap::asks_with_a_box(lab, launch.start_up, resumed);
         return Ok(one_lumap::say_already_open(with_a_box));
     };
+    if !alone.holds() {
+        log::info!("lumap starts without the one-lumap marker for now");
+    }
+    // `alone` lives until the editor returns: the lock, taken now or later, is kept that long.
     editor::run(launch)
 }
 

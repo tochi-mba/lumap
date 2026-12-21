@@ -47,7 +47,9 @@ so a script or an agent is never left waiting for a click. lumap knows by a lock
 beside `settings.toml`; the system lets go of it when that lumap ends, even if it crashed, so a
 file left behind never stops lumap from starting. When lumap starts itself again after the
 graphics card stopped answering, the new one waits up to 20 seconds for the old one to finish
-closing. The commands that open no window, such as `lumap render`, `validate`, `migrate` and
+closing. If the old one is still stuck after that, the new one starts anyway and takes the lock
+within a tenth of a second of the old one ending, so a later start by hand is still turned away.
+The commands that open no window, such as `lumap render`, `validate`, `migrate` and
 `new`, run beside an open editor. A lumap started with a different `LUMAP_CONFIG_DIR` counts as
 a lumap of its own.
 
