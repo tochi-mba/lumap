@@ -3403,12 +3403,12 @@ A long secret word that a program sends to prove that it may ask.
 
 More about it: [The lab](../developers/lab.md).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [MCP](../developers/mcp.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 2 more</summary>
 
-[The logs](../developers/logs.md).
+[MCP](../developers/mcp.md), [The logs](../developers/logs.md).
 
 </details>
 

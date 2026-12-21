@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Saving a show on another computer no longer takes away its camera, microphone and internet consents, a lost consents file no longer agrees to every recent show, and the autosave notice at start-up no longer hides the consent sentence.
+- A request to Claude can no longer cost more than what is left of today's limit.
+- lumap stops starting itself again after three restarts in half an hour, and restarts only for real graphics card faults.
+- **Put it back** no longer blames a cabinet when only one corner of the projector's picture moved.
 - A show file can no longer send a camera password to another computer through a camera address written in a misleading way, or make lumap open a network share through a widget's photo folder or files, the companion's pictures, custom sounds or scan folders; a show opened by its bare file name now finds its media in an absolute folder.
 - Safety alerts now reach the wall during Focus or with Keep personal on phone only when they come from a source you list in *Safety alert sources*, never because of their words; until you list one, none breaks through. The AI's camera picture is taken down the moment you withdraw permission or open another show. Lab pictures never carry a shared screen's pixels.
 - The Co-Pilot now asks before it keeps a note about your show, cannot keep notes while the show is live, treats its notes as information rather than orders, and ignores notes that arrive with a show someone sent you until you press **Use these notes** (once per show for notes kept before this version).
