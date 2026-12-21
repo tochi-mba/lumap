@@ -639,7 +639,7 @@ impl Editor {
         if self.recovery.as_ref() == Some(&auto) {
             return;
         }
-        match self.project.save(&auto) {
+        match self.for_the_file(&self.project).save(&auto) {
             Ok(()) => {
                 self.autosaved = Some(auto);
                 self.autosave.mark_saved(std::time::Instant::now());

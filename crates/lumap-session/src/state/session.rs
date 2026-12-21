@@ -60,7 +60,11 @@ impl Editor {
         self.stop_trying();
         let mut project = self.project.clone();
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
-        project.save(path).map_err(|e| e.to_string())?;
+        // The file keeps the consents its author gave; only this computer's book decides
+        // what is on here.
+        self.for_the_file(&project)
+            .save(path)
+            .map_err(|e| e.to_string())?;
         let moved = self.path.as_deref() != Some(path);
         let before = self.base_dir();
         if moved {
@@ -155,7 +159,9 @@ impl Editor {
         if self.recovery.as_ref() == Some(&auto) {
             return Ok(false);
         }
-        self.project.save(&auto).map_err(|e| e.to_string())?;
+        self.for_the_file(&self.project)
+            .save(&auto)
+            .map_err(|e| e.to_string())?;
         log::info!(
             event = lumap_core::flight::AUTOSAVE_SAVED,
             draft = self.path.is_none();
@@ -304,13 +310,15 @@ impl Editor {
         match Project::load(&auto) {
             Ok(mut p) => {
                 // A draft is a show's file like any other: it turns on only what this computer
-                // agreed to for the show.
+                // agreed to for the show, and what it says is what saving writes back.
+                let said = crate::consents::ShowConsents::of(&p);
                 let off = crate::consents::gate(
                     &mut p,
                     self.path.as_deref(),
                     self.consents.dir.as_deref(),
                 );
                 let prev = std::mem::replace(&mut self.project, p);
+                self.consents_from_draft(said);
                 self.history.clear();
                 self.dirty = true;
                 self.reconcile_after_project_change(&prev);

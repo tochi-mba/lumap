@@ -142,6 +142,23 @@ impl ShowConsents {
         }
     }
 
+    /// Turns on in `project` what `self` names (a widget only while it is still there).
+    pub fn turn_on_in(&self, project: &mut Project) {
+        if self.camera_view {
+            project.companion.allow_camera_view = true;
+        }
+        if self.microphone {
+            project.companion.mic.enabled = true;
+        }
+        for s in &mut project.sources {
+            if let SourceKind::Widget(w) = &mut s.kind {
+                if self.internet.contains(&s.id) {
+                    w.allow_internet = true;
+                }
+            }
+        }
+    }
+
     /// The one sentence said on opening a show whose file turned on what `self` names, which
     /// this computer has not agreed to. `None` when it names nothing.
     #[must_use]
@@ -332,8 +349,8 @@ pub fn default_dir() -> Option<PathBuf> {
     crate::folders::config_dir_in(std::env::var_os("LUMAP_CONFIG_DIR"))
 }
 
-/// The editor's side of the consents: where they are kept, what was last kept, and the
-/// sentence opening a show said.
+/// The editor's side of the consents: where they are kept, what was last kept, the sentence
+/// opening a show said, and what saving writes back into the show's file.
 #[derive(Debug, Clone, Default)]
 pub struct Keeper {
     /// The settings folder they are kept in (`None`: kept nowhere, as for a show never saved).
@@ -342,6 +359,34 @@ pub struct Keeper {
     pub last: Option<(Option<PathBuf>, ShowConsents)>,
     /// What opening the show turned off, said once in the opening status.
     pub opening: Option<String>,
+    /// What the show's file turned on when it was opened, before this computer's book was
+    /// asked: saving writes it back for every switch the person has not changed here, so the
+    /// file keeps saying what its author said.
+    pub file_said: ShowConsents,
+    /// The switches the person changed on this computer since the show was opened: saving
+    /// writes their value as it is now.
+    pub touched: ShowConsents,
+}
+
+impl Keeper {
+    /// Notes as changed by the person each switch that differs between `before` and `now`.
+    pub fn note_changes(&mut self, before: &ShowConsents, now: &ShowConsents) {
+        self.touched.camera_view |= before.camera_view != now.camera_view;
+        self.touched.microphone |= before.microphone != now.microphone;
+        let changed: Vec<String> = before
+            .internet
+            .symmetric_difference(&now.internet)
+            .cloned()
+            .collect();
+        self.touched.internet.extend(changed);
+    }
+
+    /// Puts back into `project`, about to be written to the show's file, each yes the file
+    /// said when it was opened for a switch the person has not changed here: what is saved is
+    /// `file said OR on now` for those, and the person's value for the others.
+    pub fn put_back(&self, project: &mut Project) {
+        self.file_said.without(&self.touched).turn_on_in(project);
+    }
 }
 
 /// Turns off in `project`, opened from `path`, what its file turns on that this computer has

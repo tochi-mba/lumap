@@ -115,7 +115,14 @@ which are off and where to turn them on. What you tick is kept in `consents.toml
 settings folder, by the show file's full path, so the same show opened on another computer, or
 copied to another name outside lumap, starts with them off (*Save As* takes them along). Unticking takes the
 consent back. A show never saved keeps what you ticked until it is closed or saved. The shows
-in your recent list when you first ran this version keep what they had, once.
+in your recent list when you first ran this version keep what they had, once, and only once:
+`consents.migrated` beside it remembers that this was done, so a `consents.toml` that is lost
+does not do it again, and one that cannot be read is kept as `consents.bad.toml` (then
+`consents.bad.2.toml`) and counts as nothing ticked.
+
+Saving never takes a yes out of the show's file just because this computer has not agreed to
+it: the file keeps saying what it said when you opened it, so the person who made the show
+still has it on at home. Only a switch you change here is saved as you set it.
 
 ## Standard webcam vs optional dark-room depth sensors
 

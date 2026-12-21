@@ -528,11 +528,14 @@ impl Editor {
         consent_dir: Option<PathBuf>,
     ) -> Self {
         static NEXT_SESSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let file_said = crate::consents::ShowConsents::of(&project);
         let opening = crate::consents::gate(&mut project, path.as_deref(), consent_dir.as_deref());
         let consents = crate::consents::Keeper {
             last: Some((path.clone(), crate::consents::ShowConsents::of(&project))),
             dir: consent_dir,
             opening,
+            file_said,
+            touched: crate::consents::ShowConsents::default(),
         };
         let session_id = NEXT_SESSION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let base = folder_of(path.as_deref());

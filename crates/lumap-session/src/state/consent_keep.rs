@@ -3,6 +3,7 @@
 
 use super::Editor;
 use crate::consents::{self, ShowConsents};
+use lumap_core::project::Project;
 
 impl Editor {
     /// Keeps what the open show turns on as what this computer agrees to for it, when that
@@ -14,10 +15,30 @@ impl Editor {
         if self.consents.last.as_ref() == Some(&now) {
             return;
         }
+        if let Some((_, before)) = self.consents.last.take() {
+            self.consents.note_changes(&before, &now.1);
+        }
         if let (Some(path), Some(dir)) = (&self.path, &self.consents.dir) {
             consents::keep(&self.project, path, dir);
         }
         self.consents.last = Some(now);
+    }
+
+    /// `project` as the show's file should hold it: what opening turned off only because this
+    /// computer has not agreed to it is put back, so saving here never takes a yes away from
+    /// the person who made the show. A switch changed here is written as it is now.
+    pub(super) fn for_the_file(&self, project: &Project) -> Project {
+        let mut file = project.clone();
+        self.consents.put_back(&mut file);
+        file
+    }
+
+    /// Takes `said` (what a draft's file turned on before this computer's book was asked) as
+    /// what the show's file says from now on, with nothing changed by the person yet.
+    pub(super) fn consents_from_draft(&mut self, said: ShowConsents) {
+        self.consents.file_said = said;
+        self.consents.touched = ShowConsents::default();
+        self.consents.last = Some((self.path.clone(), ShowConsents::of(&self.project)));
     }
 }
 
@@ -150,6 +171,66 @@ mod tests {
         assert!(e.project.companion.allow_camera_view);
         let book = ConsentBook::load(&computer);
         assert!(book.shows[&crate::consents::show_key(&show)].camera_view);
+    }
+
+    fn file_internet(p: &Project) -> bool {
+        p.sources.iter().any(|s| match &s.kind {
+            SourceKind::Widget(w) => w.allow_internet,
+            _ => false,
+        })
+    }
+
+    #[test]
+    fn saving_on_a_computer_that_has_not_agreed_keeps_the_files_consents() {
+        let dir = tempfile::tempdir().unwrap();
+        let computer = dir.path().join("show-pc");
+        let show = dir.path().join("mine.lumap.toml");
+        sent_show(&show);
+        let mut e = open(&show, &computer);
+        assert!(!e.project.companion.allow_camera_view);
+        // Any edit and a save, on a computer whose book has not agreed.
+        assert!(e.edit(|p| p.name = "tonight".into()));
+        e.save().unwrap();
+        // Still off here: the file's yes is not this computer's.
+        assert!(!e.project.companion.allow_camera_view && !internet(&e));
+        let file = Project::load(&show).unwrap();
+        assert_eq!(file.name, "tonight");
+        assert!(file.companion.allow_camera_view, "the file keeps its yes");
+        assert!(file.companion.mic.enabled);
+        assert!(file_internet(&file));
+        // The draft says the same, so bringing it back loses nothing.
+        e.autosave_now();
+        let draft = Project::load(&crate::autosave::autosave_path(&show)).unwrap();
+        assert!(draft.companion.allow_camera_view && file_internet(&draft));
+        // Save As to another name: the new file says the same.
+        let copy = dir.path().join("copy.lumap.toml");
+        e.save_as(&copy).unwrap();
+        let file = Project::load(&copy).unwrap();
+        assert!(file.companion.allow_camera_view && file.companion.mic.enabled);
+    }
+
+    #[test]
+    fn a_switch_changed_here_is_saved_as_the_person_set_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let computer = dir.path().join("show-pc");
+        let show = dir.path().join("mine.lumap.toml");
+        sent_show(&show);
+        let mut e = open(&show, &computer);
+        // Ticked and unticked here: the person said no to the camera view on this computer.
+        assert!(e.companion_settings(|c| c.allow_camera_view = true));
+        assert!(e.companion_settings(|c| c.allow_camera_view = false));
+        e.save().unwrap();
+        let file = Project::load(&show).unwrap();
+        assert!(!file.companion.allow_camera_view, "the person's no is saved");
+        assert!(file.companion.mic.enabled, "the untouched yes stays");
+        assert!(file_internet(&file));
+        // Opened again on the same computer: the camera view stays off, nothing to say for it.
+        drop(e);
+        let again = open(&show, &computer);
+        assert!(!again.project.companion.allow_camera_view);
+        assert!(!again
+            .status
+            .contains("the companion looking through the camera"));
     }
 
     #[test]
