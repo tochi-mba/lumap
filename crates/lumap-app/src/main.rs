@@ -300,7 +300,9 @@ fn editor_alone(launch: &editor::Launch) -> anyhow::Result<ExitCode> {
     let marker = one_lumap::marker();
     let resumed = launch.resumed.is_some();
     let Ok(_alone) = one_lumap::guard(marker.as_deref(), resumed, one_lumap::RESTART_WAIT) else {
-        return Ok(one_lumap::say_already_open());
+        let lab = launch.lab.is_some();
+        let with_a_box = one_lumap::asks_with_a_box(lab, launch.start_up, resumed);
+        return Ok(one_lumap::say_already_open(with_a_box));
     };
     editor::run(launch)
 }

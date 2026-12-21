@@ -102,3 +102,78 @@ fn a_projector_off_and_on_no_display_is_named_when_the_show_goes_live() {
     editor.enter_show_mode();
     assert_eq!(editor.status, "show mode: press Escape twice to leave");
 }
+
+/// Puts projector `id` on `display` and switches it on or off.
+fn put(project: &mut lumap_core::project::Project, id: &str, display: &str, on: bool) {
+    let o = project.outputs.iter_mut().find(|o| o.id == id).unwrap();
+    o.enabled = on;
+    o.placement = Some(Placement {
+        monitor: display.into(),
+        x: if display == "DISPLAY2" { 1920 } else { 0 },
+        y: 0,
+    });
+}
+
+#[test]
+fn a_projector_off_on_the_display_of_one_that_is_on_gets_no_window_over_the_show() {
+    // The demo's "right", switched off, was once placed on the display "left" now uses.
+    let mut project = demo_project();
+    put(&mut project, "left", "DISPLAY2", true);
+    put(&mut project, "right", "DISPLAY2", false);
+    let mut h = harness(Editor::new(project.clone(), None));
+    go_live(&mut h);
+    assert_eq!(
+        h.state().editor.open_outputs,
+        vec!["left".to_string()],
+        "a black full-screen window for the off projector would cover the live picture"
+    );
+    settle(&mut h);
+    assert!(h.state().wall.contains_key("left"));
+    assert!(!h.state().wall.contains_key("right"));
+    // Going live says it stays dark, read the moment it is said.
+    let mut editor = Editor::new(project, None);
+    editor.tick_screens(&monitors(), Some("DISPLAY1"));
+    editor.enter_show_mode();
+    assert_eq!(editor.open_outputs, vec!["left".to_string()]);
+    assert!(
+        editor.status.contains(
+            "Projector right is off and shares its display with another projector or this \
+             window, so it stays dark for the whole show."
+        ),
+        "{}",
+        editor.status
+    );
+}
+
+#[test]
+fn a_projector_off_on_the_editors_display_gets_no_window_over_the_operators_screen() {
+    let mut project = demo_project();
+    put(&mut project, "left", "DISPLAY2", true);
+    put(&mut project, "right", "DISPLAY1", false);
+    let mut h = harness(Editor::new(project, None));
+    h.state_mut().editor_monitor = Some("DISPLAY1".into());
+    settle(&mut h);
+    go_live(&mut h);
+    assert_eq!(
+        h.state().editor.open_outputs,
+        vec!["left".to_string()],
+        "the off projector's stale place is the editor's display: no black window over it"
+    );
+    // On a display of its own it still gets its dark window, ready to be switched on.
+    let mut project = demo_project();
+    project
+        .outputs
+        .iter_mut()
+        .find(|o| o.id == "left")
+        .unwrap()
+        .placement = None;
+    put(&mut project, "right", "DISPLAY2", false);
+    let mut editor = Editor::new(project, None);
+    editor.tick_screens(&monitors(), Some("DISPLAY1"));
+    editor.enter_show_mode();
+    assert_eq!(
+        editor.open_outputs,
+        vec!["left".to_string(), "right".to_string()]
+    );
+    assert_eq!(editor.status, "show mode: press Escape twice to leave");
+}

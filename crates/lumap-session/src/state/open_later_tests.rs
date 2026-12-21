@@ -113,7 +113,50 @@ fn a_film_that_fails_its_probe_after_opening_is_said_when_it_fails() {
     std::fs::write(&release, b"go").unwrap();
     poll_until(&mut e, |e| e.arriving.ids().is_empty());
     assert!(e.arriving.ids().is_empty());
-    assert_eq!(e.status, "1 piece of content failed to open");
+    assert_eq!(e.status, "1 piece of content failed to open.");
+}
+
+#[test]
+fn a_late_failure_is_said_after_what_the_status_line_already_says() {
+    let dir = tempfile::tempdir().unwrap();
+    let release = dir.path().join("release");
+    let probe = format!(
+        "while [ ! -f '{}' ]; do sleep 0.02; done\necho 'not a film' >&2\nexit 1",
+        release.display()
+    );
+    let mut e = open(dir.path(), tools(dir.path(), &probe));
+    e.status = "Playlist: playing Show B".into();
+    std::fs::write(&release, b"go").unwrap();
+    poll_until(&mut e, |e| e.arriving.ids().is_empty());
+    assert_eq!(
+        e.status,
+        "Playlist: playing Show B. 1 piece of content failed to open."
+    );
+}
+
+#[test]
+fn a_show_opened_ahead_is_ready_once_its_film_has_its_first_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let release = dir.path().join("release");
+    let probe = format!(
+        "while [ ! -f '{}' ]; do sleep 0.02; done\necho '4,2,10/1'\necho '0.3'",
+        release.display()
+    );
+    let mut e = open(dir.path(), tools(dir.path(), &probe));
+    e.poll_arriving();
+    assert_eq!(e.arriving.ids(), ["film".to_string()], "still on its way");
+    std::fs::write(&release, b"go").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !e.arriving.ids().is_empty() && Instant::now() < deadline {
+        e.poll_arriving();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(e.arriving.ids().is_empty(), "{:?}", e.arriving.ids());
+    assert!(
+        e.sources.frame("film").is_some(),
+        "its first picture is there"
+    );
+    assert_eq!(e.status, "ready");
 }
 
 #[test]

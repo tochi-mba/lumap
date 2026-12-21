@@ -100,8 +100,28 @@ impl Editor {
             sources.frame(id).is_none()
         });
         if failed > 0 {
-            self.status = format!("{} of content failed to open", count(failed, "piece"));
+            // Said after what the status line already says (the setlist's next show playing,
+            // lumap coming back after a lost device), never instead of it.
+            let late = format!("{} of content failed to open.", count(failed, "piece"));
+            self.status = match self.status.trim_end() {
+                "" | "ready" => late,
+                said if said.ends_with(['.', '!', '?']) => format!("{said} {late}"),
+                said => format!("{said}. {late}"),
+            };
         }
+    }
+
+    /// Draws only the films and pictures still arriving and looks at them again (see
+    /// [`Editor::arriving`]): for a show opened ahead, whose window is not drawn yet, such as the
+    /// setlist's next show while the last one stays on the wall.
+    pub fn poll_arriving(&mut self) {
+        if self.arriving.ids.is_empty() {
+            return;
+        }
+        self.sources.enable_content_thread();
+        let ids = &self.arriving.ids;
+        self.sources.poll_shown(|id| ids.iter().any(|a| a == id));
+        self.settle_arriving();
     }
 }
 

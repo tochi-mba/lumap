@@ -345,12 +345,19 @@ impl LumapApp {
             self.flight.was_live = on_air;
             if on_air {
                 self.pace.missed.start_show();
+                // A projector that is off has a dark window, or none: it is not showing.
+                let lit = self
+                    .editor
+                    .open_outputs
+                    .iter()
+                    .filter(|id| self.editor.project.output(id).is_some_and(|o| o.enabled))
+                    .count();
                 log::info!(
                     target: "lumap::flight",
                     event = flight::SHOW_STARTED,
-                    projectors = self.editor.open_outputs.len();
+                    projectors = lit;
                     "the show is live on {}",
-                    lumap_core::words::count(self.editor.open_outputs.len(), "projector")
+                    lumap_core::words::count(lit, "projector")
                 );
             } else {
                 log::info!(

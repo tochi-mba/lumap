@@ -41,7 +41,9 @@ Only one lumap editor or show runs on a computer at a time, so two of them never
 projector windows, the ports, the autosave or the settings. If lumap is already open (for
 example it started with Windows and then somebody opened it from the Start menu), the second
 one says "lumap is open already on this computer, so this second one has closed" and closes:
-use the window that is open. lumap knows by a lock that the open one holds on `lumap.lock`
+use the window that is open. A start by hand says it in a message box; a start nobody is
+watching (`lumap --lab`, `lumap show --start-up`) says it only in the log and closes at once,
+so a script or an agent is never left waiting for a click. lumap knows by a lock that the open one holds on `lumap.lock`
 beside `settings.toml`; the system lets go of it when that lumap ends, even if it crashed, so a
 file left behind never stops lumap from starting. When lumap starts itself again after the
 graphics card stopped answering, the new one waits up to 20 seconds for the old one to finish

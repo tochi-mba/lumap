@@ -113,16 +113,28 @@ pub fn guard(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AlreadyOpen;
 
-/// Says [`ALREADY_OPEN`] in the log (which the console mirrors) and in a message box (a lumap started from
-/// the Start menu or with the computer has no console), and gives the exit code to close with.
-pub fn say_already_open() -> ExitCode {
+/// True when a person is likely at the screen of a start turned away, so a message box may wait
+/// for their click: not a lab start (`--lab`, an agent or a script drives it), not a start with
+/// the computer (`lumap show --start-up`) and not lumap starting itself again (`resumed`).
+#[must_use]
+pub fn asks_with_a_box(lab: bool, start_up: bool, resumed: bool) -> bool {
+    !lab && !start_up && !resumed
+}
+
+/// Says [`ALREADY_OPEN`] in the log (which the console mirrors) and, for a start a person made
+/// (`with_a_box`, see [`asks_with_a_box`]), in a message box, as a lumap started from the Start
+/// menu has no console. An unattended start never waits on a box nobody will click. Gives the
+/// exit code to close with.
+pub fn say_already_open(with_a_box: bool) -> ExitCode {
     log::warn!("{ALREADY_OPEN}");
-    let _ = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Info)
-        .set_title("lumap is open already")
-        .set_description(ALREADY_OPEN)
-        .set_buttons(rfd::MessageButtons::Ok)
-        .show();
+    if with_a_box {
+        let _ = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Info)
+            .set_title("lumap is open already")
+            .set_description(ALREADY_OPEN)
+            .set_buttons(rfd::MessageButtons::Ok)
+            .show();
+    }
     ExitCode::from(ALREADY_OPEN_CODE)
 }
 
@@ -209,6 +221,21 @@ mod tests {
         let started = Instant::now();
         assert_eq!(guard(Some(&marker), true, wait).unwrap().map(|_| ()), None);
         assert!(started.elapsed() >= wait);
+    }
+
+    #[test]
+    fn only_a_start_a_person_made_waits_on_the_already_open_box() {
+        assert!(asks_with_a_box(false, false, false), "a start by hand");
+        assert!(!asks_with_a_box(true, false, false), "lumap --lab");
+        assert!(
+            !asks_with_a_box(false, true, false),
+            "lumap show --start-up"
+        );
+        assert!(!asks_with_a_box(false, false, true), "a restart");
+        // Unattended, it closes at once with the code, and nothing waits for a click.
+        let started = Instant::now();
+        assert_eq!(say_already_open(false), ExitCode::from(ALREADY_OPEN_CODE));
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
