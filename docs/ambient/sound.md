@@ -48,4 +48,10 @@ up the picture, so a song or the room's last sound is not cut off.
 
 The wall loops belong to the show that is open. Opening another show, or starting a new one,
 stops the loops the last show was playing; the loops the next show has (its own, or the room's
-it takes in) start then.
+it takes in) start then. That is the same when the playlist, the demo or a saved spot brings
+the next show: its loops start without you touching them.
+
+The wall loops follow the room as they play. A loop that was playing when you go live falls
+silent while the show has the room and comes back when the show ends; the room going to sleep,
+the evening wind-down, Focus and the ambient sound level change it the same way. Undo and redo
+of a loop you placed, moved or removed are heard at once.

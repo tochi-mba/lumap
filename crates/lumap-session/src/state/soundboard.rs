@@ -599,6 +599,7 @@ impl Editor {
             })
             .collect();
         self.sync_soundboard_voices(&specs);
+        self.note_wall_loops_synced();
     }
 
     fn commit_soundboard_loops(

@@ -417,6 +417,9 @@ impl Editor {
         let _ = self.tick_spatial_grab(now);
         let _ = self.tick_spatial_menu_frame(now);
         let _ = self.tick_gyro_audio_frame(now);
+        // The wall loops follow the show's loops and the room's audio (going live, the show's
+        // end, sleep, undo, a show taken in by the playlist): set again only when one changed.
+        self.keep_wall_loops_in_step();
         let _ = self.step_snapshot_crossfade(now);
         let _ = self.tick_cast_overlays(now);
         mix

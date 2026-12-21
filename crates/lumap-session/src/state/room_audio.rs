@@ -200,6 +200,8 @@ struct RoomAudioRuntime {
     chime_flashes: Vec<ChimeFlash>,
     gyro_voice: Option<GyroVoiceHandle>,
     soundboard_voices: HashMap<String, SoundboardVoiceHandle>,
+    /// What `soundboard_voices` were last set from (see `room_loops.rs`).
+    loops_synced_to: Option<loops::WallLoopsKey>,
     last_gyro_pos: Option<[f64; 2]>,
     last_gyro_wall: Option<String>,
     now_s: f64,
@@ -215,6 +217,7 @@ impl Default for RoomAudioRuntime {
             chime_flashes: Vec::new(),
             gyro_voice: None,
             soundboard_voices: HashMap::new(),
+            loops_synced_to: None,
             last_gyro_pos: None,
             last_gyro_wall: None,
             now_s: 0.0,
@@ -782,13 +785,7 @@ impl Editor {
 
     /// Reconciles active looping soundboard voices against placed wall loops and live audio env.
     pub fn sync_soundboard_voices(&mut self, specs: &[SoundboardVoiceSpec]) {
-        let env = self.effective_audio_env();
-        let env_scale = env.room_gain_scale(true);
-        let master = if self.project.ambient.sound {
-            (self.project.ambient.sound_level as f32).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let room = self.wall_loops_gain();
         let mut active_ids: HashMap<String, (&SoundboardVoiceSpec, Place, f64, f64)> =
             HashMap::new();
         for spec in specs {
@@ -797,10 +794,8 @@ impl Editor {
             }
             let (place, dist_gain, lp_hz) =
                 self.surface_place(Some(&spec.surface_id), Some(spec.uv), spec.depth);
-            let gain = f64::from(
-                (spec.volume.clamp(0.0, 1.0) * env_scale * master * dist_gain as f32)
-                    .clamp(0.0, 1.0),
-            );
+            let gain =
+                f64::from((spec.volume.clamp(0.0, 1.0) * room * dist_gain as f32).clamp(0.0, 1.0));
             active_ids.insert(spec.id.clone(), (spec, place, gain, lp_hz));
         }
         with_audio_rt_mut(self.session_id, |rt| {
@@ -863,9 +858,16 @@ impl Editor {
     }
 }
 
+#[path = "room_loops.rs"]
+mod loops;
+
 #[cfg(test)]
 #[path = "room_audio_end_tests.rs"]
 mod end_tests;
+
+#[cfg(test)]
+#[path = "room_loops_tests.rs"]
+mod loops_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
