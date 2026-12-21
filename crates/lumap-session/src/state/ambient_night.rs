@@ -287,8 +287,10 @@ impl Editor {
     /// Begins a smooth 8-second fade-out of the active Path Light back to sleep darkness.
     pub fn cancel_path_light(&mut self, now: f64) {
         with_night_mut(self.session_id, |rt| {
-            if compute_path_light_level(rt, now) > 1e-4 {
-                rt.path_light_end = Some(now + PATH_LIGHT_FADE_OUT_SECS);
+            if path_light_running(rt, now) {
+                // A light already fading out keeps its nearer end.
+                let fade_end = now + PATH_LIGHT_FADE_OUT_SECS;
+                rt.path_light_end = rt.path_light_end.map(|end| end.min(fade_end));
             }
         });
         self.remote_dirty = true;
@@ -314,11 +316,7 @@ impl Editor {
     #[must_use]
     pub fn path_light_remaining_secs(&self, now: f64) -> f64 {
         with_night(self.session_id, |rt| match rt.path_light_end {
-            Some(end)
-                if now.is_finite() && end > now && compute_path_light_level(rt, now) > 1e-4 =>
-            {
-                end - now
-            }
+            Some(end) if path_light_running(rt, now) => end - now,
             _ => 0.0,
         })
     }
@@ -507,6 +505,16 @@ impl NightLayer {
                 }
             }
         }
+    }
+}
+
+/// True from the moment a Path Light is turned on until its end, its first instant included:
+/// the light is then at level 0 only because it fades in, and it is on all the same (so it
+/// has its whole time left, and a cancel fades it out rather than leaving it to run).
+fn path_light_running(rt: &NightRuntime, now: f64) -> bool {
+    match (rt.path_light_start, rt.path_light_end) {
+        (Some(start), Some(end)) => now.is_finite() && start <= now && now < end,
+        _ => false,
     }
 }
 
