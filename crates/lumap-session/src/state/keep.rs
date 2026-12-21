@@ -65,8 +65,11 @@ pub fn kept_when_live(patch: &ParamPatch) -> bool {
 
 impl Editor {
     /// Notes a controller's value that was applied while live, if it is one that is kept.
+    /// A rule's value is not kept: the rule sets it again the next time it fires, and the
+    /// projector's own setting stays the one a person chose.
     pub(super) fn keep_live(&mut self, patch: &ParamPatch, now: f64) {
-        if !self.show_mode || !kept_when_live(patch) || self.path.is_none() {
+        if !self.show_mode || !kept_when_live(patch) || self.path.is_none() || self.rule_is_acting()
+        {
             return;
         }
         self.kept.patches.retain(|p| p.address != patch.address);

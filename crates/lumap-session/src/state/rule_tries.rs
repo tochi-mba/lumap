@@ -135,7 +135,10 @@ impl Editor {
         let sent_out = self.rules.sent_out;
         self.history.commit();
         let recorded = self.history.recorded();
+        // The try is the one step: the firing inside it does not record one of its own.
+        let was = std::mem::replace(&mut self.rules.automation_step, true);
         run(self);
+        self.rules.automation_step = was;
         // However many steps the actions left (a rule's own changes, as a controller's, leave
         // none), the try is one step in Undo when it changed the show, and none when it did not.
         let made =

@@ -487,6 +487,8 @@ impl Editor {
     }
 
     /// Ends rule `rule_id`'s active hold and restores its prior values where nobody changed them since.
+    /// What it puts back is one named undo step when that changes the saved show, as the rule's
+    /// own change was (see `rule_steps.rs`).
     pub fn end_rule_hold(&mut self, rule_id: &str, now_s: f64) -> bool {
         self.sync_held_from_project_once();
         let restore = self.rules.held.end_rule(rule_id);
@@ -494,6 +496,20 @@ impl Editor {
             self.persist_held();
             return false;
         }
+        let name = self
+            .project
+            .rules
+            .iter()
+            .find(|r| r.id == rule_id)
+            .map_or_else(|| rule_id.to_string(), |r| r.name.clone());
+        self.as_automation(
+            || super::rule_steps::automation_end_step_name(&name),
+            |e| e.put_back_held(restore, now_s),
+        );
+        true
+    }
+
+    fn put_back_held(&mut self, restore: Vec<(HeldTarget, HeldValue, HeldValue)>, now_s: f64) {
         let was = std::mem::replace(&mut self.rules.dispatching, true);
         let mut notes = Vec::new();
         for (target, before, expected) in restore {
@@ -562,7 +578,6 @@ impl Editor {
         }
         self.rules.dispatching = was;
         self.persist_held();
-        true
     }
 
     pub(super) fn end_rules_for_event(&mut self, event: &RuleEvent, now_s: f64) {

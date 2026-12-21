@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [presence.md, notifications.md]
 ---
 # Automations
@@ -126,6 +126,23 @@ log. A rule's Atmosphere never takes the room over itself, and a rule with an At
 as automation, so a person's change by hand holds it off. OSC, MCP and the phone can send the
 same command (`{"cmd": "apply_atmosphere", "preset": "Calm night"}`). A rule edited, added or switched while
 live is written to the show file a moment later, so the room keeps it after a restart.
+
+### What a rule leaves in Undo
+
+While you edit the show, a rule that fires by itself changes the show you will save, so what it
+changed is one step in Undo named *Automation:* and the rule's name, however many things it
+changed. Undo takes the automation's change away rather than skipping over it, and your next edit
+is a step of its own. When a rule that holds a change ends and puts things back, that is a step
+too, named *Automation ended:* and the rule's name. A rule that fires and changes nothing leaves no
+step and does not make the show unsaved.
+
+While the show is live, a rule moves live values the way OSC, MIDI, the phone and the cues do: a
+surface hidden, a blackout, the pet's pose. Those leave no step in Undo and do not mark the show
+as changed, so a rule that fires every minute through the night never fills the history or asks
+you to save. A projector setting a rule changes while live (its brightness, say) is not written
+into the show file the way one you change yourself is: the rule sets it again the next time it
+fires. The one change a rule makes live that the show keeps, an Atmosphere put up in place of the
+ambient scene, is one *Automation:* step you can undo after the show.
 
 ## Where to find them
 

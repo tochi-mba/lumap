@@ -825,6 +825,7 @@ pub mod room_edges;
 pub mod room_games;
 mod room_time;
 pub mod roster;
+mod rule_steps;
 pub mod rule_tries;
 pub mod rules;
 mod rules_watch;

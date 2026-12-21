@@ -4,7 +4,7 @@
 //! controller haptics, lightbar flashes, wall toasts, surface flashes on the projector, cues,
 //! atmospheres, pieces, the pet, and parameters. Everything a rule changes in the show goes
 //! through the command bus, so show mode, blackout and the live lock apply to rules as they do
-//! to a person.
+//! to a person. What a firing leaves in Undo is in `rule_steps.rs`.
 
 use super::ambient::AmbientPreset;
 use super::Editor;
@@ -88,6 +88,8 @@ pub struct RuleRuntime {
     pub flashes: Vec<SurfaceFlash>,
     /// Re-entrancy guard preventing rule actions from triggering recursive rule storms.
     pub(super) dispatching: bool,
+    /// True while a firing (or a try) is being recorded as one undo step (`rule_steps.rs`).
+    pub(super) automation_step: bool,
     /// What the rule tried last found, to put back.
     pub(super) tried: Option<super::rule_tries::RuleTry>,
     /// Edge detector for Ambient mode visibility transitions.
@@ -575,7 +577,16 @@ impl Editor {
         }
     }
 
+    /// Carries out a fired rule's actions: one named undo step when they change the saved
+    /// show, none when they only move live values (see `rule_steps.rs`).
     pub(super) fn execute_rule_actions(&mut self, fired: &FiredRule, now_s: f64, now: Instant) {
+        self.as_automation(
+            || super::rule_steps::automation_step_name(&fired.rule_name),
+            |e| e.execute_rule_actions_now(fired, now_s, now),
+        );
+    }
+
+    fn execute_rule_actions_now(&mut self, fired: &FiredRule, now_s: f64, now: Instant) {
         self.sync_held_from_project_once();
         let rule_meta = self
             .project
