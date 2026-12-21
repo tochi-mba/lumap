@@ -3051,9 +3051,9 @@ More about it: [Phone remote](../interactive/phone-remote.md).
 Used on: [The top bar and the command palette](../get-started/top-bar.md), [The camera](../rig/camera.md), [Check the alignment](../rig/alignment.md), [The content library](../design/library.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md).
 
 <details>
-<summary>and 24 more</summary>
+<summary>and 25 more</summary>
 
-[Style packs](../design/style-packs.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [AI Companion](../interactive/companion.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The companion API](../developers/companion.md).
+[Style packs](../design/style-packs.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Pieces and the room canvas](../ambient/pieces.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Presence and the manual override](../ambient/presence.md), [Keep the room running](../ambient/after-a-restart.md), [Players and their controllers](../interactive/players.md), [The built-in room games](../interactive/room-games.md), [AI Companion](../interactive/companion.md), [Looks right from the audience's seat](../interactive/audience-view.md), [The Perform console](../perform/console.md), [The show maker](../perform/show-maker.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [The companion API](../developers/companion.md), [MCP](../developers/mcp.md).
 
 </details>
 
@@ -3401,7 +3401,14 @@ A long secret word that a program sends to prove that it may ask.
 
 More about it: [The lab](../developers/lab.md).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [The logs](../developers/logs.md).
+Used on: [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md), [MCP](../developers/mcp.md).
+
+<details>
+<summary>and 1 more</summary>
+
+[The logs](../developers/logs.md).
+
+</details>
 
 ### Companion SDK
 

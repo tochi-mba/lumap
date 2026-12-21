@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- An AI connected over MCP can now do only what you chose under *What the AI may do*: the copied set-up carries a key for that choice instead of the phone remote's full token, and the phone remote's own links no longer open the AI's endpoint. A set-up copied before this must be copied again from Connect AI.
+- Films and photos sent from a phone now arrive whole however long they take, as long as they keep coming, and a cast you keep in the room is copied out of the temp folder so a clean-up cannot remove it.
 - A game you pause stays paused until you resume it, and a freed seat goes to the phone that waited longest.
 - A song that comes back after a long silence joins the show where it is instead of dragging the show back.
 - 108 and 200 megapixel phone photos open again: a single still may be up to 256 megapixels; a GIF or sequence frame up to 100.
