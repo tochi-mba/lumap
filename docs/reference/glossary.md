@@ -1426,7 +1426,7 @@ Also: Scan closer, Sharpen unsure spots.
 
 More about it: [How a scan works](../rig/scan-details.md#how-the-scan-checks-itself).
 
-Used on: [Scan the room](../rig/scan.md), [The Calibration Studio](../rig/calibration-studio.md), [The canvas](../design/canvas.md), [The lab](../developers/lab.md).
+Used on: [Scan the room](../rig/scan.md), [The Calibration Studio](../rig/calibration-studio.md), [Room spots](../rig/room-spots.md), [The canvas](../design/canvas.md), [The lab](../developers/lab.md).
 
 ### relief
 

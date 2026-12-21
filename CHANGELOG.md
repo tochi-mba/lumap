@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The end of a song, and the last sound in the room, is now heard to the end instead of being cut off when the music stops.
+- Opening another show or starting a new one now stops the last show's wall loops, and the next show's loops start straight away.
+- Apply corrections no longer crashes when a surface was changed after its alignment check; it leaves the show as it was, says the check is out of date, and offers Check again.
+- A show started from a saved room spot now works on its own copy of the spot's scans, so moving or turning the camera or a close-up scan in that show never changes the saved spot, and a scan left half-swapped when lumap stopped is put back the next time the show opens.
 - Deleting a wall, projector, source, cue, camera zone or viewpoint now also clears it from cast rules, path light, sketch walls, wall buttons, sound loops, snow domes, light settings, shortcuts, saved atmospheres and held rules, and one undo brings it all back.
 - The companion's voice on Windows no longer holds up the picture: its speech helper starts and works in the background, a line that would be heard late is skipped, and a helper that stops is started again after a short rest.
 - A Spout input no longer fills memory while lumap scans, aligns or puts surfaces back: only the newest frame is kept, and the picture carries on from it.

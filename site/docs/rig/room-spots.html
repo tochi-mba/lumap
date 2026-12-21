@@ -187,13 +187,15 @@ Layers, or <em>Menu ▸ Room mappings</em>) saves your projector placements, edg
 (<code>mappings/</code>).</li>
 <li><strong>Recall a spot</strong> in one click from <em>Saved room spots</em>, <em>Tools ▸ Mappings</em>, or the welcome
 screen's <em>Start from a saved spot</em> card. When applied to an open show, surfaces keep their
-existing content assignments by id; new surfaces pick up a default grid/source.</li>
+existing content assignments by id; new surfaces pick up a default grid/source. The spot's
+scans are copied into the show: a show with no file keeps its copy in a waiting folder of its
+own until its first save brings it beside the show. Whatever the show then does to its scans
+(a camera moved or turned, a <a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">close-up</a> scan) changes its copy, never the saved spot.</li>
 <li><strong>Export &amp; Import</strong> (<em>Export mapping…</em> / <em>Import mapping…</em>, dropping any <code>.lumap-map.toml</code> file onto
 the window, or <code>lumap export-mapping</code> / <code>lumap import-mapping</code> / <code>lumap mappings</code> on the CLI) packages
 a <code>.lumap-map.toml</code> alongside its <code>&lt;name&gt;.scan/</code> folder so you can back up or share room setups.
 Saving a spot again copies its scans beside the old ones and swaps them in only once the copy
-is whole. A spot is never saved over the folder holding the scans it saves (a show started
-from that spot), nor over the open show's own scan folder (a map exported beside its show
+is whole. A spot is never saved over the folder holding the scans it saves, nor over the open show's own scan folder (a map exported beside its show
 under the show's own name, whatever scans it includes): lumap refuses and leaves everything
 as it was, so save it under another name, in another folder, or save the show first.
 If you put the projector back nearly where it stood, recall the spot and run <em><a class="term" data-term="alignment-check" href="alignment.html">Check alignment</a></em> to
@@ -209,7 +211,7 @@ snap every corner back onto the real edges.</li>
             <a class="prev" rel="prev" href="alignment.html"><span>Previous</span>Check the alignment</a>
             <a class="next" rel="next" href="controllers.html"><span>Next</span>Controllers</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/room-spots.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20spots&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Froom-spots.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/room-spots.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20spots&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Froom-spots.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

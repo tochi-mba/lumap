@@ -34,6 +34,7 @@ pub fn publish_senders(mut names: Vec<String>) {
 }
 
 /// What the receiver thread leaves for the app.
+#[cfg_attr(not(windows), allow(dead_code))]
 enum Handoff {
     /// A new frame from the sender.
     Frame(Frame),
