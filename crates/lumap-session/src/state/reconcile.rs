@@ -120,6 +120,25 @@ impl Editor {
         did
     }
 
+    /// Every scan folder name a step of the undo history holds, read from the steps
+    /// themselves (only whole-show steps change a projector's scan). `None` when there are redo
+    /// steps, which cannot be read: the caller then counts every folder named this session.
+    pub(crate) fn scans_in_history(&self) -> Option<Vec<String>> {
+        if self.history.redo_len() > 0 {
+            return None;
+        }
+        let mut names = Vec::new();
+        for i in 0..self.history.undo_len() {
+            let step = self.history.command_at(i)?;
+            if let Some(snap) = step.as_any().downcast_ref::<Snapshot>() {
+                for p in [&snap.before, &snap.after] {
+                    names.extend(p.outputs.iter().filter_map(|o| o.scan.clone()));
+                }
+            }
+        }
+        Some(names)
+    }
+
     /// Reconciles transient editor runtime state after `self.project` transitions from `prev`
     /// (on undo, redo, structural edit, recovery, or ambient undo).
     pub fn reconcile_after_project_change(&mut self, prev: &Project) {

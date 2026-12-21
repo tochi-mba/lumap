@@ -153,6 +153,9 @@ pub struct ScanStore {
     /// from, in any step of its undo history, or taken in. What is not among them, nor named by
     /// the show's file or its autosave, may be cleared (see `scan::takes`).
     named: std::collections::HashSet<PathBuf>,
+    /// The scan folders this window made this session (scans taken in, spots applied): the
+    /// only ones saving may remove (see `scan::takes`).
+    created: std::collections::HashSet<PathBuf>,
 }
 
 /// One projector's extra-camera views from a quick check, and when it landed.
@@ -406,6 +409,16 @@ impl ScanStore {
     /// Every scan folder the show named, or was given, this session (see `scan::takes`).
     pub fn named(&self) -> impl Iterator<Item = &Path> {
         self.named.iter().map(PathBuf::as_path)
+    }
+
+    /// Notes that this window made the scan folder `folder` (see `scan::takes`).
+    pub fn note_created(&mut self, folder: &Path) {
+        self.created.insert(folder.to_path_buf());
+    }
+
+    /// The scan folders this window made this session.
+    pub fn created(&self) -> impl Iterator<Item = &Path> {
+        self.created.iter().map(PathBuf::as_path)
     }
 
     /// True while any scan is loading (or being shifted).

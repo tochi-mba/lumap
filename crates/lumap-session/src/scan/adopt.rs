@@ -104,8 +104,8 @@ impl ScanSession {
     }
 
     /// The scans that may go into the show, each moved from the folder it was written in to
-    /// its projector's own (in place of a scan there nothing names) or to a new one beside it
-    /// (see `scan::takes`). A projector that is gone, or changed
+    /// its projector's own when nothing is there, otherwise to a new one beside it (see
+    /// `scan::takes`). A projector that is gone, or changed
     /// size, while it was scanned keeps what it had, and so does one whose folder could not be
     /// replaced: each is said in `problems`.
     fn put_in_place(&mut self, editor: &Editor, scans: Vec<ScanData>) -> Vec<ScanData> {
@@ -116,9 +116,9 @@ impl ScanSession {
                 .project
                 .output(&id)
                 .is_some_and(|o| (o.width, o.height) == (scan.corr.proj_w, scan.corr.proj_h));
-            // Its own folder, or one beside it while the show or its undo history names the
-            // scan there: undo then points back at a folder that still holds that scan.
-            let place = crate::scan::takes::place_for(editor, &self.root, &id);
+            // Its own folder when nothing is there, otherwise a new one beside it: undo then
+            // points back at a folder that still holds the scan before.
+            let place = crate::scan::takes::place_for(&self.root, &id);
             let Some(home) = place.filter(|_| fits) else {
                 self.problems.push(changed(&id));
                 continue;
@@ -224,6 +224,7 @@ impl ScanSession {
         }
         let n = scans.len();
         for d in scans {
+            editor.scans.note_created(&d.folder);
             editor.scans.put(d);
         }
         n

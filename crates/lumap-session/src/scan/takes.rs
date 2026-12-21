@@ -1,11 +1,16 @@
-//! Every scan taken into a show keeps a folder of its own for as long as the show, its undo
-//! history, its file or its autosave names it, so undo and redo only point a projector at
-//! another folder and the files there are always the scan the show says it has.
+//! Every scan taken into a show keeps a folder of its own, so undo and redo only point a
+//! projector at another folder and the files there are always the scan the show says it has.
 //!
-//! A projector's scan goes in its own folder `<show>.scan/<id>` when nothing names the scan
-//! there; otherwise in a new folder beside it, `<id>.take-...` (see [`folders::take`]), and the
-//! old one stays. A taken-in folder nothing names any more, and a projector's own folder once its
-//! scan has moved to one of those, are removed when the show is saved and when it is opened.
+//! A projector's new scan goes in its own folder `<show>.scan/<id>` only when no folder is
+//! there; otherwise in a new folder beside it, `<id>.take-...` (see [`folders::take`]). An
+//! existing folder is never replaced: another window, a draft on offer or a file from another
+//! version may name it.
+//!
+//! Nothing is removed when a show is opened. When it is saved, only folders this window made
+//! this session go, and only when nothing can name them any more: not the show, not its undo
+//! and redo history, not its autosave. A show whose file or autosave names a folder that is not
+//! on this computer removes nothing. So what is left behind is at most the folder of a scan
+//! taken in shortly before lumap stopped and never saved, and what another window made.
 
 use super::folders;
 use crate::state::Editor;
@@ -31,64 +36,52 @@ fn names_in(project: &Project, base: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Every scan folder the open show names now or named this session (in a step of its undo
-/// history, in the file it was opened from, or taken in).
-fn named(editor: &Editor) -> Vec<PathBuf> {
-    let mut out = names_in(&editor.project, &editor.base_dir());
-    out.extend(editor.scans.named().map(Path::to_path_buf));
-    out
-}
-
 /// Where projector `id`'s new scan goes when it is taken into the show whose scans are in
-/// `root`: its own folder when no folder is there or nothing names the one there (it is then
-/// replaced whole), otherwise a new folder beside it, so that the scan the show or its undo
-/// history names stays as it is. `None` when `id` cannot name a folder.
-pub(crate) fn place_for(editor: &Editor, root: &Path, id: &str) -> Option<PathBuf> {
+/// `root`: its own folder when nothing is there, otherwise a new folder beside it, so that
+/// whatever is there stays as it is. `None` when `id` cannot name a folder.
+pub(crate) fn place_for(root: &Path, id: &str) -> Option<PathBuf> {
     let home = folders::folder_of(root, id)?;
-    let in_use = home.symlink_metadata().is_ok() && named(editor).iter().any(|n| same(n, &home));
-    Some(if in_use { folders::take(&home) } else { home })
+    Some(if home.symlink_metadata().is_ok() {
+        folders::take(&home)
+    } else {
+        home
+    })
 }
 
-/// True when the folder `name` in the scan folder `root` of `project` (found from `base`) is
-/// one lumap may clear when nothing names it: a scan taken in beside a projector's own folder,
-/// or a projector's own folder once its scan is in such a folder. Nothing else (the spots
-/// walked around, what a person put there) is ever touched.
-fn may_go(project: &Project, base: &Path, root: &Path, name: &str) -> bool {
-    if folders::take_of(name).is_some() {
-        return true;
+/// Notes the scan folders a spot just applied to the show made (the ones `editor`'s show
+/// names now and `before` did not), so that saving may remove them once nothing names them.
+pub fn note_applied(editor: &mut Editor, before: &Project) {
+    let base = editor.base_dir();
+    let had = names_in(before, &base);
+    for at in names_in(&editor.project, &base) {
+        if !had.contains(&at) {
+            editor.scans.note_created(&at);
+        }
     }
-    if same(&root.join(name), &super::walkaround_store::folder(root)) {
-        return false;
-    }
-    project
-        .output(name)
-        .and_then(|o| o.scan.as_deref())
-        .map(|s| lumap_sources::resolve(s, base))
-        .is_some_and(|at| {
-            let mine = at
-                .file_name()
-                .and_then(|n| n.to_str())
-                .and_then(folders::take_of)
-                == Some(name);
-            mine && at.parent().is_some_and(|p| same(p, root))
-        })
 }
 
-/// Removes from the open show's scan folder the scans nothing names any more: not the show
-/// now, not a step of its undo history this session, not its file, not its autosave (a draft
-/// that cannot be read keeps them all). Called when the show is saved and when it is opened, so
-/// the folder holds at most the scans those name. A show with no file keeps everything until
-/// its first save (see `scan::home`).
+/// Removes the scan folders this window made this session in the open show's scan folder
+/// that nothing can name any more: not the show now, not a step of its undo or redo history
+/// (when the redo steps cannot be read, every folder the show named this session counts), not
+/// its autosave. Nothing goes when the show or its autosave names a folder that is not here
+/// (a file from another computer or another version), or when the autosave cannot be read.
+/// Called when the show is saved.
 pub fn tidy(editor: &Editor) {
     let Some(path) = editor.path.as_deref() else {
         return;
     };
     let root = super::scan_root(path);
-    let Ok(entries) = std::fs::read_dir(&root) else {
+    let mine: Vec<PathBuf> = editor
+        .scans
+        .created()
+        .filter(|c| c.symlink_metadata().is_ok() && folders::holds(&root, c))
+        .map(Path::to_path_buf)
+        .collect();
+    if mine.is_empty() {
         return;
-    };
+    }
     let base = editor.base_dir();
-    let mut keep = named(editor);
+    let mut keep = names_in(&editor.project, &base);
     let auto = crate::autosave::autosave_path(path);
     if auto.symlink_metadata().is_ok() {
         match Project::load(&auto) {
@@ -99,14 +92,19 @@ pub fn tidy(editor: &Editor) {
             }
         }
     }
-    for entry in entries.flatten() {
-        let dir = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
-        if !is_dir
-            || !may_go(&editor.project, &base, &root, &name)
-            || keep.iter().any(|k| same(k, &dir))
-        {
+    if let Some(gone) = keep.iter().find(|k| k.symlink_metadata().is_err()) {
+        log::warn!(
+            "the show's scans are all kept: it names {}, which is not here",
+            gone.display()
+        );
+        return;
+    }
+    match editor.scans_in_history() {
+        Some(names) => keep.extend(names.iter().map(|s| lumap_sources::resolve(s, &base))),
+        None => keep.extend(editor.scans.named().map(Path::to_path_buf)),
+    }
+    for dir in mine {
+        if keep.iter().any(|k| same(k, &dir)) {
             continue;
         }
         match folders::remove_inside(&dir, &root) {

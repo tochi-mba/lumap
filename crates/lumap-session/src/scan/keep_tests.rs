@@ -70,21 +70,29 @@ fn a_new_scan_replaces_the_old_one_only_when_it_is_taken_in() {
         "the scan that worked"
     );
     assert_eq!(session.adopt(&mut editor), 1);
-    // Now it is the new scan, whole: the old one's files, the other camera's views among
-    // them, went with it, and nothing was left beside it.
-    let text = std::fs::read_to_string(saved.join("scan.toml")).unwrap();
-    assert_ne!(text, "the scan that worked");
-    assert!(saved.join("cam2proj.png").is_file());
-    assert!(!saved.join("views").join("gone").exists(), "a stale view");
-    nothing_beside(&saved);
+    // Now the show has the new scan, whole, in a folder of its own beside the old one: none of
+    // the old one's files (the other camera's views among them) are read as part of it, and
+    // the old folder, which another window or a draft may name, is as it was.
     let scan = editor.scans.get("p").unwrap();
-    assert_eq!(scan.folder, saved);
+    let taken = scan.folder.clone();
+    assert_ne!(taken, saved);
+    assert_eq!(taken.parent(), saved.parent());
+    let text = std::fs::read_to_string(taken.join("scan.toml")).unwrap();
+    assert_ne!(text, "the scan that worked");
+    assert!(taken.join("cam2proj.png").is_file());
+    assert!(!taken.join("views").join("gone").exists(), "a stale view");
+    assert_eq!(
+        std::fs::read_to_string(saved.join("scan.toml")).unwrap(),
+        "the scan that worked"
+    );
+    let name = taken.file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(crate::scan::folders::take_of(&name), Some("p"));
     assert_eq!(
         editor.project.output("p").unwrap().scan.as_deref(),
-        Some("show.scan/p")
+        Some(format!("show.scan/{name}").as_str())
     );
     // It loads back from where it was put.
-    assert!(ScanData::load("p", &saved).is_ok());
+    assert!(ScanData::load("p", &taken).is_ok());
 }
 
 #[test]

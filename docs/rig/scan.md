@@ -12,8 +12,8 @@ shows white, black and stripe patterns while the others stay black: about twenty
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one exposure before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`, `direct.png`,
-`glow.png`, `scan.toml`, `room.toml`), or in `<show>.scan/<projector>.take-...` beside it
-while the show can still undo back to the scan before, and the
+`glow.png`, `scan.toml`, `room.toml`), or, when that folder is already there, in a new
+`<show>.scan/<projector>.take-...` beside it, and the
 projector remembers its folder (`scan = "…"` in the project file). The folder is named after the
 projector, so a projector whose name is not only letters, digits, `-` and `_` (or is a name
 Windows keeps, such as `CON`) gets none: a show with one still opens and says so, and the

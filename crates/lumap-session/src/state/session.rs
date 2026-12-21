@@ -108,7 +108,7 @@ impl Editor {
             log::warn!("not brought beside the show: {what}");
             self.status = format!("saved {}. Still in its old place: {what}", path.display());
         }
-        // Scans nothing names any more (not the show, its undo history or its autosave) go.
+        // Scan folders this window made that nothing can name any more go.
         crate::scan::takes::tidy(self);
         Ok(())
     }
@@ -237,6 +237,7 @@ impl Editor {
         let mut out_report = lumap_core::mapping::ApplyReport::default();
         let mut err_msg: Option<String> = None;
         let show_path = self.path.clone();
+        let before = self.project.clone();
 
         self.edit(
             |p| match crate::mappings::apply_to_project(p, show_path.as_deref(), map_path) {
@@ -250,6 +251,7 @@ impl Editor {
         if let Some(e) = err_msg {
             return Err(e);
         }
+        crate::scan::takes::note_applied(self, &before);
 
         self.extra_selected.clear();
         self.selection = self

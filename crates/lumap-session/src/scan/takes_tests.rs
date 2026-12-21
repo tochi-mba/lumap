@@ -1,7 +1,9 @@
 //! What a projector's folder holds is always the scan the show says it has: after a new scan,
-//! undo and redo point it at folders that still hold each scan whole, saving and opening clear
-//! only the scans nothing names, and a saved room's scan is copied whole, into a show and into
-//! the room. Whole scans through a fake camera, in folders inside the test sandbox.
+//! undo and redo point it at folders that still hold each scan whole; saving clears only the
+//! scans this window made that nothing can name, and opening clears nothing (another window,
+//! a crash, a file from another computer, a draft on offer); a saved room's scan is copied
+//! whole, into a show and into the room. Whole scans through a fake camera, in folders inside
+//! the test sandbox.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -107,41 +109,59 @@ fn undo_and_redo_after_a_new_scan_bring_back_each_scan_whole() {
 }
 
 #[test]
-fn saving_keeps_what_undo_can_reach_and_opening_keeps_what_the_file_names() {
-    let dir = folder("save-open");
+fn saving_removes_only_a_scan_neither_undo_nor_redo_can_reach() {
+    let dir = folder("save-reach");
     let (mut e, [(cam1, one), (cam2, two)]) = scanned_twice(&dir);
-    let show = e.path.clone().unwrap();
-    let root = crate::scan::scan_root(&show);
-    let first = root.join("p");
-    e.save().unwrap();
-    // Undo can still reach the first scan: it stays, and undo brings it back.
-    assert!(e.undo());
-    serves(&mut e, &one, &cam1);
-    assert!(e.redo());
-    serves(&mut e, &two, &cam2);
+    let first = crate::scan::scan_root(e.path.as_ref().unwrap()).join("p");
     let second = named(&e, "p");
     assert_ne!(second, first);
     e.save().unwrap();
-    assert!(first.join("scan.toml").is_file(), "undo's scan went");
-    drop(e);
-    // Opened again, with no history: only the scan the file names is left.
-    let mut opened = Editor::open(&show).unwrap();
-    let left: Vec<PathBuf> = std::fs::read_dir(&root)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
-    assert_eq!(
-        left,
-        std::slice::from_ref(&second),
-        "left in the show's scan folder"
-    );
-    let base = opened.base_dir();
-    opened.scans.sync(&opened.project, &base);
-    serves(&mut opened, &two, &cam2);
+    // Undone, the second scan is a redo away: saving keeps it.
+    assert!(e.undo());
+    e.save().unwrap();
+    assert!(files(&second) == two, "redo's scan went");
+    assert!(e.redo());
+    serves(&mut e, &two, &cam2);
+    // Undone and replaced by a third scan, nothing can reach it any more: saving removes it,
+    // and keeps what undo reaches.
+    assert!(e.undo());
+    let (mut third, _) = scanned("third camera (takes test)", &dir);
+    assert_eq!(third.adopt(&mut e), 1);
+    let now = named(&e, "p");
+    e.save().unwrap();
+    assert!(!second.exists(), "a scan nothing can reach stayed");
+    assert!(now.join("scan.toml").is_file());
+    assert!(e.undo());
+    serves(&mut e, &one, &cam1);
 }
 
 #[test]
-fn after_a_stop_the_autosave_keeps_its_scan_and_a_scan_nothing_names_goes() {
+fn two_windows_on_one_show_never_remove_each_others_scans() {
+    let dir = folder("two-windows");
+    let cams = [
+        "first camera (windows test)",
+        "second camera (windows test)",
+    ];
+    let (mut first, mut a) = scanned(cams[0], &dir);
+    assert_eq!(first.adopt(&mut a), 1);
+    a.save().unwrap();
+    let show = a.path.clone().unwrap();
+    // The same show opened in a second window.
+    let mut b = Editor::open(&show).unwrap();
+    // The first window takes in a new scan and has not saved it.
+    let (mut second, _) = scanned(cams[1], &dir);
+    assert_eq!(second.adopt(&mut a), 1);
+    let taken = named(&a, "p");
+    let two = files(&taken);
+    // The second window saves, and the show is opened once more.
+    b.save().unwrap();
+    drop(Editor::open(&show).unwrap());
+    assert!(files(&taken) == two, "the other window's scan went");
+    serves(&mut a, &two, cams[1]);
+}
+
+#[test]
+fn a_scan_taken_just_before_lumap_stops_is_still_there_when_the_show_opens() {
     let dir = folder("stopped");
     let cams = ["first camera (stop test)", "second camera (stop test)"];
     let (mut first, mut e) = scanned(cams[0], &dir);
@@ -153,23 +173,73 @@ fn after_a_stop_the_autosave_keeps_its_scan_and_a_scan_nothing_names_goes() {
     let (mut second, _) = scanned(cams[1], &dir);
     assert_eq!(second.adopt(&mut e), 1);
     let taken = named(&e, "p");
-    assert_ne!(taken, saved);
-    // lumap stops after it wrote its autosave, before a save: the draft's scan is kept.
-    let auto = crate::autosave::autosave_path(&show);
-    e.project.save(&auto).unwrap();
+    let two = files(&taken);
+    // lumap stops before it wrote an autosave (a show went live at once); the watchdog opens
+    // the show again.
     drop(e);
-    drop(Editor::open(&show).unwrap());
-    assert!(
-        taken.join("scan.toml").is_file(),
-        "the autosave's scan went"
-    );
-    assert!(files(&saved) == one, "the saved scan changed");
-    // Without the draft, the file's scan is what is left, untouched.
-    std::fs::remove_file(&auto).unwrap();
     let mut opened = Editor::open(&show).unwrap();
-    assert!(!taken.exists(), "a scan nothing names stayed");
+    assert!(files(&taken) == two, "the scan just taken went");
     let base = opened.base_dir();
     opened.scans.sync(&opened.project, &base);
+    serves(&mut opened, &one, cams[0]);
+}
+
+#[test]
+fn a_show_naming_a_scan_that_is_not_here_removes_none_that_are() {
+    let dir = folder("not-here");
+    let (mut first, mut e) = scanned("first camera (elsewhere test)", &dir);
+    assert_eq!(first.adopt(&mut e), 1);
+    e.save().unwrap();
+    let show = e.path.clone().unwrap();
+    let here = named(&e, "p");
+    let one = files(&here);
+    // The show file comes back from another computer, naming a scan made there.
+    let mut sent = e.project.clone();
+    sent.outputs[0].scan = Some("show.scan/p.take-from-another-computer".into());
+    sent.save(&show).unwrap();
+    drop(e);
+    let mut opened = Editor::open(&show).unwrap();
+    assert!(files(&here) == one, "the scan here was changed");
+    // A scan taken here, undone, then saved: the show names a scan that is not here, so
+    // nothing is removed.
+    let (mut second, _) = scanned("second camera (elsewhere test)", &dir);
+    assert_eq!(second.adopt(&mut opened), 1);
+    let taken = named(&opened, "p");
+    assert!(opened.undo());
+    opened.save().unwrap();
+    assert!(
+        taken.join("scan.toml").is_file(),
+        "the scan taken here went"
+    );
+    assert!(files(&here) == one, "the scan here was changed");
+}
+
+#[test]
+fn a_scan_taken_while_a_draft_on_offer_names_the_old_one_leaves_it_for_the_draft() {
+    let dir = folder("draft-on-offer");
+    let cams = ["first camera (draft test)", "second camera (draft test)"];
+    let (mut first, mut e) = scanned(cams[0], &dir);
+    assert_eq!(first.adopt(&mut e), 1);
+    e.save().unwrap();
+    let show = e.path.clone().unwrap();
+    let old = named(&e, "p");
+    let one = files(&old);
+    // The draft names the scan; the file, saved earlier, names none.
+    let auto = crate::autosave::autosave_path(&show);
+    e.project.save(&auto).unwrap();
+    let mut bare = e.project.clone();
+    bare.outputs[0].scan = None;
+    bare.save(&show).unwrap();
+    drop(e);
+    let mut opened = Editor::open(&show).unwrap();
+    opened.offer_recovery(auto);
+    // A scan is taken before the person chooses about the draft.
+    let (mut second, _) = scanned(cams[1], &dir);
+    assert_eq!(second.adopt(&mut opened), 1);
+    assert_ne!(named(&opened, "p"), old);
+    assert!(files(&old) == one, "the draft's scan was written over");
+    // Bringing the draft back brings back its scan as it was.
+    assert!(opened.recover());
     serves(&mut opened, &one, cams[0]);
 }
 
