@@ -11,9 +11,11 @@
 //!   32 px tile (a misfit every fit of the tile shares is the model's, and the floor measures
 //!   what it does to the readings); the swing is fitted too, so only the part of the slope it
 //!   does not share counts. Plus a floor per tile for what one pixel's fit cannot see (a blur
-//!   or slope the model has slightly wrong): the variance that makes readings' squared
-//!   distances from a plane through their neighbours, over their own variance plus it, have the
-//!   median of a squared standard normal value. Such a reading's error is close to Gaussian;
+//!   or slope the model has slightly wrong): the variance that puts 68.3 % of the tile's
+//!   readings within one sigma of a plane through their neighbours, counting the plane's own
+//!   error from its neighbours' variances. (It once matched the median instead, which states a
+//!   misfit that is bounded rather than bell-shaped about a quarter too large.) Such a
+//!   reading's error is close to Gaussian;
 //! - a reading left in the middle of an unread band `W` wide, by a camera pixel `S` projector
 //!   pixels across, gets `sqrt((W^2 + S^2) / 12)` (spread evenly over the band: not a Gaussian,
 //!   nearly every one lies within `sqrt(3)` sigmas);

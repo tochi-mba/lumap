@@ -21,8 +21,10 @@ workspace, many owned by other work.
   Fisher error with the swing fitted too, the expected stripe values read between the
   profile's quarter-pixel samples; widened by the fit's reduced chi-square only where that is
   over 2 times the middle one of its 32 px tile; plus a floor per tile from leave-one-out
-  residuals against a plane through fitted neighbours, the variance that brings the median of
-  `r^2 / (var + floor)` to that of a squared standard normal value), from the band
+  residuals against a plane through fitted neighbours, the variance that puts 68.3 % of them
+  within one sigma, the plane's own error counted from its neighbours' variances; matching the
+  median instead stated the model's misfit, which is bounded and not bell-shaped, about a
+  quarter too large), from the band
   (`sqrt((W^2 + S^2) / 12)`) or from a stripe edge (`h / sqrt(3)`, `h = max(2^u, S / 2)`, with
   `2^u` the finest bit read off around it).
 - What the error means by kind: a fitted reading's is close to Gaussian (68 % within one

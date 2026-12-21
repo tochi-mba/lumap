@@ -26,8 +26,9 @@ const PLANE_MIN: usize = 12;
 const PLANE_STRIDE: u32 = 3;
 /// Checked readings a tile needs before its own floor is used (the whole picture's otherwise).
 const TILE_MIN: usize = 12;
-/// The median of a squared standard normal value.
-const MEDIAN_CHI1: f64 = 0.455;
+/// The share of a Gaussian within one sigma: what a sigma promises, and so the share of a
+/// tile's checked readings the floor puts within one sigma.
+const WITHIN_ONE: f64 = 0.6827;
 /// A chance of being wrong at or above this sets its reason flag.
 const FLAG_AT: f64 = 0.01;
 /// The chance a reading no neighbour agrees with is wrong [guess, tested on the bench].
@@ -344,8 +345,8 @@ impl Work {
 
     /// Each tile's model floor (a variance, projector px squared) for one axis: how far fitted
     /// readings stray from a plane through their fitted neighbours, beyond what their own
-    /// variances (`vars`, before the floor) explain. A tile with too few checked readings takes
-    /// the whole picture's.
+    /// variances (`vars`, before the floor) and the plane's error explain. A tile with too few
+    /// checked readings takes the whole picture's.
     fn floors(&self, proj: &[[f32; 2]], axis: usize, cols: u32, vars: &[f64]) -> Vec<f64> {
         let (w, h) = (self.w, self.h);
         let tile = crate::focus::BLUR_TILE;
@@ -359,7 +360,7 @@ impl Work {
             let v = proj[i][axis];
             (e.kind == KIND_FIT && v.is_finite()).then(|| (f64::from(v), vars[i]))
         };
-        let mut per_tile: Vec<Vec<(f64, f64)>> = vec![Vec::new(); n_tiles];
+        let mut per_tile: Vec<Vec<Checked>> = vec![Vec::new(); n_tiles];
         let mut all = Vec::new();
         for y in (0..h).step_by(PLANE_STRIDE as usize) {
             for x in (0..w).step_by(PLANE_STRIDE as usize) {
@@ -372,24 +373,27 @@ impl Work {
                         if (dx, dy) == (0, 0) {
                             continue;
                         }
-                        if let Some((v, _)) = fitted(i64::from(x) + dx, i64::from(y) + dy) {
-                            nb.push((dx as f64, dy as f64, v - v0));
+                        if let Some((v, var)) = fitted(i64::from(x) + dx, i64::from(y) + dy) {
+                            nb.push((dx as f64, dy as f64, v - v0, var));
                         }
                     }
                 }
                 if nb.len() < PLANE_MIN {
                     continue;
                 }
-                let Some(at_centre) = plane_at_origin(&nb) else {
+                let Some(plane) = plane_at_origin(&nb) else {
                     continue;
                 };
-                // The plane's own error adds about `1 / n` of a reading's variance.
-                let r2 = at_centre * at_centre / (1.0 + 1.0 / nb.len() as f64);
+                let c = Checked {
+                    r2: plane.at * plane.at,
+                    var: var0 + plane.var,
+                    per_floor: 1.0 + plane.per_floor,
+                };
                 let t = ((y / tile) * cols + x / tile) as usize;
                 if let Some(s) = per_tile.get_mut(t) {
-                    s.push((r2, var0));
+                    s.push(c);
                 }
-                all.push((r2, var0));
+                all.push(c);
             }
         }
         let whole = if all.len() >= TILE_MIN {
@@ -410,27 +414,52 @@ impl Work {
     }
 }
 
-/// The variance `f` every reading of a set shares beyond its own: the one that makes the middle
-/// of `r2 / (var + f)` the median of a squared standard normal value, `0` when the readings
-/// stray no more than their own variances say. (It was `median(r2) / 0.455 - median(var)`,
-/// which in a tile half dark and half bright can subtract one population's variance from the
-/// other's residuals, and then over-states every bright reading.)
-fn shared_floor(samples: &[(f64, f64)]) -> f64 {
+/// One reading checked against the plane through its neighbours: its squared distance from the
+/// plane, the variance that distance has without a floor (the reading's own and the plane's),
+/// and how many times a shared floor `f` it carries (once for the reading, `sum(c^2)` for the
+/// plane): `r2` is expected to spread like `var + per_floor * f`.
+#[derive(Debug, Clone, Copy)]
+struct Checked {
+    r2: f64,
+    var: f64,
+    per_floor: f64,
+}
+
+/// The variance `f` every reading of a set shares beyond its own: the one that puts
+/// [`WITHIN_ONE`] of the readings within one sigma of their plane (`r2 <= var + per_floor * f`),
+/// `0` when they stray no more than their own variances say.
+///
+/// It once brought the median of `r2 / (var + f)` to that of a squared standard normal value
+/// (0.455). That is the same thing for a Gaussian error, but the part of the error the floor
+/// stands for is not Gaussian: it is the model's misfit (a blur or a camera pixel's width
+/// between the decoder's levels, the peak's interpolation between quarter-pixel steps), which
+/// moves a reading by an amount that repeats with its place along the stripes and is bounded,
+/// spread more like an even band than a bell. An even spread's median is 0.87 of its sigma, not
+/// 0.674, so matching the median stated it about a quarter too large: the bench's sharp and
+/// blurred rooms had 74 to 78 % of their floored readings within one sigma instead of 68 %.
+/// Matching the share within one sigma asks of the floor exactly what a sigma promises, for any
+/// shape of misfit. (Before that it was `median(r2) / 0.455 - median(var)`, which in a tile half
+/// dark and half bright can subtract one population's variance from the other's residuals.)
+fn shared_floor(samples: &[Checked]) -> f64 {
     let mut q = Vec::with_capacity(samples.len());
-    let mut middle = |f: f64| {
+    let mut within = |f: f64| {
         q.clear();
-        q.extend(samples.iter().map(|&(r2, var)| r2 / (var + f).max(1e-12)));
-        median(&mut q)
+        q.extend(
+            samples
+                .iter()
+                .map(|c| c.r2 / (c.var + c.per_floor * f).max(1e-12)),
+        );
+        quantile(&mut q, WITHIN_ONE)
     };
-    if middle(0.0) <= MEDIAN_CHI1 {
+    if within(0.0) <= 1.0 {
         return 0.0;
     }
-    // At `hi` every ratio is at most `r2 / hi`, so the middle is under the median.
+    // At `hi` every ratio is at most `r2 / hi <= 1` (`per_floor >= 1`), so the share is met.
     let mut lo = 0.0;
-    let mut hi = samples.iter().map(|s| s.0).fold(0.0, f64::max) / MEDIAN_CHI1;
+    let mut hi = samples.iter().map(|c| c.r2).fold(0.0, f64::max);
     for _ in 0..48 {
         let mid = 0.5 * (lo + hi);
-        if middle(mid) > MEDIAN_CHI1 {
+        if within(mid) > 1.0 {
             lo = mid;
         } else {
             hi = mid;
@@ -439,34 +468,68 @@ fn shared_floor(samples: &[(f64, f64)]) -> f64 {
     0.5 * (lo + hi)
 }
 
-/// The least-squares plane `a + b dx + c dy` through `(dx, dy, v)`, evaluated at the origin
-/// (`a`, relative to the centre reading, so it is the centre's leave-one-out residual negated).
-fn plane_at_origin(pts: &[(f64, f64, f64)]) -> Option<f64> {
+/// The least-squares plane through neighbours `(dx, dy, v, var)` (`v` relative to the centre
+/// reading), at the centre.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PlaneAtCentre {
+    /// The plane's value at the origin: the centre's leave-one-out residual, negated.
+    at: f64,
+    /// That value's variance from its neighbours' own: `sum(c_j^2 var_j)`, with `c_j` the weight
+    /// neighbour `j` has in it.
+    var: f64,
+    /// `sum(c_j^2)`: how many times a floor every reading shares enters that variance.
+    per_floor: f64,
+}
+
+/// [`PlaneAtCentre`] for `pts`, `None` when they do not fix a plane. The plane's own error was
+/// once taken as `1 / n` of the centre's variance; a sharp reading's neighbours can be many
+/// times less sure than it (their variance swings with their place along the stripes), and the
+/// plane's error then counted as the floor's.
+fn plane_at_origin(pts: &[(f64, f64, f64, f64)]) -> Option<PlaneAtCentre> {
     let mut m = [[0.0f64; 3]; 3];
-    let mut r = [0.0f64; 3];
-    for &(dx, dy, v) in pts {
+    for &(dx, dy, _, _) in pts {
         let row = [1.0, dx, dy];
         for a in 0..3 {
             for b in 0..3 {
                 m[a][b] += row[a] * row[b];
             }
-            r[a] += row[a] * v;
         }
     }
-    let det = |m: &[[f64; 3]; 3]| {
-        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-    };
-    let d = det(&m);
+    let d = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     if d.abs() < 1e-9 {
         return None;
     }
-    let mut m0 = m;
-    for (a, row) in m0.iter_mut().enumerate() {
-        row[0] = r[a];
+    // The first row of `m^-1` (cofactors over the determinant): a neighbour's weight at the
+    // origin is that row times `(1, dx, dy)`.
+    let inv = [
+        (m[1][1] * m[2][2] - m[1][2] * m[2][1]) / d,
+        -(m[0][1] * m[2][2] - m[0][2] * m[2][1]) / d,
+        (m[0][1] * m[1][2] - m[0][2] * m[1][1]) / d,
+    ];
+    let mut plane = PlaneAtCentre {
+        at: 0.0,
+        var: 0.0,
+        per_floor: 0.0,
+    };
+    for &(dx, dy, v, var) in pts {
+        let c = inv[0] + inv[1] * dx + inv[2] * dy;
+        plane.at += c * v;
+        plane.var += c * c * var;
+        plane.per_floor += c * c;
     }
-    Some(det(&m0) / d)
+    Some(plane)
+}
+
+/// The `q` quantile of `v` (`v` is reordered), `0` when it is empty.
+fn quantile(v: &mut [f64], q: f64) -> f64 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    let k = ((v.len() - 1) as f64 * q).round() as usize;
+    let (_, &mut m, _) = v.select_nth_unstable_by(k.min(v.len() - 1), f64::total_cmp);
+    m
 }
 
 fn median(v: &mut [f64]) -> f64 {
@@ -476,4 +539,80 @@ fn median(v: &mut [f64]) -> f64 {
     let mid = v.len() / 2;
     let (_, &mut m, _) = v.select_nth_unstable_by(mid, f64::total_cmp);
     m
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests {
+    use super::*;
+
+    /// A misfit spread evenly over `-a..a` (what a bounded, stripe-periodic misfit looks like)
+    /// gets the floor that puts 68.3 % of readings within one sigma: `sigma = 0.683 a`. The
+    /// median rule this replaced gave `0.5 a / 0.674 = 0.742 a`, 74 % within.
+    #[test]
+    fn an_even_misfit_gets_a_floor_that_keeps_68_percent_within_one_sigma() {
+        let a = 0.01;
+        let n = 2001i32;
+        let samples: Vec<Checked> = (0..n)
+            .map(|i| {
+                let u = a * (2.0 * f64::from(i) / f64::from(n - 1) - 1.0);
+                Checked {
+                    r2: u * u,
+                    var: 0.0,
+                    per_floor: 1.0,
+                }
+            })
+            .collect();
+        let sigma = shared_floor(&samples).sqrt();
+        assert!((sigma / a - 0.6827).abs() < 0.005, "sigma {sigma}");
+        let within = samples.iter().filter(|c| c.r2 <= sigma * sigma).count();
+        let share = within as f64 / f64::from(n);
+        assert!((share - 0.6827).abs() < 0.01, "{share}");
+        // The plane's share of the floor is taken out: the same spread with every residual
+        // carrying the floor twice gets half of it.
+        let twice: Vec<Checked> = samples
+            .iter()
+            .map(|c| Checked {
+                per_floor: 2.0,
+                ..*c
+            })
+            .collect();
+        let half = shared_floor(&twice);
+        assert!((half / (sigma * sigma) - 0.5).abs() < 0.01, "{half}");
+        // Readings that stray no more than their own variances say need no floor.
+        let calm: Vec<Checked> = samples
+            .iter()
+            .map(|c| Checked { var: a * a, ..*c })
+            .collect();
+        assert_eq!(shared_floor(&calm), 0.0);
+    }
+
+    /// The plane through a reading's neighbours: exact on a plane, and its error comes from the
+    /// neighbours' own variances, not from the centre's.
+    #[test]
+    fn the_plane_s_error_comes_from_its_neighbours() {
+        let mut pts = Vec::new();
+        for dy in -3i32..=3 {
+            for dx in -3i32..=3 {
+                if (dx, dy) != (0, 0) {
+                    let (x, y) = (f64::from(dx), f64::from(dy));
+                    pts.push((x, y, 0.25 + 0.5 * x - 0.125 * y, 0.01));
+                }
+            }
+        }
+        let p = plane_at_origin(&pts).unwrap();
+        assert!((p.at - 0.25).abs() < 1e-12, "{}", p.at);
+        // A full symmetric window weighs every neighbour `1 / 48` at the centre.
+        assert!((p.per_floor - 1.0 / 48.0).abs() < 1e-12, "{}", p.per_floor);
+        assert!((p.var - 0.01 / 48.0).abs() < 1e-12, "{}", p.var);
+        // Neighbours far less sure than the centre make the plane less sure too.
+        for q in &mut pts {
+            q.3 = 1.0;
+        }
+        let loose = plane_at_origin(&pts).unwrap();
+        assert!((loose.var - 1.0 / 48.0).abs() < 1e-12, "{}", loose.var);
+        // One row of neighbours does not fix a plane.
+        let row: Vec<_> = (1..=12).map(|i| (f64::from(i), 0.0, 0.0, 1.0)).collect();
+        assert_eq!(plane_at_origin(&row), None);
+    }
 }

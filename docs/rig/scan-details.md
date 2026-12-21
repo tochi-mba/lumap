@@ -139,7 +139,8 @@ one with the larger error). `lumap_vision::reading_error` reads it.
   `white + black` by more than that sum's noise allows), widened only when the fit's remainder
   is over twice that of the other fits in its 32 px tile (what the whole tile misfits is the
   model's, and the floor measures what it does), plus a floor per tile measured from how far
-  readings stray from a plane through their neighbours. About 68 % of such readings lie within
+  readings stray from a plane through their neighbours, set so that 68 % of them lie within one
+  error of it (the plane's own error taken out). About 68 % of such readings lie within
   one error and 95 % within two.
 - The middle of a band `W` wide, by a camera pixel `S` projector pixels across:
   `sqrt((W^2 + S^2) / 12)`. On a stripe edge, with every finer stripe down to `2^u` read off
