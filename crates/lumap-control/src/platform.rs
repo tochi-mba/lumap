@@ -15,6 +15,51 @@ pub(crate) fn restrict_owner_only(path: &Path) {
     let _ = path;
 }
 
+/// Makes a new file at `path` for writing, owner read/write only (`0o600`) from the moment it
+/// exists on Unix, so nobody else can open it even for an instant. Whatever is at `path` first
+/// (a file left by a run that crashed) is removed, never followed if it is a link, and the
+/// file is then made with `create_new`, which refuses anything that appeared there meanwhile
+/// (a link included). On Windows the file takes its folder's permissions: in the settings
+/// folder under the user's profile only that user can read it (see [`folder_is_private`]).
+pub(crate) fn create_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
+/// True when files this user makes in `dir` are readable by this user only, as far as can be
+/// told simply. On Unix that is the file's own mode ([`create_owner_only`]), so always true.
+/// On Windows a file takes its folder's permissions, and only the user's profile folder
+/// (`%USERPROFILE%`, which holds `%APPDATA%`) is the user's own by default: a folder outside
+/// it (a `LUMAP_CONFIG_DIR` on a shared drive, say) is not. A folder inside the profile whose
+/// permissions someone widened by hand is not seen.
+#[must_use]
+pub fn folder_is_private(dir: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let Some(profile) = std::env::var_os("USERPROFILE") else {
+            return false;
+        };
+        // Both in their long, real form, so `RUNNER~1` and `runneradmin` agree.
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        real(dir).starts_with(real(Path::new(&profile)))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        true
+    }
+}
+
 /// Extracts an IP socket address from a `tiny_http::ListenAddr`.
 #[allow(clippy::unnecessary_wraps, clippy::needless_pass_by_value)]
 pub(crate) fn listen_addr_ip(addr: tiny_http::ListenAddr) -> Result<SocketAddr, String> {
@@ -643,5 +688,36 @@ mod tests {
         let empty = parse_firewall_output("");
         assert!(empty.error.is_some());
         assert_eq!(empty.rule_allows_lumap, None);
+    }
+
+    #[test]
+    fn an_owner_only_file_replaces_a_leftover_and_never_writes_through_a_link() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.tmp");
+        std::fs::write(&path, "left by a crash").unwrap();
+        let mut f = create_owner_only(&path).unwrap();
+        f.write_all(b"new").unwrap();
+        drop(f);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert!(folder_is_private(dir.path()) || cfg!(windows));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "owner-only from the start");
+            // A link planted at the name is taken away, not written through.
+            let target = dir.path().join("elsewhere");
+            std::fs::write(&target, "theirs").unwrap();
+            std::fs::remove_file(&path).unwrap();
+            std::os::unix::fs::symlink(&target, &path).unwrap();
+            let mut f = create_owner_only(&path).unwrap();
+            f.write_all(b"mine").unwrap();
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "theirs");
+            assert!(!std::fs::symlink_metadata(&path)
+                .unwrap()
+                .file_type()
+                .is_symlink());
+        }
     }
 }

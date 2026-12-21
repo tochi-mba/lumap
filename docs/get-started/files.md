@@ -77,12 +77,19 @@ that is open, and its window comes forward; the second one closes without a word
 opens just as it would from *Menu ▸ Open…*, so if the show that is open has unsaved changes you
 are asked first. While a show is running or a projector window is open, nothing is opened and
 the second one says "lumap is open already on this computer and a show is running in it, so
-your show was not opened and this second one has closed." If the open lumap does not answer
+your show was not opened and this second one has closed." If the open lumap is waiting for you
+to answer a question in its window (save your changes first, say), it comes forward with that
+question and opens nothing, and the second one says "lumap is open already on this computer
+and is waiting for you to answer a question in its window, so your show was not opened and
+this second one has closed." If the open lumap does not answer
 within a few seconds, the second one says lumap is open already, as above. The two talk only
 inside this computer, through a port on the loopback address and a key in the file
 `lumap.hand-over` beside `settings.toml` that only your user account can read, so another
 user of the computer or a web page cannot make lumap open anything; only an existing
-`.lumap.toml` file is ever opened this way.
+`.lumap.toml` file on this computer or a mapped drive is ever opened this way, never one given
+as a network path such as `\\server\share`. On Windows, a lumap whose settings folder is outside
+your user folder (a `LUMAP_CONFIG_DIR` on a shared drive) does not take shows from a second
+start at all, as others might read that key there.
 
 *Show the start page when lumap opens* decides whether you see the welcome screen first or go straight
 to the editor.

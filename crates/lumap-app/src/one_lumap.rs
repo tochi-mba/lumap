@@ -260,15 +260,32 @@ pub const SHOW_RUNNING: &str = "lumap is open already on this computer and a sho
      in it, so your show was not opened and this second one has closed. Open your show in that \
      lumap once the show is over.";
 
+/// What a second lumap says when it handed its show over and the open one is waiting for an
+/// answer to a question in its window (unsaved changes, say), which a show handed over must
+/// never answer for the person.
+pub const WAITING: &str = "lumap is open already on this computer and is waiting for you to \
+     answer a question in its window, so your show was not opened and this second one has \
+     closed. Answer the question in that lumap, then open your show again.";
+
 /// Says [`SHOW_RUNNING`] the way [`say_already_open`] says its sentence, and gives the same
 /// exit code.
 pub fn say_show_running(with_a_box: bool) -> ExitCode {
-    log::warn!("{SHOW_RUNNING}");
+    say_and_close("A show is running in lumap", SHOW_RUNNING, with_a_box)
+}
+
+/// Says [`WAITING`] the way [`say_already_open`] says its sentence, and gives the same exit
+/// code. The open lumap has come forward by then, with its question.
+pub fn say_waiting(with_a_box: bool) -> ExitCode {
+    say_and_close("lumap is waiting for an answer", WAITING, with_a_box)
+}
+
+fn say_and_close(title: &str, text: &str, with_a_box: bool) -> ExitCode {
+    log::warn!("{text}");
     if with_a_box {
         let _ = rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Info)
-            .set_title("A show is running in lumap")
-            .set_description(SHOW_RUNNING)
+            .set_title(title)
+            .set_description(text)
             .set_buttons(rfd::MessageButtons::Ok)
             .show();
     }
@@ -313,10 +330,21 @@ impl Drop for Listening {
 }
 
 /// Starts listening for shows a second start hands over, beside `marker`. A lumap that cannot
-/// listen still runs; a second start then says lumap is open already, as before.
+/// listen still runs; a second start then says lumap is open already, as before. It does not
+/// listen from a settings folder whose files others could read (on Windows, one outside the
+/// user's profile: see [`lumap_control::platform::folder_is_private`]), as the keys would be
+/// readable there; a file a lumap before left there is taken away either way.
 #[must_use]
 pub fn listen(marker: Option<&Path>) -> Listening {
     if let Some(dir) = marker.and_then(Path::parent) {
+        if !lumap_control::platform::folder_is_private(dir) {
+            log::warn!(
+                "the settings folder is outside your user profile, where others may read its \
+                 files, so a second start cannot hand its show to this lumap"
+            );
+            hand_over::forget(dir);
+            return Listening;
+        }
         match hand_over::Listener::start(dir) {
             Ok(listener) => {
                 *LISTENING.lock().unwrap_or_else(PoisonError::into_inner) = Some(listener);

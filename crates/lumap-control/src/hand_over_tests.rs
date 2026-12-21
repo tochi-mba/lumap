@@ -69,15 +69,64 @@ fn a_second_start_hands_its_show_to_the_open_lumap_and_hears_it_opened() {
 }
 
 #[test]
-fn a_running_show_turns_the_hand_over_away_with_its_own_answer() {
+fn a_running_show_or_a_question_up_turns_the_hand_over_away_with_its_own_answer() {
     let dir = tempfile::tempdir().unwrap();
     let show = show_in(&dir);
     let listener = Listener::start(dir.path()).unwrap();
-    let sent = second_start(dir.path(), &show);
-    asked_within(&listener, SEND_WAIT)
-        .unwrap()
-        .reply(Answer::ShowRunning);
-    assert_eq!(sent.join().unwrap(), Ok(Answer::ShowRunning));
+    for answer in [Answer::ShowRunning, Answer::Busy, Answer::Refused] {
+        let sent = second_start(dir.path(), &show);
+        asked_within(&listener, SEND_WAIT).unwrap().reply(answer);
+        assert_eq!(sent.join().unwrap(), Ok(answer));
+    }
+}
+
+#[test]
+fn network_and_device_paths_are_refused_on_their_text_alone() {
+    // None of these is looked up: the text says enough (on Windows a share would make even
+    // asking whether the file exists reach out to that host).
+    for text in [
+        r"\\server\share\room.lumap.toml",
+        "//server/share/room.lumap.toml",
+        r"\\?\C:\shows\room.lumap.toml",
+        r"\\?\UNC\server\share\room.lumap.toml",
+        r"\\.\pipe\room.lumap.toml",
+        r"\/server/share/room.lumap.toml",
+        r"/\server\share\room.lumap.toml",
+    ] {
+        assert_eq!(show_path(text), Err(SHARE_OR_DEVICE), "{text}");
+    }
+    // One separator is an ordinary absolute path on Unix (and rooted on Windows).
+    assert_ne!(show_path("/shows/room.lumap.toml"), Err(SHARE_OR_DEVICE));
+    assert_ne!(show_path(r"C:\shows\room.lumap.toml"), Err(SHARE_OR_DEVICE));
+}
+
+#[test]
+fn a_share_path_handed_over_is_refused_and_the_editor_never_hears_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = Listener::start(dir.path()).unwrap();
+    let share = Path::new(r"\\server\share\room.lumap.toml");
+    assert_eq!(hand(dir.path(), share, SEND_WAIT), Ok(Answer::Refused));
+    assert!(listener.drain().is_empty());
+}
+
+#[test]
+fn a_lumap_that_cannot_listen_takes_away_the_file_a_crashed_one_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(FILE);
+    std::fs::write(&file, "41234 aaaa bbbb\n").unwrap();
+    // Its own temporary file's name is taken by a folder, so writing the file fails.
+    let blocked = dir
+        .path()
+        .join(format!(".{FILE}.{}.tmp", std::process::id()));
+    std::fs::create_dir_all(blocked.join("inside")).unwrap();
+    assert!(Listener::start(dir.path()).is_err());
+    assert!(!file.exists(), "the crashed lumap's file is gone");
+    std::fs::remove_dir_all(&blocked).unwrap();
+    // `forget` alone does the same, and is quiet when there is nothing.
+    std::fs::write(&file, "41234 aaaa bbbb\n").unwrap();
+    forget(dir.path());
+    assert!(!file.exists());
+    forget(dir.path());
 }
 
 #[test]

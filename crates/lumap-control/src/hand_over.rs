@@ -2,13 +2,17 @@
 //!
 //! The open editor listens on a TCP port of the loopback address (`127.0.0.1`, a port the
 //! system picks) and writes the port and two fresh 128-bit keys to [`FILE`] beside its
-//! `lumap.lock`, readable by this user only (`0600` on Unix; on Windows the settings folder is
-//! the user's own). A second start that finds the lock held reads that file, connects, and
+//! `lumap.lock`, readable by this user only: `0600` from the moment it exists on Unix
+//! ([`crate::platform::create_owner_only`]); on Windows the file takes its folder's
+//! permissions, so it is private only in a folder under the user's profile, and lumap does not
+//! listen from a settings folder elsewhere (a `LUMAP_CONFIG_DIR` on a shared drive, see
+//! [`crate::platform::folder_is_private`]). A second start that finds the lock held reads that file, connects, and
 //! talks only once the listener has said the first key: a crashed lumap's file pointing at a
 //! port some other program has taken since gets nothing from it. It then sends the second key
 //! and one absolute path, at most [`MAX_MESSAGE`] bytes in all. The listener drops a message
 //! with the wrong key without a word, refuses any path that is not an existing file named
-//! `*.lumap.toml`, and hands the rest to the editor through [`Listener::drain`], which answers
+//! `*.lumap.toml` (a network share or a device path is refused before the file system is
+//! asked about it), and hands the rest to the editor through [`Listener::drain`], which answers
 //! each with [`Asked::reply`]. A web page cannot read the file, so it never has a key.
 //!
 //! One connection is served at a time, each for at most [`READ_WAIT`] plus [`ANSWER_WAIT`];
@@ -55,6 +59,9 @@ pub enum Answer {
     ShowRunning,
     /// The path was not an existing show file.
     Refused,
+    /// The open lumap is waiting for an answer to a question in its window (unsaved changes,
+    /// say), so it opened nothing rather than answer that question for the person.
+    Busy,
 }
 
 impl Answer {
@@ -63,11 +70,12 @@ impl Answer {
             Self::Opened => "opened",
             Self::ShowRunning => "show-running",
             Self::Refused => "refused",
+            Self::Busy => "busy",
         }
     }
 
     fn from_word(word: &str) -> Option<Self> {
-        [Self::Opened, Self::ShowRunning, Self::Refused]
+        [Self::Opened, Self::ShowRunning, Self::Refused, Self::Busy]
             .into_iter()
             .find(|a| a.word() == word)
     }
@@ -107,12 +115,21 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// Listens on a free loopback port and writes [`FILE`] into `dir`.
+    /// Listens on a free loopback port and writes [`FILE`] into `dir`. When it cannot, it takes
+    /// away any [`FILE`] already there (see [`forget`]).
     ///
     /// # Errors
     ///
     /// When the port cannot be had, the file cannot be written or the thread cannot start.
     pub fn start(dir: &Path) -> std::io::Result<Self> {
+        let started = Self::start_in(dir);
+        if started.is_err() {
+            forget(dir);
+        }
+        started
+    }
+
+    fn start_in(dir: &Path) -> std::io::Result<Self> {
         let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let addr = socket.local_addr()?;
         let keys = Keys {
@@ -162,13 +179,24 @@ impl Drop for Listener {
     }
 }
 
-/// Writes `text` to `path` through a file of its own in `dir`, owner-only before anything is
-/// in it.
+/// Takes away the [`FILE`] in `dir`: one left by a lumap that crashed must not outlive a lumap
+/// that holds the lock but does not listen, or a second start would talk to whatever has its
+/// port now (and get nothing, see the module's notes, but wait for it).
+pub fn forget(dir: &Path) {
+    match std::fs::remove_file(dir.join(FILE)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            log::warn!("could not take away the old {FILE}: {e}");
+        }
+        _ => {}
+    }
+}
+
+/// Writes `text` to `path` through a file of its own in `dir`, owner-only from the moment it
+/// exists.
 fn write_private(dir: &Path, path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let tmp = dir.join(format!(".{FILE}.{}.tmp", std::process::id()));
-    let mut f = std::fs::File::create(&tmp)?;
-    crate::platform::restrict_owner_only(&tmp);
+    let mut f = crate::platform::create_owner_only(&tmp)?;
     if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
@@ -195,7 +223,11 @@ fn serve(
         if stop.load(Ordering::SeqCst) {
             return;
         }
-        let Ok(stream) = stream else { continue };
+        let Ok(stream) = stream else {
+            // An error that lasts (no handles left, say) must not spin this thread.
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
         if let Err(why) = serve_one(&stream, keys, tx, wake) {
             log::info!("a show handed over was not opened: {why}");
         }
@@ -238,8 +270,9 @@ fn serve_one(
         .map_err(io)
 }
 
-/// `text` as a show file that may be opened: an absolute path, no control characters, named
-/// `*.lumap.toml` (any case) and an existing file.
+/// `text` as a show file that may be opened: an absolute path, no control characters, not a
+/// network share or device path (checked on the text before the file system is asked, see
+/// [`SHARE_OR_DEVICE`]), named `*.lumap.toml` (any case) and an existing file.
 ///
 /// # Errors
 ///
@@ -247,6 +280,9 @@ fn serve_one(
 pub fn show_path(text: &str) -> Result<PathBuf, &'static str> {
     if text.is_empty() || text.chars().any(char::is_control) {
         return Err("the path was empty or not plain text");
+    }
+    if names_a_share_or_device(text) {
+        return Err(SHARE_OR_DEVICE);
     }
     let path = PathBuf::from(text);
     if !path.is_absolute() {
@@ -263,6 +299,21 @@ pub fn show_path(text: &str) -> Result<PathBuf, &'static str> {
         return Err("there is no such file");
     }
     Ok(path)
+}
+
+/// Why a path starting with two separators is refused.
+pub const SHARE_OR_DEVICE: &str = "the path names a network share or a device";
+
+/// True for a path starting with two separators, `\\` or `//` in any mix: a network share
+/// (`\\server\share`), which on Windows would make even asking whether the file exists reach
+/// out to that host, and the `\\?\` and `\\.\` device forms. A plain look at the text, the
+/// same on every system (on Unix `//` means `/`, and refusing it costs nothing). A mapped drive
+/// letter (`Z:\`) cannot be told from a local disk by its text, so it is accepted: it is a
+/// share the person mapped themselves.
+fn names_a_share_or_device(text: &str) -> bool {
+    text.as_bytes()
+        .get(..2)
+        .is_some_and(|two| two.iter().all(|&c| c == b'\\' || c == b'/'))
 }
 
 /// Reads `count` lines of at most `max` bytes in all, or says why it could not.

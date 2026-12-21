@@ -325,6 +325,9 @@ fn editor_alone(launch: &editor::Launch) -> anyhow::Result<ExitCode> {
                 Some(lumap_control::hand_over::Answer::ShowRunning) => {
                     return Ok(one_lumap::say_show_running(with_a_box));
                 }
+                Some(lumap_control::hand_over::Answer::Busy) => {
+                    return Ok(one_lumap::say_waiting(with_a_box));
+                }
                 Some(lumap_control::hand_over::Answer::Refused) | None => {}
             }
         }

@@ -194,11 +194,16 @@ pub(super) fn write_whole_restricted(path: &Path, text: &str) -> Result<(), Stri
         .and_then(|n| n.to_str())
         .unwrap_or("phones.json");
     let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, text.as_bytes()).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })?;
-    crate::platform::restrict_owner_only(&tmp);
+    // Owner-only from the moment it exists, before the phones' keys are in it.
+    crate::platform::create_owner_only(&tmp)
+        .and_then(|mut f| {
+            use std::io::Write;
+            f.write_all(text.as_bytes())
+        })
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.to_string()
+        })?;
     if std::fs::rename(&tmp, path).is_err() {
         let _ = std::fs::remove_file(path);
         std::fs::rename(&tmp, path).map_err(|e| {

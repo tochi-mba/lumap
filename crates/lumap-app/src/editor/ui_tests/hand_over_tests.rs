@@ -81,6 +81,33 @@ fn unsaved_work_is_asked_about_before_a_handed_show_opens() {
 }
 
 #[test]
+fn a_question_already_up_is_never_answered_for_a_handed_show() {
+    let _lock = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let show = show_in(dir.path(), "came in late");
+    let listener = Listener::start(dir.path()).unwrap();
+    let mut h = harness(Editor::new(demo_project(), None));
+    // The person asked for a new show with unsaved work: the question is up.
+    h.state_mut().editor.dirty = true;
+    h.state_mut().request(Pending::New);
+    settle(&mut h);
+    h.get_by_label("Unsaved changes");
+    let sent = second_start(dir.path(), &show);
+    let ctx = h.ctx.clone();
+    h.state_mut().take_handed(&ctx, handed(&listener));
+    assert_eq!(sent.join().unwrap(), Some(Answer::Busy));
+    assert_eq!(
+        h.state().editor.pending,
+        Some(Pending::New),
+        "the person's own question is still the one up"
+    );
+    settle(&mut h);
+    click(&mut h, "Create without saving");
+    assert_ne!(h.state().editor.path.as_deref(), Some(show.as_path()));
+    assert_ne!(h.state().editor.project.name, "came in late");
+}
+
+#[test]
 fn nothing_is_opened_while_a_show_runs_or_a_projector_window_is_open() {
     let _lock = settings_guard();
     let dir = tempfile::tempdir().unwrap();
