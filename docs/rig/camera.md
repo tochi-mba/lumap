@@ -118,7 +118,12 @@ consent back. A show never saved keeps what you ticked until it is closed or sav
 in your recent list when you first ran this version keep what they had, once, and only once:
 `consents.migrated` beside it remembers that this was done, so a `consents.toml` that is lost
 does not do it again, and one that cannot be read is kept as `consents.bad.toml` (then
-`consents.bad.2.toml`) and counts as nothing ticked.
+`consents.bad.2.toml`) and counts as nothing ticked. The status line says so once, naming the
+copy: camera, microphone and internet permissions are then off for every show until you tick
+them again. Two lumaps open at once (or the editor and a `lumap` command) each keep only their
+own ticks: before writing, each reads the book again while holding `consents.lock` beside it,
+so neither undoes the other's. One that cannot get the lock within two seconds writes nothing
+and says so in the log.
 
 Saving never takes a yes out of the show's file just because this computer has not agreed to
 it: the file keeps saying what it said when you opened it, so the person who made the show

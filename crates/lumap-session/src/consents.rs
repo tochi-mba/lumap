@@ -221,8 +221,32 @@ pub fn show_key(path: &Path) -> String {
         .into_owned()
 }
 
+/// The marker beside the book that a writer holds locked (the system's file lock, see
+/// [`crate::folders::hold_lock`]) while it reads the book again and writes it, so two lumaps,
+/// or the editor and a `lumap` command, never write it at once.
+pub const LOCK_FILE: &str = "consents.lock";
+
+/// How long a writer waits for the lock before it gives up and writes nothing.
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// What is said when the book is there but could not be read (or set aside): nothing is
+/// written over it.
+const UNREADABLE: &str = "This computer's consents book (consents.toml) could not be read, so \
+                          nothing was written over it and camera, microphone and internet \
+                          permissions are off for shows until you tick them again.";
+
+/// The one sentence said when the book could not be read and was kept as `aside`.
+#[must_use]
+pub fn set_aside_sentence(aside: &str) -> String {
+    format!(
+        "This computer's consents book could not be read, so it was kept as {aside} and \
+         camera, microphone and internet permissions are off for shows until you tick them \
+         again."
+    )
+}
+
 /// Every show's consents on this computer.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ConsentBook {
     /// True once the shows opened here before consents were kept have been noted, so it is
@@ -233,6 +257,114 @@ pub struct ConsentBook {
     pub opened_before: Vec<String>,
     /// What this computer agreed to, by [`show_key`].
     pub shows: BTreeMap<String, ShowConsents>,
+    /// [`Self::shows`] as this process last read or wrote them: saving changes on disk only
+    /// the shows that differ from these, so another lumap's ticks are never undone.
+    #[serde(skip)]
+    shows_read: BTreeMap<String, ShowConsents>,
+    /// [`Self::opened_before`] as this process last read or wrote it.
+    #[serde(skip)]
+    opened_read: Vec<String>,
+}
+
+/// Two books are the same when they say the same; what each process read is not compared.
+impl PartialEq for ConsentBook {
+    fn eq(&self, other: &Self) -> bool {
+        self.migrated == other.migrated
+            && self.opened_before == other.opened_before
+            && self.shows == other.shows
+    }
+}
+
+impl Eq for ConsentBook {}
+
+/// What reading the book on disk found.
+struct Found {
+    /// The book; empty when none could be read.
+    book: ConsentBook,
+    /// The sentence for the person when it could not be read.
+    said: Option<String>,
+    /// It is there but was neither read nor set aside: nothing may be written over it.
+    hold: bool,
+    /// It could not be read and was set aside.
+    aside: bool,
+}
+
+/// Reads the book in the settings folder `dir` as it is on disk now. One that does not parse
+/// is set aside (`consents.bad.toml`, then `consents.bad.2.toml`) and read as empty, nothing
+/// agreed; one there but not readable now (held by another program) is read as empty too.
+fn read_book(dir: &Path) -> Found {
+    let file = dir.join(FILE_NAME);
+    let empty = ConsentBook {
+        migrated: true,
+        ..ConsentBook::default()
+    };
+    let unreadable = |empty| Found {
+        book: empty,
+        said: Some(UNREADABLE.to_string()),
+        hold: true,
+        aside: false,
+    };
+    match std::fs::read_to_string(&file) {
+        Ok(text) => match toml::from_str::<ConsentBook>(&text) {
+            Ok(book) => Found {
+                book: book.remembered(),
+                said: None,
+                hold: false,
+                aside: false,
+            },
+            Err(e) => {
+                match crate::settings::salvage::set_aside(
+                    &file,
+                    crate::settings::salvage::Aside::Move,
+                ) {
+                    Ok(aside) => {
+                        log::warn!("consents could not be read ({e}); kept as {aside}");
+                        Found {
+                            book: empty,
+                            said: Some(set_aside_sentence(&aside)),
+                            hold: false,
+                            aside: true,
+                        }
+                    }
+                    Err(why) => {
+                        log::warn!("consents could not be read ({e}) nor set aside: {why}");
+                        unreadable(empty)
+                    }
+                }
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Found {
+            book: ConsentBook::default(),
+            said: None,
+            hold: false,
+            aside: false,
+        },
+        Err(e) => {
+            log::warn!("consents could not be read: {e}");
+            unreadable(empty)
+        }
+    }
+}
+
+/// Takes the lock on the marker at `path`, trying again for [`LOCK_WAIT`].
+fn wait_for_lock(path: &Path) -> Result<std::fs::File, String> {
+    let start = std::time::Instant::now();
+    loop {
+        match crate::folders::hold_lock(path) {
+            Ok(held) => return Ok(held),
+            Err(std::fs::TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(format!(
+                    "{} was held by another lumap for {} s",
+                    path.display(),
+                    LOCK_WAIT.as_secs()
+                ));
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(e.to_string()),
+        }
+    }
 }
 
 impl ConsentBook {
@@ -242,68 +374,101 @@ impl ConsentBook {
     /// as empty, nothing agreed, and the shows opened before are not taken as agreed again.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
-        let file = dir.join(FILE_NAME);
+        Self::load_saying(dir).0
+    }
+
+    /// [`Self::load`], with the one sentence for the person when the book could not be read.
+    #[must_use]
+    pub fn load_saying(dir: &Path) -> (Self, Option<String>) {
         let noted_before = dir.join(MIGRATED_FILE).exists();
-        let mut book: Self = match std::fs::read_to_string(&file) {
-            Ok(text) => match toml::from_str(&text) {
-                Ok(book) => book,
-                Err(e) => {
-                    match crate::settings::salvage::set_aside(
-                        &file,
-                        crate::settings::salvage::Aside::Move,
-                    ) {
-                        Ok(aside) => {
-                            log::warn!("consents could not be read ({e}); kept as {aside}");
-                        }
-                        Err(why) => {
-                            log::warn!("consents could not be read ({e}) nor set aside: {why}");
-                        }
-                    }
-                    return Self::noted(dir);
-                }
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
-            Err(e) => {
-                // There but not readable now (held by another program): nothing is agreed this
-                // time, and nothing is written over it.
-                log::warn!("consents could not be read: {e}");
-                return Self {
-                    migrated: true,
-                    ..Self::default()
-                };
-            }
-        };
+        let found = read_book(dir);
+        if found.hold {
+            return (found.book, found.said);
+        }
+        if found.aside {
+            note_migrated(dir);
+            return (found.book, found.said);
+        }
+        let mut book = found.book;
+        let mut said = None;
         if !book.migrated && noted_before {
             book.migrated = true;
         } else if !book.migrated {
             book.opened_before = opened_here_before(dir);
             book.migrated = true;
             note_migrated(dir);
-            book.save(dir);
+            said = book.save(dir);
         } else if !noted_before {
             // Kept by a lumap from before the marker: the marker now says it too.
             note_migrated(dir);
         }
-        book
+        (book, said)
     }
 
-    /// An empty book whose shows opened before were already noted, with the marker written.
-    fn noted(dir: &Path) -> Self {
-        note_migrated(dir);
-        Self {
-            migrated: true,
-            ..Self::default()
+    /// This book, noting what it says now as what this process read.
+    fn remembered(mut self) -> Self {
+        self.shows_read.clone_from(&self.shows);
+        self.opened_read.clone_from(&self.opened_before);
+        self
+    }
+
+    /// The book on disk `fresh` with only what this process changed since it read the book
+    /// put on it: the shows whose consents it changed, and the shows it took off the list of
+    /// those opened before. Nothing goes back on that list, so a merge never agrees to more.
+    fn onto(&self, mut fresh: Self) -> Self {
+        if self.migrated && !fresh.migrated {
+            fresh.migrated = true;
+            fresh.opened_before.clone_from(&self.opened_before);
+        } else {
+            fresh
+                .opened_before
+                .retain(|k| self.opened_before.contains(k) || !self.opened_read.contains(k));
         }
+        let keys: BTreeSet<&String> = self.shows.keys().chain(self.shows_read.keys()).collect();
+        for key in keys {
+            let now = self.shows.get(key);
+            if now == self.shows_read.get(key) {
+                continue;
+            }
+            match now {
+                Some(c) => fresh.shows.insert(key.clone(), c.clone()),
+                None => fresh.shows.remove(key),
+            };
+        }
+        fresh
     }
 
-    /// Writes the book whole into the settings folder `dir` (best effort, logged).
-    pub fn save(&self, dir: &Path) {
-        let written = toml::to_string(self)
+    /// Writes what this process changed into the book in the settings folder `dir`, whole
+    /// (best effort, logged). Under the lock beside it, the book is read again from disk and
+    /// only this process's changes are put on it, so a tick another lumap kept meanwhile
+    /// stays. A lock not had within [`LOCK_WAIT`], or a book there that cannot be read, writes
+    /// nothing. Returns the sentence for the person when the book on disk could not be read.
+    pub fn save(&mut self, dir: &Path) -> Option<String> {
+        let held = match wait_for_lock(&dir.join(LOCK_FILE)) {
+            Ok(held) => held,
+            Err(e) => {
+                log::warn!("consents not kept, nothing written: {e}");
+                return None;
+            }
+        };
+        let found = read_book(dir);
+        if found.hold {
+            log::warn!("consents not kept: the book there could not be read");
+            return found.said;
+        }
+        if found.aside {
+            note_migrated(dir);
+        }
+        let merged = self.onto(found.book);
+        let written = toml::to_string(&merged)
             .map_err(|e| e.to_string())
             .and_then(|text| write_book(&dir.join(FILE_NAME), &text));
-        if let Err(e) = written {
-            log::warn!("consents not kept: {e}");
+        drop(held);
+        match written {
+            Ok(()) => *self = merged.remembered(),
+            Err(e) => log::warn!("consents not kept: {e}"),
         }
+        found.said
     }
 
     /// What this computer agreed to for the show `key`. A show opened here before this
@@ -394,32 +559,48 @@ impl Keeper {
 }
 
 /// Turns off in `project`, opened from `path`, what its file turns on that this computer has
-/// not agreed to for it, and says so in one sentence. A show never saved (no `path`) or with
-/// no settings folder is left as it is: it was made here.
+/// not agreed to for it, and says so in one sentence; a book that could not be read is said
+/// too, even for a show that turns nothing on. A show never saved (no `path`) or with no
+/// settings folder is left as it is: it was made here.
 pub fn gate(project: &mut Project, path: Option<&Path>, dir: Option<&Path>) -> Option<String> {
     let (Some(path), Some(dir)) = (path, dir) else {
         return None;
     };
     let says = ShowConsents::of(project);
     if says.is_empty() {
-        return None;
+        if !dir.join(FILE_NAME).exists() {
+            return None;
+        }
+        return ConsentBook::load_saying(dir).1;
     }
     let key = show_key(path);
-    let mut book = ConsentBook::load(dir);
+    let (mut book, mut trouble) = ConsentBook::load_saying(dir);
     let (given, changed) = book.given(&key, &says);
     if changed {
-        book.save(dir);
+        let more = book.save(dir);
+        trouble = trouble.or(more);
     }
     let off = says.without(&given);
     off.turn_off_in(project);
-    off.opening_sentence()
+    joined(trouble, off.opening_sentence())
+}
+
+/// Both sentences, the first first, or whichever there is.
+fn joined(first: Option<String>, then: Option<String>) -> Option<String> {
+    match (first, then) {
+        (Some(a), Some(b)) => Some(format!("{a} {b}")),
+        (a, b) => a.or(b),
+    }
 }
 
 /// Keeps what `project`, open from `path`, turns on as what this computer agrees to for it.
-pub fn keep(project: &Project, path: &Path, dir: &Path) {
-    let mut book = ConsentBook::load(dir);
+/// Returns the sentence for the person when the book could not be read.
+#[must_use]
+pub fn keep(project: &Project, path: &Path, dir: &Path) -> Option<String> {
+    let (mut book, trouble) = ConsentBook::load_saying(dir);
     book.set(&show_key(path), ShowConsents::of(project));
-    book.save(dir);
+    let more = book.save(dir);
+    trouble.or(more)
 }
 
 #[cfg(test)]
@@ -542,6 +723,67 @@ mod tests {
             })
             .collect();
         assert!(left.is_empty(), "{left:?}");
+    }
+
+    /// A fresh folder of this test's own inside the test sandbox.
+    fn sandboxed(name: &str) -> PathBuf {
+        let dir = crate::folders::sandbox_root().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn camera() -> ShowConsents {
+        ShowConsents {
+            camera_view: true,
+            ..ShowConsents::default()
+        }
+    }
+
+    fn microphone() -> ShowConsents {
+        ShowConsents {
+            microphone: true,
+            ..ShowConsents::default()
+        }
+    }
+
+    #[test]
+    fn two_writers_interleaved_keep_both_shows_ticks() {
+        let dir = sandboxed("consents-two-writers");
+        let mut first = ConsentBook::load(&dir);
+        first.set("show-old", camera());
+        let _ = first.save(&dir);
+        // Two lumaps read the same book, then each keeps a tick for its own show.
+        let mut editor = ConsentBook::load(&dir);
+        let mut command = ConsentBook::load(&dir);
+        editor.set("show-a", camera());
+        let _ = editor.save(&dir);
+        command.set("show-b", microphone());
+        let _ = command.save(&dir);
+        // The editor then unticks the old show: the command's tick still stays.
+        editor.set("show-old", ShowConsents::default());
+        let _ = editor.save(&dir);
+        let book = ConsentBook::load(&dir);
+        assert_eq!(book.shows.get("show-a"), Some(&camera()), "{book:?}");
+        assert_eq!(book.shows.get("show-b"), Some(&microphone()), "{book:?}");
+        assert!(!book.shows.contains_key("show-old"), "{book:?}");
+    }
+
+    #[test]
+    fn a_lock_held_by_another_writer_writes_nothing() {
+        let dir = sandboxed("consents-held-lock");
+        let mut book = ConsentBook::load(&dir);
+        book.set("show-a", camera());
+        let _ = book.save(&dir);
+        // Another lumap holds the lock for longer than a writer waits.
+        let held = crate::folders::hold_lock(&dir.join(LOCK_FILE)).unwrap();
+        let mut late = ConsentBook::load(&dir);
+        late.set("show-b", microphone());
+        let _ = late.save(&dir);
+        drop(held);
+        let kept = ConsentBook::load(&dir);
+        assert!(!kept.shows.contains_key("show-b"), "{kept:?}");
+        assert_eq!(kept.shows.get("show-a"), Some(&camera()));
     }
 
     #[test]

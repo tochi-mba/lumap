@@ -19,9 +19,24 @@ impl Editor {
             self.consents.note_changes(&before, &now.1);
         }
         if let (Some(path), Some(dir)) = (&self.path, &self.consents.dir) {
-            consents::keep(&self.project, path, dir);
+            if let Some(said) = consents::keep(&self.project, path, dir) {
+                self.say_about_consents(&said);
+            }
         }
         self.consents.last = Some(now);
+    }
+
+    /// Says `said` (the consents book could not be read) after what the status line says
+    /// already, never instead of it, and once.
+    fn say_about_consents(&mut self, said: &str) {
+        if self.status.contains(said) {
+            return;
+        }
+        self.status = if self.status.is_empty() || self.status == "ready" {
+            said.to_string()
+        } else {
+            format!("{} {said}", self.status)
+        };
     }
 
     /// `project` as the show's file should hold it: what opening turned off only because this
@@ -262,6 +277,64 @@ mod tests {
             "{}",
             plain.status
         );
+    }
+
+    /// A fresh folder of this test's own inside the test sandbox.
+    fn sandboxed(name: &str) -> std::path::PathBuf {
+        let dir = crate::folders::sandbox_root().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_book_that_does_not_parse_is_said_on_opening_and_agrees_to_nothing() {
+        let dir = sandboxed("consents-said-on-opening");
+        let computer = dir.join("this-computer");
+        let show = dir.join("mine.lumap.toml");
+        sent_show(&show);
+        // A book that agreed to everything for this show, then written half.
+        std::fs::create_dir_all(&computer).unwrap();
+        let broken = format!(
+            "migrated = true\n[shows.\"{}\"]\ncamera_view = tr",
+            crate::consents::show_key(&show).replace('\\', "\\\\")
+        );
+        std::fs::write(computer.join(crate::consents::FILE_NAME), &broken).unwrap();
+        let e = open(&show, &computer);
+        assert!(!e.project.companion.allow_camera_view);
+        assert!(!e.project.companion.mic.enabled);
+        assert!(!internet(&e));
+        let said = crate::consents::set_aside_sentence("consents.bad.toml");
+        assert_eq!(e.status.matches(&said).count(), 1, "{}", e.status);
+        assert!(
+            e.status.contains("This show's file turns on"),
+            "{}",
+            e.status
+        );
+        let aside = std::fs::read_to_string(computer.join("consents.bad.toml")).unwrap();
+        assert_eq!(aside, broken, "the copy is kept as it was");
+        // Opened again, the book is gone, not broken: nothing more to say about it.
+        drop(e);
+        let again = open(&show, &computer);
+        assert!(!again.status.contains(&said), "{}", again.status);
+        assert!(!again.project.companion.allow_camera_view);
+    }
+
+    #[test]
+    fn a_book_broken_while_the_show_is_open_is_said_when_a_tick_is_kept() {
+        let dir = sandboxed("consents-said-on-tick");
+        let computer = dir.join("this-computer");
+        let show = dir.join("mine.lumap.toml");
+        sent_show(&show);
+        let mut e = open(&show, &computer);
+        std::fs::write(computer.join(crate::consents::FILE_NAME), "shows = [half").unwrap();
+        assert!(e.companion_settings(|c| c.mic.enabled = true));
+        let said = crate::consents::set_aside_sentence("consents.bad.toml");
+        assert!(e.status.contains(&said), "{}", e.status);
+        // The tick itself is kept in a new book; nothing else is agreed.
+        let book = ConsentBook::load(&computer);
+        let kept = &book.shows[&crate::consents::show_key(&show)];
+        assert!(kept.microphone && !kept.camera_view && kept.internet.is_empty());
     }
 
     #[test]
