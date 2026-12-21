@@ -82,7 +82,8 @@ impl ArcadeLobby {
     }
 
     /// Joins `seat_id` into the game, returning an existing seat if already joined, assigning
-    /// the next free player seat (`1..=max_players`), or overflowing into Crowd when full.
+    /// the next free player seat (`1..=max_players`), or overflowing into Crowd when full. A
+    /// phone in the Crowd takes a seat that has come free.
     pub fn join(&mut self, seat_id: &str, is_full_controller: bool, now_s: f64) -> JoinOutcome {
         let pad = self.pad_kind();
         if let Some(existing) = self.seats.iter_mut().find(|s| s.seat_id == seat_id) {
@@ -93,14 +94,19 @@ impl ArcadeLobby {
             }
             return outcome_for_entry(existing, pad);
         }
-        if self.crowd.iter().any(|id| id == seat_id) {
-            return crowd_outcome(is_full_controller, self.pad_kind());
-        }
         let next_seat = (1..=self.max_players).find(|&n| !self.seats.iter().any(|s| s.seat == n));
+        let in_crowd = self.crowd.iter().position(|id| id == seat_id);
         let Some(seat) = next_seat else {
-            self.crowd.push(seat_id.to_string());
+            if in_crowd.is_none() {
+                self.crowd.push(seat_id.to_string());
+            }
             return crowd_outcome(is_full_controller, self.pad_kind());
         };
+        // A seat came free (a player left or went quiet): the phone waiting in the crowd
+        // takes it on its next packet.
+        if let Some(pos) = in_crowd {
+            self.crowd.remove(pos);
+        }
         let has_host = self.seats.iter().any(|s| s.is_host);
         let is_host = is_full_controller || !has_host;
         let entry = LobbySeatEntry {
@@ -318,6 +324,22 @@ mod tests {
         assert!(ninth.overflowed_to_crowd);
         assert_eq!(lobby.crowd_count(), 1);
         assert!(lobby.is_crowd("cookie-9"));
+    }
+
+    #[test]
+    fn a_crowd_phone_takes_the_seat_that_comes_free() {
+        let mut lobby = ArcadeLobby::new(GameKind::RoomBreaker, 0.0);
+        assert_eq!(lobby.join("first", false, 1.0).seat, 1);
+        assert!(lobby.join("waiting", false, 2.0).overflowed_to_crowd);
+        assert!(lobby.join("waiting", false, 3.0).overflowed_to_crowd);
+        assert_eq!(lobby.crowd_count(), 1, "asking again does not queue twice");
+        assert!(lobby.leave("first"));
+        let out = lobby.join("waiting", false, 4.0);
+        assert_eq!(out.seat, 1);
+        assert!(!out.overflowed_to_crowd);
+        assert!(out.is_host);
+        assert_eq!(lobby.crowd_count(), 0);
+        assert!(!lobby.is_crowd("waiting"));
     }
 
     #[test]

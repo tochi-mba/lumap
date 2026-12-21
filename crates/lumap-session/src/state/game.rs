@@ -459,6 +459,9 @@ impl Editor {
             .map_or(1.0 / 60.0, |p| now.duration_since(p).as_secs_f32())
             .clamp(0.001, 0.05);
         self.game.last_tick = Some(now);
+        // Before the pause: a game paused for a quiet phone must still see it give its seat
+        // back, or it would wait for that phone for good.
+        self.check_phone_heartbeats(now);
         if self.game.paused {
             // Held still: nothing queued while paused is played when it goes on.
             (
@@ -469,7 +472,6 @@ impl Editor {
             return;
         }
         self.game.ticks += 1;
-        self.check_phone_heartbeats(now);
         let mut input = self
             .game
             .queued_input

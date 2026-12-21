@@ -44,8 +44,11 @@ and the controller is listed under *Not here now* until then. *Give its seat awa
 Up to **eight players** can also join straight from their phones by scanning the Game QR code in the
 [Phone remote](phone-remote.md) (`Game` or `Guest` link). Each phone automatically claims the next
 free seat and colour (using Seat 1 as host when no PC controller holds host rights), gets a tailored
-touch pad for the running game with haptic taps, keeps its seat alive on heartbeat, and pauses or
-yields cleanly if the phone sleeps or disconnects. Only the host seat (or *Full remote*) can change
+touch pad for the running game with haptic taps, and keeps its seat alive on heartbeat. When a
+phone goes quiet for three seconds (it slept, or lost the Wi-Fi), the game waits for it. A phone
+quiet for 20 seconds gives its seat back and the game goes on without it: a phone waiting in the
+crowd, or a new one, can take that seat, and the quiet phone, when it comes back, joins again as a
+new player in the next free seat. Only the host seat (or *Full remote*) can change
 round difficulty or restart an active round. Secret hands, a card or prompt shown only on one
 player's phone, are planned: no game deals one yet.
 
