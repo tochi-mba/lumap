@@ -319,6 +319,11 @@ impl Editor {
         let Ok(addr) = ParamAddress::parse(address) else {
             return false;
         };
+        // A widget's file, folder or place is set in its inspector, never as a value: the
+        // project refuses the patch, so no undo step that changes nothing is left behind.
+        if lumap_core::project::owner_only_address(address) {
+            return false;
+        }
         let Some(before) = self.project.get_param(&addr) else {
             return false;
         };
