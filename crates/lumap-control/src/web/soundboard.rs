@@ -1,7 +1,7 @@
 //! HTTP routes, role guards, HTML/manifest helpers, and wire payloads for the Phone
 //! Mini-Map Spatial Soundboard and Scoped NFC / Home-Screen Room Shortcuts.
 
-use super::auth::{query_value, RemoteAuth};
+use super::auth::query_value;
 use super::roles::RemoteRole;
 use super::routes::ParsedWebRequest;
 use super::FORBIDDEN;
@@ -606,7 +606,7 @@ fn shortcut_manifest_json(sc: &RoomShortcut) -> String {
 /// Handles public scoped shortcut endpoints (`GET /go/<id>?k=...`, `POST /api/shortcut/<id>`,
 /// `GET /api/shortcut/<id>/pin?k=...`, and `GET /api/shortcut/<id>/manifest.webmanifest?k=...`).
 ///
-/// Scoped shortcut keys never verify against [`RemoteAuth`] and never issue master/role cookies.
+/// Scoped shortcut keys never verify against [`RemoteAuth`](super::auth::RemoteAuth) and never issue master/role cookies.
 #[must_use]
 pub fn handle_shortcut_public_route(
     method: &str,
@@ -831,12 +831,6 @@ fn parse_shortcut_id(
             None,
         ),
     }
-}
-
-/// Checks whether a shortcut secret token can ever impersonate any [`RemoteRole`] in [`RemoteAuth`].
-#[must_use]
-pub fn shortcut_never_grants_remote_role(auth: &RemoteAuth, shortcut: &RoomShortcut) -> bool {
-    auth.role_of_token(&shortcut.secret_token).is_none()
 }
 
 #[cfg(test)]

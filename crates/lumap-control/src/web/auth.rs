@@ -213,42 +213,6 @@ impl RemoteAuth {
         Ok(false)
     }
 
-    /// True when the request includes a matching session cookie, `Authorization: Bearer`,
-    /// `X-Lumap-Token`, or `?token=` query parameter, for any role.
-    #[must_use]
-    pub fn is_authorized(&self, headers: &[(String, String)], url: &str) -> bool {
-        self.role_for(headers, url).is_some()
-    }
-
-    /// The role a request proves: the first valid token among `?token=`, `Authorization:
-    /// Bearer`, `X-Lumap-Token` and the session cookie. `None` when it carries no valid token.
-    #[must_use]
-    pub fn role_for(&self, headers: &[(String, String)], url: &str) -> Option<RemoteRole> {
-        if let Some(role) = self.query_role(url) {
-            return Some(role);
-        }
-        for (k, v) in headers {
-            let role = if k.eq_ignore_ascii_case("Authorization") {
-                v.get(..7)
-                    .filter(|scheme| scheme.eq_ignore_ascii_case("bearer "))
-                    .and_then(|_| self.role_of_token(&v[7..]))
-            } else if k.eq_ignore_ascii_case("X-Lumap-Token") {
-                self.role_of_token(v)
-            } else if k.eq_ignore_ascii_case("Cookie") {
-                v.split(';')
-                    .filter_map(|part| part.trim().split_once('='))
-                    .filter(|(name, _)| name.trim() == SESSION_COOKIE)
-                    .find_map(|(_, value)| self.role_of_token(value))
-            } else {
-                None
-            };
-            if role.is_some() {
-                return role;
-            }
-        }
-        None
-    }
-
     /// The role a URL's `?token=` proves (used on `GET /` to set that role's cookie).
     #[must_use]
     pub fn query_role(&self, url: &str) -> Option<RemoteRole> {
@@ -466,15 +430,15 @@ mod tests {
     }
 
     #[test]
-    fn a_request_proves_the_role_of_the_token_it_carries() {
+    fn a_link_proves_the_role_of_the_token_it_carries() {
+        // The headers a request carries are read by the live resolver,
+        // `batch7_routes::resolve_caller`, tested in `web/phones_owner_tests.rs`.
         let auth = RemoteAuth::new();
         let guest = auth.token_for(RemoteRole::Guest).to_string();
         let full = auth.token().to_string();
-        let none: Vec<(String, String)> = Vec::new();
-        assert_eq!(auth.role_for(&none, "/api/state"), None);
-        assert!(!auth.is_authorized(&none, "/api/state"));
+        assert_eq!(auth.query_role("/api/state"), None);
         assert_eq!(
-            auth.role_for(&none, &format!("/?role=show&token={guest}")),
+            auth.query_role(&format!("/?role=show&token={guest}")),
             Some(RemoteRole::Guest),
             "the token decides, not the role the link names"
         );
@@ -484,28 +448,6 @@ mod tests {
         );
         assert!(auth.matches_query_token(&format!("/?token={full}")));
         assert!(!auth.matches_query_token(&format!("/?token={guest}")));
-        for (name, value) in [
-            ("Authorization", format!("Bearer {guest}")),
-            ("authorization", format!("bearer {guest}")),
-            ("X-Lumap-Token", guest.clone()),
-            ("Cookie", format!("theme=dark; lumap_session={guest}")),
-        ] {
-            assert_eq!(
-                auth.role_for(&header(name, &value), "/api/state"),
-                Some(RemoteRole::Guest),
-                "{name}"
-            );
-        }
-        for (name, value) in [
-            ("Authorization", format!("Basic {guest}")),
-            ("Authorization", "Bear".to_string()),
-            ("Cookie", format!("other={guest}")),
-            ("X-Lumap-Token", "wrong".to_string()),
-            ("Accept", guest.clone()),
-        ] {
-            assert_eq!(auth.role_for(&header(name, &value), "/api/state"), None);
-        }
-        assert!(auth.is_authorized(&header("X-Lumap-Token", &full), "/api/state"));
     }
 
     #[test]

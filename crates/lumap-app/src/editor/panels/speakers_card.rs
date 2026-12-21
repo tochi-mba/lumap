@@ -26,13 +26,11 @@ pub struct SpeakerProfiles {
 }
 
 impl SpeakerProfiles {
-    /// Path to `speakers.toml` inside `LUMAP_CONFIG_DIR` or platform config dir.
+    /// Path to `speakers.toml` inside `LUMAP_CONFIG_DIR` or the platform config dir (a
+    /// temporary folder in a test build).
     #[must_use]
     pub fn path() -> Option<PathBuf> {
-        let dir = match std::env::var_os("LUMAP_CONFIG_DIR") {
-            Some(d) => PathBuf::from(d),
-            None => dirs::config_dir()?.join("lumap"),
-        };
+        let dir = lumap_session::folders::config_dir_in(std::env::var_os("LUMAP_CONFIG_DIR"))?;
         Some(dir.join("speakers.toml"))
     }
 

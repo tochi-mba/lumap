@@ -15,6 +15,9 @@ default = []
 spout = ["lumap-sources/spout"]
 # Bundled MediaPipe hand models through lumap-vision.
 hands = ["lumap-vision/hands"]
+# Test builds of other crates: the person's settings, draft, logs and lab folders resolve to a
+# temporary folder of the test process (see `folders.rs`). Only ever a dev-dependency feature.
+test-sandbox = []
 
 [dependencies]
 lumap-core.workspace = true

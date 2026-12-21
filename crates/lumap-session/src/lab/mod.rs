@@ -9,9 +9,10 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-/// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder).
+/// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder; a temporary
+/// folder in a test build, see [`crate::folders`]).
 pub fn lab_dir() -> PathBuf {
-    dirs::data_local_dir()
+    crate::folders::local_data_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("lumap")
         .join("lab")

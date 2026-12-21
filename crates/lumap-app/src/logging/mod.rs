@@ -110,7 +110,7 @@ pub fn dir() -> Option<PathBuf> {
     std::env::var_os("LUMAP_LOG_DIR")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
-        .or_else(|| dirs::data_local_dir().map(|d| d.join("lumap").join("logs")))
+        .or_else(|| lumap_session::folders::local_data_dir().map(|d| d.join("lumap").join("logs")))
 }
 
 /// This run's text file, once logging started and the file could be made.

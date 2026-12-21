@@ -44,6 +44,9 @@ sysinfo.workspace = true
 image.workspace = true
 
 [dev-dependencies]
+# The same crate with its test sandbox on: no test of this crate reaches the real settings,
+# draft, logs or lab folder (release builds never build dev-dependencies).
+lumap-session = { workspace = true, features = ["test-sandbox"] }
 assert_cmd.workspace = true
 egui_kittest.workspace = true
 predicates.workspace = true

@@ -889,7 +889,9 @@ impl LumapApp {
             .first()
             .and_then(|p| p.parent())
             .map(Path::to_path_buf);
-        let Some(folder) = beside.or_else(|| dirs::document_dir().map(|d| d.join("lumap"))) else {
+        let Some(folder) =
+            beside.or_else(|| lumap_session::folders::documents_dir().map(|d| d.join("lumap")))
+        else {
             self.panels.error =
                 Some("There is no folder to save to. Leave the show, then press Ctrl+S.".into());
             return;

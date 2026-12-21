@@ -1,6 +1,7 @@
 //! Tests of the soundboard and shortcut routes.
 
 use super::*;
+use crate::web::auth::RemoteAuth;
 
 #[test]
 fn speaker_capability_payload_matches_hardware_honestly() {
@@ -110,8 +111,8 @@ fn shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu
         enabled: true,
         rate_limit_ms: 1500,
     };
-    assert!(shortcut_never_grants_remote_role(&auth, &sc));
-    // Escalation attempt: NFC secret presented to RemoteAuth /api/cue/go yields None (HTTP 401).
+    // Escalation attempt: the NFC secret presented to the live resolver for /api/cue/go proves
+    // no role and no phone (HTTP 401).
     let hdrs = vec![
         (
             "Authorization".to_string(),
@@ -119,10 +120,21 @@ fn shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu
         ),
         ("X-Lumap-Token".to_string(), sc.secret_token.clone()),
     ];
+    let phones = super::super::phones::PhoneStore::new_in_memory();
     assert_eq!(
-        auth.role_for(&hdrs, "/api/cue/go"),
-        None,
+        super::super::batch7_routes::resolve_caller(&auth, &phones, &hdrs, "/api/cue/go", 0),
+        (None, None),
         "NFC sticker secret must never grant /api/cue/go or master access"
+    );
+    assert_eq!(
+        super::super::batch7_routes::resolve_caller(
+            &auth,
+            &phones,
+            &[],
+            &format!("/api/cue/go?token={}", sc.secret_token),
+            0
+        ),
+        (None, None)
     );
 
     let shortcuts = vec![sc.clone()];

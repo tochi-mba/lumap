@@ -210,7 +210,7 @@ pub fn voice_models_search_dirs() -> Vec<PathBuf> {
             dirs.push(p.join("models/voice"));
         }
     }
-    if let Some(local) = dirs::data_local_dir() {
+    if let Some(local) = crate::folders::local_data_dir() {
         dirs.push(local.join("lumap/models/voice"));
     }
     dirs
@@ -230,7 +230,7 @@ pub fn writable_voice_models_dir() -> PathBuf {
             return p.join("models/voice");
         }
     }
-    dirs::data_local_dir()
+    crate::folders::local_data_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("lumap/models/voice")
 }

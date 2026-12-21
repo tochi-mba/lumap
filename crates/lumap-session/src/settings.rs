@@ -672,7 +672,8 @@ impl Default for Settings {
     }
 }
 
-/// Where settings live: `LUMAP_CONFIG_DIR` when set, else the platform config directory.
+/// Where settings live: `LUMAP_CONFIG_DIR` when set, else the platform config directory (a
+/// temporary folder in a test build, see [`crate::folders`]).
 pub fn settings_path() -> Option<PathBuf> {
     settings_path_in(std::env::var_os("LUMAP_CONFIG_DIR"))
 }
@@ -680,11 +681,7 @@ pub fn settings_path() -> Option<PathBuf> {
 /// [`settings_path`] with the override passed in, so it is testable without touching the
 /// process environment (which tests running in parallel share).
 pub fn settings_path_in(override_dir: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let dir = match override_dir {
-        Some(d) => PathBuf::from(d),
-        None => dirs::config_dir()?.join("lumap"),
-    };
-    Some(dir.join("settings.toml"))
+    Some(crate::folders::config_dir_in(override_dir)?.join("settings.toml"))
 }
 
 /// Writes `text` to `path` whole or not at all (`temp -> sync_all -> rename`), creating its

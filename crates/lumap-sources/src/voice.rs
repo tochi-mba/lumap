@@ -698,10 +698,12 @@ impl VoicePlayer {
     /// Inert player for headless unit tests that do not test voice synthesis.
     #[must_use]
     pub fn disabled() -> Self {
+        // A folder of its own: dropping the player deletes the WAV files in its folder, which
+        // must never be everyone's temporary folder.
         let mut p = Self::new(
             Box::new(NoopSpeaker),
             Arc::new(Ffplay),
-            std::env::temp_dir(),
+            std::env::temp_dir().join(format!("lumap-voice-off-{}", std::process::id())),
         );
         p.enabled = false;
         p

@@ -17,6 +17,7 @@ pub mod camera;
 pub mod displays;
 pub mod eyes;
 pub mod flight;
+pub mod folders;
 pub mod follow;
 pub mod helpers;
 pub mod lab;

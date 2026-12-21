@@ -156,8 +156,14 @@ fn env_override_and_default_path() {
     let dir = tempfile::tempdir().unwrap();
     let path = settings_path_in(Some(dir.path().as_os_str().to_owned())).unwrap();
     assert_eq!(path, dir.path().join("settings.toml"));
-    let default = settings_path_in(None);
-    assert!(default.is_none_or(|p| p.ends_with("lumap/settings.toml")));
+    // With no override a test build answers its own temporary folder, never the real one.
+    let default = settings_path_in(None).unwrap();
+    assert_eq!(
+        default,
+        crate::folders::sandbox_root()
+            .join("config")
+            .join("settings.toml")
+    );
     let s = Settings {
         osc_port: 7,
         ..Settings::default()

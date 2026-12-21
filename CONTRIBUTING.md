@@ -20,6 +20,12 @@ Windows.
   CPU oracle and compares with the committed PNGs, then compares the wgpu renderer with the
   oracle. See `.claude/skills/lumap-render/SKILL.md` for updating goldens.
 - `crates/lumap-app/tests/cli.rs` runs the binary as a subprocess.
+- A test never reaches the person's own files. Find the settings, draft, logs, lab and
+  documents folders through `lumap_session::folders` (or `settings_path`), never through
+  `dirs::` directly: in a test build (`cfg(test)` in lumap-session, the `test-sandbox` feature
+  that lumap-app turns on from its dev-dependencies) they answer a temporary folder of the test
+  process unless `LUMAP_CONFIG_DIR` points elsewhere. A crate that adds a dev-dependency on
+  lumap-session turns that feature on too.
 - `crates/lumap-app/src/editor/ui_tests/` drives the real egui UI through its accessibility
   tree with `egui_kittest`. Give every interactive widget an accessible name, use ASCII
   labels (the default font has no arrows or icons) and unique button texts.

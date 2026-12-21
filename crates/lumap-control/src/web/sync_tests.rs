@@ -7,6 +7,9 @@ use serde_json::{json, Value};
 use std::io::Write;
 use std::net::TcpStream;
 
+#[path = "phones_owner_tests.rs"]
+mod phones_owner_tests;
+
 fn local(server: &RemoteServer) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], server.addr().port()))
 }
