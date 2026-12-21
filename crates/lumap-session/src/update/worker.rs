@@ -13,6 +13,7 @@ use super::offer::{
     is_hosted_release_asset, is_safe_installer_name, verify_sha256_file, Offer, Version,
     LATEST_RELEASE_API,
 };
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -89,7 +90,8 @@ pub const CONNECT_SECONDS: u32 = 30;
 ///
 /// - `-q` (`--disable`), first because curl only honours it there: a `.curlrc` in the user's
 ///   profile is not read, so it cannot add `--insecure`, a proxy, credentials, an output file
-///   or anything else to these requests. curl reads `.netrc` only when asked (`--netrc`), so
+///   or anything else to these requests. curl still reads its environment variables (a proxy
+///   in `HTTPS_PROXY`, `CURL_CA_BUNDLE`, `SSLKEYLOGFILE`): only the config file is shut out. curl reads `.netrc` only when asked (`--netrc`), so
 ///   with the config file off no credentials are sent.
 /// - `--proto =https` and `--proto-redir =https`: the request and every redirect may only be
 ///   https, never http, `file:` or any other protocol.
@@ -148,10 +150,23 @@ pub struct Curl;
 
 impl Curl {
     fn command(url: &str, limits: Limits) -> Command {
-        let mut c = lumap_sources::live_input::background("curl");
+        let root = std::env::var_os("SystemRoot");
+        let mut c =
+            lumap_sources::live_input::background(curl_program(root.as_deref(), Path::is_file));
         c.args(curl_args(url, limits));
         c
     }
+}
+
+/// The curl to run: the one Windows ships (`<SystemRoot>\System32\curl.exe`) when it is there,
+/// else `curl` from the path. A bare name is looked for in lumap's own folder first on Windows,
+/// so a `curl.exe` dropped beside a per-user install would otherwise be the one that runs.
+#[must_use]
+pub fn curl_program(system_root: Option<&OsStr>, is_file: impl Fn(&Path) -> bool) -> PathBuf {
+    system_root
+        .map(|root| Path::new(root).join("System32").join("curl.exe"))
+        .filter(|path| is_file(path))
+        .unwrap_or_else(|| PathBuf::from("curl"))
 }
 
 impl Fetcher for Curl {
@@ -576,7 +591,11 @@ mod tests {
 
     fn args_of(url: &str, limits: Limits) -> Vec<String> {
         let c = Curl::command(url, limits);
-        assert_eq!(c.get_program(), "curl");
+        let root = std::env::var_os("SystemRoot");
+        assert_eq!(
+            c.get_program(),
+            curl_program(root.as_deref(), Path::is_file).as_os_str()
+        );
         c.get_args()
             .map(|a| a.to_string_lossy().into_owned())
             .collect()
@@ -700,5 +719,14 @@ mod tests {
         }
         assert_eq!(*fake.downloads.lock().unwrap(), 0);
         assert!(!dir.path().join("lumap-Setup-0.4.0.exe").exists());
+    }
+
+    #[test]
+    fn the_curl_windows_ships_is_run_when_it_is_there_and_the_path_is_searched_otherwise() {
+        let root = OsStr::new("C:/Windows");
+        let shipped = Path::new("C:/Windows").join("System32").join("curl.exe");
+        assert_eq!(curl_program(Some(root), |p| p == shipped), shipped);
+        assert_eq!(curl_program(Some(root), |_| false), PathBuf::from("curl"));
+        assert_eq!(curl_program(None, |_| true), PathBuf::from("curl"));
     }
 }

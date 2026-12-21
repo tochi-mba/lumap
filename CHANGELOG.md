@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Deleting a wall, projector, source, cue, camera zone or viewpoint now also clears it from cast rules, path light, sketch walls, wall buttons, sound loops, snow domes, light settings, shortcuts, saved atmospheres and held rules, and one undo brings it all back.
+- The companion's voice on Windows no longer holds up the picture: its speech helper starts and works in the background, a line that would be heard late is skipped, and a helper that stops is started again after a short rest.
+- A Spout input no longer fills memory while lumap scans, aligns or puts surfaces back: only the newest frame is kept, and the picture carries on from it.
+- Updates now download only over https from lumap's own GitHub releases, with a size and time limit and through the curl that Windows ships, and the guide says plainly that the checksum shows the installer arrived undamaged, not who made it.
 - Undoing a rule's change now takes back only what the rule changed, so faders you moved from OSC, MIDI or the phone afterwards stay where you put them, and a rule that keeps firing while you edit leaves one Undo step instead of pushing your own edits out.
 - Going live no longer opens a black window for a switched-off projector over the live picture or your own screen; it stays dark and the status line says so.
 - When a setlist moves on during a show, the last show stays on the projectors until the next show's films and pictures are ready (five seconds at most), so its opening never plays to empty surfaces.

@@ -250,7 +250,7 @@ beside it (a screen reader says <em>Browse ffmpeg path</em>).</p>
 whether a newer release exists. <em>Updates</em> under <em>Menu ▸ Settings… ▸ Keeping lumap current</em>
 decides what happens next: <em>Download automatically</em> (the default) fetches the installer in the
 background and offers <em>Install and restart</em> once lumap has checked that the download is complete and
-is ours; <em>Notify only</em> shows a line in the status bar and downloads only when asked; <em>Off
+undamaged; <em>Notify only</em> shows a line in the status bar and downloads only when asked; <em>Off
 (manual only)</em> never looks by itself. <em>Check for updates</em> asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
 again. Because it closes lumap, <em>Install and restart</em> is greyed out while show mode is on, while
 a recording runs or while a projector window is open, and resting the pointer on it says which;
@@ -258,6 +258,13 @@ it waits even when the room's <a class="term" data-term="ambient-scene" href="..
 update. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not <code>x.y.z</code>) do not update. Downloads live in
 <code>%LOCALAPPDATA%\lumap\updates</code>.</p>
+<p>lumap only downloads over https, only from the releases of lumap's own GitHub repository, and
+gives up on a download that is far too large or takes too long. The check it makes is a SHA-256
+hash: each release carries a <code>.sha256</code> file beside its installer, and lumap compares the
+installer it saved with it. Because that file comes from the same release as the installer, a
+match proves the download arrived whole and is the file that release lists; it does not prove
+who made the release. The installer is not signed, so your trust rests on GitHub and on the
+lumap repository itself.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

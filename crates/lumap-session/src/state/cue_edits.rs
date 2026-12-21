@@ -160,8 +160,10 @@ impl Editor {
         let Some(gone) = before.get(index) else {
             return false;
         };
-        let deleted = self.edit_named("Delete cue", |p| {
+        let gone_id = gone.id.clone();
+        let deleted = self.edit_named("Delete cue", move |p| {
             timeline::remove(&mut p.cues, index);
+            p.forget_extra_ids(lumap_core::project::IdKind::Cue, &gone_id);
         });
         if !deleted {
             return false;
