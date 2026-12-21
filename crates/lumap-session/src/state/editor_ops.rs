@@ -265,9 +265,9 @@ impl Editor {
     }
 
     /// Applies pending OSC patches directly (no undo: live control is not an edit). A frame
-    /// runs at most [`OSC_PER_FRAME`] of them; the rest wait, in order, for the next frames
+    /// runs at most `OSC_PER_FRAME` of them; the rest wait, in order, for the next frames
     /// (see [`super::command_bus::CommandBus::osc_waiting`]), so a flood from a controller cannot hold a
-    /// frame up. Past [`OSC_WAITING_MAX`] waiting, the oldest are let go.
+    /// frame up. Past `OSC_WAITING_MAX` waiting, the oldest are let go.
     pub fn poll_osc(&mut self) -> usize {
         let Some(osc) = &self.osc else { return 0 };
         self.bus.osc_waiting.extend(osc.drain());

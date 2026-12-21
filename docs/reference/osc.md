@@ -10,8 +10,6 @@ Each message has one value, the first argument. `<id>` is the name of a surface,
 
 A button on a control surface often sends 1 when it is pressed and 0 when it is let go. lumap hears the 0 and does nothing with it, so letting go of a GO, Back, Pause or Resume button never fires it a second time. A cue message with no argument, or with a single Nil argument (some senders bang a trigger that way), is a press. A GO of one cue while the pre-show countdown runs ends the countdown, and the show stays on that cue.
 
-lumap runs at most 64 messages in one frame. When a controller sends more, the rest wait and run, in the order they came, in the frames after it, so a flood of messages cannot make the picture stand still. More than 4096 waiting means messages come faster than any show can use them: the oldest are let go, and the log says how many.
-
 To copy the address of something on screen, right-click its slider and choose **Copy OSC path**. Widgets, clocks and pets have more addresses than this page lists; that menu shows them.
 
 ## /cue

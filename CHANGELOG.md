@@ -8,6 +8,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Camera content no longer cuts off a Wi-Fi action camera or a camera lumap is already watching when its picture pauses, and a laggy phone webcam is now reconnected only after half a minute of no pictures, waiting longer each time it happens again.
+- A controller or a phone sending lumap many messages a second no longer makes the picture stall: only the companion's changes are copied to be undone tonight, and lumap runs at most 64 OSC messages a frame, the rest in order in the frames after.
+- If lumap freezes after the companion was told something, the log now says whether it was running the Co-Pilot's steps, giving the answer its voice, or saving what the Co-Pilot spent, and which parts came just before.
+- If this computer's consents file is damaged, lumap now says so on screen, names the copy it kept, and tells you camera, microphone and internet stay off until you tick them again; and two lumaps open at once no longer undo each other's ticks.
+- A scan that ends after another show was opened, or while a show is running, is no longer taken into it; the sheet says why and the show keeps the scans it had.
+- A new scan is saved beside the old one and replaces it only when it is taken into the show, so stopping a scan, a failed scan, *Keep the old scan* or a crash while saving never loses the scan your show already had.
 - Phone trackpad, couch keyboard and the screen-lock check no longer pause the show while Windows' input helper starts or hangs; if Windows refuses a move, the phone says so on the next one.
 - Ambient sounds and surround songs now start without freezing the picture while ffmpeg reads them, ffplay is checked once at start-up instead of on every reload, and a sound file that hangs ffmpeg is given up after a while instead of stalling lumap.
 - Last Light now follows your room: once its projector is scanned, the shelves the scan found hold the sunset light longest, and with presence on, a room left empty for half an hour gets its sunset early, going back to the clock as soon as somebody walks in.

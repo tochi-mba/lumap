@@ -441,7 +441,7 @@ impl ConsentBook {
     /// Writes what this process changed into the book in the settings folder `dir`, whole
     /// (best effort, logged). Under the lock beside it, the book is read again from disk and
     /// only this process's changes are put on it, so a tick another lumap kept meanwhile
-    /// stays. A lock not had within [`LOCK_WAIT`], or a book there that cannot be read, writes
+    /// stays. A lock not had within `LOCK_WAIT`, or a book there that cannot be read, writes
     /// nothing. Returns the sentence for the person when the book on disk could not be read.
     pub fn save(&mut self, dir: &Path) -> Option<String> {
         let held = match wait_for_lock(&dir.join(LOCK_FILE)) {
