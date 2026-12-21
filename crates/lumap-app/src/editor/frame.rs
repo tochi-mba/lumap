@@ -105,7 +105,13 @@ impl LumapApp {
                         .assistant
                         .start_run(&self.editor, &self.settings.assistant, prompt);
                 }
-                lumap_control::web::RemoteCommand::AssistantApprove { id, allow } => {
+                // A card's answer is taken only with who gave it, and only the owner's.
+                answer @ lumap_control::web::RemoteCommand::Asked { .. } => {
+                    let Some((id, allow)) =
+                        lumap_session::state::copilot_card::copilot_card_answer(&answer)
+                    else {
+                        continue;
+                    };
                     if let Some(pending) = &self.live.assistant.pending_approval {
                         if pending.id == id {
                             if allow && pending.uses_photo && !self.settings.assistant.allow_photos
@@ -117,6 +123,11 @@ impl LumapApp {
                             }
                         }
                     }
+                }
+                // A bare answer cannot say who gave it, so it never answers the card.
+                lumap_control::web::RemoteCommand::AssistantApprove { .. } => {
+                    lumap_session::state::copilot_card::CARD_ANSWER_REFUSED
+                        .clone_into(&mut self.editor.status);
                 }
                 lumap_control::web::RemoteCommand::AssistantStop => {
                     self.live.assistant.stop();

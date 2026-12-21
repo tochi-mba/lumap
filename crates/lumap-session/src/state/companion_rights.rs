@@ -599,6 +599,9 @@ impl Editor {
                 self.remote_dirty = true;
                 Ok(true)
             }
+            RemoteCommand::AssistantApprove { id, allow } => {
+                self.answer_copilot_card_as(id, allow, asker, who)
+            }
             other => self.run_remote_command(other, now),
         }
     }

@@ -70,6 +70,14 @@ it did tonight without losing their own edits made in between.
   A Claude-run step skips its card only when the table, weighed with the room (a light on a
   person, the sound level), says it may, and runs with the owner's yes only when the owner
   approved its card. Ambient changes over HTTP pass the same gate with who asked.
+- Answering a Co-Pilot card from the phone (2026-12-21): `POST /remote/assistant/approve` is
+  wrapped in `RemoteCommand::Asked` like the companion requests, so its Yes or Skip is taken only
+  from someone who may say yes (`may_say_yes`): the owner's paired phone on the full link. The
+  full link with no paired phone is an outside AI and is refused in a plain sentence; a room,
+  show, guest or game link may not send an answer at all; a bare answer that cannot say who sent
+  it is never taken (`state/copilot_card.rs`). A card is what a companion run's step waits on
+  before `dispatch_approved`, so without this a program holding the full token could approve the
+  companion's own request.
 - The tonight list is kept in memory for the session; it is not saved with the show. It holds
   only the current evening, and only its newest 200 lines keep what undoing them needs (two copies
   of the show for a project change); older lines are listed as too old to undo and are never

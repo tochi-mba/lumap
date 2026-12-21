@@ -366,8 +366,9 @@ pub enum RemoteCommand {
     CompanionTell(String),
     /// A companion request with who asked it, so the companion's rights
     /// (`lumap_core::companion::rights`) treat it as that person: the phone remote wraps every
-    /// `Companion` and `CompanionTell` it accepts in this, and a paired phone's ambient change
-    /// (see `RemoteRole::asked`). A companion request without it is an outside AI's.
+    /// `Companion`, `CompanionTell` and `AssistantApprove` it accepts in this, and a paired
+    /// phone's ambient change (see `RemoteRole::asked`). A companion request without it is an
+    /// outside AI's, and a bare `AssistantApprove` is never taken.
     Asked {
         /// Who asked: an owner or room phone, a guest's phone, or an outside AI (a full or room
         /// token with no paired phone).

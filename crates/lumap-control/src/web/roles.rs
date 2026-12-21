@@ -198,8 +198,9 @@ impl RemoteRole {
         }
     }
 
-    /// Wraps a companion request this role sent in [`RemoteCommand::Asked`], naming who asked so
-    /// the companion's rights apply to them; anything else is returned as it is. `phone` is the
+    /// Wraps a companion request, or an answer to a Co-Pilot card, this role sent in
+    /// [`RemoteCommand::Asked`], naming who asked so the companion's rights apply to them;
+    /// anything else is returned as it is. `phone` is the
     /// remembered (paired) phone the request came from, and only that: never a seat code, which
     /// anyone can get again by opening a new tab. A full or room link with no paired phone is
     /// read as an outside AI, which may never say yes; a role that cannot ask the companion is
@@ -208,7 +209,10 @@ impl RemoteRole {
     pub fn asked(self, phone: Option<String>, command: RemoteCommand) -> RemoteCommand {
         let asker = self.companion_asker_for(phone.is_some());
         match command {
-            RemoteCommand::Companion(_) | RemoteCommand::CompanionTell(_) => RemoteCommand::Asked {
+            // An answer to a Co-Pilot card carries who gave it too: only the owner's counts.
+            RemoteCommand::Companion(_)
+            | RemoteCommand::CompanionTell(_)
+            | RemoteCommand::AssistantApprove { .. } => RemoteCommand::Asked {
                 asker,
                 who: phone,
                 command: Box::new(command),

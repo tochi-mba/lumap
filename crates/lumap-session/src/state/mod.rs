@@ -388,7 +388,9 @@ pub struct Editor {
         std::collections::HashMap<String, Vec<lumap_vision::ambient_lint::LintFinding>>,
     /// Phone remote assistant snapshot and queued commands.
     pub remote_assistant: Option<serde_json::Value>,
-    /// Pending assistant prompts queued by the phone remote UI.
+    /// Pending assistant prompts queued by the phone remote UI. An answer to a Co-Pilot card is
+    /// queued wrapped in `RemoteCommand::Asked` with who gave it
+    /// ([`copilot_card::copilot_card_answer`]).
     pub pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
     /// Authoritative show A/V sync clock coordinator and mutual buffer hold.
     pub av_sync: AvSyncCoordinator,
@@ -723,6 +725,7 @@ pub mod companion_view;
 pub mod control;
 mod control_batch7;
 mod control_room_ext;
+pub mod copilot_card;
 pub mod crowd;
 mod cue_edits;
 pub mod edge_glow;
