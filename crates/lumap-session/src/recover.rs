@@ -749,12 +749,18 @@ mod tests {
         let quiet = Resume::default();
         assert_eq!(
             args(&first, &quiet, 200),
-            os(&["--lab", "--lab-port", "7414", "old.toml", "--resumed-at=200"])
+            os(&[
+                "--lab",
+                "--lab-port",
+                "7414",
+                "old.toml",
+                "--resumed-at=200"
+            ])
         );
         // So does it when an older lumap wrote each value as a word of its own.
         let older = os(&[
-            "old.toml", AT, "50", PROJECT, "a.toml", WINDOW, "wall", SHOW, BLACKOUT, MASTER,
-            "0.5", CUE, "-c1", STUCK, "x",
+            "old.toml", AT, "50", PROJECT, "a.toml", WINDOW, "wall", SHOW, BLACKOUT, MASTER, "0.5",
+            CUE, "-c1", STUCK, "x",
         ]);
         assert_eq!(
             args(&older, &quiet, 200),

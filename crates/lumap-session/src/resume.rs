@@ -484,7 +484,10 @@ mod tests {
         assert!(!light.dirty, "putting the light back is not an edit");
         light.dirty = true;
         Resumed::default().put_back_the_light(&mut light, clock);
-        assert!(!light.project.blackout && light.dirty, "an unsaved show stays unsaved");
+        assert!(
+            !light.project.blackout && light.dirty,
+            "an unsaved show stays unsaved"
+        );
         assert_eq!(
             editor.status,
             crate::recover::said(Some("the panels"), true)

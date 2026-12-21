@@ -257,7 +257,8 @@ pub fn export_to(
     }
     // Under the show's own name beside it, the bundle's folder is the show's scan root: never
     // replace or remove that, whatever scans are included.
-    if project_path.is_some_and(|show| folders::overlap(&scan_root_abs, &crate::scan::scan_root(show)))
+    if project_path
+        .is_some_and(|show| folders::overlap(&scan_root_abs, &crate::scan::scan_root(show)))
     {
         return Err(SHOW_SCANS.into());
     }
@@ -557,7 +558,10 @@ mod tests {
         for include_scans in [false, true] {
             let err = export_to(&p, Some(&show), &beside, "Gala", "", include_scans).unwrap_err();
             assert_eq!(err, SHOW_SCANS, "include_scans {include_scans}");
-            assert_eq!(std::fs::read_to_string(walked.join("spot.toml")).unwrap(), "kept");
+            assert_eq!(
+                std::fs::read_to_string(walked.join("spot.toml")).unwrap(),
+                "kept"
+            );
             assert!(root.join("right").join("scan.toml").is_file());
             assert!(!beside.exists());
             assert!(!show_dir.join("gala.scan.coming").exists());
@@ -569,7 +573,11 @@ mod tests {
         assert!(walked.join("spot.toml").is_file());
         // Under another name beside the show it saves.
         let other = show_dir.join("gala-desk.lumap-map.toml");
-        assert!(export_to(&p, Some(&show), &other, "Desk", "", true).unwrap().has_scan);
+        assert!(
+            export_to(&p, Some(&show), &other, "Desk", "", true)
+                .unwrap()
+                .has_scan
+        );
         assert!(walked.join("spot.toml").is_file());
     }
 

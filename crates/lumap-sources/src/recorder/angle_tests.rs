@@ -200,7 +200,10 @@ fn blackout_takes_back_a_flash_on_the_wall_and_the_films_are_not_lined_up_by_it(
     // Blackout goes on while the flash is on the wall: it is over, as if never shown.
     assert!(rec.drop_flash(shown + angles::FLASH / 2));
     assert_eq!(rec.job.as_ref().unwrap().flash, Flash::No);
-    assert!(!rec.drop_flash(shown + angles::FLASH / 2), "taken back once");
+    assert!(
+        !rec.drop_flash(shown + angles::FLASH / 2),
+        "taken back once"
+    );
     assert!(!rec.flash_due(shown + FLASH_WAIT));
     assert!(eventually(|| fake.frames() >= 3));
     assert!(rec.stop(Duration::ZERO, Instant::now()));

@@ -194,7 +194,10 @@ fn a_scan_folder_whose_pictures_are_of_another_size_is_refused_with_a_reason() {
         assert_eq!(loaded.corr.cam_w, cw);
         assert!(loaded.camera_preview.is_none());
         let photo = loaded.camera_photo();
-        assert_eq!((photo.width, photo.height), (loaded.white.width, loaded.white.height));
+        assert_eq!(
+            (photo.width, photo.height),
+            (loaded.white.width, loaded.white.height)
+        );
         let moved = loaded.shifted(3.0, -4.0).unwrap();
         assert_eq!((moved.corr.cam_w, moved.corr.cam_h), (cw, ch));
     }
