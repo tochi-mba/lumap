@@ -90,13 +90,71 @@ impl ScanSession {
         Some((id, map))
     }
 
-    /// Adopts finished scans into the show: re-aligns surfaces when asked, points each
-    /// projector at its scan folder (one undo step) and hands the scans to the store.
+    /// Why this scan cannot be taken into `editor`'s show at all, in words: it was made for
+    /// another show (one opened, or this one saved under a new name, while it ran), or a show
+    /// is running.
+    fn not_for(&self, editor: &Editor) -> Option<String> {
+        if self.root != editor.scan_root() {
+            Some(ANOTHER_SHOW.into())
+        } else if editor.show_mode {
+            Some(SHOW_RUNNING.into())
+        } else {
+            None
+        }
+    }
+
+    /// The scans that may go into the show, each moved from the folder it was written in to
+    /// its projector's own, in place of the scan there. A projector that is gone, or changed
+    /// size, while it was scanned keeps what it had, and so does one whose folder could not be
+    /// replaced: each is said in `problems`.
+    fn put_in_place(&mut self, editor: &Editor, scans: Vec<ScanData>) -> Vec<ScanData> {
+        let mut placed = Vec::new();
+        for mut scan in scans {
+            let id = scan.projector.clone();
+            let fits = editor
+                .project
+                .output(&id)
+                .is_some_and(|o| (o.width, o.height) == (scan.corr.proj_w, scan.corr.proj_h));
+            let Some(home) = crate::scan::folders::folder_of(&self.root, &id).filter(|_| fits)
+            else {
+                self.problems.push(changed(&id));
+                continue;
+            };
+            match crate::scan::folders::swap_in(&scan.folder, &home, &self.root) {
+                Ok(()) => {
+                    scan.folder = home;
+                    placed.push(scan);
+                }
+                Err(e) => {
+                    log::warn!(target: "lumap::scan", "{id}'s new scan was not put in place: {e}");
+                    self.problems.push(not_replaced(&id));
+                }
+            }
+        }
+        // What was not put in place goes: the scans the show had stay as they were.
+        self.discard_staged();
+        placed
+    }
+
+    /// Adopts finished scans into the show they were made for: puts each new scan in place of
+    /// its projector's old one, re-aligns surfaces when asked, points each projector at its
+    /// scan folder (one undo step) and hands the scans to the store. Until this, and whenever
+    /// it refuses, every projector keeps the scan it had, on disk and in the show.
     pub fn adopt(&mut self, editor: &mut Editor) -> usize {
         if self.purpose != Purpose::Room || self.phase != Phase::Done {
             return 0;
         }
         let scans = std::mem::take(&mut self.scans);
+        if scans.is_empty() {
+            return 0;
+        }
+        if let Some(why) = self.not_for(editor) {
+            self.rematches = None;
+            self.discard_staged();
+            self.problems.push(why);
+            return 0;
+        }
+        let scans = self.put_in_place(editor, scans);
         if scans.is_empty() {
             return 0;
         }
@@ -126,9 +184,17 @@ impl ScanSession {
                 )
             })
             .collect();
-        let plans = self.rematches.take().filter(|_| self.reviewed);
-        editor.edit(move |p| {
-            for plan in plans.into_iter().flatten() {
+        // Only the surfaces of projectors whose new scan went in move.
+        let plans: Vec<_> = self
+            .rematches
+            .take()
+            .filter(|_| self.reviewed)
+            .into_iter()
+            .flatten()
+            .filter(|plan| scans.iter().any(|s| s.projector == plan.projector))
+            .collect();
+        let taken = editor.edit(move |p| {
+            for plan in plans {
                 plan.apply_edits(p);
             }
             for (id, folder) in &folders {
@@ -147,12 +213,43 @@ impl ScanSession {
                 }
             }
         });
+        if !taken {
+            // Not reached: `not_for` refuses whatever the edit would. Said, not hidden.
+            log::error!(target: "lumap::scan", "the show refused the new scans");
+            self.problems.push(SHOW_RUNNING.into());
+            return 0;
+        }
         let n = scans.len();
         for d in scans {
             editor.scans.put(d);
         }
         n
     }
+}
+
+/// Said when a scan ends after another show was opened, or this one saved under a new name.
+pub const ANOTHER_SHOW: &str = "Another show was opened, or this one saved under a new name, \
+     while the scan ran, so the new scan was not taken in. The show keeps the scans it had: scan \
+     again.";
+
+/// Said when a scan ends while a show is running.
+pub const SHOW_RUNNING: &str = "A show started while the scan ran, so the new scan was not taken \
+     in and the show keeps the scans it had. Scan again when the show is over.";
+
+/// Said when a projector was removed or changed size while it was scanned.
+fn changed(id: &str) -> String {
+    format!(
+        "{id} was removed or changed size while it was scanned, so its new scan was not taken \
+         in. Scan it again."
+    )
+}
+
+/// Said when a projector's new scan could not be put in place of its old one.
+fn not_replaced(id: &str) -> String {
+    format!(
+        "{id}'s new scan could not be saved in place of its old one, so {id} keeps the scan it \
+         had. Check there is room on the disk, then scan again."
+    )
 }
 
 /// A surface's id, its moved warp and its moved cut-out points.

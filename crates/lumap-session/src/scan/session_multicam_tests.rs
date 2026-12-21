@@ -80,6 +80,7 @@ fn two_camera_scan(main: &str, side: &str, freeze_at: Option<usize>) -> (ScanSes
         looks_at: None,
     });
     let dir = tempfile::tempdir().unwrap();
+    editor.path = Some(dir.path().join("show.lumap.toml"));
     let start = Instant::now();
     // Both cameras are running before the clock starts, as Pre-Flight leaves them.
     for name in [main, side] {
@@ -90,7 +91,7 @@ fn two_camera_scan(main: &str, side: &str, freeze_at: Option<usize>) -> (ScanSes
         &editor,
         &["p".into()],
         main,
-        dir.path().to_path_buf(),
+        editor.scan_root(),
         start,
     );
     let mut now = start;

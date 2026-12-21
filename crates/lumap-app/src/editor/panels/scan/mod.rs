@@ -220,6 +220,13 @@ fn sheet_body(
         }
         Phase::Cancelled => {
             ui.label("Stopped.");
+            if !editor.scans.ready().is_empty() {
+                ui.label(
+                    RichText::new("Your previous room scan is still saved and active.")
+                        .color(crate::theme::SIGNAL)
+                        .small(),
+                );
+            }
             if ui.button("Close").clicked() {
                 actions.scan_close = true;
             }
@@ -329,6 +336,13 @@ pub(crate) fn review_places(ctx: &egui::Context, session: &mut ScanSession, edit
                 }
                 if ui.button("Keep the old places").clicked() {
                     session.choose_places(false);
+                }
+                if ui
+                    .button("Keep the old scan")
+                    .on_hover_text("Puts the new scan away. The show stays as it was.")
+                    .clicked()
+                {
+                    session.reject();
                 }
             });
         });

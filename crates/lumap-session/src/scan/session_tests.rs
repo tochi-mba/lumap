@@ -381,7 +381,8 @@ pub(super) fn scan_through(
     (session, editor, error, f64::from(read) / f64::from(CW * CH))
 }
 
-/// [`scan_through`]'s scan, kept under `dir`, run until it ends however it ends. From the
+/// [`scan_through`]'s scan for a show saved as `dir/show.lumap.toml` (its scans are kept in
+/// `dir/show.scan`), run until it ends however it ends. From the
 /// `grow_after`th picture the projector showed, the camera photographs it half as big again.
 pub(super) fn run_scan(
     name: &str,
@@ -455,18 +456,13 @@ pub(super) fn run_scan_with(
     ));
     let mut hub = CameraHub::new(Arc::clone(&fake) as Arc<_>);
     let mut editor = editor_with("p");
+    editor.path = Some(dir.join("show.lumap.toml"));
     let start = Instant::now();
     // The camera opens on a thread of its own. Have it running before the clock starts, so
     // every run photographs the same frames.
     assert!(eventually(|| hub.ensure(name, start).is_some()));
-    let mut session = ScanSession::start(
-        Kind::Full,
-        &editor,
-        &["p".into()],
-        name,
-        dir.to_path_buf(),
-        start,
-    );
+    let root = editor.scan_root();
+    let mut session = ScanSession::start(Kind::Full, &editor, &["p".into()], name, root, start);
     let mut now = start;
     for _ in 0..40_000 {
         shown

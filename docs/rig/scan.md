@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [scan-daylight.md, calibration-studio.md, alignment.md, ../design/picking-surfaces.md]
 ---
 # Scan the room
@@ -59,7 +59,9 @@ pictures. For two similar doors, for example, check the handle and the nearby wa
 *Use new places* moves the surfaces and keeps your edits, names and content. Missing surfaces
 stay in the project with their visibility off. New faces are available in the scan results.
 *Keep the old places* saves the scan without moving any surfaces. Undo reverses the adoption
-and the surface changes together.
+and the surface changes together. *Keep the old scan* puts the new scan away: the show, its
+surfaces and its scan folder stay exactly as they were (see
+[When a new scan replaces the old one](scan-details.md#when-a-new-scan-replaces-the-old-one)).
 
 ## What it found
 

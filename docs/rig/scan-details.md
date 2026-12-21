@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [scan.md, calibration-studio.md]
 ---
 # How a scan works
@@ -26,6 +26,25 @@ stripe (hollow: too fine for this camera, lumap fills in from the wider ones; a 
 was photographed twice); what the camera is doing with the pattern that is up (*Projected*,
 *Seen*, *Steady*, *Photographed*) with its measured delay; and what the white and black photos
 said about the room's light and how much of the view the projection fills.
+
+## When a new scan replaces the old one
+
+A new scan never writes over the scan your show has. Each projector's new scan is written whole
+in a folder of its own beside the old one (`<projector>.scanning-...` inside `<show>.scan/`),
+every file is made sure to be on the disk, and only when the scan is taken into the show does
+it take the old folder's place, all at once. So a scan you stop, one that fails part-way (on the
+second projector, say), one you put away with *Keep the old scan* when it asks about surface
+positions, or a computer that stops while it saves, leaves the show and its scan folder as they
+were. A projector whose new folder cannot be put in place (a full disk) keeps its old scan and
+the sheet says so. Files of the old scan that the new one has no more (the views of a camera
+since removed) go with the old folder rather than being read as part of the new scan. A
+half-written folder left by a computer that stopped is cleared the next time that projector is
+scanned.
+
+A scan is taken only into the show it was made for. If another show was opened, or this one
+saved under a new name, while the scan ran, or a show started, the new scan is put away, the
+show is not changed, and the sheet says why: scan again. A projector removed or given another
+size while it was being scanned keeps the scan it had, and so do its surfaces.
 
 ## How the scan checks itself
 

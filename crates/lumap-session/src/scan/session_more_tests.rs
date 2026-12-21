@@ -66,13 +66,18 @@ fn a_camera_that_changes_its_picture_size_mid_scan_ends_that_scan_and_says_so() 
         editor.scans.get("p").is_none(),
         "no scan was made from half the photos"
     );
-    assert!(!dir.path().join("p").join("scan.toml").exists());
+    assert!(!dir
+        .path()
+        .join("show.scan")
+        .join("p")
+        .join("scan.toml")
+        .exists());
 }
 
 #[test]
 fn blackout_during_the_stripes_ends_the_scan_and_keeps_the_saved_one() {
     let dir = tempfile::tempdir().unwrap();
-    let saved = dir.path().join("p");
+    let saved = dir.path().join("show.scan").join("p");
     std::fs::create_dir_all(&saved).unwrap();
     std::fs::write(saved.join("scan.toml"), "the scan that worked").unwrap();
     std::fs::write(saved.join("map.png"), b"its map").unwrap();

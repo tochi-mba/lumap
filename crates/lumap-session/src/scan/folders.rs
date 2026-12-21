@@ -113,6 +113,69 @@ pub fn beside(to: &Path, suffix: &str) -> PathBuf {
     to.with_file_name(name)
 }
 
+/// What a new scan's folder is called while it is written beside `to`.
+const STAGING: &str = ".scanning-";
+
+/// A folder beside `to`, unlike any other, where a new scan of it is written whole before it
+/// may replace `to` (see [`swap_in`]). A projector's id has no `.`, so the name is never
+/// another projector's folder.
+pub fn staging(to: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static MADE: AtomicU32 = AtomicU32::new(0);
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    beside(
+        to,
+        &format!(
+            "{STAGING}{:x}-{:x}-{}",
+            since.as_nanos(),
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ),
+    )
+}
+
+/// Removes the folders new scans of `to` were being written in when lumap stopped part-way
+/// (see [`staging`]), all inside `within`. The scan in `to` itself is never touched.
+pub fn clear_staging(to: &Path, within: &Path) {
+    let (Some(name), Ok(entries)) = (to.file_name(), std::fs::read_dir(within)) else {
+        return;
+    };
+    let mut prefix = name.to_os_string();
+    prefix.push(STAGING);
+    let prefix = prefix.to_string_lossy().into_owned();
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            if let Err(e) = remove_inside(&entry.path(), within) {
+                log::warn!(
+                    "a half-written scan stays at {}: {e}",
+                    entry.path().display()
+                );
+            }
+        }
+    }
+}
+
+/// Makes sure every file in `dir` and the folders in it is on the disk, not only in the
+/// computer's memory, before the folder is put in place of another.
+pub fn sync_files(dir: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            sync_files(&entry.path())?;
+        } else if kind.is_file() {
+            // Windows only flushes a file opened for writing; this opens it without changing it.
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(entry.path())?
+                .sync_all()?;
+        }
+    }
+    Ok(())
+}
+
 /// Puts the whole folder `coming` in the place of `to`, which must lie strictly inside
 /// `within`. The old `to` is moved aside first and removed only once `coming` is in its place;
 /// when that fails, everything is as it was (and `coming` is removed).

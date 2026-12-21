@@ -27,11 +27,10 @@ impl ScanSession {
             }
         };
         let kind = self.kind;
-        let spot_id = match &self.purpose {
-            Purpose::Room => None,
-            Purpose::Spot(id) => Some(id.clone()),
-        };
-        let spot = spot_id.is_some();
+        let spot = matches!(self.purpose, Purpose::Spot(_));
+        let staged = (!spot && kind != Kind::Drift).then(|| self.write_beside(&folder));
+        let folder = staged.clone().unwrap_or(folder);
+        let leave = staged.map(|staged| (staged, self.root.clone()));
         let careful = !spot && self.careful && kind != Kind::Drift;
         if careful {
             self.carefully.push(id.to_string());
@@ -115,13 +114,22 @@ impl ScanSession {
                         for t in &data.stats.troubles {
                             log::warn!("{id}'s scan: {}", t.text);
                         }
-                        if spot { Ok(()) } else { data.save(&color) }
-                            .map(|()| Finished::Scan(Box::new(data)))
+                        save_whole(&data, &color, spot).map(|()| Finished::Scan(Box::new(data)))
                     }
                 }
             };
-            let _ = tx.send(result);
+            hand_back(&tx, result, leave);
         });
+    }
+
+    /// The folder beside projector folder `home` where its new room scan is written whole: it
+    /// takes `home`'s place only when it is taken into the show (`adopt`), so until then the
+    /// scan the show has stays. Half-written ones left from before are cleared first.
+    fn write_beside(&mut self, home: &std::path::Path) -> std::path::PathBuf {
+        crate::scan::folders::clear_staging(home, &self.root);
+        let staged = crate::scan::folders::staging(home);
+        self.staged.push(staged.clone());
+        staged
     }
 
     /// Where projector `id`'s decoded scan goes, or why it cannot be decoded.
@@ -193,6 +201,31 @@ impl ScanSession {
             editor.scans.note_lag(&key, lag, How::Scan);
         }
     }
+}
+
+/// Gives a worker's answer to its scan. Nobody waits for a scan that failed, was stopped or
+/// was put away: the folder it was written in (`staged`, inside the root) goes too.
+fn hand_back(
+    tx: &std::sync::mpsc::Sender<super::WorkerResult>,
+    result: super::WorkerResult,
+    staged: Option<(std::path::PathBuf, std::path::PathBuf)>,
+) {
+    let failed = result.is_err();
+    if tx.send(result).is_err() || failed {
+        if let Some((staged, root)) = staged {
+            let _ = crate::scan::folders::remove_inside(&staged, &root);
+        }
+    }
+}
+
+/// Writes a new scan's files into its own folder and makes sure they are on the disk. A
+/// spot's map is not written.
+fn save_whole(data: &ScanData, color: &lumap_vision::Rgba, spot: bool) -> Result<(), String> {
+    if spot {
+        return Ok(());
+    }
+    data.save(color)?;
+    crate::scan::folders::sync_files(&data.folder).map_err(|e| e.to_string())
 }
 
 fn finish_drift(

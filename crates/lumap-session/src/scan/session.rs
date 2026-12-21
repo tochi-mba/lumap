@@ -268,6 +268,9 @@ pub struct ScanSession {
     restore_open: Vec<String>,
     phase: Phase,
     root: PathBuf,
+    /// The folders beside the projectors' own where this scan's new scans are written until
+    /// they are taken into the show (`adopt`). Whatever is left of them goes with the session.
+    staged: Vec<PathBuf>,
     /// The extra cameras watching with the main one (none on a one-camera rig).
     extras: super::extra_cams::ExtraCams,
     /// What the extra cameras have photographed of the projector being scanned.
@@ -362,6 +365,7 @@ impl ScanSession {
             restore_open: editor.open_outputs.clone(),
             phase,
             root,
+            staged: Vec::new(),
             extras: super::extra_cams::ExtraCams::new(
                 editor
                     .project
@@ -533,7 +537,35 @@ impl ScanSession {
         if !self.finished() {
             self.phase = Phase::Cancelled;
         }
+        if self.phase == Phase::Cancelled {
+            self.discard_staged();
+        }
         self.restore(editor);
+    }
+
+    /// Puts the new scan away without taking it into the show: every projector keeps the scan
+    /// it had, on disk and in the show. Only a finished room scan not taken in yet.
+    pub fn reject(&mut self) {
+        if self.phase != Phase::Done || self.purpose != Purpose::Room || self.scans.is_empty() {
+            return;
+        }
+        self.scans.clear();
+        self.rematches = None;
+        self.discard_staged();
+        self.phase = Phase::Cancelled;
+    }
+
+    /// Removes the folders this scan's new scans were written in that were not put in place
+    /// of a projector's own (a scan put in place is no longer there).
+    fn discard_staged(&self) {
+        for staged in &self.staged {
+            if let Err(e) = super::folders::remove_inside(staged, &self.root) {
+                log::warn!(
+                    "a scan that was not kept stays at {}: {e}",
+                    staged.display()
+                );
+            }
+        }
     }
 
     fn code_for(&self, w: u32, h: u32) -> GrayCode {
@@ -546,12 +578,20 @@ impl ScanSession {
 
     fn fail(&mut self, editor: &mut Editor, why: &str) {
         self.phase = Phase::Failed(why.to_string());
+        self.discard_staged();
         self.restore(editor);
     }
 
     fn restore(&mut self, editor: &mut Editor) {
         editor.scan_pattern = None;
         editor.open_outputs.clone_from(&self.restore_open);
+    }
+}
+
+impl Drop for ScanSession {
+    /// A scan put away, or replaced by the next, takes the new scans nobody took in with it.
+    fn drop(&mut self) {
+        self.discard_staged();
     }
 }
 
@@ -570,6 +610,9 @@ mod verify;
 #[path = "workers.rs"]
 mod workers;
 
+#[cfg(test)]
+#[path = "keep_tests.rs"]
+mod keep_tests;
 #[cfg(test)]
 #[path = "session_more_tests.rs"]
 mod more_tests;

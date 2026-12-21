@@ -2463,6 +2463,7 @@ Import Creator Film / Folder...
 Import onto surfaces
 Included VJ loops
 Keep the old places
+Keep the old scan
 Laser Grid Horizon
 Listen through microphone
 Locate show...
