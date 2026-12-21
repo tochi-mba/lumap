@@ -678,8 +678,16 @@ impl Editor {
                 self.reload_sources();
             }
             Command::SetOverlay { output, overlay } => {
-                if !self.set_overlay(&output, overlay) {
+                let Some(now) = self.project.output(&output).map(|o| o.overlay) else {
                     return Err(format!("Could not set overlay on {output}"));
+                };
+                if now != overlay && !self.set_overlay(&output, overlay) {
+                    // A show locks edits. Taking a pattern down is not an edit of the show: it
+                    // gives the wall back to it, so it is done all the same, with no undo step.
+                    match (overlay, self.project.output_mut(&output)) {
+                        (None, Some(o)) => o.overlay = None,
+                        _ => return Err(format!("Could not set overlay on {output}")),
+                    }
                 }
             }
             Command::OpenWindow { output } => {

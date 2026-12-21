@@ -469,7 +469,6 @@ Countdown (s)
 Cover
 Cozy Lamp
 Create 1 projector
-Create a local /api/hook/<id> trigger endpoint
 Create shortcut
 Create without saving
 Crisp pen

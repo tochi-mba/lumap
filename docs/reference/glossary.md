@@ -1392,12 +1392,12 @@ Also: calibrate, calibrated.
 
 More about it: [The Calibration Studio](../rig/calibration-studio.md).
 
-Used on: [The window](../get-started/window.md), [Edge blending](../rig/edge-blending.md), [Room spots](../rig/room-spots.md), [The canvas](../design/canvas.md), [The ambient scene](../ambient/room-switch.md), [Phone remote](../interactive/phone-remote.md).
+Used on: [The window](../get-started/window.md), [Edge blending](../rig/edge-blending.md), [Scan the room](../rig/scan.md), [Room spots](../rig/room-spots.md), [The canvas](../design/canvas.md), [The ambient scene](../ambient/room-switch.md).
 
 <details>
-<summary>and 6 more</summary>
+<summary>and 7 more</summary>
 
-[Paint and grab with your hand](../interactive/hands.md), [Command line](cli.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
+[Phone remote](../interactive/phone-remote.md), [Paint and grab with your hand](../interactive/hands.md), [Command line](cli.md), [Platforms](platforms.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
 
 </details>
 

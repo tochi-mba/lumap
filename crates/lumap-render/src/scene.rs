@@ -824,8 +824,9 @@ mod tests {
         if let WarpKind::Quad(q) = &mut p.surfaces[0].warp {
             q.corners[1] = q.corners[0];
         }
-        let err = Scene::build(&p, "left", &s, 4).unwrap_err();
-        assert!(err.to_string().starts_with("surface \"wall-left\""));
+        // A surface whose corners cannot be warped is left out; the projector still draws.
+        let left = Scene::build(&p, "left", &s, 4).unwrap();
+        assert!(left.draws.iter().all(|d| d.id != "wall-left"));
         p.outputs[0].width = 0;
         p.surfaces[0].warp = WarpKind::default();
         assert_eq!(Scene::build(&p, "left", &s, 4).unwrap().width, 1);

@@ -131,9 +131,18 @@ pub fn load(dir: &Path) -> Vec<WalkaroundSpot> {
         let Ok(meta) = toml::from_str::<Stored>(&text) else {
             continue;
         };
-        let Ok((pw, ph)) = sane_projector(meta.projector_size) else {
-            log::warn!("walkaround spot {id} is left out: its projector size is wrong");
-            continue;
+        // A spot that is only a photo has no map and so no projector size (0 by 0): only a spot
+        // with a map is held to a real one.
+        let has_map = at.join("cam2proj.png").is_file();
+        let (pw, ph) = match sane_projector(meta.projector_size) {
+            Ok(size) => size,
+            Err(_) if !has_map && meta.projector_size.0.max(meta.projector_size.1) <= 16_384 => {
+                meta.projector_size
+            }
+            Err(_) => {
+                log::warn!("walkaround spot {id} is left out: its projector size is wrong");
+                continue;
+            }
         };
         let picture = |name: &str| load_gray(&at.join(name)).unwrap_or_else(|_| Gray::new(0, 0));
         let (white, black) = (picture("white.png"), picture("black.png"));
@@ -143,10 +152,18 @@ pub fn load(dir: &Path) -> Vec<WalkaroundSpot> {
             .and_then(|img| {
                 Correspondence::from_rgba16(img.width(), img.height(), pw, ph, img.as_raw())
             });
-        let corr = mapped.unwrap_or_else(|| blank((white.width, white.height), (pw, ph)));
         // A picture that is there is read at the map's camera pixels; one that is not stays
-        // empty, as a spot photographed without it does.
-        let size = (corr.cam_w, corr.cam_h);
+        // empty, as a spot photographed without it does. Without a map the two pictures only
+        // have to agree with each other.
+        let first = [&white, &black]
+            .into_iter()
+            .find(|g| g.width > 0 && g.height > 0);
+        let size = match (&mapped, first) {
+            (Some(map), _) => (map.cam_w, map.cam_h),
+            (None, Some(g)) => (g.width, g.height),
+            (None, None) => (0, 0),
+        };
+        let corr = mapped.unwrap_or_else(|| blank((white.width, white.height), (pw, ph)));
         let sized = [("white.png", &white), ("black.png", &black)]
             .into_iter()
             .filter(|(_, g)| g.width > 0 && g.height > 0)

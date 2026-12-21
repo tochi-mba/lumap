@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Blackout during a scan stops it and keeps the previous calibration, and Blackout during a recording's sync flash cuts it short so the films are not lined up by it. A restart mid-show survives a negative Master or names starting with "-" and no longer marks the show unsaved. A room exported beside its show under the show's name is refused instead of replacing the show's scan folder, old scans set aside by a failed folder swap are put back instead of deleted, and a scan whose colour photo is of another size loads, shown by its white photo.
 - A question the companion is waiting on is shown once, beside its Yes and No, not also in the conversation above.
 - *Put it back* no longer moves the picture in a room where nothing moved, and changes nothing when somebody covers most of the camera's view.
 - The phone remote refuses file paths as soundboard sounds and as cast photos or films, keeps a pointer with the phone or seat that sent it, and stops guests pressing wall buttons during a game. Webhook answers are capped at 1 MiB within one deadline. Every inbound webhook needs a secret: new ones get a random one, and older ones with none stay off until one is set.
