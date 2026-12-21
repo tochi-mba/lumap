@@ -1,12 +1,17 @@
 //! The widget settings that name a file, a folder or a place (`/source/<id>/path` and
-//! `/source/<id>/place`): the owner sets them at the computer, in the inspector (an undoable
-//! edit) or by opening a show file. A phone, OSC, MIDI, a rule, the lab or an assistant that
-//! tries is refused, and the status line says so in a sentence; a cue an older show saved with
-//! one still runs and leaves it as it is.
+//! `/source/<id>/place`) are not live values. Every parameter change to them is refused,
+//! whoever sends it (a phone, OSC, MIDI, a rule, an assistant, MCP, and the lab's `set_param`),
+//! and the status line says so in a sentence; a cue an older show saved with one still runs and
+//! leaves it as it is. They are set in the inspector (an undoable edit), by opening a show file,
+//! or by the lab adding a whole source that already names its file: the lab has the owner's
+//! power by design (this computer only, the session's token, any show it likes), as opening a
+//! show does.
 
 use super::Editor;
 use lumap_core::cues::{owner_only_values, Cue};
 use lumap_core::project::{owner_only_address, owner_only_refusal, ProjectError};
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 /// The error a refused `SetParam` answers with: the owner-only sentence for a widget's file,
 /// folder or place, else `<what> <address>`.
@@ -18,12 +23,25 @@ pub(super) fn refused(address: &str, what: &str) -> String {
     }
 }
 
+/// Whether `address` is refused for the first time in this run.
+fn first_refusal(address: &str) -> bool {
+    static WARNED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    WARNED
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(address.to_string())
+}
+
 impl Editor {
     /// A controller's patch the project refused: `false`, after saying why on the status line
     /// when the patch named a widget's file, folder or place.
+    /// The log is warned once per address in a run: a MIDI fader mapped to one sends many.
     pub(super) fn control_refused(&mut self, e: &ProjectError) -> bool {
         if let ProjectError::OwnerOnly(address) = e {
-            log::warn!("control: {e}");
+            if first_refusal(address) {
+                log::warn!("control: {e}");
+            }
             self.status = owner_only_refusal(address);
         } else {
             log::debug!("control: {e}");

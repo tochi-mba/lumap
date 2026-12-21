@@ -41,13 +41,18 @@ with several looks add *Widget mode*. Live addresses for every widget: `/source/
 `text`, `wide`, `color` (`#rrggbb`), `peak` and `mode` (a name or its place in the list from 0).
 
 *Local folder / file* and *Weather place* are not live values: they name a file, a folder or a
-place the computer asks the internet about, so only you at the computer set them, in the
-inspector (an ordinary edit that undoes) or by opening a show file. The phone remote (any link),
-OSC, MIDI, rules, the lab and an assistant that try are refused, and the status line says so. A
+place the computer asks the internet about, so no parameter change sets them: the phone remote
+(any link), OSC, MIDI, cues, rules, an assistant and the lab's parameter changes are all
+refused, and the status line says so. You set them in the inspector (an ordinary edit that
+undoes) or by opening a show file. The lab, which works for you on this computer with the
+session's token, can also add a whole widget that already names its file, as opening a show
+does. A
 cue saved by an older lumap with one of them in it still opens and runs: it leaves the widget's
 file or place as it is and says so once on the status line. A widget reads at most 1 MiB of a
 text file, within two seconds, on a thread of its own; a longer or slower file shows the typed
-*Text*.
+*Text*. It opens only ordinary files: a folder, a pipe, a device or a Windows device name such
+as `CON`, `COM1` or `NUL.txt` shows the typed *Text* at once. A file on a mapped network drive
+that stops answering can still hold up the widgets' file reading (never a frame).
 
 *Widget style* is *Minimal* (words and shapes only), *Card* (the default: thin corner brackets in
 the accent colour) or *Editorial* (a rule under the title with a heavier stroke at its left end).

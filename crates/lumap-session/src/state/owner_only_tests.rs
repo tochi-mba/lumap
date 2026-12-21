@@ -81,10 +81,7 @@ fn a_show_operators_phone_cannot_point_a_widget_at_a_file_or_a_place() {
             &format!(r#"{{"address":"/source/todo/path","value":"{SECRET}"}}"#),
         );
         assert_eq!(status, 403, "{body}");
-        assert!(
-            body.contains("only the owner at the computer can change it"),
-            "{body}"
-        );
+        assert!(body.contains("no parameter change sets it"), "{body}");
         let (status, body) = post(
             &addr,
             "/api/param",

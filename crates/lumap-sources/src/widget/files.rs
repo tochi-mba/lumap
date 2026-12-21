@@ -12,6 +12,11 @@
 //! A folder or file a show names that is not on this computer (a network share such as
 //! `\\host\share`, a device path or a web address; see [`crate::local_path`]) is never asked
 //! for: the widget reads it as missing, and nothing connects out.
+//!
+//! Only regular files are opened ([`regular_file`]): a pipe, a terminal, a serial port or a
+//! Windows device name (`CON`, `CONIN$`, `COM1`, `NUL.txt`) would never answer, and the one
+//! loader thread would wait for it for ever. What is not bounded: a regular file on a mapped
+//! drive that hangs, where even asking for its size waits on the system.
 
 use crate::local_path::is_local;
 use crate::Frame;
@@ -33,9 +38,11 @@ const FILES_KEPT: usize = 8;
 /// `.ics` calendar or a song's `.lrc` lyrics. A longer file is not read whole: the read stops
 /// one byte past this and the widget shows its typed *Text*, as for a file that is not there.
 pub const TEXT_CAP: u64 = 1024 * 1024;
-/// The longest a widget's text file read may take, two seconds: a file that comes slower (a
-/// device, a pipe, a dying disk) is given up on and the widget shows its typed *Text*. The read
-/// is on the loader thread, so even a read the system holds up never holds up a frame.
+/// The longest a widget's text file read may take, two seconds: a regular file that comes
+/// slower (a dying disk) is given up on, between chunks, and the widget shows its typed *Text*.
+/// The clock is looked at only when a read returns, so it cannot end one that never does: that
+/// is why only regular files are opened ([`regular_file`]). The read is on the loader thread,
+/// so a frame never waits for it.
 pub const TEXT_TIME: Duration = Duration::from_secs(2);
 /// How much of a text file is read at a time, between looks at the clock.
 const TEXT_CHUNK: usize = 64 * 1024;
@@ -66,19 +73,53 @@ impl Disk for RealDisk {
     }
 
     fn modified(&self, path: &Path) -> Option<SystemTime> {
+        if device_name(path) {
+            return None;
+        }
         std::fs::metadata(path).ok().and_then(|m| m.modified().ok())
     }
 
     fn read_text(&self, path: &Path) -> Option<String> {
-        if std::fs::metadata(path).ok()?.len() > TEXT_CAP {
+        if !regular_file(path) || std::fs::metadata(path).ok()?.len() > TEXT_CAP {
             return None;
         }
         read_capped(std::fs::File::open(path).ok()?, TEXT_CAP, TEXT_TIME)
     }
 
     fn load_photo(&self, path: &Path) -> Option<Frame> {
-        Frame::load(path).ok()
+        regular_file(path).then(|| Frame::load(path).ok()).flatten()
     }
+}
+
+/// Whether `path`'s last part is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`,
+/// `CONOUT$`, `COM0` to `COM9`, `LPT0` to `LPT9`), with or without an extension and in any
+/// case. Windows opens the device whatever folder it is named in, so it is refused by name
+/// before anything asks the system about it (on every system: a file called `con.txt` is
+/// refused on Linux too, the price of one rule everywhere).
+fn device_name(path: &Path) -> bool {
+    let Some(name) = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_uppercase())
+    else {
+        return false;
+    };
+    let stem = name.split('.').next().unwrap_or("").trim_end();
+    let numbered = |prefix: &str| {
+        stem.strip_prefix(prefix)
+            .is_some_and(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_digit()))
+    };
+    matches!(stem, "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || numbered("COM")
+        || numbered("LPT")
+}
+
+/// Whether `path` is a regular file (a link is followed), so opening and reading it ends: not
+/// a folder, a pipe, a terminal, a socket or a device, and not a Windows device name
+/// ([`device_name`]), which is refused before the system is asked. A file swapped for a pipe
+/// between this look and the open is not caught: that needs a way of opening that does not
+/// wait, which the standard library gives only per system.
+fn regular_file(path: &Path) -> bool {
+    !device_name(path) && std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
 /// The text `from` gives, read a chunk at a time: `None` when it is longer than `cap` bytes
@@ -860,6 +901,75 @@ mod tests {
             files.text_file(&fits).map(|t| t.len() as u64),
             Some(TEXT_CAP),
             "a file of exactly the cap is read"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_regular_files_are_opened() {
+        for name in [
+            "CON",
+            "con.txt",
+            "CONIN$",
+            "conout$",
+            "COM1",
+            "com9.log",
+            "LPT1",
+            "NUL",
+            "nul.ics",
+            "AUX",
+            "PRN.lrc",
+            "C:/show/COM3",
+            "notes/CON .txt",
+        ] {
+            assert!(device_name(Path::new(name)), "{name}");
+            assert!(!regular_file(Path::new(name)), "{name}");
+            assert_eq!(RealDisk.read_text(Path::new(name)), None, "{name}");
+            assert_eq!(RealDisk.modified(Path::new(name)), None, "{name}");
+        }
+        for name in [
+            "COM10",
+            "console.txt",
+            "notes/todo.txt",
+            "LPT",
+            "nullable.lrc",
+        ] {
+            assert!(!device_name(Path::new(name)), "{name}");
+        }
+        let dir = std::env::temp_dir().join(format!("lumap-widget-regular-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("todo.txt");
+        std::fs::write(&file, "[ ] Encore").unwrap();
+        assert!(regular_file(&file));
+        assert_eq!(RealDisk.read_text(&file).as_deref(), Some("[ ] Encore"));
+        // A folder named as the file is not read, and nothing waits on it.
+        assert!(!regular_file(&dir));
+        assert_eq!(RealDisk.read_text(&dir), None);
+        assert!(RealDisk.load_photo(&dir.join("not-there.png")).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A pipe nobody writes to would hold an open for ever: it is refused before opening, at
+    /// once.
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_named_as_the_file_is_refused_at_once() {
+        let dir = std::env::temp_dir().join(format!("lumap-widget-fifo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("todo.txt");
+        let made = std::process::Command::new("mkfifo").arg(&fifo).status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("mkfifo is not here: the pipe test is skipped");
+            return;
+        }
+        let asked = Instant::now();
+        assert!(!regular_file(&fifo));
+        assert_eq!(RealDisk.read_text(&fifo), None);
+        assert!(RealDisk.load_photo(&fifo).is_none());
+        assert!(
+            asked.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            asked.elapsed()
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

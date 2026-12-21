@@ -843,3 +843,43 @@ fn the_companion_action_changes_the_ambient_scene_by_name() {
     assert!(!app.editor.project.companion.allow_ambient_edits);
     assert!(app.editor.project.ambient.piece("globe").is_some());
 }
+
+/// On purpose, not a hole: the lab has the owner's power (it listens on this computer only,
+/// with the session's token, and can open any show), so, like opening a show, it may add a
+/// widget that already names its file. What it may not do is change that file as a live value:
+/// `set_param` on `/source/<id>/path` is refused for the lab as for a phone or OSC.
+#[test]
+fn the_lab_adds_a_widget_with_its_file_but_cannot_change_the_file_by_parameter() {
+    use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
+    let mut app = app(demo_project());
+    let mut todo = WidgetConfig::preset(WidgetKind::TodoList);
+    todo.path = "notes/todo.txt".into();
+    let added = run(
+        &mut app,
+        &Action::AddSource {
+            id: Some("todo".into()),
+            content: SourceKind::Widget(todo),
+        },
+    );
+    assert_eq!(added["ok"], true, "{added}");
+    let path = |app: &LumapApp| match &app.editor.project.source("todo").unwrap().kind {
+        SourceKind::Widget(cfg) => cfg.path.clone(),
+        _ => unreachable!("a widget"),
+    };
+    assert_eq!(path(&app), "notes/todo.txt");
+    let changed = run(
+        &mut app,
+        &Action::Param {
+            address: "/source/todo/path".into(),
+            value: json!("C:/Users/someone/.ssh/id_ed25519"),
+        },
+    );
+    assert_eq!(changed["ok"], false, "{changed}");
+    assert!(
+        changed["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("no parameter change sets it")),
+        "{changed}"
+    );
+    assert_eq!(path(&app), "notes/todo.txt");
+}

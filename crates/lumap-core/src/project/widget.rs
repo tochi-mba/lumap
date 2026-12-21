@@ -206,8 +206,10 @@ pub fn is_date(text: &str) -> bool {
 /// Whether `rest` (what follows `/source/<id>/`) is a widget setting that names a file, a
 /// folder or a place the computer asks the internet about: `path` (the *Photo frame* folder,
 /// the *To-do list*, *Day agenda* or *Kinetic lyrics* file) and `place` (the town the *Weather
-/// forecast* sends to Open-Meteo). Only the owner at the computer sets those, in the inspector
-/// or by opening a show file: never a phone, OSC, MIDI, a cue, a rule, the lab or an assistant.
+/// forecast* sends to Open-Meteo). No parameter change sets them, whoever sends it: a phone,
+/// OSC, MIDI, a cue, a rule, an assistant, MCP and the lab's `set_param` are all refused. They
+/// are set in the inspector, by opening a show file, or by the lab adding a whole source that
+/// already names its file (the lab has the owner's power, as opening a show does).
 #[must_use]
 pub fn owner_only(rest: &[&str]) -> bool {
     matches!(rest, ["path" | "place"])
@@ -227,8 +229,9 @@ pub fn owner_only_address(address: &str) -> bool {
 #[must_use]
 pub fn owner_only_refusal(address: &str) -> String {
     format!(
-        "{address} names a file, a folder or a place, so only the owner at the computer can \
-         change it, in the widget's inspector."
+        "{address} names a file, a folder or a place, so no parameter change sets it, from a \
+         phone, OSC, MIDI, a cue, a rule, an assistant or the lab: set it in the widget's \
+         inspector at the computer."
     )
 }
 

@@ -44,7 +44,7 @@ pub enum ProjectError {
     #[error("parameter {0} cannot take value {1:?}")]
     BadValue(String, ParamValue),
     /// A live change to a widget setting that names a file, a folder or a place
-    /// ([`widget::owner_only`]): only the owner at the computer sets those.
+    /// ([`widget::owner_only`]): refused whoever sends it, the lab's `set_param` included.
     #[error("{}", widget::owner_only_refusal(.0))]
     OwnerOnly(String),
 }
