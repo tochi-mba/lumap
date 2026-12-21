@@ -192,12 +192,14 @@ pub fn run(
         pointer: PointerMemory::default(),
         told: Rc::clone(told),
     };
-    event_loop.run_app(&mut app)?;
+    let ran = event_loop.run_app(&mut app);
     drop(app);
-    // A phone removed (or allowed) a moment before closing is written before lumap goes.
+    // A phone removed (or allowed) a moment before closing is written before lumap goes,
+    // however the loop ended.
     if !lumap_session::state::Editor::finish_phone_writes(PHONE_WRITES_AT_CLOSE) {
         log::warn!("phones: closing before the list of phones was saved");
     }
+    ran?;
     let made = made.borrow_mut().take();
     let asked = told.borrow().as_ref().is_some_and(|t| t.closing.get());
     how_it_ended(made, asked).map_err(|why| {

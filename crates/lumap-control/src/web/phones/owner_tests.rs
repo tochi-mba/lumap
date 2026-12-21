@@ -197,3 +197,49 @@ fn a_failed_write_of_the_file_is_said() {
     // The phone is gone all the same while lumap runs.
     assert!(store.is_revoked(&phone.id));
 }
+
+#[test]
+fn a_guests_open_stream_ends_when_its_key_runs_out_with_nothing_else_happening() {
+    let store = Arc::new(PhoneStore::new_in_memory());
+    // A guest let in just over 12 hours ago, whose page is still open; nobody has asked the
+    // store for anything since, so nothing has cleared it.
+    let (guest, _) = let_in(
+        &store,
+        RemoteRole::Guest,
+        "Guest",
+        real_now() - GUEST_TTL_SECS - 5,
+    );
+    let hub = Arc::new(Hub::new());
+    let guard = StreamGuard::new(&store, Some(&guest), store.parties());
+    let (done, said) = mpsc::channel();
+    let streaming = {
+        let hub = Arc::clone(&hub);
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            let _ = run_stream_guarded(
+                &mut out,
+                &hub,
+                RemoteRole::Guest,
+                0,
+                Duration::from_secs(1),
+                "guest",
+                None,
+                Some(&guard),
+            );
+            done.send(String::from_utf8_lossy(&out).into_owned())
+                .unwrap();
+        })
+    };
+    let out = said.recv_timeout(Duration::from_secs(10));
+    hub.close();
+    streaming.join().unwrap();
+    let out = out.expect("the stream of a guest whose key ran out went on");
+    assert!(
+        out.contains("event: bye") && out.contains("revoked"),
+        "{out}"
+    );
+    // Not refreshed on the way: its last-seen time is where it was.
+    let s = store.lock();
+    let kept = s.phones.iter().find(|p| p.summary.id == guest.id).unwrap();
+    assert_eq!(kept.summary.last_seen_unix, guest.last_seen_unix);
+}

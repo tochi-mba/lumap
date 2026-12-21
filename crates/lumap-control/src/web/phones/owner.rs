@@ -6,7 +6,7 @@
 //! on the frame (see `save.rs`): the frame never waits on the disk or on another writer.
 //! [`PhoneStore::finish_writes`] waits for that writer when lumap closes.
 
-use super::{KnownPhoneSummary, PhoneStore, Write, LAST_SEEN_TOUCH_SECS};
+use super::{alive, KnownPhoneSummary, PhoneStore, Write, LAST_SEEN_TOUCH_SECS};
 use std::time::Duration;
 
 impl PhoneStore {
@@ -60,8 +60,10 @@ impl PhoneStore {
     /// if it had asked for something, so a wall's display holding one long stream is not the
     /// quiet phone that gives its place to one the owner allowed. Its last-seen time moves in
     /// memory at most once a minute (as a request's does) and is never written here: it
-    /// reaches the file with the next change written. Returns whether the phone is no longer
-    /// remembered ([`Self::is_revoked`]), under the same one look at the store.
+    /// reaches the file with the next change written. Returns whether the stream must end: the
+    /// phone is no longer remembered ([`Self::is_revoked`]) or its key has run out (a guest's
+    /// 12 hours), which ends it even when no request has cleared it from the store yet; such a
+    /// phone is never refreshed.
     #[must_use]
     pub fn heard_on_stream(&self, phone_id: &str, now: u64) -> bool {
         let mut s = self.lock();
@@ -71,6 +73,9 @@ impl PhoneStore {
         let Some(phone) = s.phones.iter_mut().find(|p| p.summary.id == phone_id) else {
             return true;
         };
+        if !alive(phone, now) {
+            return true;
+        }
         if now.saturating_sub(phone.summary.last_seen_unix) >= LAST_SEEN_TOUCH_SECS {
             phone.summary.last_seen_unix = now;
         }
