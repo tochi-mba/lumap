@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A show file someone sends you can no longer turn on the companion's camera view, the microphone or a widget's internet weather by itself: on your computer they stay off until you tick them, opening the show says which are off and where to turn them on, and shows already in your recent list keep what they had.
 - A phone camera that keeps connecting and dropping is retried every few seconds instead of constantly, and still comes back by itself.
 - A song whose player goes silent holds the show for at most 8 seconds; then the show plays on and says why.
 - A picture or GIF over 100 megapixels is refused with a plain sentence instead of using up the computer's memory, and a long GIF keeps at most 1 GB of frames.
