@@ -180,6 +180,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".
 - The AI Companion's "yes" now really works: when you say yes at the computer, it can store a cue, add, rename or restyle a surface, put up a calibration overlay, or open or close a projector window. A yes from a phone or a voice doesn't count for these, and the question waits for you in lumap. It never goes live, leaves show mode, undoes your work, saves the show, changes your selection, shows or hides every projector window, or applies a room effect, even with your yes.
 - Placed game sounds no longer hold up the picture while lumap checks for ffplay.

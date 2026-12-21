@@ -804,12 +804,12 @@ Also: Room FX.
 
 More about it: [Room effects](../design/room-effects.md).
 
-Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [Controllers](../rig/controllers.md), [The content library](../design/library.md), [Images, video and other content](../design/media.md).
+Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [How a scan works](../rig/scan-details.md), [Controllers](../rig/controllers.md), [The content library](../design/library.md).
 
 <details>
-<summary>and 8 more</summary>
+<summary>and 9 more</summary>
 
-[Controllers as lamps](../ambient/controller-lamps.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [OSC and MIDI](../perform/control.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md).
+[Images, video and other content](../design/media.md), [Controllers as lamps](../ambient/controller-lamps.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [OSC and MIDI](../perform/control.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -1283,9 +1283,9 @@ More about it: [The Calibration Studio](../rig/calibration-studio.md).
 Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Check the alignment](../rig/alignment.md), [Pick surfaces from the scan](../design/picking-surfaces.md).
 
 <details>
-<summary>and 3 more</summary>
+<summary>and 4 more</summary>
 
-[Style packs](../design/style-packs.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [The ambient scene](../ambient/room-switch.md).
+[Style packs](../design/style-packs.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [The ambient scene](../ambient/room-switch.md).
 
 </details>
 
@@ -1568,12 +1568,12 @@ Also: lip.
 
 More about it: [Room effects](../design/room-effects.md).
 
-Used on: [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [The room games, one by one](../interactive/each-game.md), [AI Companion](../interactive/companion.md), [The game kit](../developers/game-kit.md).
+Used on: [How a scan works](../rig/scan-details.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md), [Parts of the day](../ambient/day-parts.md), [The room games, one by one](../interactive/each-game.md), [AI Companion](../interactive/companion.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 3 more</summary>
 
-[The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md).
+[The game kit](../developers/game-kit.md), [The film kit](../developers/film-kit.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -1585,7 +1585,7 @@ Also: depth edge.
 
 More about it: [Room effects](../design/room-effects.md).
 
-Used on: [Pick surfaces from the scan](../design/picking-surfaces.md), [The lab](../developers/lab.md).
+Used on: [How a scan works](../rig/scan-details.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [The lab](../developers/lab.md).
 
 ### keep-dark clutter
 
