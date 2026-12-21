@@ -279,8 +279,16 @@ fn every_reading_s_error_is_kept_with_the_scan_and_old_scans_use_their_bands() {
     assert_eq!(forgot.error.get(x + 1, y), loaded.light.error.get(x + 1, y));
 
     // A scan from before errors were kept: each reading's error is its band's, as today.
+    // `shifted` saved the moved scan over its folder, so the scan read back is `moved`: its
+    // direct light is 0 in the five columns the shift left with nothing seen. (This once
+    // compared it with `loaded`, from before the shift, which still had those columns.)
     std::fs::remove_file(scan.folder.join(ERROR_FILE)).unwrap();
     let old = ScanData::load("wall", &scan.folder).unwrap();
+    assert_eq!(
+        old.light.direct.get(4, y),
+        0,
+        "nothing was seen left of the shift"
+    );
     assert_eq!(old.light.error, Rgba::default());
     assert_eq!(
         old.light.error_at(&old.corr, i),
@@ -288,7 +296,7 @@ fn every_reading_s_error_is_kept_with_the_scan_and_old_scans_use_their_bands() {
     );
     assert_eq!(
         (old.light.direct.clone(), old.unreached.clone()),
-        (loaded.light.direct.clone(), loaded.unreached.clone())
+        (moved.light.direct.clone(), moved.unreached.clone())
     );
     old.save(&color).unwrap();
     assert!(
