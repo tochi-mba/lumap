@@ -19,14 +19,13 @@ impl ScanSession {
         };
         let (tx, rx) = channel();
         self.workers.push(rx);
-        // A photo of another size was left out, or one never came: the stripes cannot be read.
-        if !decoder.is_complete() {
-            let _ = tx.send(Err(format!(
-                "Some photos of {id} are missing, so its stripes were not read. The previous \
-                 calibration is unchanged: scan again."
-            )));
-            return;
-        }
+        let folder = match self.folder_for(&decoder, id) {
+            Ok(folder) => folder,
+            Err(why) => {
+                let _ = tx.send(Err(why));
+                return;
+            }
+        };
         let kind = self.kind;
         let spot_id = match &self.purpose {
             Purpose::Room => None,
@@ -38,16 +37,6 @@ impl ScanSession {
             self.carefully.push(id.to_string());
         }
         let camera = self.camera.clone();
-        let folder = match &spot_id {
-            Some(spot_id) => crate::scan::walkaround_store::folder(&self.root).join(spot_id),
-            None => match crate::scan::folders::folder_of(&self.root, id) {
-                Some(folder) => folder,
-                None => {
-                    let _ = tx.send(Err(crate::scan::folders::odd_id(id)));
-                    return;
-                }
-            },
-        };
         let id = id.to_string();
         let old = editor.scans.get(&id);
         let multicam = self.multicam.take();
@@ -133,6 +122,28 @@ impl ScanSession {
             };
             let _ = tx.send(result);
         });
+    }
+
+    /// Where projector `id`'s decoded scan goes, or why it cannot be decoded.
+    fn folder_for(
+        &self,
+        decoder: &lumap_vision::graycode::Decoder,
+        id: &str,
+    ) -> Result<std::path::PathBuf, String> {
+        // A photo of another size was left out, or one never came: the stripes cannot be read.
+        if !decoder.is_complete() {
+            return Err(format!(
+                "Some photos of {id} are missing, so its stripes were not read. The previous \
+                 calibration is unchanged: scan again."
+            ));
+        }
+        match &self.purpose {
+            Purpose::Spot(spot_id) => {
+                Ok(crate::scan::walkaround_store::folder(&self.root).join(spot_id))
+            }
+            Purpose::Room => crate::scan::folders::folder_of(&self.root, id)
+                .ok_or_else(|| crate::scan::folders::odd_id(id)),
+        }
     }
 
     pub(super) fn collect_workers(&mut self, editor: &mut Editor) {

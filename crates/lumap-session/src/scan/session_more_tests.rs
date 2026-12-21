@@ -54,7 +54,7 @@ fn a_camera_that_changes_its_picture_size_mid_scan_ends_that_scan_and_says_so() 
     let (session, editor) = run_scan("resizing phone (scan test)", 0, |n| n, 8, dir.path());
     let said = session_tick::camera_resized("p");
     assert!(
-        session.problems().iter().any(|p| *p == said),
+        session.problems().contains(&said),
         "{:?} {:?}",
         session.phase(),
         session.problems()
