@@ -273,12 +273,12 @@ Also: graphics card.
 
 More about it: [System requirements](requirements.md#graphics).
 
-Used on: [When something fails in a show](../perform/when-something-fails.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md), [The lab](../developers/lab.md).
+Used on: [Go live](../perform/go-live.md), [When something fails in a show](../perform/when-something-fails.md), [Command line](cli.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [Unity, step by step](../developers/unity.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 2 more</summary>
 
-[The logs](../developers/logs.md).
+[The lab](../developers/lab.md), [The logs](../developers/logs.md).
 
 </details>
 

@@ -97,7 +97,7 @@ To copy the address of something on screen, right-click its slider and choose **
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
-| `/output/<id>/enabled` | A projector on or off in the show: off, its window stays open and the wall goes black | 0 or 1 | `/output/left/enabled 1` | yes |
+| `/output/<id>/enabled` | A projector on or off in the show | 0 or 1 | `/output/left/enabled 1` | yes |
 | `/output/<id>/brightness` | A projector's brightness | 0 to 4 | `/output/left/brightness 1.1` | yes |
 | `/output/<id>/contrast` | Its contrast | 0 to 4 | `/output/left/contrast 1` | yes |
 | `/output/<id>/gamma` | Its gamma | 0.2 to 5 | `/output/left/gamma 1` | yes |
