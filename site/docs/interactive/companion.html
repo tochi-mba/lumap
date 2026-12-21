@@ -238,7 +238,10 @@ the background, and each spoken line is read and started there too, so the pictu
 for speech: the mouth stays shut until the line's sound is ready. A line that is late (the helper
 is behind, or its sound is not ready to play after 10 seconds) or cannot be read is skipped, and
 the next one plays. If the speech helper cannot run, the card warns <em>Voice is not working</em> and
-keeps speaking via bubbles.</p>
+keeps speaking via bubbles. On Windows, a helper that stops answering in the middle of a line is
+ended and started again by itself: the card says <em>The voice stopped answering and is being started
+again</em> for a moment, that line is skipped, and the next one is heard. A long line is given longer
+before the helper counts as stuck, so a long reply that is still being read out is never cut.</p>
 <h2 id="what-it-does-by-itself-and-undo-tonight">What it does by itself, and Undo tonight <a class="heading-link" href="#what-it-does-by-itself-and-undo-tonight" aria-label="Link to: What it does by itself, and Undo tonight"><span aria-hidden="true">#</span></a></h2>
 <p>Whoever asks, and however they ask (typing in lumap, speaking, a phone, an outside AI or Claude
 answering for it), the companion follows one set of rights:</p>
