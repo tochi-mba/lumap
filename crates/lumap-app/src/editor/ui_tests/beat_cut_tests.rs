@@ -74,11 +74,16 @@ pub(super) fn studio() -> (
     (h, fake, dir, film)
 }
 
-/// Runs frames until the cut under way is over, for up to ten seconds: it is made on a thread
-/// of its own.
+/// Runs frames until the cut under way is over and the takes have been listed again with it,
+/// for up to ten seconds: the cut is made on a thread of its own, and its end starts another
+/// that reads the recording folders (`tick_cut`), whose list the panel shows only once it has
+/// returned.
 fn until_made(h: &mut Harness<'static, LumapApp>) {
     let deadline = Instant::now() + Duration::from_secs(10);
-    while h.state().panels.cut.busy() || h.state().beat_cut.montage.is_some() {
+    while h.state().panels.cut.busy()
+        || h.state().beat_cut.montage.is_some()
+        || h.state().beat_cut.scanning()
+    {
         assert!(Instant::now() < deadline, "the cut never ended");
         std::thread::sleep(Duration::from_millis(5));
         h.run_steps(1);
