@@ -128,18 +128,22 @@ mod tests {
             Some(400)
         );
         assert_eq!(sized_max_tokens("claude-haiku-5-5", 400, 100, 0.0001), None);
-        assert_eq!(sized_max_tokens("claude-opus-5-5", 64_000, 0, f64::NAN), None);
+        assert_eq!(
+            sized_max_tokens("claude-opus-5-5", 64_000, 0, f64::NAN),
+            None
+        );
     }
 
     #[test]
     fn input_is_counted_high_and_pictures_by_their_size() {
         let mut m = TurnMessage::user(&"x".repeat(300));
-        m.attachments.push(super::super::assistant_loop::ImageAttachment {
-            media_type: "image/png".into(),
-            base64_data: "A".repeat(1_000_000),
-            width: 1500,
-            height: 1000,
-        });
+        m.attachments
+            .push(super::super::assistant_loop::ImageAttachment {
+                media_type: "image/png".into(),
+                base64_data: "A".repeat(1_000_000),
+                width: 1500,
+                height: 1000,
+            });
         let tokens = input_tokens(&"s".repeat(30), &[m], &[]);
         // 30 + 300 + 4 ("user") characters, a third of that, and 2 000 for the picture.
         assert_eq!(tokens, 112 + 2_000);

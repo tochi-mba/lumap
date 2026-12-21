@@ -6,8 +6,10 @@
 //! windows and all. Now the app notes what it has open as it runs, and a panic that comes out
 //! of the graphics library starts lumap again with the same show, the same projector windows
 //! and show mode if it was on. Edits come back from the autosave. One restart a minute at
-//! most, so a card that is truly gone does not become a loop. A live show whose frame is stuck
-//! comes back by the same road (see `crate::watchdog`), once in ten minutes at most.
+//! most, and no more than [`MOST_RESTARTS`] in [`RESTART_WINDOW`] seconds: the times of the
+//! earlier restarts go along in the arguments, so a card that is truly gone, or a panic that
+//! comes back a while after each start, does not become a loop. A live show whose frame is
+//! stuck comes back by the same road (see `crate::watchdog`), once in ten minutes at most.
 
 use serde::{Deserialize, Serialize};
 use std::ffi::{OsStr, OsString};
@@ -28,6 +30,9 @@ pub const LAST_NIGHT_BAD_FILE: &str = "last-night.bad.toml";
 
 /// When lumap was last restarted (seconds since 1970).
 pub const AT: &str = "--resumed-at";
+/// When it was restarted before that, within [`RESTART_WINDOW`]: seconds since 1970, comma
+/// separated.
+pub const BEFORE: &str = "--resumed-before";
 /// The show that was open.
 pub const PROJECT: &str = "--resume-project";
 /// A projector window that was open; once for each.
@@ -88,7 +93,9 @@ pub fn note(resume: Resume) {
     }
 }
 
+mod cap;
 mod card;
+pub use cap::{not_again_sentence, restarts, too_many, MOST_RESTARTS, RESTART_WINDOW};
 pub use card::graphics;
 
 /// When these arguments say lumap was last restarted (`--resumed-at=N` or `--resumed-at N`).
@@ -118,7 +125,7 @@ fn quiet_for(last: Option<u64>, now: u64, quiet: u64) -> bool {
 /// that starts with `-` (a cue id, a negative Master in a hand-edited show) is never read as a
 /// flag of its own.
 pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
-    const VALUED: [&str; 6] = [AT, PROJECT, WINDOW, CUE, MASTER, STUCK];
+    const VALUED: [&str; 7] = [AT, BEFORE, PROJECT, WINDOW, CUE, MASTER, STUCK];
     let mut out = Vec::new();
     let mut skip = false;
     for arg in original {
@@ -141,6 +148,13 @@ pub fn args(original: &[OsString], resume: &Resume, now: u64) -> Vec<OsString> {
         both
     };
     out.push(with(AT, OsStr::new(&now.to_string())));
+    let before: Vec<String> = cap::recent(&restarts(original), now)
+        .iter()
+        .map(u64::to_string)
+        .collect();
+    if !before.is_empty() {
+        out.push(with(BEFORE, OsStr::new(&before.join(","))));
+    }
     if let Some(project) = &resume.project {
         out.push(with(PROJECT, project.as_os_str()));
     }
@@ -208,6 +222,11 @@ fn start_again(resume: &Resume, quiet: u64, why: &str) {
         .map_or(0, |d| d.as_secs());
     if !quiet_for(last(&original), now, quiet) {
         log::error!("{why} again within {quiet} s; not starting again");
+        return;
+    }
+    if too_many(&original, now) {
+        log::error!("{}", not_again_sentence(why));
+        log::logger().flush();
         return;
     }
     let Ok(exe) = std::env::current_exe() else {
@@ -734,7 +753,9 @@ mod tests {
                 "--lab-port",
                 "7414",
                 "old.toml",
-                "--resumed-at=200"
+                "--resumed-at=200",
+                // The first restart is remembered for the cap.
+                "--resumed-before=50",
             ])
         );
         // So does it when an older lumap wrote each value as a word of its own.
@@ -744,7 +765,7 @@ mod tests {
         ]);
         assert_eq!(
             args(&older, &quiet, 200),
-            os(&["old.toml", "--resumed-at=200"])
+            os(&["old.toml", "--resumed-at=200", "--resumed-before=50"])
         );
     }
 

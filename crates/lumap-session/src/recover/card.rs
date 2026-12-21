@@ -6,9 +6,10 @@
 /// `wgpu-naga-bridge`, the `naga` shader compiler and `naga-types`), the driver bindings only
 /// `wgpu-hal` calls (`ash` for Vulkan, `gpu-allocator` for Vulkan and DirectX 12 memory,
 /// `glow` and `khronos-egl` for OpenGL, `objc2-metal` for Metal), `egui-wgpu` and `eframe`
-/// (they hold the windows' surfaces and panic when the device is lost under them), and
-/// lumap's own renderer. `winit`, `egui` and `epaint` are left out: a panic there is about
-/// windows or layout, not the card, and starting again would not cure it.
+/// (they hold the windows' surfaces and panic when the device is lost under them), and the
+/// files of lumap's own renderer that drive the card ([`LUMAP_GPU_FILES`]). `winit`, `egui`
+/// and `epaint` are left out: a panic there is about windows or layout, not the card, and
+/// starting again would not cure it.
 const GRAPHICS_CRATES: [&str; 14] = [
     "wgpu",
     "wgpu-core",
@@ -25,6 +26,28 @@ const GRAPHICS_CRATES: [&str; 14] = [
     "egui-wgpu",
     "eframe",
 ];
+
+/// The files of `lumap-render` that drive the graphics card through wgpu, from its `src`
+/// folder: the renderer (`gpu.rs`, `gpu_context.rs` the device, `gpu_draw.rs` the passes,
+/// `gpu_read.rs` reading pictures back), the wall simulation (`wall_sim.rs`) and the focus
+/// pass (`focus/gpu.rs`), and anything under a `gpu/` folder. The rest of the crate (the
+/// scene, the software oracle, the comparisons, `gpu_cache.rs`, which only keeps account of
+/// what the card holds) is lumap's own logic: a panic there comes from the show and
+/// starting again with the same show would only panic again.
+const LUMAP_GPU_FILES: [&str; 6] = [
+    "gpu.rs",
+    "gpu_context.rs",
+    "gpu_draw.rs",
+    "gpu_read.rs",
+    "wall_sim.rs",
+    "focus/gpu.rs",
+];
+
+/// True when `rest`, the path below `lumap-render/src`, is one of [`LUMAP_GPU_FILES`].
+fn lumap_gpu(rest: &[&str]) -> bool {
+    let rest = rest.join("/");
+    rest.starts_with("gpu/") || LUMAP_GPU_FILES.contains(&rest.as_str())
+}
 
 /// The crate a source folder holds, from its name as cargo writes it: a registry folder is
 /// `<name>-<version>` (`egui-wgpu-0.37.0`), a workspace or git folder is the bare name.
@@ -43,12 +66,15 @@ fn crate_of(folder: &str) -> String {
 pub fn graphics(file: &str) -> bool {
     let file = file.replace('\\', "/");
     let parts: Vec<&str> = file.split('/').collect();
-    parts.windows(2).any(|pair| {
-        if pair[1] != "src" {
+    (1..parts.len()).any(|i| {
+        if parts[i] != "src" {
             return false;
         }
-        let name = crate_of(pair[0]);
-        name == "lumap-render" || GRAPHICS_CRATES.contains(&name.as_str())
+        let name = crate_of(parts[i - 1]);
+        if name == "lumap-render" {
+            return lumap_gpu(&parts[i + 1..]);
+        }
+        GRAPHICS_CRATES.contains(&name.as_str())
     })
 }
 
@@ -94,6 +120,40 @@ mod tests {
         }
         assert!(graphics("crates/lumap-render/src/gpu/mod.rs"));
         assert!(graphics(r"crates\lumap-render\src\gpu\mod.rs"));
+        for file in [
+            "gpu.rs",
+            "gpu_context.rs",
+            "gpu_draw.rs",
+            "gpu_read.rs",
+            "wall_sim.rs",
+            "focus/gpu.rs",
+        ] {
+            assert!(
+                graphics(&format!("crates/lumap-render/src/{file}")),
+                "{file}"
+            );
+        }
+        // lumap's own drawing logic: restarting with the same show cannot cure a panic there.
+        for file in [
+            "scene.rs",
+            "software.rs",
+            "compare.rs",
+            "gpu_cache.rs",
+            "mask_raster.rs",
+            "focus/mod.rs",
+            "tile.rs",
+        ] {
+            assert!(
+                !graphics(&format!("crates/lumap-render/src/{file}")),
+                "{file}"
+            );
+            assert!(
+                !graphics(
+                    &format!(r"C:\build\lumap\crates\lumap-render\src\{file}").replace('/', "\\")
+                ),
+                "{file}"
+            );
+        }
         assert!(graphics(
             "/home/x/.cargo/git/checkouts/wgpu-1a2b3c/4d5e6f7/wgpu-core/src/device/mod.rs"
         ));

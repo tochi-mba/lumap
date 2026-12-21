@@ -66,6 +66,10 @@ struct Args {
     #[arg(long, hide = true, global = true)]
     resumed_at: Option<u64>,
 
+    /// When it started itself again before that (comma separated), for the cap on restarts.
+    #[arg(long, hide = true, global = true)]
+    resumed_before: Option<String>,
+
     /// The show that was open then.
     #[arg(long, hide = true, global = true)]
     resume_project: Option<PathBuf>,
@@ -274,6 +278,10 @@ fn log_start(log_file: Option<&std::path::Path>, kind: &str) {
 
 /// What was open before lumap started itself again, when these arguments say it did.
 fn resumed(args: &Args) -> Option<editor::Resumed> {
+    if let Some(before) = &args.resumed_before {
+        // `recover` reads the times from the arguments again for the cap on restarts.
+        log::info!("lumap started itself again; it also did at {before} (seconds since 1970)");
+    }
     args.resumed_at.map(|_| editor::Resumed {
         windows: args.resume_window.clone(),
         show: args.resume_show,
@@ -427,6 +435,14 @@ mod launch_tests {
             Args::try_parse_from(["lumap", "show", "room.toml"].into_iter().chain(again)).unwrap();
         assert_eq!(show.resumed_at, Some(50));
         assert_eq!(show.resume_window, ["wall", "floor"]);
+        // The times of the restarts before, which the cap on restarts counts, parse too, as
+        // the third restart writes them.
+        let quiet = recover::Resume::default();
+        let second = recover::args(&[std::ffi::OsString::from("--new-show")], &quiet, 50);
+        let third = recover::args(&second, &quiet, 200);
+        let args = Args::try_parse_from(std::iter::once("lumap".into()).chain(third)).unwrap();
+        assert_eq!(args.resumed_at, Some(200));
+        assert_eq!(args.resumed_before.as_deref(), Some("50"));
     }
 
     /// Values that start with `-` (a cue id, a window id, a Master below zero from a

@@ -252,8 +252,12 @@ impl ConsentBook {
                         &file,
                         crate::settings::salvage::Aside::Move,
                     ) {
-                        Ok(aside) => log::warn!("consents could not be read ({e}); kept as {aside}"),
-                        Err(why) => log::warn!("consents could not be read ({e}) nor set aside: {why}"),
+                        Ok(aside) => {
+                            log::warn!("consents could not be read ({e}); kept as {aside}")
+                        }
+                        Err(why) => {
+                            log::warn!("consents could not be read ({e}) nor set aside: {why}")
+                        }
                     }
                     return Self::noted(dir);
                 }
@@ -511,15 +515,21 @@ mod tests {
             migrated: true,
             ..ConsentBook::default()
         };
-        book.set("a", ShowConsents {
-            camera_view: true,
-            ..ShowConsents::default()
-        });
+        book.set(
+            "a",
+            ShowConsents {
+                camera_view: true,
+                ..ShowConsents::default()
+            },
+        );
         book.save(dir.path());
-        book.set("b", ShowConsents {
-            microphone: true,
-            ..ShowConsents::default()
-        });
+        book.set(
+            "b",
+            ShowConsents {
+                microphone: true,
+                ..ShowConsents::default()
+            },
+        );
         book.save(dir.path());
         assert_eq!(ConsentBook::load(dir.path()), book);
         let left: Vec<String> = std::fs::read_dir(dir.path())

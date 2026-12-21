@@ -14,7 +14,10 @@ was on the wall runs again from its start; a song starts with its cue. Blackout 
 back as they were, also when they were pressed live: a wall that was blacked out stays dark. A live show whose picture
 stands still because lumap is stuck (20 seconds in one part of a frame) comes back in the same way,
 at most once in ten minutes. The log names what it was stuck in. An editor with nothing to draw is
-never restarted.
+never restarted. lumap starts itself again at most three times in half an hour: after that,
+starting again is plainly not curing it, so it stops and the log says, in one sentence, that it is
+not starting itself again and why. A fault in lumap's own drawing code (not in the graphics card
+or its driver) never restarts it, because the same show would only stop it again.
 
 When a projector's cable comes out during a show, the health strip says **Projector: unplugged** in
 red, its picture on the console is dimmed and says so too, and the status line no longer counts its

@@ -221,7 +221,10 @@ mod tests {
         assert!(e.companion_settings(|c| c.allow_camera_view = false));
         e.save().unwrap();
         let file = Project::load(&show).unwrap();
-        assert!(!file.companion.allow_camera_view, "the person's no is saved");
+        assert!(
+            !file.companion.allow_camera_view,
+            "the person's no is saved"
+        );
         assert!(file.companion.mic.enabled, "the untouched yes stays");
         assert!(file_internet(&file));
         // Opened again on the same computer: the camera view stays off, nothing to say for it.
@@ -244,13 +247,21 @@ mod tests {
         // What lumap does at launch with a show named on the command line that has a draft.
         let mut e = open(&show, &computer);
         e.offer_recovery(crate::autosave::recoverable(&show).unwrap());
-        assert!(e.status.contains("This show's file turns on"), "{}", e.status);
+        assert!(
+            e.status.contains("This show's file turns on"),
+            "{}",
+            e.status
+        );
         assert!(e.status.contains("autosave found:"), "{}", e.status);
         assert_eq!(e.recovery.as_deref(), Some(auto.as_path()));
         // With nothing else to say, the offer stands alone.
         let mut plain = Editor::new(demo_project(), None);
         plain.offer_recovery(auto.clone());
-        assert!(plain.status.starts_with("autosave found:"), "{}", plain.status);
+        assert!(
+            plain.status.starts_with("autosave found:"),
+            "{}",
+            plain.status
+        );
     }
 
     #[test]

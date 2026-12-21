@@ -849,12 +849,8 @@ fn a_hand_over_asks_for_no_more_output_than_what_is_left_can_pay_for() {
         ..AssistantSettings::default()
     };
     assert_eq!(settings.model, DEFAULT_MODEL);
-    let (factory, bodies) = recording_factory(vec![vec![Ok(sse_script(
-        "Lined up.",
-        &[],
-        1_000,
-        100,
-    ))]]);
+    let (factory, bodies) =
+        recording_factory(vec![vec![Ok(sse_script("Lined up.", &[], 1_000, 100))]]);
     let mut s = AssistantState::default();
     s.set_sidecar(Box::new(NativeSidecar::new(factory)));
     s.set_day_clock(std::sync::Arc::new(|| Some(20_000)));
