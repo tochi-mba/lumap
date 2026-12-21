@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [whole-room.md, ../reference/shortcuts.md]
 ---
 # The canvas
@@ -19,6 +19,11 @@ palette shows and hides them.
 canvas and accept the same drags and keys, so you can calibrate while looking at the
 surface. *Edit on the wall* in Design's toolbar turns it off. The cursor hides after two seconds
 of stillness on an output.
+
+A surface whose corners are dragged past each other (its left corners to the right of its right
+ones, as for a picture seen from behind the screen) shows its picture back to front, and so does
+the part of a curved surface folded over itself. The projectors draw it exactly as the canvas,
+`lumap render --software` and the wall check do.
 
 **Right-click on the canvas**: on a surface (it becomes the selection; one already in a
 multi-selection keeps the others) the tree's menu plus *Zoom to this surface*, *Bend into a

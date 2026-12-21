@@ -518,6 +518,37 @@ mod tests {
     }
 
     #[test]
+    fn a_mirrored_quad_draws_its_picture_back_to_front_on_every_pixel() {
+        // Red on the left half of the picture, blue on the right.
+        let halves = Frame::from_fn(16, 8, |x, _| {
+            if x < 8 {
+                [255, 0, 0, 255]
+            } else {
+                [0, 0, 255, 255]
+            }
+        });
+        let mirrored = Quad {
+            corners: [
+                Vec2::new(1.0, 0.0),
+                Vec2::new(0.0, 0.0),
+                Vec2::new(0.0, 1.0),
+                Vec2::new(1.0, 1.0),
+            ],
+        };
+        let d = draw(halves, mirrored, BlendMode::Add, 1.0);
+        let img = render(&scene_with(vec![d]));
+        // Every pixel is drawn exactly once (Add would double a seam), blue now on the left.
+        for (x, y, p) in img.enumerate_pixels() {
+            let want = if x < 8 {
+                [0, 0, 255, 255]
+            } else {
+                [255, 0, 0, 255]
+            };
+            assert_eq!(p.0, want, "({x}, {y})");
+        }
+    }
+
+    #[test]
     fn blend_modes_and_opacity() {
         let d = [0.5, 0.5, 0.5];
         assert_eq!(

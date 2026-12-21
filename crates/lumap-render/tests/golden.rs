@@ -279,6 +279,34 @@ fn a_source_quad_is_drawn_in_perspective_the_same_on_the_gpu_as_in_the_oracle() 
 }
 
 #[test]
+fn a_mirrored_surface_is_drawn_the_same_on_the_gpu_as_in_the_oracle() {
+    use lumap_core::warp::WarpKind;
+    // Every surface of the right projector turned back to front: left and right corners
+    // swapped, so each triangle winds the other way.
+    let mut mirrored = demo_project();
+    for s in &mut mirrored.surfaces {
+        if let WarpKind::Quad(q) = &mut s.warp {
+            let [a, b, c, d] = q.corners;
+            q.corners = [b, a, d, c];
+        }
+    }
+    let scene = &scenes(&mirrored)[1];
+    let expected = software::render_at(scene, GOLDEN_W, GOLDEN_H);
+    let plain = software::render_at(&scenes(&demo_project())[1], GOLDEN_W, GOLDEN_H);
+    let lit = |img: &image::RgbaImage| img.pixels().filter(|p| p.0[..3] != [0, 0, 0]).count();
+    assert!(
+        lit(&expected) * 10 >= lit(&plain) * 9,
+        "the oracle draws it"
+    );
+    assert_ne!(expected, plain, "the picture is turned round");
+    let Some(mut gpu) = gpu() else { return };
+    let actual = gpu.render_to_image(scene, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&expected, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+    assert!(lit(&actual) * 10 >= lit(&plain) * 9, "the GPU draws it");
+}
+
+#[test]
 fn gpu_renders_are_stable_across_frames_and_sizes() {
     let Some(mut gpu) = gpu() else { return };
     let project = demo_project();

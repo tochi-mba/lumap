@@ -423,14 +423,15 @@ impl GpuRenderer {
     }
 
     /// The vertex and index buffers of a draw's mesh, uploaded only when it changed. `None`
-    /// for a mesh with nothing to draw, or one that folds over itself.
+    /// for a mesh with nothing to draw or one that cannot be drawn ([`drawable`]). A mirrored
+    /// or folded mesh is drawn as the oracle draws it: the pipeline culls nothing.
     fn mesh_buffers(&mut self, draw: &SurfaceDraw) -> Option<(wgpu::Buffer, wgpu::Buffer)> {
         if let Some(c) = self.meshes.get(&draw.id) {
             if Arc::ptr_eq(&c.mesh, &draw.mesh) || *c.mesh == *draw.mesh {
                 return Some((c.vertices.clone(), c.indices.clone()));
             }
         }
-        if draw.mesh.indices.is_empty() || !draw.mesh.is_well_formed() {
+        if draw.mesh.indices.is_empty() || !drawable(&draw.mesh) {
             self.meshes.remove(&draw.id);
             return None;
         }
@@ -598,4 +599,15 @@ pub(super) fn blend_state(mode: BlendMode) -> wgpu::BlendState {
             alpha,
         },
     }
+}
+
+/// True when the GPU can draw `mesh` as the oracle does: one texture coordinate per position,
+/// every value finite and every index in range. Winding is not asked about: a mirrored surface
+/// (corners swapped) or a fold is drawn, as [`crate::software`] draws it.
+pub(super) fn drawable(mesh: &lumap_core::warp::WarpMesh) -> bool {
+    let n = mesh.positions.len();
+    n == mesh.texcoords.len()
+        && mesh.positions.iter().all(|p| p.is_finite())
+        && mesh.texcoords.iter().flatten().all(|v| v.is_finite())
+        && mesh.indices.iter().all(|&i| (i as usize) < n)
 }
