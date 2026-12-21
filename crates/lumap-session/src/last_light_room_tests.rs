@@ -78,8 +78,12 @@ fn an_empty_room_brings_last_light_s_sunset_forward_and_somebody_coming_back_put
     assert_eq!(e.sources.last_light_room().empty_minutes, 60);
     assert_eq!(corner(&early), [0, 0, 0, 255], "the floor went dark early");
 
-    // Somebody walks in: the room is not empty, and the evening is the clock's again.
+    // Somebody walks in: the room is not empty, and the evening is the clock's again. A dark
+    // room wakes only to motion that lasts `wake_secs` (one frame of light is nobody), so
+    // they are seen for that long.
+    let wake = PresenceConfig::default().wake_secs;
     e.feed_presence(3606.0, see(0.6));
+    e.feed_presence(3606.0 + wake + 0.1, see(0.6));
     assert_eq!(e.empty_room_minutes(), 0);
     let back = frame(&mut e);
     assert!(
