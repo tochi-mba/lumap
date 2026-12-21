@@ -12,6 +12,9 @@ use lumap_core::project::demo_project;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// Every key of the cheat sheet, pressed during a live show.
+mod live_keys;
+
 /// Opens a library tile's settings from its right-click menu (a left click puts it on surfaces).
 fn settings_of(h: &mut Harness<'static, LumapApp>, id: &str) {
     h.get_by_label(id).scroll_to_me();
@@ -110,52 +113,6 @@ fn show_mode_screen_and_shortcuts() {
     h.key_press(Key::Escape);
     settle(&mut h);
     assert!(!h.state().panels.help);
-}
-
-#[test]
-fn show_mode_answers_only_go_blackout_and_escape() {
-    let mut h = harness(Editor::new(demo_project(), None));
-    h.state_mut().editor.project.cues.clear();
-    h.state_mut().editor.store_cue("A", 0.0);
-    h.state_mut().editor.enter_show_mode();
-    settle(&mut h);
-    h.state_mut().editor.selection = Selection::Output("left".into());
-    let windows = h.state().editor.open_outputs.clone();
-    let grid = h.state().canvas.show_grid;
-    assert!(windows.contains(&"left".to_string()));
-    h.key_press(Key::Delete);
-    h.key_press(Key::Backspace);
-    h.key_press_modifiers(Modifiers::COMMAND, Key::D);
-    h.key_press(Key::I);
-    h.key_press(Key::G);
-    settle(&mut h);
-    assert_eq!(h.state().editor.open_outputs, windows, "no window closed");
-    assert!(h.state().editor.project.output("left").is_some());
-    assert!(
-        h.state().editor.identify_until.is_none(),
-        "no names on the wall"
-    );
-    assert_eq!(h.state().canvas.show_grid, grid);
-    h.key_press(Key::B);
-    settle(&mut h);
-    assert!(
-        h.state().editor.project.blackout,
-        "B blacks out a live show"
-    );
-    h.key_press(Key::B);
-    settle(&mut h);
-    assert!(!h.state().editor.project.blackout);
-    h.key_press(Key::Space);
-    settle(&mut h);
-    assert_eq!(h.state().editor.cues.current, Some(0));
-    h.key_press(Key::Space);
-    settle(&mut h);
-    assert_eq!(
-        h.state().editor.cues.current,
-        Some(0),
-        "GO stops at the end"
-    );
-    assert!(h.state().editor.show_mode);
 }
 
 #[test]

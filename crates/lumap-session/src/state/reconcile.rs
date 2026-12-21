@@ -303,17 +303,41 @@ mod tests {
 
     #[test]
     fn reconcile_syncs_scans_after_undo_redo_of_scan_path() {
+        // The scan loads on a thread: waits for it to land, and says why it did not load.
+        fn landed(e: &mut Editor) -> Option<String> {
+            for _ in 0..500 {
+                e.scans.receive();
+                if !e.scans.loading("left") {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(!e.scans.loading("left"), "the scan never finished loading");
+            e.scans.error("left").map(str::to_string)
+        }
         let dir = tempfile::tempdir().unwrap();
         let mut e = fake_editor();
         e.path = Some(dir.path().join("show.lumap.toml"));
-        e.edit_named("Set missing scan folder", |p| {
+        assert!(e.edit_named("Set missing scan folder", |p| {
             p.outputs[0].scan = Some("missing-scan".into());
-        });
-        // Even a nonexistent scan path registers a Failed slot under outputs[0].id in ScanStore.
-        assert!(e.scans.error("left").is_some() || e.scans.get("left").is_none());
+        }));
+        // A nonexistent scan folder is looked for, and fails with a reason under outputs[0].id.
+        assert!(e.scans.loading("left") || e.scans.error("left").is_some());
+        assert!(landed(&mut e).is_some(), "the missing scan has no error");
+        assert!(e.scans.get("left").is_none());
+
         assert!(e.undo());
         assert_eq!(e.project.outputs[0].scan, None);
         assert!(e.scans.error("left").is_none());
+        assert!(!e.scans.loading("left"));
+
+        assert!(e.redo());
+        assert_eq!(e.project.outputs[0].scan.as_deref(), Some("missing-scan"));
+        assert!(
+            landed(&mut e).is_some(),
+            "redo looked for the missing scan again"
+        );
+        assert!(e.scans.get("left").is_none());
     }
 
     #[test]
