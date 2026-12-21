@@ -196,10 +196,12 @@ fn the_mark_and_its_open_list_stay_while_the_camera_starts_again() {
         camera.opens() > opens && h.state().camera.restarting().is_empty()
     }));
 
-    // One that does not come back is not on.
+    // One that does not come back is not on. A second quick drop waits `FIRST_RETRY` (two
+    // seconds) before it is tried again, and the mark stays for that wait, so this looks for
+    // longer than one `eventually` does.
     camera.fail_for_good("the phone is locked");
-    assert!(eventually(|| {
+    assert!((0..4).any(|_| eventually(|| {
         h.run_steps(1);
         h.query_by_label("Camera on").is_none()
-    }));
+    })));
 }

@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- An automation that changes your show while you edit is now one step in Undo called "Automation: <its name>", and during a live show automations move the picture without filling Undo, without marking the show unsaved, and without writing projector settings into the show file.
 - Saving a show on another computer no longer takes away its camera, microphone and internet consents, a lost consents file no longer agrees to every recent show, and the autosave notice at start-up no longer hides the consent sentence.
 - A request to Claude can no longer cost more than what is left of today's limit.
 - lumap stops starting itself again after three restarts in half an hour, and restarts only for real graphics card faults.
