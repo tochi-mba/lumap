@@ -15,6 +15,7 @@ fn quick() -> Deadlines {
         idle: Duration::from_millis(500),
         upload: Duration::from_secs(5),
         uploads: 1,
+        ..Deadlines::default()
     }
 }
 

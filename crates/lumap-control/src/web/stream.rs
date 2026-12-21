@@ -24,6 +24,10 @@ pub(super) const HEARTBEAT: Duration = Duration::from_secs(3);
 /// up on it, so this is well above the phones a room has.
 pub(super) const MAX_STREAMS: usize = 24;
 
+/// Of those, the places only the people running the show (the full and show links) may take,
+/// so a room full of guests never leaves the owner's phone without live state.
+pub(super) const KEPT_STREAMS: usize = 4;
+
 /// The response head. The body is chunked so the stream can end cleanly, and the connection
 /// closes with it so a browser never reuses it for a request nobody will answer.
 const HEAD: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n";
@@ -138,9 +142,16 @@ impl Hub {
         self.changed.notify_all();
     }
 
-    /// Takes a place for one more stream, or `None` when they are all taken.
-    pub(super) fn claim(self: &Arc<Self>) -> Option<Slot> {
-        if self.streams.fetch_add(1, Ordering::SeqCst) >= MAX_STREAMS {
+    /// Takes a place for one more stream from a link for `role`, or `None` when the places
+    /// that role may take are all taken. Only the show's own links may take the last
+    /// [`KEPT_STREAMS`].
+    pub(super) fn claim(self: &Arc<Self>, role: RemoteRole) -> Option<Slot> {
+        let places = if super::intake::keeps_a_place(role) {
+            MAX_STREAMS
+        } else {
+            MAX_STREAMS - KEPT_STREAMS
+        };
+        if self.streams.fetch_add(1, Ordering::SeqCst) >= places {
             self.streams.fetch_sub(1, Ordering::SeqCst);
             return None;
         }
@@ -391,7 +402,7 @@ pub(super) fn serve(
     caller_seat: Option<u8>,
     guard: StreamGuard,
 ) {
-    let Some(slot) = hub.claim() else {
+    let Some(slot) = hub.claim(role) else {
         super::send_http_text(
             request,
             503,
@@ -508,14 +519,41 @@ mod tests {
     #[test]
     fn only_so_many_streams_at_once() {
         let hub = Arc::new(Hub::new());
-        let mut slots: Vec<Slot> = (0..MAX_STREAMS).map(|_| hub.claim().unwrap()).collect();
+        let mut slots: Vec<Slot> = (0..MAX_STREAMS)
+            .map(|_| hub.claim(RemoteRole::Full).unwrap())
+            .collect();
         assert_eq!(hub.streams(), MAX_STREAMS);
-        assert!(hub.claim().is_none(), "one too many");
+        assert!(hub.claim(RemoteRole::Full).is_none(), "one too many");
         assert_eq!(hub.streams(), MAX_STREAMS, "a refusal takes no place");
         slots.pop();
         assert_eq!(hub.streams(), MAX_STREAMS - 1);
-        assert!(hub.claim().is_some());
+        assert!(hub.claim(RemoteRole::Full).is_some());
         drop(slots);
+        assert_eq!(hub.streams(), 0);
+    }
+
+    #[test]
+    fn a_room_full_of_guests_leaves_streams_for_the_show() {
+        let hub = Arc::new(Hub::new());
+        let mut guests: Vec<Slot> = (0..MAX_STREAMS - KEPT_STREAMS)
+            .map(|_| hub.claim(RemoteRole::Guest).unwrap())
+            .collect();
+        assert!(
+            hub.claim(RemoteRole::Guest).is_none(),
+            "a guest took a kept place"
+        );
+        assert!(hub.claim(RemoteRole::Game).is_none());
+        assert!(hub.claim(RemoteRole::Room).is_none());
+        assert_eq!(hub.streams(), MAX_STREAMS - KEPT_STREAMS);
+        // The owner's and the show link's places were kept.
+        let owner = hub.claim(RemoteRole::Full).unwrap();
+        let show = hub.claim(RemoteRole::Show).unwrap();
+        guests.pop();
+        assert!(
+            hub.claim(RemoteRole::Guest).is_some(),
+            "a freed guest place"
+        );
+        drop((owner, show, guests));
         assert_eq!(hub.streams(), 0);
     }
 

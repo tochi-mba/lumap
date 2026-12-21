@@ -62,6 +62,8 @@ API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `PO
 
 **Long uploads.** A photo or film from a phone may take as long as it needs while its bytes keep coming: lumap cuts an upload off only after 20 seconds with nothing arriving, or after 25 minutes in all. Two uploads arrive at a time; a third is answered `503` and can be sent again when one has finished, and the phones keep being answered meanwhile. Any other request must arrive whole within 5 seconds.
 
+**A full room keeps a place for the owner.** However many guest phones are connected, sending slowly or uploading, the owner's link and the *Show* link are answered at once: their requests go ahead of the guests', one of the server's workers answers nobody else, 16 of its 128 connections are kept for the addresses they are used from, and 4 of its 24 live event streams are kept for them. A connection that sends no request and receives nothing for a minute is closed; the page opens a new one by itself.
+
 ## Bedside Nightstand Dock
 
 Open `/dock` (or **Nightstand dock** in the Room tab) for a pure `#000000` OLED screen with muted deep-crimson and amber text (zero blue light at night), four large edge-to-edge thumb quadrants (**Wind-Down**, **Mute Room**, **Path Light (60 s)**, and guarded **Blackout** requiring a hold or double-tap), a brightness dimmer slider, and a **Sunrise Wake** slider wired directly to *Last Light*.

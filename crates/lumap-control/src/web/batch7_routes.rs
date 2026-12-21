@@ -71,7 +71,7 @@ fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
 }
 
 /// Every token a request presents, in the order they are tried: `?token=`, then the headers.
-fn presented_tokens<'a>(
+pub(super) fn presented_tokens<'a>(
     headers: &'a [(String, String)],
     url: &'a str,
 ) -> impl Iterator<Item = &'a str> {

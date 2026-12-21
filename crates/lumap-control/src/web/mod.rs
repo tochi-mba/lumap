@@ -746,19 +746,7 @@ impl RemoteServer {
                     tx: &tx,
                     previews: &previews_t,
                 };
-                std::thread::scope(|scope| {
-                    for _ in 0..4 {
-                        scope.spawn(|| {
-                            while !stop_t.load(Ordering::Relaxed) {
-                                if let Ok(Some(request)) =
-                                    server.recv_timeout(Duration::from_millis(50))
-                                {
-                                    handle_remote_request(request, &served);
-                                }
-                            }
-                        });
-                    }
-                });
+                intake::serve_in_lanes(&server, &served, handle_remote_request);
             })
             .map_err(|e| {
                 stop.store(true, Ordering::Relaxed);

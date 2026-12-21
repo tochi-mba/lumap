@@ -5,13 +5,21 @@
 //! ([`Gate::begin_upload`]) is held to a deadline that moves while its bytes keep coming
 //! instead: it is cut off after [`Deadlines::idle`] with nothing, or after
 //! [`Deadlines::upload`] in all, and at most [`Deadlines::uploads`] arrive at once, so the
-//! other workers keep answering everybody else.
-use super::send_http_text;
-use std::collections::{HashMap, HashSet};
+//! other workers keep answering everybody else. A connection with no request arriving is
+//! closed after [`Deadlines::quiet`] with nothing sent either way.
+//!
+//! A place is kept for the people running the show, the full and show links
+//! ([`keeps_a_place`]): their requests jump the queue and one worker answers nobody else
+//! ([`serve_in_lanes`]), the gate keeps [`KEPT_CONNECTIONS`] for the addresses they use, and
+//! the event streams keep theirs ([`super::stream::KEPT_STREAMS`]). However many guests are
+//! connected, sending slowly or uploading, the owner's GO is answered at once.
+use super::roles::RemoteRole;
+use super::{send_http_text, Served};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 use tiny_http::Request;
@@ -20,6 +28,37 @@ const RELAY_MAGIC: [u8; 4] = *b"LMP1";
 const RELAY_HEADER_LEN: usize = 21;
 const NIC_CACHE_TTL: Duration = Duration::from_secs(5);
 const MAX_TRACKED_PHONES: usize = 64;
+
+/// Workers that answer anybody's request, the owner's first.
+const WORKERS: usize = 4;
+/// Workers that answer only the show's own links ([`keeps_a_place`]).
+const KEPT_WORKERS: usize = 1;
+/// Connections the gate holds at once, from every address together.
+const MAX_CONNECTIONS: usize = 128;
+/// Connections the gate holds at once from one address.
+const MAX_PER_ADDRESS: usize = 16;
+/// Of [`MAX_CONNECTIONS`], the ones only an address the show is run from may take.
+pub(super) const KEPT_CONNECTIONS: usize = 16;
+/// The addresses remembered as the show's own, the latest kept.
+const MAX_KEPT_ADDRESSES: usize = 16;
+
+/// True for the links that run the show: the full one (the owner) and the show operator's.
+/// A place is kept for them everywhere a crowd could fill the server.
+#[must_use]
+pub(super) fn keeps_a_place(role: RemoteRole) -> bool {
+    matches!(role, RemoteRole::Full | RemoteRole::Show)
+}
+
+/// True when the gate may open one more connection: `open` are open, `from_address` of them
+/// from this address, and `kept` says whether the address is one the show is run from.
+fn room_for(open: usize, from_address: usize, kept: bool) -> bool {
+    let places = if kept {
+        MAX_CONNECTIONS
+    } else {
+        MAX_CONNECTIONS - KEPT_CONNECTIONS
+    };
+    open < places && from_address < MAX_PER_ADDRESS
+}
 
 /// How long the phone gate lets a request take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +72,9 @@ pub(super) struct Deadlines {
     /// At most this many uploads arrive at once. The server answers on four workers; this
     /// leaves the rest to everybody else.
     pub(super) uploads: usize,
+    /// A connection with no request arriving is closed when nothing has gone either way for
+    /// this long. An event stream says it is there every few seconds, so it stays.
+    pub(super) quiet: Duration,
 }
 
 impl Default for Deadlines {
@@ -43,6 +85,7 @@ impl Default for Deadlines {
             // A 250 MB film at 1.5 Mbit/s, the worst Wi-Fi worth waiting for.
             upload: Duration::from_mins(25),
             uploads: 2,
+            quiet: Duration::from_mins(1),
         }
     }
 }
@@ -100,21 +143,22 @@ struct Connection {
     since: Option<Instant>,
     /// When its latest byte came.
     last_byte: Instant,
+    /// When the latest byte went back to the phone.
+    last_out: Instant,
     /// The request is an accepted upload ([`Gate::begin_upload`]).
     upload: bool,
     ip: IpAddr,
 }
 
 impl Connection {
-    /// True when the request now arriving has had longer than `d` allows.
+    /// True when the request now arriving has had longer than `d` allows, or, with none
+    /// arriving, the connection has been quiet longer than [`Deadlines::quiet`].
     fn overdue(&self, d: &Deadlines) -> bool {
-        self.since.is_some_and(|t| {
-            if self.upload {
-                t.elapsed() >= d.upload || self.last_byte.elapsed() >= d.idle
-            } else {
-                t.elapsed() >= d.request
-            }
-        })
+        match self.since {
+            Some(t) if self.upload => t.elapsed() >= d.upload || self.last_byte.elapsed() >= d.idle,
+            Some(t) => t.elapsed() >= d.request,
+            None => self.last_byte.max(self.last_out).elapsed() >= d.quiet,
+        }
     }
 }
 
@@ -131,6 +175,8 @@ pub(super) struct GateInner {
     connections: Mutex<HashMap<SocketAddr, Connection>>,
     contact: Mutex<ContactState>,
     deadlines: Mutex<Deadlines>,
+    /// Addresses a full or show link was used from lately ([`Gate::mark_kept`]).
+    kept: Mutex<VecDeque<IpAddr>>,
 }
 
 #[derive(Clone, Default)]
@@ -192,11 +238,12 @@ impl Gate {
             let _ = stream.shutdown(Shutdown::Both);
             return Ok(());
         };
-        let Some((key, mut server, mut back)) = self.open_upstream(&mut stream, ip, upstream)?
-        else {
+        let Some((key, mut server, back)) = self.open_upstream(&mut stream, ip, upstream)? else {
             return Ok(());
         };
-        self.pump_inline(key, stream, &mut server, &mut back)
+        self.spawn_reply(key, back, stream.try_clone()?)?;
+        self.pump_request(key, &mut stream, &mut server);
+        Ok(())
     }
 
     fn deadlines(&self) -> Deadlines {
@@ -239,15 +286,15 @@ impl Gate {
         ip: IpAddr,
         port: u16,
     ) -> std::io::Result<Option<(SocketAddr, TcpStream, TcpStream)>> {
-        {
-            let active = self
+        if !self.has_room(
+            &self
                 .0
                 .connections
                 .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if active.len() >= 128 || active.values().filter(|c| c.ip == ip).count() >= 16 {
-                return Ok(None);
-            }
+                .unwrap_or_else(PoisonError::into_inner),
+            ip,
+        ) {
+            return Ok(None);
         }
         phone.set_nonblocking(false)?;
         phone.set_nodelay(true)?;
@@ -264,7 +311,7 @@ impl Gate {
             .connections
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if active.len() >= 128 || active.values().filter(|c| c.ip == ip).count() >= 16 {
+        if !self.has_room(&active, ip) {
             drop(active);
             let _ = phone.shutdown(Shutdown::Both);
             let _ = server.shutdown(Shutdown::Both);
@@ -277,6 +324,7 @@ impl Gate {
                 upstream: server.try_clone()?,
                 since: Some(Instant::now()),
                 last_byte: Instant::now(),
+                last_out: Instant::now(),
                 upload: false,
                 ip,
             },
@@ -284,16 +332,70 @@ impl Gate {
         Ok(Some((key, server, back)))
     }
 
-    fn connect_with_ip(&self, mut phone: TcpStream, ip: IpAddr, port: u16) -> std::io::Result<()> {
-        let Some((key, mut server, mut back)) = self.open_upstream(&mut phone, ip, port)? else {
-            return Ok(());
+    /// True when one more connection from `ip` fits beside `active` ([`room_for`]).
+    fn has_room(&self, active: &HashMap<SocketAddr, Connection>, ip: IpAddr) -> bool {
+        let kept = self
+            .0
+            .kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&ip);
+        room_for(
+            active.len(),
+            active.values().filter(|c| c.ip == ip).count(),
+            kept,
+        )
+    }
+
+    /// Remembers the address `request` came from as one the show is run from, so the gate
+    /// keeps its places for it ([`KEPT_CONNECTIONS`]).
+    fn mark_kept(&self, request: &Request) {
+        let Some(ip) = request.remote_addr().and_then(|addr| {
+            self.0
+                .connections
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(addr)
+                .map(|c| c.ip)
+        }) else {
+            return;
         };
-        let mut out = phone.try_clone()?;
+        let mut kept = self.0.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(at) = kept.iter().position(|k| *k == ip) {
+            kept.remove(at);
+        } else if kept.len() >= MAX_KEPT_ADDRESSES {
+            kept.pop_front();
+        }
+        kept.push_back(ip);
+    }
+
+    /// Copies the server's answers back to the phone until either side closes, noting when
+    /// each piece went ([`Deadlines::quiet`]), then forgets the connection.
+    fn spawn_reply(
+        &self,
+        key: SocketAddr,
+        mut back: TcpStream,
+        mut out: TcpStream,
+    ) -> std::io::Result<()> {
         let gate = self.clone();
         std::thread::Builder::new()
             .name("phone-reply".into())
             .spawn(move || {
-                let _ = std::io::copy(&mut back, &mut out);
+                let mut buf = [0; 8192];
+                while let Ok(n) = back.read(&mut buf) {
+                    if n == 0 || out.write_all(&buf[..n]).is_err() {
+                        break;
+                    }
+                    if let Some(c) = gate
+                        .0
+                        .connections
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get_mut(&key)
+                    {
+                        c.last_out = Instant::now();
+                    }
+                }
                 let _ = out.shutdown(Shutdown::Both);
                 let _ = back.shutdown(Shutdown::Both);
                 gate.0
@@ -302,38 +404,20 @@ impl Gate {
                     .unwrap_or_else(PoisonError::into_inner)
                     .remove(&key);
             })?;
+        Ok(())
+    }
+
+    fn connect_with_ip(&self, mut phone: TcpStream, ip: IpAddr, port: u16) -> std::io::Result<()> {
+        let Some((key, mut server, back)) = self.open_upstream(&mut phone, ip, port)? else {
+            return Ok(());
+        };
+        self.spawn_reply(key, back, phone.try_clone()?)?;
         let gate = self.clone();
         std::thread::Builder::new()
             .name("phone-request".into())
             .spawn(move || {
                 gate.pump_request(key, &mut phone, &mut server);
             })?;
-        Ok(())
-    }
-
-    fn pump_inline(
-        &self,
-        key: SocketAddr,
-        mut phone: TcpStream,
-        server: &mut TcpStream,
-        back: &mut TcpStream,
-    ) -> std::io::Result<()> {
-        let mut out = phone.try_clone()?;
-        let mut back_owned = back.try_clone()?;
-        let gate = self.clone();
-        std::thread::Builder::new()
-            .name("phone-reply".into())
-            .spawn(move || {
-                let _ = std::io::copy(&mut back_owned, &mut out);
-                let _ = out.shutdown(Shutdown::Both);
-                let _ = back_owned.shutdown(Shutdown::Both);
-                gate.0
-                    .connections
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&key);
-            })?;
-        self.pump_request(key, &mut phone, server);
         Ok(())
     }
 
@@ -473,6 +557,125 @@ impl Gate {
     }
 }
 
+/// Requests waiting for a worker, the show's own first.
+#[derive(Default)]
+struct Waiting {
+    kept: VecDeque<Request>,
+    everyone: VecDeque<Request>,
+}
+
+/// The two queues the workers take requests from ([`serve_in_lanes`]).
+#[derive(Default)]
+struct Lanes {
+    waiting: Mutex<Waiting>,
+    ready: Condvar,
+}
+
+impl Lanes {
+    fn push(&self, request: Request, kept: bool) {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept {
+            waiting.kept.push_back(request);
+        } else {
+            waiting.everyone.push_back(request);
+        }
+        drop(waiting);
+        self.ready.notify_all();
+    }
+
+    /// The next request for a worker: the show's own first, then, unless `kept_only`,
+    /// anybody's. `None` once `stop` is set and nothing this worker takes is waiting.
+    fn take(&self, kept_only: bool, stop: &AtomicBool) -> Option<Request> {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            if let Some(request) = waiting.kept.pop_front() {
+                return Some(request);
+            }
+            if !kept_only {
+                if let Some(request) = waiting.everyone.pop_front() {
+                    return Some(request);
+                }
+            }
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            waiting = self
+                .ready
+                .wait_timeout(waiting, Duration::from_millis(50))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+}
+
+/// True when `request` comes from a link that runs the show ([`keeps_a_place`]), judged the
+/// way the worker will judge it: the first token it presents that proves anything decides.
+/// An upload never is: it may take minutes, and the kept worker must stay free for GO.
+fn comes_from_the_show(request: &Request, served: &Served<'_>) -> bool {
+    let url = request.url();
+    let path = url.split('?').next().unwrap_or("");
+    if path == "/api/cast/upload" || path == super::photo_upload::UPLOAD_PATH {
+        return false;
+    }
+    let headers: Vec<(String, String)> = request
+        .headers()
+        .iter()
+        .map(|h| {
+            (
+                h.field.as_str().as_str().to_string(),
+                h.value.as_str().to_string(),
+            )
+        })
+        .collect();
+    let now = super::unix_secs();
+    let role = super::batch7_routes::presented_tokens(&headers, url).find_map(|token| {
+        served
+            .phones
+            .verify_token(token, now)
+            .map(|phone| phone.role)
+            .or_else(|| served.auth.role_of_token(token))
+    });
+    role.is_some_and(keeps_a_place)
+}
+
+/// Answers `server`'s requests with `handle` until `served.stop` is set.
+///
+/// One thread takes each request as it arrives and sorts it: the show's own links
+/// ([`comes_from_the_show`]) into the kept lane, everyone else's into the other. [`WORKERS`]
+/// take from the kept lane first and then from the other; [`KEPT_WORKERS`] take only from the
+/// kept lane. A worker can be held for seconds by a phone sending its body slowly (up to
+/// [`Deadlines::request`]) and for minutes by an upload, so a crowd could hold every shared
+/// worker; the kept one is still free, and an owner's GO never waits behind a guest. Sorting
+/// reads only the head, which `tiny_http` has already read whole, so it never waits on a phone.
+pub(super) fn serve_in_lanes(
+    server: &tiny_http::Server,
+    served: &Served<'_>,
+    handle: fn(Request, &Served<'_>),
+) {
+    let lanes = Lanes::default();
+    std::thread::scope(|scope| {
+        let all = WORKERS + KEPT_WORKERS;
+        for worker in 0..all {
+            let (lanes, kept_only) = (&lanes, worker >= WORKERS);
+            scope.spawn(move || {
+                while let Some(request) = lanes.take(kept_only, served.stop) {
+                    handle(request, served);
+                }
+            });
+        }
+        while !served.stop.load(Ordering::Relaxed) {
+            if let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(50)) {
+                let kept = comes_from_the_show(&request, served);
+                if kept {
+                    served.gate.mark_kept(&request);
+                }
+                lanes.push(request, kept);
+            }
+        }
+        lanes.ready.notify_all();
+    });
+}
+
 #[cfg(test)]
 impl super::RemoteServer {
     /// Holds this server's requests to `deadlines`, so a test need not wait seconds.
@@ -518,4 +721,33 @@ pub(super) fn read(mut request: Request, pairing: bool, gate: &Gate) -> Option<(
         return None;
     }
     Some((request, body))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crowd_leaves_connections_for_the_show() {
+        let guests = MAX_CONNECTIONS - KEPT_CONNECTIONS;
+        assert!(room_for(guests - 1, 0, false));
+        assert!(!room_for(guests, 0, false), "a guest took a kept place");
+        assert!(room_for(guests, 0, true), "the show's address was shut out");
+        assert!(room_for(MAX_CONNECTIONS - 1, 0, true));
+        assert!(!room_for(MAX_CONNECTIONS, 0, true));
+        assert!(
+            !room_for(0, MAX_PER_ADDRESS, true),
+            "one address took too many"
+        );
+        assert!(room_for(0, MAX_PER_ADDRESS - 1, false));
+    }
+
+    #[test]
+    fn the_full_and_show_links_keep_a_place_and_the_rest_do_not() {
+        let kept: Vec<_> = RemoteRole::ALL
+            .into_iter()
+            .filter(|r| keeps_a_place(*r))
+            .collect();
+        assert_eq!(kept, [RemoteRole::Full, RemoteRole::Show]);
+    }
 }
