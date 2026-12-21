@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Wall sound loops now go quiet while a show has the room and come back when it ends, follow sleep, Focus and the room's volume, follow undo and redo, and start by themselves when the playlist, the demo or a saved spot brings in the next show.
+- When lumap restarts itself after the graphics card stops answering and the old copy is slow to close, the new one now takes over the one-lumap lock as soon as the old copy ends, so opening lumap again by hand can no longer start a second copy that fights over the projector windows and settings.
 - Unticking the camera, microphone or internet for a show is never lost any more: if another lumap is busy with the consents book, lumap says so and keeps trying until it is saved, and two windows on the same show no longer turn back on a switch the other one turned off.
 - A GIF or folder of pictures no longer holds the show still while it opens: the show appears at once and the GIF fills its surface when it is ready, a GIF that cannot be opened shows magenta and is said in the status line, and the setlist's next show no longer waits on it.
 - A guest's join or move that was already on its way when you pressed Party's over no longer puts that guest back in the game; it is dropped with a line in the log.

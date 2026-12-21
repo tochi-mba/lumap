@@ -224,7 +224,9 @@ so a script or an agent is never left waiting for a click. lumap knows by a lock
 beside <code>settings.toml</code>; the system lets go of it when that lumap ends, even if it crashed, so a
 file left behind never stops lumap from starting. When lumap starts itself again after the
 <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a> stopped answering, the new one waits up to 20 seconds for the old one to finish
-closing. The commands that open no window, such as <code>lumap render</code>, <code>validate</code>, <code>migrate</code> and
+closing. If the old one is still stuck after that, the new one starts anyway and takes the lock
+within a tenth of a second of the old one ending, so a later start by hand is still turned away.
+The commands that open no window, such as <code>lumap render</code>, <code>validate</code>, <code>migrate</code> and
 <code>new</code>, run beside an open editor. A lumap started with a different <code>LUMAP_CONFIG_DIR</code> counts as
 a lumap of its own.</p>
 <p><em>Show the start page when lumap opens</em> decides whether you see the welcome screen first or go straight
