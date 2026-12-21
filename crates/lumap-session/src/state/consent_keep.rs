@@ -234,6 +234,26 @@ mod tests {
     }
 
     #[test]
+    fn an_autosave_on_offer_at_launch_is_said_after_the_consent_sentence() {
+        let dir = tempfile::tempdir().unwrap();
+        let computer = dir.path().join("this-computer");
+        let show = dir.path().join("sent.lumap.toml");
+        sent_show(&show);
+        let auto = crate::autosave::autosave_path(&show);
+        demo_project().save(&auto).unwrap();
+        // What lumap does at launch with a show named on the command line that has a draft.
+        let mut e = open(&show, &computer);
+        e.offer_recovery(crate::autosave::recoverable(&show).unwrap());
+        assert!(e.status.contains("This show's file turns on"), "{}", e.status);
+        assert!(e.status.contains("autosave found:"), "{}", e.status);
+        assert_eq!(e.recovery.as_deref(), Some(auto.as_path()));
+        // With nothing else to say, the offer stands alone.
+        let mut plain = Editor::new(demo_project(), None);
+        plain.offer_recovery(auto.clone());
+        assert!(plain.status.starts_with("autosave found:"), "{}", plain.status);
+    }
+
+    #[test]
     fn a_show_in_the_recent_list_before_this_version_keeps_what_it_had() {
         let dir = tempfile::tempdir().unwrap();
         let computer = dir.path().join("this-computer");

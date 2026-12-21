@@ -302,6 +302,18 @@ impl Editor {
         }
     }
 
+    /// Offers the autosave `auto` to bring back, said after whatever opening the show said
+    /// (what its file turned on that stays off here, what was put right), never instead of it.
+    pub fn offer_recovery(&mut self, auto: PathBuf) {
+        let found = format!("autosave found: {}", auto.display());
+        self.status = if self.status.is_empty() || self.status == "ready" {
+            found
+        } else {
+            format!("{} {found}", self.status)
+        };
+        self.recovery = Some(auto);
+    }
+
     /// Replaces the project with the autosave on offer. Returns false when none is pending.
     pub fn recover(&mut self) -> bool {
         let Some(auto) = self.recovery.take() else {

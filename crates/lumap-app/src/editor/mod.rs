@@ -127,8 +127,7 @@ fn with_room_file(mut editor: Editor) -> Editor {
 fn untitled_show() -> Editor {
     let mut editor = Editor::new(demo_project(), None);
     if let Some(draft) = crate::autosave::recoverable_draft() {
-        editor.status = format!("autosave found: {}", draft.display());
-        editor.recovery = Some(draft);
+        editor.offer_recovery(draft);
     }
     editor
 }
@@ -145,8 +144,7 @@ fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
             Some(path) => {
                 let mut editor = Editor::open(path)?;
                 if let Some(auto) = crate::autosave::recoverable(path) {
-                    editor.status = format!("autosave found: {}", auto.display());
-                    editor.recovery = Some(auto);
+                    editor.offer_recovery(auto);
                 }
                 if let Some(resumed) = &launch.resumed {
                     resume(&mut editor, resumed);
