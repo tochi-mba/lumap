@@ -29,9 +29,18 @@ impl Look {
         self.kind.category()
     }
 
-    /// The source id the look's generator gets in a project.
+    /// The source id the look's generator gets in a project: its name in lower case, words
+    /// joined by `-`, anything but letters, digits and `-` left out ("Somebody's in there" is
+    /// `look-somebodys-in-there`).
     pub fn source_id(&self) -> String {
-        format!("look-{}", self.name.to_lowercase().replace(' ', "-"))
+        let name: String = self
+            .name
+            .to_lowercase()
+            .replace(' ', "-")
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .collect();
+        format!("look-{name}")
     }
 
     /// The source kind for this look.
@@ -49,8 +58,12 @@ impl Look {
 
     /// Puts the look on a surface: adds (or refreshes) its generator source, points the surface
     /// at it and sets the blend mode. Returns false when there is no such surface. Applying the
-    /// same look twice leaves the project as it was after the first time.
+    /// same look twice leaves the project as it was after the first time. A look that lights
+    /// round a door ([`crate::behind_door`]) grows a surface behind it and blacks the door.
     pub fn apply(&self, project: &mut Project, surface: &str) -> bool {
+        if self.kind == GeneratorKind::SomebodysInThere {
+            return crate::behind_door::place(self, project, surface);
+        }
         if project.surface(surface).is_none() {
             return false;
         }
@@ -73,6 +86,8 @@ impl Look {
 
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const SIGNAL: [f32; 4] = [0.84, 1.0, 0.25, 1.0];
+/// The warm yellow of a lamp in the next room.
+const LAMP: [f32; 4] = [1.0, 0.78, 0.46, 1.0];
 
 /// Every built-in look, grouped by category in menu order.
 pub const LOOKS: &[Look] = &[
@@ -323,6 +338,14 @@ pub const LOOKS: &[Look] = &[
         speed: 1.0,
         blend: BlendMode::Screen, audio_reactive: false,
         blurb: "A light bar sweeping across, then down. Good on a façade.",
+    },
+    Look {
+        name: "Somebody's in there",
+        kind: GeneratorKind::SomebodysInThere,
+        color: LAMP,
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: true,
+        blurb: "Warm light leaking out all round a closed door, and feet going past under it. With music, a party. Put it on a door's surface.",
     },
     Look {
         name: "Breathing bricks",
@@ -589,7 +612,15 @@ mod tests {
             .filter(|l| l.audio_reactive)
             .map(|l| l.name)
             .collect();
-        assert_eq!(dancing, vec!["Disco floor", "Laser lissajous", "Plasma"]);
+        assert_eq!(
+            dancing,
+            vec![
+                "Somebody's in there",
+                "Disco floor",
+                "Laser lissajous",
+                "Plasma"
+            ]
+        );
         let mut p = demo_project();
         assert!(find("Plasma").unwrap().apply(&mut p, "wall-left"));
         assert!(find("Campfire").unwrap().apply(&mut p, "wall-right"));
@@ -622,11 +653,27 @@ mod tests {
             .iter()
             .all(|i| !i.to_string().contains("look-campfire")));
     }
+
+    #[test]
+    fn a_source_id_is_letters_digits_and_dashes() {
+        for l in LOOKS {
+            let id = l.source_id();
+            assert!(
+                id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
+                "{id}"
+            );
+        }
+        assert_eq!(
+            find("Somebody's in there").unwrap().source_id(),
+            "look-somebodys-in-there"
+        );
+        assert_eq!(find("Campfire").unwrap().source_id(), "look-campfire");
+    }
 }
 
 #[cfg(test)]
 #[test]
 fn the_docs_count_the_looks_right() {
-    // README, the manual and the website say "fifty-eight"; change them together with this list.
-    assert_eq!(LOOKS.len(), 58);
+    // README, the manual and the website say "fifty-nine"; change them together with this list.
+    assert_eq!(LOOKS.len(), 59);
 }

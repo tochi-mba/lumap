@@ -3,9 +3,14 @@
 
 use super::super::Editor;
 use super::Actions;
+use crate::editor::scan::ScanData;
 use eframe::egui::{self};
+use lumap_core::behind_door;
+use lumap_core::geom::Vec2;
 use lumap_core::looks::{self, Look, FEATURED};
 use lumap_core::project::{GeneratorCategory, GeneratorKind, SourceKind};
+use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Puts a look on every surface, creating a projector and full-frame surface first if empty so
 /// the welcome chips work with one click.
@@ -34,15 +39,63 @@ pub fn apply_look_everywhere(editor: &mut Editor, look: &Look) {
         editor.problem("Add a projector and a surface first, then pick a look.");
         return;
     }
-    if editor.edit(|p| {
-        for s in &surfaces {
-            look.apply(p, s);
+    put_on(
+        editor,
+        look,
+        &surfaces,
+        format!("{} on every surface", look.name),
+    );
+}
+
+/// Where each projector's light reaches: inside its picture, and out of any shadow its scan
+/// saw. Told a projector's id and a point of its picture (0 to 1).
+pub fn reach(editor: &Editor) -> impl Fn(&str, Vec2) -> bool {
+    let scans: HashMap<String, Arc<ScanData>> = editor
+        .project
+        .outputs
+        .iter()
+        .filter_map(|o| editor.scans.get(&o.id).map(|s| (o.id.clone(), s)))
+        .collect();
+    move |projector: &str, at: Vec2| {
+        behind_door::in_picture(projector, at)
+            && scans
+                .get(projector)
+                .is_none_or(|s| crate::editor::scan::surface::reaches(s, at))
+    }
+}
+
+/// Puts `look` on `surfaces` in one undo step named `label`, a look that goes round a door
+/// only on the sides `reach` says its projector lights. When it cannot go on any of them the
+/// status line says why, in words a person can act on, and nothing changes. Returns whether
+/// anything changed.
+pub fn put_on(editor: &mut Editor, look: &Look, surfaces: &[String], label: String) -> bool {
+    let reach = reach(editor);
+    let refusals: Vec<&str> = surfaces
+        .iter()
+        .filter_map(|sid| behind_door::refusal(look, &editor.project, sid, &reach))
+        .collect();
+    if let Some(why) = refusals
+        .first()
+        .filter(|_| refusals.len() == surfaces.len())
+    {
+        editor.problem(*why);
+        return false;
+    }
+    let changed = editor.edit_named(label.clone(), |p| {
+        for sid in surfaces {
+            if look.kind == GeneratorKind::SomebodysInThere {
+                behind_door::place_with(look, p, sid, &reach);
+            } else {
+                look.apply(p, sid);
+            }
         }
-    }) {
+    });
+    if changed {
         editor.yield_stage_for_content(look.name);
         editor.reload_sources();
-        editor.status = format!("{} on every surface", look.name);
+        editor.status = label;
     }
+    changed
 }
 
 /// The "Try a look" row on the welcome screen.

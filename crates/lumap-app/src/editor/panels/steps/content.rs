@@ -307,15 +307,7 @@ fn apply_existing_tile(editor: &mut Editor, tile: &Tile, surfaces: &[String]) ->
         Tile::Look(i) => {
             if let Some(look) = LOOKS.get(*i).copied() {
                 let label = scope_label(look.name, surfaces);
-                if editor.edit_named(label.clone(), |p| {
-                    for sid in surfaces {
-                        look.apply(p, sid);
-                    }
-                }) {
-                    editor.yield_stage_for_content(look.name);
-                    editor.reload_sources();
-                    editor.status = label;
-                }
+                super::super::looks::put_on(editor, &look, surfaces, label);
             }
             true
         }

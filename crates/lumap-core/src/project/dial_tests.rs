@@ -74,7 +74,14 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         .into_iter()
         .filter(|k| k.dial().is_some())
         .collect();
-    assert_eq!(dials, [GeneratorKind::Stars, GeneratorKind::WindowLight]);
+    assert_eq!(
+        dials,
+        [
+            GeneratorKind::SomebodysInThere,
+            GeneratorKind::Stars,
+            GeneratorKind::WindowLight
+        ]
+    );
     for kind in dials {
         let d = kind.dial().unwrap();
         assert!((0.0..=1.0).contains(&d.default), "{kind:?}");
@@ -115,6 +122,46 @@ fn the_window_light_holds_an_hour_or_follows_the_clock() {
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.0)));
     set(&mut p, "/source/look/dial", ParamValue::Number(0.75)).unwrap();
     assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.75)));
+}
+
+#[test]
+fn the_light_behind_a_door_spills_from_2_to_25_percent_of_its_width() {
+    let d = GeneratorKind::SomebodysInThere.dial().unwrap();
+    assert_eq!(
+        d.label,
+        "How far the light spills, in % of the door's width"
+    );
+    // Unset it spills a tenth of the door's width, and it runs from 2 to 25.
+    assert_eq!(d.value(None), 10.0);
+    assert_eq!(d.value(Some(0.0)), 2.0);
+    assert_eq!(d.value(Some(1.0)), 25.0);
+    assert!(d.whole);
+    assert_eq!(
+        GeneratorKind::SomebodysInThere.category(),
+        crate::project::GeneratorCategory::Edges
+    );
+    assert_eq!(
+        GeneratorKind::SomebodysInThere.label(),
+        "Somebody's in there"
+    );
+    assert!(!GeneratorKind::SomebodysInThere.knows_the_hour());
+    // A file names it in snake case, and its dial is a live number.
+    let mut p = with_look("somebodys_in_there");
+    assert!(matches!(
+        kind(&p),
+        SourceKind::Generator {
+            pattern: GeneratorKind::SomebodysInThere,
+            dial: None,
+            ..
+        }
+    ));
+    let at = get(&p, "/source/look/dial");
+    assert!(
+        matches!(at, Some(ParamValue::Number(v)) if (v - 8.0 / 23.0).abs() < 1e-6),
+        "{at:?}"
+    );
+    set(&mut p, "/source/look/dial", ParamValue::Number(1.0)).unwrap();
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(1.0)));
 }
 
 #[test]

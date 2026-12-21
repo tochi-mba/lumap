@@ -2,6 +2,7 @@
 
 mod architectural;
 mod canvas;
+mod door;
 mod hearth;
 mod helpers;
 mod illusions;

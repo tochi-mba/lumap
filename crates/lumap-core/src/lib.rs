@@ -30,6 +30,7 @@ pub mod arcade;
 pub mod autoshow;
 pub mod beatmap;
 pub mod bedside_dock;
+pub mod behind_door;
 pub mod blend;
 pub mod borrow_colour;
 pub mod cammap;

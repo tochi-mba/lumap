@@ -131,6 +131,12 @@ impl GeneratorKind {
                 default: 0.5,
                 whole: true,
             }),
+            Self::SomebodysInThere => Some(Dial {
+                label: "How far the light spills, in % of the door's width",
+                range: (2.0, 25.0),
+                default: 8.0 / 23.0,
+                whole: true,
+            }),
             Self::WindowLight => Some(Dial {
                 label: "Time of day, 0 follows the clock",
                 range: (0.0, 24.0),
@@ -157,7 +163,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 63] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -195,6 +201,7 @@ impl GeneratorKind {
         Self::EdgeChase,
         Self::Outline,
         Self::Scan,
+        Self::SomebodysInThere,
         Self::Bricks,
         Self::Windows,
         Self::Blocks,
@@ -259,7 +266,9 @@ impl GeneratorKind {
             | Self::Strobe
             | Self::Radar
             | Self::GridPulse => GeneratorCategory::Classic,
-            Self::EdgeChase | Self::Outline | Self::Scan => GeneratorCategory::Edges,
+            Self::EdgeChase | Self::Outline | Self::Scan | Self::SomebodysInThere => {
+                GeneratorCategory::Edges
+            }
             Self::Bricks
             | Self::Windows
             | Self::Blocks
@@ -341,6 +350,7 @@ impl GeneratorKind {
             Self::BauhausGrid => "Bauhaus grid",
             Self::SunShafts => "Sun shafts",
             Self::WindowLight => "Window light",
+            Self::SomebodysInThere => "Somebody's in there",
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
             Self::HearthEmbers => "Hearth embers",

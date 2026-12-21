@@ -197,6 +197,11 @@
           "description": "Ready-made moving pictures you put on a surface with one click."
         },
         {
+          "file": "design/somebodys-in-there.md",
+          "title": "Light round a closed door",
+          "description": "Make a closed door look as if a bright room is behind it, with somebody in it."
+        },
+        {
           "file": "design/widgets.md",
           "title": "Widgets",
           "description": "Timers, a calendar, the weather and other live panels for the wall."

@@ -1,6 +1,7 @@
 //! Architectural and kinetic looks for walls and buildings: a relief map's contour lines, a
 //! Bauhaus grid, sun shafts, an old phosphor screen, a slow moire, and a laser show for a dance
-//! floor (and the light of a window that is not there, drawn in `window.rs`). Each is a pure function of the time and the music's [`AudioPulse`] on a canvas of
+//! floor (and the light of a window that is not there, drawn in `window.rs`, and the light round
+//! a closed door, drawn in `door.rs`). Each is a pure function of the time and the music's [`AudioPulse`] on a canvas of
 //! any shape, lights only what it draws (the rest is true black, so a projector throws nothing
 //! there), and fades to black before the picture's edge.
 
@@ -54,6 +55,7 @@ pub(super) fn render(
         GeneratorKind::KineticMoire => moire(t, c, color, pulse),
         GeneratorKind::LissajousLaser => laser(t, c, color, pulse),
         GeneratorKind::WindowLight => super::window::light(t, c, color, pulse, None),
+        GeneratorKind::SomebodysInThere => super::door::light(t, c, color, pulse, None),
         _ => return None,
     })
 }

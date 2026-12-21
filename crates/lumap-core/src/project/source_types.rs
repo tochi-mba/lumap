@@ -105,6 +105,9 @@ pub enum GeneratorKind {
     /// shadows stirring in it, laid as the sun would cast it at the hour of the show, and faint
     /// street light with a passing car after dark.
     WindowLight,
+    /// Somebody's in there: light leaking out all round a closed door, strongest at the gap
+    /// along the floor, and the shadows of feet going past under it. With music, a party.
+    SomebodysInThere,
     /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
     AstrolabeVault,
     /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.

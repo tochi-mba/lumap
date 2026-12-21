@@ -140,6 +140,7 @@ fn surface_content_tab(
     actions: &mut Actions,
 ) {
     super::content::warn(ui, editor, id);
+    super::door_sides::section(ui, editor, id);
     if let Some(scan) = editor.scans.get(&surface.output) {
         if let Some(note) = cached_occlusion_note(ui.ctx(), &scan, surface) {
             ui.horizontal_wrapped(|ui| {

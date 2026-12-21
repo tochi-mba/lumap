@@ -256,37 +256,9 @@ pub(super) fn take_off_active_tile(
             let prev = prior.get(sid).filter(|id| p.source(id).is_some()).cloned();
             let replacement = match prev {
                 Some(id) => id,
-                None => {
-                    if let Some(id) = &off_id {
-                        id.clone()
-                    } else {
-                        let existing = p
-                            .sources
-                            .iter()
-                            .find(|s| {
-                                s.id.starts_with("off")
-                                    && matches!(
-                                        s.kind,
-                                        SourceKind::Solid { color }
-                                            if color[0].abs() + color[1].abs() + color[2].abs() < 1e-4
-                                                && (color[3] - 1.0).abs() < 1e-4
-                                    )
-                            })
-                            .map(|s| s.id.clone());
-                        let id = existing.unwrap_or_else(|| {
-                            let fresh = p.fresh_id("off");
-                            p.sources.push(Source {
-                                id: fresh.clone(),
-                                kind: SourceKind::Solid {
-                                    color: [0.0, 0.0, 0.0, 1.0],
-                                },
-                            });
-                            fresh
-                        });
-                        off_id = Some(id.clone());
-                        id
-                    }
-                }
+                None => off_id
+                    .get_or_insert_with(|| lumap_core::behind_door::black_source(p))
+                    .clone(),
             };
             if let Some(surf) = p.surface_mut(sid) {
                 surf.source = replacement;

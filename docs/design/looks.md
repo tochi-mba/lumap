@@ -1,14 +1,14 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [room-effects.md, library.md, ../ambient/atmospheres.md]
 ---
 # Looks
 
 Ready-made moving pictures you put on a surface with one click.
 
-58 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
+59 looks: ready-made generators, each with a colour, speed and blend mode. They are grouped by
 category, in this order: *Scenes* (21), *Illusions* (7 optical illusions that hold from anywhere
-in the room), *Edges* (3), *Facade* (10), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
+in the room), *Edges* (4), *Facade* (10), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
 and *Classic* (2).
 
 - In the **Library**, the *Looks* filter shows every category; the *All* view shows the first
@@ -22,7 +22,7 @@ and *Classic* (2).
 
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
 any source. *+ Add* > *Generator* adds a plain generator by category instead:
-62 patterns in 9 groups.
+63 patterns in 9 groups.
 
 ## Use a look
 
@@ -40,7 +40,7 @@ on the selected surfaces (one undo step either way); `lumap new FILE --look NAME
 *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*,
 *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-bringing fifty-eight ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+bringing fifty-nine ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 
 ## Edges, walls, nature and the rest
 
@@ -49,6 +49,7 @@ bringing fifty-eight ready-to-use looks out of the box alongside click-or-drag *
 | Edge chase | A light that runs round the edge | A box, a door, a screen |
 | Neon outline | A neon border that breathes | One surface for each object |
 | Scanner | A bar of light that sweeps across, then down | The front of a building |
+| Somebody's in there | Light leaking out all round a closed door, feet going past under it, and a party with music; it adds a surface behind the door ([Light round a closed door](somebodys-in-there.md)) | A door, a cupboard |
 | Breathing bricks | A brick wall that moves in waves | A brick wall, with the courses lined up |
 | Night windows | Windows that light up and go dark | A building at night |
 | Tetris | Blocks that fall and stack up; *Start again* runs it from its first blocks | A wall |

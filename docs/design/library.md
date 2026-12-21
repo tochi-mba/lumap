@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [looks.md, widgets.md, media.md]
 ---
 # The content library
@@ -31,6 +31,10 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   inside the surface, so it reads as light from every seat. *Animation speed* is how windy it
   is, and with *Move with the music* the branches sway with the bass. Spread over a wall and a
   door with *Share one picture*, the patch falls across both as one.
+  The look *Somebody's in there* (in *Looks*, *Edges*) goes on a door's surface: the door turns
+  black and warm light leaks out all round it onto the wall, with feet going past under it and a
+  party when music plays. It adds a surface behind the door for the light
+  ([Light round a closed door](somebodys-in-there.md)).
 - **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* open on the non-destructive **Tool
   stage** overlay above your running show, leaving what they aligned or measured intact when you
   click away or press `Esc`.
@@ -53,7 +57,8 @@ music*. Some looks have a little more, and only those show it:
 - One setting of its own, under its own name: *Starfield* has *How many stars*, from none to
   twice the usual sky. It starts where the look always was, so a show made before it looks the
   same. *Window light* has *Time of day, 0 follows the clock*: at 0 it follows the hour of the
-  show, and anywhere from 0 to 24 it holds that hour (13.5 is half past one). Its OSC address is `/source/<id>/dial`, a number from 0 to 1 over the whole range, and
+  show, and anywhere from 0 to 24 it holds that hour (13.5 is half past one). *Somebody's in
+  there* has *How far the light spills, in % of the door's width*, from 2 to 25. Its OSC address is `/source/<id>/dial`, a number from 0 to 1 over the whole range, and
   right-clicking it offers a reset, MIDI learn and its OSC path like any other setting.
 - *Start again*, on a look with a beginning: *Tetris* builds its stack from the first few
   blocks. A look like that starts wherever the show's clock happens to be, so *Start again* runs

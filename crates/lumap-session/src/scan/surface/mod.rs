@@ -329,6 +329,27 @@ pub fn occlusion_note(scan: &ScanData, surface: &Surface) -> Option<String> {
     )
 }
 
+/// Whether the scan says its projector's light reaches the point `at` (0 to 1 across and down
+/// the projector's picture): false only where the scan saw the light in a shadow (something
+/// stood in its way). A point the camera did not see is taken to be reached: the scan does not
+/// say otherwise.
+#[must_use]
+pub fn reaches(scan: &ScanData, at: Vec2) -> bool {
+    let (pw, ph) = (scan.map.proj_w, scan.map.proj_h);
+    let mask = &scan.unreached.mask;
+    if pw == 0 || ph == 0 || mask.width == 0 || mask.height == 0 || !at.is_finite() {
+        return true;
+    }
+    let px = (at.x * f64::from(pw)).floor().clamp(0.0, f64::from(pw - 1)) as u32;
+    let py = (at.y * f64::from(ph)).floor().clamp(0.0, f64::from(ph - 1)) as u32;
+    let Some(cam) = scan.map.get(px, py) else {
+        return true;
+    };
+    let cx = cam.x.round().clamp(0.0, f64::from(mask.width - 1)) as u32;
+    let cy = cam.y.round().clamp(0.0, f64::from(mask.height - 1)) as u32;
+    mask.get(cx, cy) == 0
+}
+
 fn quad_corners_px(scan: &ScanData, surface: &Surface) -> Option<([Vec2; 4], f64, f64)> {
     if surface.output != scan.projector {
         return None;
