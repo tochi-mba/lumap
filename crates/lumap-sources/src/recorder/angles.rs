@@ -51,8 +51,13 @@ impl Sync {
 
     /// Keeps it beside `film`.
     pub fn write(&self, film: &Path) -> std::io::Result<()> {
-        let value = json!({ "flash": self.flash, "offset": self.offset });
-        std::fs::write(Self::path_for(film), value.to_string())
+        std::fs::write(Self::path_for(film), self.json())
+    }
+
+    /// What is kept beside the film.
+    #[must_use]
+    pub fn json(&self) -> String {
+        json!({ "flash": self.flash, "offset": self.offset }).to_string()
     }
 
     /// The sync kept beside `film`, when there is one that can be read.

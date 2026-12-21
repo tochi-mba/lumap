@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicU64;
 
 /// One long song that has been playing for a quarter of an hour of a clock that reads 5000.
-fn music() -> Music {
+pub(super) fn music() -> Music {
     let song = Segment {
         track: 0,
         start: 0.0,
@@ -35,10 +35,19 @@ fn music() -> Music {
 
 /// A recorder that has filmed a few pictures into `dir` and was told to stop.
 fn filmed(dir: &Path, fake: &FakeEncoders, camera: &str) -> Recorder {
+    filmed_by(Recorder::new(Arc::new(fake.clone())), dir, fake, camera)
+}
+
+/// [`filmed`] by `rec`, a recorder made with `fake`.
+pub(super) fn filmed_by(
+    mut rec: Recorder,
+    dir: &Path,
+    fake: &FakeEncoders,
+    camera: &str,
+) -> Recorder {
     let free = Arc::new(AtomicU64::new(ROOMY));
     let cam = Cam::new(camera);
     let before = fake.frames();
-    let mut rec = Recorder::new(Arc::new(fake.clone()));
     assert!(rec.start(plan(&[dir], &free), By::Hand));
     rec.feed(Some(Arc::clone(&cam.stream)));
     cam.show(room(90));

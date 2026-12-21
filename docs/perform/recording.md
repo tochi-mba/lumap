@@ -60,7 +60,10 @@ the running time is in the top bar and on the show-mode screen.
   missing; the show is not slowed.
 - **Disks.** A recording does not start with less than 500 MB free, warns under 2 GB and stops
   itself before the disk is full. If its folder stops taking the file (disk full, drive pulled,
-  a 4 GB limit), it goes on once in your Videos folder and says where.
+  a 4 GB limit), it goes on once in your Videos folder and says where. If the disk stops
+  answering altogether, the film is ended fifteen seconds after the stop and lumap writes
+  nothing more to that disk: the take has no music and nothing to cut it to the beat by, and
+  the result says so.
 - **Whatever happens, the file plays.** While it records the file is `... .recording.mp4`, and
   it plays as it is after a crash, a power cut or a forced quit, up to its last two seconds.
   The next recording in that folder finishes such leftovers into ordinary `.mp4` files.
