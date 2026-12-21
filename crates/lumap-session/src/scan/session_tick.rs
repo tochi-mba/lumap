@@ -7,9 +7,20 @@ use super::{
 };
 use crate::scan::extra_cams::Moment;
 
+/// What the scan says when Blackout stops it.
+pub(crate) const BLACKOUT_STOPPED: &str =
+    "Blackout is on, so the scan stopped. The previous calibration is unchanged.";
+
 impl ScanSession {
     /// Advances the scan; call once per frame.
     pub fn tick(&mut self, editor: &mut Editor, hub: &mut CameraHub, now: Instant) {
+        // Under Blackout no pattern reaches the wall (the output windows do not draw it), so a
+        // photo now would be of a dark room: stop rather than decode black stripes and save
+        // them over the scan that worked.
+        if editor.project.blackout && matches!(self.phase, Phase::Showing | Phase::Adjust(_)) {
+            self.fail(editor, BLACKOUT_STOPPED);
+            return;
+        }
         match self.phase {
             Phase::Showing => self.show(editor, hub, now),
             Phase::Decoding => self.collect_workers(editor),

@@ -406,7 +406,7 @@ pub fn show_output_windows(
             if let Some(scene) = &scene {
                 paint_scene(ui, rect, format!("output:{id}"), Arc::clone(scene), format);
             }
-            // Under Blackout the pattern is not drawn either, and a scan waits for it to be.
+            // Under Blackout the pattern is not drawn either; the scan sees Blackout and stops.
             if let Some((true, frame)) = scan.as_ref().filter(|_| !editor.project.blackout) {
                 paint_pattern(ui, rect, &id, frame, &mut state.pattern);
                 let tool = editor.tool_stage_snapshot();

@@ -3,7 +3,9 @@
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss
 )]
-use super::tests::{editor_with, half, run_scan, scan_through, session, CH, CW, STEADY_ERROR};
+use super::tests::{
+    editor_with, half, run_scan, run_scan_with, scan_through, session, CH, CW, STEADY_ERROR,
+};
 use super::*;
 use crate::camera::fakes::{eventually, Slow};
 use lumap_sources::live_input::camera::{CameraInfo, FakeCamera, FrameFn};
@@ -65,6 +67,44 @@ fn a_camera_that_changes_its_picture_size_mid_scan_ends_that_scan_and_says_so() 
         "no scan was made from half the photos"
     );
     assert!(!dir.path().join("p").join("scan.toml").exists());
+}
+
+#[test]
+fn blackout_during_the_stripes_ends_the_scan_and_keeps_the_saved_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let saved = dir.path().join("p");
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::write(saved.join("scan.toml"), "the scan that worked").unwrap();
+    std::fs::write(saved.join("map.png"), b"its map").unwrap();
+    let mut stripes = 0;
+    let (session, editor) = run_scan_with(
+        "blackout mid-scan (scan test)",
+        0,
+        |n| n,
+        usize::MAX,
+        dir.path(),
+        |s, e| {
+            // Past white, black and a few stripes, Blackout goes on.
+            if s.frame >= 4 && s.phase() == &Phase::Showing {
+                stripes = s.frame;
+                e.project.blackout = true;
+            }
+        },
+    );
+    assert!(stripes >= 4, "the scan reached the stripes");
+    assert_eq!(
+        session.phase(),
+        &Phase::Failed(session_tick::BLACKOUT_STOPPED.into())
+    );
+    assert!(editor.scan_pattern.is_none(), "the projector is given back");
+    assert!(editor.scans.get("p").is_none(), "nothing was decoded");
+    assert_eq!(
+        std::fs::read_to_string(saved.join("scan.toml")).unwrap(),
+        "the scan that worked"
+    );
+    assert_eq!(std::fs::read(saved.join("map.png")).unwrap(), b"its map");
+    let left: Vec<_> = std::fs::read_dir(&saved).unwrap().collect();
+    assert_eq!(left.len(), 2, "nothing else was written beside it");
 }
 
 #[test]

@@ -390,6 +390,18 @@ pub(super) fn run_scan(
     grow_after: usize,
     dir: &std::path::Path,
 ) -> (ScanSession, Editor) {
+    run_scan_with(name, before, source, grow_after, dir, |_, _| {})
+}
+
+/// [`run_scan`], calling `between` before every tick, to change the editor mid-scan.
+pub(super) fn run_scan_with(
+    name: &str,
+    before: u8,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+    grow_after: usize,
+    dir: &std::path::Path,
+    mut between: impl FnMut(&ScanSession, &mut Editor),
+) -> (ScanSession, Editor) {
     let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
     let room = Room::flat_wall(PW, PH, CW, CH);
     let cam = CameraModel {
@@ -462,6 +474,7 @@ pub(super) fn run_scan(
             .unwrap()
             .push(editor.scan_pattern.as_ref().map(|(_, f)| Arc::clone(f)));
         fake.advance();
+        between(&session, &mut editor);
         session.tick(&mut editor, &mut hub, now);
         if matches!(session.phase(), Phase::Adjust(_)) {
             session.accept();
