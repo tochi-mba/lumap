@@ -228,12 +228,12 @@ Also: ffplay, ffprobe.
 
 More about it: [Files, settings and updates](../get-started/files.md#where-ffmpeg-comes-from).
 
-Used on: [Images, video and other content](../design/media.md), [Ambient sound](../ambient/sound.md), [Music](../perform/music.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md), [Platforms](platforms.md).
+Used on: [Wi-Fi cameras](../rig/action-camera.md), [Images, video and other content](../design/media.md), [Ambient sound](../ambient/sound.md), [Music](../perform/music.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 3 more</summary>
 
-[System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
+[Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
 
 </details>
 
@@ -2684,12 +2684,12 @@ Also: AI Companion.
 
 More about it: [AI Companion](../interactive/companion.md).
 
-Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [The canvas](../design/canvas.md), [Screens and windows](../design/screens.md).
+Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [The canvas](../design/canvas.md), [Images, video and other content](../design/media.md).
 
 <details>
-<summary>and 15 more</summary>
+<summary>and 16 more</summary>
 
-[The ambient scene](../ambient/room-switch.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [Co-Pilot](../interactive/co-pilot.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
+[Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Ambient sound](../ambient/sound.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [The built-in room games](../interactive/room-games.md), [Co-Pilot](../interactive/co-pilot.md), [OSC and MIDI](../perform/control.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [Companion clients for Python and Node](../developers/companion-clients.md), [MCP](../developers/mcp.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -3211,6 +3211,8 @@ The number by which a computer is found on your network. 127.0.0.1 always means 
 Also: 127.0.0.1.
 
 More about it: [OSC and MIDI](../perform/control.md#osc).
+
+Used on: [Wi-Fi cameras](../rig/action-camera.md).
 
 ### hex colour
 

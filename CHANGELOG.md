@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A show file can no longer send a camera password to another computer through a camera address written in a misleading way, or make lumap open a network share through a widget's photo folder or files, the companion's pictures, custom sounds or scan folders; a show opened by its bare file name now finds its media in an absolute folder.
 - Safety alerts now reach the wall during Focus or with Keep personal on phone only when they come from a source you list in *Safety alert sources*, never because of their words; until you list one, none breaks through. The AI's camera picture is taken down the moment you withdraw permission or open another show. Lab pictures never carry a shared screen's pixels.
 - The Co-Pilot now asks before it keeps a note about your show, cannot keep notes while the show is live, treats its notes as information rather than orders, and ignores notes that arrive with a show someone sent you until you press **Use these notes** (once per show for notes kept before this version).
 - An AI connected over MCP can now do only what you chose under *What the AI may do*: the copied set-up carries a key for that choice instead of the phone remote's full token, and the phone remote's own links no longer open the AI's endpoint. A set-up copied before this must be copied again from Connect AI.
