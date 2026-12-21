@@ -8,6 +8,7 @@
 //! is a stub that never connects but keeps the same lifecycle, so the rest of the app behaves
 //! identically everywhere.
 
+use super::newest::Newest;
 use crate::{Frame, FrameSource};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -32,13 +33,77 @@ pub fn publish_senders(mut names: Vec<String>) {
     *SENDERS.lock().unwrap_or_else(PoisonError::into_inner) = names;
 }
 
+/// What the receiver thread leaves for the app.
+enum Handoff {
+    /// A new frame from the sender.
+    Frame(Frame),
+    /// The sender went away.
+    Gone,
+}
+
+/// Spare pixel buffers kept for the receiver thread to fill, so a steady stream reuses memory.
+const SPARE_BUFFERS: usize = 3;
+
+/// Where the receiver thread leaves frames for the app: one at most, the newest, however long
+/// the app goes without polling (it skips content during a scan, an align or a put-back).
+/// Platform-neutral so every platform's tests drive it; only the Windows thread fills it.
+#[derive(Default)]
+struct Mailbox {
+    newest: Newest<Handoff>,
+    spares: Mutex<Vec<Vec<u8>>>,
+}
+
+impl Mailbox {
+    /// Leaves `handoff` for the app; an unread frame it replaces gives its pixels to the spares.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn leave(&self, handoff: Handoff) {
+        if let Some(Handoff::Frame(old)) = self.newest.put(handoff) {
+            self.give_back(old.rgba);
+        }
+    }
+
+    /// The newest frame or word that the sender went away, if anything came since last time.
+    fn take(&self) -> Option<Handoff> {
+        self.newest.take()
+    }
+
+    /// A buffer of `bytes` bytes for the next frame, reusing a spare when one is big enough.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn spare(&self, bytes: usize) -> Vec<u8> {
+        let mut spares = self.spares.lock().unwrap_or_else(PoisonError::into_inner);
+        while let Some(mut v) = spares.pop() {
+            if v.capacity() >= bytes {
+                v.resize(bytes, 0);
+                return v;
+            }
+        }
+        vec![0u8; bytes]
+    }
+
+    /// Keeps `rgba` as a spare, up to [`SPARE_BUFFERS`] of them.
+    fn give_back(&self, rgba: Vec<u8>) {
+        let mut spares = self.spares.lock().unwrap_or_else(PoisonError::into_inner);
+        if spares.len() < SPARE_BUFFERS {
+            spares.push(rgba);
+        }
+    }
+
+    /// Drops the spares: the sender changed size and they no longer fit.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn forget_spares(&self) {
+        self.spares
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+}
+
 /// Receives frames from a named Spout sender.
 pub struct SpoutReceiver {
     sender: String,
     connected: bool,
     last: Option<Arc<Frame>>,
-    #[cfg(windows)]
-    free_bufs: Arc<Mutex<Vec<Vec<u8>>>>,
+    mailbox: Arc<Mailbox>,
     #[cfg(windows)]
     native: Option<native::Native>,
 }
@@ -46,16 +111,14 @@ pub struct SpoutReceiver {
 impl SpoutReceiver {
     /// Creates a receiver for `sender`; empty means "the active sender".
     pub fn new(sender: &str) -> Self {
-        #[cfg(windows)]
-        let free_bufs = Arc::new(Mutex::new(Vec::new()));
+        let mailbox = Arc::new(Mailbox::default());
         Self {
             sender: sender.to_string(),
             connected: false,
             last: None,
             #[cfg(windows)]
-            native: native::Native::open(sender, Arc::clone(&free_bufs)),
-            #[cfg(windows)]
-            free_bufs,
+            native: native::Native::open(sender, Arc::clone(&mailbox)),
+            mailbox,
         }
     }
 
@@ -73,44 +136,26 @@ impl SpoutReceiver {
     /// receiver's copy path.
     pub fn push_frame(&mut self, frame: Frame) {
         self.connected = true;
-        #[cfg(windows)]
         if let Some(prev) = self.last.replace(Arc::new(frame)) {
             if let Ok(raw) = Arc::try_unwrap(prev) {
-                if let Ok(mut pool) = self.free_bufs.lock() {
-                    if pool.len() < 3 {
-                        pool.push(raw.rgba);
-                    }
-                }
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            self.last = Some(Arc::new(frame));
-        }
-    }
-
-    /// Polls the native receiver.
-    #[cfg(windows)]
-    fn poll_native(&mut self) {
-        if let Some(n) = &mut self.native {
-            match n.poll() {
-                native::Polled::Frame(frame) => self.push_frame(frame),
-                native::Polled::Nothing => {}
-                native::Polled::Gone => self.connected = false,
+                self.mailbox.give_back(raw.rgba);
             }
         }
     }
 
-    /// No native receiver on this platform.
-    #[cfg(not(windows))]
-    fn poll_native(&mut self) {
-        let _ = &self.connected;
+    /// Takes what the receiver thread left since the last poll: one frame at most.
+    fn poll_mailbox(&mut self) {
+        match self.mailbox.take() {
+            Some(Handoff::Frame(frame)) => self.push_frame(frame),
+            Some(Handoff::Gone) => self.connected = false,
+            None => {}
+        }
     }
 }
 
 impl FrameSource for SpoutReceiver {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
-        self.poll_native();
+        self.poll_mailbox();
         self.last.clone()
     }
     fn is_live(&self) -> bool {
@@ -123,9 +168,13 @@ impl FrameSource for SpoutReceiver {
                 self.sender = next.to_string();
                 self.connected = false;
                 self.last = None;
+                // An unread frame from the old sender is not shown for the new one.
+                self.mailbox = Arc::new(Mailbox::default());
                 #[cfg(windows)]
                 {
-                    self.native = native::Native::open(&self.sender, Arc::clone(&self.free_bufs));
+                    // The old thread stops before the new one opens its own receiver.
+                    self.native = None;
+                    self.native = native::Native::open(&self.sender, Arc::clone(&self.mailbox));
                 }
             }
         }
@@ -169,59 +218,22 @@ mod native {
     //!
     //! `spout2::dx::Receiver` holds a raw pointer and is not `Send`, while every
     //! [`crate::FrameSource`] must be. The receiver therefore lives on its own thread, which
-    //! owns it from creation to drop, and frames cross to the app over a channel.
-    use super::{to_rgba, Frame};
+    //! owns it from creation to drop, and leaves frames for the app in the [`Mailbox`], which
+    //! keeps only the newest.
+    use super::{to_rgba, Frame, Handoff, Mailbox};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::mpsc::{channel, Receiver, TryRecvError};
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
 
-    enum Msg {
-        Frame(Frame),
-        Disconnected,
-    }
-
     pub struct Native {
-        rx: Receiver<Msg>,
         stop: Arc<AtomicBool>,
         thread: Option<JoinHandle<()>>,
     }
 
-    /// What one poll of the receiver thread found.
-    pub enum Polled {
-        /// The newest frame since the last poll.
-        Frame(Frame),
-        /// Nothing new arrived.
-        Nothing,
-        /// The sender went away.
-        Gone,
-    }
-
-    fn take_rgba(free: &Arc<Mutex<Vec<Vec<u8>>>>, bytes: usize) -> Vec<u8> {
-        if let Ok(mut pool) = free.lock() {
-            while let Some(mut v) = pool.pop() {
-                if v.len() == bytes || v.capacity() >= bytes {
-                    v.resize(bytes, 0);
-                    return v;
-                }
-            }
-        }
-        vec![0u8; bytes]
-    }
-
-    fn return_rgba(free: &Arc<Mutex<Vec<Vec<u8>>>>, v: Vec<u8>) {
-        if let Ok(mut pool) = free.lock() {
-            if pool.len() < 3 {
-                pool.push(v);
-            }
-        }
-    }
-
     impl Native {
-        pub fn open(sender: &str, free_bufs: Arc<Mutex<Vec<Vec<u8>>>>) -> Option<Self> {
+        pub fn open(sender: &str, mailbox: Arc<Mailbox>) -> Option<Self> {
             let name = sender.trim().to_string();
-            let (tx, rx) = channel();
             let stop = Arc::new(AtomicBool::new(false));
             let stop_in_thread = Arc::clone(&stop);
             let thread = std::thread::Builder::new()
@@ -245,7 +257,7 @@ mod native {
                             super::publish_senders(receiver.sender_list());
                         }
                         let bytes = (width as usize) * (height as usize) * 4;
-                        let mut rgba = take_rgba(&free_bufs, bytes);
+                        let mut rgba = mailbox.spare(bytes);
                         let connected = receiver
                             .receive_image(&mut rgba, width, height, false, false)
                             .unwrap_or(false);
@@ -253,27 +265,20 @@ mod native {
                             let (w, h) = receiver.sender_size();
                             width = w.max(1);
                             height = h.max(1);
-                            if let Ok(mut pool) = free_bufs.lock() {
-                                pool.clear();
-                            }
+                            mailbox.forget_spares();
                             continue;
                         }
                         if connected && receiver.is_frame_new() {
                             to_rgba(&mut rgba, receiver.sender_format());
-                            if tx
-                                .send(Msg::Frame(Frame {
-                                    width,
-                                    height,
-                                    rgba,
-                                }))
-                                .is_err()
-                            {
-                                return;
-                            }
+                            mailbox.leave(Handoff::Frame(Frame {
+                                width,
+                                height,
+                                rgba,
+                            }));
                         } else {
-                            return_rgba(&free_bufs, rgba);
-                            if was_connected && !connected && tx.send(Msg::Disconnected).is_err() {
-                                return;
+                            mailbox.give_back(rgba);
+                            if was_connected && !connected {
+                                mailbox.leave(Handoff::Gone);
                             }
                         }
                         was_connected = connected;
@@ -282,25 +287,12 @@ mod native {
                 });
             match thread {
                 Ok(thread) => Some(Self {
-                    rx,
                     stop,
                     thread: Some(thread),
                 }),
                 Err(e) => {
                     log::warn!("spout: cannot start the receiver thread: {e}");
                     None
-                }
-            }
-        }
-
-        /// The newest frame since the last poll, nothing new, or the sender went away.
-        pub fn poll(&mut self) -> Polled {
-            let mut latest = Polled::Nothing;
-            loop {
-                match self.rx.try_recv() {
-                    Ok(Msg::Frame(f)) => latest = Polled::Frame(f),
-                    Ok(Msg::Disconnected) => latest = Polled::Gone,
-                    Err(TryRecvError::Empty | TryRecvError::Disconnected) => return latest,
                 }
             }
         }
@@ -334,6 +326,87 @@ mod tests {
         let mut active = SpoutReceiver::new("");
         assert_eq!(active.sender(), "");
         assert!(active.frame(0.0).is_none());
+    }
+
+    #[test]
+    fn a_thousand_unread_frames_hold_one_and_the_app_gets_the_newest() {
+        let mut r = SpoutReceiver::new("Resolume");
+        let mailbox = Arc::clone(&r.mailbox);
+        // The receiver thread keeps making frames while the app does not poll (a scan).
+        std::thread::spawn(move || {
+            for n in 1..=1000u32 {
+                mailbox.leave(Handoff::Frame(Frame::solid(n, 1, [0, 0, 0, 255])));
+            }
+        })
+        .join()
+        .unwrap();
+        let held = r.mailbox.take();
+        let Some(Handoff::Frame(newest)) = held else {
+            panic!("the newest frame should wait for the app");
+        };
+        assert_eq!(newest.width, 1000, "the newest frame, not the oldest");
+        assert!(r.mailbox.take().is_none(), "one frame was held, not 1000");
+        // On Windows a real receiver thread may be borrowing a spare meanwhile, so only the
+        // bound is checked here; the reuse itself is the next test's.
+        let spares = r.mailbox.spares.lock().unwrap().len();
+        assert!(spares <= SPARE_BUFFERS, "the spares stay bounded too");
+        r.mailbox.leave(Handoff::Frame(newest));
+        assert_eq!(r.frame(0.0).unwrap().width, 1000);
+        assert!(r.is_connected());
+        assert!(r.standby().is_none());
+    }
+
+    #[test]
+    fn a_sender_that_goes_away_keeps_its_last_frame_and_retries() {
+        let mut r = SpoutReceiver::new("Resolume");
+        r.mailbox
+            .leave(Handoff::Frame(Frame::solid(2, 2, [9, 8, 7, 255])));
+        assert_eq!(r.frame(0.0).unwrap().pixel(0, 0), [9, 8, 7, 255]);
+        r.mailbox
+            .leave(Handoff::Frame(Frame::solid(2, 2, [1, 1, 1, 255])));
+        r.mailbox.leave(Handoff::Gone);
+        assert_eq!(r.frame(0.0).unwrap().pixel(0, 0), [9, 8, 7, 255]);
+        assert!(!r.is_connected());
+        assert!(matches!(r.standby(), Some(crate::Standby::Retrying(_))));
+        assert!(r.mailbox.take().is_none());
+    }
+
+    #[test]
+    fn spares_are_reused_when_big_enough_and_dropped_on_a_new_size() {
+        let mailbox = Mailbox::default();
+        let mut big = mailbox.spare(64);
+        assert_eq!(big.len(), 64);
+        big[0] = 5;
+        let at = big.as_ptr();
+        mailbox.give_back(big);
+        let again = mailbox.spare(16);
+        assert_eq!(again.len(), 16);
+        assert_eq!(again.as_ptr(), at, "a big enough spare is reused");
+        for _ in 0..5 {
+            mailbox.give_back(vec![0; 4]);
+        }
+        assert_eq!(mailbox.spares.lock().unwrap().len(), SPARE_BUFFERS);
+        assert_eq!(
+            mailbox.spare(8).len(),
+            8,
+            "too small spares are passed over"
+        );
+        mailbox.give_back(vec![0; 4]);
+        mailbox.forget_spares();
+        assert!(mailbox.spares.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_new_sender_does_not_show_an_unread_frame_of_the_old_one() {
+        let mut r = SpoutReceiver::new("Resolume");
+        r.mailbox
+            .leave(Handoff::Frame(Frame::solid(2, 2, [1, 2, 3, 255])));
+        r.configure(&lumap_core::project::SourceKind::Spout {
+            sender: "OBS".into(),
+        });
+        assert_eq!(r.sender(), "OBS");
+        assert!(r.frame(0.0).is_none());
+        assert!(matches!(r.standby(), Some(crate::Standby::Starting)));
     }
 
     #[test]

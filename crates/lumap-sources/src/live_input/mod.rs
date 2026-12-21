@@ -11,6 +11,7 @@ pub mod device_status;
 pub mod gamepad;
 pub mod input_inject;
 pub mod localtime;
+pub mod newest;
 pub mod notice_colour;
 pub mod notice_frame;
 pub mod notice_pictures;
