@@ -48,6 +48,7 @@ pub mod room_fields;
 pub mod room_fx;
 pub mod room_model;
 pub mod room_view;
+pub mod scan_bench;
 pub mod screen;
 pub mod shadow;
 pub mod shadowplay;

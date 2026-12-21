@@ -38,6 +38,10 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "crates/lumap-app/build.rs",
         "a build script talks to cargo by printing",
     ),
+    (
+        "crates/lumap-vision/examples/scan_bench.rs",
+        "the scan bench: the table it prints is its output",
+    ),
 ];
 
 const MACROS: [&str; 5] = ["println!", "eprintln!", "print!", "eprint!", "dbg!"];

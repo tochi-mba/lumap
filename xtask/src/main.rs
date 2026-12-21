@@ -638,6 +638,20 @@ fn main() -> anyhow::Result<()> {
                 "assets/lumap.ico",
             ]),
         ),
+        "scan-bench" => {
+            let mut bench = cargo(&[
+                "run",
+                "-q",
+                "--release",
+                "-p",
+                "lumap-vision",
+                "--example",
+                "scan_bench",
+                "--",
+            ]);
+            bench.args(std::env::args().skip(2));
+            run("scan bench", bench)
+        }
         "coverage" => coverage(),
         "check-coverage" => {
             let path = std::env::args()
@@ -659,7 +673,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|icon|licences|scan-bench|coverage|check-coverage FILE>"),
     }
 }
 

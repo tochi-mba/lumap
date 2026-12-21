@@ -95,6 +95,14 @@ Several studies found the same thing from different sides. Each is built once:
   each found and named, with no alarm in 20 clean runs. Still to check: walking through the light on the wall leaves no
   hole (try-out card `a-person-walks-through-a-scan`).
 
+- **The scan bench, first third** (`lumap-vision/src/scan_bench/`): random rooms with depth, each drawn from one
+  number, photographed with new noise in every frame, scanned by the real decoder and finder and scored against the
+  known sides. `cargo xtask scan-bench` prints the table; run it before and after a change with the same numbers
+  (`--help` lists the options, `--clean` leaves the camera's faults out). The test run scans three tiny rooms and
+  guards only the easy one. Still to build: the faults a video stream adds, bounced light and gloss, more kinds of
+  things, the saved baseline CI compares with, and the full-size nightly run. What it does not draw is listed at the
+  top of `scan_bench/mod.rs`: a change to one of those cannot be judged by it.
+
 ## Build order
 
 1. **Repairs that need no new method:** `scan-planes-fitted-properly`, `scan-finder-first-aid`, `scan-check-first-aid`,
