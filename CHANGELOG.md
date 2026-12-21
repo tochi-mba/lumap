@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- On Windows, if the companion's voice gets stuck on a line, lumap now restarts the voice by itself, skips that line and speaks the next one, instead of staying silent until lumap is restarted.
 - Only your own tick turns on a camera, microphone or internet permission: Undo, Redo, a saved Atmosphere, the assistant, or a show someone sent can no longer turn one on, or fetch from the internet, before you tick it yourself.
 - An untick is never lost: one made while the show's file or the consents book was out of reach is left beside the book and applied the next time a show opens, another lumap tidying it away no longer switches off permissions in an open show, and a clock that slips back a few seconds cannot cancel it.
 - A camera driver that stops answering no longer leaves lumap looking for cameras for ever, and stopping a camera never makes the show wait for the camera to let go: the cameras found before stay listed with a sentence saying why, and a stuck Windows input helper is restarted by itself.
