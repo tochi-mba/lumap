@@ -7,7 +7,9 @@ use lumap_core::ambient_snapshots::{
     read_custom_atmospheres, write_custom_atmospheres, CustomAtmosphere,
 };
 use lumap_core::companion::CompanionConfig;
-use lumap_core::project::{demo_project, Project, Source, SourceKind, WidgetConfig, WidgetKind};
+use lumap_core::project::{
+    demo_project, Piece, Project, Source, SourceKind, WidgetConfig, WidgetKind,
+};
 use lumap_sources::widget::weather::{self, Fetcher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -72,11 +74,15 @@ fn fetches(p: &Project, id: &str) -> bool {
 /// request for it counted here came from this test's show.
 const COUNTED_TOWN: &str = "Consent Count Town";
 
-/// A saved custom Atmosphere "stormy" whose one owned source fetches the weather.
+/// A saved custom Atmosphere "stormy" with one piece, the weather on the demo's first
+/// surface, whose owned source fetches the weather. The piece is what keeps the source: an
+/// owned source no piece shows is tidied away by the next edit, as saving one never makes.
 fn stormy() -> CustomAtmosphere {
+    let surface = demo_project().surfaces[0].id.clone();
     CustomAtmosphere {
         id: "stormy".into(),
         name: "Stormy".into(),
+        pieces: vec![Piece::new("stormy-weather", &surface, "ambient-weather")],
         owned_sources: vec![fetching_for("ambient-weather", COUNTED_TOWN)],
         ..CustomAtmosphere::default()
     }
@@ -128,6 +134,11 @@ fn a_stored_atmosphere_in_a_sent_show_never_fetches_before_a_tick() {
     write_custom_atmospheres(&mut a.project, &[stormy()]);
     a.recall_custom_atmosphere_with_duration("stormy", 0.0, 300)
         .unwrap();
+    assert!(
+        a.project.sources.iter().any(|s| s.id == "ambient-weather"),
+        "the Atmosphere's weather is up, so not fetching is the consent's doing: {}",
+        a.status
+    );
     assert!(!fetches(&a.project, "ambient-weather"), "{}", a.status);
     assert!(agreed(&computer, &show).internet.is_empty());
     draw_frames(&mut a, 5);
