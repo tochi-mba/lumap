@@ -23,6 +23,10 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "`lumap logs`: what it prints is its output",
     ),
     (
+        "crates/lumap-app/src/cli_scans.rs",
+        "`lumap scans`: what it prints is its output",
+    ),
+    (
         "crates/lumap-app/src/main.rs",
         "the error a failed command ends with, on stderr",
     ),
