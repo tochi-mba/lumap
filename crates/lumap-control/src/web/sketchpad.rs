@@ -181,6 +181,43 @@ pub fn sketch_wire_value(
     })
 }
 
+/// The sketch view the editor builds once a frame for the owner ([`sketch_wire_value`] for
+/// [`RemoteRole::Full`]) as `role` may see it. A link that runs the room sees it whole. A
+/// guest's sees each wall without the wall items sitting on it (their labels are the Room
+/// tab's, which a guest's link is not sent), whether it may draw there, only the strokes on
+/// walls it may draw on, and no Clear or guest settings. Any other link sees nothing.
+#[must_use]
+pub fn sketch_view_for_role(owner_view: &Value, cfg: &SketchConfig, role: RemoteRole) -> Value {
+    if role.runs_the_room() {
+        return owner_view.clone();
+    }
+    if !role_may_read_sketch(role) {
+        return Value::Null;
+    }
+    let mut view = owner_view.clone();
+    let Some(obj) = view.as_object_mut() else {
+        return Value::Null;
+    };
+    if let Some(Value::Array(walls)) = obj.get_mut("surfaces") {
+        for wall in walls.iter_mut().filter_map(Value::as_object_mut) {
+            wall.remove("items");
+            let id = wall.get("id").and_then(Value::as_str).unwrap_or_default();
+            let allowed = role_may_sketch_surface(role, cfg, id);
+            wall.insert("allowed".into(), Value::Bool(allowed));
+        }
+    }
+    if let Some(Value::Array(strokes)) = obj.get_mut("strokes") {
+        strokes.retain(|s| {
+            s.get("surface_id")
+                .and_then(Value::as_str)
+                .is_some_and(|id| role_may_sketch_surface(role, cfg, id))
+        });
+    }
+    obj.insert("can_clear".into(), Value::Bool(false));
+    obj.insert("can_configure".into(), Value::Bool(false));
+    view
+}
+
 fn parse_stroke_submit(
     role: RemoteRole,
     body: &str,
@@ -307,8 +344,10 @@ pub fn handle_sketch_json_route(
                 return (json_reply(403, FORBIDDEN.into()), None);
             }
             let text = wire_snapshot
-                .cloned()
-                .unwrap_or_else(|| sketch_wire_value(role, cfg, &[], &[], None))
+                .map_or_else(
+                    || sketch_wire_value(role, cfg, &[], &[], None),
+                    |owners| sketch_view_for_role(owners, cfg, role),
+                )
                 .to_string();
             (json_reply(200, text), None)
         }
@@ -427,6 +466,63 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn each_link_reads_the_owners_sketch_view_as_its_role_may_see_it() {
+        let cfg = SketchConfig {
+            allow_guest_sketch: true,
+            allowed_surfaces: vec!["wall-a".into()],
+            strokes: Vec::new(),
+        };
+        let walls = ["wall-a", "wall-b"].map(|id| SketchSurfaceInfo {
+            id: id.into(),
+            name: id.into(),
+            aspect: 1.5,
+            stroke_count: 1,
+            items: vec![SketchSurfaceItemPreview {
+                id: format!("{id}-clock"),
+                label: "Grandma's clock".into(),
+                kind: "piece".into(),
+                zone: None,
+            }],
+        });
+        let laser = ["wall-a", "wall-b"].map(|wall| {
+            SketchStroke::new(
+                format!("on-{wall}"),
+                wall,
+                SketchBrush::LaserInk,
+                SketchThickness::Fine,
+                PROJECTOR_PALETTE[0],
+                vec![[0.1, 0.1], [0.9, 0.9]],
+                "",
+                1.0,
+            )
+        });
+        let owners = sketch_wire_value(RemoteRole::Full, &cfg, &walls, &laser, None);
+        let read = |role| {
+            handle_sketch_json_route(role, "GET", "/api/sketch", "", &cfg, Some(&owners))
+                .0
+                .body
+        };
+        for role in [RemoteRole::Full, RemoteRole::Room] {
+            assert_eq!(read(role), owners.to_string());
+        }
+        let guest = read(RemoteRole::Guest);
+        assert!(!guest.contains("Grandma"), "{guest}");
+        assert!(guest.contains("on-wall-a") && !guest.contains("on-wall-b"));
+        let v: Value = serde_json::from_str(&guest).unwrap();
+        assert_eq!(v["can_clear"], false);
+        assert_eq!(v["surfaces"][0]["allowed"], true);
+        assert_eq!(v["surfaces"][1]["allowed"], false);
+        assert_eq!(
+            sketch_view_for_role(&owners, &cfg, RemoteRole::Show),
+            Value::Null
+        );
+        assert_eq!(
+            sketch_view_for_role(&Value::Bool(true), &cfg, RemoteRole::Guest),
+            Value::Null
+        );
     }
 
     #[test]

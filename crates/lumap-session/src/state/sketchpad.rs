@@ -9,7 +9,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::Surface;
 use lumap_core::room_sound::Place;
 use lumap_core::sketchpad::{
-    accent_color_for_client, aspect_for_surface, read_sketch_config, write_sketch_config,
+    accent_color_for_client, aspect_for_surface, read_sketch_config, short_id, write_sketch_config,
     PhysicalSize, SketchBrush, SketchConfig, SketchStroke, LASER_INK_TTL_SECS,
 };
 use lumap_sources::audio::mixer::{PcmClip, CHANNELS, SAMPLE_RATE};
@@ -19,6 +19,10 @@ use std::f32::consts::TAU;
 use std::sync::{Arc, Mutex, OnceLock};
 
 const MAX_RUNTIME_LASER_STROKES: usize = 128;
+/// Most phones given a colour of their own on the sketchpad. Every phone that draws sends an
+/// id of its own choosing; a party is a few dozen phones, so 256 is never reached by people.
+/// Past it a new id is not remembered and draws in the colour every such phone shares.
+pub const MAX_SKETCH_CLIENTS: usize = 256;
 
 #[derive(Debug, Default)]
 struct SketchRuntime {
@@ -139,13 +143,16 @@ impl Editor {
     /// Assigns (or retrieves) a stable high-contrast accent RGB colour for `client_id`.
     #[must_use]
     pub fn register_sketch_client(&self, client_id: &str) -> [u8; 3] {
-        let clean = client_id.trim();
+        let clean = short_id(client_id);
+        let clean = clean.as_str();
         if clean.is_empty() {
             return accent_color_for_client("", 0);
         }
         with_sketch_rt_mut(self.session_id, |rt| {
             let slot = if let Some(&existing) = rt.client_slots.get(clean) {
                 existing
+            } else if rt.client_slots.len() >= MAX_SKETCH_CLIENTS {
+                MAX_SKETCH_CLIENTS
             } else {
                 let assigned = rt.next_slot;
                 rt.next_slot = rt.next_slot.saturating_add(1);
@@ -159,7 +166,8 @@ impl Editor {
     /// Looks up the accent colour assigned to `client_id` without allocating a new slot if absent.
     #[must_use]
     pub fn sketch_client_accent(&self, client_id: &str) -> [u8; 3] {
-        let clean = client_id.trim();
+        let clean = short_id(client_id);
+        let clean = clean.as_str();
         with_sketch_rt(self.session_id, |rt| {
             let slot = rt.client_slots.get(clean).copied().unwrap_or(0);
             accent_color_for_client(clean, slot)
@@ -414,6 +422,11 @@ impl Editor {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "sketch_role_tests.rs"]
+mod role_tests;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
@@ -486,5 +499,83 @@ mod tests {
         editor.set_focus_enabled(false);
         editor.project.ambient.sound = false;
         assert!(!editor.play_sketch_start_sfx(&wall_a, [0.5, 0.5], SketchBrush::KeepSketch));
+    }
+
+    #[test]
+    fn a_guests_flood_of_strokes_with_new_ids_stops_growing_at_the_caps() {
+        use lumap_control::web::roles::RemoteRole;
+        use lumap_control::web::sketchpad::handle_sketch_json_route;
+        use lumap_core::sketchpad::{MAX_POINTS_PER_STROKE, MAX_STROKES_PER_WALL};
+        let mut editor = Editor::new(demo_project(), None);
+        let wall = editor.project.surfaces[0].id.clone();
+        assert!(editor.set_allow_guest_sketch(true));
+        let cfg = editor.sketch_config();
+        let huge = "z".repeat(5_000);
+        let points: Vec<[f64; 2]> = (0..1_000)
+            .map(|i| {
+                let t = f64::from(i) / 999.0;
+                [t, 0.5 + 0.4 * (t * 90.0).sin()]
+            })
+            .collect();
+        // A guest sends kept strokes, each with an id and a client id of its own choosing.
+        for i in 0..(MAX_SKETCH_CLIENTS + 40) {
+            let body = serde_json::json!({
+                "surface": wall,
+                "brush": "keep_sketch",
+                "id": format!("{huge}-{i}"),
+                "client_id": format!("guest-{i}-{huge}"),
+                "points": points,
+            })
+            .to_string();
+            let (resp, act) = handle_sketch_json_route(
+                RemoteRole::Guest,
+                "POST",
+                "/api/sketch/stroke",
+                &body,
+                &cfg,
+                None,
+            );
+            assert_eq!(resp.status, 200);
+            editor
+                .apply_sketch_route_action(&act.unwrap(), f64::from(u32::try_from(i).unwrap()))
+                .unwrap();
+        }
+        let kept = editor.sketch_config();
+        let on_wall = kept.wall_strokes(&wall);
+        assert_eq!(on_wall.len(), MAX_STROKES_PER_WALL);
+        for s in &on_wall {
+            assert!(s.points.len() <= MAX_POINTS_PER_STROKE);
+            assert!(s.id.len() <= lumap_core::sketchpad::MAX_STROKE_ID_CHARS);
+            assert!(s.client_id.len() <= lumap_core::sketchpad::MAX_STROKE_ID_CHARS);
+        }
+        let slots = with_sketch_rt(editor.session_id, |rt| rt.client_slots.len());
+        assert_eq!(slots, MAX_SKETCH_CLIENTS, "colour slots stop at their cap");
+        // A phone that came before the flood keeps its colour.
+        let first = editor.sketch_client_accent(&format!("guest-0-{huge}"));
+        assert_eq!(
+            editor.register_sketch_client(&format!("guest-0-{huge}")),
+            first
+        );
+        // The owner still draws.
+        let owner = SketchStroke::new(
+            "owner-1",
+            &wall,
+            SketchBrush::KeepSketch,
+            SketchThickness::Medium,
+            PROJECTOR_PALETTE[2],
+            vec![[0.4, 0.4], [0.6, 0.6]],
+            "owner",
+            0.0,
+        );
+        editor.save_sketch_stroke(owner, 999.0).unwrap();
+        assert_eq!(
+            editor
+                .sketch_config()
+                .wall_strokes(&wall)
+                .last()
+                .unwrap()
+                .id,
+            "owner-1"
+        );
     }
 }

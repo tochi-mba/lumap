@@ -280,7 +280,10 @@ impl Editor {
                 hub.lobby.reset_for_game(kind, now_s);
             }
             let out = hub.lobby.join(seat_id, is_full_controller, now_s);
-            hub.heard(seat_id, out.overflowed_to_crowd, now);
+            // Only a phone the lobby put in line is remembered: one turned away at a full
+            // line (`MAX_CROWD`) is not, so a flood grows neither.
+            let in_line = hub.lobby.is_crowd(seat_id);
+            hub.heard(seat_id, in_line, now);
             if !out.overflowed_to_crowd && out.seat > 0 {
                 let entry = hub
                     .inputs

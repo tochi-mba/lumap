@@ -159,16 +159,23 @@ pub(super) fn handle_pair_with_phones(
     if allowed {
         if let Ok(parsed) = serde_json::from_str::<PinNameBody>(body) {
             if let Some(pin) = parsed.pin.as_deref() {
-                if let Ok((phone, _tok, set_cookie)) =
-                    phones.redeem_pin(pin, parsed.name.as_deref(), now, secure_cookie)
-                {
-                    let reply = serde_json::json!({
-                        "ok": true,
-                        "role": phone.role.slug(),
-                        "phone": phone,
-                    })
-                    .to_string();
-                    return (200, "application/json", reply, Some(set_cookie));
+                match phones.redeem_pin(pin, parsed.name.as_deref(), now, secure_cookie) {
+                    Ok((phone, _tok, set_cookie)) => {
+                        let reply = serde_json::json!({
+                            "ok": true,
+                            "role": phone.role.slug(),
+                            "phone": phone,
+                        })
+                        .to_string();
+                        return (200, "application/json", reply, Some(set_cookie));
+                    }
+                    // A right PIN that would remember one phone too many: say so, rather
+                    // than the session PIN's "invalid pin" the page would show otherwise.
+                    Err(why) if why == super::phones::PHONES_FULL => {
+                        let reply = serde_json::json!({ "error": why }).to_string();
+                        return (503, "application/json", reply, None);
+                    }
+                    Err(_) => {}
                 }
             }
         }
@@ -492,7 +499,9 @@ pub(super) fn dispatch_game_join(
         super::send_http_text(request, 403, "application/json", FORBIDDEN.into(), None);
         return;
     }
-    let (seat_id, set_cookie) = served.auth.get_or_issue_seat_code(&meta.headers);
+    let (seat_id, set_cookie) = served
+        .auth
+        .get_or_issue_seat_code_for(&meta.headers, role == RemoteRole::Full);
     let snap = served.hub.snapshot();
     let reply_body = super::batch6_routes::build_game_join_response(&snap, &seat_id, role);
     let join = super::RemoteCommand::GameJoin {

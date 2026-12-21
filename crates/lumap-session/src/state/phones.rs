@@ -107,6 +107,13 @@ impl Editor {
         self.phone_store().list_pending(now_unix_secs())
     }
 
+    /// The remembered phones and those waiting for **Allow**, under one look at the store and
+    /// with nothing written to disk: what the editor shows each frame.
+    #[must_use]
+    pub fn phones_view(&self) -> (Vec<KnownPhoneSummary>, Vec<PendingPhoneSummary>) {
+        self.phone_store().view(now_unix_secs())
+    }
+
     /// Creates a new role-scoped phone invitation (`10 minutes` or `Until I close it`).
     pub fn create_phone_invite(
         &mut self,

@@ -5,13 +5,15 @@
 pub mod http;
 #[path = "phones/icons.rs"]
 pub mod icons;
+#[path = "phones/save.rs"]
+mod save;
 pub use http::handle_phones_http;
 pub use icons::*;
 
 use super::auth::{ct_eq, PartyCount};
 use super::roles::RemoteRole;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -30,6 +32,24 @@ pub const SESSION_COOKIE_NAME: &str = "lumap_session";
 const MAX_PIN_FAILURES: usize = 5;
 const PIN_LOCKOUT_SECS: u64 = 30;
 const LAST_SEEN_TOUCH_SECS: u64 = 60;
+
+/// Most phones remembered at once. A household has a handful of phones and a party a few
+/// dozen guests; 256 is never reached by people, only by one link redeemed over and over.
+pub const MAX_KNOWN_PHONES: usize = 256;
+/// Most phones waiting for **Allow** at once. The owner reads each two-digit code off the
+/// computer; more than a handful at a time is never a real request.
+pub const MAX_PENDING_PHONES: usize = 16;
+/// How many removed phones' ids are remembered so their event streams end. A stream asks
+/// within a second of its phone going, so only the newest few matter; older ones are let go.
+const MAX_REVOKED_IDS: usize = 1024;
+
+/// What a phone is told when a guest's or player's link would make the store remember one
+/// phone too many.
+pub const PHONES_FULL: &str = "This computer already remembers as many phones as it can. \
+Ask the owner to say Party's over or remove a phone, then try again.";
+/// What a phone is told when too many phones are already waiting for **Allow**.
+pub const PENDING_FULL: &str =
+    "Too many phones are waiting for Allow on the computer. Try again in a few minutes.";
 
 /// How long an invitation link stays open for new phones to redeem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,7 +216,12 @@ struct StoreInner {
     pin_failures: usize,
     pin_blocked_until: u64,
     revoked_ids: HashSet<String>,
+    /// [`Self::revoked_ids`] in the order they went, oldest first, to keep them at
+    /// [`MAX_REVOKED_IDS`].
+    revoked_order: VecDeque<String>,
     next_id: u64,
+    /// The number of the last snapshot of the file made ([`save::Snapshot`]).
+    save_seq: u64,
     hmac_key: Option<Vec<u8>>,
     path: Option<PathBuf>,
 }
@@ -206,6 +231,7 @@ pub struct PhoneStore {
     inner: Mutex<StoreInner>,
     revoked_cv: Condvar,
     party: PartyCount,
+    saver: save::Saver,
 }
 impl Default for PhoneStore {
     fn default() -> Self {
@@ -254,7 +280,9 @@ impl PhoneStore {
             pin_failures: 0,
             pin_blocked_until: 0,
             revoked_ids: HashSet::new(),
+            revoked_order: VecDeque::new(),
             next_id: max_id + 1,
+            save_seq: 0,
             hmac_key: key,
             path,
         };
@@ -262,10 +290,18 @@ impl PhoneStore {
             inner: Mutex::new(inner),
             revoked_cv: Condvar::new(),
             party: PartyCount::default(),
+            saver: save::Saver::default(),
         }
     }
     fn lock(&self) -> MutexGuard<'_, StoreInner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    /// Lets go of the store's lock, then writes the file as it was when `s` was taken: the
+    /// write never holds a reader of the store.
+    fn save_after(&self, mut s: MutexGuard<'_, StoreInner>) {
+        let snap = snapshot(&mut s);
+        drop(s);
+        self.saver.save(snap);
     }
     /// True when `role` requires the computer's 2-digit **Allow** confirmation gate.
     #[must_use]
@@ -335,6 +371,9 @@ impl PhoneStore {
             .ok_or("This invitation has expired or was closed.")?;
         let name = resolve_phone_name(&s.phones, proposed_name);
         if Self::requires_approval(role) {
+            if s.pending.len() >= MAX_PENDING_PHONES {
+                return Err(PENDING_FULL);
+            }
             let seq = next_seq(&mut s);
             let claim_secret = fresh_secret(u128::from(seq) ^ 0xA55A);
             let claim_hash = hash_token(&claim_secret, s.hmac_key.as_deref());
@@ -357,8 +396,9 @@ impl PhoneStore {
                 claim_secret,
             });
         }
-        let (phone, token) = insert_known_phone(&mut s, name, role, now);
-        persist(&s);
+        let (phone, token) = insert_known_phone(&mut s, name, role, now)?;
+        self.save_after(s);
+        self.revoked_cv.notify_all();
         let set_cookie = session_cookie_header(&token, secure_cookie);
         Ok(InviteOutcome::Granted {
             phone,
@@ -389,9 +429,10 @@ impl PhoneStore {
             s.pending[i].summary.proposed_name.clone(),
             s.pending[i].summary.role,
         );
-        let (phone, token) = insert_known_phone(&mut s, name, role, now);
+        let (phone, token) = insert_known_phone(&mut s, name, role, now)?;
         s.pending[i].approved = Some((phone.clone(), token));
-        persist(&s);
+        self.save_after(s);
+        self.revoked_cv.notify_all();
         Ok(phone)
     }
     /// Owner denies a pending Full/Show phone request.
@@ -483,14 +524,15 @@ impl PhoneStore {
             }
             return Err("Invalid or expired PIN.");
         };
-        (s.pin_failures, s.pin_blocked_until) = (0, 0);
-        s.pins[idx].used = true;
         let (role, name) = (
             s.pins[idx].role,
             resolve_phone_name(&s.phones, proposed_name),
         );
-        let (phone, token) = insert_known_phone(&mut s, name, role, now);
-        persist(&s);
+        let (phone, token) = insert_known_phone(&mut s, name, role, now)?;
+        (s.pin_failures, s.pin_blocked_until) = (0, 0);
+        s.pins[idx].used = true;
+        self.save_after(s);
+        self.revoked_cv.notify_all();
         let cookie = session_cookie_header(&token, secure_cookie);
         Ok((phone, token, cookie))
     }
@@ -519,7 +561,7 @@ impl PhoneStore {
             sum.clone()
         });
         if dirty {
-            persist(&s);
+            self.save_after(s);
         }
         out
     }
@@ -538,7 +580,7 @@ impl PhoneStore {
             .ok_or("Phone not found.")?;
         rec.summary.name = clean;
         let out = rec.summary.clone();
-        persist(&s);
+        self.save_after(s);
         Ok(out)
     }
     fn revoke_where(
@@ -570,9 +612,9 @@ impl PhoneStore {
         }
         if !revoked.is_empty() {
             for id in &revoked {
-                s.revoked_ids.insert(id.clone());
+                remember_revoked(&mut s, id);
             }
-            persist(&s);
+            self.save_after(s);
             self.revoked_cv.notify_all();
         }
         revoked
@@ -604,10 +646,12 @@ impl PhoneStore {
     pub fn parties(&self) -> u64 {
         self.party.get()
     }
-    /// True if `phone_id` has been removed or swept by **Party's over**.
+    /// True if `phone_id` has been removed, swept by **Party's over**, or is otherwise no
+    /// longer remembered (its key ran out, or it went so long ago its id was let go).
     #[must_use]
     pub fn is_revoked(&self, phone_id: &str) -> bool {
-        self.lock().revoked_ids.contains(phone_id)
+        let s = self.lock();
+        s.revoked_ids.contains(phone_id) || !s.phones.iter().any(|p| p.summary.id == phone_id)
     }
     /// Blocks up to `timeout` waiting for `phone_id` to be revoked; returns `true` when revoked.
     #[must_use]
@@ -633,10 +677,36 @@ impl PhoneStore {
     #[must_use]
     pub fn list_phones(&self, now: u64) -> Vec<KnownPhoneSummary> {
         let mut s = self.lock();
+        let out = s
+            .phones
+            .iter()
+            .filter(|p| alive(p, now))
+            .map(|p| p.summary.clone())
+            .collect();
         if prune_phones(&mut s, now) {
-            persist(&s);
+            self.save_after(s);
         }
-        s.phones.iter().map(|p| p.summary.clone()).collect()
+        out
+    }
+    /// The remembered phones and the phones waiting for **Allow**, as [`Self::list_phones`] and
+    /// [`Self::list_pending`] give them, under one lock and with nothing written: what the
+    /// editor's frame shows, so it never waits on the file or takes the lock twice.
+    #[must_use]
+    pub fn view(&self, now: u64) -> (Vec<KnownPhoneSummary>, Vec<PendingPhoneSummary>) {
+        let s = self.lock();
+        let phones = s
+            .phones
+            .iter()
+            .filter(|p| alive(p, now))
+            .map(|p| p.summary.clone())
+            .collect();
+        let pending = s
+            .pending
+            .iter()
+            .filter(|p| !p.denied && p.approved.is_none() && now < p.summary.expires_unix)
+            .map(|p| p.summary.clone())
+            .collect();
+        (phones, pending)
     }
     /// Lists all pending 2-digit Full/Show approval requests waiting for **Allow**.
     #[must_use]
@@ -696,12 +766,45 @@ fn next_seq(s: &mut StoreInner) -> u64 {
     s.next_id += 1;
     n
 }
+/// Makes room for one more phone of `role`: under [`MAX_KNOWN_PHONES`] there is room; at it,
+/// a guest's or player's link is refused, and one of the owner's (Full, Show, Room) takes the
+/// place of the guest or player heard from longest ago. The owner's phones are never let go.
+fn make_room(s: &mut StoreInner, role: RemoteRole) -> Result<(), &'static str> {
+    if s.phones.len() < MAX_KNOWN_PHONES {
+        return Ok(());
+    }
+    if role.ends_at_party() {
+        return Err(PHONES_FULL);
+    }
+    let oldest = s
+        .phones
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.summary.role.ends_at_party())
+        .min_by_key(|(_, p)| p.summary.last_seen_unix)
+        .map(|(i, _)| i)
+        .ok_or(PHONES_FULL)?;
+    let gone = s.phones.remove(oldest);
+    remember_revoked(s, &gone.summary.id);
+    Ok(())
+}
+fn remember_revoked(s: &mut StoreInner, id: &str) {
+    if s.revoked_ids.insert(id.to_string()) {
+        s.revoked_order.push_back(id.to_string());
+    }
+    while s.revoked_order.len() > MAX_REVOKED_IDS {
+        if let Some(old) = s.revoked_order.pop_front() {
+            s.revoked_ids.remove(&old);
+        }
+    }
+}
 fn insert_known_phone(
     s: &mut StoreInner,
     name: String,
     role: RemoteRole,
     now: u64,
-) -> (KnownPhoneSummary, String) {
+) -> Result<(KnownPhoneSummary, String), &'static str> {
+    make_room(s, role)?;
     let seq = next_seq(s);
     let token = fresh_secret(u128::from(seq) ^ 0x5EED);
     let exp = (role == RemoteRole::Guest).then_some(now.saturating_add(GUEST_TTL_SECS));
@@ -718,12 +821,14 @@ fn insert_known_phone(
         summary: summary.clone(),
         token_hash,
     });
-    (summary, token)
+    Ok((summary, token))
+}
+fn alive(p: &KnownPhoneRecord, now: u64) -> bool {
+    p.summary.expires_unix.is_none_or(|exp| now < exp)
 }
 fn prune_phones(s: &mut StoreInner, now: u64) -> bool {
     let before = s.phones.len();
-    s.phones
-        .retain(|p| p.summary.expires_unix.is_none_or(|exp| now < exp));
+    s.phones.retain(|p| alive(p, now));
     s.phones.len() != before
 }
 fn prune_all(s: &mut StoreInner, now: u64) {
@@ -733,43 +838,21 @@ fn prune_all(s: &mut StoreInner, now: u64) {
         .retain(|p| !p.denied && now < p.summary.expires_unix);
     s.pins.retain(|p| !p.used && now < p.expires_unix);
 }
-fn persist(s: &StoreInner) {
-    let Some(path) = s.path.as_ref() else {
-        return;
-    };
-    let Ok(json) = serde_json::to_string_pretty(&PersistedFile {
+/// The file as the store is now, numbered after every snapshot made before it, or `None` for
+/// a store kept in memory only.
+fn snapshot(s: &mut StoreInner) -> Option<save::Snapshot> {
+    let path = s.path.clone()?;
+    let json = serde_json::to_string_pretty(&PersistedFile {
         version: 1,
         phones: s.phones.clone(),
-    }) else {
-        return;
-    };
-    if let Err(err) = write_whole_restricted(path, &json) {
-        log::warn!("phones: write {}: {err}", path.display());
-    }
-}
-fn write_whole_restricted(path: &Path, text: &str) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("phones.json");
-    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, text.as_bytes()).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })?;
-    crate::platform::restrict_owner_only(&tmp);
-    if std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(path);
-        std::fs::rename(&tmp, path).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.to_string()
-        })?;
-    }
-    crate::platform::restrict_owner_only(path);
-    Ok(())
+    })
+    .ok()?;
+    s.save_seq += 1;
+    Some(save::Snapshot {
+        seq: s.save_seq,
+        path,
+        json,
+    })
 }
 fn resolve_phone_name(existing: &[KnownPhoneRecord], proposed: Option<&str>) -> String {
     if let Some(clean) = proposed.and_then(sanitize_phone_name) {
@@ -816,142 +899,5 @@ fn hex_lower(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use serde_json::Value;
-
-    #[test]
-    fn phone_key_persists_across_restart_without_plaintext_secrets_or_ips() {
-        let dir = tempfile::tempdir().unwrap();
-        let store1 = PhoneStore::load_from_dir(dir.path());
-        let inv = store1.create_invite(RemoteRole::Room, InviteLifetime::TenMinutes, 1_000);
-        let InviteOutcome::Granted {
-            phone,
-            token,
-            set_cookie,
-        } = store1
-            .redeem_invite(&inv.code, Some("Living Room"), 1_005, true)
-            .unwrap()
-        else {
-            panic!()
-        };
-        assert!(set_cookie.contains("Max-Age=15552000") && set_cookie.contains("; Secure"));
-        let disk = std::fs::read_to_string(phones_path_in(dir.path())).unwrap();
-        assert!(
-            !disk.contains(&token) && !disk.contains("127.0.0.1") && disk.contains("Living Room")
-        );
-        let v = PhoneStore::load_from_dir(dir.path())
-            .verify_token(&token, 1_100)
-            .unwrap();
-        assert_eq!(
-            (v.id, v.name, v.role, v.last_seen_unix),
-            (phone.id, "Living Room".into(), RemoteRole::Room, 1_100)
-        );
-    }
-
-    #[test]
-    fn show_and_full_invitations_require_two_digit_allow_gate() {
-        let store = PhoneStore::new_in_memory();
-        for (idx, role) in [RemoteRole::Show, RemoteRole::Full].into_iter().enumerate() {
-            let inv = store.create_invite(role, InviteLifetime::UntilClosed, 100);
-            let InviteOutcome::PendingApproval {
-                pending,
-                claim_secret,
-            } = store.redeem_invite(&inv.code, None, 105, false).unwrap()
-            else {
-                panic!()
-            };
-            assert_eq!(pending.code.len(), 2);
-            assert_eq!(store.list_phones(106).len(), idx);
-            assert!(matches!(
-                store.poll_pending(&pending.pending_id, &claim_secret, 106, false),
-                PendingPollOutcome::Waiting { .. }
-            ));
-            let approved = store.approve_pending(&pending.pending_id, 110).unwrap();
-            let PendingPollOutcome::Approved { phone, token, .. } =
-                store.poll_pending(&pending.pending_id, &claim_secret, 111, false)
-            else {
-                panic!()
-            };
-            assert_eq!(
-                (phone.id, store.verify_token(&token, 112).unwrap().role),
-                (approved.id, role)
-            );
-        }
-    }
-
-    #[test]
-    fn remove_and_party_over_revoke_targets_and_guest_expires_at_12h() {
-        let store = PhoneStore::new_in_memory();
-        let gi = store.create_invite(RemoteRole::Guest, InviteLifetime::TenMinutes, 10);
-        let ri = store.create_invite(RemoteRole::Room, InviteLifetime::TenMinutes, 10);
-        let grant =
-            |c: &str, n: &str, t: u64| match store.redeem_invite(c, Some(n), t, false).unwrap() {
-                InviteOutcome::Granted { phone, token, .. } => (phone, token),
-                InviteOutcome::PendingApproval { .. } => panic!("expected Granted"),
-            };
-        let ((g1, g1t), (g2, g2t), (_r1, r1t)) = (
-            grant(&gi.code, "G1", 20),
-            grant(&gi.code, "G2", 25),
-            grant(&ri.code, "R1", 30),
-        );
-        assert_eq!(store.remove_phone(&g1.id).as_deref(), Some(g1.id.as_str()));
-        assert!(store.wait_for_revocation(&g1.id, Duration::from_millis(10)));
-        assert!(
-            store.verify_token(&g1t, 40).is_none()
-                && store.verify_token(&g2t, 40).is_some()
-                && store.verify_token(&r1t, 40).is_some()
-        );
-        assert_eq!(store.party_over(50), vec![g2.id]);
-        assert!(store.verify_token(&g2t, 51).is_none() && store.verify_token(&r1t, 51).is_some());
-        assert!(store
-            .redeem_invite(&gi.code, Some("Late"), 60, false)
-            .is_err());
-        let gi2 = store.create_invite(RemoteRole::Guest, InviteLifetime::TenMinutes, 90);
-        let (g3, g3t) = grant(&gi2.code, "G3", 100);
-        assert_eq!(g3.expires_unix, Some(100 + GUEST_TTL_SECS));
-        assert!(
-            store.verify_token(&g3t, 100 + GUEST_TTL_SECS - 1).is_some()
-                && store.verify_token(&g3t, 100 + GUEST_TTL_SECS).is_none()
-        );
-    }
-
-    #[test]
-    fn role_scoped_pin_is_single_use_and_expires_after_10_minutes() {
-        let store = PhoneStore::new_in_memory();
-        let pin = store.issue_role_pin(RemoteRole::Room, 1_000);
-        let (phone, token, _) = store
-            .redeem_pin(&pin.pin, Some("Spare"), 1_100, false)
-            .unwrap();
-        assert_eq!((phone.role, pin.pin.len()), (RemoteRole::Room, 6));
-        assert!(
-            store.verify_token(&token, 1_101).is_some()
-                && store.redeem_pin(&pin.pin, None, 1_102, false).is_err()
-        );
-        let expired = store.issue_role_pin(RemoteRole::Guest, 2_000);
-        assert!(store.redeem_pin(&expired.pin, None, 2_600, false).is_err());
-    }
-
-    #[test]
-    fn generated_home_icons_are_valid_180_and_512_pngs() {
-        for (bytes, expected) in [
-            (apple_touch_icon_png(), 180u32),
-            (manifest_icon_512_png(), 512u32),
-        ] {
-            assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
-            let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
-            let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
-            assert_eq!((w, h), (expected, expected));
-            assert!(bytes.ends_with(b"IEND\xaeB`\x82"));
-        }
-        let manifest: Value = serde_json::from_str(manifest_json()).unwrap();
-        assert_eq!(
-            (
-                manifest["start_url"].as_str(),
-                manifest["icons"][1]["sizes"].as_str(),
-                manifest["icons"][2]["sizes"].as_str()
-            ),
-            (Some("/"), Some("180x180"), Some("512x512"))
-        );
-    }
-}
+#[path = "phones/tests.rs"]
+mod tests;

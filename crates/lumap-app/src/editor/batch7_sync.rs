@@ -117,8 +117,9 @@ pub(super) fn tick_batch7(
     ctx.data_mut(|d| d.insert_temp(meta_id(), meta.clone()));
 
     let now_s = now_unix_secs();
-    let phones = editor
-        .known_phones()
+    // One look at the phone store a frame, which never waits on its file being written.
+    let (known, waiting) = editor.phones_view();
+    let phones = known
         .into_iter()
         .map(|p| KnownPhoneRow {
             id: p.id,
@@ -127,8 +128,7 @@ pub(super) fn tick_batch7(
             last_seen_label: format_last_seen(p.last_seen_unix, now_s),
         })
         .collect();
-    let pending = editor
-        .pending_phones()
+    let pending = waiting
         .into_iter()
         .map(|p| PendingPhoneRow {
             pending_id: p.pending_id,

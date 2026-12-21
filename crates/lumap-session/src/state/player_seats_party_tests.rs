@@ -350,3 +350,25 @@ fn a_guests_vote_and_cheer_sent_before_partys_over_count_nothing_and_the_owners_
     e.poll_remote(1.1);
     assert_eq!(e.crowd_aggregator().snapshot().tally.votes, [0, 1]);
 }
+
+#[test]
+fn a_guests_flood_of_joins_stops_at_the_crowd_cap_and_the_owner_still_joins() {
+    use lumap_core::arcade::lobby::MAX_CROWD;
+    let dir = tempfile::tempdir().unwrap();
+    // One seat: everyone after the first waits in the Crowd.
+    let mut e = editor(&dir, GameKind::RoomBreaker);
+    join(&mut e, "player", false);
+    for i in 0..(MAX_CROWD * 3) {
+        join(&mut e, &format!("flood-{i}"), false);
+    }
+    assert_eq!(e.phone_crowd_count(), MAX_CROWD);
+    let heard = with_seats(e.session_id, |hub| hub.crowd_heard.len());
+    assert_eq!(
+        heard, MAX_CROWD,
+        "a phone not put in line is not remembered"
+    );
+    join(&mut e, "owner", true);
+    assert!(with_seats(e.session_id, |hub| hub.lobby.is_crowd("owner")));
+    assert!(e.is_phone_host("owner", true));
+    assert_eq!(e.phone_crowd_count(), MAX_CROWD);
+}

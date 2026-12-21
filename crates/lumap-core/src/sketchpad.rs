@@ -19,6 +19,10 @@ pub const LASER_INK_TTL_SECS: f64 = 4.0;
 pub const MAX_POINTS_PER_STROKE: usize = 128;
 /// Maximum persistent `KeepSketch` / `Eraser` strokes retained per wall surface.
 pub const MAX_STROKES_PER_WALL: usize = 64;
+/// Longest stroke id or phone `client_id` kept, in characters. A page's ids are a counter or a
+/// UUID (36 characters); a phone that sends a longer one has it cut here, so a kept stroke
+/// cannot carry a megabyte of id into the project file.
+pub const MAX_STROKE_ID_CHARS: usize = 64;
 /// Key under [`Project::extra`] where persistent wall sketches and guest permissions live.
 pub const SKETCHPAD_EXTRA_KEY: &str = "sketchpad";
 /// Default Ramer-Douglas-Peucker simplification tolerance in normalised UV units.
@@ -175,6 +179,12 @@ pub struct SketchStroke {
     pub created_at_s: f64,
 }
 
+/// `raw` trimmed and cut to [`MAX_STROKE_ID_CHARS`] characters.
+#[must_use]
+pub fn short_id(raw: &str) -> String {
+    raw.trim().chars().take(MAX_STROKE_ID_CHARS).collect()
+}
+
 fn default_stroke_color() -> [u8; 3] {
     PROJECTOR_PALETTE[0]
 }
@@ -225,13 +235,13 @@ impl SketchStroke {
             MAX_POINTS_PER_STROKE,
         );
         Self {
-            id: self.id.trim().to_string(),
+            id: short_id(&self.id),
             surface_id: self.surface_id.trim().to_string(),
             brush: self.brush,
             thickness: self.thickness,
             color: self.color,
             points,
-            client_id: self.client_id.trim().to_string(),
+            client_id: short_id(&self.client_id),
             created_at_s: if self.created_at_s.is_finite() {
                 self.created_at_s.max(0.0)
             } else {
@@ -813,5 +823,33 @@ mod tests {
         assert_eq!(cfg.wall_strokes("wall-left")[0].id, "k-10");
         assert!(cfg.undo_wall_stroke("wall-left").is_some());
         assert_eq!(cfg.clear_wall("wall-left"), MAX_STROKES_PER_WALL - 1);
+    }
+
+    #[test]
+    fn a_phone_cannot_store_a_huge_stroke_id_or_client_id() {
+        let huge = "x".repeat(100_000);
+        let mut cfg = SketchConfig::default();
+        let s = SketchStroke::new(
+            format!("  {huge}"),
+            "wall-left",
+            SketchBrush::KeepSketch,
+            SketchThickness::Fine,
+            PROJECTOR_PALETTE[0],
+            vec![[0.1, 0.1], [0.2, 0.2]],
+            huge.clone(),
+            1.0,
+        );
+        assert_eq!(s.id.chars().count(), MAX_STROKE_ID_CHARS);
+        assert_eq!(s.client_id.chars().count(), MAX_STROKE_ID_CHARS);
+        assert!(cfg.push_stroke(&s));
+        let text = toml::to_string(&cfg).unwrap();
+        assert!(text.len() < 2_000, "the kept sketch grew to {}", text.len());
+        // A short id is kept as it was, trimmed; a long one in another script is cut by
+        // characters, never in the middle of one.
+        assert_eq!(short_id("  sk-12 "), "sk-12");
+        assert_eq!(
+            short_id(&"é".repeat(70)).chars().count(),
+            MAX_STROKE_ID_CHARS
+        );
     }
 }

@@ -10,7 +10,7 @@
 
 use super::roles::RemoteRole;
 use crate::mcp_tools::McpProfile;
-use std::collections::HashSet;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -20,7 +20,12 @@ const PAIR_WINDOW: Duration = Duration::from_secs(30);
 const MAX_PAIR_FAILURES: usize = 5;
 const SESSION_COOKIE: &str = "lumap_session";
 const SEAT_COOKIE: &str = "lumap_seat";
+/// Most guests' seat codes kept. One is made for each phone that joins a game without one;
+/// a party never brings 4096 phones, only a flood of joins does. At the cap the oldest code
+/// goes (its phone, long gone, gets a new one if it comes back), never the owner's.
 const MAX_SEAT_CODES: usize = 4096;
+/// Most seat codes kept for the owner's own link: one per browser the owner plays from.
+const MAX_OWNER_SEAT_CODES: usize = 64;
 
 /// How many times the owner has said **Party's over**. The [`super::phones::PhoneStore`] counts
 /// it; the [`RemoteAuth`] that follows the same count makes the tokens of the links handed out
@@ -49,7 +54,34 @@ pub struct RemoteAuth {
     mcp_tokens: [(McpProfile, String); 3],
     party: PartyCount,
     pairing: Mutex<Pairing>,
-    seat_codes: Mutex<HashSet<String>>,
+    seat_codes: Mutex<SeatCodes>,
+}
+
+/// The seat codes handed out, oldest first: the guests' and the owner's link's apart, so a
+/// guests' flood never pushes out the owner's.
+#[derive(Default)]
+struct SeatCodes {
+    guests: VecDeque<String>,
+    owners: VecDeque<String>,
+}
+
+impl SeatCodes {
+    fn contains(&self, code: &str) -> bool {
+        self.guests.iter().chain(&self.owners).any(|c| c == code)
+    }
+
+    /// Keeps `code`, letting go of the oldest of its kind past that kind's cap.
+    fn keep(&mut self, code: String, owner: bool) {
+        let (list, cap) = if owner {
+            (&mut self.owners, MAX_OWNER_SEAT_CODES)
+        } else {
+            (&mut self.guests, MAX_SEAT_CODES)
+        };
+        list.push_back(code);
+        while list.len() > cap {
+            list.pop_front();
+        }
+    }
 }
 
 /// The scoped roles' tokens, as they were made after the `after_party`th **Party's over**.
@@ -148,7 +180,7 @@ impl RemoteAuth {
                 total: 0,
                 phones: std::collections::HashMap::new(),
             }),
-            seat_codes: Mutex::new(HashSet::new()),
+            seat_codes: Mutex::new(SeatCodes::default()),
         }
     }
 
@@ -330,17 +362,21 @@ impl RemoteAuth {
     /// `(seat_code, set_cookie_header)`.
     #[must_use]
     pub fn issue_seat_code(&self) -> (String, String) {
+        self.issue_seat_code_for(false)
+    }
+
+    /// [`Self::issue_seat_code`], kept with the owner's link's codes when `owner`: those are
+    /// never let go to make room for a guest's.
+    #[must_use]
+    pub fn issue_seat_code_for(&self, owner: bool) -> (String, String) {
         let mut salt = 5_u128;
         let code = if let Ok(mut guard) = self.seat_codes.lock() {
-            if guard.len() >= MAX_SEAT_CODES {
-                guard.clear();
-            }
             let mut candidate = fresh_token(salt);
             while guard.contains(&candidate) {
                 salt = salt.wrapping_add(1);
                 candidate = fresh_token(salt);
             }
-            guard.insert(candidate.clone());
+            guard.keep(candidate.clone(), owner);
             candidate
         } else {
             fresh_token(salt)
@@ -361,7 +397,7 @@ impl RemoteAuth {
         };
         let cand_bytes = trimmed.as_bytes();
         let mut matched = false;
-        for known in guard.iter() {
+        for known in guard.guests.iter().chain(&guard.owners) {
             if ct_eq(cand_bytes, known.as_bytes()) {
                 matched = true;
             }
@@ -395,10 +431,20 @@ impl RemoteAuth {
     /// random seat code with its `Set-Cookie` header for `POST /api/game/join`.
     #[must_use]
     pub fn get_or_issue_seat_code(&self, headers: &[(String, String)]) -> (String, Option<String>) {
+        self.get_or_issue_seat_code_for(headers, false)
+    }
+
+    /// [`Self::get_or_issue_seat_code`] for a request sent with the owner's link when `owner`.
+    #[must_use]
+    pub fn get_or_issue_seat_code_for(
+        &self,
+        headers: &[(String, String)],
+        owner: bool,
+    ) -> (String, Option<String>) {
         if let Some(existing) = self.seat_code_from_headers(headers) {
             return (existing, None);
         }
-        let (code, header) = self.issue_seat_code();
+        let (code, header) = self.issue_seat_code_for(owner);
         (code, Some(header))
     }
 }
@@ -650,5 +696,40 @@ mod tests {
         let (fresh, fresh_hdr) = auth.get_or_issue_seat_code(&forged);
         assert_ne!(fresh, "forged123");
         assert!(fresh_hdr.is_some());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_flood_of_joins_keeps_the_seat_codes_at_the_cap_and_never_drops_the_owners() {
+        let auth = RemoteAuth::new();
+        let none: Vec<(String, String)> = Vec::new();
+        let (owner, _) = auth.get_or_issue_seat_code_for(&none, true);
+        let (first_guest, _) = auth.get_or_issue_seat_code_for(&none, false);
+        for _ in 0..(MAX_SEAT_CODES + 10) {
+            let _ = auth.get_or_issue_seat_code_for(&none, false);
+        }
+        let held = auth.seat_codes.lock().unwrap();
+        assert_eq!(held.guests.len(), MAX_SEAT_CODES);
+        assert_eq!(held.owners.len(), 1);
+        drop(held);
+        assert!(
+            auth.is_valid_seat_code(&owner),
+            "the owner keeps their seat code"
+        );
+        assert!(
+            !auth.is_valid_seat_code(&first_guest),
+            "the oldest guest's code went"
+        );
+        // The owner's returning cookie is read back as it was.
+        let back = header("Cookie", &format!("lumap_seat={owner}"));
+        assert_eq!(auth.get_or_issue_seat_code_for(&back, true), (owner, None));
+        // The owner's own codes are kept to a cap of their own.
+        for _ in 0..(MAX_OWNER_SEAT_CODES + 3) {
+            let _ = auth.issue_seat_code_for(true);
+        }
+        assert_eq!(
+            auth.seat_codes.lock().unwrap().owners.len(),
+            MAX_OWNER_SEAT_CODES
+        );
     }
 }

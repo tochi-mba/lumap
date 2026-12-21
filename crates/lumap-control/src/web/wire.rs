@@ -122,7 +122,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "wall_items": if room { json!(state.wall_items) } else { Value::Null },
         "phone_pointers": if room || role.plays() { wire_phone_pointers(&state.phone_pointers) } else { Value::Null },
         "dock": state.dock.as_ref().filter(|_| room).map_or(Value::Null, |d| serde_json::to_value(d).unwrap_or(Value::Null)),
-        "sketch": if room || role == RemoteRole::Guest { state.sketch.clone().unwrap_or(Value::Null) } else { Value::Null },
+        "sketch": wire_sketch(state, role),
         "soundboard": if room { serde_json::to_value(&state.soundboard).unwrap_or(Value::Null) } else { Value::Null },
         "shortcuts": if room { json!(state.shortcuts.iter().map(super::soundboard::public_shortcut_view).collect::<Vec<_>>()) } else { Value::Null },
         "private_inbox": super::second_screen::wire_private_inbox(
@@ -136,6 +136,18 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "auto_locked": role == RemoteRole::Full && state.auto_locked,
         "secure_port": state.secure_port,
     })
+}
+
+/// The sketchpad as `role` sees it: the owner's view, scoped per role
+/// ([`super::sketchpad::sketch_view_for_role`]), so a guest's page is never sent the labels
+/// of the wall items or the strokes of walls it may not draw on.
+fn wire_sketch(state: &RemoteState, role: RemoteRole) -> Value {
+    let Some(owners) = state.sketch.as_ref() else {
+        return Value::Null;
+    };
+    let none = lumap_core::sketchpad::SketchConfig::default();
+    let cfg = state.sketch_config.as_ref().unwrap_or(&none);
+    super::sketchpad::sketch_view_for_role(owners, cfg, role)
 }
 
 fn round3(v: f64) -> f64 {
