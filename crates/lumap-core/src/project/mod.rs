@@ -904,6 +904,7 @@ mod notice;
 mod now_playing;
 mod params;
 mod repair;
+mod repair_walk;
 mod rewrite;
 mod rewrite_extra;
 mod room_tuning;

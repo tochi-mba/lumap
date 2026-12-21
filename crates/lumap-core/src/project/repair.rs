@@ -7,8 +7,10 @@
 //! outside the range is held to its nearer end, and a plain sentence says so. The file opens either way; nothing is refused.
 
 use super::params::MIN_CROP;
-use super::{Crop, Project, ProjectError, MAX_GO_GUARD};
+use super::{ColorAdjust, Crop, Project, ProjectError, SourceKind, MAX_GO_GUARD};
 use crate::beatmap::{MAX_BPM, MIN_BPM};
+use crate::blend::EdgeBlend;
+use crate::warp::{BezierMesh, WarpKind};
 use std::path::Path;
 
 /// The sentences of one opening, one per repair.
@@ -90,29 +92,10 @@ impl Project {
         let guard = &mut self.go_guard;
         said.number("The GO guard", guard, 0.0, MAX_GO_GUARD, 0.0);
         for s in &mut self.surfaces {
-            let id = &s.id;
-            said.number(
-                &format!("Surface {id}'s opacity"),
-                &mut s.opacity,
-                0.0,
-                1.0,
-                1.0,
-            );
-            said.number(
-                &format!("Surface {id}'s level"),
-                &mut s.level,
-                0.0,
-                1.0,
-                1.0,
-            );
-            if !crop_fits(&s.crop) {
-                said.0.push(format!(
-                    "Surface {id}'s crop went outside its picture in the file: it shows the \
-                     whole picture now."
-                ));
-                s.crop = Crop::default();
-            }
+            repair_surface(s, &mut said);
         }
+        repair_outputs(&mut self.outputs, &mut said);
+        repair_sources(&mut self.sources, &mut said);
         for (name, v, lo, hi, default) in self.companion.numbers_mut() {
             let mut wide = f64::from(*v);
             let what = format!("The companion's {name}");
@@ -147,8 +130,158 @@ impl Project {
         for song in &mut self.beatmap.songs {
             repair_song(song, &mut said);
         }
+        said.0.extend(super::repair_walk::not_numbers_left(self));
         said.0.extend(crate::autoshow::free_own_ids(self));
         said.0
+    }
+}
+
+/// A surface's levels and crop, its warp, its corners in its picture, its masks, pins and the
+/// places it was made from: a shape with a point that is not a place is put back whole, never
+/// half-mended.
+fn repair_surface(s: &mut super::Surface, said: &mut Said) {
+    let id = s.id.clone();
+    let what = format!("Surface {id}'s opacity");
+    said.number(&what, &mut s.opacity, 0.0, 1.0, 1.0);
+    let what = format!("Surface {id}'s level");
+    said.number(&what, &mut s.level, 0.0, 1.0, 1.0);
+    if !crop_fits(&s.crop) {
+        said.0.push(format!(
+            "Surface {id}'s crop went outside its picture in the file: it shows the \
+             whole picture now."
+        ));
+        s.crop = Crop::default();
+    }
+    repair_warp(&id, &mut s.warp, said);
+    if s.source_quad.is_some_and(|q| !all_places(&q)) {
+        said.0.push(format!(
+            "Surface {id}'s corners in its picture were not all places in the file: it shows \
+             its crop now."
+        ));
+        s.source_quad = None;
+    }
+    let masks = std::mem::take(&mut s.masks);
+    for (n, mut mask) in (1..).zip(masks) {
+        if !all_places(&mask.points) {
+            said.0.push(format!(
+                "Mask {n} of surface {id} had a point that was not a place in the file: that \
+                 mask is taken off."
+            ));
+            continue;
+        }
+        let what = format!("The soft edge of mask {n} of surface {id}");
+        said.finite(&what, &mut mask.feather, 0.0);
+        s.masks.push(mask);
+    }
+    let before = s.pins.len();
+    s.pins.retain(|pin| pin.at.is_finite());
+    if s.pins.len() != before {
+        said.0.push(format!(
+            "Surface {id} had a named point that was not a place in the file: it is left out \
+             now."
+        ));
+    }
+    if s.made_from
+        .as_ref()
+        .is_some_and(|m| !all_places(&m.corners))
+    {
+        said.0.push(format!(
+            "Surface {id}'s corners from the scan were not all places in the file: it is \
+             no longer tied to the scanned face now."
+        ));
+        s.made_from = None;
+    }
+    let anchor_bad = |a: &super::FaceAnchor| !all_places(&a.camera_quad) || !a.area.is_finite();
+    if s.face_anchor.as_ref().is_some_and(anchor_bad) {
+        said.0.push(format!(
+            "Surface {id}'s place in the camera was not a place in the file: it is left out now."
+        ));
+        s.face_anchor = None;
+    }
+}
+
+/// True when every point is a place (both coordinates numbers).
+fn all_places(points: &[crate::geom::Vec2]) -> bool {
+    points.iter().all(|p| p.is_finite())
+}
+
+/// A warp with a point that is not a place: a corner-pin covers the whole output again and a
+/// mesh lies flat across it with its patches kept.
+fn repair_warp(id: &str, warp: &mut WarpKind, said: &mut Said) {
+    let fresh = match warp {
+        WarpKind::Quad(q) if !all_places(&q.corners) => {
+            said.0.push(format!(
+                "Surface {id}'s corners were not all places in the file: it covers the whole \
+                 output now."
+            ));
+            WarpKind::default()
+        }
+        WarpKind::Bezier(b) if !all_places(&b.control_points) => {
+            said.0.push(format!(
+                "Surface {id}'s mesh points were not all places in the file: its mesh lies flat \
+                 across the whole output now."
+            ));
+            BezierMesh::flat(b.cols, b.rows).map_or_else(|_| WarpKind::default(), WarpKind::Bezier)
+        }
+        _ => return,
+    };
+    *warp = fresh;
+}
+
+/// An output's blend widths and gamma and its colour: each that is not a number is the
+/// neutral value a new output has.
+fn repair_outputs(outputs: &mut [super::Output], said: &mut Said) {
+    for o in outputs {
+        let id = o.id.clone();
+        let b = &mut o.blend;
+        let edges = [
+            ("left", &mut b.left),
+            ("right", &mut b.right),
+            ("top", &mut b.top),
+            ("bottom", &mut b.bottom),
+        ];
+        for (side, edge) in edges {
+            let what = format!("Output {id}'s {side} blend width");
+            said.finite(&what, &mut edge.width, 0.0);
+        }
+        let what = format!("Output {id}'s blend gamma");
+        said.finite(&what, &mut b.gamma, EdgeBlend::none().gamma);
+        let c = &mut o.color;
+        let d = ColorAdjust::default();
+        let parts = [
+            ("brightness", &mut c.brightness, d.brightness),
+            ("contrast", &mut c.contrast, d.contrast),
+            ("gamma", &mut c.gamma, d.gamma),
+            ("sharpening", &mut c.sharpen, d.sharpen),
+        ];
+        for (name, v, neutral) in parts {
+            said.finite(&format!("Output {id}'s {name}"), v, neutral);
+        }
+        for ((name, g), neutral) in ["red", "green", "blue"].iter().zip(&mut c.gain).zip(d.gain) {
+            said.finite(&format!("Output {id}'s {name} gain"), g, neutral);
+        }
+    }
+}
+
+/// A video's or a sequence's speed, and a sequence's frames a second.
+fn repair_sources(sources: &mut [super::Source], said: &mut Said) {
+    for s in sources {
+        let id = &s.id;
+        let (fps, playback) = match &mut s.kind {
+            SourceKind::Video { playback, .. } => (None, playback),
+            SourceKind::Sequence { fps, playback, .. } => (Some(fps), playback),
+            _ => continue,
+        };
+        let neutral = super::Playback::default().speed;
+        said.finite(
+            &format!("Source {id}'s speed"),
+            &mut playback.speed,
+            neutral,
+        );
+        if let Some(fps) = fps {
+            let what = format!("The frames a second of source {id}");
+            said.finite(&what, fps, super::default_fps());
+        }
     }
 }
 
@@ -274,3 +407,8 @@ fn repair_song(song: &mut crate::beatmap::SongBeat, said: &mut Said) {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 #[path = "repair_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+#[path = "repair_shape_tests.rs"]
+mod shape_tests;
