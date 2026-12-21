@@ -8,11 +8,13 @@ use intake::Deadlines;
 
 const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-/// What the old fixed deadline was here (`request`), and an idle one a little longer.
+/// What the old fixed deadline was here (`request`), and an idle one a little longer: longer
+/// than the slow sender's longest pause (a chunk's wait plus the state asked for meanwhile,
+/// which may take up to 500 ms), so a slow machine never cuts the slow upload.
 fn quick() -> Deadlines {
     Deadlines {
         request: Duration::from_millis(300),
-        idle: Duration::from_millis(500),
+        idle: Duration::from_millis(800),
         upload: Duration::from_secs(5),
         uploads: 1,
         ..Deadlines::default()
@@ -30,6 +32,7 @@ fn picture(len: usize) -> Vec<u8> {
 fn start_upload(addr: SocketAddr, token: &str, body: &[u8], first: usize) -> TcpStream {
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
     write!(
         s,
         "POST /api/cast/upload HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {token}\r\n\
@@ -43,10 +46,34 @@ fn start_upload(addr: SocketAddr, token: &str, body: &[u8], first: usize) -> Tcp
     s
 }
 
-/// Everything the server sent back before it closed.
+/// Everything the server sent back before it closed (or reset) the connection. Panics, saying
+/// what had arrived, when it has not closed within [`READ_DEADLINE`] in all, so a server that
+/// never lets go fails the test in seconds instead of holding CI.
 fn answer(mut s: TcpStream) -> String {
+    let end = Instant::now() + READ_DEADLINE;
     let mut raw = Vec::new();
-    let _ = s.read_to_end(&mut raw);
+    let mut buf = [0u8; 8192];
+    loop {
+        let left = end.saturating_duration_since(Instant::now());
+        assert!(
+            !left.is_zero(),
+            "the server never closed the upload; got {:?}",
+            String::from_utf8_lossy(&raw)
+        );
+        s.set_read_timeout(Some(left)).unwrap();
+        match s.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            // A timeout is looked at above; a reset ends the answer like a close.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) => {}
+            Err(_) => break,
+        }
+    }
     String::from_utf8_lossy(&raw).into_owned()
 }
 

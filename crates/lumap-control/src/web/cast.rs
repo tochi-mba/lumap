@@ -26,6 +26,42 @@ fn next_cast_id() -> String {
     format!("cast-{}", NEXT_CAST_ID.fetch_add(1, Ordering::Relaxed))
 }
 
+/// Ids tried before [`create_fresh`] gives up.
+const FRESH_TRIES: usize = 10_000;
+
+/// Opens a file in `dir` that was not there before, named `{id}-{name}` with the first id
+/// from `next_id` whose file does not exist yet, and returns that id, its path and the file.
+///
+/// The ids count from one in every lumap process, and the upload folders are shared by them
+/// all and kept between runs (a kept cast lives on there). Creating with truncation would cut
+/// another upload's file short while it is still being written, or empty a cast a saved show
+/// still uses; the file that came out held the head of one and zeros where the rest belonged.
+/// So a name already taken is skipped, never opened, and a failed upload only ever removes the
+/// file it made itself.
+pub(super) fn create_fresh(
+    dir: &std::path::Path,
+    name: &str,
+    mut next_id: impl FnMut() -> String,
+) -> std::io::Result<(String, PathBuf, std::fs::File)> {
+    for _ in 0..FRESH_TRIES {
+        let id = next_id();
+        let path = dir.join(format!("{id}-{name}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => return Ok((id, path, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "every upload name tried is taken",
+    ))
+}
+
 /// Role check for cast & upload endpoints (`Full` and `Room` only; `Guest`, `Show`, `Game` refused).
 #[must_use]
 pub const fn role_may_cast(role: RemoteRole) -> bool {
@@ -400,12 +436,11 @@ pub fn handle_cast_upload_stream(
             Err(resp) => return (resp, None),
         };
     let (kind, _mime, safe_name) = validated;
-    let cast_id = next_cast_id();
-    let dest = match stream_upload_file(&cast_id, &safe_name, kind, size, &head[..head_len], reader)
-    {
-        Ok(p) => p,
-        Err((status, msg)) => return err(fail(status, &msg)),
-    };
+    let (cast_id, dest) =
+        match stream_upload_file(&safe_name, kind, size, &head[..head_len], reader) {
+            Ok(named) => named,
+            Err((status, msg)) => return err(fail(status, &msg)),
+        };
     (
         ParsedWebRequest {
             status: 200,
@@ -443,14 +478,15 @@ fn read_prefix(reader: &mut dyn Read, buf: &mut [u8]) -> std::io::Result<usize> 
     Ok(filled)
 }
 
+/// Streams the upload into a file of its own ([`create_fresh`]) and returns its cast id and
+/// path, or the status and reason it was refused (nothing is kept then).
 fn stream_upload_file(
-    cast_id: &str,
     safe_name: &str,
     kind: CastKind,
     declared: usize,
     head: &[u8],
     reader: &mut dyn Read,
-) -> Result<PathBuf, (u16, String)> {
+) -> Result<(String, PathBuf), (u16, String)> {
     let max_bytes = if kind == CastKind::Video {
         MAX_CAST_VIDEO_BYTES
     } else {
@@ -460,8 +496,7 @@ fn stream_upload_file(
     std::fs::create_dir_all(&dir)
         .map_err(|e| (500, format!("Could not prepare upload dir: {e}")))?;
     let clean = sanitize_upload_filename(safe_name);
-    let dest = dir.join(format!("{cast_id}-{clean}"));
-    let mut file = std::fs::File::create(&dest)
+    let (cast_id, dest, mut file) = create_fresh(&dir, &clean, next_cast_id)
         .map_err(|e| (500, format!("Could not open upload file: {e}")))?;
     if file.write_all(head).is_err() {
         let _ = std::fs::remove_file(&dest);
@@ -491,7 +526,7 @@ fn stream_upload_file(
         let _ = std::fs::remove_file(&dest);
         return Err((400, "Incomplete media upload.".into()));
     }
-    Ok(dest)
+    Ok((cast_id, dest))
 }
 
 fn pct_decode(raw: &str) -> String {
@@ -664,5 +699,28 @@ mod tests {
             panic!("expected CastItem")
         };
         let _ = std::fs::remove_file(payload);
+    }
+
+    /// Another lumap counts its uploads from one too, and a cast kept from an earlier run
+    /// stays in the folder: a new upload skips a name that is taken and never cuts that file.
+    #[test]
+    fn an_upload_never_overwrites_a_file_that_is_already_there() {
+        let dir = std::env::temp_dir().join(format!("lumap-fresh-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cast-1-wall.png"), b"kept from before").unwrap();
+        let mut ids = ["cast-1", "cast-1", "cast-2"].into_iter();
+        let (id, path, mut file) =
+            create_fresh(&dir, "wall.png", || ids.next().unwrap().to_string()).unwrap();
+        assert_eq!(id, "cast-2");
+        assert_eq!(path, dir.join("cast-2-wall.png"));
+        file.write_all(b"new").unwrap();
+        drop(file);
+        assert_eq!(
+            std::fs::read(dir.join("cast-1-wall.png")).unwrap(),
+            b"kept from before"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

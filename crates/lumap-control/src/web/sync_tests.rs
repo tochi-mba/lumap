@@ -14,6 +14,37 @@ fn local(server: &RemoteServer) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], server.addr().port()))
 }
 
+/// The longest a test waits for anything from the server, all reads together. A fault in the
+/// server fails the test in seconds, saying what arrived, and never holds CI.
+const READ_DEADLINE: Duration = Duration::from_secs(20);
+
+/// Everything `s` sends until it closes, or a panic naming `what` and what had arrived when
+/// [`READ_DEADLINE`] passes, however the bytes trickle.
+fn read_all(s: &mut TcpStream, what: &str) -> Vec<u8> {
+    let end = Instant::now() + READ_DEADLINE;
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        let left = end.saturating_duration_since(Instant::now());
+        assert!(
+            !left.is_zero(),
+            "{what}: no end after {READ_DEADLINE:?}; got {:?}",
+            String::from_utf8_lossy(&raw)
+        );
+        s.set_read_timeout(Some(left)).unwrap();
+        match s.read(&mut buf) {
+            Ok(0) => return raw,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => panic!(
+                "{what}: {e} after {:?}; got {:?}",
+                READ_DEADLINE.saturating_sub(left),
+                String::from_utf8_lossy(&raw)
+            ),
+        }
+    }
+}
+
 /// One request, read to the end: status, head and body.
 fn http(
     addr: SocketAddr,
@@ -23,15 +54,14 @@ fn http(
     body: &str,
 ) -> (u16, String, String) {
     let mut s = TcpStream::connect(addr).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    s.set_write_timeout(Some(READ_DEADLINE)).unwrap();
     write!(
         s,
         "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
     .unwrap();
-    let mut raw = Vec::new();
-    s.read_to_end(&mut raw).unwrap();
+    let raw = read_all(&mut s, &format!("the answer to {method} {path}"));
     let split = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -88,8 +118,8 @@ struct Events {
 impl Events {
     fn open(addr: SocketAddr, path: &str, headers: &str) -> Self {
         let mut sock = TcpStream::connect(addr).unwrap();
-        sock.set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
+        sock.set_read_timeout(Some(READ_DEADLINE)).unwrap();
+        sock.set_write_timeout(Some(READ_DEADLINE)).unwrap();
         write!(
             sock,
             "GET {path} HTTP/1.1\r\nHost: {addr}\r\nAccept: text/event-stream\r\n{headers}Connection: close\r\n\r\n"
@@ -103,8 +133,11 @@ impl Events {
     }
 
     /// Reads on until `needle` has arrived after everything matched before, and returns what
-    /// arrived since then, up to and including it.
+    /// arrived since then, up to and including it. Gives up after [`READ_DEADLINE`] in all:
+    /// a stream's pings every few seconds would otherwise keep a per-read timeout from ever
+    /// firing, and a wait for an event that never comes would hold CI for ever.
     fn until(&mut self, needle: &str) -> String {
+        let deadline = Instant::now() + READ_DEADLINE;
         loop {
             if let Some(at) = self.seen[self.from..].find(needle) {
                 let end = self.from + at + needle.len();
@@ -112,6 +145,13 @@ impl Events {
                 self.from = end;
                 return piece;
             }
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !left.is_zero(),
+                "{needle:?} did not come in {READ_DEADLINE:?}; since the last match got {:?}",
+                &self.seen[self.from..]
+            );
+            self.sock.set_read_timeout(Some(left)).unwrap();
             let mut buf = [0u8; 4096];
             let n = self
                 .sock

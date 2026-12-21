@@ -13,7 +13,6 @@ use super::routes::post_same_origin;
 use super::{send_http_text_opt, RequestMeta, FORBIDDEN};
 use crate::InputWake;
 use std::collections::VecDeque;
-use std::fs::File;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -369,7 +368,6 @@ pub fn accept_stream_to(
             None,
         );
     }
-    let id = next_photo_id();
     let purpose = headers
         .purpose
         .map_or(PhotoPurpose::General, PhotoPurpose::parse);
@@ -377,9 +375,10 @@ pub fn accept_stream_to(
     let tag = headers.tag.and_then(sanitize_tag);
     let seq = headers.seq.and_then(|s| s.trim().parse::<u64>().ok());
     let filename = sanitize_filename(headers.filename.unwrap_or(""), format.ext());
-    let path = dir.join(format!("{id}-{filename}"));
-    let mut file = match File::create(&path) {
-        Ok(f) => f,
+    // A name of its own: another lumap's upload, or one kept from an earlier run, is never
+    // truncated by this one ([`super::cast::create_fresh`]).
+    let (id, path, mut file) = match super::cast::create_fresh(dir, &filename, next_photo_id) {
+        Ok(fresh) => fresh,
         Err(err) => {
             return (
                 json_error(500, &format!("Could not save uploaded photo: {err}")),

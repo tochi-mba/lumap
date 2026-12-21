@@ -76,9 +76,22 @@ fn partys_over_ends_qr_guests_and_their_streams_and_keeps_the_owner_and_the_room
     for who in [&owner, &bearer(&room), &bearer(&show_link)] {
         assert_eq!(state_status(addr, who), 200, "{who:?}");
     }
-    server.publish(show("Party", 0.5));
-    room_events.event("patch");
-    next_guest.event("patch");
+    // A change both may see: the room and a guest are told the blackout, never the master
+    // (`wire.rs`), so a wait for a master patch would only ever see pings.
+    let mut dark = show("Party", 1.0);
+    dark.params
+        .insert("/show/blackout".into(), ParamValue::Bool(true));
+    server.publish(dark);
+    assert_eq!(
+        room_events.event("patch")["params"]["/show/blackout"],
+        true,
+        "the room's stream"
+    );
+    assert_eq!(
+        next_guest.event("patch")["params"]["/show/blackout"],
+        true,
+        "the new guest's stream"
+    );
 }
 
 /// The race: a guest asks for its event stream, its token passes, and **Party's over** lands
