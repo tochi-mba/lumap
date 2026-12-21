@@ -352,3 +352,117 @@ fn a_zone_try_is_one_step_named_like_try_it() {
     let name = try_step_name(&zone_key("door"));
     assert_eq!(e.history.undo_label(), Some(name.as_str()));
 }
+
+/// An editor whose one rule, "r", turns the blackout on and holds it for a minute.
+fn held_blackout() -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    let mut r = Rule {
+        id: "r".into(),
+        name: "r".into(),
+        enabled: true,
+        trigger: RuleTrigger::Notification { topic: "*".into() },
+        conditions: Vec::new(),
+        run_during_show: false,
+        actions: vec![RuleAction::Blackout { on: true }],
+        cooldown_seconds: 0.0,
+    };
+    r.set_end_policy(lumap_core::rules::held::RuleEnd::ForMinutes { minutes: 1 });
+    e.add_rule(r);
+    e
+}
+
+#[test]
+fn a_held_blackout_left_by_a_try_is_put_back_at_go_live_not_in_the_show() {
+    let mut e = held_blackout();
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.project.blackout && e.rules.held.is_holding("r"));
+    e.edit(|p| p.surfaces[0].opacity = 0.25);
+    go_live(&mut e);
+    assert!(
+        !e.project.blackout,
+        "lifted at Go live, before anyone sees the show"
+    );
+    assert!(
+        !e.rules.held.is_holding("r"),
+        "nothing of the try is left to end"
+    );
+    assert!(e.status.contains(NOT_PUT_BACK_CHANGED), "{}", e.status);
+    assert!(e.status.contains(LET_GO.trim()), "{}", e.status);
+    assert!(
+        (e.project.surfaces[0].opacity - 0.25).abs() < 1e-9,
+        "the edit stays"
+    );
+    // Well past the minute the try held it for, the show is left alone.
+    e.tick_rule_watches(70.0);
+    assert!(!e.project.blackout);
+    assert!((e.project.surfaces[0].opacity - 0.25).abs() < 1e-9);
+}
+
+#[test]
+fn a_held_blackout_from_a_try_undone_by_hand_is_gone_at_go_live() {
+    let mut e = held_blackout();
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.undo());
+    assert!(!e.project.blackout);
+    go_live(&mut e);
+    assert!(
+        !e.rules.held.is_holding("r"),
+        "the try's hold ended with it"
+    );
+    assert!(!e.status.contains("Not put back"), "{}", e.status);
+    assert!(!e.project.blackout);
+    e.tick_rule_watches(70.0);
+    assert!(!e.project.blackout, "nothing changes during the show");
+}
+
+#[test]
+fn a_fader_and_a_cue_go_during_a_try_survive_go_live() {
+    use lumap_core::command::{Actor, Command, CommandEnvelope};
+    use lumap_core::params::{ParamAddress, ParamValue};
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    e.store_cue("A look", 0.0);
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    // The operator presses GO and moves the Master fader on a controller: neither is a step.
+    assert!(e.cue_go(0, 2.0));
+    let fader = Command::SetParam {
+        address: "/show/master".into(),
+        value: ParamValue::Number(0.4),
+    };
+    e.dispatch(CommandEnvelope::new(Actor::Osc, fader), 2.0)
+        .unwrap();
+    go_live(&mut e);
+    let master = ParamAddress::parse("/show/master").unwrap();
+    assert_eq!(e.project.get_param(&master), Some(ParamValue::Number(0.4)));
+    assert!(e.cues.since.is_some(), "the operator's cue runs on");
+    assert!(e.status.contains(NOT_PUT_BACK_CHANGED), "{}", e.status);
+    assert!(!e.status.contains(PUT_BACK_FOR_THE_SHOW), "{}", e.status);
+}
+
+#[test]
+fn a_save_during_a_try_never_keeps_the_try_as_the_clean_show() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("show.lumap.toml");
+    let mut e = with_rule(vec![RuleAction::Blackout { on: true }]);
+    e.save_as(&path).unwrap();
+    let now = Instant::now();
+    e.try_rule("r", 1.0, now).unwrap();
+    assert!(e.project.blackout);
+    e.save().unwrap();
+    let disk = Project::load(&path).unwrap();
+    assert!(
+        !disk.blackout || e.dirty,
+        "the try is on disk as the clean show"
+    );
+    assert!(
+        !disk.blackout && !e.project.blackout,
+        "put back, then saved"
+    );
+    assert!(e.status.contains(PUT_BACK_FOR_SAVING), "{}", e.status);
+    // Ten seconds on, nothing is left to put back over the saved show.
+    assert!(!e.tick_rule_tries(now + PUT_BACK_FOR));
+    assert!(!Project::load(&path).unwrap().blackout && !e.project.blackout);
+    assert!(!e.dirty);
+}

@@ -94,6 +94,9 @@ pub struct RuleRuntime {
     pub(super) automation_top: Option<u64>,
     /// What the rule tried last found, to put back.
     pub(super) tried: Option<super::rule_tries::RuleTry>,
+    /// Live changes nothing records in Undo (a controller, OSC, MIDI, the phone, a cue Go),
+    /// counted so a try knows the show changed under it (`rule_tries.rs`).
+    pub(super) touches: u64,
     /// Edge detector for Ambient mode visibility transitions.
     prev_ambient_showing: Option<bool>,
     /// Previous controller button mask for rising-edge button triggers.

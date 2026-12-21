@@ -45,6 +45,10 @@ change the show during those ten seconds, lumap leaves everything as it is rathe
 change away, and the status line says *Not put back*; one Undo after yours takes the try away.
 Going live during those ten seconds puts the try back first, so the show starts as it was
 before you tried it, and the status line says so; nothing of the try touches the show once it runs.
+Saving during a try puts it back first too, so the file never keeps what was only tried. A cue
+GO, a controller, OSC, MIDI or the phone moving something during the try counts as changing the
+show, so the try is left as it is; whatever it held for a while is put back right then, never
+later in a show.
 What a try sent to your smart home or a webhook cannot be called back, and the status line says
 that too. A camera zone's *Try it for real* does the same. *Change* opens the three lane editors; in **AND IF** each check
 shows `[ok]` or `[no]` for the room as it is right now. Right-click a rule's name or its live

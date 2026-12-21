@@ -392,6 +392,9 @@ impl Editor {
                 }
                 self.bus.record(&env, &meta, true, out.message.clone());
                 if env.actor != Actor::Rule {
+                    if meta.risk != Risk::ReadOnly {
+                        self.note_live_touch();
+                    }
                     self.invalidate_rule_holds_for_command(&env.command);
                     if by_hand {
                         self.take_over(&format!("{} by {}", meta.id, env.actor.label()));

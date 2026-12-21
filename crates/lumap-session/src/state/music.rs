@@ -71,6 +71,8 @@ impl Editor {
             self.project.cues.len()
         );
         self.cues.go(&self.project, &cue, index, now);
+        // A GO by hand is the show's: a try running now must not stop it when it ends.
+        self.note_live_touch();
         self.note_owner_only_cue(&cue);
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);

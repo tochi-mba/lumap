@@ -35,6 +35,15 @@ pub const NOT_PUT_BACK_SHOW: &str = "Not put back: a show started while it was b
 pub const PUT_BACK_FOR_THE_SHOW: &str =
     "What you were trying was put back first, so the show starts as it was before you tried it.";
 
+/// What the status line adds when saving put a running try back first.
+pub const PUT_BACK_FOR_SAVING: &str =
+    "What you were trying was put back first, so the file has the show as it was before you \
+     tried it.";
+
+/// What the status line adds when a try left as it is still held something for a while: that
+/// is put back now, not later in a show.
+pub const LET_GO: &str = " What it held for a while was put back now.";
+
 /// What the status line adds when the try sent something out that cannot be called back.
 pub const SENT_OUT: &str =
     " What it sent to your smart home or webhooks cannot be taken back from here.";
@@ -65,6 +74,10 @@ pub struct RuleTry {
     step: bool,
     steps: usize,
     recorded: u64,
+    /// [`super::rules::RuleRuntime::touches`] once the try had run.
+    touches: u64,
+    /// The cue the try left running, to stop with it (not one somebody started since).
+    cue_after: Option<f64>,
     sent_out: u64,
     at: Instant,
 }
@@ -174,15 +187,28 @@ impl Editor {
             step,
             steps: self.history.undo_len(),
             recorded: self.history.recorded(),
+            touches: self.rules.touches,
+            cue_after: self.cues.since,
             sent_out,
             at: now,
         });
         Ok(())
     }
 
-    /// Whether the show was changed (or undone) since `t` was tried.
+    /// Whether the show was changed (or undone) since `t` was tried: an edit or Undo, or a
+    /// live change that leaves no step (see [`Self::note_live_touch`]).
     fn changed_since(&self, t: &RuleTry) -> bool {
-        self.history.undo_len() != t.steps || self.history.recorded() != t.recorded
+        self.history.undo_len() != t.steps
+            || self.history.recorded() != t.recorded
+            || self.rules.touches != t.touches
+    }
+
+    /// Counts a live change that Undo does not record: a controller, OSC, MIDI or phone value,
+    /// a cue Go, a command from a person. Not one a rule (or a try) makes by itself.
+    pub(crate) fn note_live_touch(&mut self) {
+        if !self.rules.dispatching && !self.rules.automation_step {
+            self.rules.touches = self.rules.touches.wrapping_add(1);
+        }
     }
 
     /// Remaining duration for an active *Try it* on `key`, or `None` when none is active.
@@ -247,6 +273,16 @@ impl Editor {
     /// was changed since, left as it is. Either way nothing of the try is left to put the show
     /// back once it runs. Returns the one sentence the status line adds, if any.
     pub(super) fn settle_try_for_the_show(&mut self) -> Option<String> {
+        self.settle_try(PUT_BACK_FOR_THE_SHOW)
+    }
+
+    /// Ends a running try before the show is saved, so the file never keeps what was only
+    /// tried under a clean name: put back as before, or left as it is when the show changed.
+    pub(super) fn settle_try_for_saving(&mut self) -> Option<String> {
+        self.settle_try(PUT_BACK_FOR_SAVING)
+    }
+
+    fn settle_try(&mut self, put_back: &str) -> Option<String> {
         let tried = self.rules.tried.take()?;
         if self.changed_since(&tried) {
             return self
@@ -255,7 +291,7 @@ impl Editor {
         }
         let sent = self.sent_out_since(&tried);
         self.restore_tried(tried);
-        Some(format!("{PUT_BACK_FOR_THE_SHOW}{sent}"))
+        Some(format!("{put_back}{sent}"))
     }
 
     /// Puts the room back as it was before rule `id` was tried: the show, the cue and the
@@ -277,10 +313,40 @@ impl Editor {
         let undone_by_hand = tried.step
             && self.history.recorded() == tried.recorded
             && self.history.undo_len() < tried.steps;
+        let let_go = self.end_what_the_try_left(tried);
         if !undone_by_hand {
-            self.status = format!("{why}{}", self.sent_out_since(tried));
+            let held = if let_go { LET_GO } else { "" };
+            self.status = format!("{why}{held}{}", self.sent_out_since(tried));
         }
         !undone_by_hand
+    }
+
+    /// Ends what a try left running while the show itself is left as it is: the holds it
+    /// began (each puts its value back now, unless somebody changed it since), its flashes,
+    /// notice and light, and the cue it started if that cue still runs. Nothing of it can then
+    /// change a show later. Returns whether a hold was ended.
+    fn end_what_the_try_left(&mut self, tried: &RuleTry) -> bool {
+        let now_s = self.sources.time();
+        let began: Vec<String> = self
+            .rules
+            .held
+            .holds
+            .iter()
+            .filter(|h| !tried.held.is_holding(&h.rule_id))
+            .map(|h| h.rule_id.clone())
+            .collect();
+        let mut put_back = false;
+        for id in &began {
+            put_back |= self.end_rule_hold(id, now_s);
+        }
+        self.rules.wall_toast = None;
+        self.rules.notice_lightbar = None;
+        self.rules.flashes.clear();
+        let started = tried.cue_after.is_some() && tried.cue_after != tried.cues.since;
+        if started && self.cues.since == tried.cue_after {
+            self.cue_stop();
+        }
+        put_back
     }
 
     /// [`SENT_OUT`] when `tried` handed calls to the webhook worker, else nothing.

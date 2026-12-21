@@ -64,6 +64,9 @@ impl Editor {
     /// (see `scan::home`).
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
         self.stop_trying();
+        // A rule still being tried is ended first: the file never keeps what was only tried as
+        // the clean show (`rule_tries.rs`).
+        let try_ended = self.settle_try_for_saving();
         let mut project = self.project.clone();
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
         // Another file's autosave is not this window's to delete: it is checked against that
@@ -126,6 +129,9 @@ impl Editor {
             log::warn!("not brought beside the show: {what}");
             self.status = format!("saved {}. Still in its old place: {what}", path.display());
         }
+        if let Some(ended) = try_ended {
+            self.status = format!("{}. {ended}", self.status.trim_end_matches('.'));
+        }
         // The scans the file now names are never removed; folders this window made that never
         // reached a file and nothing can name any more go.
         crate::scan::takes::written(self);
@@ -143,7 +149,10 @@ impl Editor {
 
     /// Writes the autosave file if one is due. Returns true when it wrote.
     pub fn maybe_autosave(&mut self, now: Instant) -> bool {
-        if self.show_mode || self.trying().is_some() || !self.autosave.due(self.dirty, now) {
+        // Nor while a rule is tried: what is only tried is not brought back as the show.
+        let tried = self.rules.tried.is_some();
+        if self.show_mode || self.trying().is_some() || tried || !self.autosave.due(self.dirty, now)
+        {
             return false;
         }
         match self.write_autosave(now) {
