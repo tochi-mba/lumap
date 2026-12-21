@@ -643,9 +643,11 @@ fn comes_from_the_show(request: &Request, served: &Served<'_>) -> bool {
 /// One thread takes each request as it arrives and sorts it: the show's own links
 /// ([`comes_from_the_show`]) into the kept lane, everyone else's into the other. [`WORKERS`]
 /// take from the kept lane first and then from the other; [`KEPT_WORKERS`] take only from the
-/// kept lane. A worker can be held for seconds by a phone sending its body slowly (up to
-/// [`Deadlines::request`]) and for minutes by an upload, so a crowd could hold every shared
-/// worker; the kept one is still free, and an owner's GO never waits behind a guest. Sorting
+/// kept lane. A worker can be held for seconds by a phone sending a body of more than 1024
+/// bytes slowly (up to [`Deadlines::request`]; `tiny_http` reads a shorter one whole on its own
+/// connection thread before handing the request over) and for minutes by an upload, so a
+/// crowd could hold every shared worker; the kept one is still free, and an owner's GO never
+/// waits behind a guest. Sorting
 /// reads only the head, which `tiny_http` has already read whole, so it never waits on a phone.
 pub(super) fn serve_in_lanes(
     server: &tiny_http::Server,
