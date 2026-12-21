@@ -100,6 +100,9 @@ impl Editor {
     /// file: an edit made before going live and not saved stays unsaved. Returns true when it
     /// wrote.
     pub fn write_kept(&mut self, now: f64) -> bool {
+        // A consent change not kept yet is tried again here, on every frame (at most every
+        // few seconds), until it is.
+        self.keep_consents();
         let settled = self
             .kept
             .last

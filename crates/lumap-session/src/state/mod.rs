@@ -540,6 +540,7 @@ impl Editor {
             opening,
             file_said,
             touched: crate::consents::ShowConsents::default(),
+            ..crate::consents::Keeper::default()
         };
         let session_id = NEXT_SESSION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let base = folder_of(path.as_deref());
