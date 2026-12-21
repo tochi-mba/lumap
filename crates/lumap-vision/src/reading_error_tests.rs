@@ -107,22 +107,77 @@ struct Room {
     dark: Vec<bool>,
 }
 
-/// Room `k` of twelve: a 256 x 128 projector on a flat wall, seen at one of three slopes
-/// (1.03, 1.7 and 2.4 projector px per camera px across, 0.8 to 1 times that down), blurred by
-/// one of six blurs (0.8 to 3 px, most between the decoder's levels), with one of three noises
-/// (0.5, 1 and 2 levels a photo) and swings (60, 30 and 15 levels), exposure 1 % off from photo
-/// to photo, and in odd rooms a patch a quarter as bright. Fixed seeds.
+/// How room `k` is lit and seen.
+struct Look {
+    /// Projector pixels per camera pixel across and down.
+    sx: f64,
+    sy: f64,
+    /// The projector's blur on the wall, projector pixels.
+    blur: f64,
+    /// Camera noise, levels a photo.
+    noise: f64,
+    /// Half the swing from black to white, levels.
+    amp: f64,
+    /// A middle patch a quarter as bright.
+    dark_patch: bool,
+    /// A middle patch farther from the projector's focus, blurred this much instead.
+    far_patch: Option<f64>,
+}
+
+/// The twelve rooms, then one the projector cannot focus on everywhere: room 12 has an alcove
+/// (its middle fifth) set back so far that its stripes blur by 7 px. The finest stripes cannot
+/// be read there, so it holds the band and edge readings the twelve rooms hardly make (19 in
+/// all), without which "nearly all lie within their spread" tests nothing. (A whole wall
+/// blurred by 5 px left no bands, and by 8 px too few fitted readings to judge.)
+const ROOMS: usize = 13;
+
+fn look(k: usize) -> Look {
+    if k == 12 {
+        Look {
+            sx: 1.7,
+            sy: 1.7,
+            blur: 1.6,
+            noise: 1.0,
+            amp: 30.0,
+            dark_patch: false,
+            far_patch: Some(7.0),
+        }
+    } else {
+        let sx = [1.03, 1.7, 2.4][(k / 4) % 3];
+        Look {
+            sx,
+            sy: sx * [1.0, 0.8][k % 2],
+            blur: [0.8, 1.2, 1.6, 2.0, 2.5, 3.0][k % 6],
+            noise: [0.5, 1.0, 2.0][k % 3],
+            amp: [60.0, 30.0, 15.0][(k / 2) % 3],
+            dark_patch: k % 2 == 1,
+            far_patch: None,
+        }
+    }
+}
+
+/// Room `k` ([`look`]): a 256 x 128 projector on a flat wall. Rooms 0 to 11 are seen at one of
+/// three slopes (1.03, 1.7 and 2.4 projector px per camera px across, 0.8 to 1 times that down),
+/// blurred by one of six blurs (0.8 to 3 px, most between the decoder's levels), with one of
+/// three noises (0.5, 1 and 2 levels a photo) and swings (60, 30 and 15 levels), exposure 1 %
+/// off from photo to photo, and in odd rooms a patch a quarter as bright. Fixed seeds.
 fn room(k: usize) -> Room {
     let (pw, ph) = (256u32, 128u32);
-    let sx = [1.03, 1.7, 2.4][(k / 4) % 3];
-    let sy = sx * [1.0, 0.8][k % 2];
-    let blur = [0.8, 1.2, 1.6, 2.0, 2.5, 3.0][k % 6];
-    let noise = [0.5, 1.0, 2.0][k % 3];
-    let amp = [60.0, 30.0, 15.0][(k / 2) % 3];
+    let Look {
+        sx,
+        sy,
+        blur,
+        noise,
+        amp,
+        dark_patch,
+        far_patch,
+    } = look(k);
     let (x0, y0) = (10.3, 6.2);
     let cw = ((236.0 / sx) as u32).min(128);
     let ch = ((116.0 / sy) as u32).min(32);
-    let dark = |cx: u32| k % 2 == 1 && cx >= cw * 2 / 5 && cx < cw * 3 / 5;
+    let middle = |cx: u32| cx >= cw * 2 / 5 && cx < cw * 3 / 5;
+    let dark = |cx: u32| dark_patch && middle(cx);
+    let blur_at = |cx: u32| far_patch.filter(|_| middle(cx)).unwrap_or(blur);
     let code = GrayCode::new(pw, ph);
     let mut dec = Decoder::new(&code, cw, ch);
     let mut rng = 0x9e37_79b9_7f4a_7c15u64 ^ (k as u64).wrapping_mul(0x2545_f491_4f6c_dd1d);
@@ -154,7 +209,8 @@ fn room(k: usize) -> Room {
                         inverted,
                     } => {
                         let (p, across) = if axis == Axis::X { (px, sx) } else { (py, sy) };
-                        let m = crate::graycode::softread::periodic_wave(p, bit, blur, across);
+                        let m =
+                            crate::graycode::softread::periodic_wave(p, bit, blur_at(x), across);
                         black + a * (1.0 + if inverted { -m } else { m })
                     }
                 };
@@ -253,7 +309,7 @@ fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
     let (mut dark_sigma, mut bright_sigma) = (Vec::new(), Vec::new());
     // Axis readings spread evenly (bands, edges): how many, and how many within their spread.
     let (mut even, mut even_in) = ([0usize; 2], [0usize; 2]);
-    for k in 0..12 {
+    for k in 0..ROOMS {
         let r = room(k);
         let corr = &r.scan.correspondence;
         // Only readings the greys placed have a near-Gaussian error: the coverage of one and
