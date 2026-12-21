@@ -180,6 +180,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".
 - The AI Companion's "yes" now really works: when you say yes at the computer, it can store a cue, add, rename or restyle a surface, put up a calibration overlay, or open or close a projector window. A yes from a phone or a voice doesn't count for these, and the question waits for you in lumap. It never goes live, leaves show mode, undoes your work, saves the show, changes your selection, shows or hides every projector window, or applies a room effect, even with your yes.
 - Placed game sounds no longer hold up the picture while lumap checks for ffplay.
 - The files that keep the phones' keys, the phone remote's certificate key and the lab's session are private from the moment they are made on Linux and macOS.

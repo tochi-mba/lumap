@@ -8,6 +8,7 @@
 use super::folders;
 use super::unused::KEPT_DAYS;
 use super::unused_names::{mentions, Names};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 /// The folder inside the scan folder removed scans are moved to.
@@ -172,8 +173,9 @@ pub(super) fn move_away(
         "# lumap moved this scan here with Remove unused scans.\n{}",
         toml::to_string(&table).map_err(|e| e.to_string())?
     );
-    let written = std::fs::write(hold.join(MARKER), marker)
-        .and_then(|()| std::fs::File::open(hold.join(MARKER))?.sync_all());
+    // Flushed through the handle that wrote it: Windows refuses to flush a file opened to read.
+    let written = std::fs::File::create(hold.join(MARKER))
+        .and_then(|mut f| f.write_all(marker.as_bytes()).and_then(|()| f.sync_all()));
     let to = hold.join(name);
     let moved = written.and_then(|()| std::fs::rename(folder, &to));
     if let Err(e) = moved {
