@@ -30,6 +30,31 @@ pub trait Fetcher: Send + Sync {
     fn get(&self, url: &str) -> Result<String, String>;
 }
 
+/// Fetchers that stand in for a feed's own for one place each, by the place's name as typed.
+/// Tests give each a place of its own, so tests running side by side never share one.
+static STAND_INS: Mutex<Vec<(String, Arc<dyn Fetcher>)>> = Mutex::new(Vec::new());
+
+/// From now on every fetch for `place`, by any feed, goes through `fetcher` instead of the
+/// feed's own (`curl` in the app). This is how a test counts the requests a whole show makes,
+/// with nothing sent: for instance that a show someone sent fetches nothing before the
+/// internet is ticked here.
+pub fn stand_in(place: &str, fetcher: Arc<dyn Fetcher>) {
+    let place = place.trim();
+    let mut all = STAND_INS.lock().unwrap_or_else(PoisonError::into_inner);
+    all.retain(|(p, _)| p != place);
+    all.push((place.to_string(), fetcher));
+}
+
+/// The fetcher standing in for `place`, if a test gave one.
+fn stood_in(place: &str) -> Option<Arc<dyn Fetcher>> {
+    STAND_INS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .find(|(p, _)| p == place)
+        .map(|(_, f)| Arc::clone(f))
+}
+
 /// Fetches with `curl` from the path (Windows 10 and later ship it).
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Curl;
@@ -263,7 +288,7 @@ impl WeatherFeed {
         if stale && !s.running && !place.is_empty() {
             s.running = true;
             drop(s);
-            let fetcher = Arc::clone(&self.fetcher);
+            let fetcher = stood_in(place).unwrap_or_else(|| Arc::clone(&self.fetcher));
             let shared = Arc::clone(&self.shared);
             let place = place.to_string();
             self.worker = std::thread::Builder::new()
@@ -433,6 +458,23 @@ mod tests {
             assert_ne!(typed.rgba, waiting.rgba);
             assert_ne!(waiting.rgba, fetched.rgba);
         }
+    }
+
+    #[test]
+    fn a_stand_in_for_a_place_is_asked_instead_of_the_feeds_own_fetcher() {
+        let own = Arc::new(Fake::default());
+        let stand_in_for = Arc::new(Fake::default());
+        stand_in(" Stand-in Town ", stand_in_for.clone());
+        let mut feed = WeatherFeed::new(own.clone());
+        let _ = feed.poll("Stand-in Town");
+        feed.wait();
+        assert_eq!(stand_in_for.calls.load(Ordering::SeqCst), 2);
+        assert_eq!(own.calls.load(Ordering::SeqCst), 0);
+        // Any other place still goes through the feed's own.
+        let _ = feed.poll("Lagos");
+        feed.wait();
+        assert_eq!(own.calls.load(Ordering::SeqCst), 2);
+        assert_eq!(stand_in_for.calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]

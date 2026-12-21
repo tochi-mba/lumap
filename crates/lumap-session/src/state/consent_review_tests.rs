@@ -8,7 +8,10 @@ use lumap_core::ambient_snapshots::{
 };
 use lumap_core::companion::CompanionConfig;
 use lumap_core::project::{demo_project, Project, Source, SourceKind, WidgetConfig, WidgetKind};
+use lumap_sources::widget::weather::{self, Fetcher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn sandboxed(name: &str) -> PathBuf {
@@ -45,9 +48,14 @@ fn later(now: Instant) -> Instant {
 
 /// A weather widget that fetches for Lagos, with id `id`.
 fn fetching(id: &str) -> Source {
+    fetching_for(id, "Lagos")
+}
+
+/// A weather widget that fetches for `place`, with id `id`.
+fn fetching_for(id: &str, place: &str) -> Source {
     let mut weather = WidgetConfig::preset(WidgetKind::WeatherLocal);
     weather.allow_internet = true;
-    weather.place = "Lagos".into();
+    weather.place = place.into();
     Source {
         id: id.into(),
         kind: SourceKind::Widget(weather),
@@ -60,12 +68,16 @@ fn fetches(p: &Project, id: &str) -> bool {
         .any(|s| s.id == id && matches!(&s.kind, SourceKind::Widget(w) if w.allow_internet))
 }
 
+/// The town the stored Atmosphere's weather is for: no other test fetches for it, so every
+/// request for it counted here came from this test's show.
+const COUNTED_TOWN: &str = "Consent Count Town";
+
 /// A saved custom Atmosphere "stormy" whose one owned source fetches the weather.
 fn stormy() -> CustomAtmosphere {
     CustomAtmosphere {
         id: "stormy".into(),
         name: "Stormy".into(),
-        owned_sources: vec![fetching("ambient-weather")],
+        owned_sources: vec![fetching_for("ambient-weather", COUNTED_TOWN)],
         ..CustomAtmosphere::default()
     }
 }
@@ -78,8 +90,31 @@ fn stored_fetches(p: &Project) -> bool {
     })
 }
 
+/// Stands in for `curl` and counts every request; answers each with a refusal, so nothing is
+/// sent anywhere.
+#[derive(Default)]
+struct CountedFetcher(AtomicUsize);
+
+impl Fetcher for CountedFetcher {
+    fn get(&self, _url: &str) -> Result<String, String> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err("counted, not sent".into())
+    }
+}
+
+/// Draws every source of `e` for `frames` frames and keeps its consents after each, as the
+/// window does on every frame.
+fn draw_frames(e: &mut Editor, frames: usize) {
+    for _ in 0..frames {
+        e.poll_sources_now(true);
+        e.keep_consents();
+    }
+}
+
 #[test]
 fn a_stored_atmosphere_in_a_sent_show_never_fetches_before_a_tick() {
+    let counted = Arc::new(CountedFetcher::default());
+    weather::stand_in(COUNTED_TOWN, counted.clone());
     let dir = sandboxed("consents-stored-atmosphere");
     let computer = dir.join("this-computer");
     let show = dir.join("sent.lumap.toml");
@@ -95,8 +130,43 @@ fn a_stored_atmosphere_in_a_sent_show_never_fetches_before_a_tick() {
         .unwrap();
     assert!(!fetches(&a.project, "ambient-weather"), "{}", a.status);
     assert!(agreed(&computer, &show).internet.is_empty());
-    a.poll_sources(true);
+    draw_frames(&mut a, 5);
+    std::thread::sleep(Duration::from_millis(500));
     assert!(!fetches(&a.project, "ambient-weather"));
+    assert_eq!(
+        counted.0.load(Ordering::SeqCst),
+        0,
+        "a request left before the internet was ticked: {}",
+        a.status
+    );
+    // The count sees a fetch through this same way in: once the person ticks the internet
+    // for the widget, the drawing frames ask for the weather.
+    assert!(a.by_consent_control(|e| e.edit(|p| {
+        for s in &mut p.sources {
+            if let SourceKind::Widget(w) = &mut s.kind {
+                if w.place == COUNTED_TOWN {
+                    w.allow_internet = true;
+                }
+            }
+        }
+    })));
+    assert!(
+        a.project.sources.iter().any(|s| matches!(
+            &s.kind,
+            SourceKind::Widget(w) if w.allow_internet && w.place == COUNTED_TOWN
+        )),
+        "{}",
+        a.status
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while counted.0.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+        draw_frames(&mut a, 1);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        counted.0.load(Ordering::SeqCst) > 0,
+        "the tick should let the weather be fetched, so the count can see a fetch"
+    );
 }
 
 #[test]
