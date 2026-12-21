@@ -220,6 +220,19 @@ the kind; the box's hint says), <em>Wide widget layout</em> (about two and a hal
 for a shelf), <em>Accent colour</em> and <em>Widget brightness cap</em> (0.05 to 1, for a dark room). Kinds
 with several looks add <em>Widget mode</em>. Live addresses for every widget: <code>/source/&lt;id&gt;/title</code>,
 <code>text</code>, <code>wide</code>, <code>color</code> (<code>#rrggbb</code>), <code>peak</code> and <code>mode</code> (a name or its place in the list from 0).</p>
+<p><em>Local folder / file</em> and <em>Weather place</em> are not live values: they name a file, a folder or a
+place the computer asks the internet about, so no parameter change sets them: the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>
+(any link), <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a>, <a class="term" data-term="cue" href="../perform/cues.html">cues</a>, rules, an assistant and the lab's parameter changes are all
+refused, and the status line says so. You set them in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> (an ordinary edit that
+undoes) or by opening a show file. The lab, which works for you on this computer with the
+session's <a class="term" data-term="token" href="../developers/lab.html">token</a>, can also add a whole widget that already names its file, as opening a show
+does. A
+cue saved by an older lumap with one of them in it still opens and runs: it leaves the widget's
+file or place as it is and says so once on the status line. A widget reads at most 1 MiB of a
+text file, within two seconds, on a thread of its own; a longer or slower file shows the typed
+<em>Text</em>. It opens only ordinary files: a folder, a pipe, a device or a Windows device name such
+as <code>CON</code>, <code>COM1</code> or <code>NUL.txt</code> shows the typed <em>Text</em> at once. A file on a mapped network drive
+that stops answering can still hold up the widgets' file reading (never a frame).</p>
 <p><em>Widget style</em> is <em>Minimal</em> (words and shapes only), <em>Card</em> (the default: thin corner brackets in
 the accent colour) or <em>Editorial</em> (a rule under the title with a heavier stroke at its left end).</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Live widgets"><table class="api-table">
@@ -228,11 +241,11 @@ the accent colour) or <em>Editorial</em> (a rule under the title with a heavier 
 <tr><td><em>Timer &amp; Pomodoro</em></td><td>A focus timer with a ring, then a break</td><td><em>Minutes</em> (1 to 90), <em>Break minutes</em> (0 makes a plain timer), <em>Start timer</em> / <em>Pause timer</em>, <em>Reset timer</em>; <code>minutes</code>, <code>break_minutes</code>, <code>paused</code>, <code>reset</code></td></tr>
 <tr><td><em>Countdown</em></td><td>Days and hours to a date, hours, minutes and seconds on the last day, then how long ago</td><td><em>Target date</em> (<code>YYYY-MM-DD</code> or <code>YYYY-MM-DD HH:MM</code>, local time); <code>target_date</code></td></tr>
 <tr><td><em><a class="term" data-term="moon--sun" href="room-widgets.html#moon-and-sun-message-board-and-weather">Moon &amp; sun</a></em></td><td>Tonight's moon phase and how much is lit, sunrise and sunset</td><td>None. Worked out on the computer for the show's place, or a guess from the time zone when none is set</td></tr>
-<tr><td><em>Photo frame</em></td><td>The PNG and JPEG photos of a folder, in name order, fading one into the next</td><td><em>Local folder / file</em> with <em>Browse...</em>, <em>Seconds per photo</em>; <code>path</code>, <code>photo_seconds</code></td></tr>
+<tr><td><em>Photo frame</em></td><td>The PNG and JPEG photos of a folder, in name order, fading one into the next</td><td><em>Local folder / file</em> with <em>Browse...</em>, <em>Seconds per photo</em>; <code>photo_seconds</code></td></tr>
 <tr><td><em>Quote of the day</em></td><td>One line of <em>Text</em>, a new one at local midnight</td><td>One quote per line; a name after <code>--</code></td></tr>
 <tr><td><em>To-do list</em></td><td>Up to eight items, <code>[x]</code> ticked; <code>[ ]</code>, <code>-</code> or <code>*</code> open</td><td><em>Local folder / file</em> for a text file, else <em>Text</em></td></tr>
 <tr><td><em><a class="term" data-term="message-board" href="room-widgets.html#moon-and-sun-message-board-and-weather">Message board</a></em></td><td>One note in large letters</td><td><em>Text</em>; the phone remote shows the note and can send a new one</td></tr>
-<tr><td><em><a class="term" data-term="weather-forecast" href="room-widgets.html#moon-and-sun-message-board-and-weather">Weather forecast</a></em></td><td>Temperature, sky and a bar per hour</td><td><em>Text</em> as typed (<code>14 C Clear sky</code>, hourly numbers on the next line); <em>Allow internet fetch (opt-in)</em> and <em>Weather place</em>; <code>place</code></td></tr>
+<tr><td><em><a class="term" data-term="weather-forecast" href="room-widgets.html#moon-and-sun-message-board-and-weather">Weather forecast</a></em></td><td>Temperature, sky and a bar per hour</td><td><em>Text</em> as typed (<code>14 C Clear sky</code>, hourly numbers on the next line); <em>Allow internet fetch (opt-in)</em> and <em>Weather place</em></td></tr>
 <tr><td><em><a class="term" data-term="audio-scope" href="room-widgets.html">Audio scope</a></em></td><td>Moves with the music lumap hears</td><td><em>Widget mode</em>: <em>Vinyl platter</em>, <em>Radial spectrum</em>, <em>Oscilloscope ribbon</em>, <em>VU meters</em></td></tr>
 <tr><td><em><a class="term" data-term="habit-grid" href="room-widgets.html">Habit grid</a></em></td><td>Twelve weeks of check-ins as dots, with the streak</td><td><em>Check in today</em> / <em>Undo today's check-in</em>; <code>checkin</code> (<code>YYYY-MM-DD</code>, a leading <code>-</code> takes a day back), <code>POST /api/widget/habit</code></td></tr>
 <tr><td><em><a class="term" data-term="day-agenda" href="room-widgets.html">Day agenda</a></em></td><td>Today's events on a timeline and what is next</td><td><code>09:00-10:00 Title</code> lines, or an <code>.ics</code> file in <em>Local folder / file</em></td></tr>
@@ -272,7 +285,7 @@ unticked until you tick it here (see
 only, 15 s limit) for two requests to Open-Meteo, a free service with no account or key:
 <code>geocoding-api.open-meteo.com</code> with the place's name, then <code>api.open-meteo.com</code> with the
 latitude and longitude that came back (three decimals). Nothing else is sent; the answer becomes
-the widget's text. Every other widget reads only the clock, local files, the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>,
+the widget's text. Every other widget reads only the clock, local files, the phone remote,
 the music lumap plays and the computer's own readings. The <em>Widget gallery</em> marks each widget
 <em>Local</em> or <em>Local (optional net)</em>.</p>
         <footer class="docs-foot">

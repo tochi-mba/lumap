@@ -2819,12 +2819,12 @@ A stored state of the whole show: every surface's strength, the master, the room
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Clocks](../design/clocks.md), [The ambient scene](../ambient/room-switch.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [Clocks](../design/clocks.md), [The ambient scene](../ambient/room-switch.md), [Ambient sound](../ambient/sound.md).
 
 <details>
-<summary>and 24 more</summary>
+<summary>and 25 more</summary>
 
-[Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.15](whats-new/0-15.md), [The film kit](../developers/film-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
+[The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.15](whats-new/0-15.md), [The film kit](../developers/film-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
 
 </details>
 
@@ -3179,9 +3179,9 @@ More about it: [OSC and MIDI](../perform/control.md#osc).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [The content library](../design/library.md).
 
 <details>
-<summary>and 23 more</summary>
+<summary>and 24 more</summary>
 
-[Images, video and other content](../design/media.md), [Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Screens and windows](../design/screens.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+[Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Screens and windows](../design/screens.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Command line](cli.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -3255,12 +3255,12 @@ The language of music keyboards and fader boxes. lumap can follow such a box's b
 
 More about it: [OSC and MIDI](../perform/control.md#midi-learn).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [Images, video and other content](../design/media.md), [Clocks](../design/clocks.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [Clocks](../design/clocks.md), [Automations](../ambient/automations.md).
 
 <details>
-<summary>and 6 more</summary>
+<summary>and 7 more</summary>
 
-[The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
+[Keep the room running](../ambient/after-a-restart.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [OSC addresses](osc.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -3410,12 +3410,12 @@ A long secret word that a program sends to prove that it may ask.
 
 More about it: [The lab](../developers/lab.md).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [The companion API](../developers/companion.md).
+Used on: [Widgets](../design/widgets.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md).
 
 <details>
-<summary>and 2 more</summary>
+<summary>and 3 more</summary>
 
-[MCP](../developers/mcp.md), [The logs](../developers/logs.md).
+[The companion API](../developers/companion.md), [MCP](../developers/mcp.md), [The logs](../developers/logs.md).
 
 </details>
 

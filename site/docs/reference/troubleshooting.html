@@ -545,6 +545,12 @@ rewrites the file in the current format.</li>
 beside the show as <code>&lt;name&gt;.autosave</code>; a show that was never saved has its own in the settings
 folder. lumap only asks after it ended with edits nobody saved or gave up: <em>Quit without saving</em>
 deletes the autosave.</p>
+<p>Saving a show over another show's file with <strong>Save As</strong> never deletes that file's autosave,
+which may be the only copy of edits another window had not saved. It is set aside as
+<code>&lt;name&gt;.replaced.autosave</code> and offered the next time that file is opened, with the words
+<em>Another show was saved over</em> the file and that it is the unsaved work of the show the file
+held before. <strong>Recover</strong> then puts that older show in place of the one open, so save it under
+another name to keep both.</p>
 <h3 id="lumap-stopped-froze-or-closed-by-itself">lumap stopped, froze or closed by itself <a class="heading-link" href="#lumap-stopped-froze-or-closed-by-itself" aria-label="Link to: lumap stopped, froze or closed by itself"><span aria-hidden="true">#</span></a></h3>
 <p>lumap keeps a log of every run, and can read it for you.</p>
 <ol>

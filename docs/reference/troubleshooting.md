@@ -375,8 +375,8 @@ deletes the autosave.
 
 Saving a show over another show's file with **Save As** never deletes that file's autosave,
 which may be the only copy of edits another window had not saved. It is set aside as
-`<name>.replaced.autosave` and offered the next time that file is opened, with the words
-*Another show was saved over* the file and that it is the unsaved work of the show the file
+`<name>.replaced.autosave` and offered the next time that file is opened, saying that
+another show was saved over the file and that it is the unsaved work of the show the file
 held before. **Recover** then puts that older show in place of the one open, so save it under
 another name to keep both.
 
