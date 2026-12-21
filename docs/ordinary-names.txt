@@ -2547,3 +2547,5 @@ The projector
 It never does it
 Read more
 Projector Follow is checking the projector
+Change safety alert sources
+Smoke alarm, Doorbell

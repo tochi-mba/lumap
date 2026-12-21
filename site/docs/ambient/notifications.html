@@ -180,6 +180,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#the-banner">The banner</a></li>
           <li class="level-2"><a href="#the-glow">The glow</a></li>
+          <li class="level-2"><a href="#safety-alerts-and-private-notifications">Safety alerts and private notifications</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -259,6 +260,16 @@ it gets (0.6 when not given, live as <code>/source/&lt;id&gt;/peak</code>), <cod
 banner's amber when not given), and <code>speed</code>, <code>passes</code>, <code>wide</code>, <code>images</code> and <code>style</code> (<code>/source/&lt;id&gt;/style</code>)
 must be the banner's so the two keep time (the menu copies them from the show's banner; when
 the show has a notifications banner the glow keeps that banner's time whatever its own say). It is clear while idle.</p>
+<h2 id="safety-alerts-and-private-notifications">Safety alerts and private notifications <a class="heading-link" href="#safety-alerts-and-private-notifications" aria-label="Link to: Safety alerts and private notifications"><span aria-hidden="true">#</span></a></h2>
+<p>With <em><a class="term" data-term="focus--do-not-disturb" href="room-switch.html#room-behaviors">Focus / Do Not Disturb</a></em> on, or with <em><a class="term" data-term="private-second-screen" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Keep personal on phone</a></em> switched on in the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone
+remote</a>, a notification stays off the wall (a quiet corner dot, or your phone's private inbox).
+Only a safety alert still reaches the wall, and lumap decides what is one by where it came from,
+never by what it says. List those sources in <em>Safety alert sources</em> on the Focus card: the app
+names or topics your smoke alarm, carbon monoxide sensor or doorbell send under, separated by
+commas (for example <code>Smoke alarm, Doorbell</code>; <code>focus.safety_sources</code> in the show file). Nothing is
+listed at first, so nothing breaks through until you list it. A message whose words say
+&quot;security code&quot;, &quot;urgent&quot; or &quot;fire&quot; is still personal unless its source is on that list, so a
+one-time code is never projected for the room to read.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -269,7 +280,7 @@ the show has a notifications banner the glow keeps that banner's time whatever i
             <a class="prev" rel="prev" href="sound.html"><span>Previous</span>Ambient sound</a>
             <a class="next" rel="next" href="room-lamp.html"><span>Next</span>The room lamp</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/notifications.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Notifications%20on%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fnotifications.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/notifications.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Notifications%20on%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fnotifications.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

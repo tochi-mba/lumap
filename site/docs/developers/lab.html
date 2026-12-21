@@ -329,7 +329,10 @@ unaffected, anything kept in camera pixels from before is off by that much. <cod
 <li><code>GET /lab/projector/&lt;id&gt;.png</code> and <code>GET /lab/ui.png</code> capture the exact output and editor.
 A projector window that cannot be photographed (the editor is minimised, and then nothing
 paints) is drawn instead by the reference renderer, without the editor's handles or hand
-cursor. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
+cursor. A shared screen's pixels never leave in either: while the show has a screen source,
+a projector's picture is always drawn this way with each screen a dark card carrying its
+name, and <code>GET /lab/ui.png</code> answers <code>409</code> while a screen is uncovered or the screen picker is
+open (cover the screens with <em><a class="term" data-term="screen-or-window" href="../design/screens.html">Cover all</a></em> first). No switch lets them out. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
 every frame, so the projectors run a little slower.
 <code>GET /lab/ui/tree</code> returns accessible <a class="term" data-term="widget" href="../design/widgets.html">widgets</a>; <code>POST /lab/ui</code> injects ONE event, a single
 object named by <code>kind</code> (not a list): <code>{&quot;kind&quot;: &quot;click&quot;, &quot;label&quot;: &quot;Scan the room&quot;}</code> (with
@@ -615,7 +618,7 @@ flashes, and projector wall toasts cleanly while live.</p>
             <a class="prev" rel="prev" href="mcp.html"><span>Previous</span>MCP</a>
             <a class="next" rel="next" href="logs.html"><span>Next</span>The logs</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
