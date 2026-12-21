@@ -8,7 +8,7 @@
 
 use anyhow::bail;
 use lumap_session::scan::unused::{self, Open, KEPT_DAYS, REMOVED, UNSEEN};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::SystemTime;
 
@@ -34,29 +34,6 @@ pub struct Asked {
     /// Refused while lumap is open.
     #[arg(long)]
     pub delete_old: bool,
-}
-
-/// The shows lumap knows of elsewhere, which may name a scan here by its full name: the recent
-/// list and the setlist saved last. A saved setlist that is there but does not read refuses.
-fn known_shows() -> anyhow::Result<Vec<PathBuf>> {
-    let settings = lumap_session::settings::Settings::load();
-    let mut shows = settings.recent.clone();
-    if let Some(path) = settings.existing_last_setlist() {
-        let read = std::fs::read_to_string(path)
-            .map_err(|e| e.to_string())
-            .and_then(|t| lumap_core::playlist::Playlist::from_toml(&t).map_err(|e| e.to_string()));
-        let Ok(playlist) = read else {
-            bail!(
-                "The setlist {} does not read, so lumap cannot tell which shows it names. Open it \
-                 in lumap or remove it, then try again.",
-                path.display()
-            );
-        };
-        let dir = path.parent().unwrap_or_else(|| Path::new("."));
-        let playlist = playlist.resolved_from(dir);
-        shows.extend(playlist.entries.iter().map(|e| PathBuf::from(&e.path)));
-    }
-    Ok(shows)
 }
 
 /// Runs `lumap scans`: lists the unused scans of `show`, moves them away with `--yes`, and
@@ -89,8 +66,13 @@ pub fn run(show: &Path, asked: Asked) -> anyhow::Result<ExitCode> {
             show.display()
         );
     }
+    let settings = lumap_session::settings::Settings::load();
+    let (others, note) = unused::known_shows(&settings, &[]).map_err(anyhow::Error::msg)?;
+    if let Some(note) = note {
+        println!("{note}");
+    }
     let open = Open {
-        others: known_shows()?,
+        others,
         ..Open::default()
     };
     let secs = lumap_session::mappings::now_unix();

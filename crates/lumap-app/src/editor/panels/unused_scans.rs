@@ -174,12 +174,16 @@ fn listed(ui: &mut egui::Ui, survey: &Survey) -> Option<Answer> {
 }
 
 impl crate::editor::LumapApp {
-    /// The show files lumap knows of besides the open one: the recent list and the playlist.
-    fn known_shows(&self) -> Vec<PathBuf> {
-        let mut shows = self.settings.recent.clone();
+    /// The show files lumap knows of besides the open one (see [`unused::known_shows`]): the
+    /// recent list, the playlist open here and the setlist saved last.
+    fn known_shows(&self) -> Result<Vec<PathBuf>, String> {
         let playlist = &self.panels.playlist.playlist.entries;
-        shows.extend(playlist.iter().map(|e| PathBuf::from(&e.path)));
-        shows
+        let loaded: Vec<PathBuf> = playlist.iter().map(|e| PathBuf::from(&e.path)).collect();
+        let (shows, note) = unused::known_shows(&self.settings, &loaded)?;
+        if let Some(note) = note {
+            log::info!("{note}");
+        }
+        Ok(shows)
     }
 
     /// Runs what the window asked for: looks at the scan folder, moves the unused scans away or
@@ -187,19 +191,20 @@ impl crate::editor::LumapApp {
     /// lumap holds the one-lumap lock.
     pub(in crate::editor) fn run_unused_scans(&mut self, what: Do) {
         let scanning = self.scan.is_some();
-        let others = self.known_shows();
         let alone = crate::one_lumap::alone().map_err(str::to_string);
+        let ready = alone.and_then(|()| self.known_shows());
         match what {
             Do::Ask => {
-                let looked = alone.and_then(|()| unused::survey(&self.editor, scanning, others));
+                let looked =
+                    ready.and_then(|others| unused::survey(&self.editor, scanning, others));
                 self.panels.unused_scans = Some(match looked {
                     Ok(survey) => Ask::Listed(survey),
                     Err(why) => Ask::Refused(why),
                 });
             }
             Do::Remove(chosen) | Do::DeleteOld(chosen) => {
-                let done =
-                    alone.and_then(|()| unused::remove(&self.editor, scanning, others, &chosen));
+                let done = ready
+                    .and_then(|others| unused::remove(&self.editor, scanning, others, &chosen));
                 match done {
                     Ok(moved) => self.editor.status = moved.said(),
                     Err(why) => self.panels.unused_scans = Some(Ask::Refused(why)),

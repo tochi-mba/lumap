@@ -81,9 +81,10 @@ size while it was being scanned keeps the scan it had, and so do its surfaces.
 `<show>.scan` folder that nothing names any more, each with its size and when it last changed,
 and asks before it does anything. *Keep them* is the default (Enter and Escape keep them too);
 only *Move these scans away* moves them. From the command line, `lumap scans --clean
-show.lumap.toml` prints the same list and changes nothing; add `--yes` to move them. The command
-line reads the recent list and the setlist saved last, and refuses while that setlist is there
-but does not read. Both refuse
+show.lumap.toml` prints the same list and changes nothing; add `--yes` to move them. Both read
+the recent list and the setlist saved last (the window reads the playlist open in it too). They
+refuse while that setlist does not read or is on a drive that is not here, and say so when it
+was deleted. Both refuse
 while another lumap is open on the computer, since they cannot see what its Undo and Redo bring
 back; a lumap started with another settings folder cannot be seen at all, so close any other
 lumap first.
@@ -96,8 +97,8 @@ autosave; not any show, autosave or room mapping file in the show's own folder (
 `gala.lumap`, `gala.lumap.toml` and a copy a file manager made beside them all count); and not
 the shows on the recent list or in the playlist, wherever they are. Each counts by every scan
 and media name it holds and by any path in it that ends in the folder's name. A TOML file in the
-show's folder that is plainly not a show counts only by its text. The `walkaround` folder is
-never listed.
+show's folder that is plainly not a show counts only by its text. No folder whose
+name starts with `walkaround` (the walkaround photos) is ever listed.
 
 It lists nothing and says why while the show has never been saved, while a scan runs, during a
 show, while a rule is being tried, while a file that could be a show cannot be read as one (move

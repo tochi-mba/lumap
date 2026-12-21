@@ -454,3 +454,68 @@ fn what_was_moved_says_where_and_how_to_bring_it_back_and_a_folder_named_since_s
         "{said}"
     );
 }
+
+#[test]
+fn no_folder_named_walkaround_anything_is_ever_listed() {
+    let dir = folder("unused-walkaround");
+    let e = saved(&dir);
+    let root = scan_root(e.path.as_ref().unwrap());
+    for name in [
+        "walkaround",
+        "walkaround.photos-1",
+        "walkaround.take-1",
+        "Walkaround-old",
+        "left.take-a",
+    ] {
+        plant(&root.join(name), name);
+    }
+    assert_eq!(listed(&e), ["left.take-a"]);
+}
+
+#[test]
+fn the_setlist_saved_last_counts_and_a_missing_drive_refuses_while_a_deleted_one_is_skipped() {
+    use crate::settings::Settings;
+    let dir = folder("unused-setlist");
+    let recent = dir.join("recent.lumap.toml");
+    let mut settings = Settings {
+        recent: vec![recent.clone()],
+        ..Settings::default()
+    };
+    let loaded = [dir.join("loaded.lumap.toml")];
+    // No setlist: the recent list and the playlist open in the window.
+    let (shows, note) = unused::known_shows(&settings, &loaded).unwrap();
+    assert_eq!(shows, [recent.clone(), loaded[0].clone()]);
+    assert!(note.is_none());
+
+    // A saved setlist names a show elsewhere: it counts.
+    let setlist = dir.join("tonight.lumap-setlist.toml");
+    let elsewhere = dir.join("elsewhere").join("gala.lumap.toml");
+    std::fs::write(
+        &setlist,
+        format!("[[entries]]\npath = '{}'\n", elsewhere.display()),
+    )
+    .unwrap();
+    settings.last_setlist = Some(setlist.clone());
+    let (shows, _) = unused::known_shows(&settings, &[]).unwrap();
+    assert!(shows.contains(&elsewhere), "{shows:?}");
+
+    // There but not a setlist: refused.
+    std::fs::write(&setlist, "not a setlist {").unwrap();
+    let why = unused::known_shows(&settings, &[]).unwrap_err();
+    assert!(why.contains("does not read"), "{why}");
+
+    // Deleted from a folder that is here: skipped, and said.
+    std::fs::remove_file(&setlist).unwrap();
+    let (shows, note) = unused::known_shows(&settings, &[]).unwrap();
+    assert_eq!(shows, [recent]);
+    assert!(note.unwrap().contains("no longer there"));
+
+    // On a drive that is not here: refused.
+    settings.last_setlist = Some(
+        dir.join("unplugged")
+            .join("stick")
+            .join("show.lumap-setlist.toml"),
+    );
+    let why = unused::known_shows(&settings, &[]).unwrap_err();
+    assert!(why.contains("its folder is not here"), "{why}");
+}

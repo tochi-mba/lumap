@@ -8,7 +8,9 @@
 //! show as it is now; every state its undo and redo steps can bring back; the undo-tonight list;
 //! a scan the window loaded or named this session; every show, autosave or room mapping file in
 //! the show's own folder (`a.toml`, `a.lumap`, `a.lumap.toml` and copies a file manager makes
-//! beside them share `a.scan`); and the shows on the recent list and in the playlist. A file
+//! beside them share `a.scan`); and the shows on the recent list, in the playlist and in the
+//! setlist saved last (see [`known_shows`]). No folder whose name starts with `walkaround` is
+//! ever listed. A file
 //! counts by every scan and media name it holds and by any path in its text that ends in the
 //! folder's name.
 //!
@@ -263,11 +265,62 @@ pub(super) fn linked(path: &Path) -> String {
 
 /// True when `name` can be a scan folder this lists: a projector's own, or a take beside one.
 fn is_scan_name(name: &str) -> bool {
-    // The walkaround photos' folder (`walkaround_store::folder`) is not a scan.
-    if name.eq_ignore_ascii_case("walkaround") {
+    // The walkaround photos live in `walkaround` (`walkaround_store::folder`), and newer shows
+    // name folders like `walkaround.photos-...` from a field this code does not read. None of
+    // them is a scan this knows how to tell is unused, so no folder whose name starts with
+    // `walkaround` is ever listed, moved or deleted.
+    if name
+        .get(..10)
+        .is_some_and(|start| start.eq_ignore_ascii_case("walkaround"))
+    {
         return false;
     }
     folders::is_plain_name(name) || folders::take_of(name).is_some()
+}
+
+/// The show files lumap knows of besides the open one, any of which may name a scan here by
+/// its full path: the recent list, the shows in `loaded` (the playlist open in the window) and
+/// those in the setlist saved last. With them, a line to say when that setlist was deleted and
+/// is skipped. Refused while the saved setlist's folder is not here (a drive that is not
+/// plugged in), or the setlist is there and does not read.
+pub fn known_shows(
+    settings: &crate::settings::Settings,
+    loaded: &[PathBuf],
+) -> Result<(Vec<PathBuf>, Option<String>), String> {
+    let mut shows = settings.recent.clone();
+    shows.extend(loaded.iter().cloned());
+    let Some(path) = settings.last_setlist.as_deref() else {
+        return Ok((shows, None));
+    };
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    if path.symlink_metadata().is_err() {
+        if dir.is_dir() {
+            let note = format!(
+                "The setlist saved last, {}, is no longer there, so it was not read.",
+                path.display()
+            );
+            return Ok((shows, Some(note)));
+        }
+        return Err(format!(
+            "lumap knows of the setlist {}, and its folder is not here (a drive that is not \
+             plugged in?). Nothing is removed while lumap cannot read it: plug it in, or open \
+             another setlist in lumap.",
+            path.display()
+        ));
+    }
+    let read = std::fs::read_to_string(path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| lumap_core::playlist::Playlist::from_toml(&t).map_err(|e| e.to_string()));
+    let Ok(playlist) = read else {
+        return Err(format!(
+            "The setlist {} does not read, so lumap cannot tell which shows it names. Open it \
+             in lumap or remove it, then try again.",
+            path.display()
+        ));
+    };
+    let playlist = playlist.resolved_from(dir);
+    shows.extend(playlist.entries.iter().map(|e| PathBuf::from(&e.path)));
+    Ok((shows, None))
 }
 
 /// The scan folders right inside `root`. Refuses a link or junction where one would be.

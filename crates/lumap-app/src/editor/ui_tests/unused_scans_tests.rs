@@ -42,6 +42,7 @@ fn on_map(dir: &Path) -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::open(&show).unwrap());
     // No show another test left on the recent list counts here.
     h.state_mut().settings.recent.clear();
+    h.state_mut().settings.last_setlist = None;
     design_surfaces(&mut h);
     h
 }
@@ -140,4 +141,40 @@ fn moving_leaves_old_removed_scans_and_only_the_delete_button_deletes_them() {
         .collect();
     assert_eq!(moved.len(), 1, "the scan moved a moment ago stays");
     assert!(moved[0].join("left.take-old").join("scan.toml").is_file());
+}
+
+#[test]
+fn the_window_reads_the_setlist_saved_last_as_the_command_line_does() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = on_map(dir.path());
+    let old = dir.path().join("gala.scan").join("left.take-old");
+    // A show in another folder names the unused scan by its full path, and only the setlist
+    // saved last names that show.
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let mut other = demo_project();
+    other.outputs[0].scan = Some(old.display().to_string());
+    let other_show = elsewhere.join("other.lumap.toml");
+    other.save(&other_show).unwrap();
+    let setlist = dir.path().join("tonight.lumap-setlist.toml");
+    let text = format!("[[entries]]\npath = '{}'\n", other_show.display());
+    std::fs::write(&setlist, text).unwrap();
+    h.state_mut().settings.last_setlist = Some(setlist.clone());
+    open_window(&mut h);
+    assert!(
+        h.query_by_label(ALL_USED).is_some(),
+        "the saved setlist was not read"
+    );
+    click(&mut h, CLOSE);
+
+    // A saved setlist on a drive that is not here refuses.
+    let unplugged = dir.path().join("unplugged").join("show.lumap-setlist.toml");
+    h.state_mut().settings.last_setlist = Some(unplugged);
+    open_window(&mut h);
+    assert!(h
+        .query_by_label_contains("its folder is not here")
+        .is_some());
+    click(&mut h, CLOSE);
+    assert!(old.join("scan.toml").is_file());
 }
