@@ -30,10 +30,12 @@ fn last_light_room(hour: f64) -> Editor {
     e
 }
 
-/// One frame of the editor: the ambient tick (which tells Last Light the room), then every
-/// source drawn.
+/// One frame of the editor as the app runs it: the ambient tick (which tells Last Light the
+/// room), the project handed to the live sources (the frame's `sync_live_sources`, which is
+/// what turns the marked solid into a Last Light), then every source drawn.
 fn frame(e: &mut Editor) -> Arc<Frame> {
     let _ = e.tick_ambient(1.0);
+    e.sync_live_sources();
     e.poll_sources_now(true);
     Arc::clone(e.sources.frame("ll").unwrap())
 }
