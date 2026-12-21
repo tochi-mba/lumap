@@ -35,6 +35,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
 | `/music/volume` | How loud the songs are | 0 to 1 | `/music/volume 0.7` | no |
+| `/music/outside` | Move the music looks with music other apps play | 0 or 1 | `/music/outside 1` | no |
 
 ## /record
 
@@ -56,6 +57,11 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/resume` | Hand the room back to its own rules | nothing, or 1; 0 is ignored | `/ambient/resume 1` | no |
 | `/ambient/night` | Toggle Evening wind-down warm-amber filter and brightness ceiling | 0 or 1 | `/ambient/night 1` | no |
 | `/ambient/follower/pin` | Pin all follower screens onto their current wall, or unpin to resume following | 0 or 1 | `/ambient/follower/pin 1` | no |
+| `/ambient/follower/<id>/pin` | Pin one follower screen onto its current wall, or unpin it | 0 or 1; nothing toggles | `/ambient/follower/reading/pin 1` | no |
+| `/ambient/follower/zone` | Switch the follower screens to a zone's layout, or leave it | a zone's name; empty or 0 leaves | `/ambient/follower/zone "desk"` | no |
+| `/ambient/focus` | Focus / Do Not Disturb on or off | 0 or 1; nothing toggles | `/ambient/focus 1` | no |
+| `/ambient/path_light` | Start the night Path Light glow; 0 ends it | 1 or 0 | `/ambient/path_light 1` | no |
+| `/ambient/last_light/wake` | Set the nightstand dock's sunrise wake time; anything but a number turns it off | minutes after midnight, 0 to 1439 | `/ambient/last_light/wake 420` | no |
 | `/ambient/grab` | Enable or disable room grab-and-snap movement | 0 or 1 | `/ambient/grab 1` | no |
 | `/ambient/active` | Only sent back: 1 while the scene is on the wall | not answered | `/ambient/active 1` | no |
 | `/ambient/enabled` | Comes on between shows by itself | 0 or 1 | `/ambient/enabled 1` | no |
@@ -130,6 +136,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/game/vibration_percent` | How strongly they vibrate | 0 to 100 | `/game/vibration_percent 70` | no |
 | `/game/rumble` | Vibrate the player's controller | 0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz | `/game/rumble heartbeat` | no |
 | `/game/hello` | A game's answer to `/lumap/hello`: it hears lumap | 1 | `/game/hello 1` | no |
+| `/game/sound/place` | Play a game sound from a place in the room on the room's speakers | text: sound, x, y (0 to 1) and gain | `/game/sound/place "brick 0.2 0.5 1"` | no |
 | `/game/lightbar` | The controller's light while a game runs; release hands it back | a colour name, #RRGGBB, r,g,b, r,g,b,on,off, or release | `/game/lightbar #E86F2C` | no |
 | `/game/lamp/<number>/rgb` | One lamp's own colour: #RRGGBB, r,g,b or a name; room follows the room again | text | `/game/lamp/2/rgb #FF8428` | no |
 | `/game/lamp/<number>/follow` | That lamp glows with the room's colour | 0 or 1 | `/game/lamp/2/follow 1` | no |
@@ -147,6 +154,19 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/lightbar/brightness` | Room lamp brightness | 0 to 1 | `/lightbar/brightness 0.6` | yes |
 | `/lightbar/mode` | What drives it: show, ambient, manual or off | text | `/lightbar/mode ambient` | no |
 | `/lightbar/effect` | How it moves: solid, breathe, candle or pulse | text | `/lightbar/effect candle` | no |
+
+## /tool_stage
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/tool_stage/button` | Press a button on the open tool stage | up, down, left, right, select or back | `/tool_stage/button select` | no |
+
+## /lumap
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/lumap/stage/audio/sfx_at` | Play a game sound from a point on a surface; lumap answers the game with `/lumap/stage/audio/mix` | text: sound, surface, u, v (0 to 1), then volume and pitch if you like | `/lumap/stage/audio/sfx_at "brick wall 0.5 0.5"` | no |
+| `/lumap/stage/audio/emitter_pos` | Say where a sound of the game is in the room; lumap answers the game with its mix | text: id, x, y, z, then radius if you like | `/lumap/stage/audio/emitter_pos "engine 1.0 0.5 2.0"` | no |
 
 ## /notify
 
@@ -179,8 +199,8 @@ While Game Mode is on, lumap sends what the camera sees, the players and the pho
 | `/lumap/zone/<id>` | Movement or presence in a camera zone | 0 to 1 | `/lumap/zone/door 0.8` |
 | `/lumap/stage/point/0` | A light the camera sees, where it is on the stage, as in `stage.json` | across and down the stage, strength, each 0 to 1, and 1 while it is seen (0 once when it is gone) | `/lumap/stage/point/0 0.42 0.61 0.9 1` |
 | `/lumap/stage/hand/<n>` | Tracked hand n (0 to 11), where it is on the stage, as in stage.json | x, y (0 to 1), pinch (0 or 1), seen (1 while seen, 0 once when gone), depth z_m (0 if 2D), confidence (0 to 1) | `/lumap/stage/hand/0 0.42 0.61 0 1 0.0 0.95` |
-| `/lumap/stage/touch/<id>` | Wall touch on the stage from dwell buttons, shadow touch, two-camera touch or a depth bridge | x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released) | `/lumap/stage/touch/wall 0.50 0.40 0.015 1` |
-| `/lumap/stage/viewer/0` | Smoothed viewer eye position and head aim on the stage | x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost) | `/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1` |
+| `/lumap/stage/touch/<id>` | Somebody staying in a camera zone, sent as a touch at the middle of the stage (x and y are 0.5) | x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released) | `/lumap/stage/touch/door 0.50 0.50 0.8 1` |
+| `/lumap/stage/viewer/0` | Planned, not sent yet: a viewer's eye position and head aim from a depth sensor | x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost) | `/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1` |
 | `/lumap/stage/pointer/<n>` | Gyro controller pointer n (0 to 7) on the stage with trigger state and player lightbar colour | x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1) | `/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17` |
 | `/lumap/player/<seat>/here` | A controller took that player's seat, or left it | 1 or 0 | `/lumap/player/2/here 1` |
 | `/lumap/player/<seat>/colour` | That player's colour | red, green, blue, each 0 to 1 | `/lumap/player/1/colour 0.91 0.44 0.17` |
@@ -189,7 +209,7 @@ While Game Mode is on, lumap sends what the camera sees, the players and the pho
 | `/lumap/hello` | Once a second; answer with `/game/hello` on lumap's own port | 1 | `/lumap/hello 1` |
 | `/lumap/point/0` | The brightest moving spot the camera sees, such as a torch | across and down the camera's picture, and strength, each 0 to 1 | `/lumap/point/0 0.42 0.61 0.9` |
 | `/lumap/hand/<n>` | Tracked hand n (0 to 11) in the camera's picture; first 3 numbers match /lumap/hand/0 | x, y (0 to 1), pinch (0 or 1), seen (0 or 1), depth z_m (0 if 2D), confidence (0 to 1) | `/lumap/hand/0 0.42 0.61 1 1 0.0 0.95` |
-| `/lumap/stage/body/<id>/joint/<idx>` | External depth-bridge 3D skeleton joint position when a Kinect sensor streams bodies | x, y, z_m, confidence (0 to 1) | `/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0` |
+| `/lumap/stage/body/<id>/joint/<idx>` | Planned, not sent yet: a skeleton joint from a depth sensor such as a Kinect | x, y, z_m, confidence (0 to 1) | `/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0` |
 | `/lumap/gamepad/steer` | The phone game pad's stick | -1 to 1 | `/lumap/gamepad/steer -0.4` |
 | `/lumap/gamepad/pointer` | Where a finger is across the phone game pad | 0 to 1 | `/lumap/gamepad/pointer 0.5` |
 | `/lumap/gamepad/launch` | The phone game pad's launch button | 1 | `/lumap/gamepad/launch 1` |

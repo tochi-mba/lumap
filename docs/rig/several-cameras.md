@@ -68,9 +68,9 @@ result says what the new camera adds (*Sees 18% the wall camera cannot; agrees w
 
 ## Walkaround
 
-At the end of a scan lumap now asks for **one** extra photo automatically only when it knows it
-will help (see [Scan the room](scan.md#one-more-look-only-when-it-helps)). *Use walkaround* (Rig's
-Camera card) remains available when you want to add extra views by hand from around the room, with
+At the end of a scan lumap says when one look was enough (see
+[Scan the room](scan.md#one-more-look-only-when-it-helps)). *Use walkaround* (Rig's
+Camera card) is there when you want to add extra views by hand from around the room, with
 no fixed count of three. *Take photo from here* keeps what the camera sees; a photo from where the
 last one was taken is refused (*carry it to the next spot first*). A spot that matches the room's
 scan takes its map of the wall; a spot somewhere new offers *Scan from this spot*, which scans
@@ -154,8 +154,5 @@ Standard RGB cameras remain the first-class default: one webcam handles scans, z
 and adding a second RGB camera unlocks blind-spot coverage, eye-safe beam dimming, and two-view
 triangulated wall touch.
 
-In rooms run in near-total darkness, an optional external depth bridge (such as Kinect v1 over USB
-2.0 + 12V adapter at 640x480 with 2 full skeletons, or Kinect v2 over dedicated USB 3.0 + PC
-adapter at 512x424 ToF depth with 6 full skeletons and `FaceFrame`) streams person masks, 3D bodies,
-and 1-3 cm wall taps without visible light. Whenever depth frames pause for 1.5 seconds, lumap
-returns cleanly to standard webcam mode.
+A depth sensor for rooms run in near-total darkness, such as a Kinect, is planned; lumap does not
+take a depth feed yet.

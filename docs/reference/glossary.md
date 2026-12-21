@@ -577,12 +577,12 @@ A shape on a surface that hides part of it. Every mask is a cut-out or a window.
 
 More about it: [Masks and pins](../design/masks-and-pins.md).
 
-Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [Room spots](../rig/room-spots.md).
+Used on: [The window](../get-started/window.md), [The Calibration Studio](../rig/calibration-studio.md), [Check the alignment](../rig/alignment.md), [Room spots](../rig/room-spots.md), [Room effects](../design/room-effects.md), [Design on the room](../design/design-on-the-room.md).
 
 <details>
-<summary>and 8 more</summary>
+<summary>and 6 more</summary>
 
-[Room effects](../design/room-effects.md), [Design on the room](../design/design-on-the-room.md), [AI Companion](../interactive/companion.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [What's new in lumap 0.12](whats-new/0-12.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
+[AI Companion](../interactive/companion.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [What's new in lumap 0.12](whats-new/0-12.md), [The game kit](../developers/game-kit.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -3133,7 +3133,7 @@ Also: certificate.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
-Used on: [Scan the room](../rig/scan.md), [Troubleshooting](troubleshooting.md).
+Used on: [Troubleshooting](troubleshooting.md).
 
 ### VPN
 
@@ -3411,7 +3411,7 @@ Also: SDK.
 
 More about it: [Companion clients for Python and Node](../developers/companion-clients.md).
 
-Used on: [The camera](../rig/camera.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+Used on: [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
 
 ### LLM
 
@@ -3429,7 +3429,7 @@ Also: Focus mode.
 
 More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
 
-Used on: [Parts of the day](../ambient/day-parts.md), [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Parts of the day](../ambient/day-parts.md), [Phone remote](../interactive/phone-remote.md), [OSC addresses](osc.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Saved room Atmospheres
 
@@ -3629,7 +3629,7 @@ Used on: [Parts of the day](../ambient/day-parts.md), [What's new in lumap 0.16]
 
 ### Path Light (60 s)
 
-A low warm amber glow projected along floor or doorway surfaces for 60 seconds after dark, triggerable from Nightstand Dock or stand-up automations.
+A low warm amber glow over the whole show for 60 seconds after dark, triggerable from Nightstand Dock or stand-up automations.
 
 Also: Path light.
 
@@ -3651,7 +3651,7 @@ Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Private Second Screen
 
-Keeps personal notices, full Companion answers, and per-seat party game hands private on authorized phones instead of shared walls.
+Keeps personal notices and full Companion answers private on authorized phones instead of shared walls.
 
 Also: Keep personal on phone.
 

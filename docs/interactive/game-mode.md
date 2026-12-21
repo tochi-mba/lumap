@@ -51,15 +51,14 @@ closes* shows the ambient scene when the game stops, and not a black wall.
 ### Vision OSC payloads
 
 While Game Mode streams vision over UDP (port `9001` by default), lumap sends every tracked hand,
-wall touch, light spot, zone, and viewer head pose in one steady format across webcams, dual
-cameras, and external depth bridges:
+light spot and zone, and a touch for somebody staying in a zone, in one steady format:
 
 | Address | Arguments | Notes |
 |---|---|---|
 | `/lumap/hand/<n>` | `[x, y, pinch, seen, z_m, confidence]` | Camera space (`n = 0..11`, capped at 12 hands / 6 people). First 3 floats match legacy `/lumap/hand/0`; `z_m` is `0.0` for 2D webcams. |
 | `/lumap/stage/hand/<n>` | `[x, y, pinch, seen, z_m, confidence]` | Stage space (`0..1`), matching `stage.json`. Sends `seen = 0` once when a hand leaves. |
-| `/lumap/stage/touch/<id>` | `[x, y, depth_m_or_strength, touching]` | Shared by dwell buttons, single-camera shadow touch, two-camera touch, and depth bridges (`touching = 1` on contact, `0` once on release). |
-| `/lumap/stage/viewer/0` | `[x, y, z, yaw, pitch, seen]` | Smoothed viewer eye pose (`yaw` and `pitch` in radians; `seen = 0` once when lost). |
+| `/lumap/stage/touch/<id>` | `[x, y, depth_m_or_strength, touching]` | Somebody staying in a camera zone, sent at the middle of the stage (`x` and `y` are `0.5`; `touching = 1` while they stay, `0` once when they leave). Touches from shadows, two cameras or a depth sensor are planned. |
+| `/lumap/stage/viewer/0` | `[x, y, z, yaw, pitch, seen]` | Planned, not sent yet: a viewer's eye pose from a depth sensor (`yaw` and `pitch` in radians; `seen = 0` once when lost). |
 | `/lumap/stage/pointer/<n>` | `[x, y, aiming, trigger, r, g, b]` | Gyro controller pointer (`n = 0..7`) with player lightbar RGB (`0..1`). Mirrors seat `0` onto `/lumap/point/0` when trigger is held and no camera torch/laser spot is active. |
 | `/lumap/stage/point/0` | `[x, y, strength, seen]` | Brightest moving spot on the stage. |
 | `/lumap/point/0` | `[x, y, strength]` | Brightest moving spot in the camera's picture. |

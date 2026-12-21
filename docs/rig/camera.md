@@ -74,9 +74,7 @@ Each camera has a purpose, and the app says in a few words what it is:
 
 A phone camera often shows the room a second or more after it happened. lumap judges each
 picture against what the projector showed when that picture was taken, so a moving show does
-not read as somebody's shadow, even with a camera 1.5 seconds late. An effect that takes a
-person's shadow waits until it has kept its shape for about a second: stand still a moment
-longer than the camera lags, and somebody walking past is never taken.
+not read as somebody's shadow, even with a camera 1.5 seconds late.
 
 ## When the camera is on
 
@@ -106,21 +104,11 @@ further, and each is off until you turn it on:
 
 ## Standard webcam vs optional dark-room depth sensors
 
-Standard RGB webcams (Tier 1) are the default and need no extra drivers, adapters, or sidecars on
+Standard RGB webcams are what lumap uses, and they need no extra drivers, adapters, or sidecars on
 Windows, macOS, or Linux.
 
-For pitch-black rooms where RGB webcams cannot see people or wall touches, lumap also accepts an
-optional local depth and body feed (Tier 2) such as the Windows Kinect sidecar
-(`lumap-kinect-bridge.exe` placed beside `lumap.exe`):
-
-| Sensor | Resolution & streams | Tracking & power trade-offs |
-|---|---|---|
-| Standard webcam (Tier 1 default) | RGB video (640x480 to 1080p) | Zero extra software; needs room or projector light to see people and shadows. |
-| Kinect v1 (Xbox 360 / Microsoft 1414) | 640x480 depth + player-index mask + IR (SDK v1.8) | 2 full skeletons + up to 6 player positions; runs over USB 2.0 + external 12V adapter; slightly wider minimum range and softer edges than v2. |
-| Kinect v2 (Xbox One / Windows v2) | 512x424 active ToF depth + IR + `BodyIndexFrame` (SDK v2.0) | 6 full skeletons + `FaceFrame` head pose; sharper dark-room edges and 1-3 cm wall tap accuracy; requires a dedicated USB 3.0 controller + Xbox One PC USB 3.0 Adapter (or 12V mod). |
-
-If the external depth sensor is unplugged or the sidecar stops for 1.5 seconds, lumap falls back
-automatically to standard webcam tracking without interrupting a live show.
+A depth sensor for pitch-black rooms, such as a Kinect, is planned. lumap does not take a depth or
+body feed yet, so in a dark room it sees only what a webcam can see.
 
 ## Use my phone
 

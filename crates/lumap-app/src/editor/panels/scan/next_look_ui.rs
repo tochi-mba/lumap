@@ -4,6 +4,10 @@
 //! asks once with one signal-coloured button ("Take one more look") and one plain dismissal
 //! ("Good enough"), auto-dismisses after 20 seconds without losing the scan, and offers two
 //! ways to take the photo: "With this camera" or "With another phone".
+//!
+//! Nothing takes that photo yet: the buttons only change this card's words. Until the capture is
+//! built, `OFFER_ONE_MORE_LOOK` keeps the offer off the screen, so the app never says it is
+//! taking a photo it does not take. The calm "One look was enough." lines still show.
 
 use super::next_look_decide::{
     evaluate_scan, FitOutcome, NextLookOffer, OneLookDecision, PROMPT_TIMEOUT_SECS,
@@ -21,6 +25,10 @@ enum TakeMode {
     /// Open the plain-HTTP-friendly photo upload door from another phone.
     AnotherPhone,
 }
+
+/// Whether the "Take one more look" offer is shown. Off until something projects the tags,
+/// takes the photo and fits it (`evaluate_follow_up_fit` has no caller yet).
+const OFFER_ONE_MORE_LOOK: bool = false;
 
 /// Ephemeral per-scan state stored in egui temp data so we do not expand `ScanUi`.
 #[derive(Debug, Clone)]
@@ -61,17 +69,29 @@ pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, labels: &[String], scan_k
         })
     });
 
+    let showing_offer = draw_decision(ui, &decision, now, &mut prompt);
+    ui.ctx().data_mut(|d| d.insert_temp(state_id, prompt));
+    showing_offer
+}
+
+/// Draws what `decision` asks for; `true` while the offer card is shown.
+fn draw_decision(
+    ui: &mut egui::Ui,
+    decision: &OneLookDecision,
+    now: f64,
+    prompt: &mut PromptState,
+) -> bool {
     if let Some(outcome) = &prompt.outcome {
         status_line(ui, &outcome.message(), false);
-        ui.ctx().data_mut(|d| d.insert_temp(state_id, prompt));
         return false;
     }
 
     let mut showing_offer = false;
-    match &decision {
+    match decision {
         OneLookDecision::Flat | OneLookDecision::GoodEnough | OneLookDecision::NoGain => {
             status_line(ui, &decision.summary_line(), true);
         }
+        OneLookDecision::Ask(_) if !OFFER_ONE_MORE_LOOK => {}
         OneLookDecision::Ask(offer) => {
             let elapsed = (now - prompt.shown_at).max(0.0);
             if prompt.taking.is_none() && !prompt.dismissed && elapsed >= PROMPT_TIMEOUT_SECS {
@@ -81,12 +101,10 @@ pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, labels: &[String], scan_k
                 status_line(ui, "Scan kept. No extra photo taken.", true);
             } else {
                 showing_offer = true;
-                draw_offer_card(ui, offer, elapsed, &mut prompt);
+                draw_offer_card(ui, offer, elapsed, prompt);
             }
         }
     }
-
-    ui.ctx().data_mut(|d| d.insert_temp(state_id, prompt));
     showing_offer
 }
 
@@ -292,6 +310,35 @@ mod tests {
         h.get_by_label("Good enough, keep this scan").click();
         h.run_steps(2);
         assert!(h.state().1.dismissed);
+    }
+
+    #[test]
+    fn no_offer_to_take_a_photo_while_nothing_takes_it() {
+        let prompt = PromptState {
+            shown_at: 0.0,
+            dismissed: false,
+            taking: None,
+            outcome: None,
+        };
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(520.0, 220.0))
+            .build_ui_state(
+                |ui, (decision, st): &mut (OneLookDecision, PromptState)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    assert!(!draw_decision(ui, decision, 1.0, st));
+                },
+                (OneLookDecision::Ask(sample_offer()), prompt),
+            );
+        h.run_steps(2);
+        assert!(h.query_by_label("Take one more look").is_none());
+        assert!(h
+            .query_by_label("Take one more look with another phone")
+            .is_none());
+        assert!(h.query_by_label_contains("takes the photo").is_none());
     }
 
     #[test]

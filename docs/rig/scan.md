@@ -86,18 +86,8 @@ At the end of a scan, lumap checks whether one extra photo from another spot is 
 1. If one flat plane explains at least 95 % of the readings within noise and neither shadow nor glare
    covers more than 2 % of the picture, it says *One look was enough: this wall is flat.*
 2. If every found surface corner is already known within 1 camera pixel, it says *One look was enough.*
-3. Otherwise it tests eight viewpoints around the camera (20 and 35 degrees to each side, plus
-   lower and higher) and offers the best one only when it at least halves the worst corner's doubt
-   or uncovers at least 2 % of the picture behind known steps.
-
-When it asks, it names the gain in plain words (for example: *One photo from the left would show
-the side of Box 2 and set its size.*) with one highlighted button (**Take one more look**) and a
-plain **Good enough**. If ignored for 20 seconds, the prompt hides itself and the scan stays saved.
-Choose **With this camera** to hold the scanning camera still in the suggested spot, or **With
-another phone** to send one photo over your home network through `POST /api/photo/upload` (which
-also works on the plain `http://` link without trusting the self-signed certificate). A follow-up
-photo needs at least 12 tags and a fit error of 2 px or less; otherwise lumap says *That photo did
-not fit. Nothing was changed.*
+3. Otherwise it says nothing. Asking for one extra photo from a better spot, and taking it, is
+   planned.
 
 ## Put the scan right
 

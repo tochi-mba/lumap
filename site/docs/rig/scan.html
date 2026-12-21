@@ -263,18 +263,9 @@ they stay disabled with <em>Stop the show first</em>.</p>
 <li>If one flat plane explains at least 95 % of the readings within noise and neither shadow nor <a class="term" data-term="glare" href="calibration-studio.html">glare</a>
 covers more than 2 % of the picture, it says <em>One look was enough: this wall is flat.</em></li>
 <li>If every found surface corner is already known within 1 camera pixel, it says <em>One look was enough.</em></li>
-<li>Otherwise it tests eight <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoints</a> around the camera (20 and 35 degrees to each side, plus
-lower and higher) and offers the best one only when it at least halves the worst corner's doubt
-or uncovers at least 2 % of the picture behind known steps.</li>
+<li>Otherwise it says nothing. Asking for one extra photo from a better spot, and taking it, is
+planned.</li>
 </ol>
-<p>When it asks, it names the gain in plain words (for example: <em>One photo from the left would show
-the side of Box 2 and set its size.</em>) with one highlighted button (<strong>Take one more look</strong>) and a
-plain <strong>Good enough</strong>. If ignored for 20 seconds, the prompt hides itself and the scan stays saved.
-Choose <strong>With this camera</strong> to hold the scanning camera still in the suggested spot, or <strong>With
-another phone</strong> to send one photo over your home network through <code>POST /api/photo/upload</code> (which
-also works on the plain <code>http://</code> link without trusting the <a class="term" data-term="self-signed-certificate" href="../interactive/phone-remote.html">self-signed certificate</a>). A follow-up
-photo needs at least 12 tags and a fit error of 2 px or less; otherwise lumap says <em>That photo did
-not fit. Nothing was changed.</em></p>
 <h2 id="put-the-scan-right">Put the scan right <a class="heading-link" href="#put-the-scan-right" aria-label="Link to: Put the scan right"><span aria-hidden="true">#</span></a></h2>
 <p>The result says where it could not read the wall, as numbered spots. Point at one to see what to do.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Put the scan right"><table class="api-table">

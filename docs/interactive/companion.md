@@ -125,9 +125,10 @@ the picture it gets:
 - **One-Box conversation & Companion manners.** Instead of juggling separate buttons, type natural
   requests in the Companion card or Phone Remote (`put a clock on the wall`, `quiet for an hour`,
   `show only clock and companion`, `undo all that`) using `POST /api/companion/tell`. Hold an open
-  palm in front of a camera (or tap *Quiet for an hour* / *Never speaks*) to hush spoken replies;
-  tap *Hide the ambient room pieces* / *Wake up* / *Only when I talk to it* anytime (always-on
-  wake word capture waits on future built-in speech recognition). Speaker output pans
+  palm in front of a camera (or tap *Quiet for an hour*) to hush spoken replies; tap *Hide the
+  ambient room pieces* or *Wake up* anytime. It speaks only when you talk to it; choosing that
+  yourself is planned, and so is always-on wake word capture, which waits on built-in speech
+  recognition. Speaker output pans
   horizontally to match the companion's position on the wall across stereo or surround outputs.
 - **Fast small-talk mind, memory, queue & daily budget.** When no outside AI is listening and
   Claude is set up under *Settings... > Companion / AI* (*Claude key*), small talk runs a light,

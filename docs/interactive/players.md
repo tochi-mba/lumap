@@ -46,8 +46,8 @@ Up to **eight players** can also join straight from their phones by scanning the
 free seat and colour (using Seat 1 as host when no PC controller holds host rights), gets a tailored
 touch pad for the running game with haptic taps, keeps its seat alive on heartbeat, and pauses or
 yields cleanly if the phone sleeps or disconnects. Only the host seat (or *Full remote*) can change
-round difficulty or restart an active round, and secret card/prompt games keep each seat's hand
-strictly private on that phone.
+round difficulty or restart an active round. Secret hands, a card or prompt shown only on one
+player's phone, are planned: no game deals one yet.
 
 ## The crowd has a say
 

@@ -39,7 +39,7 @@ to what one change can finish: split a bigger one.
   images, video via an `ffmpeg` subprocess (`video/`; a film nothing shows rests and comes back where its clock is), image sequences and GIFs, generators,
   songs (`audio/`: `ffprobe` for length and title, `listen.rs` finds tempo, bars and loud
   passages in decoded samples, `player.rs` plays through `ffplay` behind the `AudioOut` trait
-  with a `FakeOut` for tests), the frame clock, the Spout receiver (`spout.rs`, native on
+  with a `FakeOut` for tests), the frame clock, the Spout receiver (`live_input/spout.rs`, native on
   Windows behind the `spout` feature, stub elsewhere), `SourceSet` (every source of a project,
   polled per frame), and `record/` (the video writer: an ffmpeg child fed raw frames, the
   encoder choice, the fragmented file that plays however it ends, `FakeEncoders` for tests).
@@ -52,20 +52,28 @@ to what one change can finish: split a bigger one.
   `wire.rs` the slim state it is sent, `roles.rs` what each link may do, `auth.rs` a token per
   role, `nics.rs` which network a link points at; the page is `assets/remote.html` with
   `remote.css`, `remote.js` and `remote-ask.js`, tested by `tests/remote/`; QR modules).
+- `crates/lumap-vision/`: computer vision, pure and deterministic (no camera, threads or I/O):
+  structured-light scans, finding surfaces, tracking lights, hands, motion and shadows, and the
+  room effects drawn from them.
+- `crates/lumap-session/`: the headless editor behind the app: `state/` (the `Editor` and every
+  edit), scans, settings, autosave, the updater, the camera's vision worker and the AI assistant.
 - `crates/lumap-app/`: the `lumap` binary. `cli.rs` (render/validate/migrate/new),
-  `settings.rs` (preferences file), `theme.rs` (visuals and icon), `autosave.rs`,
-  `watchdog.rs`, and `editor/`: `state/` (all edits, headless: `mod.rs` core and params,
+  `crates/lumap-session/src/settings.rs` (preferences file), `theme.rs` (visuals and icon),
+  `crates/lumap-session/src/autosave.rs`, `crates/lumap-session/src/watchdog.rs`,
+  `crates/lumap-session/src/state/` (all edits, headless: `mod.rs` core and params,
   `objects.rs` outputs/surfaces/sources, `control.rs` OSC/cues/MIDI/remote, `music.rs` the
-  cue transport, the songs and make-the-show, `session.rs` files and show mode), `jukebox.rs`
+  cue transport, the songs and make-the-show, `session.rs` files and show mode),
+  `crates/lumap-sources/src/jukebox.rs`
   (plays the soundtrack along the cue clock and tells the cues to wait for late sound),
-  `showmaker.rs` (reads and listens to songs on a thread), `panels/` (egui: `mod.rs` menus/tree/status, `inspectors.rs`,
-  `control.rs` cue panel and controller section, `dialogs.rs`), `canvas.rs`, `stage.rs`,
+  `crates/lumap-sources/src/showmaker.rs` (reads and listens to songs on a thread), and
+  `editor/`: `panels/` (egui: `mod.rs` menus/tree/status, `inspectors.rs`,
+  `steps/show.rs` cue panel and `steps/controllers.rs` controller section, `dialogs.rs`), `canvas.rs`, `stage.rs`,
   `handles.rs`, `outputs.rs` (output windows), `thumbs.rs`, `ui_tests/` (egui_kittest drives
   the real UI).
-- `crates/lumap-app/src/editor/record/`: recording the show through the camera. `mod.rs`
+- `crates/lumap-sources/src/recorder/`: recording the show through the camera. `mod.rs`
   (`Recorder`: off, waiting, recording, finishing), `writer.rs` (the paced thread: 30 slots a
   second on its own clock, never a backlog), `files.rs` (folders, names, takes, leftovers, free
-  space), `app.rs` (who may start and stop it, the close hold). A transport command like
+  space), `crates/lumap-app/src/editor/record/app.rs` (who may start and stop it, the close hold). A transport command like
   `/cue/go` (`/record/*`), not a project parameter. It takes the hub's one camera stream and
   never opens a second.
 - `site/`: the GitHub Pages site (static, no build step on Pages; REX ink/signal style shared
@@ -84,7 +92,7 @@ to what one change can finish: split a bigger one.
   choices; never add a third colour. `LumapApp::frame` applies the theme on its first frame.
   Visual changes: rerun the ignored `render_doc_screenshots` test (DX12 locally) and commit the
   images.
-- `crates/lumap-app/src/update/`: the updater. `offer.rs` (release JSON to an offer, version
+- `crates/lumap-session/src/update/`: the updater. `offer.rs` (release JSON to an offer, version
   rules, SHA-256) and `flow.rs` (every decision over the persisted `UpdateSettings`) are pure
   and fully unit-tested; `worker.rs` fetches through a `Fetcher` (the default runs `curl`, so
   no HTTP crate) on a thread; `mod.rs` ties them to the editor. Rules: nothing happens during a
