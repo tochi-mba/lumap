@@ -13,7 +13,7 @@
 //! Light source is shown on, whose ledges hold the light longest.
 
 use crate::{Frame, FrameSource, ShowHour, SourceSet};
-use lumap_core::last_light::{LastLightConfig, LastLightScan, LedgeSpan};
+use lumap_core::last_light::{Bedtime, LastLightConfig, LastLightScan, LedgeSpan};
 use lumap_core::project::Project;
 use lumap_core::sun::SunLocation;
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ use std::sync::Arc;
 /// Key under [`Project::extra`] listing source ids that run Last Light.
 pub const LAST_LIGHT_SOURCES_EXTRA_KEY: &str = "last_light_sources";
 /// Key under [`Project::extra`] storing Last Light settings.
-pub const LAST_LIGHT_EXTRA_KEY: &str = "last_light";
+pub use lumap_core::last_light::LAST_LIGHT_EXTRA_KEY;
 
 const FRAME_BASE_SIZE: u32 = 192;
 
@@ -72,55 +72,36 @@ impl Default for LastLightParams {
 }
 
 impl LastLightParams {
-    /// Reads parameters from `project.extra["last_light"]` and `project.ambient.location`.
+    /// Reads parameters from `project.extra["last_light"]` and `project.ambient.location`,
+    /// through [`LastLightConfig::from_project_extra`]: the one reader of those settings, so
+    /// the design panel shows what the light itself plays.
     #[must_use]
     pub fn from_project(project: &Project) -> Self {
-        let mut out = Self {
-            location: project.ambient.location,
-            ..Self::default()
+        Self::from_config(
+            &LastLightConfig::from_project_extra(project),
+            project.ambient.location,
+        )
+    }
+
+    /// The panel's view of `config` (already sanitised), with the room's `location`.
+    /// Under a real-sunset bedtime the clock bedtime shows its default, `23:00`.
+    #[must_use]
+    pub fn from_config(config: &LastLightConfig, location: Option<SunLocation>) -> Self {
+        let defaults = Self::default();
+        let (real_sunset, bedtime_hour, bedtime_minute) = match config.bedtime {
+            Bedtime::Clock(t) => (false, t.hour, t.minute),
+            Bedtime::RealSunset => (true, defaults.bedtime_hour, defaults.bedtime_minute),
         };
-        let Some(tbl) = project
-            .extra
-            .get(LAST_LIGHT_EXTRA_KEY)
-            .and_then(|v| v.as_table())
-        else {
-            return out;
-        };
-        #[allow(clippy::redundant_closure_for_method_calls)]
-        {
-            if let Some(bed) = tbl.get("bedtime").and_then(|v| v.as_table()) {
-                out.real_sunset = bed.get("mode").and_then(|v| v.as_str()) == Some("real_sunset");
-                if let Some(h) = bed.get("hour").and_then(|v| v.as_integer()) {
-                    out.bedtime_hour = h.clamp(0, 23) as u8;
-                }
-                if let Some(m) = bed.get("minute").and_then(|v| v.as_integer()) {
-                    out.bedtime_minute = m.clamp(0, 59) as u8;
-                }
-            }
-            if let Some(t) = tbl.get("takes_minutes").and_then(|v| v.as_integer()) {
-                out.takes_minutes = t.clamp(5, 90) as u32;
-            }
-            if let Some(wake) = tbl.get("wake_me").and_then(|v| v.as_table()) {
-                let h = wake
-                    .get("hour")
-                    .and_then(|v| v.as_integer())
-                    .unwrap_or(7)
-                    .clamp(0, 23) as u8;
-                let m = wake
-                    .get("minute")
-                    .and_then(|v| v.as_integer())
-                    .unwrap_or(0)
-                    .clamp(0, 59) as u8;
-                out.wake_me = Some((h, m));
-            }
+        Self {
+            real_sunset,
+            bedtime_hour,
+            bedtime_minute,
+            takes_minutes: config.takes_minutes,
+            wake_me: config.wake_me.map(|t| (t.hour, t.minute)),
+            night_glow_pct: config.night_glow_pct,
+            night_glow_pos: config.night_glow_pos,
+            location,
         }
-        if let Some(g) = tbl
-            .get("night_glow_pct")
-            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
-        {
-            out.night_glow_pct = (g as f32).clamp(0.0, 15.0);
-        }
-        out
     }
 
     /// Writes these Last Light parameters into `project.extra` without touching `SCHEMA_VERSION`,

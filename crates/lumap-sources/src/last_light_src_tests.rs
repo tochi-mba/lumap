@@ -175,3 +175,53 @@ fn a_room_told_before_the_solid_became_last_light_still_reaches_it() {
     let day = src.frame(0.0).unwrap();
     assert!(day.pixel(0, i64::from(day.height) - 1)[0] > 150, "daylight");
 }
+
+#[test]
+fn the_design_panel_reads_last_light_settings_exactly_as_the_light_does() {
+    let mut project = Project::default();
+    let config = LastLightConfig {
+        bedtime: Bedtime::Clock(ClockTime::new(21, 50)),
+        takes_minutes: 60,
+        wake_me: Some(ClockTime::new(6, 30)),
+        night_glow_pct: 12.0,
+        night_glow_pos: [0.2, 0.7],
+        ..LastLightConfig::default()
+    };
+    config.save_to_project_extra(&mut project);
+    let panel = LastLightParams::from_project(&project);
+    let light = LastLightConfig::from_project_extra(&project);
+    assert_eq!(panel, LastLightParams::from_config(&light, None));
+    assert_eq!((panel.bedtime_hour, panel.bedtime_minute), (21, 50));
+    assert!(!panel.real_sunset);
+    assert_eq!(panel.takes_minutes, 60);
+    assert_eq!(panel.wake_me, Some((6, 30)));
+    assert_eq!(panel.night_glow_pct, 12.0);
+    assert_eq!(
+        panel.night_glow_pos,
+        [0.2, 0.7],
+        "the glow sits where the light puts it"
+    );
+
+    // A table the light cannot read plays the defaults; the panel shows those, not its own guess.
+    let bad = serde_json::json!({ "takes_minutes": "long", "night_glow_pct": 9.0 });
+    project.extra.insert(
+        LAST_LIGHT_EXTRA_KEY.into(),
+        serde_json::from_value(bad).unwrap(),
+    );
+    assert_eq!(
+        LastLightParams::from_project(&project),
+        LastLightParams::default()
+    );
+
+    // What the panel writes, it reads back unchanged.
+    let edited = LastLightParams {
+        real_sunset: true,
+        takes_minutes: 20,
+        wake_me: None,
+        night_glow_pct: 3.0,
+        ..LastLightParams::default()
+    };
+    let mut fresh = Project::default();
+    edited.write_to_project(&mut fresh);
+    assert_eq!(LastLightParams::from_project(&fresh), edited);
+}
