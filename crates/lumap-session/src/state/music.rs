@@ -522,11 +522,13 @@ impl Editor {
         for (id, pos) in sync_step.resync_videos {
             let _ = self.sources.seek(&id, pos);
         }
-        if let Some(status) = sync_step.status {
-            self.status = status;
-        }
+        // The why stays up as a problem; the status line then says what the show does now
+        // ("Playing on without the music."), not the same sentence a second time.
         if let Some(warning) = sync_step.warning {
             self.problem(warning);
+        }
+        if let Some(status) = sync_step.status {
+            self.status = status;
         }
         if sync_step.clock_frozen {
             return 0;
