@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The Co-Pilot now asks before it keeps a note about your show, cannot keep notes while the show is live, treats its notes as information rather than orders, and ignores notes that arrive with a show someone sent you until you press **Use these notes** (once per show for notes kept before this version).
 - An AI connected over MCP can now do only what you chose under *What the AI may do*: the copied set-up carries a key for that choice instead of the phone remote's full token, and the phone remote's own links no longer open the AI's endpoint. A set-up copied before this must be copied again from Connect AI.
 - Films and photos sent from a phone now arrive whole however long they take, as long as they keep coming, and a cast you keep in the room is copied out of the temp folder so a clean-up cannot remove it.
 - A game you pause stays paused until you resume it, and a freed seat goes to the phone that waited longest.
