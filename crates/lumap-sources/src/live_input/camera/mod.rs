@@ -37,6 +37,7 @@ pub mod netcam_discover;
 pub mod netcam_probe;
 pub mod netcam_wakeup;
 mod parse;
+mod power;
 #[cfg(test)]
 mod quiet_tests;
 mod reap;
@@ -71,6 +72,7 @@ pub use netcam_probe::{
 #[cfg(test)]
 pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
+pub use power::TURNED_OFF;
 pub use reopen::{
     Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, QUIET_STEADY, SLOWEST_RETRY, STEADY,
 };
@@ -78,7 +80,7 @@ pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
 pub(crate) use watched::Watch;
 
 use crate::{Frame, FrameSource, SourceError};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
@@ -346,22 +348,17 @@ fn registry() -> &'static Registry {
     REGISTRY.get_or_init(Registry::default)
 }
 
-/// What a camera that is turned off says to whoever asks for it.
-pub const TURNED_OFF: &str = "cameras are turned off in lumap";
-
-fn turned_off() -> &'static Mutex<HashSet<u64>> {
-    static OFF: OnceLock<Mutex<HashSet<u64>>> = OnceLock::new();
-    OFF.get_or_init(Mutex::default)
-}
-
 /// Turns every camera of the backends of `scope` off or on. While they are off nothing opens
-/// one, and a stream that runs is stopped. Never waits.
+/// one, a stream that runs is stopped, and an open already under way is stopped the moment it
+/// returns, never handed to anyone. Never waits.
 pub fn turn_off(scope: u64, off: bool) {
+    let handed = power::set(scope, off);
     if !off {
-        lock(turned_off()).remove(&scope);
         return;
     }
-    lock(turned_off()).insert(scope);
+    for stream in handed {
+        stream.stop(TURNED_OFF);
+    }
     for (_, stream) in running_in(scope) {
         stream.stop(TURNED_OFF);
     }
@@ -404,13 +401,11 @@ pub fn shared(
     device: &str,
     settings: &CaptureSettings,
 ) -> Result<Arc<dyn CameraStream>, SourceError> {
-    let refused = || {
-        let off = lock(turned_off()).contains(&backend.scope());
-        off.then(|| camera_error(device, TURNED_OFF))
+    let refused = || camera_error(device, TURNED_OFF);
+    // The turn this call began under: a camera turned off after this never reaches the caller.
+    let Some(turn) = power::begin(backend.scope()) else {
+        return Err(refused());
     };
-    if let Some(off) = refused() {
-        return Err(off);
-    }
     let first;
     let device = if device.is_empty() {
         // A list that did not come (a driver that does not answer) says so, not "no camera".
@@ -445,20 +440,26 @@ pub fn shared(
         .and_then(Weak::upgrade)
         .filter(|s| s.error().is_none());
     if let Some(live) = live {
-        return Ok(live);
+        // A stream handed out before a turn-off is stopped by it; none is handed out after.
+        return if power::is_off(backend.scope()) {
+            Err(refused())
+        } else {
+            Ok(live)
+        };
     }
     // Turned off while this caller waited for the registry or for another opener of the same
     // camera: that stop may have ended the stream found above, so nothing is opened for it.
-    if let Some(off) = refused() {
-        return Err(off);
+    if !power::still_on(turn) {
+        return Err(refused());
     }
     let opened = view::Viewed::wrap(backend.open(device, settings)?, device);
-    // Turned off while it was being opened, which can take half a minute.
-    if let Some(off) = refused() {
-        return Err(off);
-    }
-    *stream = Some(Arc::downgrade(&opened));
-    Ok(opened)
+    // The open can take half a minute and the camera can be turned off meanwhile: the stream is
+    // shared only if the cameras stayed on, looked at under the lock a turn-off takes, and is
+    // stopped at once otherwise.
+    power::admit(turn, opened, |opened| {
+        *stream = Some(Arc::downgrade(opened));
+    })
+    .ok_or_else(refused)
 }
 
 /// A camera as a live content source through the default backend. An empty `device` is the

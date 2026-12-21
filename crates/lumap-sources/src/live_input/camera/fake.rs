@@ -3,7 +3,7 @@
 
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::{Frame, SourceError};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -32,6 +32,8 @@ pub struct FakeCamera {
     elapsed: Arc<Mutex<Duration>>,
     streams: Mutex<Vec<Weak<FakeStream>>>,
     opens: AtomicUsize,
+    /// How many of its streams have ended: stopped, or dropped by everybody.
+    closes: Arc<AtomicUsize>,
     /// What opening says while it refuses to.
     refusal: Mutex<Option<String>>,
 }
@@ -88,6 +90,7 @@ impl FakeCamera {
             elapsed,
             streams: Mutex::new(Vec::new()),
             opens: AtomicUsize::new(0),
+            closes: Arc::new(AtomicUsize::new(0)),
             refusal: Mutex::new(None),
         }
     }
@@ -142,6 +145,12 @@ impl FakeCamera {
     pub fn opens(&self) -> usize {
         self.opens.load(Ordering::Acquire)
     }
+
+    /// How many of the streams `open` started have ended, stopped or dropped by everybody, so
+    /// tests can check a stream nobody may have was really closed.
+    pub fn closes(&self) -> usize {
+        self.closes.load(Ordering::Acquire)
+    }
 }
 
 impl CameraBackend for FakeCamera {
@@ -172,6 +181,8 @@ impl CameraBackend for FakeCamera {
             size: (first.width, first.height),
             frames: Arc::clone(&self.frames),
             slot: Arc::new(Slot::default()),
+            closes: Arc::clone(&self.closes),
+            closed: AtomicBool::new(false),
         });
         if let Some(fps) = self.fps {
             stream.slot.publish(Arc::new(first));
@@ -264,9 +275,18 @@ struct FakeStream {
     size: (u32, u32),
     frames: FrameFn,
     slot: Arc<Slot>,
+    closes: Arc<AtomicUsize>,
+    closed: AtomicBool,
 }
 
 impl FakeStream {
+    /// Counts this stream as ended, once.
+    fn close(&self) {
+        if !self.closed.swap(true, Ordering::AcqRel) {
+            self.closes.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
     /// Publishes the next frame in the sequence.
     fn step(&self) {
         let n = self.slot.seen();
@@ -292,6 +312,13 @@ impl CameraStream for FakeStream {
     }
     fn stop(&self, why: &str) {
         self.slot.fail(why.to_string());
+        self.close();
+    }
+}
+
+impl Drop for FakeStream {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 

@@ -215,20 +215,47 @@ struct ParsedProbeInput {
 
 /// Probes `target_host_or_url` (an IP, `host:port`, or `rtsp://`/`http://`/`actioncam://` URL)
 /// using bounded `<= 4.0 s` stages and returns a redaction-safe [`ProbeReport`].
+///
+/// A probe looks at the system's cameras like any open does: while cameras are turned off in
+/// lumap it asks nothing, and a probe that was under way when they were turned off gives back
+/// no picture and no stream, only that they are turned off.
 pub fn probe_camera(
     target_host_or_url: &str,
     bind_addr: Option<Ipv4Addr>,
     creds: Option<&CameraCredentials>,
     on_step: impl FnMut(&str),
 ) -> ProbeReport {
-    probe_camera_with_config(
+    let turned_off = || {
+        quick_error_report(
+            redact_url(target_host_or_url),
+            bind_addr,
+            creds,
+            Vec::new(),
+            vec![super::TURNED_OFF.to_string()],
+            TURNED_OFF_ADVICE.to_string(),
+        )
+    };
+    // The system's cameras are the registry's scope 0.
+    let Some(turn) = super::power::begin(0) else {
+        return turned_off();
+    };
+    let report = probe_camera_with_config(
         target_host_or_url,
         bind_addr,
         creds,
         &ProbeConfig::default(),
         on_step,
-    )
+    );
+    if super::power::still_on(turn) {
+        report
+    } else {
+        turned_off()
+    }
 }
+
+/// What a probe says while cameras are turned off in lumap.
+const TURNED_OFF_ADVICE: &str =
+    "Cameras are turned off in lumap, so this camera was not tried. Turn the cameras on and try again.";
 
 fn quick_error_report(
     host: String,
