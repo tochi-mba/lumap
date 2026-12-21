@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A setting in the preferences file that lumap cannot read now falls back to the cautious choice (updates only offered, no recording, camera dot shown, assistant off, Claude spending stopped until midnight), and lumap never loses a settings file: a damaged one is kept aside, and one the system briefly refuses to open is left untouched.
+- A show file with `nan` or `inf` in its ambient scene, cue or music times now opens with those values back at their defaults and says which ones changed, instead of crashing lumap when the ambient sounds fade out.
 - A photo or text widget whose file sits on a network drive that stops answering no longer freezes every other widget; the log says once that its file is not answering.
 - Setting a widget's file through the lab's set-a-value action while editing is refused with the reason, and no longer leaves an undo step that changes nothing.
 - `lumap render` now draws a solid's soft-light warmth and edge, and Last Light and Borrow a Colour pieces, the way the editor shows them, not as a flat colour.

@@ -766,7 +766,10 @@ impl Settings {
             Err(e) => return Self::start_cautious(path, &e.to_string()),
         };
         let mut dropped = Vec::new();
-        salvage::drop_replaced(&mut table, "", &mut dropped);
+        // Only bytes that were not text leave the mark: one a person typed stays.
+        if replaced {
+            salvage::drop_replaced(&mut table, "", &mut dropped);
+        }
         let (mut settings, unreadable) = salvage::keep_readable(table);
         dropped.extend(unreadable);
         if dropped.is_empty() {
