@@ -51,8 +51,13 @@ closes* shows the ambient scene when the game stops, and not a black wall.
 Game Mode for your own game switches on and off the same way wherever you ask: *Connect your
 own game*, the wall line's *Stop game mode*, `/game/enabled 1` or `0` over OSC, and the
 lab. Switching it on takes the wall from a built-in game and the ambient scene and starts
-listening for your game's Spout picture; switching it off lets go of both. It works during a
-show too. Over OSC, and during a show, it leaves no step in Undo. The status line says where it stands, for example
+listening for your game's Spout picture; switching it off lets go of both. While you edit, the
+switch from the app or the lab is one step in Undo, and Undo brings the wall and the picture
+back with it; from OSC, MIDI, the phone or a rule it leaves no step. During a show the switch
+lasts until you leave show mode: the show is not marked as changed, saving keeps what the show
+says, and leaving show mode puts Game Mode back the way the show has it. A cue GO, the
+countdown, the playlist and a resume never end a game the show itself has on. The status line
+says where it stands, for example
 "Game Mode is on: waiting for the Spout sender "lumap-game"." On a computer without Spout it says the
 picture will not arrive.
 
@@ -61,7 +66,7 @@ A message lumap cannot use is refused, and the reason goes on the status line an
 `off`, `true` and `false`). The numbers in `/game/sound/place`,
 `/lumap/stage/audio/sfx_at` and `/lumap/stage/audio/emitter_pos` must be plain numbers: `nan`,
 `inf` or a word in their place refuses the message, for example "/game/sound/place takes plain
-numbers, and "nan" is not one." Placed game sounds play on the room's one sound mixer, and a
+numbers, and "nan" is not one." The refusal quotes at most 32 characters of what was sent. Placed game sounds play on the room's one sound mixer, and a
 sound asked for in the first moment after lumap starts, before it knows whether `ffplay` is
 there, is skipped instead of holding up the picture.
 

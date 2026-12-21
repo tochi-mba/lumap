@@ -392,6 +392,8 @@ impl Editor {
 
     /// Leaves show mode.
     pub fn exit_show_mode(&mut self) {
+        // A switch of Game Mode during the show ends with it.
+        self.end_live_game_mode();
         self.write_kept(f64::INFINITY);
         self.show_mode = false;
         self.forget_companion_ask();

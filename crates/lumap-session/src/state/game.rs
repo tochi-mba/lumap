@@ -86,6 +86,9 @@ pub(super) use super::room_games::ArcadeFrameSource;
 pub struct GameRuntime {
     /// Sender name currently bound to [`GAME_SOURCE_ID`] in `Editor::sources`.
     pub bound_sender: Option<String>,
+    /// While Game Mode was switched during the show: what the show itself says (see
+    /// `game_switch.rs`). `None` when the show's own setting is in force.
+    pub live_saved: Option<bool>,
     /// Last directory a Stage Kit was exported to.
     pub last_export: Option<PathBuf>,
     /// Number of vision OSC packets sent in Game Mode.
@@ -209,6 +212,7 @@ impl Default for GameRuntime {
     fn default() -> Self {
         Self {
             bound_sender: None,
+            live_saved: None,
             last_export: None,
             osc_sent: 0,
             arcade: None,
@@ -362,8 +366,11 @@ impl Editor {
         if self.game.arcade.is_some() {
             self.stop_builtin_game_runtime();
         }
-        if self.project.game.enabled {
+        // A game the show itself has on stays on during the show.
+        if self.game_mode_yields_to_stage() {
             self.toggle_game_mode(false);
+        } else {
+            self.sync_game_source();
         }
         self.invalidate_frame_scenes();
         true

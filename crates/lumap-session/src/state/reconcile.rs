@@ -224,7 +224,10 @@ impl Editor {
             self.push_companion_render_state(self.sources.time());
         }
 
-        if prev.game != self.project.game {
+        // Undo and Redo of Game Mode bring the wall and the receiver along with the flag.
+        if prev.game.enabled != self.project.game.enabled {
+            self.follow_game_flag(self.project.game.enabled);
+        } else if prev.game != self.project.game {
             self.sync_game_source();
         }
 

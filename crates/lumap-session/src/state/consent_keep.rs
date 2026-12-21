@@ -479,6 +479,8 @@ impl Editor {
     pub(super) fn for_the_file(&self, project: &Project) -> Project {
         let mut file = project.clone();
         self.consents.put_back(&mut file);
+        // A switch of Game Mode during the show is not the show's (see `game_switch.rs`).
+        file.game.enabled = self.saved_game_flag();
         file
     }
 

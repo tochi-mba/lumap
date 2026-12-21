@@ -1,7 +1,6 @@
 //! Unified `CommandBus`: single dispatch funnel with authorization scopes, live Show Mode
 //! policy, hardware busy guards, dry-run validation, camera-privacy audit trail, and event stream.
 
-use super::owner_only::refused;
 use super::{Editor, Selection};
 use lumap_control::lab::{Action, Pattern};
 use lumap_core::command::{
@@ -451,11 +450,11 @@ impl Editor {
                         now,
                     );
                     if !changed {
-                        return Err(self.refusal_for(&address));
+                        return Err(self.refusal_for(&address, "Refused"));
                     }
                 } else {
                     if !self.set_param(&address, value) {
-                        return Err(refused(&address, "Unknown parameter"));
+                        return Err(self.refusal_for(&address, "Unknown parameter"));
                     }
                     self.commit();
                 }
@@ -534,7 +533,7 @@ impl Editor {
                 }
             }
             Command::ToggleGameMode { enabled } => {
-                (changed, message) = self.game_mode_command(enabled);
+                (changed, message) = self.game_mode_command(enabled, env.actor);
             }
             Command::SetCompanionEnabled { enabled } => {
                 changed = self.apply_companion_command(CompanionCommand::SetEnabled(enabled));

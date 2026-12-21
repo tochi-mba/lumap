@@ -69,9 +69,13 @@ fn last_refusal(e: &Editor) -> Option<String> {
     (!last.accepted).then(|| last.reason.clone().unwrap_or_default())
 }
 
-fn bus(e: &mut Editor, enabled: bool) -> Result<lumap_core::command::CommandOutcome, String> {
+fn bus(
+    e: &mut Editor,
+    by: Actor,
+    enabled: bool,
+) -> Result<lumap_core::command::CommandOutcome, String> {
     e.dispatch(
-        CommandEnvelope::new(Actor::PhoneRemote, Command::ToggleGameMode { enabled }),
+        CommandEnvelope::new(by, Command::ToggleGameMode { enabled }),
         1.0,
     )
 }
@@ -116,21 +120,33 @@ fn osc_game_enabled_switches_game_mode_on_whole_in_edit_mode_and_live() {
 
 #[test]
 fn the_bus_switches_game_mode_whole_in_edit_mode_and_live_and_says_so() {
-    for live in [false, true] {
+    // A person's own switch is one step in Undo while editing; a controller's none; live, none.
+    for (live, by, steps) in [
+        (false, Actor::Palette, 1),
+        (false, Actor::PhoneRemote, 0),
+        (false, Actor::Rule, 0),
+        (true, Actor::Palette, 0),
+        (true, Actor::PhoneRemote, 0),
+    ] {
         let mut e = Editor::new(demo_project(), None);
         if live {
             e.enter_show_mode();
         }
-        let on = bus(&mut e, true).unwrap();
-        assert!(on.changed, "live: {live}");
+        let on = bus(&mut e, by, true).unwrap();
+        assert!(on.changed, "live: {live} {by:?}");
         assert_on_whole(&e);
         let said = on.message.unwrap();
         assert!(said.starts_with("Game Mode is on"), "{said}");
         assert_eq!(said, e.status);
-        // Edits keep one step in Undo; live, nothing is edited.
-        assert_eq!(e.history.undo_len(), usize::from(!live), "live: {live}");
-        let off = bus(&mut e, false).unwrap();
-        assert!(off.changed && !e.project.game.enabled, "live: {live}");
+        assert_eq!(e.history.undo_len(), steps, "live: {live} {by:?}");
+        if live {
+            assert!(!e.dirty, "a switch during the show is not a change to it");
+        }
+        let off = bus(&mut e, by, false).unwrap();
+        assert!(
+            off.changed && !e.project.game.enabled,
+            "live: {live} {by:?}"
+        );
         assert_eq!(off.message.as_deref(), Some("Game Mode is off."));
     }
 }
@@ -250,4 +266,119 @@ fn placed_game_sounds_over_osc_play_on_the_rooms_one_mixer() {
         2,
         "and so does a sound at a surface's point"
     );
+}
+
+/// A show saved with Game Mode on, opened from its file with one cue, and the file's path.
+fn game_show(dir: &std::path::Path) -> (Editor, std::path::PathBuf) {
+    let path = dir.join("game.lumap.toml");
+    let mut show = demo_project();
+    show.game.enabled = true;
+    show.save(&path).unwrap();
+    let mut e = Editor::new(
+        lumap_core::project::Project::load(&path).unwrap(),
+        Some(path.clone()),
+    );
+    e.store_cue("Opening", 0.0);
+    e.save().unwrap();
+    assert!(!e.dirty);
+    (e, path)
+}
+
+fn file_says_game_on(path: &std::path::Path) -> bool {
+    lumap_core::project::Project::load(path)
+        .unwrap()
+        .game
+        .enabled
+}
+
+#[test]
+fn a_cue_go_live_leaves_a_game_the_show_has_on_and_the_show_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path) = game_show(dir.path());
+    let port = e.start_ephemeral_osc();
+    let from = UdpSocket::bind("127.0.0.1:0").unwrap();
+    e.enter_show_mode();
+    let bound = e.game.bound_sender.clone();
+    // GO from a controller, and the GO a playlist's first cue and a resume make (`cue_go`).
+    send(&mut e, &from, port, &osc_number("/cue/go", 1.0));
+    assert!(e.cue_go(0, 2.0));
+    assert!(e.project.game.enabled, "the game the show has on stays on");
+    assert_eq!(
+        e.game.bound_sender, bound,
+        "and its picture is still listened for"
+    );
+    assert!(!e.dirty, "the show is not marked as changed");
+    e.save().unwrap();
+    assert!(file_says_game_on(&path));
+}
+
+#[test]
+fn a_switch_during_the_show_ends_with_it_and_is_never_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path) = game_show(dir.path());
+    let port = e.start_ephemeral_osc();
+    let from = UdpSocket::bind("127.0.0.1:0").unwrap();
+    e.enter_show_mode();
+    send(&mut e, &from, port, &osc_number("/game/enabled", 0.0));
+    assert!(!e.project.game.enabled, "off for the rest of the show");
+    assert!(e.saved_game_flag(), "the show still says on");
+    assert!(!e.dirty);
+    // Saving during the show, and the autosave, keep what the show says.
+    e.save().unwrap();
+    assert!(file_says_game_on(&path));
+    e.exit_show_mode();
+    assert!(e.project.game.enabled, "leaving the show puts it back");
+    assert_eq!(e.game.live_saved, None);
+    assert!(!e.dirty, "and the show is not marked as changed");
+    assert_eq!(
+        e.game.bound_sender.as_deref(),
+        Some(e.project.game.spout_sender.as_str())
+    );
+}
+
+#[test]
+fn undo_and_redo_of_game_mode_bring_the_wall_and_the_receiver_along() {
+    let mut e = Editor::new(demo_project(), None);
+    bus(&mut e, Actor::Palette, true).unwrap();
+    assert_on_whole(&e);
+    assert!(e.undo());
+    assert!(!e.project.game.enabled);
+    assert_eq!(e.game.bound_sender, None, "undo lets the receiver go");
+    e.stage.last_switch = None;
+    assert!(e.redo());
+    assert_on_whole(&e);
+}
+
+#[test]
+fn a_refusal_quotes_at_most_32_plain_characters_and_the_lab_hears_the_reason() {
+    let (mut e, from, port) = listening();
+    let long = format!("\u{7}{}", "9x".repeat(40));
+    send(
+        &mut e,
+        &from,
+        port,
+        &osc_text("/game/sound/place", &format!("brick {long} 0.5 1")),
+    );
+    let said = format!(
+        "/game/sound/place takes plain numbers, and \"{}\" is not one.",
+        "9x".repeat(16)
+    );
+    assert_eq!(e.status, said);
+    assert_eq!(last_refusal(&e), Some(said));
+    // The lab's own edit of the value answers with the reason, and none is left behind.
+    let refused = e.dispatch(
+        CommandEnvelope::new(
+            Actor::Lab,
+            Command::SetParam {
+                address: "/game/enabled".into(),
+                value: ParamValue::Text("maybe".into()),
+            },
+        ),
+        1.0,
+    );
+    assert_eq!(
+        refused.unwrap_err(),
+        "Game Mode takes 1 to switch it on or 0 to switch it off."
+    );
+    assert_eq!(e.game.dev.said_no, None);
 }

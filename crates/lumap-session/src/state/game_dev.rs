@@ -205,7 +205,10 @@ fn not_a_number(address: &str, parts: &[&str], at: usize, n: usize) -> Option<St
         .skip(at)
         .take(n)
         .find(|p| !p.parse::<f32>().is_ok_and(f32::is_finite))
-        .map(|p| format!("{address} takes plain numbers, and \"{p}\" is not one."))
+        .map(|p| {
+            let p = super::game::switch::quoted(p);
+            format!("{address} takes plain numbers, and \"{p}\" is not one.")
+        })
 }
 
 impl Editor {
@@ -380,6 +383,7 @@ impl Editor {
     /// Handles `/lumap/stage/audio/sfx_at "<cue> <surface> <u> <v> [vol] [pitch]"`.
     pub fn stage_audio_sfx_at_control(&mut self, value: &ParamValue) -> bool {
         const ADDRESS: &str = "/lumap/stage/audio/sfx_at";
+        self.game.dev.said_no = None;
         let ParamValue::Text(spec) = value else {
             return false;
         };
@@ -408,6 +412,7 @@ impl Editor {
     /// Handles `/lumap/stage/audio/emitter_pos "<id> <x> <y> <z> [radius]"`.
     pub fn stage_audio_emitter_pos_control(&mut self, value: &ParamValue) -> bool {
         const ADDRESS: &str = "/lumap/stage/audio/emitter_pos";
+        self.game.dev.said_no = None;
         let ParamValue::Text(spec) = value else {
             return false;
         };
@@ -430,6 +435,7 @@ impl Editor {
     /// Handles `/game/sound/place <cue> <x> <y> <gain>` via `room_sound::Place` spatial dispatch.
     pub fn game_sound_place_control(&mut self, value: &ParamValue) -> bool {
         const ADDRESS: &str = "/game/sound/place";
+        self.game.dev.said_no = None;
         let ParamValue::Text(spec) = value else {
             return false;
         };

@@ -209,8 +209,11 @@ impl Editor {
                 if self.game.arcade.is_some() {
                     self.stop_builtin_game_runtime();
                 }
-                if self.project.game.enabled {
+                // Live, a game the show itself has on is not ended (`game_switch.rs`).
+                if self.game_mode_yields_to_stage() {
                     self.toggle_game_mode(false);
+                } else {
+                    self.sync_game_source();
                 }
                 if self.ambient.showing() || self.ambient.asked_for() {
                     self.ambient.dismiss(now);
@@ -220,8 +223,11 @@ impl Editor {
                 if self.game.arcade.is_some() {
                     self.stop_builtin_game_runtime();
                 }
-                if self.project.game.enabled {
+                // Live, a game the show itself has on is not ended (`game_switch.rs`).
+                if self.game_mode_yields_to_stage() {
                     self.toggle_game_mode(false);
+                } else {
+                    self.sync_game_source();
                 }
                 self.ambient.show();
             }
