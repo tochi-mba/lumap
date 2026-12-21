@@ -44,14 +44,17 @@ what moved:
 - **The projector** (turned, zoomed or pushed a little): every surface of it moves by that much,
   every corner and every point of a curved mesh, so curves stay curved. It is one step:
   **Undo** takes it back, scan included, and **Redo** brings both again.
-- **The camera**: the surfaces stay; the scan is moved to where the camera is now.
+- **The camera**: the surfaces stay; the scan is moved to where the camera is now. When the
+  dots, the camera's move taken out, sit within a camera pixel of where the scan saw them, the
+  projector has not moved and is left alone.
 - **One object** (only its dots disagree): nothing changes, and the message names the surface to
-  fit again.
+  fit again. A thing that moved never moves the picture.
 - **Nothing** (under one camera pixel): nothing changes.
 
 When the photos cannot tell (half the dots unread, somebody standing in most of the picture, a
-fit that is not clearly better than what is there) nothing changes, and the message says why
-and to scan again. A scan made before lumap kept these places has them chosen from its own
+fit that is not clearly better than what is there, a room that looks too different from the scan
+to believe the camera's move, or a projector move larger or more slanted than a knock gives)
+nothing changes, and the message says why and to scan again. A scan made before lumap kept these places has them chosen from its own
 photos at the moment of the check, which works the same.
 
 *Put it back* is on the bar *The projector was bumped. Put the picture back?*, beside the

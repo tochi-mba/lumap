@@ -2,6 +2,7 @@
 //! unimproved or obscured captures cleanly.
 
 mod dots;
+mod fit;
 mod warp;
 
 pub use dots::{detect_dot_matches, dot_patterns, select_guard_spots};
@@ -9,13 +10,13 @@ pub use warp::{warp_correspondence, warp_projector_map, warp_room_model};
 
 use crate::{
     correspondence::{Correspondence, ProjectorMap},
-    framing, homography,
+    framing,
     shift::{self, EccSettings},
     sides::{self, Answer},
     Gray,
 };
+use fit::CameraMove;
 use lumap_core::geom::{Homography, Vec2};
-use std::collections::HashMap;
 
 /// Drift summary in projector pixels.
 #[derive(Debug, Clone, Copy, Default)]
@@ -273,14 +274,14 @@ pub fn realign_from_dot_photos(
         scan_corr,
         settings,
     ) {
-        Ok(ok) => ok,
+        Ok(ok) => CameraMove::from_measure(ok, settings),
         Err(reason) => return RealignVerdict::ScanAgain { reason },
     };
     let matches = detect_dot_matches(
         plus_now,
         minus_now,
         spots,
-        &cam.0,
+        &cam.homography,
         proj_per_cam(scan_corr),
         settings.reach_cam,
     );
@@ -300,7 +301,7 @@ pub fn realign_from_dot_photos(
     );
     for m in &matches {
         if let Some(p_old) = cam
-            .0
+            .homography
             .unmap(m.cam_now)
             .and_then(|c| sample_corr_bilinear(scan_corr, c))
         {
@@ -315,140 +316,14 @@ pub fn realign_from_dot_photos(
             reason: "Too many matched spots landed outside the scanned map; scan again.".into(),
         };
     }
-    evaluate_projector_fit(
+    fit::evaluate_projector_fit(
         &pairs,
         &tags,
-        spots.len(),
-        matches.len(),
+        (spots.len(), matches.len()),
         scan_corr,
         cam,
         settings,
     )
-}
-
-fn evaluate_projector_fit(
-    pairs: &[(Vec2, Vec2)],
-    tags: &[Option<&str>],
-    total_spots: usize,
-    matched_spots: usize,
-    corr: &Correspondence,
-    (cam_move, camera_score, camera_shift_px): (Homography, f64, f64),
-    settings: &RealignSettings,
-) -> RealignVerdict {
-    let ppc = proj_per_cam(corr);
-    let rms_all = rms_for_mask(pairs, &vec![true; pairs.len()], &Homography::identity());
-    let mut res = RealignResult {
-        subject: MovedSubject::None,
-        camera_move: Homography::identity(),
-        projector_move: Homography::identity(),
-        camera_score,
-        camera_shift_px,
-        projector_shift_px: 0.0,
-        matched_spots,
-        total_spots,
-        inliers: pairs.len(),
-        rms_proj_px: rms_all,
-        rms_cam_px: rms_all / ppc,
-        rms_before_proj_px: rms_all,
-    };
-    if camera_shift_px < settings.still_cam_px && rms_all / ppc < settings.still_cam_px {
-        return RealignVerdict::Unchanged(res);
-    }
-    let Some((proj_move, mask)) = homography::ransac(
-        pairs,
-        &homography::RansacSettings {
-            threshold: (2.8 * ppc).max(3.5),
-            iterations: 450,
-            seed: 1,
-        },
-    ) else {
-        return RealignVerdict::ScanAgain {
-            reason: "Could not fit a consistent realignment homography; scan again.".into(),
-        };
-    };
-    let inliers = mask.iter().filter(|&&k| k).count();
-    let max_r = corr.proj_w.max(corr.proj_h);
-    if inliers < settings.min_spots
-        || inliers * 2 < pairs.len()
-        || !shift::is_sane_homography(&proj_move, corr.proj_w, corr.proj_h, max_r)
-    {
-        return RealignVerdict::ScanAgain {
-            reason: "Too few spots agreed on a valid projective move; scan again.".into(),
-        };
-    }
-    let (rms_after, rms_before) = (
-        rms_for_mask(pairs, &mask, &proj_move),
-        rms_for_mask(pairs, &mask, &Homography::identity()),
-    );
-    let (rms_cam, proj_shift) = (
-        rms_after / ppc,
-        shift::measure_shifts(&proj_move, corr.proj_w, corr.proj_h).0,
-    );
-    if rms_cam > settings.max_fit_rms_cam_px
-        || (proj_shift >= settings.still_cam_px * ppc && rms_after >= rms_before * 0.90)
-    {
-        let reason = format!(
-            "Realignment fit did not improve accuracy ({rms_cam:.1} camera px); scan again."
-        );
-        return RealignVerdict::ScanAgain { reason };
-    }
-    res.camera_move = cam_move;
-    res.inliers = inliers;
-    res.rms_proj_px = rms_after;
-    res.rms_cam_px = rms_cam;
-    res.rms_before_proj_px = rms_before;
-    if let Some(faces) = detect_moved_objects(pairs, tags, &mask, &proj_move, ppc) {
-        res.projector_move = proj_move;
-        res.projector_shift_px = proj_shift;
-        res.subject = MovedSubject::Object { faces };
-        return RealignVerdict::ObjectMoved(res);
-    }
-    if proj_shift < settings.still_cam_px * ppc {
-        if camera_shift_px < settings.still_cam_px {
-            // Neither the projector nor the camera moved by a camera pixel (the camera's move
-            // was taken as none): the dots the fit left out were misread, not a move, and a
-            // thing that moved was answered above. Nothing to repair.
-            return RealignVerdict::Unchanged(res);
-        }
-        res.subject = MovedSubject::Camera;
-    } else {
-        res.subject = MovedSubject::Projector;
-        res.projector_move = proj_move;
-        res.projector_shift_px = proj_shift;
-    }
-    RealignVerdict::Repaired(res)
-}
-
-fn detect_moved_objects(
-    pairs: &[(Vec2, Vec2)],
-    tags: &[Option<&str>],
-    mask: &[bool],
-    h: &Homography,
-    ppc: f64,
-) -> Option<Vec<String>> {
-    let min_err = 3.5 * ppc;
-    let (mut by_face, mut total, mut untagged) = (HashMap::<&str, usize>::new(), 0usize, 0usize);
-    for ((&(old_p, new_p), &inlier), tag) in pairs.iter().zip(mask).zip(tags) {
-        if inlier || h.map(old_p).map_or(f64::INFINITY, |q| q.distance(new_p)) < min_err {
-            continue;
-        }
-        total += 1;
-        if let Some(f) = tag {
-            *by_face.entry(f).or_insert(0) += 1;
-        } else {
-            untagged += 1;
-        }
-    }
-    if total < 2 || untagged * 2 > total {
-        return None;
-    }
-    let mut faces: Vec<String> = by_face
-        .into_iter()
-        .filter(|&(_, c)| c >= 2)
-        .map(|(id, _)| id.to_string())
-        .collect();
-    faces.sort();
-    (!faces.is_empty()).then_some(faces)
 }
 
 /// Fallback two-photo realignment from plain `white` and `black` photos when dot patterns were not captured.
@@ -837,23 +712,6 @@ pub(crate) fn proj_per_cam(corr: &Correspondence) -> f64 {
     (f64::from(corr.proj_w) / f64::from(corr.cam_w.max(1)))
         .max(f64::from(corr.proj_h) / f64::from(corr.cam_h.max(1)))
         .max(0.5)
-}
-
-fn rms_for_mask(pairs: &[(Vec2, Vec2)], mask: &[bool], h: &Homography) -> f64 {
-    let (mut ss, mut c) = (0.0, 0usize);
-    for (&(a, b), &k) in pairs.iter().zip(mask) {
-        if k {
-            if let Some(m) = h.map(a) {
-                ss += m.distance(b).powi(2);
-                c += 1;
-            }
-        }
-    }
-    if c == 0 {
-        f64::INFINITY
-    } else {
-        (ss / c as f64).sqrt()
-    }
 }
 
 #[cfg(test)]
