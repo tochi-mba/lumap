@@ -150,8 +150,20 @@ fn agent_loop_respects_approval_denial_and_read_only() {
 }
 
 #[test]
-fn agent_loop_stops_when_budget_cap_is_exceeded() {
-    let mut client = FakeModelClient::new(vec![end_turn("Too pricey", 1_000_000, 50_000)]);
+fn agent_loop_refuses_the_next_request_once_the_budget_is_spent() {
+    let mut client = FakeModelClient::new(vec![
+        tool_turn(
+            "Looking first",
+            vec![call(
+                "q1",
+                "lumap_query",
+                serde_json::json!({"query": "summary"}),
+            )],
+            1_000_000,
+            50_000,
+        ),
+        end_turn("Never asked for", 10, 10),
+    ]);
     let mut exec = FakeToolExecutor::default();
     let outcome = AgentLoop::new(LoopConfig {
         max_budget_usd: 0.10,
@@ -166,6 +178,56 @@ fn agent_loop_stops_when_budget_cap_is_exceeded() {
     );
     assert!(outcome.budget_exceeded);
     assert!(outcome.total_cost_usd > 0.10);
+    // Only the first request was sent: the second is refused before it costs anything.
+    assert_eq!(client.requests.len(), 1);
+    assert_eq!(outcome.turns, 1);
+}
+
+#[test]
+fn an_answer_already_paid_for_is_shown_even_past_the_budget() {
+    let mut client = FakeModelClient::new(vec![end_turn("Here is the answer.", 1_000_000, 50_000)]);
+    let mut exec = FakeToolExecutor::default();
+    let outcome = AgentLoop::new(LoopConfig {
+        max_budget_usd: 0.10,
+        ..Default::default()
+    })
+    .run(
+        "Help",
+        PromptMode::Companion,
+        &mut client,
+        &mut exec,
+        |_, _, _| true,
+    );
+    assert!(!outcome.budget_exceeded);
+    assert_eq!(outcome.final_text, "Here is the answer.");
+    assert!(outcome.total_cost_usd > 0.10, "the turn is still counted");
+    assert!(matches!(
+        outcome.events.last(),
+        Some(AssistantEvent::Done { summary }) if summary == "Here is the answer."
+    ));
+    assert!(!outcome
+        .events
+        .iter()
+        .any(|e| matches!(e, AssistantEvent::Error(_))));
+}
+
+#[test]
+fn a_run_with_nothing_left_to_spend_sends_no_request() {
+    let mut client = FakeModelClient::new(vec![end_turn("Never asked for", 10, 10)]);
+    let outcome = AgentLoop::new(LoopConfig {
+        max_budget_usd: 0.0,
+        ..Default::default()
+    })
+    .run(
+        "Help",
+        PromptMode::Companion,
+        &mut client,
+        &mut FakeToolExecutor::default(),
+        |_, _, _| true,
+    );
+    assert!(outcome.budget_exceeded);
+    assert!(client.requests.is_empty());
+    assert!(outcome.final_text.contains("today's Claude spending limit"));
 }
 
 #[test]

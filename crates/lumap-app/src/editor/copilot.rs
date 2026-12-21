@@ -141,6 +141,7 @@ impl LumapApp {
         let _ = self.editor.fallback_outside_ai_at(now);
         if std::mem::take(&mut self.editor.companion.tell.stop_requested) {
             self.live.assistant.cancel_companion_run();
+            self.editor.close_companion_reply_note();
             self.editor.companion.mood = self.editor.companion.turn.finish();
             return;
         }
@@ -194,6 +195,9 @@ impl LumapApp {
             for s in &sentences {
                 self.editor.speak_companion_fragment(s);
             }
+            // One private note per answer, written into as it streams in.
+            self.editor
+                .file_next_companion_reply(lumap_session::state::ReplyNote::Streaming);
             self.editor
                 .apply_companion_command(lumap_core::companion::CompanionCommand::Say {
                     text: live_text,
@@ -224,6 +228,8 @@ impl LumapApp {
                 None
             };
             if !reply.is_approval {
+                self.editor
+                    .file_next_companion_reply(lumap_session::state::ReplyNote::Final);
                 self.editor.record_companion_reply(
                     lumap_session::state::companion_tell::TellFrom::Lumap,
                     &reply.text,
@@ -242,9 +248,22 @@ impl LumapApp {
                 }
             }
             if let Some(handover) = reply.hand_over_prompt {
-                self.live
-                    .assistant
-                    .start_run(&self.editor, &self.settings.assistant, handover);
+                // A hand-over spends under the same day limit as the companion.
+                if let Err(why) = self.live.assistant.start_hand_over_run(
+                    &self.editor,
+                    &self.settings.assistant,
+                    &handover,
+                ) {
+                    self.editor.status.clone_from(&why);
+                    self.editor.apply_companion_command(
+                        lumap_core::companion::CompanionCommand::Say {
+                            text: why,
+                            mood: None,
+                            duration: None,
+                            speak: None,
+                        },
+                    );
+                }
             }
         }
     }

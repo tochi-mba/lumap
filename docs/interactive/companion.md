@@ -138,7 +138,11 @@ the picture it gets:
   follow-ups like "the left one" work naturally, asks to hand over to the full Co-Pilot for real
   show edits, queues messages visibly while another answer is running, falls back after 15 seconds
   if a connected outside AI stops replying, stops with a plain sentence if *Companion day limit* is
-  reached, and shows today's Claude cost on the Companion card.
+  reached, and shows today's Claude cost on the Companion card. The limit is checked before a
+  message goes to Claude: an answer already paid for is always said, and the next message is the
+  one refused. The day starts again at this computer's local midnight. With *Keep personal on
+  phone* on, an answer that streams in is one note in the phone's private inbox, filled in as it
+  arrives, not one note for every moment of it.
 
 *Developer plug-in (lumap.companion.v1)*, at the end of the card, saves the files a programmer needs
 to connect an assistant.

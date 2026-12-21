@@ -285,7 +285,7 @@ impl AssistantState {
         if !self.has_custom_sidecar && !has_key {
             return false;
         }
-        self.rollover_day(super::assistant::current_epoch_day());
+        self.roll_to_today();
         if settings.companion_day_limit_usd > 0.0
             && self.today_cost_usd >= settings.companion_day_limit_usd
         {
@@ -415,6 +415,32 @@ impl AssistantState {
             self.companion.who = who;
         }
         started
+    }
+
+    /// Starts the full Co-Pilot run a companion run handed over to (`prompt` is
+    /// [`CompanionReply::hand_over_prompt`]) under the same day limit: refused with the plain
+    /// day-limit sentence, sending nothing, once today's spend has reached it, and never
+    /// allowed to spend more than what is left of it.
+    pub fn start_hand_over_run(
+        &mut self,
+        editor: &Editor,
+        settings: &AssistantSettings,
+        prompt: &str,
+    ) -> Result<(), String> {
+        self.roll_to_today();
+        let limit = settings.companion_day_limit_usd;
+        if limit <= 0.0 {
+            self.start_capped(editor, settings, prompt, false, None);
+            return Ok(());
+        }
+        let left = limit - self.today_cost_usd;
+        if left <= 0.0 {
+            let why = day_limit_sentence(limit);
+            self.last_error = Some(why.clone());
+            return Err(why);
+        }
+        self.start_capped(editor, settings, prompt, false, Some(left));
+        Ok(())
     }
 
     /// Aborts an active companion run without emitting a follow-up error bubble.

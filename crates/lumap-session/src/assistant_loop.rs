@@ -472,6 +472,16 @@ pub trait ModelClient {
         messages: &[TurnMessage],
         tools: &[Value],
     ) -> Result<ModelTurn, String>;
+
+    /// Hands the client the run's stop flag: once it is set, a request in flight ends (the
+    /// connection is closed) instead of streaming on. Clients that cannot stop ignore it.
+    fn set_cancel(&mut self, _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) {}
+
+    /// What the last failed or stopped [`Self::step`] was billed before it ended (its tokens
+    /// so far), taken once, so a stopped turn's cost is still counted.
+    fn take_spent(&mut self) -> Option<ModelTurn> {
+        None
+    }
 }
 
 /// What a tool call would do, shown on its approval card before it runs.
@@ -660,33 +670,34 @@ impl AgentLoop {
         let mut final_text = String::new();
         let max_turns = self.config.effective_max_turns();
 
+        let mut cost = 0.0;
         for turn_idx in 0..max_turns {
+            // The budget is checked before a request is sent, never after: an answer already
+            // paid for is always shown, and the request that would go over is the one refused.
+            if cost >= self.config.max_budget_usd {
+                let msg = budget_sentence(mode, cost, self.config.max_budget_usd);
+                t.emit(AssistantEvent::Error(msg.clone()));
+                return self.outcome(msg, turn_idx, true, t);
+            }
             let turn = match client.step(&system_prompt, &self.config, &messages, &tools) {
                 Ok(turn) => turn,
                 Err(e) => {
+                    // A stopped or broken turn was still billed for what streamed before it
+                    // ended: count it before saying why the run ended.
+                    if let Some(spent) = client.take_spent() {
+                        t.record_turn(&self.config.model, &spent);
+                    }
                     t.emit(AssistantEvent::Error(e.clone()));
                     return self.outcome(e, turn_idx, false, t);
                 }
             };
-            let cost = t.record_turn(&self.config.model, &turn);
+            cost = t.record_turn(&self.config.model, &turn);
             if !turn.text.is_empty() {
                 final_text.clone_from(&turn.text);
                 t.emit(AssistantEvent::Step {
                     title: format!("Turn {}", turn_idx + 1),
                     detail: turn.text.clone(),
                 });
-            }
-            if cost > self.config.max_budget_usd {
-                let msg = if mode == PromptMode::Companion {
-                    "I have reached today's Claude spending limit. Raise it in Settings or try again tomorrow.".to_string()
-                } else {
-                    format!(
-                        "Budget limit reached (${cost:.4} > ${:.4}).",
-                        self.config.max_budget_usd
-                    )
-                };
-                t.emit(AssistantEvent::Error(msg.clone()));
-                return self.outcome(msg, turn_idx + 1, true, t);
             }
             if turn.stop_reason == StopReason::Refusal {
                 let msg = "Claude declined this request.".to_string();
@@ -822,6 +833,16 @@ impl AgentLoop {
             }
         }
         TurnMessage::tool_result(&call.id, content, res.is_error, attachments)
+    }
+}
+
+/// Why a run stopped before its next request: the companion's day limit, or a run's budget.
+fn budget_sentence(mode: PromptMode, cost: f64, budget: f64) -> String {
+    if mode == PromptMode::Companion {
+        "I have reached today's Claude spending limit. Raise it in Settings or try again tomorrow."
+            .to_string()
+    } else {
+        format!("Budget limit reached (${cost:.4} of ${budget:.4} spent), so I stopped before asking Claude again.")
     }
 }
 

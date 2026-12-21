@@ -38,6 +38,14 @@ spend, and *Companion model* switches between *Haiku 5.5 (fast, low cost)* and *
 model*. Re-read cached input is billed at its cached tier price, and new questions sent from the
 phone's Ask tab while a run is active wait in a visible queue instead of dropping the run in flight.
 
+The budget and the day limit are checked before each question goes to Claude, never after: an
+answer Claude has already written (and that has been paid for) is always shown, and it is the next
+question that is refused. The day starts again at midnight by this computer's own clock, not at
+midnight UTC. A hand-over from the companion to the full Co-Pilot counts toward the same
+*Companion day limit* and may spend only what is left of it. *Stop* ends the request to Claude
+straight away (the connection closes, so Claude stops writing), and what Claude had already
+written before you stopped it still counts toward today's cost.
+
 *Show notes* in the drawer are what the Co-Pilot wrote down about this show, so it remembers them next
 time.
 

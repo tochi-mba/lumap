@@ -575,7 +575,7 @@ impl LumapApp {
             .clone_from(&settings.stick_rests);
         self.editor.restore_game_settings(&settings.games);
         self.editor.game.pads.book.clone_from(&settings.pads);
-        let today = assistant::current_epoch_day();
+        let today = assistant::current_epoch_day_or(settings.utc_offset);
         self.live
             .assistant
             .init_daily_spend_from(&settings.assistant, today);

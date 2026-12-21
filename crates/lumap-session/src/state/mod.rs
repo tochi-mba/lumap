@@ -766,6 +766,7 @@ mod companion_runtime;
 mod consent_keep;
 mod editor_ops;
 mod objects_layout;
+pub use companion_runtime::ReplyNote;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub mod ambient;
 pub mod ambient_ask;

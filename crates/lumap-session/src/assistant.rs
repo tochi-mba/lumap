@@ -3,6 +3,9 @@
 //! only the Co-Pilot's own edits (`assistant-panel`).
 
 use super::assistant_bus::{AssistantEdit, BusTools};
+pub use super::assistant_day::{
+    current_epoch_day, current_epoch_day_or, current_local_day, local_day, DayClock,
+};
 use super::assistant_loop::{ModelTurn, ToolCall, ToolExecutor, TurnMessage};
 pub use super::assistant_native::{NativeSidecar, ToolJob};
 use super::Editor;
@@ -10,7 +13,7 @@ use crate::settings::AssistantSettings;
 use lumap_core::words::count;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// Maximum companion conversation exchanges kept in short-term memory.
 pub const COMPANION_HISTORY_MAX: usize = 6;
@@ -26,14 +29,6 @@ pub struct CompanionExchange {
     pub assistant: String,
     /// When the exchange finished.
     pub at: Instant,
-}
-
-/// Current UTC epoch day (`unix_secs / 86400`), used for daily spend reset.
-#[must_use]
-pub fn current_epoch_day() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() / 86_400)
 }
 
 /// One before/after line of what a step changes.
@@ -225,6 +220,10 @@ pub trait AssistantSidecar: Send {
     fn take_tool_jobs(&mut self) -> Vec<ToolJob> {
         Vec::new()
     }
+    /// USD a stopped run was billed after it was stopped, not yet reported (taken once).
+    fn take_late_spend(&mut self) -> f64 {
+        0.0
+    }
 }
 
 /// Scripted in-memory sidecar for deterministic UI and approval tests.
@@ -366,12 +365,16 @@ pub struct AssistantState {
     pub api_key: Option<String>,
     /// True until a network/connectivity failure occurs (reset on success or *Test*).
     pub last_try_ok: bool,
-    /// Epoch day (`unix_secs / 86400`) for [`Self::today_cost_usd`].
+    /// Local day (days since 1970 in local time, see [`local_day`]) of [`Self::today_cost_usd`].
     pub today_day: u64,
     /// Cumulative USD spent today across companion/assistant runs.
     pub today_cost_usd: f64,
     pub(crate) run_cost_credited: f64,
     pub(crate) has_custom_sidecar: bool,
+    /// True once [`Self::today_day`] came from a known time zone: before that the first day
+    /// the clock says is taken as it is, never as a new day.
+    day_known: bool,
+    day_clock: DayClock,
     sidecar: Box<dyn AssistantSidecar>,
 }
 
@@ -404,6 +407,8 @@ impl Default for AssistantState {
             today_cost_usd: 0.0,
             run_cost_credited: 0.0,
             has_custom_sidecar: false,
+            day_known: current_local_day().is_some(),
+            day_clock: std::sync::Arc::new(current_local_day),
             sidecar: Box::new(NativeSidecar::default()),
         }
     }
@@ -433,8 +438,29 @@ impl AssistantState {
         }
     }
 
+    /// Uses `clock` to say which local day it is (tests pass a fixed one).
+    pub fn set_day_clock(&mut self, clock: DayClock) {
+        self.day_clock = clock;
+    }
+
+    /// Asks the day clock which local day it is and starts a new spending day at local
+    /// midnight. While the time zone is not known nothing changes; the first day it says after
+    /// that is taken as today, not as a new day.
+    pub fn roll_to_today(&mut self) {
+        let Some(day) = (self.day_clock)() else {
+            return;
+        };
+        if self.day_known {
+            self.rollover_day(day);
+        } else {
+            self.day_known = true;
+            self.today_day = day;
+        }
+    }
+
     /// Loads initial daily spend from persisted `settings` if `settings.today_day` matches `day`.
     pub fn init_daily_spend_from(&mut self, settings: &AssistantSettings, day: u64) {
+        self.day_known = true;
         self.today_day = day;
         self.today_cost_usd = if settings.today_day == day && settings.today_cost_usd.is_finite() {
             settings.today_cost_usd.max(0.0)
@@ -512,6 +538,19 @@ impl AssistantState {
         prompt: &str,
         fix_scan: bool,
     ) {
+        self.start_capped(editor, settings, prompt, fix_scan, None);
+    }
+
+    /// Starts a run (see [`Self::start_run`]) spending at most `cap_usd` when given (what is
+    /// left of a day limit), never more than the run budget in Settings.
+    pub(crate) fn start_capped(
+        &mut self,
+        editor: &Editor,
+        settings: &AssistantSettings,
+        prompt: &str,
+        fix_scan: bool,
+        cap_usd: Option<f64>,
+    ) {
         let trimmed = prompt.trim().to_string();
         if trimmed.is_empty() {
             return;
@@ -544,7 +583,9 @@ impl AssistantState {
         let req = SidecarRequest::Start {
             prompt: trimmed,
             model: settings.model.clone(),
-            max_budget_usd: settings.max_budget_usd.max(0.05),
+            max_budget_usd: cap_usd.map_or(settings.max_budget_usd.max(0.05), |cap| {
+                settings.max_budget_usd.max(0.05).min(cap)
+            }),
             allow_photos: settings.allow_photos,
             read_only: self.read_only,
             effort: None,
@@ -832,8 +873,7 @@ impl AssistantState {
 
     /// Polls pending events from the sidecar backend.
     pub fn tick(&mut self) {
-        let now_day = current_epoch_day();
-        self.rollover_day(now_day);
+        self.roll_to_today();
         for ev in self.sidecar.poll() {
             match ev {
                 AssistantEvent::Delta { text } => self.streaming.push_str(&text),
@@ -897,6 +937,15 @@ impl AssistantState {
                     self.record_phone_event("error", "Error", &why);
                     self.last_error = Some(why);
                 }
+            }
+        }
+        // What a stopped run was billed after the stop (the turn that was streaming) still
+        // counts toward today's spend.
+        let late = self.sidecar.take_late_spend();
+        if late.is_finite() && late > 0.0 {
+            self.today_cost_usd += late;
+            if !self.running {
+                self.cost_usd += late;
             }
         }
         if !self.sidecar.is_running() && self.pending_approval.is_none() {

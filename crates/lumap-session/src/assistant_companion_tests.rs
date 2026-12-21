@@ -699,3 +699,137 @@ fn hand_over_asks_and_launches_copilot_offline_sets_plain_error_and_ask_queues()
     assert!(q.drain_queued_run(&e, &settings));
     assert!(q.queued_prompts.is_empty());
 }
+
+#[test]
+fn an_answer_paid_for_past_the_day_limit_is_said_and_the_next_message_is_refused() {
+    use crate::assistant::NativeSidecar;
+    use crate::assistant_anthropic::sse_script;
+
+    let mut e = companion_room();
+    let settings = AssistantSettings {
+        companion_day_limit_usd: 0.25,
+        ..AssistantSettings::default()
+    };
+    // A hair under the limit: the answer below costs more than what is left.
+    let (factory, bodies) = recording_factory(vec![vec![Ok(sse_script(
+        "The room is calm tonight.",
+        &[],
+        10_000,
+        1_000,
+    ))]]);
+    let mut s = AssistantState::default();
+    s.set_sidecar(Box::new(NativeSidecar::new(factory)));
+    s.set_day_clock(std::sync::Arc::new(|| Some(20_000)));
+    s.today_day = 20_000;
+    s.today_cost_usd = 0.2499;
+    assert!(s.start_companion_run(&e, &settings, "how is the room?"));
+    pump_companion(&mut s, &mut e, &settings, |a| !a.running);
+    let reply = s.take_companion_reply().unwrap();
+    assert_eq!(
+        reply, "The room is calm tonight.",
+        "never replaced by the limit"
+    );
+    assert!(s.today_cost_usd > 0.25, "the answer is counted");
+    assert_eq!(bodies.lock().unwrap().len(), 1);
+
+    // The next message is the one refused, before anything is sent.
+    assert!(s.start_companion_run(&e, &settings, "and now?"));
+    let refused = s.take_companion_reply().unwrap();
+    assert!(
+        refused.contains("limit") && refused.contains("$0.25"),
+        "{refused}"
+    );
+    assert_eq!(bodies.lock().unwrap().len(), 1, "no second request");
+}
+
+#[test]
+fn the_spending_day_starts_again_at_local_midnight_by_the_day_clock() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    let day = std::sync::Arc::new(AtomicU64::new(20_000));
+    let clock_day = std::sync::Arc::clone(&day);
+    let mut s = AssistantState::default();
+    s.set_day_clock(std::sync::Arc::new(move || {
+        Some(clock_day.load(Ordering::Relaxed))
+    }));
+    let saved = AssistantSettings {
+        today_day: 20_000,
+        today_cost_usd: 0.2,
+        ..AssistantSettings::default()
+    };
+    s.init_daily_spend_from(&saved, 20_000);
+    s.tick();
+    assert!(
+        (s.today_cost_usd - 0.2).abs() < 1e-12,
+        "same local day: kept"
+    );
+    day.store(20_001, Ordering::Relaxed);
+    s.tick();
+    assert_eq!(s.today_day, 20_001);
+    assert!(
+        s.today_cost_usd.abs() < 1e-12,
+        "a new local day starts at zero"
+    );
+
+    // While the zone is not known the day stays as it is.
+    let mut unknown = AssistantState::default();
+    unknown.set_day_clock(std::sync::Arc::new(|| None));
+    unknown.init_daily_spend_from(&saved, 20_000);
+    unknown.tick();
+    assert_eq!(unknown.today_day, 20_000);
+    assert!((unknown.today_cost_usd - 0.2).abs() < 1e-12);
+}
+
+/// A sidecar that only records what it was asked, for the hand-over budget.
+struct SpySidecar(std::sync::Arc<std::sync::Mutex<Vec<crate::assistant::SidecarRequest>>>);
+
+impl crate::assistant::AssistantSidecar for SpySidecar {
+    fn send(&mut self, req: crate::assistant::SidecarRequest) -> Result<(), String> {
+        self.0.lock().unwrap().push(req);
+        Ok(())
+    }
+    fn poll(&mut self) -> Vec<AssistantEvent> {
+        Vec::new()
+    }
+    fn is_running(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_hand_over_run_spends_under_the_same_day_limit() {
+    let e = companion_room();
+    let settings = AssistantSettings {
+        enabled: true,
+        companion_day_limit_usd: 0.25,
+        max_budget_usd: 2.0,
+        ..AssistantSettings::default()
+    };
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut s = AssistantState::default();
+    s.set_sidecar(Box::new(SpySidecar(std::sync::Arc::clone(&sent))));
+    s.set_day_clock(std::sync::Arc::new(|| Some(20_000)));
+    s.today_day = 20_000;
+
+    // Limit reached: refused with the plain sentence, nothing sent.
+    s.today_cost_usd = 0.25;
+    let why = s
+        .start_hand_over_run(
+            &e,
+            &settings,
+            "line up the logo\n(Handed over from companion: show work)",
+        )
+        .unwrap_err();
+    assert!(why.contains("$0.25"), "{why}");
+    assert!(sent.lock().unwrap().is_empty());
+    assert!(!s.running);
+
+    // Some left: the run may spend only what is left of the day, not the run budget.
+    s.today_cost_usd = 0.20;
+    s.start_hand_over_run(&e, &settings, "line up the logo")
+        .unwrap();
+    let sent = sent.lock().unwrap();
+    let Some(crate::assistant::SidecarRequest::Start { max_budget_usd, .. }) = sent.first() else {
+        panic!("no run started: {sent:?}");
+    };
+    assert!((max_budget_usd - 0.05).abs() < 1e-9, "{max_budget_usd}");
+}

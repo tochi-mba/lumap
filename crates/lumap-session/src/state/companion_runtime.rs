@@ -16,10 +16,9 @@ use lumap_core::presence::PresenceState;
 use lumap_sources::companion::CompanionRenderState;
 use lumap_vision::room_features::FeatureKind;
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
 #[path = "companion_runtime_life.rs"]
@@ -814,137 +813,11 @@ pub use kit::mcp_kit_files;
 pub(super) use kit::{analyze_shadow_mask, clean_f32, surface_norm_rect};
 pub(crate) use kit::{norm_outline_rect, surface_shape};
 
-/// Category of a note routed strictly to `Full`/`Room` phones in Private Second Screen mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PhonePrivateKind {
-    /// Personal notification held off projected walls.
-    Notification,
-    /// Full AI Companion reply held off projected walls.
-    CompanionReply,
-}
-
-/// One personal note in the owner's Private Second Screen phone inbox.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PhonePrivateNote {
-    /// Stable note identifier.
-    pub id: String,
-    /// Monotonic sequence number.
-    pub seq: u64,
-    /// Category of private note.
-    pub kind: PhonePrivateKind,
-    /// Source topic or category label.
-    pub topic: String,
-    /// Short headline.
-    pub title: String,
-    /// Full private message body.
-    pub body: String,
-    /// Capture timestamp in seconds.
-    pub at_secs: u64,
-}
-
-#[derive(Debug, Default)]
-struct SecondScreenInbox {
-    keep_personal: bool,
-    notes: VecDeque<PhonePrivateNote>,
-    next_seq: u64,
-}
-
-fn ss_with_mut<R>(sid: u64, f: impl FnOnce(&mut SecondScreenInbox) -> R) -> R {
-    static STORE: OnceLock<Mutex<HashMap<u64, SecondScreenInbox>>> = OnceLock::new();
-    let store = STORE.get_or_init(|| Mutex::new(HashMap::new()));
-    match store.lock() {
-        Ok(mut g) => f(g.entry(sid).or_default()),
-        Err(_) => f(&mut SecondScreenInbox::default()),
-    }
-}
+#[path = "companion_runtime_inbox.rs"]
+mod inbox;
+pub use inbox::{PhonePrivateKind, ReplyNote};
 
 impl Editor {
-    /// True when `"Keep personal on phone"` is enabled.
-    #[must_use]
-    pub fn keep_personal_on_phone(&self) -> bool {
-        ss_with_mut(self.session_id, |s| s.keep_personal)
-    }
-
-    /// Enables or disables Private Second Screen mode (`"Keep personal on phone"`).
-    pub fn set_keep_personal_on_phone(&mut self, enabled: bool) -> bool {
-        let changed = ss_with_mut(self.session_id, |s| {
-            std::mem::replace(&mut s.keep_personal, enabled) != enabled
-        });
-        if changed {
-            self.push_companion_render_state(self.companion.turn_clock);
-            self.remote_dirty = true;
-            self.invalidate_frame_scenes();
-        }
-        changed
-    }
-
-    /// Appends a personal note or full Companion reply to the private `Full`/`Room` phone inbox.
-    pub fn record_private_phone_note(
-        &mut self,
-        kind: PhonePrivateKind,
-        topic: &str,
-        title: &str,
-        body: &str,
-        at_secs: u64,
-    ) {
-        ss_with_mut(self.session_id, |s| {
-            s.next_seq = s.next_seq.saturating_add(1);
-            while s.notes.len() >= 48 {
-                s.notes.pop_back();
-            }
-            s.notes.push_front(PhonePrivateNote {
-                id: format!("priv-{}", s.next_seq),
-                seq: s.next_seq,
-                kind,
-                topic: topic.into(),
-                title: title.into(),
-                body: body.into(),
-                at_secs,
-            });
-        });
-        self.push_companion_render_state(self.companion.turn_clock);
-        self.remote_dirty = true;
-    }
-
-    /// Routes a full Companion reply to the private phone inbox when Private Second Screen is on.
-    pub fn route_companion_reply_to_phone(&mut self, title: &str, reply: &str, at_secs: u64) {
-        if self.keep_personal_on_phone() && !reply.trim().is_empty() {
-            self.record_private_phone_note(
-                PhonePrivateKind::CompanionReply,
-                "companion",
-                title,
-                reply,
-                at_secs,
-            );
-        }
-    }
-
-    /// Snapshot of private phone inbox notes (for `Full` / `Room` roles only).
-    #[must_use]
-    pub fn private_phone_inbox(&self) -> Vec<PhonePrivateNote> {
-        ss_with_mut(self.session_id, |s| s.notes.iter().cloned().collect())
-    }
-
-    /// Clears all private inbox notes and any wall badge.
-    pub fn clear_private_phone_inbox(&mut self) {
-        ss_with_mut(self.session_id, |s| s.notes.clear());
-        self.push_companion_render_state(self.companion.turn_clock);
-        self.remote_dirty = true;
-    }
-
-    /// Calm neutral wall badge (`"1 private note on phone"`), or `None` during Focus or when empty.
-    #[must_use]
-    pub fn wall_private_badge(&self) -> Option<String> {
-        if !self.keep_personal_on_phone() || self.is_focus_active() {
-            return None;
-        }
-        match ss_with_mut(self.session_id, |s| s.notes.len()) {
-            0 => None,
-            1 => Some("1 private note on phone".into()),
-            n => Some(format!("{n} private notes on phone")),
-        }
-    }
-
     /// Unified room-ask entry point for natural phrases (`"keep away from the light switch"`,
     /// `"point at the shelf"`, `"pin grab keys on the door"`).
     pub fn companion_ask_room(&mut self, phrase: &str) -> Result<String, Unclear> {
