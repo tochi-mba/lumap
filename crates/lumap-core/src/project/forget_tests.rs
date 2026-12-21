@@ -329,7 +329,9 @@ fn strings(v: &toml::Value, out: &mut Vec<String>) {
 /// Every value or key in the saved project that is `id`, or an address naming it.
 fn mentions(p: &Project, id: &str) -> Vec<String> {
     let mut all = Vec::new();
-    strings(&p.to_toml().unwrap().parse().unwrap(), &mut all);
+    // A whole saved file is a table: `toml::Value`'s `FromStr` reads one value only.
+    let saved: toml::Table = p.to_toml().unwrap().parse().unwrap();
+    strings(&toml::Value::Table(saved), &mut all);
     let segment = format!("/{id}/");
     all.into_iter()
         .filter(|n| n == id || n.contains(&segment))
