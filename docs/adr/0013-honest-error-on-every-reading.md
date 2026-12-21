@@ -44,6 +44,8 @@ workspace, many owned by other work.
   `ReadingError::from_band` (today's `band_sigma`, both axes) where the layer is missing or a
   reading changed after the decode (`forget_moved`: the median filter, an earlier scan laid
   over, a close-up).
+- How finely: each sigma as `12 * log2(sigma / 0.002)` in one byte, 0.002 px to about
+  4700 px at 5.9 % a step. A sharp, bright scan's fits are honestly good to about 0.006 px.
 - No scan-format bump: the file is optional; a scan without it behaves exactly as before.
 
 ## Alternatives Considered
@@ -58,6 +60,12 @@ workspace, many owned by other work.
   quarter-pixel steps on a sharp stripe), mostly a misfit of shape that moves no reading, and
   what does move readings the floor already measures. The bench's rooms came out two to five
   times over-stated, worst where the stripes were sharpest.
+- Keeping sigmas from 0.02 px (16 codes a doubling, up to 1200 px; the first version): on the
+  bench's sharpest rooms (blur 0.8 px, swing 120 levels, noise 0.5) the fits' true error is
+  0.006 to 0.01 px, and on rooms 1 and 7 (blur 1.2, noise 1) about 0.019 px, so every such
+  reading was stored at 0.021 px: rooms 0 and 6 three and two times over-stated (99.5 % and
+  97.8 % within one sigma), rooms 1 and 7 a little (73.6 %). Nothing in the fit or the floor
+  was at fault there; the four bytes could not hold the answer.
 - Using the bit's own reading for `mu` (`exp(-2 z^2)`): circular; the expected value from the
   fitted swing is independent of the noise on that pair.
 

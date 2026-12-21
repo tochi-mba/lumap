@@ -57,10 +57,12 @@ pub const FLAG_ALONE: u8 = 0x40;
 /// Its two axes are not of one kind: the kind is the one of the axis with the larger sigma.
 pub const FLAG_MIXED: u8 = 0x80;
 
-/// Smallest sigma that can be kept (projector pixels).
-const SIGMA_MIN: f64 = 0.02;
-/// Codes per doubling of sigma.
-const SIGMA_STEPS: f64 = 16.0;
+/// Smallest sigma that can be kept (projector pixels). A sharp, bright scan's fits are honestly
+/// good to about 0.006 px (the bench's sharpest rooms), well under the 0.02 px this once was,
+/// which stated every such reading three times too large.
+const SIGMA_MIN: f64 = 0.002;
+/// Codes per doubling of sigma: 255 codes then reach from 0.002 px to about 4700 px.
+const SIGMA_STEPS: f64 = 12.0;
 /// Codes per factor of ten in the chance of being wrong.
 const WRONG_STEPS: f64 = 32.0;
 
@@ -108,8 +110,8 @@ impl ReadingError {
         (0..2).any(|a| err[a].abs() > (WRONG_SIGMAS * self.sigma[a]).max(WRONG_PX))
     }
 
-    /// Four bytes: sigma across and down as `16 * log2(sigma / 0.02)` (`1..=255`, 0.02 to 1200
-    /// projector pixels, 4.4 % a step), the chance wrong as `-32 * log10(p)` (`0` is certain,
+    /// Four bytes: sigma across and down as `12 * log2(sigma / 0.002)` (`1..=255`, 0.002 to
+    /// about 4700 projector pixels, 5.9 % a step), the chance wrong as `-32 * log10(p)` (`0` is certain,
     /// `255` under one in a hundred million), and the reason (never `0`, which means no reading).
     #[must_use]
     pub fn encode(self) -> [u8; 4] {

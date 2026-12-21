@@ -13,9 +13,21 @@ fn four_bytes_keep_an_error_to_a_step() {
     };
     let back = ReadingError::decode(e.encode()).unwrap();
     for a in 0..2 {
-        // One code is 2^(1/16) = 4.4 %; rounding keeps within half of it.
+        // One code is 2^(1/12) = 5.9 %; rounding keeps within half of it.
         let ratio = back.sigma[a] / e.sigma[a];
-        assert!((0.978..=1.023).contains(&ratio), "axis {a}: {ratio}");
+        assert!((0.97..=1.03).contains(&ratio), "axis {a}: {ratio}");
+    }
+    // A sharp, bright scan's fit is good to a few thousandths of a pixel, and its error is
+    // kept as that, not raised to a floor (it was 0.02 px, three times the bench's sharpest
+    // rooms' true error).
+    for s in [0.003, 0.006, 0.012] {
+        let sharp = ReadingError {
+            sigma: [s, s],
+            wrong: 0.0,
+            reason: KIND_FIT,
+        };
+        let back = ReadingError::decode(sharp.encode()).unwrap().sigma[0];
+        assert!((back / s - 1.0).abs() <= 0.03, "{s} px came back as {back}");
     }
     // One code is 10^(1/32) = 7.5 %.
     assert!((back.wrong / e.wrong - 1.0).abs() < 0.04, "{}", back.wrong);
@@ -181,9 +193,56 @@ fn quantile(v: &mut [f64], q: f64) -> f64 {
 /// Whether a reading of `kind` off by `d` lies within its spread: a band or edge reading is
 /// spread evenly (not a Gaussian), so the honest statement is its half-width `sqrt(3)` sigmas,
 /// not 68 % within one sigma (an even spread puts 58 % within one and all within two). Sigma
-/// is kept to 2.2 % (half a code), so the half-width read back may be that much short.
+/// is kept to 3 % (half a code), so the half-width read back may be that much short.
 fn within_spread(d: f64, sigma: f64) -> bool {
-    d.abs() <= 3f64.sqrt() * sigma * 1.023
+    d.abs() <= 3f64.sqrt() * sigma * 1.03
+}
+
+/// One room's fitted axis readings: each one's error over its sigma, the claimed sigmas and
+/// true errors, and how many sit on the lowest sigma the four bytes can keep (what to look at
+/// when a room is off).
+#[derive(Default)]
+struct Fits {
+    ratios: Vec<f64>,
+    claimed: Vec<f64>,
+    true_err: Vec<f64>,
+    lowest: usize,
+}
+
+impl Fits {
+    fn push(&mut self, err: f64, sigma: f64) {
+        let lowest = ReadingError::decode([1, 1, 255, KIND_FIT]).unwrap().sigma[0];
+        self.ratios.push(err.abs() / sigma);
+        self.claimed.push(sigma);
+        self.true_err.push(err.abs());
+        self.lowest += usize::from(sigma <= lowest);
+    }
+
+    /// The room's report line, and whether 68 % and 95 % lie within 1 and 2 sigma, each to
+    /// 5 points.
+    fn line(&mut self, k: usize) -> (String, bool) {
+        let n = self.ratios.len();
+        let share =
+            |v: &[f64], q: f64| v.iter().filter(|&&r| r <= q).count() as f64 / n.max(1) as f64;
+        let (one, two) = (share(&self.ratios, 1.0), share(&self.ratios, 2.0));
+        let k68 = quantile(&mut self.ratios, 0.68);
+        let k95 = quantile(&mut self.ratios, 0.95);
+        // For a Gaussian, the median |error| is 0.674 sigma.
+        let med_sigma = quantile(&mut self.claimed, 0.5);
+        let spread = quantile(&mut self.true_err, 0.5) / 0.674;
+        let ok = n >= 600 && (one - 0.68).abs() <= 0.05 && (two - 0.95).abs() <= 0.05;
+        let line = format!(
+            "room {k}: {n} fitted axis readings, {:.1}% within 1 sigma, {:.1}% within 2 \
+             (68% at {k68:.2} sigma, 95% at {k95:.2}); median sigma {med_sigma:.4} px, \
+             true spread {spread:.4} px (median error / 0.674), {:.1}% at the lowest kept \
+             sigma{}",
+            one * 100.0,
+            two * 100.0,
+            self.lowest as f64 * 100.0 / n.max(1) as f64,
+            if ok { "" } else { "  <- off" }
+        );
+        (line, ok)
+    }
 }
 
 #[test]
@@ -200,7 +259,7 @@ fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
         // Only readings the greys placed have a near-Gaussian error: the coverage of one and
         // two sigmas is asked of them alone. (The bench once pooled every kind of reading,
         // which asked an even spread for a Gaussian's coverage.)
-        let mut ratios = Vec::new();
+        let mut fits = Fits::default();
         for (i, truth) in r.truth.iter().enumerate() {
             let Some(e) = error_at(&r.scan.error, corr, i) else {
                 continue;
@@ -218,7 +277,7 @@ fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
             let axes = if mixed { vec![big] } else { vec![0, 1] };
             for a in axes {
                 match e.kind() {
-                    KIND_FIT => ratios.push(err[a].abs() / e.sigma[a]),
+                    KIND_FIT => fits.push(err[a], e.sigma[a]),
                     KIND_BAND | KIND_EDGE => {
                         let slot = usize::from(e.kind() == KIND_EDGE);
                         even[slot] += 1;
@@ -238,20 +297,9 @@ fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
                 bright_sigma.push(mean_sigma);
             }
         }
-        let n = ratios.len();
-        let one = ratios.iter().filter(|&&q| q <= 1.0).count() as f64 / n.max(1) as f64;
-        let two = ratios.iter().filter(|&&q| q <= 2.0).count() as f64 / n.max(1) as f64;
-        let k68 = quantile(&mut ratios, 0.68);
-        let k95 = quantile(&mut ratios, 0.95);
-        let ok = n >= 600 && (one - 0.68).abs() <= 0.05 && (two - 0.95).abs() <= 0.05;
+        let (line, ok) = fits.line(k);
         failed |= !ok;
-        report.push(format!(
-            "room {k}: {n} fitted axis readings, {:.1}% within 1 sigma, {:.1}% within 2 \
-             (68% at {k68:.2} sigma, 95% at {k95:.2}){}",
-            one * 100.0,
-            two * 100.0,
-            if ok { "" } else { "  <- off" }
-        ));
+        report.push(line);
     }
     report.push(format!(
         "band readings: {} of {} within sqrt(3) sigma; edge readings: {} of {}",
