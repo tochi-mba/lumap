@@ -186,7 +186,7 @@ fn agent_loop_runs_over_the_streaming_client() {
 }
 
 #[test]
-fn cached_input_is_billed_at_one_twentieth_and_guide_prices_match() {
+fn cached_input_is_billed_at_the_models_cache_price_and_guide_prices_match() {
     use crate::assistant_loop::estimate_cost_usd_detailed;
     // Guide: 5,000 in + 200 out = $0.0006 on Haiku 5.5, $0.024 on Opus 5.5.
     let haiku = estimate_cost_usd_detailed("claude-haiku-5-5", 5_000, 0, 0, 200);
@@ -226,8 +226,9 @@ fn cached_input_is_billed_at_one_twentieth_and_guide_prices_match() {
         turn.cache_read_input_tokens,
         turn.output_tokens,
     );
-    // 1000*0.10 + 2000*0.125 + 100000*0.005 + 100*0.50 = 100 + 250 + 500 + 50 = 900 -> $0.0009.
-    assert!((cost - 0.0009).abs() < 1e-9, "cost={cost}");
+    // Haiku 5.5 reads its cache at $0.01 a million (0.1x):
+    // 1000*0.10 + 2000*0.125 + 100000*0.01 + 100*0.50 = 100 + 250 + 1000 + 50 = 1400 -> $0.0014.
+    assert!((cost - 0.0014).abs() < 1e-9, "cost={cost}");
 }
 
 #[test]

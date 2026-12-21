@@ -10,6 +10,9 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 pub use super::assistant_eval::{run_eval_suite, FakeModelClient, FakeToolExecutor};
+pub use super::assistant_prices::{
+    estimate_cost_usd, estimate_cost_usd_detailed, model_price, price_per_million, ModelPrice,
+};
 
 /// Embedded canonical show-making skill used to generate and verify the assistant prompt.
 pub const SKILL_MD: &str = include_str!("../../../.claude/skills/lumap-show/SKILL.md");
@@ -236,58 +239,6 @@ pub fn check_prompt_sync(skill_md: &str, prompt: &str) -> Result<(), Vec<String>
     } else {
         Err(errors)
     }
-}
-
-/// USD per million (input, output) tokens for a Claude model id (first-party API rates).
-#[must_use]
-pub fn price_per_million(model: &str) -> (f64, f64) {
-    let m = model.to_ascii_lowercase();
-    if m.contains("fable-5-2") || m.contains("mythos-5-2") {
-        (8.0, 40.0)
-    } else if m.contains("fable") || m.contains("mythos") {
-        (10.0, 50.0)
-    } else if m.contains("opus-5-5") {
-        (4.0, 20.0)
-    } else if m.contains("opus-4-1") || m.contains("opus-4-0") || m.ends_with("opus-4") {
-        (15.0, 75.0)
-    } else if m.contains("opus") {
-        (5.0, 25.0)
-    } else if m.contains("haiku-5") {
-        (0.10, 0.50)
-    } else if m.contains("haiku") {
-        (1.0, 5.0)
-    } else if m.contains("sonnet-5") {
-        (2.0, 10.0)
-    } else {
-        (3.0, 15.0)
-    }
-}
-
-/// Prompt-cache write multiplier over uncached input tokens (ephemeral cache creation).
-pub const CACHE_WRITE_MULTIPLIER: f64 = 1.25;
-/// Prompt-cache read multiplier over uncached input tokens (one twentieth of full input price).
-pub const CACHE_READ_MULTIPLIER: f64 = 0.05;
-
-/// Estimates USD API cost from detailed token counts (uncached input, cache write, cache read, output).
-#[must_use]
-pub fn estimate_cost_usd_detailed(
-    model: &str,
-    input_tokens: u64,
-    cache_creation_input_tokens: u64,
-    cache_read_input_tokens: u64,
-    output_tokens: u64,
-) -> f64 {
-    let (in_per_m, out_per_m) = price_per_million(model);
-    let weighted_in = input_tokens as f64
-        + cache_creation_input_tokens as f64 * CACHE_WRITE_MULTIPLIER
-        + cache_read_input_tokens as f64 * CACHE_READ_MULTIPLIER;
-    (weighted_in * in_per_m + output_tokens as f64 * out_per_m) / 1_000_000.0
-}
-
-/// Estimates USD API cost from token counts for Anthropic Claude models.
-#[must_use]
-pub fn estimate_cost_usd(model: &str, input_tokens: u64, output_tokens: u64) -> f64 {
-    estimate_cost_usd_detailed(model, input_tokens, 0, 0, output_tokens)
 }
 
 /// Base64 encoder for PNG attachments without pulling extra crate dependencies.

@@ -9,7 +9,7 @@
 //! output, at the model's prices from [`price_per_million`]. `max_tokens` is lowered until
 //! that worst case fits; when even [`SMALLEST_ANSWER_TOKENS`] does not, nothing is sent.
 
-use super::assistant_loop::{price_per_million, TurnMessage, CACHE_WRITE_MULTIPLIER};
+use super::assistant_loop::{model_price, price_per_million, TurnMessage};
 use serde_json::Value;
 
 /// Characters per token assumed for the worst case: fewer than the usual four, so the input is
@@ -54,8 +54,8 @@ pub fn input_tokens(system: &str, messages: &[TurnMessage], tools: &[Value]) -> 
 /// The most `input_tokens` of input could cost on `model`, in US dollars.
 #[must_use]
 pub fn worst_input_usd(model: &str, input_tokens: u64) -> f64 {
-    let (in_per_m, _) = price_per_million(model);
-    input_tokens as f64 * in_per_m * CACHE_WRITE_MULTIPLIER / 1_000_000.0
+    // Every input token written to the cache: the dearest way input is billed.
+    input_tokens as f64 * model_price(model).cache_write / 1_000_000.0
 }
 
 /// The `max_tokens` a request on `model` with `input_tokens` of input may ask for so its worst
