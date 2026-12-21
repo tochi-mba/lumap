@@ -188,7 +188,8 @@ fn a_rules_menu_duplicates_switches_tries_and_deletes_it() {
     name_menu(&mut h, &copy.name);
     item(&mut h, DELETE);
     assert_eq!(rules(&h).len(), 1);
-    assert_eq!(h.state().editor.history.undo_len(), undo + 3);
+    // Duplicate, switch, the try (one step until it is put back) and delete.
+    assert_eq!(h.state().editor.history.undo_len(), undo + 4);
     h.state_mut().editor.undo();
     assert_eq!(rules(&h).len(), 2, "undo brings it back");
 }

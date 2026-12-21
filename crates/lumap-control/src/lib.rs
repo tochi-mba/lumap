@@ -447,9 +447,16 @@ mod tests {
     fn server_survives_a_datagram_of_deeply_nested_bundles() {
         let server = OscServer::bind("127.0.0.1:0").unwrap();
         let client = UdpSocket::bind("127.0.0.1:0").unwrap();
-        client
+        // Some systems (macOS) refuse to send a datagram this big; they get a smaller one that
+        // is still far deeper than the limit.
+        if client
             .send_to(&nested_bundle_bytes(3_000), server.local_addr())
-            .unwrap();
+            .is_err()
+        {
+            client
+                .send_to(&nested_bundle_bytes(400), server.local_addr())
+                .unwrap();
+        }
         client
             .send_to(&nested_bundle_bytes(2), server.local_addr())
             .unwrap();

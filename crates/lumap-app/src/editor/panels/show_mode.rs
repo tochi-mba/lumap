@@ -171,11 +171,11 @@ fn put_back(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
     } else {
         None
     };
-    let button = ui.add_enabled(why.is_none(), egui::Button::new(PUT_BACK));
-    let button = match why {
-        Some(why) => button.on_disabled_hover_text(why),
-        None => button.on_hover_text(format!("The projector was bumped? {PUT_BACK_HOW}")),
-    };
+    // The first text shows only while it is greyed out, the second only while it can be pressed.
+    let button = ui
+        .add_enabled(why.is_none(), egui::Button::new(PUT_BACK))
+        .on_disabled_hover_text(why.unwrap_or_default())
+        .on_hover_text(format!("The projector was bumped? {PUT_BACK_HOW}"));
     if crate::theme::named(button, "Put it back: every projector").clicked() {
         actions.put_back = true;
     }
