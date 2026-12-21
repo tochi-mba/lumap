@@ -13,3 +13,5 @@ Review 2026-12-20 (updater, installer, subprocesses). Install and restart in Set
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-21, claude/lumap-todos-1f7576): 2026-12-21: the install gate is done in PR 65 (flow::install_refusal, refused in Updater::request, Settings button greyed with a reason, idle room no longer hides a show or an open projector). Left: harden the fetch (curl --proto =https, and say that the hash comes from the same release; update/worker.rs 30-46).

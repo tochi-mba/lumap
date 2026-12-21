@@ -203,10 +203,12 @@ one <a class="term" data-term="exposure" href="action-camera.html">exposure</a> 
 projector remembers its folder (<code>scan = &quot;…&quot;</code> in the project file). The folder is named after the
 projector, so a projector whose name is not only letters, digits, <code>-</code> and <code>_</code> (or is a name
 Windows keeps, such as <code>CON</code>) gets none: a show with one still opens and says so, and the
-projector is scanned once it is renamed. A scan folder whose pictures are not all the size of its
-map (the files of two scans mixed) is not loaded, and the status says which picture differs. If
-the camera changes its picture size during a scan, that projector's scan stops and says so, and
-its previous scan is kept. At its end the scan also picks
+projector is scanned once it is renamed. A scan folder whose white or black picture is not the
+size of its map (the files of two scans mixed) is not loaded, and the status says which picture
+differs; a colour photo (<code>camera.png</code>) of another size is only set aside, and the scan loads
+shown by its white picture. If the camera changes its picture size during a scan, that
+projector's scan stops and says so, and its previous scan is kept. <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> keeps the stripes off
+the wall, so pressing it during a scan stops the scan, and the previous <a class="term" data-term="calibration" href="calibration-studio.html">calibration</a> is unchanged. At its end the scan also picks
 about two dozen well-read, matte places on the wall and keeps them in <code>scan.toml</code>: after a bump,
 <em>Put it back</em> shows dots on them and puts the picture back from two photos (see
 <a href="alignment.html#when-the-projector-is-bumped">Check the alignment</a>).

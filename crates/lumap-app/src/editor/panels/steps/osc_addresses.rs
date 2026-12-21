@@ -48,12 +48,22 @@ const PRESS: &str = "nothing, or 1; 0 is ignored";
 
 /// What lumap answers on its OSC port, grouped by the first part of the address.
 pub const OSC_ADDRESSES: &[Osc] = &[
-    command("/cue/go", "GO the next cue", "nothing", "/cue/go"),
-    command("/cue/<id>/go", "GO one cue", "nothing", "/cue/opening/go"),
+    command(
+        "/cue/go",
+        "GO the next cue",
+        "nothing, or 1; 0 is ignored",
+        "/cue/go",
+    ),
+    command(
+        "/cue/<id>/go",
+        "GO one cue",
+        "nothing, or 1; 0 is ignored",
+        "/cue/opening/go",
+    ),
     command(
         "/cue/back",
         "Back to the cue before",
-        "nothing",
+        "nothing, or 1; 0 is ignored",
         "/cue/back",
     ),
     command(

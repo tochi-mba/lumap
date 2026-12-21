@@ -202,14 +202,15 @@
 <h1 id="osc-addresses">OSC addresses</h1>
 <p>Every message lumap answers and sends. Switch <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> on in <strong>Perform &gt; Control</strong>, on the <strong>Control from other apps (OSC)</strong> card: choose a port (9000 at first) and press <strong>Start listening</strong>.</p>
 <p>Each message has one value, the first argument. <code>&lt;id&gt;</code> is the name of a surface, projector, <a class="term" data-term="cue" href="../perform/cues.html">cue</a> or piece of content, as the app shows it. <code>&lt;number&gt;</code> is a lamp's, under <strong>More</strong> on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. Messages may come in bundles; bundles inside bundles count up to 8 deep, and a packet that nests them deeper than 32 is thrown away whole. &quot;In cues&quot; says whether a cue stores the value, so <a class="term" data-term="go" href="../perform/cues.html">GO</a> can fade it.</p>
+<p>A button on a control surface often sends 1 when it is pressed and 0 when it is let go. lumap hears the 0 and does nothing with it, so letting go of a GO, Back, Pause or Resume button never fires it a second time. A GO of one cue while the pre-show countdown runs ends the countdown, and the show stays on that cue.</p>
 <p>To copy the address of something on screen, right-click its slider and choose <strong>Copy OSC path</strong>. <a class="term" data-term="widget" href="../design/widgets.html">Widgets</a>, clocks and pets have more addresses than this page lists; that menu shows them.</p>
 <h2 id="cue">/cue <a class="heading-link" href="#cue" aria-label="Link to: /cue"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /cue"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/cue/go</code></td><td><a class="term" data-term="go" href="../perform/cues.html">GO</a> the next cue</td><td>nothing</td><td><code>/cue/go</code></td><td>no</td></tr>
-<tr><td><code>/cue/&lt;id&gt;/go</code></td><td>GO one <a class="term" data-term="cue" href="../perform/cues.html">cue</a></td><td>nothing</td><td><code>/cue/opening/go</code></td><td>no</td></tr>
-<tr><td><code>/cue/back</code></td><td>Back to the cue before</td><td>nothing</td><td><code>/cue/back</code></td><td>no</td></tr>
+<tr><td><code>/cue/go</code></td><td><a class="term" data-term="go" href="../perform/cues.html">GO</a> the next cue</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/go</code></td><td>no</td></tr>
+<tr><td><code>/cue/&lt;id&gt;/go</code></td><td>GO one <a class="term" data-term="cue" href="../perform/cues.html">cue</a></td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/opening/go</code></td><td>no</td></tr>
+<tr><td><code>/cue/back</code></td><td>Back to the cue before</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/back</code></td><td>no</td></tr>
 <tr><td><code>/cue/stop</code></td><td>Stop the fade, the list and the music</td><td>nothing</td><td><code>/cue/stop</code></td><td>no</td></tr>
 <tr><td><code>/cue/pause</code></td><td>Hold the show: fade, next cue, music</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/pause 1</code></td><td>no</td></tr>
 <tr><td><code>/cue/resume</code></td><td>Let a paused show run on</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/resume 1</code></td><td>no</td></tr>
@@ -415,7 +416,7 @@
             <a class="prev" rel="prev" href="shortcuts.html"><span>Previous</span>Keyboard shortcuts</a>
             <a class="next" rel="next" href="cli.html"><span>Next</span>Command line</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -8,6 +8,8 @@ Every message lumap answers and sends. Switch OSC on in **Perform > Control**, o
 
 Each message has one value, the first argument. `<id>` is the name of a surface, projector, cue or piece of content, as the app shows it. `<number>` is a lamp's, under **More** on its controller's card. A message without a value counts as 1. A number past its range is set to the nearest end. Messages may come in bundles; bundles inside bundles count up to 8 deep, and a packet that nests them deeper than 32 is thrown away whole. "In cues" says whether a cue stores the value, so GO can fade it.
 
+A button on a control surface often sends 1 when it is pressed and 0 when it is let go. lumap hears the 0 and does nothing with it, so letting go of a GO, Back, Pause or Resume button never fires it a second time. A GO of one cue while the pre-show countdown runs ends the countdown, and the show stays on that cue.
+
 To copy the address of something on screen, right-click its slider and choose **Copy OSC path**. Widgets, clocks and pets have more addresses than this page lists; that menu shows them.
 
 ## /cue
@@ -21,8 +23,6 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/cue/pause` | Hold the show: fade, next cue, music | nothing, or 1; 0 is ignored | `/cue/pause 1` | no |
 | `/cue/resume` | Let a paused show run on | nothing, or 1; 0 is ignored | `/cue/resume 1` | no |
 | `/cue/seek` | Move the show and its music to this time | seconds | `/cue/seek 90` | no |
-
-A button on a control surface often sends 1 when it is pressed and 0 when it is let go. lumap hears the 0 and does nothing with it, so letting go of a GO, Back, Pause or Resume button never fires it a second time. A GO of one cue while the pre-show countdown runs ends the countdown, and the show stays on that cue.
 
 ## /show
 

@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Install and restart** is greyed out, and refused, while show mode is on, a recording runs or a projector window is open, even in an idle ambient room. Resting the pointer on it says why.
+- Letting go of a GO, Back or GO-one-cue button on an OSC controller no longer fires a second cue. GO of a cue by name during the pre-show countdown ends the countdown instead of being replaced by cue 1 at zero. MIDI Learn left waiting when the show goes live no longer swallows the first press.
 - Blackout during a scan stops it and keeps the previous calibration, and Blackout during a recording's sync flash cuts it short so the films are not lined up by it. A restart mid-show survives a negative Master or names starting with "-" and no longer marks the show unsaved. A room exported beside its show under the show's name is refused instead of replacing the show's scan folder, old scans set aside by a failed folder swap are put back instead of deleted, and a scan whose colour photo is of another size loads, shown by its white photo.
 - A question the companion is waiting on is shown once, beside its Yes and No, not also in the conversation above.
 - *Put it back* no longer moves the picture in a room where nothing moved, and changes nothing when somebody covers most of the camera's view.
