@@ -7,12 +7,18 @@
 //!   `sigma^2 = s / (A^2 * sum(w m'^2))` with `A` the pixel's swing, `m'` the slope of the
 //!   expected stripe value, `w` one over each pair's noise (the scan's noise, widened where
 //!   `P/g + Q/h` misses `white + black` by more than three times its own noise), and `s` the
-//!   fit's remainder over its degrees of freedom when that is clearly over one; plus a floor per
-//!   32 px tile for what one pixel's fit cannot see (a blur or slope the model has slightly
-//!   wrong), measured from how far readings stray from a plane through their neighbours;
+//!   fit's remainder over its degrees of freedom where that is over twice the middle one of its
+//!   32 px tile (a misfit every fit of the tile shares is the model's, and the floor measures
+//!   what it does to the readings); the swing is fitted too, so only the part of the slope it
+//!   does not share counts. Plus a floor per tile for what one pixel's fit cannot see (a blur
+//!   or slope the model has slightly wrong): the variance that makes readings' squared
+//!   distances from a plane through their neighbours, over their own variance plus it, have the
+//!   median of a squared standard normal value. Such a reading's error is close to Gaussian;
 //! - a reading left in the middle of an unread band `W` wide, by a camera pixel `S` projector
-//!   pixels across, gets `sqrt((W^2 + S^2) / 12)` (spread evenly over the band);
-//! - a reading on a stripe edge gets `max(1, S / sqrt(12))`.
+//!   pixels across, gets `sqrt((W^2 + S^2) / 12)` (spread evenly over the band: not a Gaussian,
+//!   nearly every one lies within `sqrt(3)` sigmas);
+//! - a reading on a stripe edge, with every finer bit down to `2^u` read off, lies within
+//!   `h = max(2^u, S / 2)` of the edge and gets `h / sqrt(3)` (again even, not Gaussian).
 //!
 //! The chance of being wrong (an error over [`WRONG_SIGMAS`] sigmas and over [`WRONG_PX`]
 //! projector pixels) combines three things: that a stripe bit whose flip would move the reading
@@ -38,7 +44,7 @@ pub const WRONG_PX: f64 = 2.0;
 pub const KIND_FIT: u8 = 1;
 /// The middle of a band of unread finest stripes.
 pub const KIND_BAND: u8 = 2;
-/// Exactly on a stripe edge.
+/// On a stripe edge.
 pub const KIND_EDGE: u8 = 3;
 /// Known only from its band: a scan from before errors were kept, or a reading put in later.
 pub const KIND_OLD: u8 = 4;
@@ -48,6 +54,8 @@ pub const FLAG_WEAK_BIT: u8 = 0x10;
 pub const FLAG_RIVAL: u8 = 0x20;
 /// No neighbour agrees with it.
 pub const FLAG_ALONE: u8 = 0x40;
+/// Its two axes are not of one kind: the kind is the one of the axis with the larger sigma.
+pub const FLAG_MIXED: u8 = 0x80;
 
 /// Smallest sigma that can be kept (projector pixels).
 const SIGMA_MIN: f64 = 0.02;

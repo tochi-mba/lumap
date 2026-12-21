@@ -178,15 +178,28 @@ fn quantile(v: &mut [f64], q: f64) -> f64 {
     v[((v.len() - 1) as f64 * q).round() as usize]
 }
 
+/// Whether a reading of `kind` off by `d` lies within its spread: a band or edge reading is
+/// spread evenly (not a Gaussian), so the honest statement is its half-width `sqrt(3)` sigmas,
+/// not 68 % within one sigma (an even spread puts 58 % within one and all within two). Sigma
+/// is kept to 2.2 % (half a code), so the half-width read back may be that much short.
+fn within_spread(d: f64, sigma: f64) -> bool {
+    d.abs() <= 3f64.sqrt() * sigma * 1.023
+}
+
 #[test]
 fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
     let mut report = Vec::new();
     let mut failed = false;
     let (mut sure, mut sure_wrong) = (0usize, 0usize);
     let (mut dark_sigma, mut bright_sigma) = (Vec::new(), Vec::new());
+    // Axis readings spread evenly (bands, edges): how many, and how many within their spread.
+    let (mut even, mut even_in) = ([0usize; 2], [0usize; 2]);
     for k in 0..12 {
         let r = room(k);
         let corr = &r.scan.correspondence;
+        // Only readings the greys placed have a near-Gaussian error: the coverage of one and
+        // two sigmas is asked of them alone. (The bench once pooled every kind of reading,
+        // which asked an even spread for a Gaussian's coverage.)
         let mut ratios = Vec::new();
         for (i, truth) in r.truth.iter().enumerate() {
             let Some(e) = error_at(&r.scan.error, corr, i) else {
@@ -194,8 +207,25 @@ fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
             };
             let p = corr.proj[i];
             let err = [f64::from(p[0]) - truth[0], f64::from(p[1]) - truth[1]];
-            for (d, s) in err.iter().zip(e.sigma) {
-                ratios.push(d.abs() / s);
+            // The kind is the larger-sigma axis's; with FLAG_MIXED the other axis is of
+            // another kind, not known here, so it is left out (and so is a tie, where the
+            // larger axis is not known).
+            let mixed = e.reason & FLAG_MIXED != 0;
+            if mixed && e.sigma[0] == e.sigma[1] {
+                continue;
+            }
+            let big = usize::from(e.sigma[1] > e.sigma[0]);
+            let axes = if mixed { vec![big] } else { vec![0, 1] };
+            for a in axes {
+                match e.kind() {
+                    KIND_FIT => ratios.push(err[a].abs() / e.sigma[a]),
+                    KIND_BAND | KIND_EDGE => {
+                        let slot = usize::from(e.kind() == KIND_EDGE);
+                        even[slot] += 1;
+                        even_in[slot] += usize::from(within_spread(err[a], e.sigma[a]));
+                    }
+                    other => panic!("a fresh scan has no reading of kind {other}"),
+                }
             }
             if e.wrong < 0.01 {
                 sure += 1;
@@ -216,16 +246,34 @@ fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
         let ok = n >= 600 && (one - 0.68).abs() <= 0.05 && (two - 0.95).abs() <= 0.05;
         failed |= !ok;
         report.push(format!(
-            "room {k}: {n} axis readings, {:.1}% within 1 sigma, {:.1}% within 2 \
+            "room {k}: {n} fitted axis readings, {:.1}% within 1 sigma, {:.1}% within 2 \
              (68% at {k68:.2} sigma, 95% at {k95:.2}){}",
             one * 100.0,
             two * 100.0,
             if ok { "" } else { "  <- off" }
         ));
     }
+    report.push(format!(
+        "band readings: {} of {} within sqrt(3) sigma; edge readings: {} of {}",
+        even_in[0], even[0], even_in[1], even[1]
+    ));
     assert!(
         !failed,
         "coverage off by over 5 points:\n{}",
+        report.join("\n")
+    );
+    // Readings spread evenly lie within their half-width, nearly all of them (a misread bit
+    // is the rest). Dark patches and blurred rooms leave bands; a bench with none tests
+    // nothing.
+    let (n_even, n_in) = (even[0] + even[1], even_in[0] + even_in[1]);
+    assert!(
+        n_even >= 100,
+        "only {n_even} band or edge readings\n{}",
+        report.join("\n")
+    );
+    assert!(
+        n_in as f64 >= 0.99 * n_even as f64,
+        "band and edge readings outside their spread:\n{}",
         report.join("\n")
     );
     // Readings called under 1 % wrong are wrong in under 1 %.

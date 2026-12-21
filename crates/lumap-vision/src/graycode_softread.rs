@@ -163,6 +163,19 @@ impl BlurProfile {
         }
     }
 
+    /// [`Self::eval`] read linearly between its quarter-pixel samples. The search only ever asks
+    /// at a sample, but a refined coordinate lies between them, and on a sharp stripe an eighth
+    /// of a pixel moves the expected value by a tenth of its swing: a remainder the reading's
+    /// error must not take for misfit (`graycode_error`).
+    pub(crate) fn eval_between(&self, bit: u32, p: f32) -> f32 {
+        let q = p * STEPS_PER_PX as f32;
+        let lo = q.floor();
+        let t = q - lo;
+        let a = self.eval(bit, lo / STEPS_PER_PX as f32);
+        let b = self.eval(bit, (lo + 1.0) / STEPS_PER_PX as f32);
+        a + (b - a) * t
+    }
+
     /// Evaluates the expected stripe value in `[-1, 1]` for `bit` at projector coordinate `p`.
     #[inline]
     pub(crate) fn eval(&self, bit: u32, p: f32) -> f32 {

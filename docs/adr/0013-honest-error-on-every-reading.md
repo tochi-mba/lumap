@@ -18,9 +18,17 @@ workspace, many owned by other work.
 - What a reading carries: `lumap_vision::reading_error::ReadingError`, two sigmas (across and
   down, projector px) and a chance of being wrong (an error over 4 sigmas and over 2 px), with a
   reason. Worked out in the decoder (`graycode_error.rs`) from the fit of `read-the-greys` (its
-  Fisher error, widened by the fit's remainder when its reduced chi-square is over 2, plus a
-  floor per 32 px tile from leave-one-out residuals against a plane through fitted neighbours),
-  from the band (`sqrt((W^2 + S^2) / 12)`) or from a stripe edge (`max(1, S / sqrt(12))`).
+  Fisher error with the swing fitted too, the expected stripe values read between the
+  profile's quarter-pixel samples; widened by the fit's reduced chi-square only where that is
+  over 2 times the middle one of its 32 px tile; plus a floor per tile from leave-one-out
+  residuals against a plane through fitted neighbours, the variance that brings the median of
+  `r^2 / (var + floor)` to that of a squared standard normal value), from the band
+  (`sqrt((W^2 + S^2) / 12)`) or from a stripe edge (`h / sqrt(3)`, `h = max(2^u, S / 2)`, with
+  `2^u` the finest bit read off around it).
+- What the error means by kind: a fitted reading's is close to Gaussian (68 % within one
+  sigma, 95 % within two); a band or edge reading's is an even spread, so its honest promise is
+  that nearly all lie within `sqrt(3)` sigmas. `FLAG_MIXED` (0x80) marks a reading whose two
+  axes are of different kinds; the kind kept is the larger-sigma axis's.
 - Chance wrong: a Gray bit flip mirrors a reading about that bit's edge, and only that bit tells
   the two places apart, so its chance is the posterior `1 / (1 + exp(2 |o| mu / var))` with `mu`
   the swing times the expected stripe value; bits whose mirror lands within the wrong distance
@@ -45,6 +53,11 @@ workspace, many owned by other work.
 - A fixed calibration factor on the Fisher error: the error left by a blur or slope the model
   has slightly wrong differs from tile to tile and room to room; a measured floor per tile
   follows it. The bench (`reading_error_tests.rs`, twelve drawn rooms) checks the result.
+- Widening every fit by its own reduced chi-square (the first version): the remainder a whole
+  tile shares is the model's (a blur between the decoder's levels, and the profile table's
+  quarter-pixel steps on a sharp stripe), mostly a misfit of shape that moves no reading, and
+  what does move readings the floor already measures. The bench's rooms came out two to five
+  times over-stated, worst where the stripes were sharpest.
 - Using the bit's own reading for `mu` (`exp(-2 z^2)`): circular; the expected value from the
   fitted swing is independent of the noise on that pair.
 

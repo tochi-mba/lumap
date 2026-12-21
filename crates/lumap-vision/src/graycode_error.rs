@@ -5,15 +5,16 @@
 
 use super::softread::{BlurProfile, PairObs, Refined};
 use crate::reading_error::{
-    ReadingError, FLAG_ALONE, FLAG_RIVAL, FLAG_WEAK_BIT, KIND_BAND, KIND_EDGE, KIND_FIT, WRONG_PX,
-    WRONG_SIGMAS,
+    ReadingError, FLAG_ALONE, FLAG_MIXED, FLAG_RIVAL, FLAG_WEAK_BIT, KIND_BAND, KIND_EDGE,
+    KIND_FIT, WRONG_PX, WRONG_SIGMAS,
 };
 use crate::Rgba;
 
 /// Half the step of the central difference for the slope of the expected stripe value.
 const SLOPE_H: f32 = 0.5;
-/// A fit's remainder over its degrees of freedom widens its error only above this: with six
-/// to ten pairs a clean fit passes it about one time in twenty.
+/// A fit's remainder over its degrees of freedom, over the middle one of its tile's fits (or
+/// over one, when the tile fits better than the noise), widens its error only above this: with
+/// six to ten pairs a clean fit passes it about one time in twenty.
 const CHI_GATE: f64 = 2.0;
 /// A pair's sum-rule miss beyond this many of its own sigmas widens its noise.
 const SUM_RULE_SIGMAS: f32 = 3.0;
@@ -49,8 +50,11 @@ pub(super) fn pair_variance(noise: f32, pa: f32, pb: f32, white_plus_black: f32)
 /// What one axis of one reading brings to its error.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct AxisError {
-    /// Variance before the tile's floor, projector px squared.
+    /// Variance before the tile's widening and floor, projector px squared: the fit's Fisher
+    /// error from the noise alone, or the spread over a band or beside an edge.
     var: f32,
+    /// A fit's remainder over its degrees of freedom (`0` for a band or an edge).
+    reduced: f32,
     /// `KIND_FIT`, `KIND_BAND` or `KIND_EDGE`; `0` for no reading.
     kind: u8,
     /// Chance a far-moving bit was flipped.
@@ -88,39 +92,51 @@ pub(super) fn axis_error(inp: &AxisInput<'_>) -> AxisError {
     let s = f64::from(inp.slope.max(0.0));
     let usable =
         |p: &PairObs| p.obs.is_finite() && (1u64 << p.bit.min(31)) < u64::from(inp.axis_size);
-    let (mut var, mut swing, kind, p_peak) = match inp.refined {
+    let (mut var, mut swing, kind, p_peak, reduced) = match inp.refined {
         Some(r) => {
-            let (mut wmm, mut wom, mut woo, mut wss, mut n) = (0.0, 0.0, 0.0, 0.0, 0usize);
+            let (mut wmm, mut wom, mut woo, mut wss, mut wms, mut n) =
+                (0.0, 0.0, 0.0, 0.0, 0.0, 0usize);
+            // Read between the profile's quarter-pixel samples: the coordinate lies between
+            // them, and on a sharp stripe the nearest sample's value misses the pair by many
+            // times its noise, a remainder that is the table's and not the reading's.
+            let at = |bit: u32, p: f32| inp.profile.eval_between(bit, p);
             for (p, &v) in inp.pairs.iter().zip(inp.vars) {
                 if p.weight <= 0.0 || !usable(p) || v <= 0.0 {
                     continue;
                 }
                 let w = 1.0 / f64::from(v);
-                let m = f64::from(inp.profile.eval(p.bit, inp.coord));
-                let up = inp.profile.eval(p.bit, inp.coord + SLOPE_H);
-                let down = inp.profile.eval(p.bit, inp.coord - SLOPE_H);
+                let m = f64::from(at(p.bit, inp.coord));
+                let up = at(p.bit, inp.coord + SLOPE_H);
+                let down = at(p.bit, inp.coord - SLOPE_H);
                 let slope = f64::from(up - down) / f64::from(2.0 * SLOPE_H);
                 let o = f64::from(p.obs);
                 wmm += w * m * m;
                 wom += w * o * m;
                 woo += w * o * o;
                 wss += w * slope * slope;
+                wms += w * m * slope;
                 n += 1;
             }
             let a = if wmm > 1e-9 { wom / wmm } else { 0.0 };
-            let info = a * a * wss;
+            // The swing is fitted too: what it shares with a shift is not information on the
+            // place (the Schur complement of the two-parameter Fisher matrix).
+            let shared = if wmm > 1e-9 { wms * wms / wmm } else { 0.0 };
+            let info = a * a * (wss - shared).max(0.0);
             let chi2 = (woo - a * wom).max(0.0);
             let reduced = if n > 2 { chi2 / (n - 2) as f64 } else { 0.0 };
-            let widen = if reduced > CHI_GATE { reduced } else { 1.0 };
-            let var = if info > 1e-12 {
-                widen / info
+            if info > 1e-12 {
+                (1.0 / info, a.abs(), KIND_FIT, f64::from(r.far), reduced)
             } else {
-                band_variance(inp.unknown, s)
-            };
-            (var, a.abs(), KIND_FIT, f64::from(r.far))
+                // The greys say nothing about the place at the peak, so it is known only to
+                // the window the fit had to land in: the rough band (or edge) widened by half a
+                // band and a pixel each side (`agreement_bounds`), spread evenly.
+                let w = f64::from(1u32 << inp.unknown.min(20));
+                let h = 1.5 * w + 1.0 + 0.5 * s;
+                (h * h / 3.0, a.abs(), KIND_BAND, f64::from(r.far), 0.0)
+            }
         }
-        None if inp.on_edge => ((s * s / 12.0).max(1.0), 0.0, KIND_EDGE, 0.0),
-        None => (band_variance(inp.unknown, s), 0.0, KIND_BAND, 0.0),
+        None if inp.on_edge => (edge_variance(inp.unknown, s), 0.0, KIND_EDGE, 0.0, 0.0),
+        None => (band_variance(inp.unknown, s), 0.0, KIND_BAND, 0.0, 0.0),
     };
     if swing <= 0.0 {
         swing = f64::from(inp.direct.max(0.0));
@@ -143,12 +159,13 @@ pub(super) fn axis_error(inp: &AxisInput<'_>) -> AxisError {
         if jump <= reach || jump <= seen {
             continue;
         }
-        let mu = swing * f64::from(inp.profile.eval(p.bit, inp.coord).abs());
+        let mu = swing * f64::from(inp.profile.eval_between(p.bit, inp.coord).abs());
         let x = 2.0 * f64::from(p.obs.abs()) * mu / f64::from(v);
         right *= 1.0 - 1.0 / (1.0 + x.min(700.0).exp());
     }
     AxisError {
         var: var as f32,
+        reduced: reduced as f32,
         kind,
         p_bits: (1.0 - right) as f32,
         p_peak: p_peak as f32,
@@ -156,9 +173,20 @@ pub(super) fn axis_error(inp: &AxisInput<'_>) -> AxisError {
 }
 
 /// A reading spread evenly over a band `2^unknown` wide, seen by a camera pixel `s` across.
+/// Not a Gaussian: nearly every such reading lies within `sqrt(3)` of this sigma.
 fn band_variance(unknown: u32, s: f64) -> f64 {
     let w = f64::from(1u32 << unknown.min(20));
     (w * w + s * s) / 12.0
+}
+
+/// A reading put on a stripe edge: the coarse bit was too close to call and every finer bit
+/// down to `unknown` read off, and in reflected Gray code bit `j` reads off only within `2^j`
+/// of that edge, so the true place lies within `h = max(2^unknown, s / 2)` of it, spread no
+/// worse than evenly: `h^2 / 3`. (It was `max(1, s^2 / 12)`: a floor of one pixel, nearly twice
+/// the spread of the widest place the bits allow on a sharp scan.)
+fn edge_variance(unknown: u32, s: f64) -> f64 {
+    let h = f64::from(1u32 << unknown.min(20)).max(0.5 * s);
+    h * h / 3.0
 }
 
 /// Every reading's axes while the decoder reads, then the whole-picture pass.
@@ -190,7 +218,8 @@ impl Work {
         let tile = crate::focus::BLUR_TILE;
         let cols = w.div_ceil(tile);
         let tile_of = |x: u32, y: u32| ((y / tile) * cols + x / tile) as usize;
-        let floors = [0, 1].map(|axis| self.floors(proj, axis, cols));
+        let vars = [0, 1].map(|axis| self.widened(axis, cols));
+        let floors = [0, 1].map(|axis| self.floors(proj, axis, cols, &vars[axis]));
         let mut out = Rgba::new(w, h);
         for y in 0..h {
             for x in 0..w {
@@ -200,9 +229,9 @@ impl Work {
                     continue;
                 }
                 let t = tile_of(x, y);
-                let sigma = [(ex, &floors[0]), (ey, &floors[1])].map(|(e, f)| {
-                    let floor = f.get(t).copied().unwrap_or(0.0);
-                    (f64::from(e.var) + floor).sqrt()
+                let sigma = [0, 1].map(|axis| {
+                    let floor = floors[axis].get(t).copied().unwrap_or(0.0);
+                    (vars[axis][i] + floor).sqrt()
                 });
                 let slope = [slopes.0, slopes.1]
                     .map(|s| s.get(t).copied().unwrap_or(1.0))
@@ -219,6 +248,9 @@ impl Work {
                     ey.kind
                 };
                 let mut reason = kind;
+                if ex.kind != ey.kind {
+                    reason |= FLAG_MIXED;
+                }
                 for (p, flag) in [
                     (p_bits, FLAG_WEAK_BIT),
                     (p_peak, FLAG_RIVAL),
@@ -266,10 +298,55 @@ impl Work {
         seen >= ALONE_MIN && !agree
     }
 
+    /// Each reading's variance on one axis before the floor: a fit's Fisher error, widened by
+    /// its remainder only where that stands over [`CHI_GATE`] times the middle remainder of its
+    /// tile's fits. A remainder every fit of the tile shares comes from the model (a blur or a
+    /// camera pixel's width between the decoder's levels): it is mostly a misfit of shape, which
+    /// moves no reading, and the part that does move readings is what the tile's floor measures,
+    /// so widening by it too counted it twice (the bench's twelve rooms came out two to five
+    /// times over-stated with it).
+    /// A pixel misfitting well beyond its neighbours (a bounce, a seam) is its own trouble and
+    /// keeps the widening.
+    fn widened(&self, axis: usize, cols: u32) -> Vec<f64> {
+        let tile = crate::focus::BLUR_TILE;
+        let n_tiles = cols as usize * self.h.div_ceil(tile) as usize;
+        let tile_of = |i: usize| {
+            let (x, y) = (i as u32 % self.w, i as u32 / self.w);
+            ((y / tile) * cols + x / tile) as usize
+        };
+        let mut per_tile: Vec<Vec<f64>> = vec![Vec::new(); n_tiles];
+        for (i, a) in self.axes.iter().enumerate() {
+            let e = a[axis];
+            if e.kind == KIND_FIT {
+                if let Some(v) = per_tile.get_mut(tile_of(i)) {
+                    v.push(f64::from(e.reduced));
+                }
+            }
+        }
+        let typical: Vec<f64> = per_tile.iter_mut().map(|v| median(v).max(1.0)).collect();
+        self.axes
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let e = a[axis];
+                let mut var = f64::from(e.var);
+                if e.kind == KIND_FIT {
+                    let over =
+                        f64::from(e.reduced) / typical.get(tile_of(i)).copied().unwrap_or(1.0);
+                    if over > CHI_GATE {
+                        var *= over;
+                    }
+                }
+                var
+            })
+            .collect()
+    }
+
     /// Each tile's model floor (a variance, projector px squared) for one axis: how far fitted
-    /// readings stray from a plane through their fitted neighbours, beyond what their own fits
-    /// explain. A tile with too few checked readings takes the whole picture's.
-    fn floors(&self, proj: &[[f32; 2]], axis: usize, cols: u32) -> Vec<f64> {
+    /// readings stray from a plane through their fitted neighbours, beyond what their own
+    /// variances (`vars`, before the floor) explain. A tile with too few checked readings takes
+    /// the whole picture's.
+    fn floors(&self, proj: &[[f32; 2]], axis: usize, cols: u32, vars: &[f64]) -> Vec<f64> {
         let (w, h) = (self.w, self.h);
         let tile = crate::focus::BLUR_TILE;
         let n_tiles = cols as usize * h.div_ceil(tile) as usize;
@@ -280,10 +357,10 @@ impl Work {
             let i = (y as u32 * w + x as u32) as usize;
             let e = self.axes[i][axis];
             let v = proj[i][axis];
-            (e.kind == KIND_FIT && v.is_finite()).then(|| (f64::from(v), f64::from(e.var)))
+            (e.kind == KIND_FIT && v.is_finite()).then(|| (f64::from(v), vars[i]))
         };
-        let mut per_tile: Vec<(Vec<f64>, Vec<f64>)> = vec![(Vec::new(), Vec::new()); n_tiles];
-        let mut all = (Vec::new(), Vec::new());
+        let mut per_tile: Vec<Vec<(f64, f64)>> = vec![Vec::new(); n_tiles];
+        let mut all = Vec::new();
         for y in (0..h).step_by(PLANE_STRIDE as usize) {
             for x in (0..w).step_by(PLANE_STRIDE as usize) {
                 let Some((v0, var0)) = fitted(i64::from(x), i64::from(y)) else {
@@ -310,31 +387,56 @@ impl Work {
                 let r2 = at_centre * at_centre / (1.0 + 1.0 / nb.len() as f64);
                 let t = ((y / tile) * cols + x / tile) as usize;
                 if let Some(s) = per_tile.get_mut(t) {
-                    s.0.push(r2);
-                    s.1.push(var0);
+                    s.push((r2, var0));
                 }
-                all.0.push(r2);
-                all.1.push(var0);
+                all.push((r2, var0));
             }
         }
-        let floor =
-            |r2: &mut [f64], var: &mut [f64]| (median(r2) / MEDIAN_CHI1 - median(var)).max(0.0);
-        let whole = if all.0.len() >= TILE_MIN {
-            floor(&mut all.0, &mut all.1)
+        let whole = if all.len() >= TILE_MIN {
+            shared_floor(&all)
         } else {
             0.0
         };
         per_tile
-            .iter_mut()
-            .map(|(r2, var)| {
-                if r2.len() >= TILE_MIN {
-                    floor(r2, var)
+            .iter()
+            .map(|s| {
+                if s.len() >= TILE_MIN {
+                    shared_floor(s)
                 } else {
                     whole
                 }
             })
             .collect()
     }
+}
+
+/// The variance `f` every reading of a set shares beyond its own: the one that makes the middle
+/// of `r2 / (var + f)` the median of a squared standard normal value, `0` when the readings
+/// stray no more than their own variances say. (It was `median(r2) / 0.455 - median(var)`,
+/// which in a tile half dark and half bright can subtract one population's variance from the
+/// other's residuals, and then over-states every bright reading.)
+fn shared_floor(samples: &[(f64, f64)]) -> f64 {
+    let mut q = Vec::with_capacity(samples.len());
+    let mut middle = |f: f64| {
+        q.clear();
+        q.extend(samples.iter().map(|&(r2, var)| r2 / (var + f).max(1e-12)));
+        median(&mut q)
+    };
+    if middle(0.0) <= MEDIAN_CHI1 {
+        return 0.0;
+    }
+    // At `hi` every ratio is at most `r2 / hi`, so the middle is under the median.
+    let mut lo = 0.0;
+    let mut hi = samples.iter().map(|s| s.0).fold(0.0, f64::max) / MEDIAN_CHI1;
+    for _ in 0..48 {
+        let mid = 0.5 * (lo + hi);
+        if middle(mid) > MEDIAN_CHI1 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
 }
 
 /// The least-squares plane `a + b dx + c dy` through `(dx, dy, v)`, evaluated at the origin

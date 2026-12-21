@@ -131,15 +131,20 @@ chance of being plain wrong (off by over four of its errors and over 2 px). They
 errors as `16 * log2(sigma / 0.02)`, blue is the chance wrong as `-32 * log10(p)` (bright blue
 is sure), and alpha says why (1 read from the greys, 2 the middle of an unread band, 3 on a
 stripe edge, 4 known only from its band; 16 a weak stripe bit, 32 the fit leaves room
-elsewhere, 64 no neighbour agrees). `lumap_vision::reading_error` reads it.
+elsewhere, 64 no neighbour agrees, 128 the two axes are of different kinds and the kind is the
+one with the larger error). `lumap_vision::reading_error` reads it.
 
 - Read from the greys: the error of the fit, from the pixel's swing, the slope of each stripe's
   expected value and each pair's noise (the scan's noise, more where `P/g + Q/h` misses
-  `white + black` by more than that sum's noise allows), widened when the fit's remainder is
-  clearly over the noise, plus a floor per 32 px tile measured from how far readings stray from
-  a plane through their neighbours.
+  `white + black` by more than that sum's noise allows), widened only when the fit's remainder
+  is over twice that of the other fits in its 32 px tile (what the whole tile misfits is the
+  model's, and the floor measures what it does), plus a floor per tile measured from how far
+  readings stray from a plane through their neighbours. About 68 % of such readings lie within
+  one error and 95 % within two.
 - The middle of a band `W` wide, by a camera pixel `S` projector pixels across:
-  `sqrt((W^2 + S^2) / 12)`. On a stripe edge: `max(1, S / sqrt(12))`. Each axis on its own.
+  `sqrt((W^2 + S^2) / 12)`. On a stripe edge, with every finer stripe down to `2^u` read off
+  around it: `h / sqrt(3)` with `h = max(2^u, S / 2)`. Each axis on its own. These are spread
+  evenly, not like a bell: nearly all lie within 1.73 errors.
 - The chance wrong: flipping Gray bit `b` mirrors a reading about that bit's edge, and only that
   bit tells the two places apart, so each bit whose flip would move the reading too far adds
   `1 / (1 + exp(2 |o| mu / var))` (`o` what the pair read, `mu` what it should read there);
