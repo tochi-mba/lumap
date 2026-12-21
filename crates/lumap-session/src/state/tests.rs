@@ -704,7 +704,7 @@ fn output_window_toggle_and_misc() {
     assert_eq!(e.open_outputs, ["left"]);
     e.toggle_output_window("left");
     assert!(e.open_outputs.is_empty());
-    assert_eq!(e.base_dir(), PathBuf::from("."));
+    assert!(e.base_dir().is_absolute(), "{}", e.base_dir().display());
     e.exit_show_mode();
     assert_eq!(e.status, "editing");
     assert_eq!(e.title(), "untitled - lumap");

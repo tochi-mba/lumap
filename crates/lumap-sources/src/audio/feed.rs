@@ -122,7 +122,9 @@ impl PcmFeed for ClipFeed {
 /// Probes the first audio stream's channel count via `ffprobe` (`None` if unavailable/unknown).
 #[must_use]
 pub fn probe_audio_channels(tools: &Tools, path: &Path) -> Option<usize> {
+    crate::local_path::check_file(path).ok()?;
     let out = crate::live_input::background(&tools.ffprobe)
+        .args(crate::local_path::ONLY_FILES)
         .args([
             "-v",
             "error",
@@ -198,6 +200,7 @@ fn arguments_channels(path: &Path, from: f64, channels: usize) -> Vec<OsString> 
         out.push("-ss".into());
         out.push(format!("{from:.3}").into());
     }
+    out.extend(crate::local_path::ONLY_FILES.map(OsString::from));
     out.push("-i".into());
     out.push(path.as_os_str().to_owned());
     out.extend(["-vn", "-sn", "-ac"].map(OsString::from));
@@ -217,6 +220,9 @@ fn decode(
     tx: &SyncSender<Vec<f32>>,
     stop: &AtomicBool,
 ) {
+    if crate::local_path::check_file(path).is_err() {
+        return;
+    }
     let child = crate::live_input::background(ffmpeg)
         .args(arguments_channels(path, from, channels))
         .stdin(Stdio::null())
@@ -391,10 +397,11 @@ mod tests {
         };
         assert_eq!(
             text(0.0),
-            "-v|error|-nostdin|-i|songs/a b.flac|-vn|-sn|-ac|2|-ar|48000|-f|f32le|-"
+            "-v|error|-nostdin|-protocol_whitelist|file,pipe|-i|songs/a b.flac|-vn|-sn|-ac|2|-ar|48000|-f|f32le|-"
         );
         assert!(
-            text(83.4567).starts_with("-v|error|-nostdin|-ss|83.457|-i|"),
+            text(83.4567)
+                .starts_with("-v|error|-nostdin|-ss|83.457|-protocol_whitelist|file,pipe|-i|"),
             "the seek comes before the file, so ffmpeg jumps there"
         );
         assert!(!text(f64::NAN).contains("-ss"));

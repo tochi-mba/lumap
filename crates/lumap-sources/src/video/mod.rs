@@ -98,8 +98,11 @@ impl Decoder {
     ) -> Result<Self, SourceError> {
         let size = info.decoded_size();
         let vf = build_filter_chain(tools, info, size);
+        crate::local_path::check_file(path)
+            .map_err(|why| SourceError::Video(path.to_path_buf(), why))?;
         let mut command = crate::live_input::background(&tools.ffmpeg);
         command.args(["-v", "error", "-nostdin"]);
+        command.args(crate::local_path::ONLY_FILES);
         if looping {
             command.args(["-stream_loop", "-1"]);
         }

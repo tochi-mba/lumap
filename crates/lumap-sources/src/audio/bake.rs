@@ -31,6 +31,7 @@ pub fn arguments(bake: &Bake<'_>) -> Vec<String> {
     if length.is_some() {
         out.extend(["-stream_loop".into(), "-1".into()]);
     }
+    out.extend(crate::local_path::ONLY_FILES.map(String::from));
     out.extend(["-i".into(), bake.input.to_string_lossy().into_owned()]);
     let mut chain = vec![
         "aformat=channel_layouts=stereo".to_string(),
@@ -69,6 +70,7 @@ pub fn bake(tools: &Tools, bake: &Bake<'_>) -> Result<(), String> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
+    crate::local_path::check_file(bake.input)?;
     std::fs::create_dir_all(folder).map_err(|e| {
         format!(
             "The ambient sound has nowhere to go ({}): {e}",
@@ -109,7 +111,8 @@ mod tests {
         .join(" ");
         assert_eq!(
             args,
-            "-hide_banner -loglevel error -y -stream_loop -1 -i C:/sounds/birds.ogg -t 48.000 \
+            "-hide_banner -loglevel error -y -stream_loop -1 -protocol_whitelist file,pipe \
+             -i C:/sounds/birds.ogg -t 48.000 \
              -af aformat=channel_layouts=stereo,afade=t=in:st=0:d=0.03,\
              afade=t=out:st=47.970:d=0.03 -ar 48000 -c:a pcm_s16le ab12.wav"
         );

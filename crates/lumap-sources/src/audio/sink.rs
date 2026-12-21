@@ -76,8 +76,11 @@ pub(super) fn ffplay_present(tools: &Tools) -> bool {
 
 /// Decodes `path` to interleaved stereo `48 kHz` `f32` PCM via `ffmpeg`.
 pub fn decode_ffmpeg(tools: &Tools, path: &Path) -> Result<PcmClip, String> {
+    crate::local_path::check_file(path)?;
     let out = crate::live_input::background(&tools.ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-i"])
+        .args(["-hide_banner", "-loglevel", "error"])
+        .args(crate::local_path::ONLY_FILES)
+        .arg("-i")
         .arg(path)
         .args([
             "-f",

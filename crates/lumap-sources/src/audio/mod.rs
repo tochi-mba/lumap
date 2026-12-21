@@ -101,7 +101,9 @@ fn failed(path: &Path, why: impl Into<String>) -> SourceError {
 
 /// Asks ffprobe how long a song is and what it is called.
 pub fn probe(tools: &Tools, path: &Path) -> Result<SongInfo, SourceError> {
+    crate::local_path::check_file(path).map_err(|why| failed(path, why))?;
     let out = crate::live_input::background(&tools.ffprobe)
+        .args(crate::local_path::ONLY_FILES)
         .args([
             "-v",
             "error",
@@ -122,8 +124,11 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<SongInfo, SourceError> {
 
 /// Decodes a song to mono samples at `rate`, for listening (not for playing).
 pub fn decode(tools: &Tools, path: &Path, rate: u32) -> Result<Vec<f32>, SourceError> {
+    crate::local_path::check_file(path).map_err(|why| failed(path, why))?;
     let mut child = crate::live_input::background(&tools.ffmpeg)
-        .args(["-v", "error", "-nostdin", "-i"])
+        .args(["-v", "error", "-nostdin"])
+        .args(crate::local_path::ONLY_FILES)
+        .arg("-i")
         .arg(path)
         .args(["-vn", "-sn", "-ac", "1", "-ar", &rate.to_string()])
         .args(["-f", "f32le", "-"])

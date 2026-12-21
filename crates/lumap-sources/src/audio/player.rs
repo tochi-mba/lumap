@@ -192,6 +192,7 @@ impl AudioOut for Ffplay {
 /// One `ffplay` playing `path`, on the output called `device` when there is one (the SDL
 /// inside ffplay reads `SDL_AUDIO_DEVICE_NAME`), else on the default output.
 fn start_ffplay(path: &Path, play: &Play, device: Option<&str>) -> Result<Box<dyn Voice>, String> {
+    crate::local_path::check_file(path)?;
     let program = super::ffplay(&Tools::from_env());
     let mut command = crate::live_input::background(&program);
     if let Some(device) = device {
@@ -199,6 +200,7 @@ fn start_ffplay(path: &Path, play: &Play, device: Option<&str>) -> Result<Box<dy
     }
     let mut child = command
         .args(arguments(play))
+        .args(crate::local_path::ONLY_FILES)
         .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

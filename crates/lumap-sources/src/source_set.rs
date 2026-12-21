@@ -2,6 +2,7 @@
 
 use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};
 use crate::live_input::camera::CameraBackend;
+use crate::local_path::is_local as local;
 use crate::{
     ambient_post, instep, live_input, open_source_with, pool, room_light, AudioPulse, Frame,
     FrameSource, ShowHour, SongPlace, SourceError, Standby, StaticSource,
@@ -190,7 +191,8 @@ impl SourceCore {
                     );
                     self.sources.insert(s.id.clone(), src);
                 }
-                SourceKind::Video { path, playback } if background_video => {
+                // A path that is not a file here falls to `open_source_with`, which refuses it.
+                SourceKind::Video { path, playback } if background_video && local(path) => {
                     // Keep any previous frame in `cache` until background probe/decode delivers.
                     let resolved = crate::resolve(path, base_dir);
                     let src = Box::new(crate::video::VideoSource::open_background(
@@ -201,7 +203,9 @@ impl SourceCore {
                     self.insert_configured(&s.id, src, project);
                 }
                 SourceKind::Image { path }
-                    if background_video && crate::resolve(path, base_dir).is_file() =>
+                    if background_video
+                        && local(path)
+                        && crate::resolve(path, base_dir).is_file() =>
                 {
                     // The photo decodes on a thread; a file that is not there fails below, at once.
                     let still =

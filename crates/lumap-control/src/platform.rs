@@ -185,14 +185,7 @@ pub fn allow_in_firewall(exe_path: &Path) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let full = std::fs::canonicalize(exe_path).unwrap_or_else(|_| exe_path.to_path_buf());
-        let escaped = full.to_string_lossy().replace('\'', "''");
-        let inner = format!(
-            "Remove-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue; \
-             New-NetFirewallRule -DisplayName 'lumap Phone Remote' -Direction Inbound -Action Allow \
-             -Profile Private -Program '{escaped}' -ErrorAction Stop | Out-Null"
-        );
-        let bytes: Vec<u8> = inner.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let encoded = encode_base64(&bytes);
+        let encoded = encode_base64(&utf16_bytes(&allow_rule_script(&full.to_string_lossy())));
         let script = format!(
             "$p = Start-Process powershell -ArgumentList @('-NoProfile','-NonInteractive','-EncodedCommand','{encoded}') -Verb RunAs -WindowStyle Hidden -PassThru -Wait; \
              exit $p.ExitCode"
@@ -241,7 +234,30 @@ pub fn remove_firewall_rule() -> Result<(), String> {
     }
 }
 
-#[cfg(windows)]
+/// The PowerShell the elevated "Fix it" runs to let `program` through the firewall.
+///
+/// The elevated PowerShell does not inherit lumap's environment, so the path cannot travel in
+/// a variable. It travels as Base64 of its UTF-16 text instead, decoded inside the script: the
+/// Base64 alphabet holds no quote, `$` or `;`, so no character in the path can become code.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn allow_rule_script(program: &str) -> String {
+    let path = encode_base64(&utf16_bytes(program));
+    format!(
+        "$exe = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{path}')); \
+         Remove-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue; \
+         New-NetFirewallRule -DisplayName 'lumap Phone Remote' -Direction Inbound -Action Allow \
+         -Profile Private -Program $exe -ErrorAction Stop | Out-Null"
+    )
+}
+
+/// `text` as little-endian UTF-16 bytes, which is what PowerShell's `-EncodedCommand` and
+/// `[Text.Encoding]::Unicode` read.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn utf16_bytes(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
 fn encode_base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -567,6 +583,7 @@ pub fn delete_claude_key() -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -584,6 +601,23 @@ mod tests {
             assert_eq!(delete_secret(&target), Ok(()));
             assert_eq!(load_secret(&target).ok().flatten(), None);
         }
+    }
+
+    #[test]
+    fn the_firewall_rule_script_never_holds_the_path_as_text() {
+        let path = "C:\\Users\\Bob\u{2019}s'; Start-Process calc; $x\\lumap.exe";
+        let script = allow_rule_script(path);
+        for piece in ["Bob", "calc", "$x", "\u{2019}", "lumap.exe", "';"] {
+            assert!(!script.contains(piece), "{piece} leaked into {script}");
+        }
+        assert!(script.contains("-Program $exe "), "{script}");
+        let start = script.find("FromBase64String('").unwrap() + "FromBase64String('".len();
+        let end = start + script[start..].find('\'').unwrap();
+        assert_eq!(&script[start..end], encode_base64(&utf16_bytes(path)));
+        assert!(script[start..end]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+/=".contains(c)));
+        assert_eq!(encode_base64(b"lumap"), "bHVtYXA=");
     }
 
     #[test]

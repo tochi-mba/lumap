@@ -582,3 +582,120 @@ fn the_set_tells_every_source_the_hour_and_a_source_put_in_later_hears_it_too() 
         "the same morning"
     );
 }
+
+/// A show file someone sent, naming pictures, films and frames that are not on this computer.
+const FAR_AWAY_SHOW: &str = r#"
+schema_version = 1
+name = "Sent to me"
+
+[[sources]]
+id = "web-film"
+kind = "video"
+path = "http://example.invalid/film.mp4"
+
+[[sources]]
+id = "stream"
+kind = "video"
+path = "rtsp://example.invalid/live"
+
+[[sources]]
+id = "joined"
+kind = "video"
+path = "concat:a.mp4|b.mp4"
+
+[[sources]]
+id = "share-film"
+kind = "video"
+path = '\\host\share\film.mp4'
+
+[[sources]]
+id = "slash-share"
+kind = "video"
+path = "//host/share/film.mp4"
+
+[[sources]]
+id = "long-share"
+kind = "image"
+path = '\\?\UNC\host\share\photo.png'
+
+[[sources]]
+id = "device"
+kind = "image"
+path = '\\.\pipe\photo'
+
+[[sources]]
+id = "web-photo"
+kind = "image"
+path = "https://example.invalid/photo.png"
+
+[[sources]]
+id = "share-frames"
+kind = "sequence"
+path = '\\host\share\frames'
+fps = 10.0
+"#;
+
+fn assert_refused_far_away(errors: &[SourceError], project: &Project) {
+    assert_eq!(errors.len(), project.sources.len(), "{errors:?}");
+    for (error, source) in errors.iter().zip(&project.sources) {
+        let SourceError::NotLocal { id, path, .. } = error else {
+            panic!("{} was opened instead of refused: {error}", source.id);
+        };
+        assert_eq!(id, &source.id);
+        assert_eq!(Some(path.as_str()), source.kind.path());
+        let said = error.to_string();
+        assert!(
+            said.starts_with(&format!("The show asks {:?}", source.id)),
+            "{said}"
+        );
+        assert!(said.contains("not a file on this computer"), "{said}");
+        assert!(said.ends_with("so lumap did not open it."), "{said}");
+    }
+}
+
+#[test]
+fn a_show_file_cannot_make_lumap_open_a_web_address_or_a_network_share() {
+    let project = Project::from_toml(FAR_AWAY_SHOW).unwrap();
+    assert_eq!(project.sources.len(), 9);
+    // A show opened by its bare file name has an empty folder: still nothing is opened.
+    for base in [Path::new(""), Path::new("/shows/lounge")] {
+        // Opening a show: every source is refused before it is read or a decoder is started
+        // (a started decoder or a read file would fail as a video or image error instead).
+        let (set, errors) = SourceSet::open(&project, base);
+        assert_refused_far_away(&errors, &project);
+        for source in &project.sources {
+            assert!(
+                set.contains(&source.id),
+                "{} shows the missing frame",
+                source.id
+            );
+        }
+        // Changing a running show: films and photos would open on a thread there, without
+        // an error; refused, they say why at once instead.
+        let (mut set, none) = SourceSet::open(&Project::default(), base);
+        assert!(none.is_empty());
+        let errors = set.reload_diff(&project, base, &live_input::camera::backend());
+        assert_refused_far_away(&errors, &project);
+    }
+}
+
+#[test]
+fn a_refused_path_resolves_to_no_file_and_a_local_one_still_opens() {
+    assert_eq!(
+        resolve(r"\\host\share\film.mp4", Path::new("/shows")),
+        Path::new("/shows").join(local_path::REFUSED)
+    );
+    let dir = tempfile::tempdir().unwrap();
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 0, 0, 255]))
+        .save(dir.path().join("here.png"))
+        .unwrap();
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "here".into(),
+        kind: SourceKind::Image {
+            path: "here.png".into(),
+        },
+    });
+    let (_, errors) = SourceSet::open(&p, dir.path());
+    assert!(errors.is_empty(), "{errors:?}");
+}

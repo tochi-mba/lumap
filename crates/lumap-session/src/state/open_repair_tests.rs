@@ -193,3 +193,62 @@ fn every_message_of_opening_is_kept_and_none_replaces_another() {
     // Said once, not once per look at the file.
     assert_eq!(e.status.matches("has no secret").count(), 1, "{}", e.status);
 }
+
+/// A show someone sent, whose film is a web address and whose photo is on a network share.
+const FAR_AWAY: &str = r#"
+schema_version = 2
+name = "sent"
+
+[[outputs]]
+id = "o"
+width = 1280
+height = 720
+
+[[sources]]
+id = "film"
+kind = "video"
+path = "http://example.invalid/film.mp4"
+
+[[sources]]
+id = "photo"
+kind = "image"
+path = '\\host\share\photo.png'
+
+[[surfaces]]
+id = "wall"
+output = "o"
+source = "film"
+
+[[surfaces]]
+id = "door"
+output = "o"
+source = "photo"
+z = 1
+"#;
+
+#[test]
+fn a_sent_show_naming_a_web_address_and_a_share_opens_and_says_which_it_refused() {
+    let (dir, e) = open(FAR_AWAY);
+    assert!(e.base_dir().is_absolute());
+    assert_eq!(
+        std::fs::canonicalize(e.base_dir()).unwrap(),
+        std::fs::canonicalize(dir.path()).unwrap()
+    );
+    let said = &e.status;
+    assert!(
+        said.starts_with("2 pieces of content failed to open."),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "The show asks \"film\" to play \"http://example.invalid/film.mp4\", which is a web \
+             address, not a file on this computer, so lumap did not open it."
+        ),
+        "{said}"
+    );
+    assert!(said.contains("The show asks \"photo\""), "{said}");
+    assert!(
+        said.contains("a network share, not a file on this computer"),
+        "{said}"
+    );
+}

@@ -9,6 +9,23 @@ use lumap_core::warp::WarpKind;
 use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 
+/// The status line for content that failed to open: how many pieces, then the sentence of each
+/// one the show was refused (a path that is not a file on this computer), so the person hears
+/// which source and why.
+pub(crate) fn failed_to_open(errors: &[lumap_sources::SourceError]) -> String {
+    let pieces = count(errors.len(), "piece");
+    let refused: Vec<String> = errors
+        .iter()
+        .filter(|e| matches!(e, lumap_sources::SourceError::NotLocal { .. }))
+        .map(ToString::to_string)
+        .collect();
+    if refused.is_empty() {
+        format!("{pieces} of content failed to open")
+    } else {
+        format!("{pieces} of content failed to open. {}", refused.join(" "))
+    }
+}
+
 impl Editor {
     /// Clears any per-frame scene cache entries after an edit or action.
     pub fn invalidate_frame_scenes(&mut self) {
@@ -18,13 +35,17 @@ impl Editor {
         self.remote_dirty = true;
     }
 
-    /// Folder relative paths resolve against.
+    /// Folder relative paths resolve against: the show file's folder, or the folder lumap was
+    /// started in for a show not saved yet. Always absolute, so a show opened by its bare file
+    /// name never turns a media path into something `ffmpeg` reads as an address.
     pub fn base_dir(&self) -> PathBuf {
-        self.path
+        let dir = self
+            .path
             .as_deref()
             .and_then(Path::parent)
-            .unwrap_or(Path::new("."))
-            .to_path_buf()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
     }
 
     /// Incrementally updates opened sources (after sources were added, removed or edited).
@@ -40,10 +61,7 @@ impl Editor {
         self.sync_game_source();
         self.jukebox.forget();
         if !errors.is_empty() {
-            self.status = format!(
-                "{pieces} of content failed to open",
-                pieces = count(errors.len(), "piece")
-            );
+            self.status = failed_to_open(&errors);
         }
     }
 
@@ -136,10 +154,7 @@ impl Editor {
         }
         let errors = self.sources.take_open_errors();
         if !errors.is_empty() {
-            self.status = format!(
-                "{pieces} of content failed to open",
-                pieces = count(errors.len(), "piece")
-            );
+            self.status = failed_to_open(&errors);
         }
     }
 

@@ -169,6 +169,11 @@ impl ShowMaker {
                     track.label(),
                     i + 1
                 )));
+                if let Err(why) = crate::local_path::check_song(&track.path) {
+                    failed.push(why);
+                    heard.push(None);
+                    continue;
+                }
                 match ear.hear_detail(&crate::resolve(&track.path, &base)) {
                     Ok(h) => heard.push(Some(h)),
                     Err(e) => {

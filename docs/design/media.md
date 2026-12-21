@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [library.md, screens.md, ../get-started/files.md]
 ---
 # Images, video and other content
@@ -12,6 +12,13 @@ the window. What *+ Add* makes goes on the selected surfaces; with none selected
 line says to drag it onto one. The Library's *All* view opens on its first category of looks:
 *Show every look* unfolds the rest, and a search shows every match. A dropped song (mp3, wav, flac, m4a, ogg and the other audio
 files) is not content: it joins the show's music, and lumap opens Perform on the Music card.
+
+Every picture, film, frame folder and song a show names must be a file on this computer. A
+path that is a web address (`http://...`), a network share (`\\server\share\...`) or a
+Windows device path is refused when the show opens, and the status line says which source it
+was; this keeps a show someone sent you from fetching anything or reaching another machine. To
+use a file from a share, copy it onto this computer first (a mapped drive letter such as `Z:`
+still works).
 
 | Kind | Notes |
 |---|---|

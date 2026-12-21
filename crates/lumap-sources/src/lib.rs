@@ -25,6 +25,7 @@ pub mod instep;
 pub mod jukebox;
 pub mod last_light_src;
 pub mod live_input;
+pub mod local_path;
 pub mod notice_glow;
 pub mod now_playing;
 pub mod overlay;
@@ -249,6 +250,19 @@ pub enum SourceError {
     /// A song could not be probed or decoded.
     #[error("cannot use the song {0}: {1}")]
     Audio(PathBuf, String),
+    /// The show names, for a source, a path that is not a file on this computer (a web
+    /// address, a network share or a device), so it was not opened (see [`local_path`]).
+    #[error(
+        "The show asks \"{id}\" to play \"{path}\", which is {what}, so lumap did not open it."
+    )]
+    NotLocal {
+        /// The source's id.
+        id: String,
+        /// The path as the show wrote it.
+        path: String,
+        /// What the path is instead of a local file.
+        what: &'static str,
+    },
 }
 
 /// Anything that can produce frames over time.
@@ -375,13 +389,13 @@ impl FrameSource for StaticSource {
 }
 
 /// Resolves a project-relative path.
+///
+/// A path that is not a file on this computer (a web address, a network share, a device; see
+/// [`local_path::remote`]) resolves to [`local_path::REFUSED`] in `base_dir`, a file that is not
+/// there, so nothing that looks for it reaches the network. The places that open sources and
+/// songs refuse such a path first, with a sentence that says why.
 pub fn resolve(path: &str, base_dir: &Path) -> PathBuf {
-    let p = Path::new(path);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        base_dir.join(p)
-    }
+    local_path::resolve(path, base_dir)
 }
 
 /// Resolution used for generated patterns and solids.
@@ -406,6 +420,9 @@ pub fn open_source_with(
     base_dir: &Path,
     cameras: &Arc<dyn CameraBackend>,
 ) -> Result<Box<dyn FrameSource>, SourceError> {
+    if let Some(path) = source.kind.path() {
+        local_path::check(&source.id, path)?;
+    }
     match &source.kind {
         SourceKind::TestPattern { pattern } => Ok(Box::new(pattern::PatternSource::new(*pattern))),
         SourceKind::Solid { color } => Ok(Box::new(solid_soft::SoftSolidSource::new(

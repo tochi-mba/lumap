@@ -808,7 +808,8 @@ impl Jukebox {
                 looping: false,
                 volume: level,
             };
-            let started = self.out().start(&crate::resolve(&track.path, base), &play);
+            let started = crate::local_path::check_song(&track.path)
+                .and_then(|()| self.out().start(&crate::resolve(&track.path, base), &play));
             match started {
                 Ok(voice) => self.sounding.push(Sounding {
                     segment: *segment,

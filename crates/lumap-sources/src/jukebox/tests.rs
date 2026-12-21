@@ -737,3 +737,32 @@ fn replan_seeks_shifted_voice_and_stops_when_list_ends_before_position() {
     assert_eq!(fixed.started().len(), 2);
     assert!(near(fixed.started()[1].play.from, 7.0));
 }
+
+#[test]
+fn a_song_the_show_names_by_web_address_or_share_is_refused_and_never_played() {
+    for path in [
+        "http://example.invalid/song.mp3",
+        r"\\host\share\song.mp3",
+        "//host/share/song.mp3",
+        r"\\.\pipe\song",
+    ] {
+        let out = FakeOut::new(0.0);
+        let mut j = Jukebox::new(Arc::new(out.clone()));
+        let s = Soundtrack {
+            crossfade: 0.0,
+            length: None,
+            tracks: vec![Track {
+                path: path.into(),
+                title: String::new(),
+                seconds: 10.0,
+            }],
+        };
+        j.play(0.0, 100.0);
+        tick(&mut j, &out, &s, 100.0);
+        assert!(out.started().is_empty(), "{path} must not reach the player");
+        let why = j.trouble.clone().unwrap();
+        assert!(why.contains(path), "{why}");
+        assert!(why.contains("not a file on this computer"), "{why}");
+        assert!(why.ends_with("so lumap did not play it."), "{why}");
+    }
+}

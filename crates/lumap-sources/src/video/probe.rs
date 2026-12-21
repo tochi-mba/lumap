@@ -586,8 +586,10 @@ pub fn probe_with_timeout(
     path: &Path,
     timeout: std::time::Duration,
 ) -> Result<VideoInfo, SourceError> {
+    crate::local_path::check_file(path)
+        .map_err(|why| SourceError::Video(path.to_path_buf(), why))?;
     let mut cmd = crate::live_input::background(&tools.ffprobe);
-    cmd.args([
+    cmd.args(crate::local_path::ONLY_FILES).args([
         "-v",
         "error",
         "-select_streams",
