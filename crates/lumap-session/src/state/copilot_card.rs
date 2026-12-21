@@ -8,6 +8,40 @@ use super::Editor;
 use lumap_control::web::RemoteCommand;
 use lumap_core::companion::rights::{may_say_yes, CompanionAsker};
 
+/// What a yes from a phone or a voice is told when the card is for one of lumap's own controls
+/// (a command only lumap's window may run): the card stays up for the computer to answer.
+pub const NEEDS_YES_AT_COMPUTER: &str =
+    "That needs a yes at the computer: answer it in lumap, where the question is still waiting.";
+
+/// Where the owner's yes to something the companion asked was given. Only a yes at the computer
+/// (the Yes button or a typed yes in lumap's own window) lets the companion use one of lumap's
+/// own controls (`AuthScope::LocalUi`); a yes from a phone or a voice counts for the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum YesFrom {
+    /// In lumap's own window on this computer.
+    Computer,
+    /// From a phone or a voice in the room.
+    Away,
+}
+
+impl YesFrom {
+    /// Where a yes from `by` was given: the owner in lumap is at the computer, anyone else is not.
+    #[must_use]
+    pub const fn of(by: CompanionAsker) -> Self {
+        match by {
+            CompanionAsker::Owner => Self::Computer,
+            _ => Self::Away,
+        }
+    }
+}
+
+/// Whether a companion step running `cmd` needs a yes at the computer: it is one of lumap's own
+/// controls, which no phone or voice may open for the companion.
+#[must_use]
+pub fn needs_yes_at_computer(cmd: &lumap_core::command::Command) -> bool {
+    cmd.meta().auth_scope == lumap_core::command::AuthScope::LocalUi
+}
+
 /// What an answer to a Co-Pilot card from anyone but the owner is told.
 pub const CARD_ANSWER_REFUSED: &str =
     "Only the owner can answer the Co-Pilot. Pair this phone with lumap, or answer in lumap.";

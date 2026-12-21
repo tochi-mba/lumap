@@ -31,7 +31,11 @@ undo, redo and saving the show the companion never does for anyone, even with yo
 answer (it would be paid for on your key), and a guest's "stop" only stops the companion talking.
 A guest cannot say yes to what the companion asks; lumap and your own phone can, once it is paired
 (an invite link or a PIN). The full or room link opened without pairing counts as an outside AI
-for the companion: it may ask, but its "yes" does nothing.
+for the companion: it may ask, but its "yes" does nothing. Your own phone's yes does not count
+for lumap's own controls (storing a cue, adding, renaming or restyling a surface, a calibration
+overlay, opening or closing a projector window): the phone says "That needs a yes at the
+computer: answer it in lumap, where the question is still waiting." and the question waits in
+lumap.
 
 *Copy remote URL* puts the link on the clipboard for a message. For full access, select *Full remote* and hold **Hold to show PIN** in private. A phone can enter that PIN instead of scanning. After five wrong guesses that phone must wait at least 30 seconds. The wait increases on repeated failures. Ten failures across phones change the PIN. Stopping the remote makes new tokens, so every old link stops working.
 

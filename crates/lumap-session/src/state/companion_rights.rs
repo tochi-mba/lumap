@@ -9,6 +9,7 @@
 //! the frame goes on. A question nobody answers lapses after [`ASK_LAPSES_AFTER_SECS`].
 
 use super::companion_tell::{Listener, TellFrom};
+use super::copilot_card::YesFrom;
 use super::Editor;
 use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::companion::ambient::AmbientOp;
@@ -476,7 +477,7 @@ impl Editor {
                 Ok(())
             }
             AskedAction::Companion(cmd) => self
-                .companion_command_as(cmd, ask.asker, ask.who, now, true)
+                .companion_command_yes(cmd, ask.asker, ask.who, now, Some(YesFrom::of(by)))
                 .map(|_| ()),
             AskedAction::ClaudeRun { text } => {
                 self.queue_for_copilot_front(&text, ask.asker, ask.who);
@@ -516,6 +517,21 @@ impl Editor {
         now: f64,
         approved: bool,
     ) -> Result<bool, String> {
+        // A yes that cannot say where it was given counts as one away from the computer.
+        let yes = approved.then_some(YesFrom::Away);
+        self.companion_command_yes(cmd, asker, who, now, yes)
+    }
+
+    /// [`Self::companion_command_as`] with where the owner's yes was given (`None`: no yes).
+    pub fn companion_command_yes(
+        &mut self,
+        cmd: CompanionCommand,
+        asker: CompanionAsker,
+        who: Option<String>,
+        now: f64,
+        yes: Option<YesFrom>,
+    ) -> Result<bool, String> {
+        let approved = yes.is_some();
         let right = companion_command_right(&cmd);
         let says = companion_command_says(&cmd);
         if right == CompanionRight::AsksFirst && !approved && !asker.is_guest() {
@@ -537,8 +553,8 @@ impl Editor {
         if let Some(command) = bus_form(&cmd) {
             let mut env = CommandEnvelope::new(Actor::Companion(asker), command);
             env.batch_id = who;
-            let out = if approved {
-                self.dispatch_approved(env, now)
+            let out = if let Some(from) = yes {
+                self.dispatch_approved(env, now, from)
             } else {
                 self.dispatch(env, now)
             };

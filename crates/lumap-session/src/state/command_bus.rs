@@ -61,7 +61,7 @@ pub struct CommandBus {
     pub(super) next_ask_id: u64,
     /// Who sent each message waiting in `companion.tell.for_copilot`, oldest first.
     pub(super) copilot_askers: VecDeque<super::companion_rights::CopilotAsk>,
-    pub(super) approved_once: Option<String>,
+    pub(super) approved_once: Option<(String, super::copilot_card::YesFrom)>,
     pub(super) synced_tell_turns: HashSet<u64>,
     /// OSC messages received and not yet run: a frame runs at most `OSC_PER_FRAME` of them.
     pub(super) osc_waiting: VecDeque<ParamPatch>,

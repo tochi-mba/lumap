@@ -18,11 +18,12 @@ use super::assistant_loop::estimate_cost_usd;
 use super::assistant_loop::ToolCall;
 use super::Editor;
 use crate::settings::AssistantSettings;
+use crate::state::copilot_card::YesFrom;
 use lumap_core::command::Command;
 use lumap_core::companion::rights::{
     cents_rounded_up, command_right_with, CompanionAsker, CompanionRight,
 };
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 /// Maximum turns allowed for one lightweight companion small-talk run.
 pub const COMPANION_MAX_TURNS: usize = 4;
@@ -54,10 +55,12 @@ pub struct CompanionRun {
     pub spoken_bytes: usize,
     /// Index into `AssistantState::steps` already forwarded into the turn state.
     pub step_cursor: usize,
-    /// Tool calls (by id) whose preview showed the owner an approval card.
-    pub carded: BTreeSet<String>,
-    /// Carded tool calls the owner said yes to: only these run with the owner's approval.
-    pub approved: BTreeSet<String>,
+    /// Tool calls (by id) whose preview showed the owner an approval card, and whether the card
+    /// needs a yes at the computer (one of lumap's own controls).
+    pub carded: BTreeMap<String, bool>,
+    /// Carded tool calls the owner said yes to, and where: only these run with the owner's
+    /// approval.
+    pub approved: BTreeMap<String, YesFrom>,
     /// Who sent the message this run answers; its steps run as `Actor::Companion(asker)`.
     pub asker: CompanionAsker,
     /// Which phone sent it, for a guest's one change in 20 seconds.
@@ -138,21 +141,29 @@ impl CompanionRun {
         }
     }
 
-    /// Notes that the preview of the call `id` showed the owner a card.
-    pub(crate) fn note_card(&mut self, id: &str) {
-        self.carded.insert(id.to_string());
+    /// Notes that the preview of the call `id` showed the owner a card; `at_computer` is whether
+    /// only a yes at the computer may answer it.
+    pub(crate) fn note_card(&mut self, id: &str, at_computer: bool) {
+        self.carded.insert(id.to_string(), at_computer);
     }
 
-    /// The owner answered the card for the call `id`: a yes is kept for that call only.
-    pub(crate) fn note_answer(&mut self, id: &str, allow: bool) {
-        if self.carded.remove(id) && allow {
-            self.approved.insert(id.to_string());
+    /// Whether the card for the call `id` waits for a yes at the computer.
+    #[must_use]
+    pub fn card_needs_computer(&self, id: &str) -> bool {
+        self.carded.get(id).copied().unwrap_or(false)
+    }
+
+    /// The owner answered the card for the call `id` `from` the computer or elsewhere: a yes is
+    /// kept for that call only, with where it was given.
+    pub(crate) fn note_answer(&mut self, id: &str, allow: bool, from: YesFrom) {
+        if self.carded.remove(id).is_some() && allow {
+            self.approved.insert(id.to_string(), from);
         }
     }
 
-    /// Whether the call `id` runs with the owner's yes (taken once): only a call whose card the
-    /// owner approved does; any other runs through the gate as it is.
-    pub(crate) fn take_approval(&mut self, id: &str) -> bool {
+    /// Where the owner's yes for the call `id` was given (taken once), or `None`: only a call
+    /// whose card the owner approved runs with a yes; any other runs through the gate as it is.
+    pub(crate) fn take_approval(&mut self, id: &str) -> Option<YesFrom> {
         self.carded.remove(id);
         self.approved.remove(id)
     }

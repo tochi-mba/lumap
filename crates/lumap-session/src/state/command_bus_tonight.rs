@@ -9,6 +9,7 @@ use super::CommandBus;
 use crate::assistant_undo::revert_value;
 use crate::state::companion_rights::Verdict;
 use crate::state::companion_tell::TellFrom;
+use crate::state::copilot_card::YesFrom;
 use crate::state::Editor;
 use lumap_core::command::{Actor, Command, CommandEnvelope, CommandMeta, CommandOutcome};
 use lumap_core::companion::ambient::piece_in_words;
@@ -208,13 +209,22 @@ pub fn friendly_kept_name(path: &str, project: &Project) -> String {
 }
 
 impl CommandBus {
-    /// Grants one-shot owner approval for `command_id` on the next `Actor::Companion` dispatch.
-    pub(super) fn grant_approval_once(&mut self, command_id: &str) {
-        self.approved_once = Some(command_id.to_string());
+    /// Grants one-shot owner approval for `command_id` on the next `Actor::Companion` dispatch,
+    /// with where the yes was given.
+    pub(super) fn grant_approval_once(&mut self, command_id: &str, from: YesFrom) {
+        self.approved_once = Some((command_id.to_string(), from));
+    }
+
+    /// Where the waiting yes for `command_id` was given, if one is waiting.
+    pub(super) fn approval_for(&self, command_id: &str) -> Option<YesFrom> {
+        self.approved_once
+            .as_ref()
+            .filter(|(id, _)| id == command_id)
+            .map(|(_, from)| *from)
     }
 
     pub(super) fn consume_approval(&mut self, command_id: &str) -> bool {
-        if self.approved_once.as_deref() == Some(command_id) {
+        if self.approval_for(command_id).is_some() {
             self.approved_once = None;
             return true;
         }
@@ -278,14 +288,17 @@ impl Editor {
         evening_key(self.current_local_unix_secs())
     }
 
-    /// Dispatches a command after the owner explicitly confirmed an `AsksFirst` prompt.
+    /// Dispatches a command after the owner explicitly confirmed an `AsksFirst` prompt, the yes
+    /// given `from` the computer or elsewhere (only a yes at the computer opens lumap's own
+    /// controls to the companion: [`Self::scope_allows`]).
     pub fn dispatch_approved(
         &mut self,
         env: CommandEnvelope,
         now: f64,
+        from: YesFrom,
     ) -> Result<CommandOutcome, String> {
         let id = env.command.meta().id.to_string();
-        self.bus.grant_approval_once(&id);
+        self.bus.grant_approval_once(&id, from);
         let res = self.dispatch(env, now);
         self.bus.approved_once = None;
         res
@@ -294,9 +307,11 @@ impl Editor {
     /// Whether `env`'s actor may invoke a command of `meta`'s scope. Beyond
     /// [`Actor::allows_scope`], which never lets the companion use lumap's own controls, a
     /// companion command the rights table asks first about passes for that one command only:
-    /// when the owner's yes for it is waiting ([`Self::dispatch_approved`], taken once by the
-    /// rights check that follows), or when it is only tried (a dry run, which changes nothing,
-    /// so its question can be shown). A guest's phone never passes; a never stays a never.
+    /// when the owner's yes for it, given at the computer, is waiting
+    /// ([`Self::dispatch_approved`], taken once by the rights check that follows), or when it is
+    /// only tried (a dry run, which changes nothing, so its question can be shown). A yes from a
+    /// phone or a voice never opens one of lumap's own controls; a guest's phone never passes;
+    /// a never stays a never.
     pub(super) fn scope_allows(&self, env: &CommandEnvelope, meta: &CommandMeta) -> bool {
         if env.actor.allows_scope(meta.auth_scope) {
             return true;
@@ -309,7 +324,7 @@ impl Editor {
         }
         let ctx = self.companion_right_context(&env.command);
         command_right_with(&env.command, &ctx) == CompanionRight::AsksFirst
-            && (env.dry_run || self.bus.approved_once.as_deref() == Some(meta.id))
+            && (env.dry_run || self.bus.approval_for(meta.id) == Some(YesFrom::Computer))
     }
 
     /// The room signals the rights table needs for `cmd`. A bus command runs on this computer

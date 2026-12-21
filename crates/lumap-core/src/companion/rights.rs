@@ -7,10 +7,11 @@
 //! - [`CompanionRight::AsksFirst`]: says it and waits for a yes (typed, spoken, or tapped) --
 //!   deleting, running or stopping cues and games, storing a cue, adding, renaming or restyling
 //!   a surface, opening a projector window, any sound level louder than it is now, a light on a
-//!   person, anything that costs over a cent. Every command here really runs after the yes.
+//!   person, anything that costs over a cent. Every command here really runs after the yes; one
+//!   of lumap's own controls (`AuthScope::LocalUi`) only after a yes given at the computer.
 //! - [`CompanionRight::Never`]: the scan and camera settings, sharing or network settings, files
 //!   (saving the show too), keys, its own rights, going live or leaving show mode, the owner's
-//!   undo history, and what only lumap's own window can do.
+//!   undo history, the editor's selection, and what only lumap's own window can do.
 
 use super::understand::LocalIntent;
 use super::CompanionCommand;
@@ -193,7 +194,6 @@ pub fn command_right_with(cmd: &Command, ctx: &RightContext) -> CompanionRight {
         | Command::ToggleGameMode { .. }
         | Command::SetCompanionEnabled { .. }
         | Command::DispatchNotification { .. }
-        | Command::SelectSurface { .. }
         | Command::AddSurface { .. }
         | Command::RenameSurface { .. }
         | Command::SetSurfaceNicknames { .. }
@@ -218,7 +218,10 @@ pub fn command_right_with(cmd: &Command, ctx: &RightContext) -> CompanionRight {
         // command (`deferred-to-shell`), so a yes would run nothing.
         | Command::Save
         | Command::ToggleProjectors
-        | Command::ApplyRoomEffect { .. } => CompanionRight::Never,
+        | Command::ApplyRoomEffect { .. }
+        // The editor's selection is the owner's: moving it would put the owner's next edit on a
+        // surface they did not pick, and nothing the companion does needs it.
+        | Command::SelectSurface { .. } => CompanionRight::Never,
     };
 
     if base == CompanionRight::Never {
@@ -683,6 +686,7 @@ mod tests {
             Command::ApplyRoomEffect {
                 effect: crate::project::RoomEffect::Trace,
             },
+            Command::SelectSurface { id: "logo".into() },
             Command::SetParam {
                 address: "/cam/exposure".into(),
                 value: ParamValue::Number(0.5),

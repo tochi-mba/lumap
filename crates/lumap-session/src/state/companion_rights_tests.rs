@@ -820,3 +820,64 @@ fn a_claude_run_step_on_lumaps_own_controls_runs_after_the_owners_yes() {
     assert_eq!(refused.content, sentence);
     assert!(!e.show_mode);
 }
+
+/// Shows the card for `call` and has an owner's paired phone tap yes on it, the way
+/// `answer_phone_assistant` in the app does.
+fn phone_yes_on_card(
+    s: &mut AssistantState,
+    e: &mut Editor,
+    call: &ToolCall,
+    now: f64,
+) -> Result<(), String> {
+    let card = preview(s, e, call.clone(), now);
+    assert!(card.needs_approval && card.refused.is_none(), "{card:?}");
+    s.pending_approval = Some(PendingApproval {
+        id: call.id.clone(),
+        action: call.name.clone(),
+        summary: card.summary,
+        uses_photo: false,
+        diff: Vec::new(),
+        ghost: Vec::new(),
+    });
+    s.decide_approval_from(true, false, YesFrom::Away)
+}
+
+/// One of lumap's own controls needs a yes at the computer: a paired phone's yes on the card to
+/// open a projector window opens nothing, says why in a plain sentence, and leaves the card up;
+/// the same card answered at the computer opens it. A phone's yes on a step that is not one of
+/// lumap's own controls still runs it.
+#[test]
+fn a_phones_yes_never_opens_lumaps_own_controls_and_the_computers_does() {
+    use crate::state::copilot_card::NEEDS_YES_AT_COMPUTER;
+    let mut e = room();
+    let mut s = AssistantState::default();
+    s.companion.active = true;
+    s.companion.asker = CompanionAsker::Phone;
+    s.companion.who = Some("phone-o".into());
+
+    let open = call(&serde_json::json!({"cmd": "open_window", "output": "left"}));
+    let err = phone_yes_on_card(&mut s, &mut e, &open, 1.0).unwrap_err();
+    assert_eq!(err, NEEDS_YES_AT_COMPUTER);
+    assert!(
+        s.pending_approval.as_ref().is_some_and(|p| p.id == open.id),
+        "the card stays up for the computer"
+    );
+    let ran = execute(&mut s, &mut e, open.clone(), 1.0);
+    assert!(ran.is_error, "{}", ran.content);
+    assert!(e.open_outputs.is_empty(), "the phone's yes opened nothing");
+
+    // Answered at the computer, the same card opens it.
+    approve_card(&mut s, &mut e, open.clone(), 2.0);
+    let done = execute(&mut s, &mut e, open, 2.0);
+    assert!(!done.is_error, "{}", done.content);
+    assert_eq!(e.open_outputs, vec!["left".to_string()]);
+
+    // A phone's yes on a show change that is not one of lumap's own controls still runs.
+    let dim = call(&serde_json::json!({
+        "cmd": "set_param", "address": "/surface/logo/opacity", "value": 0.2
+    }));
+    phone_yes_on_card(&mut s, &mut e, &dim, 3.0).unwrap();
+    let done = execute(&mut s, &mut e, dim, 3.0);
+    assert!(!done.is_error, "{}", done.content);
+    assert!((logo_opacity(&e) - 0.2).abs() < 1e-6);
+}

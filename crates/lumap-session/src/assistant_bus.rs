@@ -7,6 +7,7 @@
 use super::assistant::{DiffLine, GhostKind, GhostShape};
 use super::assistant_loop::{ToolCall, ToolExecutor, ToolPreview, ToolResult};
 use super::Editor;
+use crate::state::copilot_card::YesFrom;
 use lumap_core::command::{
     command_schema_json, query_schema_json, Actor, Command, CommandEnvelope, Query, Risk,
 };
@@ -642,7 +643,7 @@ impl BusTools<'_> {
         call: &ToolCall,
         actor: Actor,
         who: Option<&str>,
-        approved: bool,
+        approved: Option<YesFrom>,
     ) -> (String, bool) {
         let cmd = match parse_command(call) {
             Ok(c) => c,
@@ -656,8 +657,8 @@ impl BusTools<'_> {
             // The owner's yes rides along only when they approved this step's card; a step that
             // showed no card meets the gate as it is (asks-first is then held, not run).
             env.batch_id = who.map(str::to_string);
-            if approved {
-                self.editor.dispatch_approved(env, self.now)
+            if let Some(from) = approved {
+                self.editor.dispatch_approved(env, self.now, from)
             } else {
                 self.editor.dispatch(env, self.now)
             }
@@ -787,18 +788,19 @@ impl BusTools<'_> {
         actor: Actor,
         who: Option<&str>,
     ) -> ToolResult {
-        self.execute_approved_as(call, companion_only, actor, who, false)
+        self.execute_approved_as(call, companion_only, actor, who, None)
     }
 
-    /// [`Self::execute_as`], where `approved` says the owner said yes to this step's approval
-    /// card (only then does an asks-first companion step run).
+    /// [`Self::execute_as`], where `approved` says where the owner said yes to this step's
+    /// approval card, if they did (only then does an asks-first companion step run, and only a
+    /// yes at the computer opens one of lumap's own controls).
     pub fn execute_approved_as(
         &mut self,
         call: &ToolCall,
         companion_only: bool,
         actor: Actor,
         who: Option<&str>,
-        approved: bool,
+        approved: Option<YesFrom>,
     ) -> ToolResult {
         let never = self.companion_never(call, actor);
         let (mut content, is_error) = match call.name.as_str() {

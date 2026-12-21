@@ -10,6 +10,7 @@ use super::assistant_loop::{ModelTurn, ToolCall, ToolExecutor, TurnMessage};
 pub use super::assistant_native::{NativeSidecar, ToolJob};
 use super::Editor;
 use crate::settings::AssistantSettings;
+use crate::state::copilot_card::{needs_yes_at_computer, YesFrom, NEEDS_YES_AT_COMPUTER};
 use lumap_core::words::count;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -637,18 +638,35 @@ impl AssistantState {
         self.start(editor, settings, &prompt, true);
     }
 
-    /// Approves or denies the pending action (`allow == true` is blocked during live shows).
+    /// Approves or denies the pending action at the computer (`allow == true` is blocked during
+    /// live shows).
     pub fn decide_approval(&mut self, allow: bool, live_read_only: bool) {
+        let _ = self.decide_approval_from(allow, live_read_only, YesFrom::Computer);
+    }
+
+    /// [`Self::decide_approval`] for an answer given `from` the computer or elsewhere (a phone).
+    /// A yes from elsewhere to a card for one of lumap's own controls is refused with
+    /// [`NEEDS_YES_AT_COMPUTER`] and the card stays up for the computer to answer.
+    pub fn decide_approval_from(
+        &mut self,
+        allow: bool,
+        live_read_only: bool,
+        from: YesFrom,
+    ) -> Result<(), String> {
         let Some(pending) = self.pending_approval.clone() else {
-            return;
+            return Ok(());
         };
         if allow && live_read_only {
             self.last_error = Some("Show is live: the Co-Pilot is read-only.".into());
-            return;
+            return Ok(());
+        }
+        if allow && from != YesFrom::Computer && self.companion.card_needs_computer(&pending.id) {
+            self.last_error = Some(NEEDS_YES_AT_COMPUTER.into());
+            return Err(NEEDS_YES_AT_COMPUTER.into());
         }
         self.pending_approval = None;
         self.companion.told_waiting = false;
-        self.companion.note_answer(&pending.id, allow);
+        self.companion.note_answer(&pending.id, allow, from);
         if let Err(why) = self.sidecar.send(SidecarRequest::Approve {
             id: pending.id,
             allow,
@@ -658,6 +676,7 @@ impl AssistantState {
         } else {
             self.tick();
         }
+        Ok(())
     }
 
     /// Aborts the running Co-Pilot session immediately.
@@ -783,7 +802,9 @@ impl AssistantState {
                     }
                     if self.companion.active && preview.needs_approval && preview.refused.is_none()
                     {
-                        self.companion.note_card(&call.id);
+                        let at_computer = super::assistant_bus::parse_command(&call)
+                            .is_ok_and(|c| needs_yes_at_computer(&c));
+                        self.companion.note_card(&call.id, at_computer);
                     }
                     let _ = reply.send(preview);
                 }

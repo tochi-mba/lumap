@@ -119,8 +119,14 @@ impl LumapApp {
                             {
                                 self.live.assistant.decide_approval(false, live_ro);
                                 self.editor.status = "Blocked photo approval from phone: enable 'Allow sending room photos' on desktop.".into();
-                            } else {
-                                self.live.assistant.decide_approval(allow, live_ro);
+                            } else if let Err(why) = self.live.assistant.decide_approval_from(
+                                allow,
+                                live_ro,
+                                lumap_session::state::copilot_card::YesFrom::Away,
+                            ) {
+                                // One of lumap's own controls: the card waits for the computer.
+                                self.editor.status = why;
+                                self.editor.remote_dirty = true;
                             }
                         }
                     }

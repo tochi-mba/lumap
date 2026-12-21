@@ -87,9 +87,14 @@ answering for it), the companion follows one set of rights:
 - **It never does it,** and says so in a sentence ("The companion is never allowed to scan every
   projector."): the scan and camera settings, what the camera lets it see, sharing and network
   settings, files (saving the show too), keys, its own rights, going live or leaving show mode,
-  undo and redo of your own work, and showing or hiding every projector window or a room effect,
+  undo and redo of your own work, which surface is selected in the editor, and showing or hiding every projector window or a room effect,
   which only lumap's own window does. After your yes, what it asked about really runs, but only
-  that one thing, once, and a show that is live still refuses what it refuses for you.
+  that one thing, once, and a show that is live still refuses what it refuses for you. Storing a
+  cue, adding, renaming or restyling a surface, a calibration overlay, and opening or closing a
+  projector window are lumap's own controls: only a yes at the computer counts for them (the
+  **Approve** button, **Yes, do it**, or "yes" typed in lumap). A yes from a phone or a voice is
+  told "That needs a yes at the computer: answer it in lumap, where the question is still
+  waiting." and the question stays up for you to answer at the computer.
 
 Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
 you paired (with an invite link or a PIN). A guest's phone and an outside AI cannot. A program or

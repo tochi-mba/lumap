@@ -101,3 +101,14 @@ it did tonight without losing their own edits made in between.
   do (`deferred-to-shell`), so a yes would run nothing. A test walks `command_examples` and
   fails when an `AsksFirst` command is refused as not authorized after a yes, or when a `Never`
   runs with or without one.
+- Only a yes at the computer opens lumap's own controls (2026-12-21, after review): with the
+  change above a paired Full phone could ask, get a card for its own step and approve it, so the
+  companion route reached further than `Actor::PhoneRemote` and `Actor::Assistant`, which can
+  never invoke `LocalUi`. Who said yes now travels with it: `dispatch_approved` takes a
+  `YesFrom` (`Computer` for the Co-Pilot panel's Approve buttons and for `CompanionAsker::Owner`,
+  which is the Yes button and a yes typed in lumap's own box; `Away` for a phone or a voice), and
+  `scope_allows` passes `LocalUi` only for `Computer`. A phone's yes on such a card is refused
+  in a plain sentence (`NEEDS_YES_AT_COMPUTER`) and the card stays up for the computer.
+  `AsksFirst` commands of any other scope keep the earlier rule: a paired phone's yes counts.
+  Selecting a surface moved to `Never`: it moves the owner's editor selection, so the owner's
+  next edit could land on a surface they did not pick, and nothing the companion does needs it.

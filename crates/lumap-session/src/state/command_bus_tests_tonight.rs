@@ -1,7 +1,8 @@
 use super::tonight::{TONIGHT_LINES, TONIGHT_UNDOABLE};
 use super::*;
+use crate::state::copilot_card::YesFrom;
 use lumap_core::companion::ambient::PieceWhat;
-use lumap_core::companion::rights::CompanionAsker;
+use lumap_core::companion::rights::{command_right_with, CompanionAsker, CompanionRight};
 use lumap_core::companion::CompanionMood;
 use lumap_core::params::ParamValue;
 use lumap_core::project::demo_project;
@@ -105,7 +106,7 @@ fn companion_bus_enforces_three_rights_groups_and_guest_cooldown() {
     // Never is always refused, even on dry_run or dispatch_approved.
     let scan = CommandEnvelope::new(Actor::Companion(CompanionAsker::Owner), Command::ScanAll);
     assert!(e.dispatch(scan.clone(), 1.0).is_err());
-    assert!(e.dispatch_approved(scan, 1.0).is_err());
+    assert!(e.dispatch_approved(scan, 1.0, YesFrom::Computer).is_err());
 
     let cam_param = CommandEnvelope::new(
         Actor::Companion(CompanionAsker::Phone),
@@ -126,7 +127,8 @@ fn companion_bus_enforces_three_rights_groups_and_guest_cooldown() {
     );
     let err = e.dispatch(rename.clone(), 1.0).unwrap_err();
     assert!(err.contains("Needs your OK first"), "{err}");
-    assert!(e.dispatch_approved(rename, 1.0).is_ok());
+    // A phone's yes counts for a command that is not one of lumap's own controls.
+    assert!(e.dispatch_approved(rename, 1.0, YesFrom::Away).is_ok());
 
     // Guest phone may only run DoesIt, and at most one change in 20 s each.
     let guest_asks_first = CommandEnvelope::new(
@@ -396,7 +398,8 @@ fn companion_asks_before_turning_the_music_up_even_in_small_steps() {
     assert!((e.project.music_volume - 0.1).abs() < 1e-9);
 
     // With the owner's yes it goes up.
-    e.dispatch_approved(volume(0.4), 5.0).unwrap();
+    e.dispatch_approved(volume(0.4), 5.0, YesFrom::Away)
+        .unwrap();
     assert!((e.project.music_volume - 0.4).abs() < 1e-9);
 
     // The ambient sound is weighed against itself the same way.
@@ -435,7 +438,9 @@ fn a_try_put_back_by_the_companion_going_live_is_no_line_to_undo_tonight() {
     assert!(e.project.blackout);
 
     let asked = CommandEnvelope::new(Actor::Companion(CompanionAsker::Phone), Command::GoLive);
-    let err = e.dispatch_approved(asked, 1.0).unwrap_err();
+    let err = e
+        .dispatch_approved(asked, 1.0, YesFrom::Computer)
+        .unwrap_err();
     assert!(err.contains("not authorized"), "{err}");
     assert!(
         !e.show_mode,
@@ -459,55 +464,150 @@ fn a_try_put_back_by_the_companion_going_live_is_no_line_to_undo_tonight() {
     );
 }
 
-/// The rights table never promises a yes the bus refuses: every command it says the companion
-/// asks first about runs after the owner's yes through the real funnel (it may still fail on its
-/// own terms, such as a name that is not there, but never as not authorized, never as still
-/// waiting for a yes, and never as passed on to lumap's window, which a companion step does not
-/// reach), and every never is refused with and without a yes, changing nothing.
+/// `cmd` with arguments the demo room really has, after setting `e` up for it (a cue to go to),
+/// so an approved dispatch can run all the way and not stop at a name that is not there.
+fn runnable(e: &mut Editor, cmd: Command) -> Command {
+    let s = |v: &str| v.to_string();
+    match cmd {
+        Command::SetParam { address, .. } => Command::SetParam {
+            address,
+            value: ParamValue::Number(0.5),
+        },
+        Command::GoCue { .. } => {
+            e.store_cue("look one", 0.0);
+            Command::GoCue { id: None }
+        }
+        Command::StoreCue { .. } => Command::StoreCue {
+            name: s("look two"),
+            fade_seconds: 0.0,
+        },
+        Command::DispatchNotification { .. } => Command::DispatchNotification {
+            topic: s("doorbell"),
+            title: s("Door"),
+            body: s("Someone is at the door"),
+        },
+        Command::AddSurface { .. } => Command::AddSurface { output: s("left") },
+        Command::RenameSurface { .. } => Command::RenameSurface {
+            old: s("logo"),
+            new: s("mantel"),
+        },
+        Command::SetSurfaceNicknames { .. } => Command::SetSurfaceNicknames {
+            surface: s("logo"),
+            nicknames: vec![s("the desk")],
+        },
+        Command::ApplyLook { .. } => Command::ApplyLook {
+            look: s(looks::LOOKS[0].name),
+            surface: Some(s("logo")),
+        },
+        Command::SetOverlay { .. } => Command::SetOverlay {
+            output: s("left"),
+            overlay: Some(Overlay::Grid),
+        },
+        Command::OpenWindow { .. } => Command::OpenWindow { output: s("left") },
+        Command::CloseWindow { .. } => {
+            e.open_outputs.push(s("left"));
+            Command::CloseWindow { output: s("left") }
+        }
+        other => other,
+    }
+}
+
+/// The rights table never promises a yes the bus refuses. The groups are asserted by name, so
+/// the walk does not rest on the scope check: every command the table says the companion asks
+/// first about runs to the end after the owner's yes at the computer through the real funnel,
+/// with arguments the room has (none is left out), and never as passed on to lumap's window,
+/// which a companion step does not reach; every never is the gate's own never (its plain
+/// sentence) and is refused with and without a yes, changing nothing.
 #[test]
 fn every_asks_first_command_runs_after_a_yes_and_every_never_is_refused() {
-    use lumap_core::companion::rights::{command_right_with, CompanionRight};
-    let (mut asks_first, mut never) = (0, 0);
-    for cmd in lumap_core::command::command_examples() {
+    const NEVER: &[&str] = &[
+        "show.go_live",
+        "show.leave_live",
+        "content.room_effect",
+        "map.select_surface",
+        "output.toggle_all",
+        "edit.undo",
+        "edit.redo",
+        "file.save",
+        "setup.rescan_displays",
+        "scan.all",
+        "scan.align_check",
+    ];
+    const ASKS_FIRST: &[&str] = &[
+        "param.set",
+        "show.cue_go_next",
+        "show.stop",
+        "show.cue_store",
+        "show.blackout",
+        "output.identify",
+        "stage.hold_wall",
+        "stage.push_wall",
+        "game.play_room_breaker",
+        "game.stop_room_breaker",
+        "game.play_room_game",
+        "game.toggle_spout",
+        "companion.enable",
+        "rules.notify",
+        "map.add_surface",
+        "map.rename_surface",
+        "map.surface_nicknames",
+        "content.apply_look",
+        "output.overlay",
+        "output.open_window",
+        "output.close_window",
+    ];
+    let (mut asks_first, mut never) = (Vec::new(), Vec::new());
+    for example in lumap_core::command::command_examples() {
         let mut e = comp_editor();
-        let right = command_right_with(&cmd, &e.companion_right_context(&cmd));
-        let env = CommandEnvelope::new(Actor::Companion(CompanionAsker::Owner), cmd.clone());
+        let right = command_right_with(&example, &e.companion_right_context(&example));
+        let id = example.meta().id;
         match right {
             CompanionRight::AsksFirst => {
-                asks_first += 1;
-                match e.dispatch_approved(env, 1.0) {
+                asks_first.push(id);
+                let cmd = runnable(&mut e, example);
+                let ctx = e.companion_right_context(&cmd);
+                assert_eq!(
+                    command_right_with(&cmd, &ctx),
+                    CompanionRight::AsksFirst,
+                    "{id}"
+                );
+                let env = CommandEnvelope::new(Actor::Companion(CompanionAsker::Owner), cmd);
+                match e.dispatch_approved(env, 1.0, YesFrom::Computer) {
                     Ok(done) => assert_ne!(
                         done.message.as_deref(),
                         Some("deferred-to-shell"),
-                        "{cmd:?}: the yes ran nothing"
+                        "{id}: the yes ran nothing"
                     ),
-                    Err(why) => {
-                        assert!(!why.contains("not authorized"), "{cmd:?}: {why}");
-                        assert!(!why.contains("Needs your OK first"), "{cmd:?}: {why}");
-                    }
+                    Err(why) => panic!("{id} did not run after a yes: {why}"),
                 }
             }
             CompanionRight::Never => {
-                never += 1;
+                never.push(id);
+                assert!(e.companion_never_sentence(&example).is_some(), "{id}");
+                let env = CommandEnvelope::new(Actor::Companion(CompanionAsker::Owner), example);
                 let before = e.project.clone();
                 let windows = e.open_outputs.clone();
-                assert!(e.dispatch(env.clone(), 1.0).is_err(), "{cmd:?}");
-                assert!(e.dispatch_approved(env, 2.0).is_err(), "{cmd:?}");
-                assert!(!e.show_mode, "{cmd:?}");
-                assert!(e.project == before, "{cmd:?} changed the show");
-                assert_eq!(e.open_outputs, windows, "{cmd:?}");
+                assert!(e.dispatch(env.clone(), 1.0).is_err(), "{id}");
+                assert!(
+                    e.dispatch_approved(env, 2.0, YesFrom::Computer).is_err(),
+                    "{id}"
+                );
+                assert!(!e.show_mode, "{id}");
+                assert!(e.project == before, "{id} changed the show");
+                assert_eq!(e.open_outputs, windows, "{id}");
             }
             CompanionRight::DoesIt => {}
         }
     }
-    assert!(asks_first >= 20, "{asks_first}");
-    assert!(never >= 10, "{never}");
+    assert_eq!(asks_first, ASKS_FIRST);
+    assert_eq!(never, NEVER);
 }
 
-/// A yes for one of lumap's own controls is for that one command, once, from the owner: a guest's
-/// phone never gets past, a second try has no yes, and a show that is live still refuses it.
+/// A yes for one of lumap's own controls is for that one command, once, and only from the
+/// computer: a phone's or a voice's yes and a guest's phone never get past, a second try has no
+/// yes, and a show that is live still refuses it.
 #[test]
-fn a_yes_opens_one_local_control_once_and_the_live_rules_still_hold() {
+fn a_yes_at_the_computer_opens_one_local_control_once_and_the_live_rules_still_hold() {
     let mut e = comp_editor();
     let as_who = |asker, cmd| CommandEnvelope::new(Actor::Companion(asker), cmd);
     let open = |output: &str| Command::OpenWindow {
@@ -518,14 +618,24 @@ fn a_yes_opens_one_local_control_once_and_the_live_rules_still_hold() {
         .dispatch(as_who(CompanionAsker::Phone, open("left")), 1.0)
         .unwrap_err();
     assert!(err.contains("not authorized"), "no yes, no way past: {err}");
-    let err = e
-        .dispatch_approved(as_who(CompanionAsker::GuestPhone, open("left")), 1.0)
-        .unwrap_err();
-    assert!(err.contains("not authorized"), "{err}");
+    for (asker, from) in [
+        (CompanionAsker::Phone, YesFrom::Away),
+        (CompanionAsker::Owner, YesFrom::Away),
+        (CompanionAsker::GuestPhone, YesFrom::Computer),
+    ] {
+        let err = e
+            .dispatch_approved(as_who(asker, open("left")), 1.0, from)
+            .unwrap_err();
+        assert!(err.contains("not authorized"), "{asker:?} {from:?}: {err}");
+    }
     assert!(e.open_outputs.is_empty());
 
-    e.dispatch_approved(as_who(CompanionAsker::Phone, open("left")), 2.0)
-        .unwrap();
+    e.dispatch_approved(
+        as_who(CompanionAsker::Phone, open("left")),
+        2.0,
+        YesFrom::Computer,
+    )
+    .unwrap();
     assert_eq!(e.open_outputs, vec!["left".to_string()]);
     let err = e
         .dispatch(as_who(CompanionAsker::Phone, open("right")), 3.0)
@@ -540,7 +650,7 @@ fn a_yes_opens_one_local_control_once_and_the_live_rules_still_hold() {
         output: "left".into(),
     };
     let err = e
-        .dispatch_approved(as_who(CompanionAsker::Phone, close), 5.0)
+        .dispatch_approved(as_who(CompanionAsker::Phone, close), 5.0, YesFrom::Computer)
         .unwrap_err();
     assert!(err.contains("stays open during the show"), "{err}");
     assert_eq!(e.open_outputs, windows);
