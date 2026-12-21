@@ -312,11 +312,15 @@ impl StreamGuard {
         role.ends_at_party().then_some(self.party_at_open)
     }
 
-    /// Whether the stream held to `role` must end now.
+    /// Whether the stream held to `role` must end now. A remembered phone's open stream is
+    /// its phone being heard from ([`super::phones::PhoneStore::heard_on_stream`]).
     fn ended(&self, role: RemoteRole) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
         self.phone
             .as_deref()
-            .is_some_and(|id| self.store.is_revoked(id))
+            .is_some_and(|id| self.store.heard_on_stream(id, now))
             || (role.ends_at_party() && self.store.parties() != self.party_at_open)
     }
 }

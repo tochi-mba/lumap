@@ -5,6 +5,8 @@
 pub mod http;
 #[path = "phones/icons.rs"]
 pub mod icons;
+#[path = "phones/owner.rs"]
+mod owner;
 #[path = "phones/save.rs"]
 mod save;
 pub use http::handle_phones_http;
@@ -197,6 +199,14 @@ pub enum PendingPollOutcome {
     DeniedOrExpired,
 }
 
+/// When a change reaches `phones.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Write {
+    /// On the calling thread, before the call returns (a request's thread).
+    Now,
+    /// On the store's writer thread, the call returning at once (the editor's frame).
+    Soon,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct PersistedFile {
@@ -306,11 +316,17 @@ impl PhoneStore {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
     /// Lets go of the store's lock, then writes the file as it was when `s` was taken: the
-    /// write never holds a reader of the store.
-    fn save_after(&self, mut s: MutexGuard<'_, StoreInner>) {
+    /// write never holds a reader of the store. [`Write::Now`] writes on this thread before
+    /// returning; [`Write::Soon`] hands it to the store's writer thread.
+    fn save_after(&self, mut s: MutexGuard<'_, StoreInner>, when: Write) {
         let snap = snapshot(&mut s);
         drop(s);
-        self.saver.save(snap);
+        match when {
+            Write::Now => {
+                self.saver.save(snap);
+            }
+            Write::Soon => self.saver.save_soon(snap),
+        }
     }
     /// True when `role` requires the computer's 2-digit **Allow** confirmation gate.
     #[must_use]
@@ -411,7 +427,7 @@ impl PhoneStore {
         }
         let (phone, token) = insert_known_phone(&mut s, name, role, now, false)?;
         s.invites[at].let_in += 1;
-        self.save_after(s);
+        self.save_after(s, Write::Now);
         let set_cookie = session_cookie_header(&token, secure_cookie);
         Ok(InviteOutcome::Granted {
             phone,
@@ -419,11 +435,20 @@ impl PhoneStore {
             set_cookie,
         })
     }
-    /// Owner presses **Allow** on the computer for a pending 2-digit Full/Show phone request.
+    /// Owner presses **Allow** on the computer for a pending 2-digit Full/Show phone request;
+    /// the file is written when this returns.
     pub fn approve_pending(
         &self,
         pending_id: &str,
         now: u64,
+    ) -> Result<KnownPhoneSummary, &'static str> {
+        self.approve(pending_id, now, Write::Now)
+    }
+    fn approve(
+        &self,
+        pending_id: &str,
+        now: u64,
+        when: Write,
     ) -> Result<KnownPhoneSummary, &'static str> {
         let mut s = self.lock();
         prune_all(&mut s, now);
@@ -444,7 +469,7 @@ impl PhoneStore {
         );
         let (phone, token) = insert_known_phone(&mut s, name, role, now, true)?;
         s.pending[i].approved = Some((phone.clone(), token));
-        self.save_after(s);
+        self.save_after(s, when);
         self.revoked_cv.notify_all();
         Ok(phone)
     }
@@ -546,7 +571,7 @@ impl PhoneStore {
             return Err(PHONES_FULL);
         };
         (s.pin_failures, s.pin_blocked_until) = (0, 0);
-        self.save_after(s);
+        self.save_after(s, Write::Now);
         let cookie = session_cookie_header(&token, secure_cookie);
         Ok((phone, token, cookie))
     }
@@ -575,15 +600,24 @@ impl PhoneStore {
             sum.clone()
         });
         if dirty {
-            self.save_after(s);
+            self.save_after(s, Write::Now);
         }
         out
     }
-    /// Renames a remembered phone (from the phone itself or from the computer).
+    /// Renames a remembered phone (from the phone itself); the file is written when this
+    /// returns.
     pub fn rename_phone(
         &self,
         phone_id: &str,
         new_name: &str,
+    ) -> Result<KnownPhoneSummary, &'static str> {
+        self.rename(phone_id, new_name, Write::Now)
+    }
+    fn rename(
+        &self,
+        phone_id: &str,
+        new_name: &str,
+        when: Write,
     ) -> Result<KnownPhoneSummary, &'static str> {
         let clean = sanitize_phone_name(new_name).ok_or("Enter a phone name.")?;
         let mut s = self.lock();
@@ -594,13 +628,14 @@ impl PhoneStore {
             .ok_or("Phone not found.")?;
         rec.summary.name = clean;
         let out = rec.summary.clone();
-        self.save_after(s);
+        self.save_after(s, when);
         Ok(out)
     }
     fn revoke_where(
         &self,
         pred: impl Fn(&KnownPhoneRecord) -> bool,
         close_guest: bool,
+        when: Write,
     ) -> Vec<String> {
         let mut s = self.lock();
         let mut revoked = Vec::new();
@@ -628,23 +663,32 @@ impl PhoneStore {
             for id in &revoked {
                 remember_revoked(&mut s, id);
             }
-            self.save_after(s);
+            // The phone is gone from memory already: its token fails and its stream is woken
+            // before the file is written.
             self.revoked_cv.notify_all();
+            self.save_after(s, when);
         }
         revoked
     }
-    /// Removes a single remembered phone and wakes revocation listeners so its stream drops.
+    /// Removes a single remembered phone and wakes revocation listeners so its stream drops;
+    /// the file is written when this returns.
     pub fn remove_phone(&self, phone_id: &str) -> Option<String> {
-        self.revoke_where(|p| p.summary.id == phone_id, false)
+        self.remove(phone_id, Write::Now)
+    }
+    fn remove(&self, phone_id: &str, when: Write) -> Option<String> {
+        self.revoke_where(|p| p.summary.id == phone_id, false, when)
             .into_iter()
             .next()
     }
     /// **Party's over**: revokes every remembered Guest and Game phone, closes open Guest and
     /// Game invites and PINs, and counts one more party, which makes the Guest and Game links'
     /// tokens new (the QR codes' links), so a phone that came in by one is let in no more and
-    /// its event stream ends.
+    /// its event stream ends. The file is written when this returns.
     pub fn party_over(&self, _now: u64) -> Vec<String> {
-        let revoked = self.revoke_where(|p| p.summary.role.ends_at_party(), true);
+        self.end_party(Write::Now)
+    }
+    fn end_party(&self, when: Write) -> Vec<String> {
+        let revoked = self.revoke_where(|p| p.summary.role.ends_at_party(), true, when);
         self.party.bump();
         self.revoked_cv.notify_all();
         revoked
@@ -698,7 +742,7 @@ impl PhoneStore {
             .map(|p| p.summary.clone())
             .collect();
         if prune_phones(&mut s, now) {
-            self.save_after(s);
+            self.save_after(s, Write::Now);
         }
         out
     }
@@ -928,6 +972,10 @@ fn hex_lower(bytes: &[u8]) -> String {
     out
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "phones/owner_tests.rs"]
+mod owner_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[path = "phones/tests.rs"]

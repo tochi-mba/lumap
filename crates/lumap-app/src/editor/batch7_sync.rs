@@ -115,6 +115,8 @@ pub(super) fn tick_batch7(
         }
     }
     ctx.data_mut(|d| d.insert_temp(meta_id(), meta.clone()));
+    // A write of the phones' file that failed, said where the owner looks.
+    editor.say_phone_save_trouble();
 
     let now_s = now_unix_secs();
     // One look at the phone store a frame, which never waits on its file being written.

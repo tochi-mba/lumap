@@ -165,6 +165,9 @@ impl ApplicationHandler<UserEvent> for Loop<'_> {
     }
 }
 
+/// How long closing lumap waits for the phones' file to be written.
+const PHONE_WRITES_AT_CLOSE: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Runs the app `create` makes in a window of its own until it closes.
 pub fn run(
     options: eframe::NativeOptions,
@@ -191,6 +194,10 @@ pub fn run(
     };
     event_loop.run_app(&mut app)?;
     drop(app);
+    // A phone removed (or allowed) a moment before closing is written before lumap goes.
+    if !lumap_session::state::Editor::finish_phone_writes(PHONE_WRITES_AT_CLOSE) {
+        log::warn!("phones: closing before the list of phones was saved");
+    }
     let made = made.borrow_mut().take();
     let asked = told.borrow().as_ref().is_some_and(|t| t.closing.get());
     how_it_ended(made, asked).map_err(|why| {
