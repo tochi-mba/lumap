@@ -6,11 +6,17 @@
 //! from the highest edge downward. This source only asks it, at the hour of the show
 //! ([`ShowHour`]: the room's local time from the editor's room clock, never UTC), and puts the
 //! answer on a frame.
+//!
+//! What it reads of the room comes in one [`LastLightRoom`] that the editor hands every source
+//! each frame ([`SourceSet::set_last_light_room`]): how many whole minutes nobody has been seen,
+//! which starts the sunset early in an empty room, and the scan of the projector each Last
+//! Light source is shown on, whose ledges hold the light longest.
 
-use crate::{Frame, FrameSource, ShowHour};
+use crate::{Frame, FrameSource, ShowHour, SourceSet};
 use lumap_core::last_light::{LastLightConfig, LastLightScan, LedgeSpan};
 use lumap_core::project::Project;
 use lumap_core::sun::SunLocation;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Key under [`Project::extra`] listing source ids that run Last Light.
@@ -159,6 +165,40 @@ impl LastLightParams {
     }
 }
 
+/// What Last Light reads of the room, handed to every source by
+/// [`SourceSet::set_last_light_room`]. The editor makes a new one only when something in it
+/// changes, so a source tells a new room from the one it has by its pointer.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LastLightRoom {
+    /// Whole minutes the room has been seen empty (0 while someone is there, or while no
+    /// camera watches it).
+    pub empty_minutes: u32,
+    /// The scan each Last Light source is drawn over, by source id, in the source's own
+    /// `[0, 1]^2`; a source missing here draws on a plain wall.
+    pub scans: HashMap<String, Arc<LastLightScan>>,
+}
+
+impl SourceSet {
+    /// Tells every source what Last Light reads of the room, before it is polled; a source
+    /// put in later is told too.
+    pub fn set_last_light_room(&mut self, room: LastLightRoom) {
+        if *self.core.last_light_room == room {
+            return;
+        }
+        let room = Arc::new(room);
+        self.core.last_light_room = Arc::clone(&room);
+        for src in self.core.sources.values_mut() {
+            src.set_last_light_room(&room);
+        }
+    }
+
+    /// What Last Light was last told of the room.
+    #[must_use]
+    pub fn last_light_room(&self) -> &LastLightRoom {
+        &self.core.last_light_room
+    }
+}
+
 /// Returns `true` when `source_id` is registered as a Last Light scenery source in `project.extra`.
 #[must_use]
 pub fn is_last_light_source(project: &Project, source_id: &str) -> bool {
@@ -196,7 +236,7 @@ pub fn mark_last_light_source(project: &mut Project, source_id: &str) {
 /// Live [`FrameSource`] rendering Last Light across a whole projector.
 pub struct LastLightSource {
     config: LastLightConfig,
-    scan: LastLightScan,
+    scan: Arc<LastLightScan>,
     told: Option<ShowHour>,
     hour_override: Option<f64>,
     empty_minutes: u32,
@@ -217,7 +257,7 @@ impl LastLightSource {
     pub fn new() -> Self {
         Self {
             config: LastLightConfig::default(),
-            scan: LastLightScan::plain(),
+            scan: Arc::new(LastLightScan::plain()),
             told: None,
             hour_override: None,
             empty_minutes: 0,
@@ -233,7 +273,7 @@ impl LastLightSource {
 
     /// Sets explicit scan ledges and optional relief grid in normalised coordinates.
     pub fn set_scan(&mut self, ledges: Vec<LastLightLedge>, relief: Option<(u32, u32, Vec<f32>)>) {
-        self.scan = LastLightScan {
+        self.scan = Arc::new(LastLightScan {
             ledges: ledges
                 .into_iter()
                 .map(|l| LedgeSpan {
@@ -243,8 +283,22 @@ impl LastLightSource {
                 })
                 .collect(),
             relief,
-        };
+        });
         self.last_render_t = None;
+    }
+
+    /// Takes what it reads of the room for the source `source_id`: the empty minutes and that
+    /// source's scan (a plain wall when the room has none for it).
+    pub fn take_room(&mut self, room: &LastLightRoom, source_id: &str) {
+        self.set_presence_empty_minutes(room.empty_minutes);
+        let scan = room
+            .scans
+            .get(source_id)
+            .map_or_else(|| Arc::new(LastLightScan::plain()), Arc::clone);
+        if !Arc::ptr_eq(&scan, &self.scan) && *scan != *self.scan {
+            self.scan = scan;
+            self.last_render_t = None;
+        }
     }
 
     /// Overrides the local decimal hour (`0.0..24.0`), useful for previews and tests.

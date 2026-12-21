@@ -27,6 +27,7 @@ pub(crate) struct SourceCore {
     pub pulse: AudioPulse,
     pub song_place: Option<SongPlace>,
     pub hour: Option<ShowHour>,
+    pub last_light_room: Arc<crate::last_light_src::LastLightRoom>,
     pub bands: Option<crate::bands::Bands>,
     pub post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
     /// The ffmpeg tools films open with: the ones lumap finds when `None`.
@@ -99,6 +100,7 @@ impl SourceCore {
             pulse: AudioPulse::QUIET,
             song_place: None,
             hour: None,
+            last_light_room: Arc::default(),
             bands: None,
             post_memo: HashMap::new(),
             video_tools: None,
@@ -109,7 +111,7 @@ impl SourceCore {
         let mut s = Self::new_core(Arc::clone(&self.backend), Arc::clone(&self.screens));
         (s.time, s.room_light, s.style_pack) = (self.time, self.room_light, self.style_pack);
         (s.pulse, s.song_place, s.bands) = (self.pulse, self.song_place, self.bands);
-        s.hour = self.hour;
+        (s.hour, s.last_light_room) = (self.hour, Arc::clone(&self.last_light_room));
         s.cameras.clone_from(&self.cameras);
         s.opened_kinds.clone_from(&self.opened_kinds);
         s.source_ms.clone_from(&self.source_ms);
@@ -233,6 +235,7 @@ impl SourceCore {
 
     fn insert_configured(&mut self, id: &str, mut src: Box<dyn FrameSource>, project: &Project) {
         src.set_room_light(self.room_light);
+        src.set_last_light_room(&self.last_light_room);
         src.set_shown_aspect(crate::shown_aspect(project, id));
         self.sources.insert(id.to_string(), src);
     }
@@ -512,6 +515,7 @@ impl SourceSet {
             pulse: self.core.pulse,
             song_place: self.core.song_place,
             hour: self.core.hour,
+            last_light_room: Arc::clone(&self.core.last_light_room),
             bands: self.core.bands,
             room_light: self.core.room_light,
             style_pack: self.core.style_pack,
@@ -859,6 +863,7 @@ impl SourceSet {
         source.set_audio_pulse(self.core.pulse);
         source.set_song_place(self.core.song_place);
         source.set_hour(self.core.hour);
+        source.set_last_light_room(&self.core.last_light_room);
         source.set_audio_bands(self.core.bands);
         if let Some(c) = &mut self.content {
             c.forget_source(&id);

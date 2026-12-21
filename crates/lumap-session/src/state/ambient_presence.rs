@@ -283,7 +283,7 @@ pub struct PresenceRoom {
     /// The manual override, while it holds.
     pub takeover: Option<Takeover>,
     /// The last whole minute of an empty spell sent to the rules.
-    empty_minutes: u32,
+    pub(crate) empty_minutes: u32,
     /// The state OSC feedback was last told.
     told: Option<PresenceState>,
     /// The drawn level changed since the show last looked (keeps the frames coming).
@@ -330,11 +330,12 @@ pub fn command_takes_over(command: &lumap_core::command::Command) -> bool {
 }
 
 impl Editor {
-    /// True while presence wants the camera's motion: switched on, with a scene to rest.
+    /// True while presence wants the camera's motion: switched on, with a scene to rest or a
+    /// Last Light on the wall whose sunset an empty room brings forward.
     #[must_use]
     pub fn presence_wants_camera(&self) -> bool {
         let a = &self.project.ambient;
-        a.presence.enabled && !a.pieces.is_empty()
+        a.presence.enabled && (!a.pieces.is_empty() || self.last_light_on_the_wall())
     }
 
     /// What presence does to the ambient scene now: nothing while the room is taken over by

@@ -68,6 +68,7 @@ pub(crate) struct TickRequest {
     pub pulse: AudioPulse,
     pub song_place: Option<SongPlace>,
     pub hour: Option<ShowHour>,
+    pub last_light_room: Arc<crate::last_light_src::LastLightRoom>,
     pub bands: Option<crate::bands::Bands>,
     pub room_light: Option<room_light::LightAdaptation>,
     pub style_pack: Option<lumap_core::style_pack::PackStyle>,
@@ -539,6 +540,7 @@ impl WorkerState {
             src.set_audio_pulse(self.core.pulse);
             src.set_song_place(self.core.song_place);
             src.set_hour(self.core.hour);
+            src.set_last_light_room(&self.core.last_light_room);
             src.set_audio_bands(self.core.bands);
             if let Some(secs) = meta.as_ref().and_then(|m| m.pending_seek) {
                 src.seek(secs);
@@ -571,6 +573,12 @@ impl WorkerState {
 
     fn apply_tick_settings(&mut self, req: &TickRequest) {
         self.core.time = req.time;
+        if !Arc::ptr_eq(&self.core.last_light_room, &req.last_light_room) {
+            self.core.last_light_room = Arc::clone(&req.last_light_room);
+            for src in self.core.sources.values_mut() {
+                src.set_last_light_room(&req.last_light_room);
+            }
+        }
         let pulse_changed = self.core.pulse != req.pulse;
         let song_changed = self.core.song_place != req.song_place;
         let hour_changed = self.core.hour != req.hour;
@@ -668,6 +676,7 @@ impl WorkerState {
                 source.set_audio_pulse(self.core.pulse);
                 source.set_song_place(self.core.song_place);
                 source.set_hour(self.core.hour);
+                source.set_last_light_room(&self.core.last_light_room);
                 source.set_audio_bands(self.core.bands);
                 self.core.sources.insert(id, source);
                 ControlFlow::Dirty

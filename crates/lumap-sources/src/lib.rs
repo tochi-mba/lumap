@@ -302,6 +302,10 @@ pub trait FrameSource: Send {
     /// Told what time it is in the show (`None` while nothing has said: a render, a
     /// preview). A look that knows the hour draws for it; every other source ignores it.
     fn set_hour(&mut self, _hour: Option<ShowHour>) {}
+    /// Told what Last Light reads of the room: how long nobody has been seen and the scan
+    /// each Last Light source is shown on (see [`last_light_src::LastLightRoom`]). Last Light
+    /// draws from it; every other source ignores it.
+    fn set_last_light_room(&mut self, _room: &Arc<last_light_src::LastLightRoom>) {}
     /// How loud the computer's own sound output is (`0..=1`) as the operating system meters
     /// it, for a source that already reads that meter (the Now Playing widget) while it is
     /// being drawn; `None` for every other source and while it rests. It lets music played

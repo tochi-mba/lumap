@@ -153,3 +153,25 @@ fn the_settings_written_by_the_design_panel_are_the_ones_last_light_reads() {
     assert_eq!(read.bedtime, Bedtime::Clock(ClockTime::new(22, 40)));
     assert_eq!(read.wake_me, None);
 }
+
+#[test]
+fn a_room_told_before_the_solid_became_last_light_still_reaches_it() {
+    // 22:00 is daylight for a 23:00 bedtime; an hour empty brings the sunset half way up.
+    let mut src = SoftSolidSource::new("ll".into(), [1.0; 4]);
+    let room = Arc::new(LastLightRoom {
+        empty_minutes: 60,
+        scans: HashMap::new(),
+    });
+    src.set_last_light_room(&room);
+    let mut project = Project::default();
+    mark_last_light_source(&mut project, "ll");
+    src.configure_project(&project);
+    src.set_hour(Some(show_hour(22.0, 0)));
+    let early = src.frame(0.0).unwrap();
+    let floor = early.pixel(0, i64::from(early.height) - 1);
+    assert_eq!(floor, [0, 0, 0, 255], "the floor went dark early");
+
+    src.set_last_light_room(&Arc::new(LastLightRoom::default()));
+    let day = src.frame(0.0).unwrap();
+    assert!(day.pixel(0, i64::from(day.height) - 1)[0] > 150, "daylight");
+}

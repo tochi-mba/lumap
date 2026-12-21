@@ -413,6 +413,7 @@ impl Editor {
         let _ = self.tick_followers(now);
         let night_hour = hour.or_else(|| self.scene_hour());
         let _ = self.tick_night_mode(now, night_hour);
+        self.tell_last_light();
         let _ = self.tick_spatial_grab(now);
         let _ = self.tick_spatial_menu_frame(now);
         let _ = self.tick_gyro_audio_frame(now);

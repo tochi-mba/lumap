@@ -221,6 +221,8 @@ pub struct SoftSolidSource {
     aspect: Option<f64>,
     frame: Arc<Frame>,
     last_light: Option<LastLightSource>,
+    /// What Last Light was last told of the room, for a Last Light made after it.
+    room: Arc<crate::last_light_src::LastLightRoom>,
     borrow_colour: Option<BorrowColourSource>,
 }
 
@@ -238,6 +240,7 @@ impl SoftSolidSource {
             aspect: None,
             frame: Arc::new(Frame::solid(16, 16, flat)),
             last_light: None,
+            room: Arc::default(),
             borrow_colour: None,
         }
     }
@@ -260,6 +263,7 @@ impl SoftSolidSource {
             aspect: None,
             frame,
             last_light: None,
+            room: Arc::default(),
             borrow_colour: None,
         }
     }
@@ -326,6 +330,7 @@ impl FrameSource for SoftSolidSource {
         if is_last_light_source(project, &self.source_id) {
             self.borrow_colour = None;
             let ll = self.last_light.get_or_insert_with(LastLightSource::new);
+            ll.take_room(&self.room, &self.source_id);
             ll.configure_project(project);
             let _ = ll.set_shown_aspect(self.aspect);
             return;
@@ -359,6 +364,13 @@ impl FrameSource for SoftSolidSource {
     fn set_hour(&mut self, hour: Option<crate::ShowHour>) {
         if let Some(ll) = &mut self.last_light {
             ll.set_hour(hour);
+        }
+    }
+
+    fn set_last_light_room(&mut self, room: &Arc<crate::last_light_src::LastLightRoom>) {
+        self.room = Arc::clone(room);
+        if let Some(ll) = &mut self.last_light {
+            ll.take_room(room, &self.source_id);
         }
     }
 

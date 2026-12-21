@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [pieces.md, automations.md]
 ---
 # Parts of the day
@@ -73,3 +73,10 @@ doorway surfaces it lights is planned.
 
 Last Light goes by the computer's local time, the same clock as the parts of the day, so its climb
 comes at the bedtime you set wherever the room is and through summer time.
+
+Once the projector Last Light is on has been scanned, its sunset follows the room: the shelves and
+ledges the scan found stay lit longest, the highest last, while the plain wall darkens from the floor
+up. Without a scan the light climbs a plain wall. With [presence](presence.md) on and a camera
+watching, an empty room brings the evening forward: after half an hour with nobody seen the sunset
+starts early, a minute earlier for every further empty minute, and it goes back to the clock as soon
+as somebody comes in.

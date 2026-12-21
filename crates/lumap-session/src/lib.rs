@@ -25,6 +25,7 @@ pub mod folders;
 pub mod follow;
 pub mod helpers;
 pub mod lab;
+pub mod last_light_room;
 pub mod levels;
 pub mod mappings;
 pub mod missed;
