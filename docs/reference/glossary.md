@@ -1335,7 +1335,7 @@ A view of the room built from one camera that you carry to several places.
 
 More about it: [Several cameras](../rig/several-cameras.md#walkaround).
 
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [How a scan works](../rig/scan-details.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### place by light
 
