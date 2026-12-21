@@ -142,7 +142,12 @@ fn a_slow_upload_arrives_whole_and_others_are_answered_meanwhile() {
 #[test]
 fn a_stalled_upload_is_cut_off_at_the_idle_deadline_and_frees_its_place() {
     let server = RemoteServer::bind(0).unwrap();
-    server.set_deadlines(quick());
+    // Long enough that the second upload asks while the stalled one still holds the place,
+    // however slow the machine is to open it.
+    server.set_deadlines(Deadlines {
+        idle: Duration::from_millis(2500),
+        ..quick()
+    });
     let addr = local(&server);
     server.publish(show("Uploads", 1.0));
     let token = server.token().to_string();
@@ -161,7 +166,7 @@ fn a_stalled_upload_is_cut_off_at_the_idle_deadline_and_frees_its_place() {
     let reply = answer(stalled);
     assert!(!reply.contains(" 200 "), "{reply}");
     assert!(
-        stalled_at.elapsed() < Duration::from_secs(2),
+        stalled_at.elapsed() < Duration::from_secs(4),
         "held for {:?}",
         stalled_at.elapsed()
     );

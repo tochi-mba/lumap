@@ -32,6 +32,9 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
         .add_source(room(RoomEffect::Topography));
     h.state_mut().editor.selection = Selection::Source(id.clone());
     settle(&mut h);
+    // A preview that arrives between a click's aim and its press moves the rows, and an edit
+    // starts the source again: the picture is put back before each click.
+    set_test_preview(&mut h, &id);
     for slider in ["Intensity", "Audio reactivity"] {
         assert!(
             h.query_by_role_and_label(Role::Slider, slider).is_some(),
@@ -59,11 +62,14 @@ fn a_light_effect_shows_its_tuning_with_midi_learn_and_the_first_seven_do_not() 
     assert!(!tuning_of(&h, &id).camera_react);
     click(&mut h, "Live camera reaction");
     assert!(tuning_of(&h, &id).camera_react);
+    set_test_preview(&mut h, &id);
     click(&mut h, "Respect keep-dark clutter");
     assert!(!tuning_of(&h, &id).respect_clutter);
     assert!(h.state_mut().editor.undo());
     assert!(tuning_of(&h, &id).respect_clutter);
     // Arming MIDI learn for the intensity.
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
     click(&mut h, &format!("MIDI learn /source/{id}/intensity"));
     assert_eq!(
         h.state().editor.midi_learn.as_ref().map(|(a, _)| a.clone()),
