@@ -42,6 +42,8 @@ pub struct CheckUi {
     pub enabled: bool,
     /// Human-readable result or reason for being unavailable.
     pub detail: String,
+    /// Why "Install and restart" is greyed out right now, or `None` when it may be clicked.
+    pub install_refused: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,7 +187,7 @@ impl Updater {
                 self.check_feedback = Some(detail.into());
                 return Some(detail.into());
             }
-            if !moment.show_mode && !moment.outputs_open {
+            if moment.allows_fetching() {
                 self.check_requested = false;
                 self.in_flight = Some(CheckKind::Manual);
                 if let Some(current) = self.running {
@@ -266,11 +268,14 @@ impl Updater {
         }
     }
 
-    /// Acts on a click in the status bar. Returns a line for the status bar.
+    /// Acts on a click in the status bar or the settings. `moment` is what the app is doing
+    /// when the request is carried out (after any save prompt): installing is refused during a
+    /// show or with a projector window open. Returns a line for the status bar.
     pub fn request(
         &mut self,
         settings: &mut UpdateSettings,
         request: Request,
+        moment: Moment,
         now_unix: u64,
     ) -> Option<String> {
         log::info!(
@@ -278,6 +283,16 @@ impl Updater {
             what:? = request;
             "update: {request:?} was asked for"
         );
+        if request == Request::Install {
+            if let Some(why) = flow::install_refusal(moment) {
+                log::info!(
+                    event = lumap_core::flight::UPDATE_DECIDED,
+                    what = "install refused";
+                    "update: install refused: {why}"
+                );
+                return Some(why.into());
+            }
+        }
         match request {
             Request::Download => {
                 if !self.can_install {
@@ -367,7 +382,7 @@ impl Updater {
 
     /// The live state of the one-click update controls.
     pub fn check_ui(&self, moment: Moment) -> CheckUi {
-        let safe = !moment.show_mode && !moment.outputs_open;
+        let safe = moment.allows_fetching();
         let checking = self.check_requested || self.in_flight.is_some();
         let enabled = safe && !checking && !self.worker.busy() && !self.closing;
         let detail = if !safe {
@@ -385,6 +400,7 @@ impl Updater {
             checking,
             enabled,
             detail,
+            install_refused: flow::install_refusal(moment).map(str::to_string),
         }
     }
 
@@ -393,12 +409,20 @@ impl Updater {
         flow::banner(settings, moment, now_unix)
     }
 
-    /// The moment, from what the editor knows and when it launched.
-    pub fn moment(&self, show_mode: bool, outputs_open: bool, now: Instant) -> Moment {
+    /// The moment, from what the editor knows and when it launched. `show_mode` and
+    /// `outputs_open` are the plain facts; `room_idle` says the room has only been idling.
+    pub fn moment(
+        &self,
+        show_mode: bool,
+        outputs_open: bool,
+        room_idle: bool,
+        now: Instant,
+    ) -> Moment {
         Moment {
             show_mode,
             outputs_open,
             since_launch: now.saturating_duration_since(self.launched),
+            room_idle,
         }
     }
 }
@@ -472,6 +496,7 @@ mod tests {
             show_mode: false,
             outputs_open: false,
             since_launch: flow::STARTUP_DELAY,
+            room_idle: false,
         }
     }
 
@@ -536,11 +561,11 @@ mod tests {
         );
 
         assert_eq!(
-            u.request(&mut s, Request::Install, now),
+            u.request(&mut s, Request::Install, calm(), now),
             None,
             "nothing to install yet"
         );
-        u.request(&mut s, Request::Download, now);
+        u.request(&mut s, Request::Download, calm(), now);
         assert_eq!(
             settle(&mut u, &mut s, calm(), now),
             vec!["lumap 0.4.0 is ready to install.".to_string()]
@@ -556,14 +581,14 @@ mod tests {
             .is_file());
 
         // The "installer" is not a program, so launching it fails and the failure is counted.
-        let message = u.request(&mut s, Request::Install, now).unwrap();
+        let message = u.request(&mut s, Request::Install, calm(), now).unwrap();
         assert!(message.contains("failed"), "{message}");
         assert!(!u.closing);
         assert_eq!(s.pending.as_ref().unwrap().failures, 1);
 
-        u.request(&mut s, Request::Later, now);
+        u.request(&mut s, Request::Later, calm(), now);
         assert_eq!(Updater::banner(&s, calm(), now), Banner::None);
-        u.request(&mut s, Request::Skip, now);
+        u.request(&mut s, Request::Skip, calm(), now);
         assert!(s.pending.is_none());
         assert!(!dir
             .path()
@@ -571,7 +596,7 @@ mod tests {
             .join("lumap-Setup-0.4.0.exe")
             .exists());
         assert_eq!(
-            u.request(&mut s, Request::CheckNow, now),
+            u.request(&mut s, Request::CheckNow, calm(), now),
             Some("Checking for a newer lumap.".into())
         );
         // An explicit Check now intentionally clears Skip so the user can reconsider
@@ -608,7 +633,7 @@ mod tests {
         );
         std::fs::remove_file(dir.path().join("updates").join("lumap-Setup-0.4.0.exe")).unwrap();
         assert_eq!(
-            u.request(&mut s, Request::Install, now),
+            u.request(&mut s, Request::Install, calm(), now),
             Some("The installer went missing; downloading it again.".into())
         );
         assert_eq!(
@@ -621,7 +646,7 @@ mod tests {
             LATEST_RELEASE_API.into(),
             r#"{"tag_name":"v0.3.0","assets":[]}"#.into(),
         );
-        u.request(&mut s, Request::CheckNow, now);
+        u.request(&mut s, Request::CheckNow, calm(), now);
         assert_eq!(
             settle(&mut u, &mut s, calm(), now),
             vec!["That update is no longer offered.".to_string()]
@@ -660,9 +685,9 @@ mod tests {
         );
         fake.texts.lock().unwrap().insert(SHA.into(), "0000000000000000000000000000000000000000000000000000000000000000  lumap-Setup-0.4.0.exe".into());
         fake.files.lock().unwrap().insert(EXE.into(), b"x".to_vec());
-        u.request(&mut s, Request::CheckNow, 5);
+        u.request(&mut s, Request::CheckNow, calm(), 5);
         settle(&mut u, &mut s, calm(), 5);
-        u.request(&mut s, Request::Download, 5);
+        u.request(&mut s, Request::Download, calm(), 5);
         let messages = settle(&mut u, &mut s, calm(), 5);
         assert!(messages[0].contains("does not match"), "{messages:?}");
         assert_eq!(s.pending.as_ref().unwrap().failures, 1);
@@ -680,7 +705,7 @@ mod tests {
         let mut s = UpdateSettings::default();
         assert!(settle(&mut u, &mut s, calm(), 5).is_empty());
         assert_eq!(u.running(), None);
-        u.request(&mut s, Request::CheckNow, 5);
+        u.request(&mut s, Request::CheckNow, calm(), 5);
         assert_eq!(
             u.tick(&mut s, calm(), 5),
             Some("This is a development build; updates come from the repository.".into())
@@ -725,13 +750,14 @@ mod tests {
             Some("The lumap 0.5.0 update failed too often; it will be offered again later.".into())
         );
 
-        let m = u.moment(true, false, launched + Duration::from_secs(3));
+        let m = u.moment(true, false, false, launched + Duration::from_secs(3));
         assert_eq!(
             m,
             Moment {
                 show_mode: true,
                 outputs_open: false,
-                since_launch: Duration::from_secs(3)
+                since_launch: Duration::from_secs(3),
+                room_idle: false,
             }
         );
         assert!(!m.allows_update_work());
@@ -758,7 +784,7 @@ mod tests {
         assert!(s.pending.as_ref().unwrap().sha256.is_some());
         let installer = dir.path().join("updates").join("lumap-Setup-0.4.0.exe");
         std::fs::write(&installer, b"tampered-before-install").unwrap();
-        let msg = u.request(&mut s, Request::Install, now).unwrap();
+        let msg = u.request(&mut s, Request::Install, calm(), now).unwrap();
         assert!(msg.contains("checksum changed"), "{msg}");
         assert!(!installer.exists());
         assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Downloading);
@@ -766,8 +792,57 @@ mod tests {
         // Non-Windows OS gate prevents automatic download / install.
         u.can_install = false;
         s.pending.as_mut().unwrap().stage = Stage::Available;
-        assert!(u.request(&mut s, Request::Download, now).is_some());
+        assert!(u.request(&mut s, Request::Download, calm(), now).is_some());
         assert!(settle(&mut u, &mut s, calm(), now).is_empty());
         assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Available);
+    }
+
+    #[test]
+    fn install_is_refused_during_a_show_or_with_a_projector_open_and_nothing_is_touched() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut u = Updater::with(
+            fake_with_release(),
+            dir.path().join("updates"),
+            Version::parse("0.3.0"),
+            Instant::now(),
+        );
+        let mut s = UpdateSettings {
+            mode: Mode::Download,
+            ..UpdateSettings::default()
+        };
+        let now = 1_700_000_000;
+        let _ = settle(&mut u, &mut s, calm(), now);
+        assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Ready);
+        let installer = dir.path().join("updates").join("lumap-Setup-0.4.0.exe");
+        assert!(installer.is_file());
+        let ready = s.clone();
+
+        let show = Moment {
+            show_mode: true,
+            ..calm()
+        };
+        let projector = Moment {
+            outputs_open: true,
+            ..calm()
+        };
+        let idle_projector = Moment {
+            room_idle: true,
+            ..projector
+        };
+        for (moment, why) in [
+            (show, flow::INSTALL_WAITS_FOR_SHOW),
+            (projector, flow::INSTALL_WAITS_FOR_OUTPUTS),
+            (idle_projector, flow::INSTALL_WAITS_FOR_OUTPUTS),
+        ] {
+            assert_eq!(
+                u.request(&mut s, Request::Install, moment, now),
+                Some(why.to_string())
+            );
+            assert!(!u.closing, "no installer is started");
+            assert_eq!(s, ready, "the settings are left as they were");
+            assert!(installer.is_file(), "the verified installer stays");
+            assert_eq!(u.check_ui(moment).install_refused.as_deref(), Some(why));
+        }
+        assert_eq!(u.check_ui(calm()).install_refused, None);
     }
 }

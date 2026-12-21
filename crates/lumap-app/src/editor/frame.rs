@@ -866,9 +866,11 @@ impl LumapApp {
             if request == crate::update::Request::Install {
                 self.request(Pending::InstallUpdate);
             } else {
+                let moment = self.update_moment(Instant::now());
                 if let Some(message) = self.updater.request(
                     &mut self.settings.update,
                     request,
+                    moment,
                     crate::update::now_unix(),
                 ) {
                     self.editor.status = message;

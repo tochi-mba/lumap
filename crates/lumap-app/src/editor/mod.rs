@@ -267,9 +267,11 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             if launch_for_app.check_updates {
                 app.panels.settings_open = true;
+                let moment = app.update_moment(Instant::now());
                 if let Some(message) = app.updater.request(
                     &mut app.settings.update,
                     crate::update::Request::CheckNow,
+                    moment,
                     crate::update::now_unix(),
                 ) {
                     app.editor.status = message;
@@ -648,9 +650,13 @@ impl LumapApp {
                 true
             }
             Pending::InstallUpdate => {
+                // The moment is taken now, after any save prompt: a show started or a projector
+                // opened while the prompt was up still stops the install.
+                let moment = self.update_moment(Instant::now());
                 if let Some(message) = self.updater.request(
                     &mut self.settings.update,
                     crate::update::Request::Install,
+                    moment,
                     crate::update::now_unix(),
                 ) {
                     self.editor.status = message;

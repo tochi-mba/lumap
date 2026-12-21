@@ -104,3 +104,65 @@ fn the_update_mode_is_chosen_in_the_show_inspector_and_saved() {
         h.state().editor.status
     );
 }
+
+#[test]
+fn install_and_restart_waits_for_the_projector_and_the_show_and_says_why() {
+    use crate::update::flow::{INSTALL_WAITS_FOR_OUTPUTS, INSTALL_WAITS_FOR_SHOW};
+    use egui_kittest::kittest::NodeT;
+    let _settings = settings_guard();
+    let _dir = config_dir();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.update.pending = Some(pending(Stage::Ready));
+    h.state_mut().editor.open_outputs.push("left".into());
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
+
+    // With a projector window open the status bar offers nothing; the settings grey the
+    // button out and say why when the pointer rests on it.
+    assert_eq!(h.query_all_by_label("Install and restart").count(), 1);
+    h.get_by_label("Install and restart").scroll_to_me();
+    h.run_steps(20);
+    assert!(h
+        .get_by_label("Install and restart")
+        .accesskit_node()
+        .is_disabled());
+    assert_eq!(h.query_all_by_label(INSTALL_WAITS_FOR_OUTPUTS).count(), 0);
+    h.get_by_label("Install and restart").hover();
+    h.run_steps(6);
+    assert!(h.query_all_by_label(INSTALL_WAITS_FOR_OUTPUTS).count() >= 1);
+    h.get_by_label("Install and restart").click();
+    settle(&mut h);
+    assert!(!h.state().updater.closing);
+    assert_eq!(
+        h.state().settings.update.pending.as_ref().unwrap().stage,
+        Stage::Ready
+    );
+
+    // The way every install goes in (after the save prompt, if any) refuses too: a projector
+    // opened or a show started while the prompt was up still stops it.
+    h.state_mut().editor.dirty = false;
+    h.state_mut().request(crate::editor::Pending::InstallUpdate);
+    assert_eq!(h.state().editor.status, INSTALL_WAITS_FOR_OUTPUTS);
+    assert!(!h.state().updater.closing);
+    assert!(!h.state().close_confirmed);
+
+    h.state_mut().editor.open_outputs.clear();
+    h.state_mut().editor.show_mode = true;
+    h.state_mut().request(crate::editor::Pending::InstallUpdate);
+    assert_eq!(h.state().editor.status, INSTALL_WAITS_FOR_SHOW);
+    assert!(!h.state().updater.closing);
+    assert!(!h.state().close_confirmed);
+    assert_eq!(
+        h.state().settings.update.pending.as_ref().unwrap().stage,
+        Stage::Ready
+    );
+
+    // Show over, projector closed: the status bar offers it again and the settings button
+    // can be clicked.
+    h.state_mut().editor.show_mode = false;
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
+    let buttons: Vec<_> = h.query_all_by_label("Install and restart").collect();
+    assert_eq!(buttons.len(), 2, "the status bar's and the settings'");
+    assert!(buttons.iter().all(|b| !b.accesskit_node().is_disabled()));
+}

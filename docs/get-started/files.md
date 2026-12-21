@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [../reference/project-file.md, ../reference/troubleshooting.md]
 ---
 # Files, settings and updates
@@ -54,6 +54,9 @@ decides what happens next: *Download automatically* (the default) fetches the in
 background and offers *Install and restart* once lumap has checked that the download is complete and
 is ours; *Notify only* shows a line in the status bar and downloads only when asked; *Off
 (manual only)* never looks by itself. *Check for updates* asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
-again. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
+again. Because it closes lumap, *Install and restart* is greyed out while show mode is on, while
+a recording runs or while a projector window is open, and resting the pointer on it says which;
+it waits even when the room's ambient scene has been idling long enough for lumap to fetch the
+update. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not `x.y.z`) do not update. Downloads live in
 `%LOCALAPPDATA%\lumap\updates`.

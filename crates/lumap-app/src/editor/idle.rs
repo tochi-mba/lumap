@@ -3,7 +3,9 @@
 //! The updater does nothing during a show or with a projector window open. A room that is
 //! always on is always live with its window open, so it would never hear of an update. While
 //! the ambient scene has been on the wall, untouched, for [`QUIET`], nobody is performing: the
-//! updater may look for an update and fetch it then. Installing still always asks.
+//! updater may look for an update and fetch it then. Installing still always asks, and it is
+//! refused while show mode is on or a projector window is open, idle or not, because it closes
+//! lumap.
 
 use super::LumapApp;
 use crate::update::flow::Moment;
@@ -19,12 +21,13 @@ impl LumapApp {
         !self.record.active() && self.editor.ambient_untouched_for() >= QUIET
     }
 
-    /// The moment as the updater should see it.
+    /// The moment as the updater should see it: the plain facts, and whether the room only
+    /// idles (which lets it look and fetch, never install).
     pub(super) fn update_moment(&self, now: Instant) -> Moment {
-        let idle = self.room_idles();
         self.updater.moment(
-            self.on_air() && !idle,
-            !self.editor.open_outputs.is_empty() && !idle,
+            self.on_air(),
+            !self.editor.open_outputs.is_empty(),
+            self.room_idles(),
             now,
         )
     }

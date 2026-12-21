@@ -324,7 +324,15 @@ fn settings_body(
                 }
                 Stage::Ready => {
                     ui.label("Downloaded and verified. Install when you are ready.");
-                    if crate::theme::primary_button(ui, "Install and restart").clicked() {
+                    // Installing closes lumap: greyed out during a show or with a projector
+                    // open, saying why. The updater refuses it then as well.
+                    let install = match check.install_refused.as_deref() {
+                        None => crate::theme::primary_button(ui, "Install and restart"),
+                        Some(why) => ui
+                            .add_enabled(false, egui::Button::new("Install and restart"))
+                            .on_disabled_hover_text(why),
+                    };
+                    if install.clicked() {
                         actions.update = Some(Request::Install);
                     }
                     if ui.button("Later").clicked() {
