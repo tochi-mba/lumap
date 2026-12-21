@@ -670,6 +670,11 @@ mod party_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
+#[path = "player_seats_round_tests.rs"]
+mod round_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use lumap_control::web::RemoteCommand;

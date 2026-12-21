@@ -397,6 +397,28 @@ pub const fn may_change_round(who: RoundCaller, anyone_seated: bool, round_runni
         || (matches!(who, RoundCaller::Host) && !round_running)
 }
 
+/// [`may_change_round`] asked of a game as a phone's state shows it: the caller's seat (if any)
+/// is the host's when that seat says so, somebody is seated when any seat is listed, and the
+/// round runs while the game is active and not over. No game: nothing to guard.
+#[must_use]
+pub fn may_change_round_in(
+    game: Option<&super::RemoteGame>,
+    caller_seat: Option<u8>,
+    is_full: bool,
+) -> bool {
+    let Some(game) = game else {
+        return true;
+    };
+    let is_host = caller_seat
+        .and_then(|s| game.seats.iter().find(|info| info.seat == s))
+        .is_some_and(|info| info.is_host);
+    may_change_round(
+        RoundCaller::of(is_full, is_host),
+        !game.seats.is_empty(),
+        game.active && !game.game_over,
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
