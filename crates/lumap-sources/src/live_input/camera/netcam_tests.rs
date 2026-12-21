@@ -262,3 +262,179 @@ fn loopback_http_snapshot_server_polls_and_reports_401_auth_error() {
     drop(stream);
     let _ = server2.join();
 }
+
+/// A one-request HTTP listener standing in for some host: answers `response` and hands back
+/// exactly what it was sent.
+fn one_shot_listener(response: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+        let mut buf = [0u8; 2048];
+        let n = sock.read(&mut buf).unwrap_or(0);
+        let _ = sock.write_all(response.as_bytes());
+        String::from_utf8_lossy(&buf[..n]).into_owned()
+    });
+    (port, handle)
+}
+
+/// A JPEG snapshot camera that answers only requests carrying `admin:secret-cam`.
+fn snapshot_camera_needing_password() -> (u16, Arc<AtomicBool>, std::thread::JoinHandle<()>) {
+    let jpeg = sample_jpeg([30, 60, 90, 255]);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_t = Arc::clone(&stop);
+    let expected = format!(
+        "Authorization: {}",
+        super::super::netcam_wakeup::basic_auth_header("admin", "secret-cam")
+    );
+    let handle = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+        let mut buf = [0u8; 1024];
+        while !stop_t.load(Ordering::Acquire) {
+            match sock.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if !String::from_utf8_lossy(&buf[..n]).contains(&expected) {
+                        let _ = sock
+                            .write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+                        break;
+                    }
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
+                        jpeg.len()
+                    );
+                    if sock.write_all(head.as_bytes()).is_err() || sock.write_all(&jpeg).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    (port, stop, handle)
+}
+
+fn camera_password() -> CameraCredentials {
+    CameraCredentials {
+        username: "admin".into(),
+        password: "secret-cam".into(),
+    }
+}
+
+fn assert_no_password(req: &str) {
+    assert!(!req.is_empty(), "the other host was not asked at all");
+    assert!(!req.to_ascii_lowercase().contains("authorization"), "{req}");
+    assert!(!req.contains("secret-cam"), "{req}");
+    let basic = super::super::netcam_wakeup::basic_auth_header("admin", "secret-cam");
+    assert!(!req.contains(basic.trim_start_matches("Basic ")), "{req}");
+}
+
+#[test]
+fn a_wakeup_on_another_host_is_sent_without_the_camera_password() {
+    let (cam_port, stop, cam) = snapshot_camera_needing_password();
+    let (other_port, other) =
+        one_shot_listener("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
+    let key = format!(
+        "wificam://open?url=http%3A%2F%2F127.0.0.1%3A{cam_port}%2Fshot.jpg&protocol=http_snapshot&wakeup=http%3A%2F%2F127.0.0.1%3A{other_port}%2Fwake&user=admin"
+    );
+    set_stream_credentials(&key, camera_password());
+
+    let stream = NetCamBackend::default()
+        .open(&key, &CaptureSettings::default())
+        .unwrap();
+    let woken = other.join().unwrap();
+    clear_stream_credentials(&key);
+    assert!(woken.starts_with("GET /wake "), "{woken}");
+    assert_no_password(&woken);
+    assert!(
+        stream.frames_seen() >= 1,
+        "the camera itself still got its password"
+    );
+    assert!(!stream.name().contains("secret-cam"));
+
+    stop.store(true, Ordering::Release);
+    stream.stop("done");
+    drop(stream);
+    let _ = cam.join();
+}
+
+#[test]
+fn a_wakeup_on_the_camera_carries_the_password_and_a_stream_elsewhere_is_ignored() {
+    use super::super::netcam_wakeup::maybe_wakeup;
+    let (port, wake) = one_shot_listener(
+        "HTTP/1.1 200 OK\r\nContent-Length: 42\r\nConnection: close\r\n\r\n{\"rtsp\":\"rtsp://192.0.2.7:554/live\",\"x\":0}",
+    );
+    let wakeup = format!("http://127.0.0.1:{port}/app/getmediainfo");
+    // An RTSP camera's HTTP wake-up on the same host is the same camera.
+    let outcome = maybe_wakeup(
+        Some(&wakeup),
+        "rtsp://127.0.0.1:5000/",
+        WifiCamProtocol::ViidureRtsp,
+        None,
+        Some(("admin", "secret-cam")),
+    )
+    .unwrap();
+    let req = wake.join().unwrap();
+    let basic = super::super::netcam_wakeup::basic_auth_header("admin", "secret-cam");
+    assert!(req.contains(&format!("Authorization: {basic}")), "{req}");
+    assert_eq!(outcome.status, Some(200));
+    assert_eq!(
+        outcome.discovered_rtsp_url, None,
+        "192.0.2.7 is not the camera"
+    );
+
+    let (port2, wake2) = one_shot_listener(
+        "HTTP/1.1 200 OK\r\nContent-Length: 39\r\nConnection: close\r\n\r\n{\"rtsp\":\"rtsp://127.0.0.1:5000/live\"}  ",
+    );
+    let outcome2 = maybe_wakeup(
+        Some(&format!("http://127.0.0.1:{port2}/app/getmediainfo")),
+        "rtsp://127.0.0.1:5000/",
+        WifiCamProtocol::ViidureRtsp,
+        None,
+        None,
+    )
+    .unwrap();
+    let _ = wake2.join();
+    assert_eq!(
+        outcome2.discovered_rtsp_url.as_deref(),
+        Some("rtsp://127.0.0.1:5000/live")
+    );
+}
+
+#[test]
+fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password() {
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other_port = other.local_addr().unwrap().port();
+    let redirect: &'static str = Box::leak(
+        format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/shot.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+        .into_boxed_str(),
+    );
+    let (cam_port, cam) = one_shot_listener(redirect);
+    let url = format!("http://127.0.0.1:{cam_port}/shot.jpg");
+    set_stream_credentials(&url, camera_password());
+    let err = NetCamBackend::default()
+        .open(&url, &CaptureSettings::default())
+        .err()
+        .expect("a redirect is not a picture")
+        .to_string();
+    clear_stream_credentials(&url);
+    let asked = cam.join().unwrap();
+    assert!(asked.contains("Authorization: Basic"), "{asked}");
+    assert!(err.contains("302"), "{err}");
+    assert!(!err.contains("secret-cam"), "{err}");
+    other.set_nonblocking(true).unwrap();
+    match other.accept() {
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+        Ok((mut sock, _)) => {
+            let mut buf = [0u8; 1024];
+            let n = sock.read(&mut buf).unwrap_or(0);
+            assert_no_password(&String::from_utf8_lossy(&buf[..n]));
+        }
+        Err(e) => panic!("{e}"),
+    }
+}

@@ -21,8 +21,8 @@ Open **Wi-Fi cameras** on Rig's Camera card or in the Calibration Studio. It has
 
 ## Network camera / URL
 
-- **Find cameras on this network:** Runs ONVIF discovery on your LAN and lists cameras with **Use this** and **Test** buttons.
-- **Manual URL & credentials:** Enter a **Stream URL** (`rtsp://...` or `http://...`), choose a **Protocol** (*Auto*, *RTSP*, *HTTP MJPEG*, *JPEG Snapshot*, *Novatek RTSP*, *Viidure RTSP*, *Generalplus ActionCam*), optional **Username** and **Password** (kept in memory for this session only, never saved), and an optional **Wi-Fi adapter** bind.
+- **Find cameras on this network:** Runs ONVIF discovery on your LAN and lists cameras with **Use this** and **Test** buttons. It only follows addresses on the networks this computer is on, asks at most 16 cameras for their stream within about five seconds, and never sends a password.
+- **Manual URL & credentials:** Enter a **Stream URL** (`rtsp://...` or `http://...`), choose a **Protocol** (*Auto*, *RTSP*, *HTTP MJPEG*, *JPEG Snapshot*, *Novatek RTSP*, *Viidure RTSP*, *Generalplus ActionCam*), optional **Username** and **Password** (kept in memory for this session only, never saved), and an optional **Wi-Fi adapter** bind. The password is sent only to the camera's own address: a wake-up address in a show file that points at another computer is called without it, and a camera that sends lumap on to another address does not get it passed along.
 - Use **Auto-probe IP** or **Test stream** to verify a 1-frame preview before clicking **Add camera**.
 
 ## Action cameras over Wi-Fi

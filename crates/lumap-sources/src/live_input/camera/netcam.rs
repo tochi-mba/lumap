@@ -461,6 +461,9 @@ impl CameraBackend for NetCamBackend {
             return ActionCamBackend::default().open(&key, settings);
         }
 
+        // The password was typed for `target.url`'s host. `maybe_wakeup` sends it with the
+        // wake-up only to that host and drops an announced RTSP address on any other host, so the
+        // URL opened below (and handed the password) is always the camera's own host.
         let auth_pair = creds
             .as_ref()
             .map(|c| (c.username.as_str(), c.password.as_str()));

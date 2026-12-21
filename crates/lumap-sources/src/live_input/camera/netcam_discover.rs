@@ -3,10 +3,15 @@
 //! Uses pure `std::net::UdpSocket` and a zero-dependency namespace-aware XML extractor to find
 //! IP cameras on the local LAN within a bounded ~1.8 s window and resolve their `rtsp://...`
 //! stream URLs when unauthenticated ONVIF SOAP access is enabled.
+//!
+//! Only addresses on a local network are followed ([`is_followable_camera_url`]), a camera may
+//! only point us on to its own host, at most [`MAX_FOLLOWED_CAMERAS`] are asked within
+//! [`RESOLVE_BUDGET`], and no password or `Authorization` header is ever sent while searching.
 
 use super::actioncam_connect;
 use super::netcam_wakeup::{
-    extract_url_host, parse_http_url, read_http_body, read_http_head, resolve_socket_addr,
+    extract_url_host, is_followable_camera_url, parse_http_url, read_http_body, read_http_head,
+    resolve_socket_addr, CameraOrigin,
 };
 use lumap_core::project::strip_url_credentials;
 use std::io::{ErrorKind, Write};
@@ -21,6 +26,12 @@ pub const ONVIF_DISCOVERY_PORT: u16 = 3702;
 pub const DEFAULT_DISCOVERY_WINDOW: Duration = Duration::from_millis(1800);
 
 const SOAP_TIMEOUT: Duration = Duration::from_millis(650);
+/// Most cameras one search lists; later replies are ignored.
+pub const MAX_LISTED_CAMERAS: usize = 32;
+/// Most cameras one search asks for a stream address (three short requests each).
+pub const MAX_FOLLOWED_CAMERAS: usize = 16;
+/// Time one search may spend asking cameras for stream addresses, after the listening window.
+pub const RESOLVE_BUDGET: Duration = Duration::from_secs(5);
 const MAX_SOAP_BODY_BYTES: usize = 128 * 1024;
 const UDP_POLL_SLICE: Duration = Duration::from_millis(150);
 
@@ -98,7 +109,16 @@ pub(crate) fn discover_with_socket(
             Ok((n, src)) => {
                 let xml = String::from_utf8_lossy(&buf[..n]);
                 for cam in parse_ws_discovery_probe_matches(&xml, Some(src.ip())) {
-                    push_unique_camera(&mut found, cam);
+                    if found.len() >= MAX_LISTED_CAMERAS {
+                        break;
+                    }
+                    if is_followable_camera_url(&cam.xaddr, Some(src.ip())) {
+                        push_unique_camera(&mut found, cam);
+                    } else {
+                        log::debug!(
+                            "camera search: ignored a reply naming an address off this network"
+                        );
+                    }
                 }
             }
             Err(e)
@@ -116,8 +136,13 @@ pub(crate) fn discover_with_socket(
     }
 
     if resolve_stream_uri {
-        for cam in &mut found {
-            resolve_onvif_stream_uri(cam, bind_addr, SOAP_TIMEOUT);
+        let budget_end = Instant::now() + RESOLVE_BUDGET;
+        for cam in found.iter_mut().take(MAX_FOLLOWED_CAMERAS) {
+            let left = budget_end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            resolve_onvif_stream_uri(cam, bind_addr, SOAP_TIMEOUT.min(left));
         }
     }
     found.sort_by(|a, b| a.host.cmp(&b.host).then_with(|| a.name.cmp(&b.name)));
@@ -301,8 +326,13 @@ pub fn resolve_onvif_stream_uri(
         "<s:Body><GetCapabilities xmlns=\"http://www.onvif.org/ver10/device/wsdl\">",
         "<Category>Media</Category></GetCapabilities></s:Body></s:Envelope>"
     );
+    // The camera may only send us on to its own host: a media address elsewhere is ignored.
+    let device = CameraOrigin::of(&cam.xaddr);
+    let on_device = |url: &str| device.as_ref().is_some_and(|d| d.same_host(url));
     let media_xaddr = match soap_post(&cam.xaddr, "", cap_body, bind_addr, timeout) {
-        SoapOutcome::Ok(xml) => parse_onvif_media_xaddr(&xml).unwrap_or_else(|| cam.xaddr.clone()),
+        SoapOutcome::Ok(xml) => parse_onvif_media_xaddr(&xml)
+            .filter(|u| on_device(u))
+            .unwrap_or_else(|| cam.xaddr.clone()),
         SoapOutcome::AuthRequired => {
             cam.needs_auth = true;
             return;
@@ -343,7 +373,9 @@ pub fn resolve_onvif_stream_uri(
     );
     match soap_post(&media_xaddr, "", &uri_body, bind_addr, timeout) {
         SoapOutcome::Ok(xml) => {
-            if let Some(uri) = parse_onvif_stream_uri(&xml) {
+            if let Some(uri) = parse_onvif_stream_uri(&xml)
+                .filter(|u| on_device(u) || is_followable_camera_url(u, None))
+            {
                 cam.stream_url = Some(strip_url_credentials(&uri));
             }
         }
@@ -764,5 +796,94 @@ mod tests {
         let _ = auth_srv.join();
         assert!(cam.needs_auth);
         assert!(cam.stream_url.is_none());
+    }
+
+    #[test]
+    fn find_cameras_ignores_replies_naming_addresses_off_this_network() {
+        let responder = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let responder_addr = responder.local_addr().unwrap();
+        let udp_srv = std::thread::spawn(move || {
+            let mut buf = [0u8; 2048];
+            let (_, peer) = responder.recv_from(&mut buf).unwrap();
+            let reply = concat!(
+                "<s:Envelope><s:Body><d:ProbeMatches>",
+                "<d:ProbeMatch><d:Scopes>onvif://www.onvif.org/name/Public</d:Scopes>",
+                "<d:XAddrs>http://203.0.113.9/onvif/device_service</d:XAddrs></d:ProbeMatch>",
+                "<d:ProbeMatch><d:Scopes>onvif://www.onvif.org/name/Named</d:Scopes>",
+                "<d:XAddrs>http://camera.example/onvif/device_service</d:XAddrs></d:ProbeMatch>",
+                "<d:ProbeMatch><d:Scopes>onvif://www.onvif.org/name/Here</d:Scopes>",
+                "<d:XAddrs>http://127.0.0.1:9/onvif/device_service</d:XAddrs></d:ProbeMatch>",
+                "</d:ProbeMatches></s:Body></s:Envelope>"
+            );
+            let _ = responder.send_to(reply.as_bytes(), peer);
+        });
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+        // No stream look-up: nothing is ever connected to, whatever the filter says.
+        let found = discover_with_socket(
+            &client,
+            responder_addr,
+            Some(Ipv4Addr::LOCALHOST),
+            Duration::from_millis(300),
+            false,
+        )
+        .unwrap();
+        let _ = udp_srv.join();
+        let names: Vec<&str> = found.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Here"], "{found:?}");
+    }
+
+    #[test]
+    fn find_cameras_stays_on_the_camera_and_never_sends_a_password() {
+        super::super::netcam::set_stream_credentials(
+            "127.0.0.1",
+            super::super::netcam::CameraCredentials {
+                username: "admin".into(),
+                password: "hunter2-discovery".into(),
+            },
+        );
+        let soap_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let soap_port = soap_listener.local_addr().unwrap().port();
+        let soap_srv = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for _ in 0..3 {
+                let (mut sock, _) = soap_listener.accept().unwrap();
+                let _ = sock.set_read_timeout(Some(Duration::from_millis(300)));
+                let mut buf = [0u8; 2048];
+                let n = sock.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let body = if req.contains("GetCapabilities") {
+                    // Points the media service at another host: must not be followed.
+                    "<s:Envelope><s:Body><tt:Media><tt:XAddr>http://192.0.2.1/onvif/media</tt:XAddr></tt:Media></s:Body></s:Envelope>".to_string()
+                } else if req.contains("GetProfiles") {
+                    "<s:Envelope><s:Body><trt:Profiles token=\"p\"/></s:Body></s:Envelope>"
+                        .to_string()
+                } else {
+                    "<s:Envelope><s:Body><tt:Uri>rtsp://127.0.0.1:554/s</tt:Uri></s:Body></s:Envelope>".to_string()
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes());
+                seen.push(req);
+            }
+            seen
+        });
+        let mut cam = DiscoveredLanCamera {
+            name: "LabCam".into(),
+            host: "127.0.0.1".into(),
+            xaddr: format!("http://127.0.0.1:{soap_port}/onvif/device_service"),
+            stream_url: None,
+            needs_auth: false,
+        };
+        resolve_onvif_stream_uri(&mut cam, None, Duration::from_millis(600));
+        let seen = soap_srv.join().unwrap();
+        super::super::netcam::clear_stream_credentials("127.0.0.1");
+        assert_eq!(cam.stream_url.as_deref(), Some("rtsp://127.0.0.1:554/s"));
+        assert_eq!(seen.len(), 3);
+        for req in &seen {
+            assert!(!req.to_ascii_lowercase().contains("authorization"), "{req}");
+            assert!(!req.contains("hunter2-discovery"), "{req}");
+        }
     }
 }

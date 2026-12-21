@@ -6,7 +6,7 @@ use super::super::actioncam_connect;
 use super::super::actioncam_wire::{build_gpsocket_request, parse_gpsocket_reply, GpAnswer};
 use super::super::netcam::{redact_url, CameraCredentials};
 use super::super::netcam_wakeup::{
-    resolve_socket_addr, run_wakeup, NOVATEK_RTSP_ENABLE_PATH, VIIDURE_MEDIAINFO_PATH,
+    resolve_socket_addr, run_wakeup, CameraOrigin, NOVATEK_RTSP_ENABLE_PATH, VIIDURE_MEDIAINFO_PATH,
 };
 use super::rtsp::{
     check_rtsp_options, probe_single_rtsp_url, scrub_secrets, short_io_note, RtspProbeOutcome,
@@ -292,7 +292,16 @@ fn try_cgi_wakeup(
                 *wakeup_url = Some(cgi_url.to_string());
                 *protocol_hint = Some(proto);
             }
-            if let Some(rtsp_url) = outcome.discovered_rtsp_url {
+            let announced = outcome.discovered_rtsp_url.filter(|u| {
+                let ours = CameraOrigin::of(cgi_url).is_some_and(|c| c.same_host(u));
+                if !ours {
+                    tried.push(format!(
+                        "{cgi_port}/HTTP {path_label}: named a stream on another host; ignored"
+                    ));
+                }
+                ours
+            });
+            if let Some(rtsp_url) = announced {
                 let clean_rtsp = strip_url_credentials(&rtsp_url);
                 let rtsp_port = parse_authority_host_port(&clean_rtsp, 554).map_or(554, |(_, p)| p);
                 if let RtspProbeOutcome::Working {

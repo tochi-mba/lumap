@@ -5,6 +5,11 @@
 //! RTSP server starts accepting connections. All TCP connects go through
 //! `super::actioncam_connect::connect` so multi-adapter hotspot binding is respected.
 
+#[path = "netcam_scope.rs"]
+mod scope;
+
+pub use scope::{is_followable_camera_addr, is_followable_camera_url, CameraOrigin};
+
 use super::actioncam_connect;
 use lumap_core::project::{redact_url, WifiCamProtocol};
 use std::fmt::Write as _;
@@ -691,6 +696,11 @@ pub fn run_wakeup(
 }
 
 /// Runs an explicit or protocol-implied CGI wakeup non-fatally before opening the stream.
+///
+/// `auth` is the password typed for the camera at `stream_url`. It goes with the wake-up only
+/// when the wake-up URL is that camera ([`CameraOrigin::allows`]); a wake-up a show file points
+/// at any other host is still sent, because waking the camera is what it is for, but without the
+/// password. An RTSP address the reply announces on another host is dropped.
 pub fn maybe_wakeup(
     explicit_wakeup_url: Option<&str>,
     stream_url: &str,
@@ -703,8 +713,28 @@ pub fn maybe_wakeup(
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .or_else(|| default_wakeup_url(stream_url, protocol))?;
+    let camera = CameraOrigin::of(stream_url);
+    let to_camera = camera.as_ref().is_some_and(|c| c.allows(&url));
+    if auth.is_some() && !to_camera {
+        log::info!(
+            "netcam wakeup {} is not the camera's own address; sent without the camera password",
+            redact_url(&url)
+        );
+    }
+    let auth = auth.filter(|_| to_camera);
     match run_wakeup(&url, bind_addr, auth, DEFAULT_WAKEUP_TIMEOUT) {
-        Ok(outcome) => {
+        Ok(mut outcome) => {
+            let elsewhere = outcome
+                .discovered_rtsp_url
+                .as_deref()
+                .is_some_and(|u| !camera.as_ref().is_some_and(|c| c.same_host(u)));
+            if elsewhere {
+                log::info!(
+                    "netcam wakeup {} named a stream on another host; ignored",
+                    redact_url(&url)
+                );
+                outcome.discovered_rtsp_url = None;
+            }
             log::debug!("netcam wakeup {}: {}", redact_url(&url), outcome.note);
             Some(outcome)
         }
