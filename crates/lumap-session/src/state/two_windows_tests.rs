@@ -2,7 +2,7 @@
 //! other wrote, which is offered at the next open once, and a copy of work that was saved later
 //! is never offered.
 
-use super::session::OTHER_FOUND;
+use super::session::{AUTOSAVE_HELD, OTHER_FOUND};
 use super::*;
 use crate::autosave;
 use lumap_core::project::demo_project;
@@ -141,4 +141,144 @@ fn the_mark_names_the_editor_and_survives_what_a_live_show_keeps() {
     assert_eq!(autosave::written_by(&auto).as_deref(), Some("one"));
     assert_eq!(Project::load(&auto).unwrap(), changed);
     assert_ne!(autosave::writer_id(), autosave::writer_id());
+}
+
+/// How many copies are set aside beside `path` as another window's.
+fn asides(path: &Path) -> usize {
+    autosave::other_paths(path).filter(|p| p.is_file()).count()
+}
+
+#[test]
+fn an_autosave_never_writes_over_the_one_a_crashed_window_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut mine, mut theirs) = two_windows(dir.path());
+    let beside = autosave::autosave_path(&path);
+    assert!(theirs.edit(|p| p.name = "their unsaved work".into()));
+    theirs.keep_unsaved();
+    let bytes = std::fs::read(&beside).unwrap();
+    // The other window stops without saving; this one edits on and its autosave is written.
+    drop(theirs);
+    assert!(mine.edit(|p| p.name = "mine".into()));
+    mine.keep_unsaved();
+    let aside = autosave::other_path(&path, 1);
+    assert_eq!(std::fs::read(&aside).unwrap(), bytes, "theirs, kept aside");
+    assert_eq!(
+        autosave::written_by(&beside).as_deref(),
+        Some(mine.autosave_id.as_str())
+    );
+    mine.save().unwrap();
+    let back = open_again(&path);
+    assert_eq!(back.recovery.as_deref(), Some(aside.as_path()));
+    assert!(back.status.contains(OTHER_FOUND), "{}", back.status);
+}
+
+#[test]
+fn two_windows_editing_in_turn_keep_one_copy_each_and_never_fill_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut mine, mut theirs) = two_windows(dir.path());
+    let beside = autosave::autosave_path(&path);
+    for round in 0..6 {
+        assert!(theirs.edit(|p| p.name = format!("theirs {round}")));
+        theirs.keep_unsaved();
+        assert!(mine.edit(|p| p.name = format!("mine {round}")));
+        mine.keep_unsaved();
+        assert_eq!(asides(&path), 1, "round {round}");
+        let kept = autosave::other_paths(&path).find(|p| p.is_file()).unwrap();
+        assert_eq!(
+            Project::load(&kept).unwrap().name,
+            format!("theirs {round}")
+        );
+        assert_eq!(
+            Project::load(&beside).unwrap().name,
+            format!("mine {round}")
+        );
+    }
+}
+
+#[test]
+fn an_autosave_that_cannot_make_way_is_not_written_and_says_so_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut mine, mut theirs) = two_windows(dir.path());
+    let beside = autosave::autosave_path(&path);
+    for aside in autosave::other_paths(&path) {
+        std::fs::write(aside, "somebody's").unwrap();
+    }
+    assert!(theirs.edit(|p| p.name = "theirs".into()));
+    theirs.keep_unsaved();
+    let bytes = std::fs::read(&beside).unwrap();
+    assert!(mine.edit(|p| p.name = "mine".into()));
+    mine.keep_unsaved();
+    assert_eq!(std::fs::read(&beside).unwrap(), bytes, "not written over");
+    assert_eq!(mine.status, AUTOSAVE_HELD);
+    mine.status = "editing".into();
+    mine.keep_unsaved();
+    assert_eq!(mine.status, "editing", "said once");
+    assert_eq!(std::fs::read(&beside).unwrap(), bytes);
+}
+
+#[test]
+fn work_given_up_is_not_offered_from_where_another_window_set_it_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut mine, mut theirs) = two_windows(dir.path());
+    let aside = autosave::other_path(&path, 1);
+    // Their save sets this window's autosave aside; this window then gives its edits up.
+    assert!(mine.edit(|p| p.name = "given up".into()));
+    mine.keep_unsaved();
+    assert!(theirs.edit(|p| p.name = "theirs".into()));
+    theirs.save().unwrap();
+    assert!(aside.exists());
+    mine.drop_autosave();
+    assert!(!aside.exists(), "closing without saving takes the copy too");
+    assert_eq!(open_again(&path).recovery, None);
+
+    // The same through what Quit without saving runs.
+    assert!(mine.edit(|p| p.name = "given up again".into()));
+    mine.keep_unsaved();
+    assert!(theirs.edit(|p| p.name = "theirs again".into()));
+    theirs.save().unwrap();
+    assert!(aside.exists());
+    mine.give_up_autosaves().remove_unless_on_offer(None);
+    assert!(!aside.exists());
+    assert_eq!(open_again(&path).recovery, None);
+}
+
+#[test]
+fn save_as_takes_this_windows_copies_away_from_the_file_it_had() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut mine, mut theirs) = two_windows(dir.path());
+    assert!(mine.edit(|p| p.name = "mine".into()));
+    mine.keep_unsaved();
+    assert!(theirs.edit(|p| p.name = "theirs".into()));
+    theirs.save().unwrap();
+    assert_eq!(asides(&path), 1);
+    let new = dir.path().join("mine.lumap.toml");
+    mine.save_as(&new).unwrap();
+    assert_eq!(asides(&path), 0, "saved in the new file");
+    assert_eq!(open_again(&path).recovery, None);
+    assert_eq!(Project::load(&new).unwrap().name, "mine");
+}
+
+#[test]
+fn a_scan_named_only_by_a_copy_set_aside_is_not_cleaned() {
+    let dir = tempfile::tempdir().unwrap();
+    let unsaved = dir.path().join("unsaved");
+    let folder = unsaved.join("waiting-scan-7f3a");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("scan.toml"), "scan").unwrap();
+    let show = dir.path().join("show.lumap.toml");
+    demo_project().save(&show).unwrap();
+    let mut kept = demo_project();
+    kept.outputs[0].scan = Some(folder.to_string_lossy().into_owned());
+    for aside in [
+        autosave::other_path(&show, 1),
+        autosave::replaced_path(&show, 1),
+    ] {
+        kept.save(&aside).unwrap();
+        let later = std::time::SystemTime::now()
+            + std::time::Duration::from_secs((crate::scan::home::KEPT_DAYS + 1) * 86_400);
+        let shows = autosave::with_autosaves(vec![show.clone()]);
+        crate::scan::home::clean_unsaved(&unsaved, &shows, later);
+        assert!(folder.is_dir(), "{}", aside.display());
+        std::fs::remove_file(&aside).unwrap();
+    }
 }

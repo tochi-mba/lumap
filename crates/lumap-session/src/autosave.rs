@@ -183,8 +183,10 @@ pub fn other_paths(project: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 /// Keeps the autosave beside `project`, which another editor wrote, now that this editor has
 /// saved the file: one that holds the very show the file now holds goes (nothing of its own),
 /// any other (also one that cannot be read) is moved to the first free [`other_path`], keeping
-/// its time and its mark, and offered at the next open. One that cannot be moved stays where it
-/// is. It is never deleted for holding something else. Returns where it went.
+/// its time and its mark, and offered at the next open. An earlier copy set aside from the same
+/// editor is replaced by it rather than kept beside it: the newer holds all of that editor's
+/// work, so two windows writing in turn never fill the folder. One that cannot be moved stays
+/// where it is. It is never deleted for holding something else. Returns where it went.
 pub fn keep_aside(project: &Path) -> Option<PathBuf> {
     let auto = autosave_path(project);
     if !auto.is_file() {
@@ -194,7 +196,11 @@ pub fn keep_aside(project: &Path) -> Option<PathBuf> {
         remove(&auto);
         return None;
     }
-    let Some(aside) = other_paths(project).find(|p| !p.exists()) else {
+    let mark = written_by(&auto);
+    let same = mark.and_then(|m| {
+        other_paths(project).find(|p| p.is_file() && written_by(p).as_deref() == Some(m.as_str()))
+    });
+    let Some(aside) = same.or_else(|| other_paths(project).find(|p| !p.exists())) else {
         log::warn!(
             "another window's autosave {} stays where it is: {ASIDE_MAX} are already set aside",
             auto.display()
@@ -249,6 +255,25 @@ pub fn set_aside(project: &Path, before: Option<&Project>) -> Option<PathBuf> {
             None
         }
     }
+}
+
+/// `shows` and every autosave kept for them (beside each, and set aside), with the draft of a
+/// show never saved: all that may name a scan still waiting in the unsaved folder.
+pub fn with_autosaves(shows: Vec<PathBuf>) -> Vec<PathBuf> {
+    let kept: Vec<PathBuf> = shows
+        .iter()
+        .flat_map(|show| {
+            std::iter::once(autosave_path(show))
+                .chain((1..=ASIDE_MAX).map(|n| replaced_path(show, n)))
+                .chain(other_paths(show))
+        })
+        .filter(|auto| auto.is_file())
+        .collect();
+    shows
+        .into_iter()
+        .chain(kept)
+        .chain(draft_autosave_path())
+        .collect()
 }
 
 /// Removes the autosave after a clean save. Missing files are not an error.

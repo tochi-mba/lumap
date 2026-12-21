@@ -21,6 +21,29 @@ pub const OTHER_FOUND: &str = "Found unsaved work that another lumap window had 
      when the show was saved from a different window. Recover would put it in place of what is \
      open:";
 
+/// What the status line says, once, when this editor's autosave is not written because another
+/// window's unsaved work for this show is where it goes and could not be set aside.
+pub const AUTOSAVE_HELD: &str = "Your changes are not being kept by themselves for now: \
+     another lumap window's unsaved work for this show is where they would go. Save to keep them.";
+
+/// The autosaves an editor gave up (see [`Editor::give_up_autosaves`]).
+#[derive(Debug, Default)]
+pub struct GivenUp {
+    /// The one that held its edits, put back when the show does not go after all.
+    pub autosaved: Option<PathBuf>,
+    /// Every file of its own to delete once the show has gone.
+    files: Vec<PathBuf>,
+}
+
+impl GivenUp {
+    /// Deletes them now that the show has gone, but the one `on_offer` to the next show.
+    pub fn remove_unless_on_offer(self, on_offer: Option<&PathBuf>) {
+        for file in self.files.iter().filter(|f| Some(*f) != on_offer) {
+            autosave::remove(file);
+        }
+    }
+}
+
 impl Editor {
     /// Asks to do `action`; returns true when it may proceed now, false when the user must
     /// first decide about unsaved changes (the action is parked in `pending`).
@@ -92,6 +115,10 @@ impl Editor {
         self.for_the_file(&project)
             .save(path)
             .map_err(|e| e.to_string())?;
+        // Copies of this editor's work set aside beside the file it had are saved here now.
+        if let Some(old) = self.path.as_deref().filter(|old| *old != path) {
+            self.drop_own_asides(old);
+        }
         let moved = self.path.as_deref() != Some(path);
         let before = self.base_dir();
         if moved {
@@ -167,11 +194,27 @@ impl Editor {
                 .is_some_and(|(adopted, mark)| adopted == auto && *mark == by)
     }
 
-    /// Takes the autosave holding this editor's edits, to give them up: `None` when it has
-    /// none, or when another window or lumap has written over it since, as that is their work.
-    pub fn take_own_autosave(&mut self) -> Option<PathBuf> {
-        let auto = self.autosaved.take()?;
-        self.wrote_autosave(&auto).then_some(auto)
+    /// Takes the autosaves holding this editor's edits, to give them up: the one it keeps them
+    /// in (`None` when it has none, or when another window or lumap has written over it since,
+    /// as that is their work) and the copies of its work another editor's save set aside.
+    pub fn give_up_autosaves(&mut self) -> GivenUp {
+        let autosaved = self.autosaved.take().filter(|a| self.wrote_autosave(a));
+        let asides = self.path.as_deref().map(|p| self.own_asides(p));
+        let files = autosaved
+            .iter()
+            .cloned()
+            .chain(asides.into_iter().flatten());
+        GivenUp {
+            files: files.collect(),
+            autosaved,
+        }
+    }
+
+    /// The copies of this editor's work set aside beside `path` by another editor's save.
+    fn own_asides(&self, path: &Path) -> Vec<PathBuf> {
+        autosave::other_paths(path)
+            .filter(|aside| aside.is_file() && self.wrote_autosave(aside))
+            .collect()
     }
 
     /// After `path` was saved from this editor: the autosaves of it this editor wrote are done
@@ -193,11 +236,31 @@ impl Editor {
     /// Removes the copies of this editor's work set aside by another editor's save of `path`:
     /// the autosave it has just written holds all of it, so only one is ever offered.
     fn drop_own_asides(&self, path: &Path) {
-        for aside in autosave::other_paths(path) {
-            if aside.is_file() && self.wrote_autosave(&aside) {
-                autosave::remove(&aside);
+        for aside in self.own_asides(path) {
+            autosave::remove(&aside);
+        }
+    }
+
+    /// Makes way for this editor's autosave at `auto`: one there that another window or lumap
+    /// wrote is set aside first (`autosave::keep_aside`), as it may be the only copy of that
+    /// window's work. False when it is still there, so nothing is written over it; that is
+    /// said once on the status line (never during a show), and the next save keeps the edits.
+    pub(super) fn make_way_for_autosave(&mut self, auto: &Path) -> bool {
+        let Some(path) = self.path.clone() else {
+            return true;
+        };
+        if auto.is_file() && !self.wrote_autosave(auto) {
+            autosave::keep_aside(&path);
+        }
+        let clear = !auto.is_file() || self.wrote_autosave(auto);
+        if !clear && !self.autosave_held {
+            log::warn!("{AUTOSAVE_HELD} {}", auto.display());
+            if !self.show_mode {
+                self.status = AUTOSAVE_HELD.into();
             }
         }
+        self.autosave_held = !clear;
+        clear
     }
 
     /// Time until the next autosave would be due (zero when due or not applicable).
@@ -249,7 +312,7 @@ impl Editor {
             draft
         };
         // One still on offer is somebody's unsaved work until they have said what to do with it.
-        if self.recovery.as_ref() == Some(&auto) {
+        if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
             return Ok(false);
         }
         autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id)
@@ -505,6 +568,9 @@ impl Editor {
             if self.recovery.as_ref() != Some(&auto) && self.wrote_autosave(&auto) {
                 autosave::remove(&auto);
             }
+        }
+        if let Some(path) = self.path.clone() {
+            self.drop_own_asides(&path);
         }
         self.autosave_adopted = None;
     }

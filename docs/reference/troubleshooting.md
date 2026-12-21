@@ -384,7 +384,9 @@ With one show open in two lumap windows, saving in one never deletes the autosav
 window wrote: each window deletes only its own. The other window's is set aside as
 `<name>.other.autosave` and offered once, the next time the show is opened, saying it is the
 unsaved work another window had. If that window saves or autosaves again later, the copy set
-aside goes, so work that was kept since is never offered a second time.
+aside goes, so work that was kept since is never offered a second time. A window's own
+autosave never writes over another window's either: that one is set aside first, and if it
+cannot be, the status line says your changes are not being kept by themselves until you save.
 
 ### lumap stopped, froze or closed by itself
 

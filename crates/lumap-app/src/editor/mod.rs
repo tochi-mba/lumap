@@ -168,13 +168,7 @@ fn first_show(launch: &Launch, settings: &Settings) -> anyhow::Result<Editor> {
 
 /// Removes, on a thread, the scans of shows that were never saved and that nobody needs now.
 fn clean_unsaved_scans(settings: &Settings) {
-    let mut shows = settings.existing_recent();
-    let kept: Vec<PathBuf> = shows
-        .iter()
-        .map(|p| crate::autosave::autosave_path(p))
-        .collect();
-    shows.extend(kept);
-    shows.extend(crate::autosave::draft_autosave_path());
+    let shows = crate::autosave::with_autosaves(settings.existing_recent());
     std::thread::spawn(move || {
         let dir = scan::home::unsaved_dir();
         scan::home::clean_unsaved(&dir, &shows, std::time::SystemTime::now());
@@ -754,11 +748,11 @@ impl LumapApp {
     /// its autosave, or the next start would offer what they just gave up. If it has not gone
     /// after all (the other show would not open), the autosave stays with it.
     pub fn perform_without_saving(&mut self, action: Pending) {
-        let given_up = self.editor.take_own_autosave();
-        if !self.perform(action) {
-            self.editor.autosaved = given_up;
-        } else if let Some(auto) = given_up.filter(|a| self.editor.recovery.as_ref() != Some(a)) {
-            crate::autosave::remove(&auto);
+        let given_up = self.editor.give_up_autosaves();
+        if self.perform(action) {
+            given_up.remove_unless_on_offer(self.editor.recovery.as_ref());
+        } else {
+            self.editor.autosaved = given_up.autosaved;
         }
     }
 

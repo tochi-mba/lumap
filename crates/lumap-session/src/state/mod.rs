@@ -246,6 +246,9 @@ pub struct Editor {
     /// The autosave this editor brought back, with the mark it had then: its own to delete
     /// once saved, unless another editor has written over it since.
     pub autosave_adopted: Option<(PathBuf, Option<String>)>,
+    /// True while this editor's autosave waits because another window's is in its place and
+    /// could not be set aside (said once on the status line).
+    pub autosave_held: bool,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -576,6 +579,7 @@ impl Editor {
             autosaved: None,
             autosave_id: autosave::writer_id(),
             autosave_adopted: None,
+            autosave_held: false,
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             camera_dot: false,
@@ -877,6 +881,7 @@ pub use av_sync::{AvSyncCoordinator, AvSyncPhase, AvSyncStep, ShowAvSyncMode};
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{CameraFreeFix, CameraFreeIssue, Check, Fix, PlacedReport, Readiness};
 pub use selection::SelectionSet;
+pub use session::GivenUp;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod ambient_tests;

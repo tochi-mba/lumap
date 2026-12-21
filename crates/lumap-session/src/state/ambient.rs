@@ -642,7 +642,7 @@ impl Editor {
     pub(super) fn autosave_now(&mut self) {
         let Some(path) = &self.path else { return };
         let auto = crate::autosave::autosave_path(path);
-        if self.recovery.as_ref() == Some(&auto) {
+        if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
             return;
         }
         match crate::autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id) {
