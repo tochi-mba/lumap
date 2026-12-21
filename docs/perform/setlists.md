@@ -17,8 +17,8 @@ setlist** brings one back, and **Open last setlist** (here and in LIVE LOCK) reo
 saved or opened last. During a show (live, or with a projector window open) the next show
 opens while the last one stays on the projectors: it takes over and starts its first cue once its
 films and pictures have their first picture, or after five seconds at most, so its opening never
-plays to empty surfaces. The status line says *Show 2 is opening* meanwhile, and a film or picture
-that fails to open is said after *Playlist: playing*, never instead of it. Outside a show the next
+plays to empty surfaces. The status line says the next show is opening meanwhile, and a film or picture
+that fails to open is said after the line that names the show playing, never instead of it. Outside a show the next
 show opens at once. In LIVE LOCK the **Setlist** section lists the shows with the one
 on marked, says where it is (*Show 2 starts in 5 s*), and has **Play setlist**, **Next show**,
 **Stop setlist** and **Open a setlist**.

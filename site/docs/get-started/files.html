@@ -218,7 +218,9 @@ is moved aside whole the same way, and lumap starts with its own settings.</p>
 projector windows, the ports, the autosave or the settings. If lumap is already open (for
 example it started with Windows and then somebody opened it from the Start menu), the second
 one says &quot;lumap is open already on this computer, so this second one has closed&quot; and closes:
-use the window that is open. lumap knows by a lock that the open one holds on <code>lumap.lock</code>
+use the window that is open. A start by hand says it in a message box; a start nobody is
+watching (<code>lumap --lab</code>, <code>lumap show --start-up</code>) says it only in the log and closes at once,
+so a script or an agent is never left waiting for a click. lumap knows by a lock that the open one holds on <code>lumap.lock</code>
 beside <code>settings.toml</code>; the system lets go of it when that lumap ends, even if it crashed, so a
 file left behind never stops lumap from starting. When lumap starts itself again after the
 <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a> stopped answering, the new one waits up to 20 seconds for the old one to finish

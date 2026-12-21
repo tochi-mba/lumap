@@ -186,7 +186,12 @@ show with a <em>Countdown</em> counts down on the projectors before it opens (&q
 Name the list and <strong>Save setlist</strong> to keep it as a <code>name.lumap-setlist.toml</code> file (shows in its
 folder are written relative to it, so the folder can move to the show computer); <strong>Open
 setlist</strong> brings one back, and <strong>Open last setlist</strong> (here and in <a class="term" data-term="live-lock" href="go-live.html">LIVE LOCK</a>) reopens the one
-saved or opened last. In LIVE LOCK the <strong>Setlist</strong> section lists the shows with the one
+saved or opened last. During a show (live, or with a projector window open) the next show
+opens while the last one stays on the projectors: it takes over and starts its first cue once its
+films and pictures have their first picture, or after five seconds at most, so its opening never
+plays to empty surfaces. The status line says the next show is opening meanwhile, and a film or picture
+that fails to open is said after the line that names the show playing, never instead of it. Outside a show the next
+show opens at once. In LIVE LOCK the <strong>Setlist</strong> section lists the shows with the one
 on marked, says where it is (<em>Show 2 starts in 5 s</em>), and has <strong>Play setlist</strong>, <strong>Next show</strong>,
 <strong>Stop setlist</strong> and <strong>Open a setlist</strong>.</p>
 <h2 id="fill-the-list">Fill the list <a class="heading-link" href="#fill-the-list" aria-label="Link to: Fill the list"><span aria-hidden="true">#</span></a></h2>
@@ -210,7 +215,7 @@ as <em>Record this show</em>.</p>
             <a class="prev" rel="prev" href="go-live.html"><span>Previous</span>Go live</a>
             <a class="next" rel="next" href="recording.html"><span>Next</span>Record the show</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/setlists.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Setlists&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fsetlists.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/setlists.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Setlists&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fsetlists.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

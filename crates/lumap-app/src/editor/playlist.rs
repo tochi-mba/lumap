@@ -74,7 +74,7 @@ pub(crate) struct NextShow {
 
 impl std::fmt::Debug for NextShow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("NextShow")
+        f.debug_struct("next_show")
             .field("show", &self.editor.project.name)
             .field("arriving", &self.editor.arriving.ids())
             .field("record", &self.record)

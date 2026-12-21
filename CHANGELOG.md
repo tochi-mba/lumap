@@ -8,6 +8,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Undoing a rule's change now takes back only what the rule changed, so faders you moved from OSC, MIDI or the phone afterwards stay where you put them, and a rule that keeps firing while you edit leaves one Undo step instead of pushing your own edits out.
+- Going live no longer opens a black window for a switched-off projector over the live picture or your own screen; it stays dark and the status line says so.
+- When a setlist moves on during a show, the last show stays on the projectors until the next show's films and pictures are ready (five seconds at most), so its opening never plays to empty surfaces.
+- A film or picture that fails to open after a show starts is now said after the status line, never instead of it.
+- A second lumap started by a script, `--lab` or with the computer now closes at once instead of waiting on an 'already open' box nobody will click.
 - Camera content no longer cuts off a Wi-Fi action camera or a camera lumap is already watching when its picture pauses, and a laggy phone webcam is now reconnected only after half a minute of no pictures, waiting longer each time it happens again.
 - A controller or a phone sending lumap many messages a second no longer makes the picture stall: only the companion's changes are copied to be undone tonight, and lumap runs at most 64 OSC messages a frame, the rest in order in the frames after.
 - If lumap freezes after the companion was told something, the log now says whether it was running the Co-Pilot's steps, giving the answer its voice, or saving what the Co-Pilot spent, and which parts came just before.
