@@ -9,6 +9,12 @@ use lumap_core::warp::WarpKind;
 use lumap_core::words::count;
 use std::path::PathBuf;
 
+/// The most OSC messages one frame runs; the rest wait for the next frames.
+pub const OSC_PER_FRAME: usize = 64;
+
+/// The most OSC messages kept waiting; past this the oldest are let go.
+pub const OSC_WAITING_MAX: usize = 4_096;
+
 /// The status line for content that failed to open: how many pieces, then the sentence of each
 /// one the show was refused (a path that is not a file on this computer), so the person hears
 /// which source and why.
@@ -258,10 +264,20 @@ impl Editor {
         let _ = self.set_osc_port_with_bind(port, false);
     }
 
-    /// Applies pending OSC patches directly (no undo: live control is not an edit).
+    /// Applies pending OSC patches directly (no undo: live control is not an edit). A frame
+    /// runs at most [`OSC_PER_FRAME`] of them; the rest wait, in order, for the next frames
+    /// (see [`super::command_bus::CommandBus::osc_waiting`]), so a flood from a controller cannot hold a
+    /// frame up. Past [`OSC_WAITING_MAX`] waiting, the oldest are let go.
     pub fn poll_osc(&mut self) -> usize {
         let Some(osc) = &self.osc else { return 0 };
-        let patches = osc.drain();
+        self.bus.osc_waiting.extend(osc.drain());
+        let extra = self.bus.osc_waiting.len().saturating_sub(OSC_WAITING_MAX);
+        if extra > 0 {
+            self.bus.osc_waiting.drain(..extra);
+            log::warn!("OSC came in faster than lumap could run it: let {extra} old messages go");
+        }
+        let take = self.bus.osc_waiting.len().min(OSC_PER_FRAME);
+        let patches: Vec<ParamPatch> = self.bus.osc_waiting.drain(..take).collect();
         let now = self.sources.time();
         patches
             .into_iter()

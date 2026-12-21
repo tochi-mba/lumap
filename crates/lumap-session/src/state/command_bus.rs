@@ -12,7 +12,6 @@ use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::Overlay;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
-use std::sync::Arc;
 use std::time::Instant;
 
 #[path = "command_bus_tonight.rs"]
@@ -64,6 +63,10 @@ pub struct CommandBus {
     pub(super) copilot_askers: VecDeque<super::companion_rights::CopilotAsk>,
     pub(super) approved_once: Option<String>,
     pub(super) synced_tell_turns: HashSet<u64>,
+    /// OSC messages received and not yet run: a frame runs at most `OSC_PER_FRAME` of them.
+    pub(super) osc_waiting: VecDeque<ParamPatch>,
+    /// How many times a command copied the whole show to undo it later (companion only).
+    show_copies: u64,
     next_tonight_id: u64,
     next_seq: u64,
 }
@@ -73,6 +76,19 @@ impl CommandBus {
     #[must_use]
     pub fn recent_audit(&self) -> &VecDeque<AuditEntry> {
         &self.audit
+    }
+
+    /// How many times a command has copied the whole show so the companion's change can be
+    /// undone tonight. Only a command the companion sends makes a copy.
+    #[must_use]
+    pub fn show_copies(&self) -> u64 {
+        self.show_copies
+    }
+
+    /// OSC messages received and waiting for a later frame.
+    #[must_use]
+    pub fn osc_waiting(&self) -> usize {
+        self.osc_waiting.len()
     }
 
     /// Drains pending command broadcast events.
@@ -359,20 +375,20 @@ impl Editor {
             });
         }
 
-        let before_proj = Arc::new(self.project.clone());
-        let before_undo_len = self.history.undo_len();
-        let runtime_snap = self.capture_runtime_snap();
+        // Only the companion's changes are kept to undo tonight, so only its commands pay for a
+        // copy of the whole show: OSC, MIDI and the rest run many times a second.
+        let before = matches!(env.actor, Actor::Companion(_)).then(|| self.companion_before());
         let outcome = self.execute_command(&env, &meta, now);
         match &outcome {
             Ok(out) => {
-                self.record_companion_dispatch_tonight(
-                    &env,
-                    &meta.says,
-                    out.message.as_deref(),
-                    before_proj,
-                    before_undo_len,
-                    runtime_snap,
-                );
+                if let Some(before) = before {
+                    self.record_companion_dispatch_tonight(
+                        &env,
+                        &meta.says,
+                        out.message.as_deref(),
+                        before,
+                    );
+                }
                 self.bus.record(&env, &meta, true, out.message.clone());
                 if env.actor != Actor::Rule {
                     self.invalidate_rule_holds_for_command(&env.command);
@@ -744,6 +760,7 @@ impl Editor {
 mod tests {
     use super::*;
     use lumap_core::project::demo_project;
+    use std::sync::Arc;
 
     #[test]
     fn command_bus_parity_across_actors_and_dry_run_audit() {

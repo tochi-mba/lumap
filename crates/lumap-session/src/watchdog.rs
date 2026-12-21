@@ -6,6 +6,7 @@
 //! `crate::recover`). This cannot fix a hung GPU driver, but it does turn a silent frozen
 //! projector into a logged event and a show that comes back.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -65,7 +66,12 @@ pub struct Heartbeat {
     last_ms: Arc<AtomicU64>,
     /// The part of the frame under way, and since when.
     doing: Arc<Mutex<(&'static str, Instant)>>,
+    /// The last parts begun, oldest first (at most [`TRAIL`]).
+    trail: Arc<Mutex<VecDeque<&'static str>>>,
 }
+
+/// How many of the last parts begun a [`Heartbeat`] remembers: about one frame's worth.
+pub const TRAIL: usize = 32;
 
 impl Default for Heartbeat {
     fn default() -> Self {
@@ -80,7 +86,20 @@ impl Heartbeat {
             start: Instant::now(),
             last_ms: Arc::new(AtomicU64::new(0)),
             doing: Arc::new(Mutex::new(("", Instant::now()))),
+            trail: Arc::new(Mutex::new(VecDeque::with_capacity(TRAIL))),
         }
+    }
+
+    /// The last parts of frames begun, oldest first: the way a frame came to the part it hangs
+    /// in, for the freeze log.
+    #[must_use]
+    pub fn trail(&self) -> Vec<&'static str> {
+        self.trail
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .copied()
+            .collect()
     }
 
     /// Says what the frame is doing from here on; empty between frames, when an editor with
@@ -93,6 +112,17 @@ impl Heartbeat {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (ended, since) = std::mem::replace(&mut *doing, (what, now));
+        drop(doing);
+        if !what.is_empty() {
+            let mut trail = self
+                .trail
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if trail.len() == TRAIL {
+                trail.pop_front();
+            }
+            trail.push_back(what);
+        }
         (ended, now.saturating_duration_since(since))
     }
 
@@ -303,6 +333,35 @@ impl Drop for Watchdog {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn a_heartbeat_remembers_the_last_parts_begun_but_not_the_rests_between_frames() {
+        let hb = Heartbeat::new();
+        assert!(hb.trail().is_empty());
+        hb.doing("the Co-Pilot's steps");
+        hb.doing("the companion's answer and its voice");
+        hb.doing("");
+        assert_eq!(
+            hb.trail(),
+            [
+                "the Co-Pilot's steps",
+                "the companion's answer and its voice"
+            ]
+        );
+        let names: Vec<&'static str> = (0..TRAIL + 5)
+            .map(|i| if i % 2 == 0 { "even" } else { "odd" })
+            .collect();
+        for name in &names {
+            hb.clone().doing(name);
+        }
+        let trail = hb.trail();
+        assert_eq!(
+            trail.len(),
+            TRAIL,
+            "kept to its length, and shared by clones"
+        );
+        assert_eq!(trail.last(), names.last());
+    }
 
     #[test]
     fn stall_rule() {

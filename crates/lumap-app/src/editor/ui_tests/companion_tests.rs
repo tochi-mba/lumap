@@ -222,6 +222,59 @@ fn telling_the_companion_publishes_a_user_message_and_the_copilot_answers() {
 }
 
 #[test]
+fn a_frame_after_telling_the_companion_names_its_answer_apart_for_the_freeze_log() {
+    use crate::editor::assistant::{AssistantEvent, FakeSidecar};
+    use crate::editor::copilot::{ANSWER_PART, SPEND_PART};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.assistant.enabled = true;
+    h.state_mut().editor.companion.tell.claude_key_override = Some(true);
+    h.state_mut()
+        .live
+        .assistant
+        .set_sidecar(Box::new(FakeSidecar::scripted(
+            vec![AssistantEvent::Done {
+                summary: "The room is warm now.".into(),
+            }],
+            Vec::new(),
+            Vec::new(),
+        )));
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    h.state_mut().editor.project.companion.speak_audio = false;
+    settle(&mut h);
+    h.get_by_label("Talk to Nova").scroll_to_me();
+    settle(&mut h);
+    let field = h.get_by_label("Talk to Nova");
+    field.click();
+    field.type_text("make it warm");
+    settle(&mut h);
+    click(&mut h, "Send message to Nova");
+    settle(&mut h);
+    assert_eq!(
+        h.state()
+            .editor
+            .companion
+            .speech
+            .as_ref()
+            .map(|s| s.text.as_str()),
+        Some("The room is warm now.")
+    );
+    // The frame that ran the Co-Pilot's steps went on to the answer and then to the spending,
+    // each a part of its own: a hang in any of them is logged with its own name.
+    let trail = h.state().heartbeat.trail();
+    let steps = trail
+        .iter()
+        .rposition(|p| *p == "the Co-Pilot's steps")
+        .unwrap_or_else(|| panic!("{trail:?}"));
+    assert_eq!(
+        trail.get(steps + 1..steps + 3),
+        Some(&[ANSWER_PART, SPEND_PART][..]),
+        "{trail:?}"
+    );
+}
+
+#[test]
 fn companion_settings_come_in_three_groups_and_power_modes_say_what_they_do() {
     use crate::editor::panels::steps::companion_ui::{AVOID_GROUP, VOICE_GROUP, WHERE_GROUP};
     let _settings = settings_guard();

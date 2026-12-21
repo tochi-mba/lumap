@@ -143,6 +143,14 @@ pub(super) struct RuntimeSnap {
     pub(super) quiet: bool,
 }
 
+/// What a companion command needs from before it ran to be undone tonight: a copy of the
+/// whole show, the undo history's length and the companion's own runtime values.
+pub(super) struct CompanionBefore {
+    project: Arc<Project>,
+    undo_len: usize,
+    snap: RuntimeSnap,
+}
+
 pub(super) fn capitalize_first(s: &str) -> String {
     let trimmed = s.trim();
     let mut chars = trimmed.chars();
@@ -333,12 +341,19 @@ impl Editor {
         }
     }
 
-    pub(super) fn capture_runtime_snap(&self) -> RuntimeSnap {
-        RuntimeSnap {
-            target: self.companion.target,
-            mood: self.companion.mood,
-            card: self.companion.card.clone(),
-            quiet: self.companion.tell.is_quiet(),
+    /// Copies what a companion command will need to be undone tonight, counting the copy of
+    /// the show (`CommandBus::show_copies`).
+    pub(super) fn companion_before(&mut self) -> CompanionBefore {
+        self.bus.show_copies = self.bus.show_copies.saturating_add(1);
+        CompanionBefore {
+            project: Arc::new(self.project.clone()),
+            undo_len: self.history.undo_len(),
+            snap: RuntimeSnap {
+                target: self.companion.target,
+                mood: self.companion.mood,
+                card: self.companion.card.clone(),
+                quiet: self.companion.tell.is_quiet(),
+            },
         }
     }
 
@@ -348,13 +363,16 @@ impl Editor {
         env: &CommandEnvelope,
         meta_says: &str,
         out_msg: Option<&str>,
-        before_proj: Arc<Project>,
-        before_undo_len: usize,
-        snap: RuntimeSnap,
+        before: CompanionBefore,
     ) {
         let Actor::Companion(asker) = env.actor else {
             return;
         };
+        let CompanionBefore {
+            project: before_proj,
+            undo_len: before_undo_len,
+            snap,
+        } = before;
         let summary = match &env.command {
             Command::AmbientAddPiece { .. }
             | Command::AmbientRemovePiece { .. }
@@ -365,7 +383,9 @@ impl Editor {
             }
             _ => capitalize_first(meta_says),
         };
-        let revert = if self.project != *before_proj || self.history.undo_len() > before_undo_len {
+        // The undo history is asked first: it is cheap, and the whole show is compared only
+        // when it says nothing.
+        let revert = if self.history.undo_len() > before_undo_len || self.project != *before_proj {
             TonightRevert::Project {
                 before: before_proj,
                 after: Arc::new(self.project.clone()),

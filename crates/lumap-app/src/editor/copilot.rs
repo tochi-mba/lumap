@@ -13,6 +13,14 @@ use std::time::Instant;
 /// Who the Lab activity list says made a Co-Pilot step.
 pub const COPILOT_WHO: &str = "Co-Pilot";
 
+/// The part of a frame (for the freeze log) that hands the companion's answer to its bubble,
+/// its note and its voice.
+pub const ANSWER_PART: &str = "the companion's answer and its voice";
+
+/// The part of a frame (for the freeze log) that writes what the Co-Pilot spent today to the
+/// settings file.
+pub const SPEND_PART: &str = "saving what the Co-Pilot spent today";
+
 impl LumapApp {
     /// Services the Co-Pilot's pending tool steps and drains its events.
     pub(super) fn tick_copilot(&mut self, now: Instant, clock: f64) {
@@ -49,7 +57,11 @@ impl LumapApp {
         self.canvas
             .ghost
             .sync(self.live.assistant.pending_approval.as_ref());
+        // Named apart, so a frame that hangs once the companion was told something says
+        // whether it hung running a step, giving the answer its voice, or saving what it cost.
+        self.part(ANSWER_PART);
         self.answer_companion(now, clock, &steps);
+        self.part(SPEND_PART);
         self.sync_assistant_daily_spend();
     }
 

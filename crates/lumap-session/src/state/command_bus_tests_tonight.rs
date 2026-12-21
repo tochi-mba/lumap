@@ -5,6 +5,7 @@ use lumap_core::companion::rights::CompanionAsker;
 use lumap_core::companion::CompanionMood;
 use lumap_core::params::ParamValue;
 use lumap_core::project::demo_project;
+use std::sync::Arc;
 
 fn comp_editor() -> Editor {
     let mut e = Editor::new(demo_project(), None);

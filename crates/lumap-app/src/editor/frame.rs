@@ -145,7 +145,7 @@ impl LumapApp {
     /// Says what the frame does from here on (for the freeze log), and logs the part this ends
     /// when it held everything up: a freeze that ends leaves how long it was, and which
     /// content has been slowest to draw.
-    fn part(&self, next: &'static str) {
+    pub(super) fn part(&self, next: &'static str) {
         let (ended, took) = self.heartbeat.doing(next);
         if ended.is_empty() || took < SLOW_PART {
             return;
@@ -188,6 +188,9 @@ impl LumapApp {
         let applied = self.editor.poll_osc();
         if applied > 0 {
             panels::steps::controllers::count_osc(ctx, applied);
+        }
+        // What a frame did not get to runs in the next one, without waiting for more to come.
+        if applied > 0 || self.editor.bus.osc_waiting() > 0 {
             ctx.request_repaint();
         }
         self.editor.game_dev_tick(now);

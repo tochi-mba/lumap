@@ -53,10 +53,27 @@ pub(super) fn freeze_log(heartbeat: &Heartbeat) -> [Watchdog; 2] {
     let frozen = heartbeat.clone();
     let freeze = Watchdog::spawn(heartbeat.clone(), FREEZE, move |since| {
         if let Some(part) = frozen.stuck_in(FREEZE) {
-            log::error!("lumap has stopped answering: {since:?} in {part}");
+            log::error!(
+                "lumap has stopped answering: {since:?} in {part}; {}",
+                came_through(&frozen.trail())
+            );
         }
     });
     [freeze, Watchdog::hang(heartbeat.clone(), HANG, said_hang)]
+}
+
+/// How many of the parts before the one a frame hangs in the freeze log names.
+const CAME_THROUGH: usize = 4;
+
+/// The parts a frame went through before the one it hangs in (the last of `trail`), in words.
+fn came_through(trail: &[&'static str]) -> String {
+    let before = &trail[..trail.len().saturating_sub(1)];
+    let last = &before[before.len().saturating_sub(CAME_THROUGH)..];
+    if last.is_empty() {
+        "nothing came before it".to_string()
+    } else {
+        format!("it came there through {}", last.join(", then "))
+    }
 }
 
 /// Writes a hang's beginning or end. Both events are flushed to the disk before the call
@@ -602,6 +619,16 @@ mod tests {
         assert_eq!(refresh_mhz("flight-test-fast"), Some(120_000));
         assert_eq!(refresh_mhz("flight-test-silent"), None);
         assert_eq!(refresh_mhz("flight-test-unknown"), None);
+    }
+
+    #[test]
+    fn the_freeze_log_names_the_parts_a_frame_came_through() {
+        assert_eq!(came_through(&[]), "nothing came before it");
+        assert_eq!(came_through(&["a"]), "nothing came before it");
+        assert_eq!(
+            came_through(&["a", "b", "c", "d", "e", "stuck here"]),
+            "it came there through b, then c, then d, then e"
+        );
     }
 
     #[test]
