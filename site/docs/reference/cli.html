@@ -190,6 +190,7 @@
           <li class="level-2"><a href="#lumap-export-mapping">lumap export-mapping</a></li>
           <li class="level-2"><a href="#lumap-import-mapping">lumap import-mapping</a></li>
           <li class="level-2"><a href="#lumap-mappings">lumap mappings</a></li>
+          <li class="level-2"><a href="#lumap-scans">lumap scans</a></li>
           <li class="level-2"><a href="#lumap-logs-why">lumap logs why</a></li>
           <li class="level-2"><a href="#lumap-logs-list">lumap logs list</a></li>
           <li class="level-2"><a href="#lumap-logs-report">lumap logs report</a></li>
@@ -341,6 +342,19 @@
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
 <p>Example: List the rooms you saved.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
+<h2 id="lumap-scans">lumap scans <a class="heading-link" href="#lumap-scans" aria-label="Link to: lumap scans"><span aria-hidden="true">#</span></a></h2>
+<p>List the room scans in a show's scan folder that nothing names any more, with their sizes; with <code>--yes</code>, move them into <code>&lt;show&gt;.scan/.lumap-removed</code>, kept 30 days; with <code>--delete-old</code>, delete for good the ones moved there more than 30 days ago.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap scans [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap scans [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap scans"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>--clean</code></td><td>Look for scans nothing names (what this command does; the flag says so in scripts)</td><td>-</td></tr>
+<tr><td><code>--yes</code></td><td>Move the listed unused scans away, where they can be moved back. Refused while lumap is open</td><td>-</td></tr>
+<tr><td><code>--delete-old</code></td><td>Delete for good the scans moved away more than 30 days ago. This cannot be undone. Refused while lumap is open</td><td>-</td></tr>
+<tr><td><code>&lt;PROJECT&gt;</code></td><td>The show file</td><td>you must give it</td></tr>
+</tbody></table></div>
+<p>Example: List the room scans the show no longer uses, with their sizes; add --yes to move them away.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap scans --clean show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap scans --clean show.lumap.toml</code></pre></div>
 <h2 id="lumap-logs-why">lumap logs why <a class="heading-link" href="#lumap-logs-why" aria-label="Link to: lumap logs why"><span aria-hidden="true">#</span></a></h2>
 <p>Say how a run ended and why, as far as its log shows: clean, a crash, a hang, a kill; what was slow; how busy the machine was; the last minute; what the log cannot tell.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap logs why [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap logs why [OPTIONS]</code></pre></div>

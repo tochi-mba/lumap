@@ -251,6 +251,8 @@ A plain way to write settings in a text file, one to a line, that a person can r
 
 More about it: [The project file](project-file.md).
 
+Used on: [How a scan works](../rig/scan-details.md).
+
 ### schema_version
 
 The number in a show file that says which version of lumap's file format it is in. lumap brings an older one up to date by itself.
@@ -2951,7 +2953,7 @@ Also: Show playlist.
 
 More about it: [Setlists](../perform/setlists.md).
 
-Used on: [The Perform console](../perform/console.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md).
+Used on: [How a scan works](../rig/scan-details.md), [The Perform console](../perform/console.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md).
 
 ### crossfade
 

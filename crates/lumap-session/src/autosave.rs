@@ -10,7 +10,7 @@
 //! said as the work of the show the file held before it was replaced.
 //!
 //! Each editor marks the autosaves it writes with an id of its own ([`writer_id`], a comment on
-//! the first line, see [`write`]), so two windows or two lumaps on one show can tell whose an
+//! the first line, see [`write()`]), so two windows or two lumaps on one show can tell whose an
 //! autosave is. A save removes only the ones its editor wrote (or brought back); one another
 //! editor wrote is kept, set aside as `<project>.other.autosave` (see [`keep_aside`]) so the
 //! saving editor's next autosave does not write over it, and offered at the next open.

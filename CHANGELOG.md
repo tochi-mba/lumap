@@ -9,8 +9,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ### Added
 
 - Remove unused scans, in the Map's Tools menu and as `lumap scans --clean`: lists the scans no show names, moves them away where they can be brought back for 30 days, and deletes old ones only when asked separately.
-- With one show open in two lumap windows, saving in one no longer deletes the other window's unsaved work: it is kept and offered the next time the show opens.
-- lumap saves what the Co-Pilot spent today in the background, so the show never waits for the disk. A settings file lumap could not open stays untouched, and the day's spend is kept beside it so the daily limit holds after a restart.
+- With one show open in two lumap windows, neither saving nor the automatic backup in one window deletes or writes over the other window's unsaved work: it is kept and offered the next time the show opens.
+- lumap saves what the Co-Pilot spent today in the background, so the show never waits for the disk. It never deletes the settings file to replace it, and a settings file lumap could not open stays untouched while the day's spend is kept beside it, so the daily limit holds after a restart.
 - Save As next to another show's walkaround photos now gives this show its own copy beside them, instead of leaving its photos behind or mixing them with the other show's.
 - A show file with nan or inf in a warp corner, mesh point, mask, projector colour, blend or video speed now opens with that part back to a safe default, and tells you what it changed.
 - Pressing Go live within ten seconds of Try it now puts the try back first, so the show starts as it was, and the try can no longer undo your show when you leave live. A try that could not be put back lets go of what it holds straight away, a Path Light it turned on fades out, and your faders, cue GOs and saves made during a try are never undone by it.
@@ -176,6 +176,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The Path Light over a sleeping room now reaches the wall at the level it is set to; it was dimmed twice and could not be seen.
+- A Path Light that has only just been turned on can be cancelled: it fades out instead of running its whole time.
+- A camera turned off while something was waiting to open it is no longer opened afterwards.
+- A text field in a panel keeps its focus and what was typed when a preview or a line appears above it.
 - **Put last night's show back on the wall** now really puts it back: the show, its projector windows, master, cue, ambient scene and workspace come back without going live or lifting Blackout. A projector that is off starts by itself when it is turned on, lumap quietly checks that the projector has not moved, and what it found stays beside the line about the wall until you press **Noted**.
 - While a file box is open the projectors keep drawing; asking for another says *Choose a file in the box* instead of opening a second.
 - The lab's type action finds a text field by the caption beside it, and answers an error when no field takes text there.
