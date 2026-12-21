@@ -60,7 +60,11 @@ fn answer(mut s: TcpStream) -> String {
             "the server never closed the upload; got {:?}",
             String::from_utf8_lossy(&raw)
         );
-        s.set_read_timeout(Some(left)).unwrap();
+        // macOS refuses the option (EINVAL) on a socket the server has already reset or
+        // closed: that connection has ended, which is the answer's end like a close.
+        if s.set_read_timeout(Some(left)).is_err() {
+            break;
+        }
         match s.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => raw.extend_from_slice(&buf[..n]),
