@@ -88,7 +88,7 @@ impl std::fmt::Debug for Updater {
 pub fn downloads_dir() -> PathBuf {
     match std::env::var_os("LUMAP_CONFIG_DIR") {
         Some(d) => PathBuf::from(d).join("updates"),
-        None => dirs::data_local_dir()
+        None => crate::folders::local_data_dir()
             .unwrap_or_else(std::env::temp_dir)
             .join("lumap")
             .join("updates"),

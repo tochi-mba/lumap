@@ -61,11 +61,7 @@ pub fn mappings_dir() -> Option<PathBuf> {
 /// [`mappings_dir`] with an explicit config override directory (used in tests).
 #[must_use]
 pub fn mappings_dir_in(override_dir: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let base = match override_dir {
-        Some(d) => PathBuf::from(d),
-        None => dirs::config_dir()?.join("lumap"),
-    };
-    Some(base.join("mappings"))
+    Some(crate::folders::config_dir_in(override_dir)?.join("mappings"))
 }
 
 /// Normalises a human spot name into a safe filesystem slug (`"Living Room"` -> `"living-room"`).
