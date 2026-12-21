@@ -21,6 +21,13 @@ pub const FIRST_RETRY: Duration = Duration::from_secs(2);
 pub const SLOWEST_RETRY: Duration = Duration::from_secs(8);
 /// How often to look for the answer of an attempt that is under way.
 pub const LOOK: Duration = Duration::from_millis(50);
+/// A stream that ran at least this long before it stopped was a camera that worked: it is
+/// opened again at once, and the pauses start from the beginning. One that stopped sooner is a
+/// camera that opens and then drops (a phone on poor Wi-Fi does it over and over), and each
+/// such drop after the first waits like a failed attempt, so it is not opened twenty times a
+/// second. Thirty seconds is longer than the slowest pause, so a camera that drops on every
+/// attempt never looks steady.
+pub const STEADY: Duration = Duration::from_secs(30);
 
 type Opened = Result<Arc<dyn CameraStream>, String>;
 
@@ -38,6 +45,10 @@ pub struct Reopener {
     wait: Duration,
     /// The attempt in progress on another thread, if one is.
     attempt: Option<Receiver<Opened>>,
+    /// When the stream that is running opened; `None` once its stop has been seen.
+    opened: Option<Instant>,
+    /// Streams in a row that stopped within [`STEADY`] of opening.
+    drops: u32,
 }
 
 impl Reopener {
@@ -50,6 +61,8 @@ impl Reopener {
             since: now,
             wait: Duration::ZERO,
             attempt: None,
+            opened: None,
+            drops: 0,
         }
     }
 
@@ -70,6 +83,9 @@ impl Reopener {
     pub fn poll(&mut self, backend: &Arc<dyn CameraBackend>, now: Instant) {
         if self.running() {
             return;
+        }
+        if let Some(opened) = self.opened.take() {
+            self.stopped(now.saturating_duration_since(opened), now);
         }
         let Some(attempt) = &self.attempt else {
             if now.saturating_duration_since(self.since) >= self.wait {
@@ -98,13 +114,31 @@ impl Reopener {
             Ok(stream) => {
                 self.stream = Some(stream);
                 self.error = None;
-                self.wait = Duration::ZERO;
+                self.opened = Some(now);
             }
             Err(e) => {
                 self.error = Some(e);
                 self.wait = (self.wait * 2).clamp(FIRST_RETRY, SLOWEST_RETRY);
             }
         }
+    }
+
+    /// Sees that the running stream stopped after running for `ran`, and sets the pause before
+    /// the next attempt: none after a steady run or after the first quick drop, then growing
+    /// as a failed attempt's does with each quick drop in a row.
+    fn stopped(&mut self, ran: Duration, now: Instant) {
+        self.since = now;
+        if ran >= STEADY {
+            self.drops = 0;
+        } else {
+            self.drops = self.drops.saturating_add(1);
+        }
+        self.wait = match self.drops {
+            0 | 1 => Duration::ZERO,
+            n => FIRST_RETRY
+                .saturating_mul(1 << (n - 2).min(8))
+                .min(SLOWEST_RETRY),
+        };
     }
 
     /// Its stream, once it has opened. A stream that has stopped is still returned, with its

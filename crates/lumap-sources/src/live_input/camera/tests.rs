@@ -553,3 +553,47 @@ fn camera_content_that_names_no_camera_shows_the_shows_camera_and_follows_it() {
         .open("no such camera (sources test)", &CaptureSettings::default())
         .is_err());
 }
+
+#[test]
+fn a_camera_that_ran_steadily_is_opened_again_at_once_and_one_that_keeps_dropping_waits() {
+    use super::{Reopener, STEADY};
+    let name = "camera that drops after a steady run (sources test)";
+    let camera = Arc::new(fake(name));
+    let backend = Arc::clone(&camera) as Arc<dyn CameraBackend>;
+    let start = Instant::now();
+    let mut r = Reopener::new(name, start);
+    // Polls at `at` until an attempt has been answered.
+    let answered = |r: &mut Reopener, at: Instant| {
+        r.poll(&backend, at);
+        assert!(r.opening(), "an attempt starts");
+        assert!(eventually(|| {
+            r.poll(&backend, at);
+            !r.opening()
+        }));
+    };
+    answered(&mut r, start);
+    assert!(r.running());
+    assert_eq!(camera.opens(), 1);
+    // Two quick drops in a row: the first is opened again at once, the second waits.
+    camera.fail("dropped");
+    answered(&mut r, start);
+    assert_eq!(camera.opens(), 2);
+    camera.fail("dropped");
+    r.poll(&backend, start);
+    assert!(!r.opening(), "the second quick drop waits");
+    assert_eq!(r.look_again(start), Some(FIRST_RETRY));
+    answered(&mut r, start + FIRST_RETRY);
+    assert_eq!(camera.opens(), 3);
+    // It runs steadily, then drops: opened again at once, the quick drops forgotten.
+    let later = start + FIRST_RETRY + STEADY;
+    r.poll(&backend, later);
+    assert!(r.running());
+    camera.fail("one blink after a long run");
+    answered(&mut r, later);
+    assert_eq!(camera.opens(), 4);
+    assert!(r.running());
+    // And the next quick drop after that is again opened at once, as the first of a run.
+    camera.fail("dropped");
+    answered(&mut r, later);
+    assert_eq!(camera.opens(), 5);
+}

@@ -38,7 +38,9 @@ Shows combine soundtrack playback (`Jukebox` / `MixedAudioOut` / `Ffplay`), time
 4. **Two-way mutual buffer hold:**
    - **Audio stall:** When `Jukebox::is_buffering()` is true, `AvSyncCoordinator` freezes
      `master_clock`, pauses `CueRunner` (`cues_held = true`), and holds `SourceSet::time()` via
-     `held_source_time` (*"Waiting for audio..."*) until audio advances.
+     `held_source_time` (*"Waiting for audio..."*) until audio advances, for at most
+     `BUFFER_HOLD_TIMEOUT_SECS`: then the clock runs by the wall (*"Playing on without the
+     music."*) with a warning, and the hold is armed again once the audio plays.
    - **Video stall (`StrictLock`):** After a `120 ms` grace window (`VIDEO_STALL_GRACE_SECS`),
      `Jukebox::soft_pause` holds audio with a `12 ms` micro-fade (`SOFT_PAUSE_FADE_SECS`, within
      `10-15 ms` to avoid clicks/pops), `CueRunner` and `SourceSet::time()` freeze, and status reads

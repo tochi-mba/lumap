@@ -113,6 +113,56 @@ fn stalled_audio_freezes_cue_clock_and_video_until_audio_advances() {
 }
 
 #[test]
+fn a_song_that_stays_silent_holds_the_show_for_eight_seconds_at_most() {
+    let mut sync = AvSyncCoordinator::new();
+    sync.begin_preroll(0.0, 0.0, vec![]);
+    let _ = sync.step(&input(
+        5.0,
+        ShowAvSyncMode::StrictLock,
+        Some(5.0),
+        false,
+        &[],
+    ));
+    // The player goes silent and stays so: the show waits, but not for ever.
+    let held = sync.step(&input(5.5, ShowAvSyncMode::StrictLock, None, true, &[]));
+    assert!(held.clock_frozen);
+    let still = sync.step(&input(13.4, ShowAvSyncMode::StrictLock, None, true, &[]));
+    assert!(still.clock_frozen, "inside the limit it still waits");
+    assert!(still.warning.is_none());
+    let on = sync.step(&input(13.5, ShowAvSyncMode::StrictLock, None, true, &[]));
+    assert!(!on.clock_frozen, "after the limit the show plays on");
+    assert!(!sync.is_holding());
+    assert_eq!(on.status.as_deref(), Some(STATUS_WITHOUT_MUSIC));
+    assert!(on.warning.as_deref().is_some_and(|w| w.contains("music")));
+    assert!((on.show_clock - 5.0).abs() < 1e-9, "no jump on letting go");
+    // While the song stays silent the clock runs by the wall, with no second hold or warning,
+    // even with a stale position from the player.
+    let later = sync.step(&input(
+        15.5,
+        ShowAvSyncMode::StrictLock,
+        Some(5.0),
+        true,
+        &[],
+    ));
+    assert!(!later.clock_frozen);
+    assert!(later.warning.is_none());
+    assert!((later.show_clock - 7.0).abs() < 1e-9);
+    // The song plays again: the show follows it, and a later stall is waited for once more.
+    let back = sync.step(&input(
+        16.0,
+        ShowAvSyncMode::StrictLock,
+        Some(7.5),
+        false,
+        &[],
+    ));
+    assert!(!back.clock_frozen);
+    assert_eq!(back.status.as_deref(), Some("Playing on."));
+    assert!((back.show_clock - 7.5).abs() < 1e-9);
+    let again = sync.step(&input(16.5, ShowAvSyncMode::StrictLock, None, true, &[]));
+    assert!(again.clock_frozen);
+}
+
+#[test]
 fn ten_minute_simulated_show_stays_within_twenty_ms_drift() {
     let mut sync = AvSyncCoordinator::new();
     sync.begin_preroll(0.0, 0.0, vec![]);
@@ -462,4 +512,30 @@ fn editor_wiring_handles_video_stall_audio_stall_live_dj_and_safety_cap() {
     e.tick_show(24.2);
     assert!(!e.jukebox.soft_paused());
     assert!(e.problem.as_deref().is_some_and(|w| w.contains("vid1")));
+
+    // 5) A song whose player goes silent for good holds the cues for eight seconds at most,
+    // then the show plays on and says why.
+    buffering.store(false, Ordering::Relaxed);
+    out.set_now(25.0);
+    e.tick_show(25.0);
+    e.problem = None;
+    out.set_stalled(true);
+    out.set_now(25.5);
+    e.tick_show(25.5);
+    assert!(e.av_sync.cues_held);
+    out.set_now(33.0);
+    e.tick_show(33.0);
+    assert!(e.av_sync.cues_held, "still inside the limit");
+    out.set_now(33.6);
+    e.tick_show(33.6);
+    assert!(!e.av_sync.is_holding());
+    assert!(!e.av_sync.cues_held, "the cues run on");
+    assert_eq!(e.status, STATUS_WITHOUT_MUSIC);
+    assert!(e.problem.as_deref().is_some_and(|w| w.contains("music")));
+    out.set_now(35.0);
+    e.tick_show(35.0);
+    assert!(
+        !e.av_sync.cues_held,
+        "and are not held again by the same silence"
+    );
 }

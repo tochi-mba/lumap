@@ -19,7 +19,11 @@ pub const PREROLL_TIMEOUT_SECS: f64 = 2.0;
 pub const VIDEO_STALL_GRACE_SECS: f64 = 0.12;
 
 /// Bounded safety timeout so a permanently broken file reports an error instead of deadlocking.
+/// It caps both holds: a video that stops arriving and a song whose player goes silent.
 pub const BUFFER_HOLD_TIMEOUT_SECS: f64 = 8.0;
+
+/// Status line once the show has stopped waiting for a song that went silent.
+pub const STATUS_WITHOUT_MUSIC: &str = "Playing on without the music.";
 
 /// Micro-fade length (12 ms) applied on soft-pause and soft-resume to avoid audio clicks/pops.
 pub const SOFT_PAUSE_FADE_SECS: f64 = 0.012;
@@ -185,6 +189,9 @@ pub struct AvSyncCoordinator {
     ignored_videos: BTreeSet<String>,
     /// Videos currently buffering in `NeverPauseAudio` mode so recovery triggers a re-seek.
     live_dj_stalled: BTreeSet<String>,
+    /// The music stalled for longer than [`BUFFER_HOLD_TIMEOUT_SECS`]: the show plays on by
+    /// the wall clock and does not wait for it again until it has played once more.
+    audio_given_up: bool,
 }
 
 impl Default for AvSyncCoordinator {
@@ -199,6 +206,7 @@ impl Default for AvSyncCoordinator {
             frozen_source_time: None,
             ignored_videos: BTreeSet::new(),
             live_dj_stalled: BTreeSet::new(),
+            audio_given_up: false,
         }
     }
 }
@@ -265,6 +273,7 @@ impl AvSyncCoordinator {
         self.frozen_source_time = None;
         self.live_dj_stalled.clear();
         self.last_wall_now = None;
+        self.audio_given_up = false;
     }
 
     /// Begins a bounded pre-roll ready barrier on `GO` or cue jump so audio and all active
@@ -282,6 +291,7 @@ impl AvSyncCoordinator {
         self.frozen_source_time = None;
         self.ignored_videos.clear();
         self.live_dj_stalled.clear();
+        self.audio_given_up = false;
         self.phase = if active_videos.is_empty() {
             AvSyncPhase::Locked
         } else {
@@ -372,6 +382,7 @@ impl AvSyncCoordinator {
             self.phase = AvSyncPhase::Idle;
             self.video_stall_since = None;
             self.live_dj_stalled.clear();
+            self.audio_given_up = false;
             if self.audio_held {
                 step.soft_resume_audio = true;
                 self.audio_held = false;
@@ -381,19 +392,34 @@ impl AvSyncCoordinator {
             return step;
         }
 
-        // Case A: audio is buffering/underrunning/stalled -> freeze master clock and videos.
-        if input.audio_playing && input.audio_stalled && !self.audio_held {
+        // Case A: audio is buffering/underrunning/stalled -> freeze master clock and videos,
+        // for at most BUFFER_HOLD_TIMEOUT_SECS: a player that has gone silent for good must not
+        // hold the show for ever.
+        if !input.audio_stalled && self.audio_given_up {
+            self.audio_given_up = false;
+            step.status = Some("Playing on.".to_string());
+        }
+        if input.audio_playing && input.audio_stalled && !self.audio_held && !self.audio_given_up {
             let started_at = match &self.phase {
                 AvSyncPhase::WaitingForAudio { started_at } => *started_at,
                 _ => input.now,
             };
-            self.phase = AvSyncPhase::WaitingForAudio { started_at };
             self.last_wall_now = Some(input.now);
-            step.clock_frozen = true;
-            step.show_clock = self.master_clock;
-            step.status = Some("Waiting for audio...".to_string());
-            step.warning = join_warnings(&warnings);
-            return step;
+            if (input.now - started_at).max(0.0) < BUFFER_HOLD_TIMEOUT_SECS {
+                self.phase = AvSyncPhase::WaitingForAudio { started_at };
+                step.clock_frozen = true;
+                step.show_clock = self.master_clock;
+                step.status = Some("Waiting for audio...".to_string());
+                step.warning = join_warnings(&warnings);
+                return step;
+            }
+            self.audio_given_up = true;
+            self.phase = AvSyncPhase::Locked;
+            warnings.push(format!(
+                "The music has not played for {BUFFER_HOLD_TIMEOUT_SECS:.0} s, so the show goes on \
+                 without waiting for it. Check the speaker or the song file."
+            ));
+            step.status = Some(STATUS_WITHOUT_MUSIC.to_string());
         }
 
         // Filter out permanently failed / timed-out videos so they never deadlock the show.
@@ -503,7 +529,8 @@ impl AvSyncCoordinator {
     }
 
     fn advance_clock(&mut self, input: &AvSyncInput, step: &mut AvSyncStep) {
-        if input.audio_playing && !self.audio_held {
+        // A song the show stopped waiting for stands still: the wall clock leads until it plays.
+        if input.audio_playing && !self.audio_held && !self.audio_given_up {
             if let Some(audio_pos) = input.audio_position.filter(|p| p.is_finite()) {
                 let target = audio_pos.max(0.0);
                 if (target - self.master_clock).abs() > MAX_SYNC_DRIFT_SECS {

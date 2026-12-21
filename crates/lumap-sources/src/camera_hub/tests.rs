@@ -378,6 +378,57 @@ fn a_camera_that_stops_keeps_its_last_picture_and_starts_again_by_itself() {
 }
 
 #[test]
+fn a_camera_that_opens_then_drops_is_tried_ever_less_often_and_comes_back_by_itself() {
+    let (phone, mut h) = Flaky::hub("Phone that opens and drops (hub test)", true);
+    let start = Instant::now();
+    assert!(phone.frames(&mut h, start, 1).is_some());
+    // The Wi-Fi blinks: the first drop is opened again at once, as a camera that worked is.
+    phone.inner.fail("the phone stopped sending");
+    assert!(phone.frames(&mut h, start, 2).is_some());
+    // It drops again straight after opening: now it waits like a camera that would not open,
+    // and a thousand frames inside that pause open nothing.
+    let drop = |at: Instant, n: usize, h: &mut CameraHub| {
+        phone.inner.fail("the phone stopped sending");
+        for ms in 0..1000 {
+            h.ensure(phone.name, at + Duration::from_micros(ms));
+            h.tick();
+        }
+        assert_eq!(phone.attempts(), n, "no attempt inside the pause");
+        assert!(matches!(h.status(), CameraStatus::Failed(_)));
+    };
+    drop(start, 2, &mut h);
+    let second = start + FIRST_RETRY;
+    phone.frames(
+        &mut h,
+        second.checked_sub(Duration::from_millis(1)).unwrap(),
+        2,
+    );
+    assert_eq!(phone.attempts(), 2);
+    assert!(phone.frames(&mut h, second, 3).is_some());
+    // Each quick drop in a row doubles the pause, up to the slowest.
+    drop(second, 3, &mut h);
+    let third = second + FIRST_RETRY * 2;
+    phone.frames(
+        &mut h,
+        third.checked_sub(Duration::from_millis(1)).unwrap(),
+        3,
+    );
+    assert_eq!(phone.attempts(), 3);
+    assert!(phone.frames(&mut h, third, 4).is_some());
+    let mut at = third;
+    for n in 4..8 {
+        drop(at, n, &mut h);
+        at += SLOWEST_RETRY;
+        phone.frames(&mut h, at.checked_sub(Duration::from_millis(1)).unwrap(), n);
+        assert_eq!(phone.attempts(), n);
+        assert!(phone.frames(&mut h, at, n + 1).is_some());
+    }
+    // The Wi-Fi settles: the picture is back by itself.
+    assert!(matches!(h.status(), CameraStatus::On { .. }));
+    assert!(h.problem(phone.name).is_none());
+}
+
+#[test]
 fn an_action_camera_that_gave_its_picture_away_needs_a_restart_and_is_not_merely_late() {
     use crate::live_input::camera::ACTIONCAM_SPENT_ADVICE;
     let name = "Action camera that ends (hub test)";

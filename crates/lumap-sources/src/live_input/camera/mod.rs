@@ -61,7 +61,7 @@ pub use netcam_probe::{
 #[cfg(test)]
 pub(crate) use parse::explain;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
-pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY};
+pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY, STEADY};
 pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
 
 use crate::{Frame, FrameSource, SourceError};
