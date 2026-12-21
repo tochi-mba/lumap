@@ -95,6 +95,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -250,9 +251,10 @@ answering for it), the companion follows one set of rights:</p>
 its mood, where it looks, being quiet, its card, a place it keeps clear of), timers, wall notes
 and turning the sound or the music down. An ambient change also needs <em>Let the AI change the
 ambient scene</em> and no show holding the room.</li>
-<li><strong>It asks first:</strong> saving, deleting, starting or stopping a show, moving a surface, turning the
-sound or the music up at all (even a little, since small steps add up), a light on a person,
-turning itself off, changing its face, undo, and anything that costs over a cent (a Claude answer on the full model costs a few cents; on the small
+<li><strong>It asks first:</strong> deleting, running a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> or stopping a show, storing a cue, adding, renaming
+or restyling a surface, putting up a <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibration</a> pattern, opening or closing a projector window,
+turning the sound or the music up at all (even a little, since small steps add up), a light on a person,
+turning itself off, changing its face, undoing what it did, and anything that costs over a cent (a Claude answer on the full model costs a few cents; on the small
 companion model it costs under a cent and just runs). It says what it would do, such as &quot;Shall I
 turn the companion off (asked by an outside AI)?&quot;, and waits. Say or type &quot;yes&quot;, or tap
 <strong>Yes, do it</strong> under the talk box; &quot;no&quot;, or <strong>No, leave it</strong>, leaves things as they are. When
@@ -263,7 +265,15 @@ and when you or a phone ask something new instead, it says which question it is 
 Starting or stopping <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, or opening another show, drops a waiting question.</li>
 <li><strong>It never does it,</strong> and says so in a sentence (&quot;The companion is never allowed to scan every
 projector.&quot;): the scan and camera settings, what the camera lets it see, sharing and network
-settings, files, keys, and its own rights.</li>
+settings, files (saving the show too), keys, its own rights, going live or leaving show mode,
+undo and redo of your own work, which surface is selected in the editor, and showing or hiding every projector window or a <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>,
+which only lumap's own window does. After your yes, what it asked about really runs, but only
+that one thing, once, and a show that is live still refuses what it refuses for you. Storing a
+cue, adding, renaming or restyling a surface, a calibration <a class="term" data-term="overlay" href="../design/canvas.html">overlay</a>, and opening or closing a
+projector window are lumap's own controls: only a yes at the computer counts for them (the
+<strong>Approve</strong> button, <strong>Yes, do it</strong>, or &quot;yes&quot; typed in lumap). A yes from a phone or a voice is
+told &quot;That needs a yes at the computer: answer it in lumap, where the question is still
+waiting.&quot; and the question stays up for you to answer at the computer.</li>
 </ul>
 <p>Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
 you paired (with an invite link or a <a class="term" data-term="pin-1" href="phone-remote.html">PIN</a>). A guest's phone and an outside AI cannot. A program or

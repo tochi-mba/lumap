@@ -4,7 +4,7 @@
 //!
 //! - Editing: a person (the Game step, the palette, a shortcut, the lab) leaves one step in
 //!   Undo; a controller (OSC, MIDI, the phone, a rule, an assistant) leaves none. Undo and Redo
-//!   of the flag bring the wall and the receiver along ([`Editor::follow_game_flag`]).
+//!   of the flag bring the wall and the receiver along (`follow_game_flag`).
 //! - Live: who has the wall is the show's runtime, never its saved settings. A switch during a
 //!   show is an override that ends with it: the project is not marked modified, Save and the
 //!   autosave keep what the show says ([`Editor::saved_game_flag`]), and leaving show mode puts
@@ -28,7 +28,7 @@ pub const REFUSED: &str = "/lumap/refused";
 const QUOTED_MAX: usize = 32;
 
 /// A sender's own text as a refusal quotes it: no control characters, at most
-/// [`QUOTED_MAX`] characters.
+/// `QUOTED_MAX` characters.
 #[must_use]
 pub fn quoted(text: &str) -> String {
     text.chars()

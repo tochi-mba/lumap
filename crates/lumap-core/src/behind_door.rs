@@ -145,7 +145,7 @@ pub(crate) fn shape(project: &Project, door_id: &str) -> Option<([Vec2; 4], (f64
 }
 
 /// Whether a point (0 to 1 across and down a projector's picture) is in that picture at all:
-/// what [`place`] knows of where a projector reaches when no scan says more.
+/// what `place` knows of where a projector reaches when no scan says more.
 #[must_use]
 pub fn in_picture(_projector: &str, at: Vec2) -> bool {
     (0.0..=1.0).contains(&at.x) && (0.0..=1.0).contains(&at.y)

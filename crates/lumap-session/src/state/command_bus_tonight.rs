@@ -290,7 +290,7 @@ impl Editor {
 
     /// Dispatches a command after the owner explicitly confirmed an `AsksFirst` prompt, the yes
     /// given `from` the computer or elsewhere (only a yes at the computer opens lumap's own
-    /// controls to the companion: [`Self::scope_allows`]).
+    /// controls to the companion: `scope_allows`).
     pub fn dispatch_approved(
         &mut self,
         env: CommandEnvelope,

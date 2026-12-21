@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- New look *Somebody's in there*: put it on a closed door and the door goes black while warm light leaks out round it, with somebody walking past inside and a party when music plays; it lights only the sides your projector can reach, and you can switch each side off.
 - Remove unused scans, in the Map's Tools menu and as `lumap scans --clean`: lists the scans no show names, moves them away where they can be brought back for 30 days, and deletes old ones only when asked separately.
 - With one show open in two lumap windows, neither saving nor the automatic backup in one window deletes or writes over the other window's unsaved work: it is kept and offered the next time the show opens.
 - lumap saves what the Co-Pilot spent today in the background, so the show never waits for the disk. It never deletes the settings file to replace it, and a settings file lumap could not open stays untouched while the day's spend is kept beside it, so the daily limit holds after a restart.
@@ -160,6 +161,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.
+- Game Mode now switches on and off whole from OSC (`/game/enabled`), the phone and the lab. During a show the switch lasts only until you leave show mode and is never saved, and a cue GO never ends a game the show has on. A game message lumap can't use is refused with a short reason on the status line and on OSC feedback.
 - The Windows installer now ships Python's full licence text beside the bundled Python instead of a short pointer.
 - The companion now follows one set of rights however it is asked (typed, spoken, a phone, an outside AI or Claude): it never touches the camera, scan, network, files, keys or its own rights; it asks first and waits for your yes before saving, deleting, show changes, undo or a Claude answer that costs over a cent; guests' phones get everyday changes only, one every 20 seconds; and everything it did lands in *Undo what it did tonight* with who asked.
 - A scan now keeps the light that came straight from the projector and where bounced light glowed (`direct.png`, `glow.png`), so after reopening a show a shadow that only glows from a bright wall still counts as out of the projector's reach; scans made before keep the old brightness rule.
@@ -177,6 +180,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- The AI Companion's "yes" now really works: when you say yes at the computer, it can store a cue, add, rename or restyle a surface, put up a calibration overlay, or open or close a projector window. A yes from a phone or a voice doesn't count for these, and the question waits for you in lumap. It never goes live, leaves show mode, undoes your work, saves the show, changes your selection, shows or hides every projector window, or applies a room effect, even with your yes.
+- Placed game sounds no longer hold up the picture while lumap checks for ffplay.
+- The files that keep the phones' keys, the phone remote's certificate key and the lab's session are private from the moment they are made on Linux and macOS.
 - A camera you turn off in lumap now stays off even if it was still starting: a phone or network camera that answers after you turned it off is closed at once and nobody sees its picture, and looking for a Wi-Fi camera tries nothing while cameras are off.
 - Turning the camera off now also takes every picture it gave off the screen and out of memory, including the Wi-Fi camera search's picture and an action camera's last frame, and a camera search under way stops asking the camera anything.
 - When the speakers or headphones are unplugged or switched off during a show, lumap now says so on the status line and brings the sound back by itself once they return, and closing lumap or opening another show is never held up by it.

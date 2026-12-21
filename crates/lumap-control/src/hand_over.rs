@@ -3,7 +3,7 @@
 //! The open editor listens on a TCP port of the loopback address (`127.0.0.1`, a port the
 //! system picks) and writes the port and two fresh 128-bit keys to [`FILE`] beside its
 //! `lumap.lock`, readable by this user only: `0600` from the moment it exists on Unix
-//! ([`crate::platform::create_owner_only`]); on Windows the file takes its folder's
+//! (`platform::create_owner_only`); on Windows the file takes its folder's
 //! permissions, so it is private only in a folder under the user's profile, and lumap does not
 //! listen from a settings folder elsewhere (a `LUMAP_CONFIG_DIR` on a shared drive, see
 //! [`crate::platform::folder_is_private`]). A second start that finds the lock held reads that file, connects, and

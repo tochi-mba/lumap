@@ -95,6 +95,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -319,8 +320,8 @@ the test <code>every_command_is_in_exactly_one_right_group</code> checks the tab
 <thead><tr><th scope="col">Group</th><th scope="col">Commands and parameters</th></tr></thead>
 <tbody>
 <tr><td><code>DoesIt</code></td><td>the ambient pieces and scene (<code>ambient_add_piece</code> ... <code>ambient_set_piece</code>, <code>apply_atmosphere</code>, showing or hiding the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a>), the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> itself (<code>companion_move</code>, <code>companion_mood</code>, <code>companion_look_at</code>, <code>companion_quiet</code>, <code>companion_card</code>, and <code>set_param</code> on <code>/companion/x</code>, <code>/y</code>, <code>/surface</code>, <code>/mood</code>, <code>/say</code>, <code>/card</code>, <code>/quiet</code>, <code>/look</code>, <code>/page</code>), ambient brightness, style and night, the controller <a class="term" data-term="light-bar" href="../rig/controllers.html">light bar</a>, timers and pins, and a sound level that goes down or stays where it is, judged against the value that address holds now (<code>/music/volume</code> against the music's volume, <code>/ambient/sound_level</code> against the ambient sound)</td></tr>
-<tr><td><code>AsksFirst</code></td><td><a class="term" data-term="cue" href="../perform/cues.html">cues</a>, starting and stopping a show, blackout, going live, games, surfaces, looks, windows, undo and redo, saving, any sound level higher than its address holds now (or one it cannot read), any <code>set_param</code> that names a person or a spotlight, and every parameter not listed in the other two groups</td></tr>
-<tr><td><code>Never</code></td><td><code>scan_all</code>, <code>align_check</code>, <code>rescan_displays</code>, and <code>set_param</code> under <code>/camera</code>, <code>/scan</code>, <code>/record</code>, <code>/network</code>, <code>/remote</code>, <code>/share</code>, <code>/web</code>, <code>/tls</code>, <code>/auth</code>, <code>/key</code>, <code>/file</code>, <code>/rights</code>, any <code>/companion/allow_*</code>, the companion's vision and its allowed and blocked surfaces</td></tr>
+<tr><td><code>AsksFirst</code></td><td><a class="term" data-term="cue" href="../perform/cues.html">cues</a>, storing a cue, stopping a show, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, games, adding and renaming surfaces and their nicknames, looks, calibration overlays, opening and closing one projector window, any sound level higher than its address holds now (or one it cannot read), any <code>set_param</code> that names a person or a spotlight, and every parameter not listed in the other two groups</td></tr>
+<tr><td><code>Never</code></td><td><code>scan_all</code>, <code>align_check</code>, <code>rescan_displays</code>, <code>go_live</code>, <code>leave_live</code>, <code>undo</code>, <code>redo</code>, <code>save</code>, <code>toggle_projectors</code>, <code>apply_room_effect</code>, <code>select_surface</code>, and <code>set_param</code> under <code>/camera</code>, <code>/scan</code>, <code>/record</code>, <code>/network</code>, <code>/remote</code>, <code>/share</code>, <code>/web</code>, <code>/tls</code>, <code>/auth</code>, <code>/key</code>, <code>/file</code>, <code>/rights</code>, any <code>/companion/allow_*</code>, the companion's vision and its allowed and blocked surfaces</td></tr>
 </tbody></table></div>
 <p><code>RightContext</code> can move a <code>DoesIt</code> command up to <code>AsksFirst</code>: <code>target_is_person</code>, or an
 <code>estimated_cost_cents</code> over <code>COST_ASK_ABOVE_CENTS</code> (1; <code>spend_right</code> and <code>cents_rounded_up</code>).
@@ -338,6 +339,25 @@ link no phone was paired with share one, and a seat code never names a guest; th
 guest once their 20 seconds are over). A bus dispatch as <code>Actor::Companion</code> goes through it
 (<code>check_companion_dispatch_rights</code>; <code>dispatch_approved</code> is the yes, and the guest's phone id rides
 in <code>batch_id</code>). Nothing waits: a refusal or a question is said at once.</p>
+<p><strong>A yes that works.</strong> Many <code>AsksFirst</code> commands are lumap's own controls (<code>AuthScope::LocalUi</code>),
+which <code>Actor::allows_scope</code> never grants the companion. <code>Editor::scope_allows</code>
+(<code>command_bus_tonight.rs</code>) lets such a command through for one dispatch only when the table
+says <code>AsksFirst</code> and either the owner's yes for that command, given at the computer, is
+waiting (<code>dispatch_approved(env, now, YesFrom::Computer)</code>, taken once) or it is only tried (a
+dry run, so its card can be shown); a guest's phone never passes, and the live rules still apply
+after the yes. <code>YesFrom</code> (<code>state/copilot_card.rs</code>) says where a yes was given: <code>Computer</code> is the
+<a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> panel's <strong>Approve</strong> buttons, the companion card's Yes button and a yes typed in lumap's
+own box (<code>CompanionAsker::Owner</code>); a phone or a voice is <code>Away</code>. A phone's yes on a card for one
+of lumap's own controls (<code>needs_yes_at_computer</code>) is refused by
+<code>AssistantState::decide_approval_from</code> with <code>NEEDS_YES_AT_COMPUTER</code>, and the card stays up for
+the computer; an <code>AsksFirst</code> command of any other scope still runs on a paired phone's yes. Going live, leaving <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, undo and
+redo are <code>Never</code>: show mode is the owner's alone, and undo would take back the owner's own
+work (<em>Undo what it did tonight</em> takes back the companion's). Saving writes the show's file,
+and showing or hiding the projector windows and a <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> are done by lumap's own window,
+so a yes would run nothing; they are <code>Never</code> too, as is selecting a surface (the editor's
+selection is the owner's, and the companion has no use for it). The test
+<code>every_asks_first_command_runs_after_a_yes_and_every_never_is_refused</code> walks
+<code>command_examples</code> and fails when the table promises a yes that the bus refuses.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Rights and Undo tonight"><table class="api-table">
 <thead><tr><th scope="col">Road</th><th scope="col">Who asked</th><th scope="col">How it reaches the gate</th></tr></thead>
 <tbody>
@@ -352,16 +372,16 @@ run spends money. <code>CompanionAsk</code> holds the one request waiting for a 
 spoken, <strong>Yes, do it</strong> under the talk box, or <code>Editor::approve_companion_ask</code> answers it, and
 <code>may_say_yes</code> lets only <code>owner</code>, <code>phone</code> and <code>voice</code> approve. A question lapses after
 <code>ASK_LAPSES_AFTER_SECS</code> (60 s) and the companion says nothing was done; a late yes runs nothing.
-While one waits, a new question from an outside AI or the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> is refused with a sentence, and
+While one waits, a new question from an outside AI or the Co-Pilot is refused with a sentence, and
 one from the owner, a phone or a voice replaces it by saying which question now waits. Each
 question has an <code>id</code>: <strong>Yes, do it</strong> and <strong>No, leave it</strong> answer the question they were drawn for
-(<code>approve_companion_ask_for</code>, <code>decline_companion_ask_for</code>). Starting or stopping <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> drops a
+(<code>approve_companion_ask_for</code>, <code>decline_companion_ask_for</code>). Starting or stopping show mode drops a
 waiting question, and a new or opened show starts with none. A phone message that does not say who
 sent it is a guest's, and a Co-Pilot queue that lost track of its senders treats each message as a
 guest's. The owner's own clicks, keys, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> and the show and studio MCP profiles are not the
 companion and do not pass the gate.</p>
 <p>A guest phone's companion message that mentions saving, deleting, the scan, the camera, keys,
-files, rights, <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, going live, the show or undo is also refused at the web boundary
+files, rights, blackout, going live, the show or undo is also refused at the web boundary
 (<code>guest_phrase_permitted</code>).</p>
 <p><strong>Undo tonight.</strong> Each companion change, from a Claude run or an offline phrase, is kept in
 <code>bus.tonight</code> with its evening (<code>lumap_core::undo::evening_key</code>, which rolls over at 06:00 local

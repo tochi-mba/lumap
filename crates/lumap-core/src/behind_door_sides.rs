@@ -3,9 +3,9 @@
 //! A projector often does not reach every side of a door: the beam ends above the floor, or a
 //! piece of furniture stands in front of the bottom. Light drawn there would land nowhere, or
 //! on the furniture. So each side of the light can be off, and off is one thing whoever turned
-//! it off: a cut-out on the light's surface covering that side's band ([`Side::mask`]), exactly
-//! what a person would draw to mask it off. When the look is put on, [`reached`] turns off the
-//! sides the projector cannot throw; a person can turn any side off or back on ([`set`]).
+//! it off: a cut-out on the light's surface covering that side's band (`Side::mask`), exactly
+//! what a person would draw to mask it off. When the look is put on, `reached` turns off the
+//! sides the projector cannot throw; a person can turn any side off or back on (`set`).
 
 use super::{behind_id, shape, Vec2};
 use crate::geom::Homography;

@@ -37,7 +37,7 @@ pub(crate) fn create_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 /// True when files this user makes in `dir` are readable by this user only, as far as can be
-/// told simply. On Unix that is the file's own mode ([`create_owner_only`]), so always true.
+/// told simply. On Unix that is the file's own mode (`create_owner_only`), so always true.
 /// On Windows a file takes its folder's permissions, and only the user's profile folder
 /// (`%USERPROFILE%`, which holds `%APPDATA%`) is the user's own by default: a folder outside
 /// it (a `LUMAP_CONFIG_DIR` on a shared drive, say) is not. A folder inside the profile whose

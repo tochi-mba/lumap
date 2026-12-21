@@ -95,6 +95,7 @@
             <li><a href="../design/library.html">The content library</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
@@ -226,6 +227,26 @@ small speaker in the controller. That works only with the cable in; without it t
 <p>With a game of your own on the wall, <em>Game surface</em> says where its picture goes: <em>All surfaces
 (stage)</em> spreads it over everything you mapped, or pick one surface. <em>Fallback to Ambient when game
 closes</em> shows the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when the game stops, and not a black wall.</p>
+<p>Game Mode for your own game switches on and off the same way wherever you ask: <em>Connect your
+own game</em>, the wall line's <em>Stop game mode</em>, <code>/game/enabled 1</code> or <code>0</code> over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, and the
+lab. Switching it on takes the wall from a built-in game and the ambient scene and starts
+listening for your game's <a class="term" data-term="spout" href="../design/media.html">Spout</a> picture; switching it off lets go of both. While you edit, the
+switch from the app or the lab is one step in Undo, and Undo brings the wall and the picture
+back with it; from OSC, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a>, the phone or a rule it leaves no step. During a show the switch
+lasts until you leave <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>: the show is not marked as changed, saving keeps what the show
+says, and leaving show mode puts Game Mode back the way the show has it. A <a class="term" data-term="cue" href="../perform/cues.html">cue</a> <a class="term" data-term="go" href="../perform/cues.html">GO</a>, the
+countdown, the playlist and a resume never end a game the show itself has on. The status line
+says where it stands, for example
+&quot;Game Mode is on: waiting for the Spout sender &quot;lumap-game&quot;.&quot; On a computer without Spout it says the
+picture will not arrive.</p>
+<p>A message lumap cannot use is refused, and the reason goes on the status line and, as text, to
+<code>/lumap/refused</code> on your controller's <a class="term" data-term="osc-feedback" href="../perform/control.html#osc">OSC feedback</a>. <code>/game/enabled</code> takes 1 or 0 (also <code>on</code>,
+<code>off</code>, <code>true</code> and <code>false</code>). The numbers in <code>/game/sound/place</code>,
+<code>/lumap/stage/audio/sfx_at</code> and <code>/lumap/stage/audio/emitter_pos</code> must be plain numbers: <code>nan</code>,
+<code>inf</code> or a word in their place refuses the message, for example &quot;/game/sound/place takes plain
+numbers, and &quot;nan&quot; is not one.&quot; The refusal quotes at most 32 characters of what was sent. Placed game sounds play on the room's one sound mixer, and a
+sound asked for in the first moment after lumap starts, before it knows whether <code>ffplay</code> is
+there, is skipped instead of holding up the picture.</p>
 <h3 id="vision-osc-payloads">Vision OSC payloads <a class="heading-link" href="#vision-osc-payloads" aria-label="Link to: Vision OSC payloads"><span aria-hidden="true">#</span></a></h3>
 <p>While Game Mode streams vision over <a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> (port <code>9001</code> by default), lumap sends every tracked hand,
 light spot and zone, and a touch for somebody staying in a zone, in one steady format:</p>
@@ -253,7 +274,7 @@ light spot and zone, and a touch for somebody staying in a zone, in one steady f
             <a class="prev" rel="prev" href="phone-remote.html"><span>Previous</span>Phone remote</a>
             <a class="next" rel="next" href="players.html"><span>Next</span>Players and their controllers</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/game-mode.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Game%20Mode%20and%20Room%20Breaker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fgame-mode.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/game-mode.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Game%20Mode%20and%20Room%20Breaker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fgame-mode.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

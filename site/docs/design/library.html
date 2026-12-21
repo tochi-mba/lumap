@@ -95,6 +95,7 @@
             <li><a href="library.html" aria-current="page">The content library</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
@@ -208,7 +209,11 @@ white at midday, long and orange before sunset; after dark it is faint street li
 branches, and about once a minute a car passes outside. Its edges are soft and it stops well
 inside the surface, so it reads as light from every seat. <em>Animation speed</em> is how windy it
 is, and with <em>Move with the music</em> the branches sway with the bass. Spread over a wall and a
-door with <em>Share one picture</em>, the patch falls across both as one.</li>
+door with <em>Share one picture</em>, the patch falls across both as one.
+The look <em><a class="term" data-term="somebodys-in-there" href="somebodys-in-there.html">Somebody's in there</a></em> (in <em>Looks</em>, <em>Edges</em>) goes on a door's surface: the door turns
+black and warm light leaks out all round it onto the wall, with feet going past under it and a
+party when music plays. It adds a surface behind the door for the light
+(<a href="somebodys-in-there.html">Light round a closed door</a>).</li>
 <li><strong>Set up:</strong> <em>Grid</em>, <em>Colour bars</em>, <em>Checker</em>, and <em>Grey ramp</em> open on the non-destructive <strong>Tool
 stage</strong> <a class="term" data-term="overlay" href="canvas.html">overlay</a> above your running show, leaving what they aligned or measured intact when you
 click away or press <kbd>Esc</kbd>.</li>
@@ -229,8 +234,9 @@ music</em>. Some looks have a little more, and only those show it:</p>
 <li>One setting of its own, under its own name: <em>Starfield</em> has <em>How many stars</em>, from none to
 twice the usual sky. It starts where the look always was, so a show made before it looks the
 same. <em><a class="term" data-term="window-light" href="#light-and-set-up">Window light</a></em> has <em>Time of day, 0 follows the clock</em>: at 0 it follows the hour of the
-show, and anywhere from 0 to 24 it holds that hour (13.5 is half past one). Its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> is <code>/source/&lt;id&gt;/dial</code>, a number from 0 to 1 over the whole range, and
-right-clicking it offers a reset, <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI learn</a> and its <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> path like any other setting.</li>
+show, and anywhere from 0 to 24 it holds that hour (13.5 is half past one). <em><a class="term" data-term="somebodys-in-there" href="somebodys-in-there.html">Somebody's in
+there</a></em> has <em>How far the light spills, in % of the door's width</em>, from 2 to 25. Its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> is <code>/source/&lt;id&gt;/dial</code>, a number from 0 to 1 over the whole range, and
+right-clicking it offers a reset, MIDI learn and its <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> path like any other setting.</li>
 <li><em>Start again</em>, on a look with a beginning: <em>Tetris</em> builds its stack from the first few
 blocks. A look like that starts wherever the show's clock happens to be, so <em>Start again</em> runs
 it from its beginning, on the wall too. From another app it is <code>/source/&lt;id&gt;/restart</code>, the same
@@ -254,7 +260,7 @@ morning, unless its <em>Time of day</em> holds another hour).</li>
             <a class="prev" rel="prev" href="focus-map.html"><span>Previous</span>Focus map and room realism</a>
             <a class="next" rel="next" href="media.html"><span>Next</span>Images, video and other content</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

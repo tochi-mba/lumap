@@ -867,7 +867,6 @@ Hour strike mode
 How bright a surface is
 How bright the resting room is
 How deep
-How far the light spills, in % of the door's width
 How loud its sounds are
 How loud the songs are
 How many stars
@@ -1016,14 +1015,10 @@ LibraryState
 Light
 Light (R)
 Light and dark
-Light down the left side
-Light down the right side
 Light on the room's edges
-Light over the top
 Light speed
 Light stays off this object
 Light sweep
-Light the gap along the floor
 Lighting the wall to find the projection
 Line colour
 Link stays open

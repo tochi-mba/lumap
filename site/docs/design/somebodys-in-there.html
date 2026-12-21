@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Make a closed door look as if a bright room is behind it, with somebody in it.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Light round a closed door - lumap docs - REX Technologies">
+  <meta property="og:description" content="Make a closed door look as if a bright room is behind it, with somebody in it.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/design/somebodys-in-there.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/design/somebodys-in-there.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Light round a closed door - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details open><summary>Design</summary><ul>
+            <li><a href="surfaces.html">Surfaces</a></li>
+            <li><a href="corner-pin.html">Corner pin</a></li>
+            <li><a href="bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="canvas.html">The canvas</a></li>
+            <li><a href="whole-room.html">The whole room</a></li>
+            <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="focus-map.html">Focus map and room realism</a></li>
+            <li><a href="library.html">The content library</a></li>
+            <li><a href="media.html">Images, video and other content</a></li>
+            <li><a href="looks.html">Looks</a></li>
+            <li><a href="somebodys-in-there.html" aria-current="page">Light round a closed door</a></li>
+            <li><a href="widgets.html">Widgets</a></li>
+            <li><a href="room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="clocks.html">Clocks</a></li>
+            <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="room-effects.html">Room effects</a></li>
+            <li><a href="design-on-the-room.html">Design on the room</a></li>
+            <li><a href="camera-as-content.html">The camera as content</a></li>
+            <li><a href="screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#put-it-on-the-door">Put it on the door</a></li>
+          <li class="level-2"><a href="#when-the-projector-does-not-reach-every-side">When the projector does not reach every side</a></li>
+          <li class="level-2"><a href="#its-settings">Its settings</a></li>
+          <li class="level-2"><a href="#you-should-see">You should see</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Light round a closed door</li></ol></nav>
+<h1 id="light-round-a-closed-door">Light round a closed door</h1>
+<p>Make a closed door or cupboard look as if there is a bright room behind it, with somebody in it.</p>
+<p>The look <em>Somebody's in there</em> (in <em>Looks</em>, <em>Edges</em>) leaves the door's face black and lets warm
+light leak out all round it: most at the gap along the floor, less up the sides and least over
+the top, fading softly on the wall. About every quarter of a minute somebody walks past inside:
+the shadows of two feet cross the gap, stop, and go on. With music there is a party in there:
+the light pumps with the bass, flares on each beat and turns party colours every two seconds,
+and many feet shuffle about. When the song stops it is one lamp again.</p>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>The door has a surface of its own, with its corners on the door's real edges
+(<a class="term" data-term="corner-pin" href="corner-pin.html">Corner pin</a>). The tighter they are, the more the light looks as if it comes
+through the gap.</li>
+<li>There is room on the wall round the door for the light to fall: the look reaches up to a
+third of the door's width past each side.</li>
+</ul>
+<h2 id="put-it-on-the-door">Put it on the door <a class="heading-link" href="#put-it-on-the-door" aria-label="Link to: Put it on the door"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In <strong>Design</strong>, select the door's surface.</li>
+<li>In the <strong>Library</strong>, filter <em>Looks</em> and press <em>Somebody's in there</em>.</li>
+</ol>
+<p>lumap makes a second surface just behind the door, a little larger on every side, and puts the
+light there. Its name is the door's with <code>-light-behind</code> after it, and it is drawn just before
+the door. The door itself shows black, drawn over the light, so its face is never lit. It is one
+step: one <strong>Undo</strong> takes the second surface away and gives the door back what it showed.</p>
+<p>Moved the door's corners? Put the look on again: the light's surface grows again from where the
+door is now, a side you turned off stays off, and nothing else changes. Putting it on the
+light's own surface puts it round its door.</p>
+<h2 id="when-the-projector-does-not-reach-every-side">When the projector does not reach every side <a class="heading-link" href="#when-the-projector-does-not-reach-every-side" aria-label="Link to: When the projector does not reach every side"><span aria-hidden="true">#</span></a></h2>
+<p>Often the beam ends above the floor, or a sofa stands in front of the door. lumap lights only
+the sides it can: a side whose wall is outside the projector's picture, or in a shadow the room
+scan saw, is turned off when you put the look on. Somebody still walks past: as they cross in front of
+the lamp inside, a soft shadow moves along the top and down the side they are near, so even
+with the floor gap off you see them go by. The door's surface panel lists <strong>Sides of the light</strong>, one switch for each
+side; a side lumap turned off says why, and you can turn any side on or off yourself (a light
+switch beside the door, say). If the projector reaches no side at all, the look is not put on
+and the status line says to move the door's surface or the projector.</p>
+<h2 id="its-settings">Its settings <a class="heading-link" href="#its-settings" aria-label="Link to: Its settings"><span aria-hidden="true">#</span></a></h2>
+<p>Select the light's surface (or its content) to set:</p>
+<ul>
+<li><em>How far the light spills, in % of the door's width</em>: from <code>2</code> to <code>25</code>, <code>10</code> until you move
+it. Its address is <code>/source/look-somebodys-in-there/dial</code>, a number from 0 to 1 over that range.</li>
+<li><em>Tint</em>: the lamp's colour, a warm yellow to start with. The party's colours are its own.</li>
+<li><em>Animation speed</em>: how busy it is in there. At <code>2</code> somebody walks past twice as often.</li>
+<li><em>Move with the music</em>: on to start with. Off, it is one lamp whatever plays.</li>
+</ul>
+<p>Every door you put it on shares these settings, and one black.</p>
+<h2 id="you-should-see">You should see <a class="heading-link" href="#you-should-see" aria-label="Link to: You should see"><span aria-hidden="true">#</span></a></h2>
+<p>On the wall, a soft warm band round the door, brightest under it, and true black on the whole
+door. If light shows on the door's face, its surface is not on the real door: move the corners
+and put the look on again.</p>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="looks.html">Looks</a><span>Ready-made moving pictures you put on a surface with one click.</span></li>
+            <li><a href="library.html">The content library</a><span>Find something to show and put it on a surface.</span></li>
+            <li><a href="corner-pin.html">Corner pin</a><span>Drag four corners until the picture fits the wall.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="looks.html"><span>Previous</span>Looks</a>
+            <a class="next" rel="next" href="widgets.html"><span>Next</span>Widgets</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/somebodys-in-there.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Light%20round%20a%20closed%20door&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fsomebodys-in-there.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>
