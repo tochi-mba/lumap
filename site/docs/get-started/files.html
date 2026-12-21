@@ -200,6 +200,13 @@ Windows; <code>LUMAP_CONFIG_DIR</code> overrides): recent files, <a class="term"
 target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path and whether to
 skip the welcome screen. <em>Start with Windows</em> is not kept there but in Windows' own list of
 start-up apps (see <a class="term" data-term="keep-the-room-running" href="../ambient/after-a-restart.html">Keep the room running</a>).</p>
+<p>If a value in <code>settings.toml</code> cannot be read, only that setting goes back to lumap's own; every
+other setting keeps its value, and the status line names the settings that went back. A bad
+value inside a section, such as <code>[assistant]</code>, loses only that one key. Before lumap writes the
+file again, it keeps the old one beside it as <code>settings.bad.toml</code>, then <code>settings.bad.2.toml</code>,
+<code>settings.bad.3.toml</code> and so on, so a later problem never replaces an earlier copy; the newest
+five copies are kept and older ones are removed. A file that is not readable as settings at all
+is moved aside whole the same way, and lumap starts with its own settings.</p>
 <p><em>Show the start page when lumap opens</em> decides whether you see the welcome screen first or go straight
 to the editor.</p>
 <h2 id="larger-text-and-screen-readers">Larger text and screen readers <a class="heading-link" href="#larger-text-and-screen-readers" aria-label="Link to: Larger text and screen readers"><span aria-hidden="true">#</span></a></h2>

@@ -8,6 +8,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A game you pause stays paused until you resume it, and a freed seat goes to the phone that waited longest.
+- A song that comes back after a long silence joins the show where it is instead of dragging the show back.
+- 108 and 200 megapixel phone photos open again: a single still may be up to 256 megapixels; a GIF or sequence frame up to 100.
+- The Path Light no longer lights a wall you blacked out, and nothing of the night applies during a live show.
+- If one setting in the settings file cannot be read, only that setting goes back to lumap's own and the status line names it; recent shows, ports and everything else are kept, and each damaged file is kept as its own numbered copy (`settings.bad.toml`, `settings.bad.2.toml`, the newest five).
+- A scan's per-reading error is no longer stated about a fifth too large on sharp or blurry walls: about 68 % of fitted readings fall within their stated error, as promised.
+- **Put it back** names a cabinet pulled out from the wall even when it also hides the wall beside it, and no longer moves the picture on a wall too plain to tell a knocked camera from a bumped projector.
+- A camera password is sent only to that camera's own address: a wake-up address in a show file that points elsewhere is called without it, and **Find cameras** only looks at devices on your own network, asks at most 16 of them within about five seconds, and never sends a password.
+- lumap also starts itself again when the graphics card stops answering while drawing its windows, not only inside the renderer.
+- A show file someone sends you can no longer make lumap fetch a web address or open a network share: such a picture, film or song is refused, and the status line names it. Copy a file from a share onto this computer first; a mapped drive letter still works.
 - **Stop** really stops a Claude answer and counts what it had cost. The spending limit is checked before asking Claude, so an answer already paid for is always shown. The companion's day limit resets at your computer's midnight and also covers hand-overs to the Co-Pilot, and a streamed companion answer is one note on the phone instead of dozens.
 - A show file someone sends you can no longer turn on the companion's camera view, the microphone or a widget's internet weather by itself: on your computer they stay off until you tick them, opening the show says which are off and where to turn them on, and shows already in your recent list keep what they had.
 - A phone camera that keeps connecting and dropping is retried every few seconds instead of constantly, and still comes back by itself.

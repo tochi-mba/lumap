@@ -62,7 +62,7 @@ fn hold_alive(root: &Path) -> Option<File> {
 }
 
 /// Removes every sandbox in `temp` but `own` whose process has ended: its marker is not
-/// locked, or it has no marker and has not changed for [`UNMARKED_GRACE`] before `now`. A
+/// locked, or it has no marker and has not changed for `UNMARKED_GRACE` before `now`. A
 /// sandbox whose marker is locked belongs to a live process and is never touched, however
 /// old; a process id the system has reused does not matter, since only the lock is asked.
 pub fn sweep_stale_sandboxes(temp: &Path, own: &Path, now: SystemTime) {

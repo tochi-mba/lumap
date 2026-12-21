@@ -39,7 +39,7 @@ fn crate_of(folder: &str) -> String {
 }
 
 /// True when a panic at `file` came out of the graphics library: the folder just above the
-/// file's `src` is one of [`GRAPHICS_CRATES`] or lumap's renderer.
+/// file's `src` is one of `GRAPHICS_CRATES` or lumap's renderer.
 pub fn graphics(file: &str) -> bool {
     let file = file.replace('\\', "/");
     let parts: Vec<&str> = file.split('/').collect();
