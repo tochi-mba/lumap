@@ -18,6 +18,57 @@ use std::path::{Path, PathBuf};
 /// The file the consents are kept in, inside the settings folder.
 pub const FILE_NAME: &str = "consents.toml";
 
+/// A small file beside the book saying the shows opened here before consents were kept have
+/// been noted. It outlives the book, so a book that is lost or cannot be read never takes
+/// every recent show as agreed again. Its own file, for the reason the book is one.
+pub const MIGRATED_FILE: &str = "consents.migrated";
+
+/// Writes [`MIGRATED_FILE`] into the settings folder `dir` (best effort, logged).
+fn note_migrated(dir: &Path) {
+    let marker = dir.join(MIGRATED_FILE);
+    if marker.exists() {
+        return;
+    }
+    let text = "The shows opened on this computer before lumap kept consents were noted once. \
+                This file stops that happening again if consents.toml is lost.\n";
+    if let Err(e) = write_book(&marker, text) {
+        log::warn!("consents marker not written: {e}");
+    }
+}
+
+/// Writes `text` to `path` whole or not at all: a file beside it first, then renamed over it.
+/// The old file is never removed before the rename has worked; a rename refused for a moment
+/// (an indexer or an antivirus holding the file) is tried again a few times, then given up,
+/// leaving the old file as it was.
+fn write_book(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let name = path
+        .file_name()
+        .map_or_else(|| FILE_NAME.into(), |n| n.to_string_lossy().into_owned());
+    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    let written = std::fs::File::create(&tmp)
+        .and_then(|mut f| f.write_all(text.as_bytes()).and_then(|()| f.sync_all()));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    let mut last = None;
+    for attempt in 0..4u64 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(25 * attempt));
+        }
+        match std::fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = Some(e),
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    Err(last.map_or_else(|| "not renamed".into(), |e| e.to_string()))
+}
+
 /// The three consents of one show.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -168,28 +219,67 @@ pub struct ConsentBook {
 }
 
 impl ConsentBook {
-    /// The book in the settings folder `dir`, noting the shows opened here before (once) when
-    /// it was never written. Unreadable is empty: nothing agreed.
+    /// The book in the settings folder `dir`. The shows opened here before are noted once: only
+    /// when the book was never written and [`MIGRATED_FILE`] says it never was. A book that
+    /// cannot be read is set aside (`consents.bad.toml`, then `consents.bad.2.toml`) and read
+    /// as empty, nothing agreed, and the shows opened before are not taken as agreed again.
     #[must_use]
     pub fn load(dir: &Path) -> Self {
         let file = dir.join(FILE_NAME);
-        let mut book: Self = std::fs::read_to_string(&file)
-            .ok()
-            .and_then(|text| toml::from_str(&text).ok())
-            .unwrap_or_default();
-        if !book.migrated {
+        let noted_before = dir.join(MIGRATED_FILE).exists();
+        let mut book: Self = match std::fs::read_to_string(&file) {
+            Ok(text) => match toml::from_str(&text) {
+                Ok(book) => book,
+                Err(e) => {
+                    match crate::settings::salvage::set_aside(
+                        &file,
+                        crate::settings::salvage::Aside::Move,
+                    ) {
+                        Ok(aside) => log::warn!("consents could not be read ({e}); kept as {aside}"),
+                        Err(why) => log::warn!("consents could not be read ({e}) nor set aside: {why}"),
+                    }
+                    return Self::noted(dir);
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => {
+                // There but not readable now (held by another program): nothing is agreed this
+                // time, and nothing is written over it.
+                log::warn!("consents could not be read: {e}");
+                return Self {
+                    migrated: true,
+                    ..Self::default()
+                };
+            }
+        };
+        if !book.migrated && noted_before {
+            book.migrated = true;
+        } else if !book.migrated {
             book.opened_before = opened_here_before(dir);
             book.migrated = true;
+            note_migrated(dir);
             book.save(dir);
+        } else if !noted_before {
+            // Kept by a lumap from before the marker: the marker now says it too.
+            note_migrated(dir);
         }
         book
+    }
+
+    /// An empty book whose shows opened before were already noted, with the marker written.
+    fn noted(dir: &Path) -> Self {
+        note_migrated(dir);
+        Self {
+            migrated: true,
+            ..Self::default()
+        }
     }
 
     /// Writes the book whole into the settings folder `dir` (best effort, logged).
     pub fn save(&self, dir: &Path) {
         let written = toml::to_string(self)
             .map_err(|e| e.to_string())
-            .and_then(|text| crate::settings::write_whole(&dir.join(FILE_NAME), &text));
+            .and_then(|text| write_book(&dir.join(FILE_NAME), &text));
         if let Err(e) = written {
             log::warn!("consents not kept: {e}");
         }
@@ -321,6 +411,78 @@ mod tests {
         let book = ConsentBook::load(dir.path());
         assert!(book.opened_before.is_empty());
         assert!(book.shows[&show_key(&show)].camera_view);
+    }
+
+    /// A settings folder whose recent list holds `show`, a file that turns everything on.
+    fn recent_show(dir: &Path) -> (PathBuf, Project) {
+        let show = dir.join("sent.lumap.toml");
+        std::fs::write(&show, "").unwrap();
+        let mut settings = crate::settings::Settings::default();
+        settings.push_recent(&show);
+        settings.save_to(&dir.join("settings.toml")).unwrap();
+        let mut p = Project::default();
+        all_on(&mut p);
+        (show, p)
+    }
+
+    #[test]
+    fn a_book_that_cannot_be_read_is_set_aside_and_agrees_to_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (show, mut p) = recent_show(dir.path());
+        // Written half, or by a hand: not a book.
+        let broken = "migrated = \"half a wri";
+        std::fs::write(dir.path().join(FILE_NAME), broken).unwrap();
+        let said = gate(&mut p, Some(&show), Some(dir.path()));
+        assert!(said.is_some(), "the recent show is not taken as agreed");
+        assert!(!p.companion.allow_camera_view && !p.companion.mic.enabled);
+        let aside = std::fs::read_to_string(dir.path().join("consents.bad.toml")).unwrap();
+        assert_eq!(aside, broken, "the old book is kept as it was");
+        // A second broken book gets the next number and the first copy stays.
+        std::fs::write(dir.path().join(FILE_NAME), broken).unwrap();
+        let _ = ConsentBook::load(dir.path());
+        assert!(dir.path().join("consents.bad.2.toml").exists());
+        assert!(dir.path().join("consents.bad.toml").exists());
+    }
+
+    #[test]
+    fn a_lost_book_never_takes_the_recent_shows_as_agreed_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (show, mut p) = recent_show(dir.path());
+        // A book an earlier lumap wrote: migrated, nothing agreed, no marker beside it.
+        std::fs::write(dir.path().join(FILE_NAME), "migrated = true\n").unwrap();
+        assert!(ConsentBook::load(dir.path()).opened_before.is_empty());
+        assert!(dir.path().join(MIGRATED_FILE).exists());
+        std::fs::remove_file(dir.path().join(FILE_NAME)).unwrap();
+        let said = gate(&mut p, Some(&show), Some(dir.path()));
+        assert!(said.is_some(), "the file alone turns nothing on");
+        assert!(!p.companion.allow_camera_view && !p.companion.mic.enabled);
+        assert!(ConsentBook::load(dir.path()).opened_before.is_empty());
+    }
+
+    #[test]
+    fn the_book_is_written_whole_over_the_old_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut book = ConsentBook {
+            migrated: true,
+            ..ConsentBook::default()
+        };
+        book.set("a", ShowConsents {
+            camera_view: true,
+            ..ShowConsents::default()
+        });
+        book.save(dir.path());
+        book.set("b", ShowConsents {
+            microphone: true,
+            ..ShowConsents::default()
+        });
+        book.save(dir.path());
+        assert_eq!(ConsentBook::load(dir.path()), book);
+        let left: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 
     #[test]
