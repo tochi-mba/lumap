@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [cues.md, go-live.md]
 ---
 # The Perform console
@@ -39,4 +39,6 @@ Perform is the console. Its layout:
 **The countdown.** Tick *Countdown* on the Cues tab, set how long it is *lasting* and what it is
 *saying* (*Show starting* if left empty). The first GO then counts down on the projectors
 instead of fading: GO reads *GO NOW (8 s)*, a pill shows the message and the seconds left, and
-*Cancel countdown* stops it. Pressing *GO NOW* skips the rest of the countdown.
+*Cancel countdown* stops it. Pressing *GO NOW* skips the rest of the countdown. GO of one cue,
+from the cue list, the phone or a controller, also ends the countdown, and the show stays on
+that cue.

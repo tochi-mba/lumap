@@ -50,11 +50,16 @@ pub struct Transport {
 
 impl Editor {
     /// GO a cue by index. The first cue starts the music; a cue on the show's timeline moves
-    /// the music to its place.
+    /// the music to its place. A pre-show countdown still running ends here.
     pub fn cue_go(&mut self, index: usize, now: f64) -> bool {
         let Some(cue) = self.project.cues.get(index).cloned() else {
             return false;
         };
+        // However the cue was asked for (by name, Back, the list), the show has started: a
+        // countdown still running would otherwise fire its own cue at zero, over this one.
+        if self.countdown.take().is_some() {
+            self.remote_dirty = true;
+        }
         self.request_stage_owner(super::stage::StageTarget::Show, &cue.name);
         // By its number: a cue's name is often a song's.
         log::info!(

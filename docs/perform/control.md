@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-21
 related: [../reference/osc.md, ../interactive/phone-remote.md]
 ---
 # OSC and MIDI
@@ -62,6 +62,8 @@ value, so a TouchOSC or Lemur layout follows the app.
    upside down. Then **Learn fader** (0-127 scaled over that range), **Learn button** (sends
    `true` on press, for GO and restart) or **Learn switch** (`true` on press, `false` on
    release, for blackout and visibility).
+   Learning still waiting when the show goes live learns nothing, as the show is locked: the
+   control you press does what it is already mapped to.
 3. Move the control. The mapping is saved in the project. Each mapped control has a row: a
    fader's range can be changed there, and *Forget* removes that one control and leaves any
    other control on the same address alone.

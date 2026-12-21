@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related: [../perform/control.md, cli.md]
 ---
 # OSC addresses
@@ -14,13 +14,15 @@ To copy the address of something on screen, right-click its slider and choose **
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
-| `/cue/go` | GO the next cue | nothing | `/cue/go` | no |
-| `/cue/<id>/go` | GO one cue | nothing | `/cue/opening/go` | no |
-| `/cue/back` | Back to the cue before | nothing | `/cue/back` | no |
+| `/cue/go` | GO the next cue | nothing, or 1; 0 is ignored | `/cue/go` | no |
+| `/cue/<id>/go` | GO one cue | nothing, or 1; 0 is ignored | `/cue/opening/go` | no |
+| `/cue/back` | Back to the cue before | nothing, or 1; 0 is ignored | `/cue/back` | no |
 | `/cue/stop` | Stop the fade, the list and the music | nothing | `/cue/stop` | no |
 | `/cue/pause` | Hold the show: fade, next cue, music | nothing, or 1; 0 is ignored | `/cue/pause 1` | no |
 | `/cue/resume` | Let a paused show run on | nothing, or 1; 0 is ignored | `/cue/resume 1` | no |
 | `/cue/seek` | Move the show and its music to this time | seconds | `/cue/seek 90` | no |
+
+A button on a control surface often sends 1 when it is pressed and 0 when it is let go. lumap hears the 0 and does nothing with it, so letting go of a GO, Back, Pause or Resume button never fires it a second time. A GO of one cue while the pre-show countdown runs ends the countdown, and the show stays on that cue.
 
 ## /show
 

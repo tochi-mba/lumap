@@ -56,21 +56,23 @@ impl Editor {
         now: f64,
         kin: &[ParamPatch],
     ) -> bool {
+        // A button that sends 1 when pressed and 0 when let go: the letting go is heard and
+        // does nothing, so it neither fires GO again nor undoes its own press.
+        let released = patch.value.as_bool() == Some(false);
         match segs {
-            ["cue", "go"] => self.cue_go_with_countdown(None, now),
-            ["cue", "back"] => self.cue_back(now),
+            ["cue", "go"] => released || self.cue_go_with_countdown(None, now),
+            ["cue", "back"] => released || self.cue_back(now),
             ["cue", "stop"] => {
                 self.cue_stop();
                 true
             }
-            // A button that sends 0 when it is let go does not undo its own press.
-            ["cue", "pause"] => patch.value.as_bool() == Some(false) || self.pause_show(now),
-            ["cue", "resume"] => patch.value.as_bool() == Some(false) || self.resume_show(now),
+            ["cue", "pause"] => released || self.pause_show(now),
+            ["cue", "resume"] => released || self.resume_show(now),
             ["cue", "seek"] => match patch.value {
                 ParamValue::Number(at) => self.seek_show(at, now),
                 _ => false,
             },
-            ["cue", id, "go"] => self.cue_go_id(id, now),
+            ["cue", id, "go"] => released || self.cue_go_id(id, now),
             ["paint", id, "clear"] => super::super::room::clear_paint(id),
             ["record", verb] => self.record_control(verb, &patch.value),
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
@@ -357,6 +359,12 @@ impl Editor {
     /// Handles one MIDI event: completes learn mode, or applies the mapped patches.
     pub fn handle_midi_event(&mut self, event: MidiEvent, now: f64) -> usize {
         self.last_midi = Some(event);
+        // Learning left armed when the show went live: the show is locked, so nothing can be
+        // learned, and the press does what it is mapped to instead of being eaten.
+        if self.show_mode && self.midi_learn.take().is_some() {
+            self.midi_learn_range = None;
+            self.status = "not mapped: the show is locked while it is live".into();
+        }
         if let Some((address, mode)) = self.midi_learn.take() {
             let key = event.key;
             let (min, max) = self.midi_learn_range.take().unwrap_or((0.0, 1.0));
