@@ -103,10 +103,11 @@ pub fn now_unix() -> u64 {
 }
 
 impl Updater {
-    /// An updater for the running build, fetching with `curl`.
+    /// An updater for the running build, fetching with `curl` (with nothing at all in a test
+    /// build: see [`worker::default_fetcher`]).
     pub fn new() -> Self {
-        let mut updater = Self::with(
-            worker::Curl,
+        let mut updater = Self::with_shared(
+            worker::default_fetcher(),
             downloads_dir(),
             Version::running(),
             Instant::now(),
@@ -115,15 +116,26 @@ impl Updater {
         updater
     }
 
-    /// An updater with every outside dependency passed in.
+    /// An updater with every outside dependency passed in. The rules in [`flow`] hold the
+    /// same whatever fetches: this only changes where releases come from.
     pub fn with(
         fetcher: impl Fetcher + Sync,
         dir: PathBuf,
         running: Option<Version>,
         launched: Instant,
     ) -> Self {
+        Self::with_shared(std::sync::Arc::new(fetcher), dir, running, launched)
+    }
+
+    /// [`Updater::with`] for a fetcher already shared.
+    pub fn with_shared(
+        fetcher: std::sync::Arc<dyn Fetcher + Sync>,
+        dir: PathBuf,
+        running: Option<Version>,
+        launched: Instant,
+    ) -> Self {
         Self {
-            worker: Worker::new(fetcher),
+            worker: Worker::shared(fetcher),
             dir,
             launched,
             running,

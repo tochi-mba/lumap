@@ -4,7 +4,8 @@
 //!
 //! Fetching goes through [`Fetcher`]. The default one runs `curl`, which Windows 10 1803+ (the
 //! installer's floor), macOS and nearly every Linux ship, so lumap carries no HTTP stack; the
-//! tests use a fake.
+//! tests use a fake. A test build (see [`crate::folders::TEST_SANDBOX`]) never reaches the
+//! network: its default fetcher is [`NoNetwork`], and [`Curl`] itself refuses to run in one.
 
 use super::flow::Pending;
 use super::offer::{
@@ -13,6 +14,7 @@ use super::offer::{
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 
 /// Something that fetches URLs.
 pub trait Fetcher: Send + 'static {
@@ -22,7 +24,34 @@ pub trait Fetcher: Send + 'static {
     fn download(&self, url: &str, to: &Path) -> Result<(), String>;
 }
 
+/// Why a test build fetches nothing.
+pub const NO_NETWORK_IN_TESTS: &str = "a test build never reaches the network";
+
+/// A fetcher that refuses everything: the default in a test build.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoNetwork;
+
+impl Fetcher for NoNetwork {
+    fn text(&self, _url: &str) -> Result<String, String> {
+        Err(NO_NETWORK_IN_TESTS.into())
+    }
+
+    fn download(&self, _url: &str, _to: &Path) -> Result<(), String> {
+        Err(NO_NETWORK_IN_TESTS.into())
+    }
+}
+
+/// The fetcher the running app uses: [`Curl`], or [`NoNetwork`] in a test build.
+pub fn default_fetcher() -> Arc<dyn Fetcher + Sync> {
+    if crate::folders::TEST_SANDBOX {
+        Arc::new(NoNetwork)
+    } else {
+        Arc::new(Curl)
+    }
+}
+
 /// `curl` from the PATH, following redirects, failing on HTTP errors, with a time limit.
+/// Refuses in a test build, so no test can reach the real network through it.
 #[derive(Debug, Clone, Default)]
 pub struct Curl;
 
@@ -48,6 +77,9 @@ impl Curl {
 
 impl Fetcher for Curl {
     fn text(&self, url: &str) -> Result<String, String> {
+        if crate::folders::TEST_SANDBOX {
+            return NoNetwork.text(url);
+        }
         let out = Self::command(url, 30)
             .output()
             .map_err(|e| format!("cannot run curl: {e}"))?;
@@ -58,6 +90,9 @@ impl Fetcher for Curl {
     }
 
     fn download(&self, url: &str, to: &Path) -> Result<(), String> {
+        if crate::folders::TEST_SANDBOX {
+            return NoNetwork.download(url, to);
+        }
         let out = Self::command(url, 1800)
             .arg("--output")
             .arg(to)
@@ -167,7 +202,7 @@ pub fn launch_installer(installer: &Path) -> Result<(), String> {
 pub struct Worker {
     tx: Sender<Event>,
     rx: Receiver<Event>,
-    fetcher: std::sync::Arc<dyn Fetcher + Sync>,
+    fetcher: Arc<dyn Fetcher + Sync>,
     busy: bool,
 }
 
@@ -182,11 +217,16 @@ impl std::fmt::Debug for Worker {
 impl Worker {
     /// A worker that fetches with `fetcher`.
     pub fn new(fetcher: impl Fetcher + Sync) -> Self {
+        Self::shared(Arc::new(fetcher))
+    }
+
+    /// A worker that fetches with a fetcher already shared.
+    pub fn shared(fetcher: Arc<dyn Fetcher + Sync>) -> Self {
         let (tx, rx) = channel();
         Self {
             tx,
             rx,
-            fetcher: std::sync::Arc::new(fetcher),
+            fetcher,
             busy: false,
         }
     }
@@ -202,7 +242,7 @@ impl Worker {
             return;
         }
         self.busy = true;
-        let (tx, fetcher) = (self.tx.clone(), std::sync::Arc::clone(&self.fetcher));
+        let (tx, fetcher) = (self.tx.clone(), Arc::clone(&self.fetcher));
         self.spawn(move || {
             let _ = tx.send(Event::Checked(check(fetcher.as_ref(), current)));
         });
@@ -214,7 +254,7 @@ impl Worker {
             return;
         }
         self.busy = true;
-        let (tx, fetcher) = (self.tx.clone(), std::sync::Arc::clone(&self.fetcher));
+        let (tx, fetcher) = (self.tx.clone(), Arc::clone(&self.fetcher));
         self.spawn(move || {
             let _ = tx.send(Event::Downloaded(download(
                 fetcher.as_ref(),
@@ -434,16 +474,41 @@ mod tests {
     }
 
     #[test]
-    fn curl_reports_a_bad_url_as_an_error() {
-        // A URL curl cannot resolve, so this passes offline too. Skipped when curl is absent.
-        if Command::new("curl").arg("--version").output().is_err() {
-            return;
-        }
-        assert!(Curl.text("http://invalid.invalid/x").is_err());
+    fn a_test_build_never_reaches_the_network() {
+        const { assert!(crate::folders::TEST_SANDBOX) };
         let dir = tempfile::tempdir().unwrap();
-        assert!(Curl
-            .download("http://invalid.invalid/x", &dir.path().join("x"))
-            .is_err());
+        let to = dir.path().join("x");
+        let fetchers: [Arc<dyn Fetcher + Sync>; 3] =
+            [default_fetcher(), Arc::new(Curl), Arc::new(NoNetwork)];
+        for fetcher in fetchers {
+            assert_eq!(
+                fetcher.text(LATEST_RELEASE_API),
+                Err(NO_NETWORK_IN_TESTS.into())
+            );
+            assert_eq!(fetcher.download(EXE, &to), Err(NO_NETWORK_IN_TESTS.into()));
+        }
+        assert!(!to.exists());
+        let mut w = Worker::shared(default_fetcher());
+        w.start_check(Version(0, 3, 0));
+        let event = w.wait(Duration::from_secs(10)).unwrap();
+        assert_eq!(event, Event::Checked(Err(NO_NETWORK_IN_TESTS.into())));
+    }
+
+    #[test]
+    fn curl_is_asked_for_the_url_with_a_time_limit_and_a_bad_installer_is_reported() {
+        let c = Curl::command("https://example.invalid/x", 30);
+        let args: Vec<_> = c
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("https://example.invalid/x")
+        );
+        for flag in ["--fail", "--location", "--max-time", "30"] {
+            assert!(args.iter().any(|a| a == flag), "{flag} in {args:?}");
+        }
+        let dir = tempfile::tempdir().unwrap();
         assert!(launch_installer(&dir.path().join("missing-Setup.exe")).is_err());
     }
 }

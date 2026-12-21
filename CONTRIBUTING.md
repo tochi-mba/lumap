@@ -28,7 +28,11 @@ Windows.
   lumap-session turns that feature on too. A `lumap` binary built that way (by `cargo test`,
   or `--all-features`) says `(test sandbox)` in `lumap --version` and logs a warning at start;
   the installer smoke test and the macOS CI step refuse it, and `cargo build -p lumap-app`
-  builds the real one again.
+  builds the real one again. Each test process locks a marker in its folder; the next test run
+  removes the folders whose marker nobody holds (their process has ended), never a live one.
+- A test never reaches the network for updates. In a test build the updater's default fetcher
+  refuses everything and `Curl` refuses to run; a test that needs releases puts a fake
+  `Fetcher` in with `Updater::with` (see `ui_tests/update_tests.rs`).
 - `crates/lumap-app/src/editor/ui_tests/` drives the real egui UI through its accessibility
   tree with `egui_kittest`. Give every interactive widget an accessible name, use ASCII
   labels (the default font has no arrows or icons) and unique button texts.
