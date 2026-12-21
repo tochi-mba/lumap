@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A phone camera lumap starts again by itself now reopens on lumap's own pauses, instead of waiting a few extra seconds on top of them.
+- The Co-Pilot's spend count now prices cached input at each Claude model's own rate.
+- While lumap is asking an action camera for its picture, its card says so and nothing offers to ask it again, and a check of its address waits its turn.
+- Stopping a network camera no longer holds up the picture while its ffmpeg closes.
 - A phone, OSC, MIDI, a rule or a cue can no longer change which file, folder or weather town a widget uses: set them in the widget's inspector. A widget reads at most 1 MiB of a text file and opens only ordinary files, so a show naming a pipe or a device such as COM1 shows the widget's typed text instead of freezing photo and text widgets.
 - Saving a show over another show's file with Save As no longer deletes that file's unsaved autosave: it is kept and offered the next time that file opens, clearly marked as the older show's work.
 - A phone on the Wi-Fi can no longer fill lumap's memory or its remembered-phones file by joining, drawing or redeeming a link over and over: past generous limits a phone that came in without Allow is told "This computer already remembers as many phones as it can", a phone you press Allow for always gets in, a seated player keeps their seat however many phones join, and a guest's sketchpad shows only the walls they may draw on.
