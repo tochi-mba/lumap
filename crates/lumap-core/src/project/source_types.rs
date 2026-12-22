@@ -164,6 +164,9 @@ pub enum GeneratorKind {
     StainedGlassWaltz,
     /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
     StopmotionVillage,
+    /// A fuse fizzing round the frame, that ends in a burst of sparks, a flag that says BANG or
+    /// a candle lit in the middle.
+    LitFuse,
 }
 
 /// Built-in test patterns.

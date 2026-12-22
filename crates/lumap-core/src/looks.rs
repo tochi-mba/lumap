@@ -456,6 +456,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Warm light leaking out all round a closed door, and feet going past under it. With music, a party. Put it on a door's surface.",
     },
     Look {
+        name: "The lit fuse",
+        kind: GeneratorKind::LitFuse,
+        color: [1.0, 0.78, 0.5, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Add, audio_reactive: true,
+        blurb: "A fuse fizzes round the frame, and everyone waits to see how it ends. For a door or a picture frame.",
+    },
+    Look {
         name: "Breathing bricks",
         kind: GeneratorKind::Bricks,
         color: [1.0, 0.85, 0.65, 1.0],

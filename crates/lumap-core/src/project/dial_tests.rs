@@ -78,6 +78,7 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         dials,
         [
             GeneratorKind::SomebodysInThere,
+            GeneratorKind::LitFuse,
             GeneratorKind::Stars,
             GeneratorKind::WindowLight
         ]
@@ -88,10 +89,31 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         assert!(d.label.is_ascii(), "{kind:?}");
     }
     assert!(GeneratorKind::Blocks.has_beginning());
+    assert!(GeneratorKind::LitFuse.has_beginning());
     assert!(!GeneratorKind::Plasma.has_beginning());
     assert!(GeneratorKind::SunShafts.knows_the_hour());
     assert!(GeneratorKind::WindowLight.knows_the_hour());
     assert!(!GeneratorKind::Stars.knows_the_hour());
+}
+
+#[test]
+fn the_lit_fuse_burns_from_10_seconds_to_10_minutes_and_45_seconds_as_it_comes() {
+    let d = GeneratorKind::LitFuse.dial().unwrap();
+    assert_eq!(d.label, "Seconds to burn (10 to 600)");
+    assert_eq!(d.value(None), 45.0);
+    assert_eq!(d.value(Some(0.0)), 10.0);
+    assert_eq!(d.value(Some(1.0)), 600.0);
+    assert_eq!(d.value(Some(d.at(20.0))), 20.0);
+    // A file names it in snake case.
+    let p = with_look("lit_fuse");
+    assert!(matches!(
+        kind(&p),
+        SourceKind::Generator {
+            pattern: GeneratorKind::LitFuse,
+            dial: None,
+            ..
+        }
+    ));
 }
 
 #[test]

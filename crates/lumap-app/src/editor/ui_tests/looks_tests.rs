@@ -299,3 +299,39 @@ fn a_door_with_no_wall_in_the_picture_is_refused_in_plain_words() {
     assert_eq!(state.editor.project.surfaces, before.surfaces);
     assert_eq!(state.editor.status, lumap_core::behind_door::sides::NOWHERE);
 }
+
+#[test]
+fn the_lit_fuse_goes_on_a_surface_and_starts_again_from_its_settings() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "The lit fuse");
+    let restarts = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        match p.source("look-the-lit-fuse").unwrap().kind {
+            SourceKind::Generator {
+                pattern: GeneratorKind::LitFuse,
+                audio_reactive: true,
+                restart_token,
+                ..
+            } => restart_token,
+            ref other => panic!("{other:?}"),
+        }
+    };
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, "look-the-lit-fuse");
+    assert_eq!(restarts(&h), 0);
+    // One undo takes it off the surface, and Redo puts it back.
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+    click(&mut h, "Redo");
+    // Its settings show its dial and Start again, and one press is one new fuse.
+    h.state_mut().editor.selection = Selection::Source("look-the-lit-fuse".into());
+    settle(&mut h);
+    let dial = h.query_all_by_label("Seconds to burn (10 to 600)").count();
+    assert!(dial >= 1, "the dial, by its own name");
+    click(&mut h, "Start again");
+    assert_eq!(restarts(&h), 1);
+}

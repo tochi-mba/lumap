@@ -129,6 +129,12 @@ impl GeneratorKind {
                 default: 8.0 / 23.0,
                 whole: true,
             }),
+            Self::LitFuse => Some(Dial {
+                label: "Seconds to burn (10 to 600)",
+                range: (10.0, 600.0),
+                default: 35.0 / 590.0,
+                whole: true,
+            }),
             Self::WindowLight => Some(Dial {
                 label: "Time of day, 0 follows the clock",
                 range: (0.0, 24.0),
@@ -144,7 +150,7 @@ impl GeneratorKind {
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks)
+        matches!(self, Self::Blocks | Self::LitFuse)
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
@@ -155,7 +161,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -194,6 +200,7 @@ impl GeneratorKind {
         Self::Outline,
         Self::Scan,
         Self::SomebodysInThere,
+        Self::LitFuse,
         Self::Bricks,
         Self::Windows,
         Self::Blocks,
@@ -258,9 +265,11 @@ impl GeneratorKind {
             | Self::Strobe
             | Self::Radar
             | Self::GridPulse => GeneratorCategory::Classic,
-            Self::EdgeChase | Self::Outline | Self::Scan | Self::SomebodysInThere => {
-                GeneratorCategory::Edges
-            }
+            Self::EdgeChase
+            | Self::Outline
+            | Self::Scan
+            | Self::SomebodysInThere
+            | Self::LitFuse => GeneratorCategory::Edges,
             Self::Bricks
             | Self::Windows
             | Self::Blocks
@@ -344,6 +353,7 @@ impl GeneratorKind {
             Self::SunShafts => "Sun shafts",
             Self::WindowLight => "Window light",
             Self::SomebodysInThere => "Somebody's in there",
+            Self::LitFuse => "The lit fuse",
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
             Self::HearthEmbers => "Hearth embers",
