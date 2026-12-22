@@ -49,8 +49,12 @@ fn todo_words(cfg: &WidgetConfig) -> String {
     if let Some(file) = files::todo_text(&cfg.path) {
         return file;
     }
-    let sample = WidgetConfig::preset(WidgetKind::TodoList).text;
-    if !cfg.path.trim().is_empty() && cfg.text == sample {
+    // The list a new one starts with, and what a show file with no `text` in it is given.
+    let samples = [
+        WidgetConfig::preset(WidgetKind::TodoList).text,
+        WidgetConfig::default().text,
+    ];
+    if !cfg.path.trim().is_empty() && samples.contains(&cfg.text) {
         return String::new();
     }
     cfg.text.clone()
@@ -272,11 +276,15 @@ mod tests {
         assert!(items.iter().all(|(done, _)| !done));
         // 34 open, five of them shown.
         assert_eq!(more.as_deref(), Some("+29 more to do"));
-        // On the wall it is not the list of its five first open items: the count is drawn.
-        let short = "Task 7\nTask 8\nTask 9\nTask 10\nTask 11";
+        // One more open item changes the count and nothing else, so on the wall a different
+        // picture is the count drawn; a longer name for an item left out changes nothing.
         let long = draw(&widget(WidgetKind::TodoList, &forty()), WIDGET_SIZE);
-        let first = draw(&widget(WidgetKind::TodoList, short), WIDGET_SIZE);
-        assert!(long != first, "the count is drawn");
+        let more = format!("{}\nTask 41", forty());
+        let more = draw(&widget(WidgetKind::TodoList, &more), WIDGET_SIZE);
+        assert!(long != more, "the count is drawn");
+        let renamed = forty().replace("Task 40", "Another name for it");
+        let renamed = draw(&widget(WidgetKind::TodoList, &renamed), WIDGET_SIZE);
+        assert!(long == renamed, "what is left out is only counted");
     }
 
     #[test]
@@ -290,6 +298,14 @@ mod tests {
         let (items, more) = todo_rows(&format!("[x] z\n{full}"), 6);
         assert_eq!(labels(&items), ["c", "d", "e", "f", "z"]);
         assert_eq!(more.as_deref(), Some("+2 more done"));
+        // One too many and all open: two make way for the count. All done; and nothing at all.
+        let (items, more) = todo_rows("a\nb\nc\nd\ne\nf\ng", 6);
+        assert_eq!(labels(&items), ["a", "b", "c", "d", "e"]);
+        assert_eq!(more.as_deref(), Some("+2 more to do"));
+        let (items, more) = todo_rows(&"[x] a\n".repeat(9), 6);
+        assert_eq!(items.len(), 5);
+        assert_eq!(more.as_deref(), Some("+4 more done"));
+        assert_eq!(todo_rows("[x]\n[ ]\n", 6), (Vec::new(), None));
         // The wall draws the same: where a line stands in the text does not hide it.
         let done_first = draw(&widget(WidgetKind::TodoList, "[x] a\n[ ] b"), WIDGET_SIZE);
         let open_first = draw(&widget(WidgetKind::TodoList, "[ ] b\n[x] a"), WIDGET_SIZE);
@@ -323,7 +339,8 @@ mod tests {
         let listed = |file: &str, typed: &str| {
             let mut cfg = widget(WidgetKind::TodoList, typed);
             cfg.path = dir.join(file).to_string_lossy().to_string();
-            // Drawn before the file is read too: the sample must not flash up meanwhile.
+            // Drawn before the file is read too: the sample must not flash up meanwhile. A
+            // file never asked for before is only asked for here, so this is never too late.
             let before = draw(&cfg, WIDGET_SIZE);
             assert!(super::super::wait_for_files(Duration::from_secs(20)));
             (before, draw(&cfg, WIDGET_SIZE))
@@ -336,6 +353,8 @@ mod tests {
         assert_eq!(body_lit(&listed("empty.txt", "Buy bread").1), 0);
         // No such file: never the sample, but what somebody typed still stands in for it.
         assert_eq!(body_lit(&listed("gone.txt", &sample).1), 0);
+        let unset = WidgetConfig::default().text;
+        assert_eq!(body_lit(&listed("gone.txt", &unset).1), 0);
         let bread = draw(&widget(WidgetKind::TodoList, "Buy bread"), WIDGET_SIZE);
         assert!(
             listed("gone.txt", "Buy bread").1 == bread,
@@ -401,13 +420,14 @@ mod tests {
                 }
             }
             // Without a font only the boxes are drawn: down the middle of a box its top and its
-            // bottom, two marks each, none running into the next.
+            // bottom, two marks each, with whole dark pixels between them and between boxes, so
+            // any light at all counts and no brightness is guessed at.
             let cfg = widget(WidgetKind::TodoList, &forty());
             let f = render_widget_frame(&cfg, size.0, size.1, &WidgetTime::sample(), None, None);
             let left = Boxes::of(size.0, size.1).body[0] as u32;
             let marks = (left..left + 24)
                 .map(|x| {
-                    let lit = |y: u32| light(&f, x, y) > 60;
+                    let lit = |y: u32| light(&f, x, y) > 0;
                     (1..f.height).filter(|&y| lit(y) && !lit(y - 1)).count()
                 })
                 .max();

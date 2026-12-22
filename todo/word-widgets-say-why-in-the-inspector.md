@@ -13,6 +13,20 @@ draws nothing when there is nothing true to say, so the computer has to say why.
 speaks only of a weather fetch that failed (`weather_trouble`): not of an internet box ticked with no
 place typed, nor of a first forecast still on its way, nor of the other three widgets.
 
+This must land together with the drawing change, or a person gets a blank widget and no reason.
+
+Every state that draws nothing, or less than it could, and needs its own line:
+- weather, internet not ticked and no words typed;
+- weather, internet ticked and no place typed (blank, and nothing says so anywhere today);
+- weather, a place typed and the first forecast still on its way;
+- to-do, no file named and no words typed;
+- to-do, a file named that is not there or cannot be read (also: too large, not UTF-8, on a network
+  share): say so, and say whether the typed words stand in for it or the list is blank;
+- to-do, a file named that is empty;
+- to-do, everything done: the wall shows the ticked items, so say "All 4 done";
+- quote with no lines; note with no words.
+Already said today: a forecast that could not be had (no internet, no such place), by `weather_says`.
+
 In the inspector, the truth in words with the next step:
 - "No weather yet. Tick Allow internet fetch, or type today's weather below."
 - "Weather from 14:10. The last try failed: no internet." (`Forecasts::says` has the time and the

@@ -2,7 +2,7 @@
 id: weather-with-no-sky-is-not-clear
 title: A forecast that does not say what the sky is must not say Clear
 status: open
-priority: 2
+priority: 1
 area: library
 files: [crates/lumap-sources/src/widget/weather.rs]
 depends: []

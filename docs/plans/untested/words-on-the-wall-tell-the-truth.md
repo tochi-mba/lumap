@@ -2,6 +2,10 @@
 
 Written, not built or run. Read against the source only; no picture has been looked at.
 
+**Land this TOGETHER with `word-widgets-say-why-in-the-inspector`.** On its own it leaves a blank widget
+with no reason anywhere in some states, above all a weather widget with *Allow internet fetch* ticked
+and no place typed.
+
 ## Files changed
 
 - `crates/lumap-sources/src/widget/words.rs`:
@@ -54,7 +58,7 @@ the file, the day or the settings do. No brightness was changed, up or down.
 - Tick an item in the file: it moves below the open ones within about two seconds.
 - Empty the note and the quotes: only the title (and the *Card* or *Editorial* frame) is left.
 - Tick *Allow internet fetch (opt-in)* with no place typed: the wall is blank and the inspector does
-  not yet say why (`word-widgets-say-why-in-the-inspector`). Decide if that part should land with this.
+  not yet say why (`word-widgets-say-why-in-the-inspector`): that part should land with this.
 
 ## To check on the real rig
 
@@ -65,13 +69,9 @@ the file, the day or the settings do. No brightness was changed, up or down.
 
 - "+29 more to do" counts only what is still to do, not the done ones also left out. The to-do said
   "+12 more"; that would have counted finished tasks as if they were waiting.
-- `the_words_keep_inside_the_widget_at_every_shape` counts box edges by brightness in a picture nobody
-  has seen; a wrong threshold would fail there and not in the product. Real widgets are drawn only at
-  448x288 and 720x288 today.
-- `a_list_from_a_file_is_the_files_or_nothing` uses the one shared file loader and expects the first
-  draw to come before the file is read.
+- Real widgets are drawn only at 448x288 and 720x288 today; the other shapes are only in a test.
 - Comparing the typed words with the preset's to know the sample: right only while the sample stays
-  word for word. An older sample in an old show would still be drawn.
+  word for word (it always has, see the second reading).
 - `-- Weather in Lagos` is kept as the quiet state of a forecast that could not be had.
 - On a very narrow widget a long word in a quote or note is cut across two lines (`wrap_lines` in
   `layout.rs`, another writer's file). Not changed.
@@ -100,4 +100,56 @@ instruction."
   lets `todo_rows` pass the whole text.
 - The sentences *Type the place the weather is for* and *Fetching the weather for ...* are still made in
   `forecasts.rs` and pinned by its tests, but the wall no longer draws them.
-- The three new to-dos above.
+- The three new to-dos above, and `to-do-files-from-other-apps-read-right` from the second reading.
+
+## Second reading
+
+Read by someone who did not write it; nothing built, run or looked at. Verdict: ready for the lane,
+to land with `word-widgets-say-why-in-the-inspector`.
+
+Checked:
+
+- *As a compiler*: names, visibility, borrows, types and the allowed lints in every changed line; nothing
+  found. Most likely to be refused: nothing in particular.
+- *`todo_items` one line at a time*: the same as the whole text without the limit of eight. It has no
+  state between lines, trims each line (so a stray carriage return goes), drops blank ones, cuts only at
+  ASCII marks, and has no comments. A long item is cut with `...` by `Ctx::line`, never given a second row.
+  A file of the largest size allowed (`TEXT_CAP`) is now read through at each redraw, once a second,
+  where before it stopped at eight items.
+- *Paths to the wall for made-up words*: a widget reaches the wall only through `WidgetSource`, which
+  replaces the words of a weather widget allowed the internet, so its typed sample cannot show. Still
+  drawn, and the job of `new-word-widgets-start-with-nothing-made-up`: every sample of a new widget with
+  no file and no internet, and the words of a show file with no `text`.
+- *Older samples*: the to-do sample has had the same words in every version of `widget.rs` in the history.
+  The note and the weather had other samples on 12 and 13 December 2026; neither is compared here, so
+  they went into that to-do.
+- *Real words hidden*: only a to-do list that names a file which cannot be read, and whose typed words are
+  the sample letter for letter. With no file named the same words are drawn, and a note or a quote is
+  never compared, so "Dinner at eight. Back soon!" is drawn. Not worth guarding.
+- *Count row*: six fit; seven open give five and "+2 more to do"; five open and two done give "+2 more
+  done"; six open and one done give "+1 more to do" (the done one is not mentioned); all done and none
+  are right. On a body too low for six rows the same holds with fewer.
+- *The file test is not a race*: a file never asked for answers "not read yet" and is only then asked for,
+  so the first draw cannot come too late, however fast the loader is.
+- *A missing `weather_code` is "Clear"*: confirmed in `parse_forecast` (`unwrap_or(0)`) and `sky(0)`. An
+  invented fact on the wall, so that to-do is now priority 1.
+
+Fixed:
+
+- `todo_words`: the words a show file with no `text` is given ("Quiet light shapes the room.") are no
+  longer drawn as a task when the named file cannot be read; with a test.
+- The box test counts any light instead of light over a guessed brightness: an edge is 1.5 pixels wide
+  and the gaps at least three, so the count holds whatever the colour or peak.
+- "The count is drawn" compared six rows with five, which differ even with no count. It now compares
+  two lists that differ only in the number left out.
+- Asserts for seven open, all done and nothing at all.
+
+Risks left:
+
+- A file replaced by its editor (gone for a moment) blanks the list until the next look, about two
+  seconds, where before the sample came up.
+- `- [x] done` and a file with a byte order mark show finished items as open: not new, but they now come
+  first. To-do `to-do-files-from-other-apps-read-right`.
+- The branch for `widgets-drawn-for-the-wall` also edits `words.rs`. This one changes `quote`, `todo`,
+  `message` and `weather`, adds `todo_words`, `todo_rows`, `TODO_ROWS`, `TODO_ROW` and the file's first test
+  module. In `todo` keep both: that branch wraps an item on a tall shape inside the same loop.
