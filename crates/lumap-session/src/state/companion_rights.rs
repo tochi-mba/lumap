@@ -18,6 +18,7 @@ use lumap_core::companion::rights::{
     local_intent_right, may_say_yes, spend_right, CompanionAsker, CompanionRight,
     GUEST_CHANGE_COOLDOWN_SECS,
 };
+use lumap_core::companion::turn::{says_no, says_yes};
 use lumap_core::companion::understand::LocalIntent;
 use lumap_core::companion::{CompanionCommand, CompanionMood};
 use std::sync::Arc;
@@ -224,28 +225,6 @@ fn bus_form(cmd: &CompanionCommand) -> Option<Command> {
         CompanionCommand::SetEnabled(enabled) => Command::SetCompanionEnabled { enabled },
         _ => return None,
     })
-}
-
-/// True when `text` says yes to a question.
-fn says_yes(text: &str) -> bool {
-    matches!(
-        text.trim()
-            .trim_end_matches(['.', '!'])
-            .to_ascii_lowercase()
-            .as_str(),
-        "yes" | "yeah" | "yep" | "ok" | "okay" | "sure" | "do it" | "go ahead" | "yes please"
-    )
-}
-
-/// True when `text` says no to a question.
-fn says_no(text: &str) -> bool {
-    matches!(
-        text.trim()
-            .trim_end_matches(['.', '!'])
-            .to_ascii_lowercase()
-            .as_str(),
-        "no" | "nope" | "no thanks" | "don't" | "dont" | "leave it" | "cancel"
-    )
 }
 
 impl Editor {
@@ -660,6 +639,10 @@ impl Editor {
             RemoteCommand::AssistantApprove { id, allow } => {
                 self.answer_copilot_card_as(id, allow, asker, who)
             }
+            RemoteCommand::TrackpadKeyboard(typed) => match typed.text_for_the_companion() {
+                Some(text) => self.type_to_companion(text, asker, who.as_deref(), now),
+                None => self.run_remote_command(RemoteCommand::TrackpadKeyboard(typed), now),
+            },
             other => self.run_remote_command(other, now),
         }
     }

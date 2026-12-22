@@ -43,7 +43,10 @@ Start the phone remote with *Start remote* on the **Phone remote** card (Perform
 (an invite link or a PIN, so it carries its own phone token) is an owner or room phone. A request
 with the full or room token and no paired phone, which is what a script, an SDK client or an AI
 sends, is an **outside AI**: it gets the companion's first group, its asks-first requests wait for
-the owner's yes, and its own "yes" on `/api/companion/tell` counts for nothing. The question that
+the owner's yes, and its own "yes" on `/api/companion/tell` counts for nothing. The same holds for
+words sent to the companion through the couch keyboard (`POST /api/keyboard` and
+`POST /api/clipboard` with `"target_kind": "companion"`): a program may talk to it there, and its
+"yes" is answered `403` with the reason. The question that
 waits is `question` in `GET /api/companion` (`{"id", "text"}`, or `null`). A page that shows it
 sends that id back beside its words (`{"text": "yes", "question": 7}`, `0` when it shows none), and
 a yes or no then answers that question only. The companion's
@@ -185,7 +188,7 @@ selection is the owner's, and the companion has no use for it). The test
 | --- | --- | --- |
 | Offline phrase (`tell_companion_as`) | typed in lumap: `owner`; spoken: `voice`; a phone: from its link | `local_intent_right`; a question or *stop* is not a guest's change, and a guest's *stop* only hushes the companion (the owner's Claude run and its queue go on); what the phrases cannot do goes to Claude or an outside AI, never for a guest, who gets the offline answer |
 | Claude answering the companion | whoever sent the message (`CompanionRun::asker`) | every tool call is tried and run on the bus as `Actor::Companion(asker)`; `Never` is refused before any card, and a step skips its card only when the table, weighed with `companion_right_context` (a light on a person, the sound level), says `DoesIt`; only a step whose card the owner approved runs with `dispatch_approved`, any other meets the gate as it is |
-| Paired owner or room phone, guest phone (`/api/companion/*`, `/api/companion/tell`, `/api/companion/ambient`) | `RemoteRole::asked` wraps the request in `RemoteCommand::Asked` with `companion_asker_for` and the remembered phone's id (never a seat code) | move, mood, card and on or off go through the bus; the rest, ambient changes included, through the gate with `companion_command_right` |
+| Paired owner or room phone, guest phone (`/api/companion/*`, `/api/companion/tell`, `/api/companion/ambient`, and the couch keyboard and clipboard typed to the companion) | `RemoteRole::asked` wraps the request in `RemoteCommand::Asked` with `companion_asker_for` and the remembered phone's id (never a seat code) | move, mood, card and on or off go through the bus; the rest, ambient changes included, through the gate with `companion_command_right` |
 | Outside AI: MCP, or the HTTP companion API with the full or room token and no paired phone | `outside_ai` (`Asked` with `outside_ai`, or a bare companion request) | the same gate as a phone, but it may never say yes (nor answer a Co-Pilot card, `POST /remote/assistant/approve`), and a refused companion setting says the owner changes it in lumap; `/api/companion/ambient` changes are `DoesIt` and kept for tonight |
 | Start of a Claude run | whoever sent the message (never a guest: `companion_may_spend` refuses a guest at any price) | `AssistantState::companion_run_estimate_cents` prices the run with `price_per_million` over its prompt, tools, history and output for every turn, capped at its budget; `Editor::companion_may_spend` asks first over a cent |
 

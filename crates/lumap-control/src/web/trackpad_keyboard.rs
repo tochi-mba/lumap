@@ -13,6 +13,8 @@
 //!    `trackpad_keyboard::parse_trackpad_keyboard_route`.
 
 use super::roles::RemoteRole;
+use lumap_core::companion::rights::may_say_yes;
+use lumap_core::companion::turn::says_yes;
 use lumap_core::couch_input::{
     CouchKeyName, KeyRateLimiter, KeyboardTarget, KeystrokeBatch, SanitizedKeyInput, TrackpadPacket,
 };
@@ -41,6 +43,11 @@ pub const ERR_KEYBOARD_DISABLED: &str = "Turn on \"Allow remote keyboard\" on th
 
 /// Plain-English error when OS keyboard injection is attempted during blackout.
 pub const ERR_KEYBOARD_BLACKOUT: &str = "Cannot type on the computer during blackout.";
+
+/// What a link that may be a program is told when it types "yes" to the companion.
+pub const ERR_YES_FROM_A_LINK: &str = "Nothing was approved: this link may be a program, and a \
+     program cannot say yes for a person. Say yes on the computer, aloud, or on a phone that \
+     joined with an invitation.";
 
 /// Transient runtime toggles gating OS pointer & keyboard control from phones.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +130,29 @@ pub enum TrackpadKeyboardCommand {
         /// `true` when sent via `/api/clipboard`.
         is_clipboard: bool,
     },
+}
+
+impl TrackpadKeyboardCommand {
+    /// The words typed or pasted to the companion, when that is where they go. Who sent them
+    /// then matters (a "yes" approves what the companion asked), so
+    /// [`RemoteRole::asked`] names them.
+    #[must_use]
+    pub fn text_for_the_companion(&self) -> Option<&str> {
+        match self {
+            Self::Keyboard { input, .. } if input.target == KeyboardTarget::CompanionOneBox => {
+                Some(&input.text)
+            }
+            _ => None,
+        }
+    }
+
+    /// True when `role`, from a remembered phone or not, may not send this because it is a
+    /// "yes" to the companion and the sender may be a program. The session refuses it too.
+    #[must_use]
+    pub(super) fn is_a_yes_it_may_not_say(&self, role: RemoteRole, remembered_phone: bool) -> bool {
+        self.text_for_the_companion().is_some_and(says_yes)
+            && !may_say_yes(role.companion_asker_for(remembered_phone))
+    }
 }
 
 /// Parsed HTTP reply and optional validated command for Batch 7 routes.
@@ -248,7 +278,7 @@ pub fn parse_osc_screens_cover(val: &ParamValue) -> Result<bool, String> {
     }
 }
 
-fn json_err(status: u16, msg: &str) -> TrackpadRouteResult {
+pub(super) fn json_err(status: u16, msg: &str) -> TrackpadRouteResult {
     TrackpadRouteResult {
         status,
         body: serde_json::json!({ "error": msg }).to_string(),
