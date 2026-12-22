@@ -27,3 +27,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 ## Docs & ADRs to update
 
 - docs/developers/logs.md and docs/adr/0014-flight-recorder.md; CHANGELOG.md if a person would notice.
+
+Note (2026-12-22, worktree-agent-a8ec12cbba1b47b56): Written 2026-12-22, not built or run: see docs/plans/untested/gpu-time-in-heartbeat.md

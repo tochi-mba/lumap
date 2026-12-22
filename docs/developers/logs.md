@@ -152,7 +152,7 @@ you use it.
 | `log.middle_dropped` | The middle of a long run's file was dropped to keep it small | `from`, `to`, `dropped_bytes`, `dropped_lines` |
 | `run.started` | The run began | `version`, `kind` (`editor` or the command), `os`, `arch`, `cpus`, `pid`, `debug_build` |
 | `run.machine` | The app knows the computer it is on | `os_version`, `cpus`, `memory_mb` |
-| `run.gpu` | The window has its graphics card | `adapter`, `backend`, `device_type`, `driver`, `driver_info` |
+| `run.gpu` | The window has its graphics card | `adapter`, `backend`, `device_type`, `driver`, `driver_info`, `gpu_ms_known` (whether it can time a projector's picture) |
 | `run.ended` | The run ended the way it should | `ok`, `lasted_ms` |
 | `run.previous_ended_unclean` | An earlier run left its marker: it died | `previous_run`, `text_file`, `json_file` |
 | `run.panic` | A thread panicked; on disk before the process ends | `panicked_thread`, `place`, `threads` |
@@ -161,7 +161,7 @@ you use it.
 | `log` *lumap has stopped answering* | A frame has stood still for 5 seconds: the part it is in, then the four parts it came through. Once the companion was told something, its answer has parts of its own: *the Co-Pilot's steps*, *the companion's answer and its voice*, *saving what the Co-Pilot spent today* (which only hands the spend to the thread `lumap-spend-keep` that writes it, so the frame never waits for the disk there) | none |
 | `run.restarting` | lumap starts itself again | `why`, `stuck_in` |
 | `heartbeat` | Once a second (JSON file only) | see below |
-| `frame.slow` | A frame took more than two refreshes of the display; at most one line a second | `part`, `part_ms`, `took_ms`, `budget_ms`, `work_ms`, the parts in ms, `source1` to `source3` with `_ms`, `passed_over`, `on_air` |
+| `frame.slow` | A frame took more than two refreshes of the display; at most one line a second | `part`, `part_ms`, `took_ms`, `budget_ms`, `work_ms`, the parts in ms, `gpu_ms` and `gpu_ms_known`, `source1` to `source3` with `_ms`, `passed_over`, `on_air` |
 | `show.opened` | A show file is open | `show` (the file's name), `projectors`, `surfaces`, `sources`, `cues` |
 | `show.started` / `show.ended` | Show mode began or ended | `projectors` at the start; `missed`, `longest_gap_ms` at the end |
 | `cue.go` | A cue started | `cue` (its number), `of` |
@@ -182,6 +182,7 @@ stands still, which is how a hang shows.
 | `frames` | Frames in that second |
 | `frame_ms`, `slowest_ms` | The median frame and the slowest, in milliseconds |
 | `part`, `part_ms` | The part of the frame that cost the most, and how much a frame |
+| `gpu_ms`, `gpu_ms_known` | How long the graphics card took to mix the surfaces of one projector's picture: the median of that second, in milliseconds. When no time came back, `gpu_ms` is `null` and `gpu_ms_known` is false, never zero: this card cannot tell (`run.gpu` says so once), or no projector had a new picture |
 | `on_air` | True in show mode |
 | `slow_frames` | Frames over their budget |
 | `missed`, `missed_by` | Pictures the projectors did not get, in all and by projector |
@@ -206,7 +207,11 @@ what is heavy; hover it for the numbers. `/lab/state` has them under `missed`.
 - The stack of a thread that hangs. lumap has no unsafe code and does not ask the system for
   another thread's stack. `threads` says what each thread last said it was doing, which names the
   wait in most cases.
-- Time spent on the graphics card. The parts are lumap's own time on the processor.
+- All of the time spent on the graphics card. `gpu_ms` is the mixing of a projector's surfaces
+  only, not its colour and edge blend, the previews or the editor's window; the parts are lumap's
+  own time on the processor. In `frame.slow` it is the newest time that had come back (at most a
+  second old), of a picture about two frames before the slow one, and the longest when several
+  projectors came back together.
 - Anything after a power cut or a kill. The heartbeat is on disk within a second, so the last
   line is at most a second older than the end.
 

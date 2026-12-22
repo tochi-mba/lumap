@@ -76,9 +76,13 @@ the ten newest runs that died are never removed for size.
   already give the span information the verdict needs.
 - **Stack dumps of other threads on a hang.** Needs unsafe code or OS debug APIs; both are ruled
   out. The registry of what each thread is doing names the wait in the cases seen so far.
-- **wgpu timestamp queries for time on the graphics card.** Left out: they need a device feature
+- **wgpu timestamp queries for time on the graphics card.** Left out at first: they need a device feature
   the render paths do not request, and a readback per frame; the risk to the pixel tests was not
-  worth it in this change. The heartbeat's `waiting_ms` in `/lab/state` remains the only hint.
+  worth it in this change. The heartbeat's `waiting_ms` in `/lab/state` was the only hint.
+  Added 2026-12-22 for the projectors' composite pass alone (`lumap-render/src/gpu_timing.rs`):
+  the feature is asked for only where the adapter has it, the copy is a submission of its own so
+  the picture never depends on it, the result is taken two frames later and never waited for, and
+  a card without it writes `gpu_ms_known: false`.
 - **A zip file for the report.** Would add a compression crate for one feature.
 - **Liveness by pid.** Pids are reused and a platform-neutral "is this pid alive" needs platform
   code; a file lock is held by the process and released by the system when it dies.

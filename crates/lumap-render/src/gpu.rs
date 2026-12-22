@@ -7,6 +7,7 @@
 
 use crate::gpu_cache::UseClock;
 use crate::gpu_context::light_supported;
+use crate::gpu_timing::PassTimer;
 use crate::scene::{same_arc, BeamRaster, MaskRaster, Post, Scene};
 use crate::tile::FinishTile;
 use image::RgbaImage;
@@ -18,8 +19,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub use crate::gpu_context::{
-    instance_descriptor, preferred_backends, preferred_backends_for, GpuContext, GpuError,
-    COMPOSITE_FORMAT, LIGHT_FORMAT,
+    instance_descriptor, optional_features, preferred_backends, preferred_backends_for, GpuContext,
+    GpuError, COMPOSITE_FORMAT, LIGHT_FORMAT,
 };
 
 #[repr(C)]
@@ -214,6 +215,8 @@ pub struct GpuRenderer {
     pub(super) clock: UseClock,
     /// How many composite passes have been drawn.
     passes: u64,
+    /// Times the projectors' composite passes; `None` where the card cannot.
+    pub(super) timer: Option<PassTimer>,
     /// Sources whose picture was too big for a texture and that the log has been told of.
     pub(super) oversized_told: HashSet<String>,
 }
@@ -399,6 +402,7 @@ impl GpuRenderer {
             &[0],
         );
         let clear_beam_view = clear_beam.create_view(&wgpu::TextureViewDescriptor::default());
+        let timer = PassTimer::new(&device, &queue);
         Self {
             device,
             queue,
@@ -423,6 +427,7 @@ impl GpuRenderer {
             shared: HashMap::new(),
             clock: UseClock::default(),
             passes: 0,
+            timer,
             oversized_told: HashSet::new(),
         }
     }
@@ -452,7 +457,7 @@ impl GpuRenderer {
         height: u32,
         format: wgpu::TextureFormat,
     ) -> u64 {
-        self.prepare_at(key, scene, (width, height), format, false)
+        self.prepare_at(key, scene, (width, height), format, false, true)
     }
 
     /// Like [`GpuRenderer::prepare`] for a preview, which may also be painted from a composite
@@ -466,9 +471,10 @@ impl GpuRenderer {
         height: u32,
         format: wgpu::TextureFormat,
     ) -> u64 {
-        self.prepare_at(key, scene, (width, height), format, true)
+        self.prepare_at(key, scene, (width, height), format, true, false)
     }
 
+    /// `timed` when the card is to say how long the composite pass took: a projector's own.
     fn prepare_at(
         &mut self,
         key: &str,
@@ -476,6 +482,7 @@ impl GpuRenderer {
         (width, height): (u32, u32),
         format: wgpu::TextureFormat,
         shrink: bool,
+        timed: bool,
     ) -> u64 {
         let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
         let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
@@ -501,7 +508,7 @@ impl GpuRenderer {
             .and_then(|c| c.scene.as_ref())
             .is_none_or(|held| !held.same_draws(scene));
         if redraw {
-            self.composite(key, scene, linear);
+            self.composite(key, scene, linear, timed);
         }
         self.touch(key, scene);
         let drawn = self.alloc_gen();
@@ -545,7 +552,7 @@ impl GpuRenderer {
     }
 
     /// Draws `scene`'s surfaces into the composite named `key`.
-    fn composite(&mut self, key: &str, scene: &Scene, linear: bool) {
+    fn composite(&mut self, key: &str, scene: &Scene, linear: bool, timed: bool) {
         let draws: Vec<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> = scene
             .draws
             .iter()
@@ -577,7 +584,7 @@ impl GpuRenderer {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: None,
+            timestamp_writes: self.timer.as_ref().filter(|_| timed).map(PassTimer::writes),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -591,6 +598,9 @@ impl GpuRenderer {
         drop(pass);
         self.queue.submit(Some(encoder.finish()));
         self.passes += 1;
+        if let Some(timer) = self.timer.as_mut().filter(|_| timed) {
+            timer.ask(&self.device, &self.queue);
+        }
     }
 
     /// How many composite passes this renderer has drawn: what a frame costs is how far this
@@ -640,7 +650,7 @@ impl GpuRenderer {
         size: (u32, u32),
         shrink: bool,
     ) -> wgpu::CommandEncoder {
-        self.prepare_at(key, scene, size, format, shrink);
+        self.prepare_at(key, scene, size, format, shrink, false);
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {

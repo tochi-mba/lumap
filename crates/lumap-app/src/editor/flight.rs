@@ -2,15 +2,19 @@
 //!
 //! Each frame adds its time and its parts to a few counters; a sampler thread turns them into
 //! one `heartbeat` event a second, together with the processor and memory lumap and the whole
-//! machine use. A frame over its budget is written as `frame.slow` with its parts and its
-//! heaviest sources (one a second at most). Every picture a projector is given goes into the
-//! ledger of missed pictures. A frame that stands still is written as `run.hang`, with what
-//! every other thread was doing, by a thread that still runs. See `docs/developers/logs.md`.
+//! machine use, and with how long the graphics card took (`flight/card.rs`). A frame over its
+//! budget is written as `frame.slow` with its parts and its heaviest sources (one a second at
+//! most). Every picture a projector is given goes into the ledger of missed pictures. A frame
+//! that stands still is written as `run.hang`, with what every other thread was doing, by a
+//! thread that still runs. See `docs/developers/logs.md`.
+
+mod card;
 
 use super::pace::{self, Part};
 use super::LumapApp;
 use crate::logging::machine::{Load, Machine};
 use crate::watchdog::{Hang, Heartbeat, Watchdog, HANG};
+use card::CardTimes;
 use lumap_core::flight;
 use lumap_session::flight::{slow_budget, Idle, SlowFrames, Stats, HEARTBEAT_EVERY};
 use lumap_session::missed::refresh_of;
@@ -116,6 +120,10 @@ pub(super) struct Flight {
     told_show: (bool, Option<PathBuf>),
     /// Sources the content thread is drawing, for the heartbeat.
     q_content: Arc<AtomicUsize>,
+    /// Whether the graphics card can say how long a pass took.
+    times_card: bool,
+    /// What it said.
+    card: CardTimes,
     sampler: Option<Sampler>,
     /// What to tell the operator when the app draws on the processor instead of a graphics card.
     cpu: Option<String>,
@@ -153,6 +161,7 @@ impl Flight {
         device.set_device_lost_callback(move |reason, message| {
             device_lost(&lost, reason, &message);
         });
+        self.times_card = device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
         log::info!(
             target: "lumap::flight",
             event = flight::RUN_GPU,
@@ -160,7 +169,8 @@ impl Flight {
             backend:% = gpu.backend,
             device_type:? = gpu.device_type,
             driver = gpu.driver.as_str(),
-            driver_info = gpu.driver_info.as_str();
+            driver_info = gpu.driver_info.as_str(),
+            gpu_ms_known = self.times_card;
             "drawing with {} ({}, {} {})",
             gpu.name,
             gpu.backend,
@@ -176,7 +186,18 @@ impl Flight {
             heartbeat.clone(),
             Arc::clone(&self.q_content),
             LostWatch::new(self.lost.clone()),
+            self.card.clone(),
         ));
+    }
+
+    /// Whether the graphics card can say how long it took.
+    pub(super) fn times_the_card(&self) -> bool {
+        self.times_card
+    }
+
+    /// The graphics card took `times` over the projector passes that came back this frame.
+    pub(super) fn card_took(&self, times: &[Duration]) {
+        self.card.came_back(times, Instant::now());
     }
 }
 
@@ -423,6 +444,7 @@ impl LumapApp {
             .iter()
             .map(|(id, ms)| format!("{id} {ms:.1} ms"))
             .collect();
+        let card = self.flight.card.newest(Instant::now());
         // A slow frame of a live show is a warning; of an editor, a note.
         let level = if on_air {
             log::Level::Warn
@@ -443,6 +465,8 @@ impl LumapApp {
             upkeep_ms = ms(parts[Part::Upkeep as usize]),
             panels_ms = ms(parts[Part::Panels as usize]),
             windows_ms = ms(parts[Part::Windows as usize]),
+            gpu_ms = card::number(card),
+            gpu_ms_known = card.is_some(),
             source1 = source(0).0,
             source1_ms = source(0).1,
             source2 = source(1).0,
@@ -504,6 +528,7 @@ impl Sampler {
         heartbeat: Heartbeat,
         q_content: Arc<AtomicUsize>,
         mut lost: LostWatch,
+        card: CardTimes,
     ) -> Self {
         let stop = Arc::new((Mutex::new(false), Condvar::new()));
         let stopper = Arc::clone(&stop);
@@ -539,7 +564,15 @@ impl Sampler {
                     // Ends this process when it starts lumap again.
                     lumap_session::recover::after_device_lost(&mut lost);
                     let load = machine.as_mut().map(Machine::sample).unwrap_or_default();
-                    beat(&stats, &heartbeat, &load, &q_content, &mut idle);
+                    beat(
+                        log::logger(),
+                        &stats,
+                        &heartbeat,
+                        &load,
+                        &q_content,
+                        &mut idle,
+                        &card,
+                    );
                 }
             })
             .ok();
@@ -558,16 +591,19 @@ impl Drop for Sampler {
     }
 }
 
-/// Writes one heartbeat from the last second's counters and the load just read. Returns
+/// Writes one heartbeat to `out` from the last second's counters and the load just read. Returns
 /// whether it was written (an app at rest writes one in ten).
 fn beat(
+    out: &dyn log::Log,
     stats: &Stats,
     heartbeat: &Heartbeat,
     load: &Load,
     q_content: &AtomicUsize,
     idle: &mut Idle,
+    card: &CardTimes,
 ) -> bool {
     let second = stats.second();
+    let gpu = card.second();
     let stuck = heartbeat.stuck_in(HEARTBEAT_EVERY);
     if !idle.write(second.frames, stuck.is_some()) {
         return false;
@@ -578,6 +614,7 @@ fn beat(
         second.part.name()
     };
     log::info!(
+        logger: out,
         target: "lumap::flight",
         event = flight::HEARTBEAT,
         frames = second.frames,
@@ -585,6 +622,8 @@ fn beat(
         slowest_ms = second.slowest_ms,
         part = part,
         part_ms = second.part_ms,
+        gpu_ms = card::number(gpu),
+        gpu_ms_known = gpu.is_some(),
         on_air = second.on_air,
         slow_frames = second.slow,
         missed = second.missed,
@@ -645,17 +684,19 @@ mod tests {
         let q = AtomicUsize::new(2);
         let mut idle = Idle::default();
         let load = Load::default();
+        let card = CardTimes::default();
+        let out = log::logger();
         stats.frame(
             Duration::from_millis(16),
             [Duration::from_millis(2); 5],
             true,
             false,
         );
-        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle));
+        assert!(beat(out, &stats, &heartbeat, &load, &q, &mut idle, &card));
         // Nothing drawn since, and nothing stuck: the first second at rest is written, the
         // ones after it are not.
-        assert!(beat(&stats, &heartbeat, &load, &q, &mut idle));
-        assert!(!beat(&stats, &heartbeat, &load, &q, &mut idle));
+        assert!(beat(out, &stats, &heartbeat, &load, &q, &mut idle, &card));
+        assert!(!beat(out, &stats, &heartbeat, &load, &q, &mut idle, &card));
         said_hang(Hang::Began {
             part: "the panels",
             since: Duration::from_secs(2),

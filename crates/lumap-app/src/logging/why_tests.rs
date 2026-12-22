@@ -26,6 +26,23 @@ pub fn line(ms: u64, level: &str, event: &str, msg: &str, more: &Value) -> Strin
     object.to_string()
 }
 
+/// The JSON lines in the file of a run whose real logger `say` was given.
+pub fn written(say: impl FnOnce(&dyn log::Log)) -> Vec<Value> {
+    let Ok(dir) = tempfile::tempdir() else {
+        panic!("tempdir");
+    };
+    let logger = super::cap_tests::logger_in(dir.path(), "test-run");
+    say(&logger);
+    assert!(logger.state.queue.flush(std::time::Duration::from_mins(2)));
+    let Ok(text) = std::fs::read_to_string(super::runs::path(dir.path(), "test-run", "jsonl"))
+    else {
+        panic!("the run's file");
+    };
+    text.lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
+}
+
 fn beat(ms: u64, more: &Value) -> String {
     let mut all = json!({
         "frames": 60, "frame_ms": 16.6, "slowest_ms": 18.0, "part": "the panels",

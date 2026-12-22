@@ -9,11 +9,13 @@
 //! each window, and said again before a click or a scroll that would otherwise be lost.
 
 use crate::watchdog::Heartbeat;
+use eframe::egui_wgpu::WgpuSetup;
 use eframe::UserEvent;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
+use std::sync::Arc;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalPosition;
 use winit::event::{DeviceEvent, DeviceId, StartCause, WindowEvent};
@@ -184,6 +186,20 @@ pub(super) fn finish_after_the_app() {
     }
 }
 
+/// `options` whose graphics device can also time a pass, where the adapter has the clock for it
+/// (see `lumap_render::gpu::optional_features`); on any other it asks for what it did before.
+fn with_the_card_s_clock(mut options: eframe::NativeOptions) -> eframe::NativeOptions {
+    if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        let before = Arc::clone(&setup.device_descriptor);
+        setup.device_descriptor = Arc::new(move |adapter: &wgpu::Adapter| {
+            let mut asked = (*before)(adapter);
+            asked.required_features |= lumap_render::gpu::optional_features(adapter);
+            asked
+        });
+    }
+    options
+}
+
 /// Runs the app `create` makes in a window of its own until it closes.
 pub fn run(
     options: eframe::NativeOptions,
@@ -204,7 +220,7 @@ pub fn run(
         app
     });
     let mut app = Loop {
-        inner: eframe::create_native("lumap", options, create, &event_loop),
+        inner: eframe::create_native("lumap", with_the_card_s_clock(options), create, &event_loop),
         pointer: PointerMemory::default(),
         told: Rc::clone(told),
     };
@@ -255,6 +271,40 @@ mod tests {
         p.left(&editor);
         p.moved(editor, PhysicalPosition::new(10.0, 10.0));
         assert_eq!(p.used(&editor), None);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::print_stderr)]
+    fn the_window_s_device_is_asked_only_for_what_its_adapter_has() {
+        let ctx = match lumap_render::gpu::GpuContext::headless() {
+            Ok(ctx) => ctx,
+            Err(e) => {
+                let require =
+                    std::env::var("LUMAP_REQUIRE_GPU").is_ok_and(|v| !v.trim().is_empty());
+                assert!(!require, "LUMAP_REQUIRE_GPU is set but: {e}");
+                eprintln!("skipping the window's device: {e}");
+                return;
+            }
+        };
+        let describe = |options: &eframe::NativeOptions| {
+            let WgpuSetup::CreateNew(setup) = &options.wgpu_options.wgpu_setup else {
+                panic!("eframe makes the device");
+            };
+            (*setup.device_descriptor)(&ctx.adapter)
+        };
+        let before = describe(&eframe::NativeOptions::default());
+        let asked = describe(&with_the_card_s_clock(eframe::NativeOptions::default()));
+        let clock = wgpu::Features::TIMESTAMP_QUERY;
+        assert_eq!(
+            asked.required_features.contains(clock),
+            ctx.adapter.features().contains(clock)
+        );
+        assert_eq!(
+            asked.required_features - clock,
+            before.required_features - clock,
+            "nothing else is asked for"
+        );
+        assert_eq!(asked.required_limits, before.required_limits);
     }
 
     #[test]

@@ -20,7 +20,7 @@ const TEXT_CAP: Limits = Limits {
 };
 
 /// A logger that writes the run `run` into `dir` as the app does, with small caps.
-fn logger_in(dir: &Path, run: &str) -> Logger {
+pub(super) fn logger_in(dir: &Path, run: &str) -> Logger {
     let begun = Instant::now();
     let open = |extension: &str, limits: Limits, json: bool| {
         let path = runs::path(dir, run, extension);

@@ -33,6 +33,13 @@ pub fn light_supported(device: &wgpu::Device) -> bool {
         )
 }
 
+/// What lumap asks of a device beyond what every one has: only what `adapter` says it can do, so
+/// asking never fails. Today the clock that times a pass (`crate::gpu_timing`).
+#[must_use]
+pub fn optional_features(adapter: &wgpu::Adapter) -> wgpu::Features {
+    adapter.features() & wgpu::Features::TIMESTAMP_QUERY
+}
+
 /// Instance, adapter, device and queue.
 pub struct GpuContext {
     /// wgpu instance; the app uses it to create window surfaces.
@@ -107,7 +114,7 @@ impl GpuContext {
         log::info!("GPU adapter: {:?}", adapter.get_info());
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("lumap"),
-            required_features: wgpu::Features::empty(),
+            required_features: optional_features(&adapter),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             ..Default::default()
         }))

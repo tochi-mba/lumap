@@ -13,12 +13,25 @@ impl LumapApp {
         };
         // Every frame, since opening a show brings a new editor with a new reader.
         self.editor.reader.open();
+        self.ask_the_card_its_times(render_state);
         if !self.editor.reader.is_waiting() {
             return;
         }
         let mut renderer = render_state.renderer.write();
         if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
             gpu.serve(&self.editor.reader);
+        }
+    }
+
+    /// Passes on how long the graphics card took over the projectors' pictures of two frames ago
+    /// to the flight recorder. Nothing waits; on a card that cannot tell, nothing is asked.
+    fn ask_the_card_its_times(&self, render_state: &eframe::egui_wgpu::RenderState) {
+        if !self.flight.times_the_card() {
+            return;
+        }
+        let mut renderer = render_state.renderer.write();
+        if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
+            self.flight.card_took(&gpu.pass_times());
         }
     }
 
