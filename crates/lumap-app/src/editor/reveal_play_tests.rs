@@ -1,9 +1,12 @@
+#![allow(clippy::unwrap_used)]
+
 use super::*;
 use crate::editor::state::Editor;
 use crate::editor::ui_tests::app;
 use crate::editor::wall::tests::leaning_scan;
 use egui_kittest::kittest::Queryable as _;
-use lumap_core::game::{ControllerLocation, LampMode, LampPad};
+use lumap_core::game::{ControllerLocation, LampMode};
+use lumap_core::haptics::ControllerRole;
 use lumap_core::project::demo_project;
 use lumap_vision::reveal::{FLASH, LENGTH, MELT, PULSE};
 use std::sync::Arc;
@@ -51,10 +54,13 @@ fn secs(t: f32) -> Duration {
     Duration::from_secs_f32(t)
 }
 
-fn lamp(id: &str, place: Option<ControllerLocation>) -> LampPad {
-    LampPad {
-        location: place,
-        ..LampPad::new(id)
+/// Makes the controllers `lamps` the lamps of the show, each at its place.
+fn give_lamps(app: &mut LumapApp, lamps: &[(&str, Option<ControllerLocation>)]) {
+    let game = &mut app.editor.project.game;
+    for (id, place) in lamps {
+        game.set_pad_role(id, ControllerRole::RoomLamp, None);
+        let lamp = game.lamps.iter_mut().find(|l| l.id == *id).unwrap();
+        lamp.location.clone_from(place);
     }
 }
 
@@ -69,11 +75,12 @@ fn sweep(app: &mut LumapApp, now: Instant) -> Vec<[u8; 3]> {
 fn the_lamps_light_in_the_order_the_pulse_meets_them_and_get_their_own_light_back() {
     let mut app = lit_app();
     let t0 = Instant::now();
-    app.editor.project.game.lamps = vec![
-        lamp("a-far", Some(at(0.9, 0.5))),
-        lamp("b-near", Some(at(0.55, 0.5))),
-        lamp("c-nowhere", None),
+    let places = [
+        ("a-far", Some(at(0.9, 0.5))),
+        ("b-near", Some(at(0.55, 0.5))),
+        ("c-nowhere", None),
     ];
+    give_lamps(&mut app, &places);
     app.editor.reveal = Some(with_lamps(&app, t0));
     let dark = [0, 0, 0];
     assert_eq!(sweep(&mut app, t0 + secs(0.05)), [dark; 3]);
@@ -107,7 +114,7 @@ fn the_lamps_light_in_the_order_the_pulse_meets_them_and_get_their_own_light_bac
 fn a_lamp_is_told_at_once_when_the_pulse_meets_it() {
     let mut app = lit_app();
     let t0 = Instant::now();
-    app.editor.project.game.lamps = vec![lamp("one", Some(at(0.9, 0.5)))];
+    give_lamps(&mut app, &[("one", Some(at(0.9, 0.5)))]);
     app.editor.reveal = Some(with_lamps(&app, t0));
     let mut urgent = Vec::new();
     for i in 0..270 {
