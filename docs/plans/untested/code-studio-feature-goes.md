@@ -38,3 +38,21 @@ Nothing.
 ## Left on the to-do
 
 `cargo xtask ci` passing. Then the to-do is done.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it. Nothing was built or run. Searched afresh:
+
+- Every `Cargo.toml` (the root, seven crates, `xtask`): the only features of `lumap-vision` that anything
+  forwards or asks for are `hands`; the workspace dependency on it names none; `required-features` are
+  `hands` and `test-sandbox`.
+- Every `cfg`, `cfg!` and `cfg(any(...))` on a feature in Rust: only `spout`, `hands` and `test-sandbox`.
+  `lib.rs` has `pub mod studio;` with no `cfg`, so the module is built as before.
+- `.github/workflows`, `installer/`, `xtask/`, `scripts/`, `.cargo/`, `.config/`, `deny.toml`,
+  `.claude/skills` and `docs/`: cargo is given `--all-features` or `spout,hands`, never `studio`. The
+  word is there only as a mode of the app, a docs tag, a test's name or a company's.
+- On `claude/lumap-todos-1f7576` as fetched today (c7650de) only the line removed here names it.
+
+Fixed nothing. No doubts. Not of the never-written-first kind.
+
+Verdict: **ready to build**.
