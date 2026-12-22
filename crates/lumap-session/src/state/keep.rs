@@ -351,8 +351,8 @@ impl Editor {
     }
 
     /// True when the show holds nothing a person would miss but what is kept as changed live: it
-    /// is its file, with that, with the master and Blackout, and with values a cue left as it
-    /// stores them. One that no cue stores, also halfway through a fade, may be a person's.
+    /// is its file, with that, and with values a cue left as it stores them. One that no cue
+    /// stores (Master, Blackout, a level halfway through a fade) may be a person's: closing asks.
     /// `dirty` does not say so, as every value from a controller sets it. Any difference that is
     /// not explained so counts as an edit, and so does every change outside a show.
     fn nobody_edited(&self) -> bool {
@@ -364,15 +364,12 @@ impl Editor {
         };
         let open = self.for_the_file(&self.project);
         self.kept.put_in(&mut played, &open);
-        let by_cues = open.cues.iter().flat_map(|cue| &cue.values);
-        let by_cues = by_cues.map(|(address, value)| (address.as_str(), Some(value)));
-        let moment = [("/show/master", None), ("/show/blackout", None)];
-        for (address, stored) in by_cues.chain(moment) {
+        for (address, stored) in open.cues.iter().flat_map(|cue| &cue.values) {
             let Ok(address) = ParamAddress::parse(address) else {
                 continue;
             };
             let left = open.get_param(&address);
-            if let Some(value) = left.filter(|v| stored.is_none_or(|s| as_stored(v, s))) {
+            if let Some(value) = left.filter(|v| as_stored(v, stored)) {
                 // One that is refused stays different, and so counts as an edit.
                 let _ = played.apply_patch(&ParamPatch { address, value });
             }

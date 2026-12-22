@@ -109,3 +109,21 @@ platform `cfg` was added, and no test uses mode bits.
 For the lane, first: `cargo clippy -p lumap-session --all-features --all-targets -- -D warnings`, then
 `cargo nextest run -p lumap-session --all-features -E 'test(/autosave|opened_copy|safety_copy/)'`.
 Most likely not to compile: `offered`; `write_new_safety_copy`; the scoped threads in its test.
+
+Decided by the lead, 2026-12-22: Save never remakes a folder that is gone and never deletes a copy
+then. It is built in `save-says-when-the-shows-folder-is-gone` (priority 1), not here.
+
+### For the last reader
+
+Not yet read by a second person: 012ed162, `autosave.rs` `write_new_safety_copy` and the empty-file
+check in `offered`; `state/safety_copy.rs` `keep_in_own_folder` and the words in `Trouble::notice`.
+What 6f944ab0 and the commit after it change is listed in the plan of
+`playlist-keeps-live-changes-when-the-folder-fails`.
+
+Three ways this could still lose work:
+
+1. Save while the folder is gone, where the system lets it be made: the file can end up under a drive
+   mounted there later, and the copies are gone.
+2. Save over a file changed on another computer: only an earlier version holds that one, and none
+   does when the version could not be made (`save-asks-when-the-file-changed-underneath`).
+3. All 20 names taken, then a crash before Save As: the edits were in memory only, though it was said.

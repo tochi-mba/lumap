@@ -255,6 +255,44 @@ fn installing_an_update_waits_as_closing_does_for_what_is_kept_nowhere() {
 }
 
 #[test]
+fn master_set_by_hand_live_is_asked_about_though_a_projector_setting_was_written() {
+    let _settings = settings_guard();
+    for (answer, master) in [("Quit without saving", 1.0), ("Save and quit", 0.4)] {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("a.lumap.toml");
+        demo_project().save(&show).unwrap();
+        let on_disk = || lumap_core::project::Project::load(&show).unwrap();
+        assert_eq!(on_disk().master, 1.0);
+        let mut h = harness(Editor::open(&show).unwrap());
+        let editor = &mut h.state_mut().editor;
+        editor.enter_show_mode();
+        let clock = editor.sources.time();
+        let by_hand = lumap_core::params::ParamPatch {
+            address: lumap_core::params::ParamAddress::parse("/show/master").unwrap(),
+            value: ParamValue::Number(0.4),
+        };
+        assert!(editor.handle_control(&by_hand, clock));
+        assert!(editor.handle_control(&soft_edge(), clock));
+        assert!(editor.write_kept(clock + 10.0), "the projector's setting");
+        assert_eq!(on_disk().outputs[0].blend.right.width, 0.35);
+        assert_eq!(on_disk().master, 1.0);
+        settle(&mut h);
+
+        close_the_window(&mut h);
+        settle(&mut h);
+        click(&mut h, "Stop show & close");
+        settle(&mut h);
+        assert!(h.query_by_label("Unsaved changes").is_some(), "{answer}");
+        assert!(!h.state().close_confirmed);
+        click(&mut h, answer);
+        settle(&mut h);
+        assert!(h.state().close_confirmed, "{answer}");
+        assert_eq!(on_disk().master, master, "{answer}");
+        assert_eq!(on_disk().outputs[0].blend.right.width, 0.35);
+    }
+}
+
+#[test]
 fn another_show_opened_from_a_live_one_does_not_drop_the_last_change() {
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();

@@ -169,22 +169,71 @@ fn edits_nobody_saved_are_never_merged_with_a_later_round() {
     assert_eq!(edge(&copy(&s.a, 1)), 0.4);
 }
 
+/// Gives the show `a` a cue that turns its first surface down to 0.2. The address it sets.
+fn with_a_cue(s: &Shows) -> String {
+    let mut show = demo_project();
+    let address = format!("/surface/{}/opacity", show.surfaces[0].id);
+    show.cues.push(Cue {
+        id: "low".into(),
+        name: String::new(),
+        fade_seconds: 0.0,
+        follow_seconds: None,
+        wait_for_go: false,
+        role: None,
+        values: [(address.clone(), ParamValue::Number(0.2))].into(),
+    });
+    unblock(&s.a);
+    show.save(&s.a).unwrap();
+    block(&s.a);
+    address
+}
+
+fn level(file: &Path) -> f64 {
+    Project::load(file).unwrap().surfaces[0].opacity
+}
+
 #[test]
 fn where_the_cues_left_things_is_nobodys_work() {
     let s = shows();
+    let address = with_a_cue(&s);
     let mut e = live(&s.a);
-    // The master is the moment, as a cue's levels are.
-    send(&mut e, "/show/master", 0.4, 1.0);
+    send(&mut e, &address, 0.2, 1.0);
     send(&mut e, EDGE, 0.35, 1.0);
     assert!(!e.write_kept(10.0));
-    let kept = Project::load(&copy(&s.a, 1)).unwrap();
-    assert_eq!(kept.master, demo_project().master);
+    assert_eq!(level(&copy(&s.a, 1)), level(&s.a));
     assert_eq!(edge(&copy(&s.a, 1)), 0.35);
     unblock(&s.a);
     e.exit_show_mode();
     assert_eq!(edge(&s.a), 0.35);
     assert!(!e.dirty, "closing asks nothing: nobody edited");
     assert_eq!(autosave::recoverable(&s.a), None);
+}
+
+#[test]
+fn master_and_blackout_are_somebodys_and_closing_asks() {
+    for address in ["/show/master", "/show/blackout"] {
+        let s = shows();
+        let mut e = live(&s.a);
+        let patch = ParamPatch {
+            address: ParamAddress::parse(address).unwrap(),
+            value: match address {
+                "/show/master" => ParamValue::Number(0.4),
+                _ => ParamValue::Bool(true),
+            },
+        };
+        assert!(e.handle_control(&patch, 1.0));
+        send(&mut e, EDGE, 0.35, 1.0);
+        assert!(!e.write_kept(10.0));
+        let kept = Project::load(&copy(&s.a, 1)).unwrap();
+        assert_eq!(kept.get_param(&patch.address), Some(patch.value.clone()));
+        unblock(&s.a);
+        e.exit_show_mode();
+        // The projector's setting is in the file, what a hand set is not, and it is not dropped.
+        assert_eq!(edge(&s.a), 0.35);
+        let file = Project::load(&s.a).unwrap();
+        assert_ne!(file.get_param(&patch.address), Some(patch.value));
+        assert!(e.dirty && !e.request(Pending::Close), "{address}");
+    }
 }
 
 #[test]
@@ -287,35 +336,13 @@ fn another_show_in_a_folder_that_failed_is_not_tried_before_the_show_ends() {
 #[test]
 fn a_level_a_person_set_live_is_kept_though_a_cue_stores_that_address_too() {
     let s = shows();
-    let mut show = demo_project();
-    let address = format!("/surface/{}/opacity", show.surfaces[0].id);
-    show.cues.push(Cue {
-        id: "low".into(),
-        name: String::new(),
-        fade_seconds: 0.0,
-        follow_seconds: None,
-        wait_for_go: false,
-        role: None,
-        values: [(address.clone(), ParamValue::Number(0.2))].into(),
-    });
-    unblock(&s.a);
-    show.save(&s.a).unwrap();
-    block(&s.a);
-    let level = |file: &Path| Project::load(file).unwrap().surfaces[0].opacity;
-
-    // Where the cue left it: nobody's work.
-    let mut e = live(&s.a);
-    send(&mut e, &address, 0.2, 1.0);
-    send(&mut e, EDGE, 0.35, 1.0);
-    let _ = next(&mut e, &s.b);
-    assert_eq!(level(&copy(&s.a, 1)), show.surfaces[0].opacity);
-
+    let address = with_a_cue(&s);
     // Where a hand left it: no cue stores that.
     let mut e = live(&s.a);
     send(&mut e, &address, 0.6, 1.0);
     send(&mut e, EDGE, 0.35, 1.0);
     let _ = next(&mut e, &s.b);
-    assert_eq!(level(&copy(&s.a, 2)), 0.6);
+    assert_eq!(level(&copy(&s.a, 1)), 0.6);
 }
 
 /// `a` left the wall with 0.35 waiting, and was then opened by hand with its folder back.

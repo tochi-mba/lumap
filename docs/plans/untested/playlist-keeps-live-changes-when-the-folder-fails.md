@@ -84,7 +84,7 @@ Ways a person could still lose work:
 - Closed: the end of a session read each file twice. It is read once, and after one folder has failed
   no other show in it is tried. Two dead folders still cost one time-out each on the draw thread, and
   closing waits that long (`files-written-off-the-draw-thread`).
-- Open: a value a controller moved that a cue also sets, and the master, count as the moment and not
+- Open (Master and Blackout are not in this any more, see the second reading): a value a controller moved that a cue also sets, and the master, count as the moment and not
   as work: in a show that nobody edited they are not in the copy, and closing does not ask for them once
   something live was written into the file. `keep.rs` has always said so of controllers.
 - Open: rounds that differ in any other way (a surface moved from a controller, a rule's value) each
@@ -109,7 +109,7 @@ could still lose work" says where the two differ. "Copy" is a file in `safety-co
 | Case | On the disk before | What the person does | On the disk after | Lost or replaced |
 | --- | --- | --- | --- | --- |
 | A level set by hand live that a cue also stores | old file | rides it, the show leaves the wall | before: no copy held it. Now: a copy with it | fixed: only a value that some cue stores counts as the cue's |
-| Master or Blackout set by hand live | old file | moves Master, then a soft edge | the file with the edge, not the Master | **Master is gone without a question**; before this change closing asked. The to-do's and `keep.rs`'s rule; the owner's word is wanted |
+| Master or Blackout set by hand live | old file | moves Master, then a soft edge | the file with the edge, not the Master | fixed after the lead's decision: Master and Blackout count as set by a person, so closing asks, and a safety copy holds them |
 | A cue edited, a new cue, a thing renamed, a surface moved | old file | the show leaves the wall | a copy of the whole show | nothing |
 | Opened again by hand, changed, saved; then the session ends | saved file, older copy | ends the session | before: the older live change went over the saved one. Now: the saved file, and the copy | fixed (`saved_by_hand`) |
 | The same show open in the window at the end | file, copy | ends, then saves | before: the file changed under the window, and the save turned it back. Now: the file as it was, the copy, and it is said | fixed |
@@ -145,3 +145,34 @@ For the lane, first the clippy command above, then
 `cargo nextest run -p lumap-app --all-features -E 'test(/ask_first|playlist|update_tests/)'`.
 Most likely not to compile: the chained tuples in `nobody_edited`; the closure type in
 `saved_by_hand`; the partial moves in `go_on_from`.
+
+Decided by the lead, 2026-12-22: a level a person set by hand live is never dropped without a question.
+`nobody_edited` has no exception for Master and Blackout any more; only a value that some cue stores
+goes unasked. `where_the_cues_left_things_is_nobodys_work` used Master for a cue's level: it uses a
+cue's level now. New: `master_and_blackout_are_somebodys_and_closing_asks`, and through the window
+`master_set_by_hand_live_is_asked_about_though_a_projector_setting_was_written` (both answers).
+
+### For the last reader
+
+Not yet read by a second person, all by the second reader:
+
+- 012ed162: `autosave.rs` `write_new_safety_copy` and the empty-file check in `offered`;
+  `state/safety_copy.rs` `keep_in_own_folder` and the words in `Trouble::notice`.
+- 6f944ab0: `state/keep.rs` `as_stored`, `nobody_edited`; `state/left_shows.rs` `try_a_copy`,
+  `saved_by_hand`, the first loop and the "open again" branch in `write_left`, the words in
+  `say_left`; the call in `state/session.rs` `write_and_adopt`; in the app's `editor/mod.rs`,
+  `perform`: the `write_kept(f64::MAX)` at its top and the start of its `InstallUpdate` arm.
+- The commit `a hand-set level is never dropped unasked`: the loop in `nobody_edited`.
+
+Every copy is written to a temporary file, flushed and renamed (`autosave::write`), a later round's
+over its own earlier one too. That is done only when nobody edited the earlier round
+(`go_on_from`): a later round does not hold what was set by hand in an earlier one.
+
+Three ways these could still lose work:
+
+1. Kept nowhere (both folders fail, or 20 copies are there), then a crash, a restart by the watchdog,
+   or a second close. Each round with a hand-set Master now takes a name of its own, so a playlist
+   that goes round all night in a dead folder reaches 20 sooner.
+2. `Left::write` deletes the copy once the file is written, also when the file refused one of the
+   changes (a projector renamed on another computer meanwhile): `put_in` only logs that.
+3. A level set by hand to just what some cue stores counts as the cue's, and goes unasked.
