@@ -69,3 +69,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, worktree-agent-a8ce6f07a0caf3acb): Written 2026-12-22, not built or run: see docs/plans/untested/look-the-singing-pumpkin.md
+
+Note (2026-12-22, crew5): Parked 22 Dec after three readings: music and steady speeds read safe, but a clock that jumps by whole turns or turns from speed 10 to 6 inside a face can brighten a few edge pixels four times in a second (a copy, not a run; needs OSC or a controller, the slider stops at 4). A builder writes the two tests named under Third reading in docs/plans/untested/look-the-singing-pumpkin.md first; a mend tried only in a copy is there too.
