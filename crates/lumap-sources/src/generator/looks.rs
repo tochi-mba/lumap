@@ -366,6 +366,7 @@ mod tests {
             let elsewhere = super::super::architectural::render(kind, 1.0, c, [1.0; 4], quiet)
                 .or_else(|| super::super::hearth::render(kind, 1.0, c, [1.0; 4], quiet))
                 .or_else(|| super::super::seasonal::render(kind, 1.0, c, [1.0; 4], quiet))
+                .or_else(|| super::super::library::render(kind, 1.0, c, [1.0; 4], quiet))
                 .is_some();
             assert_eq!(
                 drawn.is_some(),
