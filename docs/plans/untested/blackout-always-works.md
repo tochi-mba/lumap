@@ -318,3 +318,34 @@ are replaced by this. New test:
 To check by hand: lift a blackout with a long press of about a second (stays lit), then hold
 `B` for two seconds after lifting (goes dark again once, no flicker).
 
+
+## The last reading 2026-12-22
+
+By reading only; nothing compiled or run but `rustfmt --check` and a trial `git merge-file`. Read:
+commit 705e2321, the whole of `heed`, and every test of `blackout_key.rs` event by event against it
+and against egui 0.37.0, which writes `repeat` itself (`InputState::begin_pass`: a key-down of a key
+not yet heard to come up). By that reading every one passes. The repeats at 3.0 to 3.3 s are repeats
+to `heed` whatever `key()` says, 1.0 to 1.3 s after the lift. The press at 4.5 s is 2.5 s after it.
+The new test fails without the change: each ignored press would start the 2 s again.
+
+Changed, no behaviour:
+
+- `heed`: the two arms of `if !*repeat { .. } else { .. }` changed places. Clippy's `if_not_else`
+  (pedantic, `-D warnings`) refuses the old order, which 705e2321 made by turning `else if` into `else`.
+- `a_held_key_blacks_out_once_goes_once_and_cannot_leave_the_show` (`live_safety_tests.rs`) held the `B`
+  that lifts for 61 repeats, "two seconds", and wanted light. By the new rule two seconds end dark, and
+  that test runs on real time, so it would pass or fail with the speed of the machine. Now 5 repeats:
+  still an odd number, so a key that toggled on every repeat would end dark and fail it.
+- The comment on the 4.5 s case, and `reference/shortcuts.md` ("counts as one press")
+  with the text it is written from in `docs_reference.rs`.
+
+Left, none stops it: with a key-up lost and the focus kept, `B` stays without effect for up to 1.5 s
+after a lift, as the lead chose; the guide's "`B` darkens at once, always" leaves that case out.
+
+The merged text of `shortcuts.rs` above is right for the lead's side as it stands uncommitted today:
+git merges the two without a conflict and leaves the early `return` in, so the edit by hand is needed.
+`let mut k` is needed (`k.escape = false`), `Shortcuts::escape` is a plain `bool`, no closure holds `k`,
+and `Popup::is_any_open` and `Popup::close_all` take `&Context`.
+
+Most likely to fail to compile: the closure in `heed` that changes `heard` and reads `now`; the tests'
+`run_ui` closure; `heed` inside the window closure in `outputs.rs`.

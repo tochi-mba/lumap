@@ -75,18 +75,18 @@ pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
                     ..
                 } => {
                     if modifiers.matches_logically(Modifiers::NONE) {
-                        if !*repeat {
-                            if presses == 0 {
-                                held_on = heard.down;
-                            }
-                            presses += 1;
-                            heard.lifting = None;
-                        } else {
+                        if *repeat {
                             let lifted = heard
                                 .lifting
                                 .is_some_and(|at| now.saturating_duration_since(at) < LONG_PRESS);
                             // After a press in the same frame it is that press, held.
                             repeated |= presses == 0 && !lifted;
+                        } else {
+                            if presses == 0 {
+                                held_on = heard.down;
+                            }
+                            presses += 1;
+                            heard.lifting = None;
                         }
                     }
                     heard.down = true;
@@ -376,7 +376,7 @@ mod tests {
         let projector = egui::ViewportId::from_hash_of("a projector window");
         assert!(room.at(2.53, projector, vec![key(true)]));
 
-        // Its key-up was lost and the focus kept: silence tells that it was let go.
+        // Its key-up was lost and the focus kept: a second and a half after the lift it darkens.
         let mut room = lifting();
         assert!(room.editor_at(4.5, vec![key(true)]));
 

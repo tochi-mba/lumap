@@ -407,7 +407,9 @@ fn a_held_key_blacks_out_once_goes_once_and_cannot_leave_the_show() {
         "one change, not a strobe"
     );
     later(&mut h);
-    hold_key(&mut h, Key::B, 61);
+    // A long press that lifts stays lit. Few repeats: after a second and a half of real time a
+    // press still held darkens again (`blackout_key.rs` tests that with times of its own).
+    hold_key(&mut h, Key::B, 5);
     assert!(!h.state().editor.project.blackout);
     h.key_press(Key::B);
     settle(&mut h);
