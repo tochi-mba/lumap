@@ -30,3 +30,5 @@ changelog line unless the fit itself is changed.
 ## Docs & ADRs to update
 
 - docs/rig/scan-details.md and docs/plans/one-scan.md where a person would notice; CHANGELOG.md.
+
+Note (2026-12-22, crew4-band-noise-k2-guard-test): Written 2026-12-22, not built or run: see docs/plans/untested/band-noise-k2-guard-test.md
