@@ -23,7 +23,6 @@ pub(super) fn all_cards(caps: &RoomCapabilities, targets: &RuleTargets) -> Vec<S
         controller_button_card(caps),
         zone_cue_card(caps, targets),
         music_look_card(caps),
-        wifi_lost_card(caps),
     ];
     if !targets.surfaces.is_empty() || !caps.has_smart_home {
         cards.push(smart_home_card(caps));
@@ -684,38 +683,6 @@ fn music_look_card(caps: &RoomCapabilities) -> SuggestionCard {
             end_choice("Keep it on", RuleEnd::Never),
         ],
         missing: caps.missing_for(&[PresetNeed::Music]),
-    }
-}
-
-fn wifi_lost_card(caps: &RoomCapabilities) -> SuggestionCard {
-    let mut actions = vec![act_opt(
-        "show a wall notice",
-        vec![RuleAction::WallToast {
-            text: "Wi-Fi is down".into(),
-            duration_ms: DEFAULT_TOAST_MS,
-        }],
-    )];
-    if caps.has_controller {
-        actions.push(act_opt(
-            "blink the controller light",
-            vec![RuleAction::LightbarFlash {
-                rgb: [245, 158, 11],
-                duration_ms: 3000,
-                blink: true,
-            }],
-        ));
-    }
-    SuggestionCard {
-        id: "wifi_lost".into(),
-        segments: vec!["When Wi-Fi drops, ".into(), String::new()],
-        blanks: vec![BlankSpec {
-            accessible_label: "Response".into(),
-            options: actions,
-        }],
-        base_trigger: Some((RuleTrigger::WifiLost, 30.0)),
-        base_actions: None,
-        end_choices: Vec::new(),
-        missing: caps.missing_for(&[PresetNeed::Wifi]),
     }
 }
 

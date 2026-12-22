@@ -253,8 +253,6 @@ pub enum PresetNeed {
     CameraZone,
     /// A laptop or linked phone battery reading.
     Battery,
-    /// Wi-Fi status reporting.
-    Wifi,
     /// A connected or assigned game controller.
     Controller,
     /// At least one mapped wall surface.
@@ -275,7 +273,6 @@ impl PresetNeed {
             Self::Camera => "a camera",
             Self::CameraZone => "a camera motion zone",
             Self::Battery => "a laptop or phone battery",
-            Self::Wifi => "Wi-Fi status",
             Self::Controller => "a game controller",
             Self::Surface => "a mapped surface",
             Self::Cue => "at least one cue",
@@ -364,12 +361,6 @@ pub const PRESET_META: &[PresetMeta] = &[
         id: "battery_low_status",
         sentence: "When the battery drops below 20 %, show a warning on the wall",
         needs: &[PresetNeed::Battery],
-        lasts: false,
-    },
-    PresetMeta {
-        id: "wifi_lost_toast",
-        sentence: "When Wi-Fi drops, show a wall notice",
-        needs: &[PresetNeed::Wifi],
         lasts: false,
     },
     PresetMeta {

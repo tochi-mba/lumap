@@ -31,8 +31,6 @@ pub struct RoomCapabilities {
     pub has_camera_zones: bool,
     /// A laptop or linked phone battery reading is available.
     pub has_battery: bool,
-    /// Wi-Fi status can be read on this computer.
-    pub has_wifi: bool,
     /// A game controller is connected or assigned a role.
     pub has_controller: bool,
     /// At least one mapped wall surface exists in the show.
@@ -62,7 +60,6 @@ impl RoomCapabilities {
                 || project.ambient.presence.enabled,
             has_camera_zones: !project.camera.zones.is_empty(),
             has_battery: false,
-            has_wifi: false,
             has_controller: !project.game.controller_roles.is_empty(),
             has_surfaces: !project.surfaces.is_empty(),
             has_cues: !project.cues.is_empty(),
@@ -84,7 +81,6 @@ impl RoomCapabilities {
             PresetNeed::Camera => self.has_camera,
             PresetNeed::CameraZone => self.has_camera_zones,
             PresetNeed::Battery => self.has_battery,
-            PresetNeed::Wifi => self.has_wifi,
             PresetNeed::Controller => self.has_controller,
             PresetNeed::Surface => self.has_surfaces,
             PresetNeed::Cue => self.has_cues,
@@ -511,7 +507,6 @@ mod tests {
             has_camera: true,
             has_camera_zones: true,
             has_battery: true,
-            has_wifi: true,
             has_controller: true,
             has_surfaces: true,
             has_cues: true,
@@ -540,6 +535,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn no_idea_is_about_wi_fi_and_the_others_keep_their_order() {
+        let project = demo_project();
+        let sug = suggest_for_room(&project, &RoomCapabilities::from_project(&project));
+        let ids: Vec<_> = sug
+            .featured
+            .iter()
+            .chain(&sug.more_ideas)
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "sun_evening",
+                "night_schedule",
+                "notify_wall",
+                "hide_surface",
+                "welcome_back",
+                "nobody_home_blackout",
+                "battery_low",
+                "pad_ambient",
+                "zone_cue",
+                "music_look",
+                "smart_home_sunset",
+            ]
+        );
     }
 
     #[test]

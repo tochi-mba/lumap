@@ -25,3 +25,5 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 - `docs/ambient/automations.md` only if it names the idea; the card room-runs-for-a-week.
 - `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
 - ADR: none expected unless the change alters a file format or a protocol.
+
+Note (2026-12-22, w4/automations-the-dead-wifi-card-goes): Written 2026-12-22, not built or run: see docs/plans/untested/automations-the-dead-wifi-card-goes.md

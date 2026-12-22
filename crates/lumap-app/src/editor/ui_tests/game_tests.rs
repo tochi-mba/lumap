@@ -322,6 +322,20 @@ fn the_automations_card_adds_ifttt_rule_and_triggers_rumble_on_notification() {
 }
 
 #[test]
+fn more_ideas_holds_nothing_about_wi_fi_status() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Ambient");
+    click(&mut h, "More ideas");
+    let shown = |text: &str| h.query_all_by_label_contains(text).next().is_some();
+    // The ideas are open: the ones this room cannot run yet say what they lack.
+    assert!(shown("Needs a camera"));
+    assert!(shown("Needs a smart home target"));
+    assert!(!shown("When Wi-Fi drops"));
+    assert!(!shown("Needs Wi-Fi status"));
+}
+
+#[test]
 fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));

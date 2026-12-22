@@ -63,8 +63,7 @@ end only the PowerShell ones lumap started (they are listed under lumap), nothin
 
 ## Where this stands
 
-- The ready-made idea *When Wi-Fi drops* always says *Needs Wi-Fi status* and cannot be used; it
-  is being removed (to-do `automations-the-dead-wifi-card-goes`). The rule of step 5 is made by
-  hand and should work: if it shows nothing, that is new.
+- The rule of step 5 is made by hand (no ready-made idea is about Wi-Fi) and should work: if it
+  shows nothing, that is new.
 - The to-do this sheet named when it was written, `room-runs-for-a-week`, is not in `todo/`
   now; the feature is in the app.
