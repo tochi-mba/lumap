@@ -248,7 +248,8 @@ function renderAmbient() {
   showField($('ambient-style-pack'), a.style_pack || 'none');
   showRange('ambient-level', 'ambient-level-pct', '/ambient/level', a.level ?? 1);
   if (sound) {
-    setButtonText($('ambient-sound'), a.sound ? 'Mute' : 'Sound on');
+    // One name, pressed while it is quiet: a name that changed too would say the opposite.
+    setLit($('ambient-sound'), !a.sound);
     showRange('ambient-sound-level', 'ambient-sound-level-pct', '/ambient/sound_level', a.sound_level ?? 0.8);
   }
   setLit($('ambient-night'), !!a.night_active);
