@@ -115,3 +115,21 @@ Not confirmed: the time of the words is only as good as the helper's `open` line
 or is read late because the frame stood still, the deaf time is off by as much.
 
 Verdict: ready for the lane, with doubts (built and tested before it lands; the `timed` rule was written in this reading and needs its own reader; a program running on this computer can still pose as a person through the lab, a forged controller or a loudspeaker)
+
+## Third reading (the lead, who wrote none of it; no behaviour added)
+
+Read `495d8bb5` line by line, because the second reader had to write behaviour here.
+
+- `meant_for_companion` gains `timed`; the name in the words, or the name said alone just
+  before, counts only when the words carry a sound time. The talk button is as it was.
+- The six-second window is only opened by a timed name, and only used by timed words, so an
+  untimed name cannot open it for later timed talk, nor the reverse.
+- Seven parameters with `&self`: at clippy's limit, not over it.
+- Nothing else changed in behaviour; the honest path (a person, a helper that sends times, the
+  name in the words) still reaches `Emit` and is counted.
+
+Not confirmed by reading: that a helper's times cannot be late enough for lumap's own voice to
+fall outside the deaf window. That is the first thing to try on the rig.
+
+Verdict: ready for the lane, with doubts (helper times arriving late; a program on this computer
+can still reach the lab or the loudspeaker, as before this change)
