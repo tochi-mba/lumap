@@ -31,9 +31,16 @@ once do not stutter. Nothing new is pressed; names, tiles, settings and addresse
   picture is bound now. It must be dropped like any other texture (gpu_cache.rs).
 - The generator stops drawing its picture on the content thread when nobody asks for its bytes.
   Without this step nothing is saved. Find everybody who asks (`SourceSet::frame`): the Library's
-  tiles, the lab, the inspectors, the phone, the room view (lumap-session room_view.rs), and anything that measures the light of a
-  source's frame, the flash limiter among them if it reads frames. They get the processor's picture
-  at today's size.
+  tiles, the lab, the inspectors, the phone, the room view (lumap-session room_view.rs). They get the
+  processor's picture at today's size.
+- Whatever holds light back (the limiter for flashes and white in `made-things-stay-safe`, and
+  anything else that measures flashing or white) measures the picture on its way to the projector,
+  with the shader's looks in it, never only a processor's frame.
+- `GeneratorSource` makes the description, after its safe speed, its song lock and its softened pulse
+  (`drawn_pulse`): one made from the raw speed or the raw music could flash past three a second.
+- `LookPainter::new` builds every shader and waits for the driver. Make it with the renderer, never
+  in a frame, and say how long it takes on a real card: it grows with every look moved.
+- `gpu_ms` in the heartbeat times the composite pass only. Bring the looks' passes into it.
 - Two scenes are the same when their frames are the same `Arc`; compare a description by value, or
   a look freezes or is drawn again for nothing. The crop and the bars are worked out from the
   frame's size (`Project::placed`): give them the look's.
@@ -45,7 +52,11 @@ once do not stutter. Nothing new is pressed; names, tiles, settings and addresse
 `Scene`, draws it with both renderers at 1920x1080 and compares them; one that the content thread
 drew no Plasma picture meanwhile; one with the shader refused that is not black; one where two
 windows show the same look and it is drawn once. Goldens unchanged, or the lead agrees why not: a
-look drawn larger is a different picture. The flash test stays on the processor's version. The time
+look drawn larger is a different picture. The flash test stays on the processor's version, and a
+second one counts the flashes in what the card drew for Plasma at speed 10 with music, through this road: three a second at most. Whatever
+limits flashes and white by then is shown, by a test, to act on a look the shader drew; if
+`made-things-stay-safe` is not built yet, that test is written into it as a condition of its done.
+A frame-budget test beside crates/lumap-render/tests/frame_budget.rs. The time
 a frame before and after on a real card, not lavapipe, before the changelog claims any speed; a
 card in tryout/ for 26 looks up at once and the missed-pictures count, target under 8 ms a frame.
 Blackout untouched. A reviewer who did not write it reads the change: it is rendering.
