@@ -592,6 +592,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Luminous tendrils of ink unfurling and sinking slowly through black water.",
     },
     Look {
+        name: "Lava lamp",
+        kind: GeneratorKind::LavaLamp,
+        color: WHITE,
+        speed: 0.6,
+        blend: BlendMode::Screen, audio_reactive: false,
+        blurb: "A lava lamp, as slow as the real thing. For a round lamp, a tall panel or a whole door.",
+    },
+    Look {
         name: "Disco floor",
         kind: GeneratorKind::Disco,
         color: [1.0, 0.3, 0.8, 1.0],

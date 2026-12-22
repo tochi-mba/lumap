@@ -93,6 +93,8 @@ pub enum GeneratorKind {
     SolarNebula,
     /// Luminous tendrils of ink unfurling and sinking slowly.
     InkFlow,
+    /// Soft blobs of wax rising, joining and sinking in a lava lamp.
+    LavaLamp,
     /// Laser ribbons tracing turning three-dimensional Lissajous figures over a fan of rays.
     LissajousLaser,
     /// Cherry blossom petals tumbling across the picture.
