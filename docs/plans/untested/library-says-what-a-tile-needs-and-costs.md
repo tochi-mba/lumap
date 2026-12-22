@@ -58,7 +58,6 @@ Neighbours: `cargo nextest run -p lumap-app --all-features -E 'test(/library|con
 - `Letters`, `Bounce` and `Marble run` light something within three seconds with no scan: read, not seen.
 - *Paint with your hand* looks for its model files each frame its section is drawn, as the inspector already does.
 - *slow here* is known only while the look is on the wall; nothing is remembered once it is off.
-- The button appears by the computer's date, so in its weeks the Library is one row longer in every other UI test.
 - *slow here* on *Last Light*, *Borrow a Colour* or *Dome over Your Mug* that is on, in the narrowest tiles, may touch
   the *on ... now* line.
 
@@ -66,3 +65,51 @@ Neighbours: `cargo nextest run -p lumap-app --all-features -E 'test(/library|con
 
 *Lighter* on the tile, real pictures for the drawn tiles and the check for them, a list of Spout senders, *Make
 unique* for looks, where the film kit sits, and remembering what was slow.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read against the source; nothing was built or run
+(`rustfmt --check` on the changed files and `todo.py check` only).
+
+**Fixed**
+
+- The date. `season` in `content_looks.rs` reads the computer's clock when `LibraryState::today` is `None`, and only
+  `tile_needs_tests.rs` set it. Every other UI test that opens the Library with an empty search on *All* or *Looks*
+  would have had one more row on 1 to 14 February, 10 to 31 October and 1 to 26 December, today included. Most
+  exposed are those that measure or press by place (`layout_tests`, `library_press_tests`, `text_size_tests`,
+  `every_control_tests`), then `content_tests`, `library_menu_tests`, `room_fx_tests`, `looks_tests`,
+  `a11y_tests` and the pictures of `render_doc_screenshots`. Now `app()` in `ui_tests/mod.rs`, which every harness
+  goes through, sets 1 July 2026, and the copy of that line in `tile_needs_tests.rs` is gone. The three tests that
+  call `LumapApp::new` themselves never open the Library.
+- `docs/design/library.md` says that *needs music* stays while music plays, because it does.
+
+**Checked**
+
+- Names, signatures, imports, visibility and types of everything the diff calls; no fault found.
+- Greyed out or not: the Room FX tiles, the command palette's list and the mark all ask `tile_needs::why_not`. The
+  camera words come from `Borrow::no_camera`, `RoomEffect::needs_camera` and `lights_only_shadows` (which `backlit`
+  now uses too), the hands words from `hands_missing`, the slow words from `slow_looks` and `slow_words`. No second
+  list. Nothing mentions money.
+- The marks are the tile's description in the accessibility tree; the painted words are no node, so no lookup by label
+  gains a match from them. The tooltip is a label only while a tile is pointed at; no test's search text is in it.
+- Colours: the mark is `TEXT` on see-through black, no new accent. The light tiles are pictures of light.
+- `content.rs`: this change adds 2 lines (990 to 992). With the other change from the same base (996, so 6 more) it
+  comes to 998. `library_menu.rs`: one added line.
+- `without_a_camera_only_the_shadow_effects_leave_the_wall_dark` is true as read. With no scan the source is 640 x 360.
+  Letters: one every 0.12 s from just above the top at 28 to 72 pixels a second, so the first is wholly in the
+  picture within a second and 58 or more pixels down at 3 s. Bouncing light: 36 balls in the air on the first
+  step. Marble run: a marble every 0.6 s, falling at 324 pixels a second squared. Snow falls from the first steps.
+  Shadow fill and Shadow monsters draw nothing with no shadow and no backdrop.
+- `lumap-core`: `near` and `lights_only_shadows` are pure and store nothing. `near` is tested at its edges;
+  `lights_only_shadows` is reached only from `lumap-session` tests, one line that the core floor will not notice.
+- The heading in `0-16.md` is `## New in 0.16.1`. Nothing here is of the never-written-first class.
+
+**Doubts**
+
+- `tile_needs.rs`, `needs`: *needs music* is said even while music plays. To-do
+  `library-needs-music-goes-when-music-plays`.
+- `tile_needs.rs`, `slow`: the hover names the look by its id (*look-campfire: about 8 pictures a second*), as the
+  status bar already does.
+- `site/` is stale until `cargo xtask docs` is run, so `check-site-docs` fails until then.
+
+Verdict: **ready to build**.

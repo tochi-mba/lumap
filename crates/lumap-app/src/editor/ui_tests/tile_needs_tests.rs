@@ -18,7 +18,6 @@ const DECEMBER: i64 = 20_801;
 
 fn on_library() -> Ui {
     let mut h = harness(Editor::new(demo_project(), None));
-    h.state_mut().panels.library.today = Some(DECEMBER - 166); // 1 July: no such day is near.
     design_library(&mut h);
     h
 }

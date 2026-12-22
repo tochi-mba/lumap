@@ -100,6 +100,8 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
     app.settings.power.mode = crate::settings::PowerMode::Off;
     // A scan starts at once: the tests of the check before it turn this on.
     app.settings.prove_camera = false;
+    // 1 July 2026: the Library's button for a day that is near never comes by the real date.
+    app.panels.library.today = Some(20_635);
     // No controller another test met is remembered: each test numbers its own from 1.
     app.settings.pads = lumap_session::state::pad_book::PadBook::default();
     app.editor.game.pads.book = lumap_session::state::pad_book::PadBook::default();

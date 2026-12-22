@@ -41,7 +41,8 @@ tile for the whole reason.
 - *no hand tracking*: this lumap cannot follow hands. *Paint with light* works without.
 - *needs a gyro*: connect a PlayStation controller, or another one with a gyro. Until then the tile
   is grey.
-- *needs music*: *Now playing* and *Audio scope* move with what is playing.
+- *needs music*: *Now playing* and *Audio scope* move with what is playing. These words stay while
+  music plays.
 - *slow here*: it is on the wall now and draws fewer than 24 pictures a second on this computer. The
   words go when it keeps up, or when you take it off
   ([When something fails](../perform/when-something-fails.md)).
