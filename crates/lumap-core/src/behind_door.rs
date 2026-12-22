@@ -204,6 +204,7 @@ pub fn place_with(
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
         visible: true,
         opacity: 1.0,
         ..door.clone()

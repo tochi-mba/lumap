@@ -31,7 +31,7 @@
 
   const TARGET_OPTIONS = [
     { kind: 'active_window', label: 'Active window', banner: 'Typing into: Active window' },
-    { kind: 'cast_url', label: 'Cast URL', banner: 'Typing into: Cast URL' },
+    { kind: 'cast_url', label: 'A link for the wall', banner: 'Typing into: a link for the wall' },
     { kind: 'memory_pin', label: 'Memory Pin', banner: 'Typing into: Memory Pin' },
     { kind: 'message_board', label: 'Message Board', banner: 'Typing into: Message Board' },
     { kind: 'companion', label: 'Companion', banner: 'Typing into: Companion' },
@@ -188,7 +188,7 @@
 
     // -- Screens Cover / Uncover Bar --
     const coverBar = makeEl(doc, 'div', { id: 'screens-cover-bar', class: 'chips' });
-    const coverAllBtn = makeEl(doc, 'button', { id: 'screens-cover-all', class: 'chip' }, 'Cover all');
+    const coverAllBtn = makeEl(doc, 'button', { id: 'screens-cover-all', class: 'chip' }, 'Cover every screen');
     const uncoverAllBtn = makeEl(doc, 'button', { id: 'screens-uncover-all', class: 'chip' }, 'Uncover');
     const coverStatus = makeEl(doc, 'div', { id: 'screens-cover-status', class: 'empty', role: 'status' }, '');
     const screenList = makeEl(doc, 'div', { id: 'screens-cover-list', class: 'chips' });

@@ -208,6 +208,7 @@ impl MappedSurface {
             nicknames: Vec::new(),
             room_edge: None,
             made_from: None,
+            guessed: None,
         }
     }
 }

@@ -328,7 +328,7 @@ fn a_show_on_its_own_thread_takes_a_new_colour() {
     set.sync(&p);
     set.poll();
     let f = set.frame("wall").unwrap();
-    assert!(sum(at(&f, 0.7, 0.5)) > 100);
+    assert!(sum(at(f, 0.7, 0.5)) > 100);
 }
 
 /// Writes a sheet of the moments of a borrow to `target/borrow-colour-sheet.png`, to look at.

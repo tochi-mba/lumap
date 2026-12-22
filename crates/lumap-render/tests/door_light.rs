@@ -72,6 +72,7 @@ fn door(top: f64, bottom: f64) -> Project {
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     });
     assert!(find("Somebody's in there").unwrap().apply(&mut p, "door"));
     p

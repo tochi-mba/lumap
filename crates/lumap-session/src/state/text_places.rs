@@ -140,6 +140,7 @@ fn text_surface(id: String, output: String, source: String, z: i32, warp: WarpKi
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     }
 }
 

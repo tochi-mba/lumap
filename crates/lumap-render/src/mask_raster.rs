@@ -592,6 +592,7 @@ mod tests {
             nicknames: Vec::new(),
             room_edge: None,
             made_from: None,
+            guessed: None,
         });
         let (mut sources, _) = SourceSet::open(&project, Path::new("."));
         sources.poll();
@@ -733,6 +734,7 @@ mod tests {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
         }
         for i in 0..10 {
@@ -763,6 +765,7 @@ mod tests {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
         }
         let (mut sources, _) = SourceSet::open(&project, Path::new("."));

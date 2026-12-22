@@ -52,7 +52,9 @@ action list.
   the projector is out of its depth of field. Scans made before this was kept (no
   `sharp.png` in the scan's folder) give `sharpest_px: null`. `{"do": "outline_surface", "projector":
   "wall", "points": [[x, y], ...]}` adds a surface for an outline of any shape (normalised
-  output coordinates): a quad over its bounding box that shows only inside the outline.
+  output coordinates): a level rectangle on the wall the outline is on, that shows only inside
+  the outline. The result's `guess` is null when the scan told how that wall leans, else the
+  sentence the inspector shows; with no scan the surface is the upright box round the outline.
   When the projector has a scan, the sides that run along a step back in the room (the front
   edge of something standing before what is behind it) are pulled in by `guard` projector
   pixels (default 4, 0 for none) so light meant for the object does not spill past it; the

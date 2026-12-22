@@ -213,6 +213,7 @@ impl Editor {
                     nicknames: Vec::new(),
                     room_edge: None,
                     made_from: None,
+                    guessed: None,
                 });
                 ids.push(id);
             }
@@ -293,6 +294,7 @@ pub(super) fn surface_for(p: &mut Project, id: &str, output: &str, warp: WarpKin
         nicknames: Vec::new(),
         room_edge: None,
         made_from: None,
+        guessed: None,
     });
     p.normalize_surface_order(output);
     sid

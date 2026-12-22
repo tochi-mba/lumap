@@ -3583,7 +3583,7 @@ Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 Turn a phone into an aiming beam in the dark using gyroscope motion (HTTPS) or touchpad swipes to pick, grab, or menu wall items.
 
-Also: Enable Gyro Aim, Touchpad.
+Also: Gyro Aim, Touchpad.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
 
@@ -3667,7 +3667,7 @@ Used on: [The content library](../design/library.md), [What's new in lumap 0.16]
 
 Ultra-dim pure-black OLED phone screen (/dock) with zero blue light and four giant thumb quadrants for bedside control.
 
-Also: Nightstand dock.
+Also: Bedside screen, Nightstand dock.
 
 More about it: [Phone remote](../interactive/phone-remote.md#bedside-nightstand-dock).
 
@@ -3701,7 +3701,7 @@ Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 Keeps personal notices and full Companion answers private on authorized phones instead of shared walls.
 
-Also: Keep personal on phone.
+Also: Keep personal messages here.
 
 More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
 

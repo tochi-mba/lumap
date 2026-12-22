@@ -597,6 +597,7 @@ impl Stage<'_> {
             nicknames: Vec::new(),
             room_edge: None,
             made_from: None,
+            guessed: None,
         };
         self.add_source(source);
         self.add_layer(surface)

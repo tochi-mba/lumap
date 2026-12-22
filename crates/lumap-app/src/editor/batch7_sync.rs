@@ -172,9 +172,11 @@ pub(super) fn phone_pointers_status(ui: &mut egui::Ui, editor: &Editor) {
     });
     if pointers.is_empty() {
         ui.label(
-            RichText::new("Open the Room tab on a phone to steer with Gyro Aim or Touchpad.")
-                .weak()
-                .small(),
+            RichText::new(
+                "Open the Room tab on a phone, then Point and draw, to aim a light at the walls.",
+            )
+            .weak()
+            .small(),
         );
         return;
     }
@@ -186,8 +188,8 @@ pub(super) fn phone_pointers_status(ui: &mut egui::Ui, editor: &Editor) {
             ui.painter().rect_filled(swatch_rect, 4.0, col);
             ui.label(RichText::new(&ptr.label).strong().small());
             let mode_label = match ptr.mode {
-                PhonePointerMode::Gyro => "Gyro",
-                PhonePointerMode::Touchpad => "Touchpad",
+                PhonePointerMode::Gyro => "Aims by moving",
+                PhonePointerMode::Touchpad => "Aims with a finger",
             };
             crate::theme::pill_tone(ui, mode_label, crate::theme::PillTone::Neutral);
             let state_label = if ptr.grabbing_id.is_some() {

@@ -694,6 +694,7 @@ impl Project {
                 nicknames: Vec::new(),
                 room_edge: None,
                 made_from: None,
+                guessed: None,
             });
         }
         if !stage_backdrops.is_empty() {

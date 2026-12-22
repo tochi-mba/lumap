@@ -274,7 +274,7 @@
     const secure = window.isSecureContext !== false;
     if (!secure) {
       pointer.mode = 'touchpad';
-      setGyroNotice('Gyro aiming needs the secure HTTPS page - using Touchpad mode');
+      setGyroNotice('Aiming by moving the phone needs the secure page: aim with a finger instead');
       renderPointer();
       return;
     }
@@ -283,7 +283,7 @@
     const hasSensor = Boolean(DME || DOE);
     if (!hasSensor) {
       pointer.mode = 'touchpad';
-      setGyroNotice('Motion sensors unavailable in this browser - using Touchpad mode');
+      setGyroNotice('This browser cannot tell how the phone moves: aim with a finger instead');
       renderPointer();
       return;
     }
@@ -292,7 +292,7 @@
         const res = await DME.requestPermission();
         if (res !== 'granted') {
           pointer.mode = 'touchpad';
-          setGyroNotice('Motion permission blocked in browser settings - using Touchpad mode');
+          setGyroNotice('This browser may not use the motion sensor. Allow it in its settings, or aim with a finger instead');
           renderPointer();
           return;
         }
@@ -300,14 +300,14 @@
         const res = await DOE.requestPermission();
         if (res !== 'granted') {
           pointer.mode = 'touchpad';
-          setGyroNotice('Motion permission blocked in browser settings - using Touchpad mode');
+          setGyroNotice('This browser may not use the motion sensor. Allow it in its settings, or aim with a finger instead');
           renderPointer();
           return;
         }
       }
     } catch (err) {
       pointer.mode = 'touchpad';
-      setGyroNotice('Motion permission blocked in browser settings - using Touchpad mode');
+      setGyroNotice('This browser may not use the motion sensor. Allow it in its settings, or aim with a finger instead');
       renderPointer();
       return;
     }
@@ -358,15 +358,15 @@
     const pill = $('pointer-target-pill');
     if (pill) {
       if (!isBeamActive() && !(serverPtr && serverPtr.active)) {
-        pill.textContent = 'Room beam parked';
+        pill.textContent = 'The light is off';
       } else if (serverPtr && serverPtr.aim_piece_id) {
         const sName = surfaces.find(s => s.id === serverPtr.aim_surface_id)?.name || serverPtr.aim_surface_id || 'Wall';
         pill.textContent = `${serverPtr.aim_piece_id} - ${sName}`;
       } else if (serverPtr && serverPtr.aim_surface_id) {
         const sName = surfaces.find(s => s.id === serverPtr.aim_surface_id)?.name || serverPtr.aim_surface_id;
-        pill.textContent = `Empty wall - ${sName}`;
+        pill.textContent = `Nothing there: ${sName}`;
       } else {
-        pill.textContent = pointer.grabbing ? 'Moving item - hold over a wall' : 'Aiming across room';
+        pill.textContent = pointer.grabbing ? 'Moving it: aim at a wall' : 'The light is on';
       }
     }
   }
@@ -392,11 +392,11 @@
     }
 
     if ($('pointer-mode-pill')) {
-      $('pointer-mode-pill').textContent = pointer.mode === 'gyro' ? 'Gyro' : 'Touchpad';
+      $('pointer-mode-pill').textContent = pointer.mode === 'gyro' ? 'Moving the phone' : 'Finger';
     }
     if ($('pointer-mode-gyro')) {
       setLit($('pointer-mode-gyro'), pointer.mode === 'gyro');
-      $('pointer-mode-gyro').textContent = pointer.gyroReady ? 'Gyro Aim' : 'Enable Gyro Aim';
+      $('pointer-mode-gyro').textContent = 'Aim by moving the phone';
     }
     if ($('pointer-mode-touchpad')) setLit($('pointer-mode-touchpad'), pointer.mode === 'touchpad');
     if ($('pointer-lock-beam')) setLit($('pointer-lock-beam'), pointer.lockedBeam);

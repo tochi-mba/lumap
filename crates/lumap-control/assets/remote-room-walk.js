@@ -26,7 +26,7 @@
   const LIGHT_PRESETS = [
     { slug: 'pitch_dark', label: 'Pitch Dark', hint: 'Lights off, soft glow ceiling', lux: 1 },
     { slug: 'cozy_lamp', label: 'Cozy Lamp', hint: 'Warm evening lamp, balanced contrast', lux: 60 },
-    { slug: 'bright_daylight', label: 'Bright Daylight', hint: 'Daylight room, crisp SafeMap', lux: 650 },
+    { slug: 'bright_daylight', label: 'Bright Daylight', hint: 'Daylight room, strong contrast', lux: 650 },
   ];
 
   const CLOCK_ANGLES = [
@@ -39,6 +39,8 @@
     { label: 'Behind (180)', deg: 180 },
     { label: 'Back right (+135)', deg: 135 },
   ];
+
+  const ROLE_WORDS = { full: 'Everything', show: 'The show', room: 'The room', guest: 'Guest', game: 'Games' };
 
   function isAllowedRole(role) {
     return ALLOWED_ROLES.has(String(role || 'full').toLowerCase());
@@ -88,7 +90,7 @@
     box.appendChild(el(doc, 'span', null, null, reasonText));
     const url = secureHttpsUrl(win, securePort);
     if (url) {
-      const link = touchTarget(el(doc, 'a', null, null, 'Open HTTPS'));
+      const link = touchTarget(el(doc, 'a', null, null, 'Open the secure page'));
       link.href = url;
       link.setAttribute('href', url);
       box.append(el(doc, 'span', null, null, ' '), link);
@@ -111,19 +113,41 @@
     const nameInput = touchTarget(el(doc, 'input', 'phone-name-input'));
     nameInput.type = 'text';
     nameInput.maxLength = 48;
-    nameInput.placeholder = 'Name this phone (e.g. Alex phone)';
-    nameInput.setAttribute('aria-label', 'This phone name');
+    nameInput.placeholder = 'A name, such as Kitchen phone';
+    nameInput.setAttribute('aria-label', 'Name of this phone');
     const saveBtn = makeBtn(doc, 'phone-name-save', 'Save name', 'chip primary');
     nameRow.append(nameInput, saveBtn);
-    const homeHint = el(doc, 'div', 'phone-homescreen-hint', 'empty', 'Tip: Add to Home Screen -- this phone stays signed in for 180 days.');
-    card.append(title, statusLine, pendingBox, nameRow, homeHint);
-    return { card, rolePill, statusLine, pendingBox, pendingCode, nameRow, nameInput, saveBtn };
+    // A phone let in by the code everybody scans has no name with lumap. A PIN made for one phone
+    // gives it one; only the computer makes those.
+    const pinBox = el(doc, 'div', 'phone-pin-box');
+    pinBox.hidden = true;
+    const pinHint = el(doc, 'p', null, 'says', 'To give it a name, open Phone remote in lumap on the computer, press Make 10-minute PIN, and type the 6 digits here.');
+    const pinRow = el(doc, 'div', null, 'row');
+    const pinInput = touchTarget(el(doc, 'input', 'phone-pin-input'));
+    pinInput.type = 'text';
+    pinInput.maxLength = 6;
+    pinInput.placeholder = '6 digits';
+    pinInput.setAttribute('inputmode', 'numeric');
+    pinInput.setAttribute('autocomplete', 'off');
+    pinInput.setAttribute('aria-label', 'PIN from the computer');
+    const pinBtn = makeBtn(doc, 'phone-pin-send', 'Use this PIN', 'chip primary');
+    pinRow.append(pinInput, pinBtn);
+    const pinSays = el(doc, 'div', 'phone-pin-says', 'says');
+    pinSays.setAttribute('role', 'status');
+    pinBox.append(pinHint, pinRow, pinSays);
+    const homeHint = el(doc, 'div', 'phone-homescreen-hint', 'empty', 'Put this page on your home screen to find it again. lumap remembers this phone for 180 days.');
+    card.append(title, statusLine, pendingBox, nameRow, pinBox, homeHint);
+    return {
+      card, rolePill, statusLine, pendingBox, pendingCode, nameRow, nameInput, saveBtn, pinBox, pinInput, pinBtn, pinSays, homeHint,
+    };
   }
 
   function renderPhoneIdentityDom(dom, model) {
     const p = model.phone;
     const pend = model.pending;
-    dom.rolePill.textContent = p?.role ? String(p.role) : (pend?.role || '');
+    const role = String(p?.role || pend?.role || '');
+    dom.rolePill.textContent = ROLE_WORDS[role] || role;
+    dom.rolePill.hidden = !role;
     dom.pendingBox.hidden = !pend;
     if (pend) dom.pendingCode.textContent = `Confirmation code: ${pend.code}`;
     dom.nameRow.hidden = !p;
@@ -131,10 +155,13 @@
       if (typeof globalThis.showField === 'function') globalThis.showField(dom.nameInput, p.name, { what: 'The name' });
       else if (dom.nameInput.value !== p.name) dom.nameInput.value = p.name || '';
     }
-    if (p?.expires_unix) dom.statusLine.textContent = `Remembered as ${p.name} (12-hour guest key)`;
-    else if (p) dom.statusLine.textContent = `Remembered as ${p.name}`;
-    else if (pend) dom.statusLine.textContent = 'Waiting for Allow on lumap...';
-    else dom.statusLine.textContent = 'Not paired yet.';
+    if (p?.expires_unix) dom.statusLine.textContent = `lumap calls this phone "${p.name}". It is let in for 12 hours.`;
+    else if (p) dom.statusLine.textContent = `lumap calls this phone "${p.name}". The computer shows this name.`;
+    else if (pend) dom.statusLine.textContent = 'Waiting for somebody to press Allow in lumap...';
+    else if (model.asked) dom.statusLine.textContent = 'lumap lets this phone in, but does not know it by name.';
+    else dom.statusLine.textContent = 'Asking lumap...';
+    dom.pinBox.hidden = !!p || !!pend || !model.asked || !model.canPair;
+    dom.homeHint.hidden = !p || !!p.expires_unix;
     dom.saveBtn.disabled = model.saving || !p;
   }
 
@@ -143,7 +170,7 @@
     const doc = opts.document || root.document;
     const fetchFn = opts.fetch || root.fetch?.bind(root);
     const onToast = opts.toast || (() => {});
-    const model = { phone: opts.phone || null, pending: opts.pending || null, saving: false };
+    const model = { phone: opts.phone || null, pending: opts.pending || null, saving: false, asked: false, canPair: typeof opts.pair === 'function' };
     const dom = buildPhoneIdentityDom(doc);
     host.appendChild(dom.card);
     const renderIdentity = () => renderPhoneIdentityDom(dom, model);
@@ -161,10 +188,46 @@
           body: JSON.stringify({ name: nextName }),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data.phone) { model.phone = data.phone; globalThis.sentField?.(dom.nameInput); onToast(`Saved name: ${data.phone.name}`); return true; }
+        if (res.ok && data.phone) { model.phone = data.phone; globalThis.sentField?.(dom.nameInput); onToast(`lumap now calls this phone "${data.phone.name}"`); return true; }
         onToast(data.error || 'Could not rename this phone', 'bad');
         return false;
+      } catch (_err) {
+        onToast('The name was not saved: lumap did not answer.', 'bad');
+        return false;
       } finally { model.saving = false; renderIdentity(); }
+    }
+
+    // Asks lumap which phone this is. An answer that never comes changes nothing.
+    async function load() {
+      if (typeof fetchFn !== 'function') return;
+      let res;
+      try { res = await fetchFn('/api/phones/me', { cache: 'no-store' }); } catch (_err) { return; }
+      if (!res.ok && res.status !== 401) return;
+      const data = res.ok ? await res.json().catch(() => ({})) : {};
+      model.phone = data.phone || null;
+      model.asked = true;
+      renderIdentity();
+      if (typeof opts.onChange === 'function') opts.onChange();
+    }
+
+    async function usePin() {
+      const pin = String(dom.pinInput.value || '').trim();
+      if (!/^\d{6}$/.test(pin)) {
+        dom.pinSays.textContent = 'Type the 6 digits the computer shows.';
+        return;
+      }
+      dom.pinBtn.disabled = true;
+      dom.pinSays.textContent = 'Asking lumap...';
+      const got = await opts.pair(pin);
+      dom.pinBtn.disabled = false;
+      if (got.error) {
+        dom.pinSays.textContent = got.error;
+        return;
+      }
+      dom.pinInput.value = '';
+      dom.pinSays.textContent = got.known ? '' : 'That PIN lets this phone in, but gives it no name. Use the one from Make 10-minute PIN.';
+      await load();
+      if (typeof opts.onPaired === 'function') opts.onPaired();
     }
 
     async function pollPendingOnce() {
@@ -190,8 +253,12 @@
 
     dom.saveBtn.addEventListener('click', () => { saveName(); });
     dom.nameInput.addEventListener('keydown', ev => { if (ev.key === 'Enter') saveName(); });
+    dom.pinBtn.addEventListener('click', () => { usePin(); });
+    dom.pinInput.addEventListener('keydown', ev => { if (ev.key === 'Enter') usePin(); });
     renderIdentity();
     return {
+      load,
+      known: () => (model.asked || model.phone ? !!model.phone : null),
       setPhone(phone) { model.phone = phone; renderIdentity(); },
       setPending(pending) { model.pending = pending; renderIdentity(); },
       saveName,
@@ -206,9 +273,9 @@
     const head = el(doc, 'h2', null, null, 'Walk the Room');
     const stepPill = el(doc, 'span', 'walk-step-pill', 'role-tag');
     head.appendChild(stepPill);
-    const intro = el(doc, 'div', null, 'empty', 'Walk around once with your phone to name walls, sample room light, and aim speakers.');
+    const intro = el(doc, 'div', null, 'empty', 'Three short steps: name each wall, say how bright the room is, and say where the speakers are.');
     const launchRow = el(doc, 'div', null, 'chips');
-    const toggleBtn = makeBtn(doc, 'walk-start-btn', 'Start Walk the Room', 'chip primary');
+    const toggleBtn = makeBtn(doc, 'walk-start-btn', 'Start', 'chip primary');
     const step1Tab = makeBtn(doc, 'walk-tab-1', '1. Name walls', 'chip lit');
     const step2Tab = makeBtn(doc, 'walk-tab-2', '2. Room light', 'chip');
     const step3Tab = makeBtn(doc, 'walk-tab-3', '3. Speakers', 'chip');
@@ -243,7 +310,7 @@
     const sensorBtn = makeBtn(doc, 'walk-light-sensor-btn', 'Sample AmbientLightSensor', 'chip');
     const nextTo3Btn = makeBtn(doc, 'walk-next-3', 'Next: Speakers', 'chip');
     step2Actions.append(sensorBtn, nextTo3Btn);
-    step2Panel.append(el(doc, 'div', null, 'empty', 'Measure room brightness for SafeMap legibility and Evening Wind-Down.'), sensorReadout, presetRow, step2Actions);
+    step2Panel.append(el(doc, 'div', null, 'empty', 'Say how bright the room is, so what is on the walls can be read and Good night is dark enough.'), sensorReadout, presetRow, step2Actions);
 
     const step3Panel = el(doc, 'div', 'walk-step-3');
     step3Panel.hidden = true;
@@ -301,7 +368,7 @@
     const hasSensor = typeof win?.AmbientLightSensor === 'function' && win?.isSecureContext !== false;
     dom.sensorBtn.hidden = !hasSensor;
     if (model.lux !== null) {
-      const safeTxt = model.safemapMinLight !== null ? `SafeMap min ${Math.round(model.safemapMinLight * 100)}%` : '';
+      const safeTxt = model.safemapMinLight !== null ? `Never darker than ${Math.round(model.safemapMinLight * 100)}%` : '';
       const nightTxt = model.nightMaxLuminance !== null ? `Wind-down max ${Math.round(model.nightMaxLuminance * 100)}%` : '';
       dom.sensorReadout.textContent = [`Room light: ${Math.round(model.lux)} lux`, safeTxt, nightTxt].filter(Boolean).join(' -- ');
     }
@@ -410,7 +477,7 @@
       if (!allowed) return;
       dom.stepPill.textContent = model.open ? `Step ${model.step} of 3` : '3 steps';
       dom.bodyBox.hidden = !model.open;
-      dom.toggleBtn.textContent = model.open ? 'Close Walk the Room' : 'Start Walk the Room';
+      dom.toggleBtn.textContent = model.open ? 'Close' : 'Start';
       [dom.step1Tab, dom.step2Tab, dom.step3Tab].forEach((tab, idx) => {
         const active = model.step === idx + 1;
         tab.classList.toggle('lit', active);

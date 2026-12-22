@@ -70,7 +70,15 @@ async function pageFetch(url, init = {}) {
   if (asks && !mayAsk(null)) {
     return { ok: false, status: 0, json: async () => ({ error: NOT_ASKED }) };
   }
-  return fetch(url, init);
+  if (!asks) return fetch(url, init);
+  const drop = droppable(null);
+  if (!drop) return fetch(url, init);
+  if (init.signal) init.signal.addEventListener('abort', () => drop.end(''));
+  try {
+    return await fetch(url, { ...init, signal: drop.signal });
+  } finally {
+    answered(drop);
+  }
 }
 
 function online() {
@@ -156,6 +164,7 @@ function lock(reason) {
   cancelAllHolds();
   globalThis.lumapWallMenu?.close();
   forgetWindows();
+  closePhoto();
   showCompanionView = false;
   syncViewTimer();
   letSleep();

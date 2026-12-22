@@ -22,6 +22,13 @@ pub const PAGE_PLAY_JS: &str = include_str!("../../assets/remote-play.js");
 /// `/remote-window.js`.
 pub const PAGE_WINDOW_JS: &str = include_str!("../../assets/remote-window.js");
 
+/// A photo or a film for a wall, seen before it goes, served at `/remote-photo.js`.
+pub const PAGE_PHOTO_JS: &str = include_str!("../../assets/remote-photo.js");
+
+/// The Room tab's first screen, its More groups and what a guest is welcomed with, served at
+/// `/remote-home.js`.
+pub const PAGE_HOME_JS: &str = include_str!("../../assets/remote-home.js");
+
 /// Phone gyroscope / dark-room touchpad pointer script, served at `/remote-pointer.js`.
 pub const PAGE_POINTER_JS: &str = include_str!("../../assets/remote-pointer.js");
 
@@ -100,6 +107,8 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote-show.js" => Some(("text/javascript; charset=utf-8", PAGE_SHOW_JS)),
         "/remote-play.js" => Some(("text/javascript; charset=utf-8", PAGE_PLAY_JS)),
         "/remote-window.js" => Some(("text/javascript; charset=utf-8", PAGE_WINDOW_JS)),
+        "/remote-photo.js" => Some(("text/javascript; charset=utf-8", PAGE_PHOTO_JS)),
+        "/remote-home.js" => Some(("text/javascript; charset=utf-8", PAGE_HOME_JS)),
         "/remote-pointer.js" => Some(("text/javascript; charset=utf-8", PAGE_POINTER_JS)),
         "/remote-wall.js" => Some(("text/javascript; charset=utf-8", PAGE_WALL_JS)),
         "/remote-cast.js" => Some(("text/javascript; charset=utf-8", PAGE_CAST_JS)),

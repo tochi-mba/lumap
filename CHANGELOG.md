@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The phone remote opens on what you use most, with the rest under More. Guests are welcomed with what works right now, a photo is shown before it goes to a wall you name and can be taken off again, the companion can be answered with Yes or No, phones can be named, and the bedside screen dims itself.
+- Round, L-shaped and ragged things now get a true, level rectangle on their own wall, so pictures on them are not squeezed. lumap says when a shape is a guess, and things that touch are both kept.
 - A show somebody sent you can no longer make your computer call cameras or other addresses in your home when it opens: lumap asks once for each address, remembers your answer for every show on this computer, and shows "Waiting for you" until then. Your own network cameras wait for one yes after this update.
 - *Scan the room* is now at the top of Rig. It tells you how long it really takes, which camera it uses and why, and **Fit all to scan** lines up several surfaces in one step.
 - A scan can keep its photos (off unless you tick it), so a later lumap can read the same scan again without the projector. They stay on your computer, are left out of exports and *Save As*, and can be deleted with one press. When a scan reads too little to tell where the projector's light ends, the result now says so and what helps.

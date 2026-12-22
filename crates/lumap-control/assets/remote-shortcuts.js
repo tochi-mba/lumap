@@ -110,11 +110,11 @@
     card.className = 'card shortcuts-card';
 
     const heading = doc.createElement('h2');
-    heading.textContent = 'Room shortcuts & NFC tags';
+    heading.textContent = 'Shortcuts and tags';
 
     const note = doc.createElement('div');
     note.className = 'empty';
-    note.textContent = 'Scoped, revocable links for NFC tags and Home Screen icons -- never exposes your master token.';
+    note.textContent = 'A link that does one thing, for a sticker you touch with a phone or an icon on its home screen. You can end each one.';
 
     const formRow = doc.createElement('div');
     formRow.className = 'row shortcuts-create-row';
@@ -140,7 +140,7 @@
     nfcHint.className = 'notice';
     const nfcSupported = supportsWebNfc(win, deps?.navigator);
     nfcHint.hidden = nfcSupported;
-    nfcHint.textContent = 'Web NFC writing is shown automatically on Chrome Android over HTTPS -- copy the NFC URL below for any NFC app.';
+    nfcHint.textContent = 'This browser cannot write a tag itself. Copy the link below into a tag app.';
 
     const listHost = doc.createElement('div');
     listHost.id = 'shortcuts-list';
@@ -237,7 +237,7 @@
         const copyWebhook = doc.createElement('button');
         copyWebhook.type = 'button';
         copyWebhook.className = 'chip sb-touch-target';
-        copyWebhook.textContent = 'Copy Webhook / iOS Shortcut URL';
+        copyWebhook.textContent = 'Copy the link for an iPhone shortcut';
         copyWebhook.disabled = sc.enabled === false;
         copyWebhook.addEventListener('click', async () => {
           const ok = await copyText(`${webhookUrl}?k=${encodeURIComponent(sc.secret_token || '')}`, deps);
@@ -247,7 +247,7 @@
         const copyNfc = doc.createElement('button');
         copyNfc.type = 'button';
         copyNfc.className = 'chip sb-touch-target';
-        copyNfc.textContent = 'Copy NFC NDEF URL';
+        copyNfc.textContent = 'Copy the link for a tag';
         copyNfc.disabled = sc.enabled === false;
         copyNfc.addEventListener('click', async () => {
           const ok = await copyText(nfcUrl, deps);
@@ -260,7 +260,7 @@
           const writeBtn = doc.createElement('button');
           writeBtn.type = 'button';
           writeBtn.className = 'chip primary sb-touch-target';
-          writeBtn.textContent = 'Write NFC Tag';
+          writeBtn.textContent = 'Write it to a tag';
           writeBtn.disabled = sc.enabled === false;
           writeBtn.addEventListener('click', async () => {
             const out = await writeNfcTag(nfcUrl, deps);
@@ -273,13 +273,13 @@
         pinLink.className = 'chip sb-touch-target';
         pinLink.setAttribute('href', pinUrl);
         pinLink.href = pinUrl;
-        pinLink.textContent = 'Pin to Home Screen';
+        pinLink.textContent = 'Put it on the home screen';
         btns.appendChild(pinLink);
 
         const revokeBtn = doc.createElement('button');
         revokeBtn.type = 'button';
         revokeBtn.className = 'chip sb-touch-target';
-        revokeBtn.textContent = 'Revoke key';
+        revokeBtn.textContent = 'End this link';
         revokeBtn.addEventListener('click', async () => {
           const res = await postShortcut('/api/shortcuts/revoke', { id: sc.id });
           if (res.ok) await reloadFromServer();
@@ -288,7 +288,7 @@
         const regenBtn = doc.createElement('button');
         regenBtn.type = 'button';
         regenBtn.className = 'chip sb-touch-target';
-        regenBtn.textContent = 'Regenerate key';
+        regenBtn.textContent = 'Make a new link';
         regenBtn.addEventListener('click', async () => {
           const res = await postShortcut('/api/shortcuts/regenerate', { id: sc.id });
           if (res.ok) await reloadFromServer();

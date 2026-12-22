@@ -223,3 +223,30 @@ test('a link to cast is one tap from being opened as a page, where this phone ma
   h.tap(find('cast-page-btn'));
   assert.deepEqual(opened, [['https://example.com/film', 'desk']]);
 });
+
+test('a file chosen in the panel is shown and waits for the press; a second press does not send it twice', async () => {
+  const h = load();
+  const host = h.document.createElement('div');
+  const sent = [];
+  let answer = null;
+  LumapCast.mountCastPanel(host, {
+    document: h.document,
+    fetch: url => {
+      sent.push(url);
+      return new Promise(resolve => { answer = resolve; });
+    },
+    getSurfaces: () => [{ id: 'desk', name: 'Desk by the window', occupant: null }],
+    getAimSurface: () => 'desk',
+  });
+  const find = id => host.querySelector(`#${id}`);
+  h.tap([...host.querySelectorAll('button')].find(b => b.textContent === 'Photo'));
+  find('cast-file-input').files = [new File(['made up'], 'hills.png')];
+  find('cast-file-input').listeners.get('change').forEach(fn => fn());
+  assert.equal(find('cast-preview').hidden, false);
+  assert.deepEqual(sent, [], 'choosing sends nothing');
+  assert.equal(find('cast-send-btn').textContent, 'Send to Desk by the window');
+  h.tap(find('cast-send-btn'));
+  h.tap(find('cast-send-btn'));
+  assert.deepEqual(sent, ['/api/cast/upload']);
+  answer({ ok: true, status: 200, json: async () => ({ ok: true, cast_id: 'cast-1' }) });
+});

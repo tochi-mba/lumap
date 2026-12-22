@@ -288,7 +288,7 @@
     card.setAttribute('data-roles', 'full room');
 
     const title = doc.createElement('h2');
-    title.textContent = 'Match object palette';
+    title.textContent = 'Match object';
 
     const launchRow = doc.createElement('div');
     launchRow.className = 'row palette-launch-row';
@@ -297,13 +297,13 @@
     matchBtn.id = 'palette-match-btn';
     matchBtn.type = 'button';
     matchBtn.className = 'chip primary';
-    matchBtn.textContent = 'Match object';
+    matchBtn.textContent = 'Look at it with the camera';
     matchBtn.setAttribute('aria-expanded', 'false');
 
     const fileWrap = doc.createElement('label');
     fileWrap.id = 'palette-fallback-label';
     fileWrap.className = 'chip palette-file-btn';
-    fileWrap.textContent = 'Take / pick photo to match';
+    fileWrap.textContent = 'Use a photo instead';
     styleTouchTarget(fileWrap);
     fileWrap.hidden = true;
 
@@ -314,7 +314,7 @@
     fileInput.setAttribute('type', 'file');
     fileInput.setAttribute('accept', 'image/*');
     fileInput.setAttribute('capture', 'environment');
-    fileInput.setAttribute('aria-label', 'Take / pick photo to match');
+    fileInput.setAttribute('aria-label', 'Use a photo instead');
     fileWrap.appendChild(fileInput);
     launchRow.append(matchBtn, fileWrap);
 
@@ -341,7 +341,7 @@
     sampleBtn.id = 'palette-sample-btn';
     sampleBtn.type = 'button';
     sampleBtn.className = 'chip primary';
-    sampleBtn.textContent = 'Sample';
+    sampleBtn.textContent = 'Take these colours';
 
     const closeBtn = styleTouchTarget(doc.createElement('button'));
     closeBtn.id = 'palette-close-btn';
@@ -365,7 +365,7 @@
     const swapHint = doc.createElement('div');
     swapHint.id = 'palette-swap-hint';
     swapHint.className = 'muted';
-    swapHint.textContent = 'Tap a swatch then tap another to swap targets.';
+    swapHint.textContent = 'Tap one colour, then another, to swap them.';
 
     const swatchRow = doc.createElement('div');
     swatchRow.className = 'chips palette-swatch-row';
@@ -378,7 +378,7 @@
     applyBtn.id = 'palette-apply-btn';
     applyBtn.type = 'button';
     applyBtn.className = 'primary wide';
-    applyBtn.textContent = 'Apply to room';
+    applyBtn.textContent = 'Use them in the room';
 
     swatchesBox.append(swapHint, swatchRow, toggleRow, applyBtn);
     card.append(title, launchRow, viewfinder, hiddenCanvas, swatchesBox);

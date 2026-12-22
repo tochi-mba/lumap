@@ -306,6 +306,24 @@ infinity. Near-upright lines across the room share one *up* ray; non-upright lin
 *level* ray and plane normal `n = K^-1 v_level x K^-1 v_up`, used by *Square to the object* and
 *Make level* (`square_on_wall` / `level_on_wall`).
 
+The same rays shape a surface made from an outline that has no four corners. The readings inside
+the outline say which plane it is on: the main wall when 80 % of them fit it, else a plane that
+60 % of them fit. Something too dark to read is taken to lie on the main wall when all round it
+is. Edges of the photo that lie on that plane give its *level*, and *up* is the room's, or the
+thing's own when its upright edges lean more than 4 degrees from it, as a door leant on a wall
+does. The surface is the level rectangle round the outline on that plane. An outline within 4 % of
+a circle gets a square. Without a plane it is the upright box in the projector's picture; with a
+plane but no edges it faces the camera. Both are marked as a guess in the show.
+
+## Things that touch
+
+A shelf and the wall under it, or a door and its frame, are found with outlines that lie a few
+pixels over each other. Both are kept in the room model (`room.toml`): the smaller one has a side
+moved in until they no longer overlap. Only when more than a quarter of the smaller one lies on
+the other are they taken for one thing found twice, and the larger is kept. Something is called a
+lamp only when the photo shows a round edge along at least 60 % of its rim. The share of readings
+that fit the main wall is counted over the wall's own area, not over the whole room.
+
 ## Reading sub-pixel positions from grey values
 
 After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines

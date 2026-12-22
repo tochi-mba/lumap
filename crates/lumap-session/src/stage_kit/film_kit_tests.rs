@@ -61,6 +61,7 @@ mod film_kit_tests {
             nicknames: vec!["Upper doorway".into()],
             room_edge: None,
             made_from: None,
+            guessed: None,
         };
         let mut wall_surf = door_surf.clone();
         wall_surf.id = "left_wall".into();

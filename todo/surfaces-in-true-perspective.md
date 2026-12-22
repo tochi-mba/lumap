@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/outline_surface.rs, .claude/skills/lumap-show/s
 depends: []
 added: 2026-12-15
 ---
-
 Two studies of one fault: a polygon or a circle is put in an upright box and loses its
 perspective. Build one converter (outline on its plane, to a true rectangle, to four corners plus
 a cut-out).
@@ -110,3 +109,5 @@ on it. Found on 2026-12-15.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, lumap-todos): 2026-12-22: the converter is in (outline_surface/shape.rs, Ruler::carrier picks the plane): L-shapes, circles and leaning doors get a level rectangle on their own wall, a guess is said. Left: compare with the tuned scans, Combine into one surface and rescans still use upright boxes, width and height in cm, measure a circle on a side wall with a ruler.
