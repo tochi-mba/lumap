@@ -6,7 +6,8 @@
 use super::*;
 use crate::editor::canvas::CanvasView;
 use crate::editor::panels::steps::library_list::everything;
-use lumap_core::project::{Placement, Project, Source, SourceKind, Surface};
+use lumap_core::looks::{Look, LOOKS};
+use lumap_core::project::{GeneratorKind, Placement, Project, Source, SourceKind, Surface};
 use lumap_core::warp::Quad;
 
 type Ui = Harness<'static, LumapApp>;
@@ -38,20 +39,34 @@ fn tile_at(h: &mut Ui, label: &str) -> egui::Pos2 {
     h.get_by_label(label).rect().center()
 }
 
-/// Two clicks at `at` in two frames running, a quarter of a second apart.
+/// The primary button going down or up at `pos`.
+fn primary(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// Hands `events` over in one frame and draws one more, so what a press moved has come to rest
+/// before the next: a fifth of a second in all.
+fn quickly(h: &mut Ui, events: &[egui::Event]) {
+    let now = h.ctx.input(|i| i.time);
+    h.input_mut().events.extend_from_slice(events);
+    for later in [0.1, 0.2] {
+        h.input_mut().time = Some(now + later);
+        h.step();
+    }
+    h.input_mut().time = None;
+}
+
+/// Two clicks at `at`, a fifth of a second apart.
 fn double_click(h: &mut Ui, at: egui::Pos2) {
     h.hover_at(at);
     settle(h);
     for _ in 0..2 {
-        for pressed in [true, false] {
-            h.input_mut().events.push(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            });
-        }
-        h.run_steps(1);
+        quickly(h, &[primary(at, true), primary(at, false)]);
     }
     settle(h);
 }
@@ -102,6 +117,52 @@ fn a_double_click_leaves_the_tile_on_and_a_later_click_takes_it_off() {
     double_click(&mut h, at);
     assert!(h.state_mut().editor.undo());
     assert_eq!(show(&h), before);
+}
+
+#[test]
+fn a_press_without_the_pointer_is_never_the_rest_of_a_double_click() {
+    let mut h = on_library();
+    let before = show(&h);
+    tile_at(&mut h, "Campfire");
+    // What a screen reader sends; Enter and Space on a tile are the same to egui.
+    h.get_by_label("Campfire").click_accesskit();
+    quickly(&mut h, &[]);
+    assert_eq!(source_of(&h, "wall-left"), "look-campfire");
+    h.get_by_label("Campfire").click_accesskit();
+    quickly(&mut h, &[]);
+    assert_eq!(
+        show(&h),
+        before,
+        "a fifth of a second later it is taken off"
+    );
+}
+
+#[test]
+fn quick_clicks_on_two_tiles_are_two_presses() {
+    let mut h = on_library();
+    // Two looks side by side, so both are in view.
+    let tiles: Vec<(&Look, egui::Pos2)> = (LOOKS.iter())
+        .filter(|look| look.kind != GeneratorKind::SomebodysInThere)
+        .filter_map(|look| {
+            let mut all = h.query_all_by_label(look.name);
+            let at = all.next()?.rect().center();
+            all.next().is_none().then_some((look, at))
+        })
+        .collect();
+    let (first, second) = (tiles.iter())
+        .find_map(|(a, p)| {
+            let beside =
+                |(b, q): &&(&Look, egui::Pos2)| a.name != b.name && (p.y - q.y).abs() < 1.0;
+            tiles.iter().find(beside).map(|(b, _)| (*a, *b))
+        })
+        .unwrap();
+    tile_at(&mut h, first.name);
+    for look in [first, second] {
+        let at = h.get_by_label(look.name).rect().center();
+        let moved = egui::Event::PointerMoved(at);
+        quickly(&mut h, &[moved, primary(at, true), primary(at, false)]);
+        assert_eq!(source_of(&h, "wall-left"), look.source_id());
+    }
 }
 
 #[test]
@@ -187,7 +248,7 @@ fn a_tile_that_cannot_go_where_it_was_let_go_says_what_to_do() {
     // Beside the picture, on the canvas.
     let from = tile_at(&mut h, "Campfire");
     let area = h.state().canvas.area.unwrap();
-    drag(&mut h, from, area.left_center() + egui::vec2(4.0, 0.0));
+    drag(&mut h, from, area.left_center() + egui::vec2(10.0, 0.0));
     let said = h.state().editor.status.clone();
     assert!(
         said.contains("Let go on a surface, or on a projector"),
@@ -242,7 +303,7 @@ fn ctrl_k_puts_on_a_look_a_light_and_a_file_by_name_and_leaves_on_what_is_on() {
 fn everything_ctrl_k_offers_from_the_library_has_a_tile_of_that_name_there() {
     let h = on_library();
     let listed = everything(&h.state().editor, false, "");
-    assert!(listed.len() > lumap_core::looks::LOOKS.len());
+    assert!(listed.len() > LOOKS.len());
     for found in listed {
         assert!(
             h.query_all_by_label(&found.name).next().is_some(),

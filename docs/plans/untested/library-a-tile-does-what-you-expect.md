@@ -24,6 +24,8 @@ Written 2026-12-22, not built, not run. Only `rustfmt` has read the code.
 `cargo nextest run -p lumap-app --all-features -E 'test(/library_press_tests/)'`
 
 - `a_double_click_leaves_the_tile_on_and_a_later_click_takes_it_off`
+- `a_press_without_the_pointer_is_never_the_rest_of_a_double_click` (second reading)
+- `quick_clicks_on_two_tiles_are_two_presses` (second reading)
 - `a_tile_let_go_on_empty_canvas_gets_a_surface_there_and_one_undo_takes_both_away`
 - `in_the_stage_view_a_tile_goes_on_a_surface_or_makes_one`
 - `a_tile_that_cannot_go_where_it_was_let_go_says_what_to_do`
@@ -72,3 +74,49 @@ Neighbours that touch the same code:
 
 The words on a tile that is on, hearts, the first row of own and recent things, and the scanned room's edges in
 Ctrl+K.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. Read only: nothing was built or run but `rustfmt --check` and
+`scripts/todo.py check`, both clean.
+
+Checked against the source: names, signatures, visibility and borrows of every changed file; the callers of what was
+moved (`light_place`, `on_canvas`, `put_kind`, `own_content`, `lay`); the new modules' declarations; file lengths
+(`content.rs` 990 of 1000, so the next change there has to split it); egui 0.37 and egui_kittest 0.37.
+
+- **New surface.** `put_on_new_surface` goes through `edit_named`, with the shape from `new_surface_at` and the surface
+  from `surface_for`, both shared with dropped files. A live show refuses it. It leaves Blackout alone, and *Borrow a
+  Colour*'s ring refuses to go up in Blackout (`borrow_refused`).
+- **A press and a release in one frame** are a click: `PointerState::begin_pass` keeps both events and `interact` walks
+  them in order (egui `input_state/mod.rs`, `interaction.rs`). A frame without a time of its own is a quarter of a
+  second in the harness, and the guard reads egui's input time, so tests can drive it.
+- **Ctrl+K.** No existing test pins an order the new lines change (`shortcut_tests`, `ambient_tests`, `room_fx_tests`).
+- **`library-warm-amber-has-two-names`** is right: `put_kind` looks for the id `Warm amber`, `Project::fresh_id` makes
+  `Warmamber`, and `source_to_tile` compares with the name. A second press straight after the first does take it off.
+- **`CanvasState::area`**: no smaller way without `frame.rs`, which owns the other copy; written on the to-do.
+
+Fixed:
+
+- The guard swallowed keyboard and screen-reader presses: a second Enter on a tile, and Enter on the next tile, within
+  half a second. It now counts only clicks of the pointer (`content.rs`, `rest_of_a_double_click`). Two tests added,
+  the second for quick clicks on two tiles.
+- The double-click test clicked again before the tiles had moved; it now draws a frame between, with its own clock.
+- A tile let go while a test pattern or a scan hides the picture made a surface nobody could see being made: refused,
+  with the reason. A live show is refused before anything is lit up (`tile_drop.rs`, `refusal`).
+- A room effect let go on the Library, over a zoomed picture that reaches under it, was put on (`content_drop.rs`,
+  `drop_whole_room_effect`; older than this change).
+- A test let go 4 points from the rail's edge, where the rail's width is saved; now 10.
+
+Doubts:
+
+- With Game Mode on, `yield_stage_for_content` after the edit (`tile_drop.rs`, `put_on_new`) turns it off as a step of
+  its own, so the first Undo brings Game Mode back and the second takes the surface away. A tile let go on a surface
+  has always done the same (`content.rs`, `apply_to_all`).
+- `refusal` knows of a scan by `scan_pattern` only; other checks that hide the picture (`optical_scan_active`) are seen
+  once the two rectangles are one.
+- Ctrl+K also matches a line's sort, so "light" or "look" puts tiles above commands; on the to-do.
+
+Not in the class that is never written first: no change to light limits, Blackout, live keys, saving, the undo code or
+the show file.
+
+Verdict: **ready to build**.

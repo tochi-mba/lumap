@@ -12,17 +12,23 @@ use eframe::egui::{self, Stroke};
 use lumap_core::behind_door::sides::NOWHERE;
 use lumap_core::geom::Vec2;
 use lumap_core::looks::LOOKS;
-use lumap_session::state::dropped::Place;
+use lumap_session::state::dropped::{Place, LIVE};
 use std::time::Instant;
 
 /// Why `tile` cannot go to `place`, and what to do instead; `None` when it can.
 fn refusal(editor: &Editor, tile: &Tile, place: &Place) -> Option<&'static str> {
+    if editor.show_mode {
+        return Some(LIVE);
+    }
     if editor.project.outputs.is_empty() {
         return Some(NO_PROJECTOR);
     }
     match (place, tile) {
         (Place::Selected, _) => {
             Some("Nothing is there. Let go on a surface, or on a projector's picture.")
+        }
+        (Place::Between { .. }, _) if editor.scan_pattern.is_some() => {
+            Some("The picture is hidden while a test or a scan is on the wall. End that first.")
         }
         (Place::Between { .. }, Tile::HiddenStrip) => {
             Some("This light goes behind something you mapped. Let go on a surface.")
@@ -69,7 +75,6 @@ pub(super) fn over_canvas(
     Destination::caption(&painter, pos - egui::vec2(0.0, 28.0), &says);
     if !ctx.input(|i| i.pointer.any_released())
         || egui::DragAndDrop::take_payload::<Tile>(ctx).is_none()
-        || !editor.may_take_files()
     {
         return;
     }

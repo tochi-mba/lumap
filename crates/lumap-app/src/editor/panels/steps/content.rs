@@ -187,13 +187,16 @@ struct Click {
 impl LibraryState {
     /// Whether the click at `now` is the rest of a double-click that has done its work: on the
     /// same `tile`, or under a pointer that stayed where it was, as a press can shift the tiles.
+    /// Never one by the keyboard or a screen reader.
     fn rest_of_a_double_click(&self, ui: &egui::Ui, tile: Option<&Tile>, now: f64) -> bool {
         let Some(last) = &self.clicked else {
             return false;
         };
-        let pointer = ui.input(|i| i.pointer.interact_pos());
+        let (by_pointer, pointer) =
+            ui.input(|i| (i.pointer.primary_clicked(), i.pointer.interact_pos()));
         let stayed = last.pointer.zip(pointer);
-        now - last.at < DOUBLE_CLICK
+        by_pointer
+            && now - last.at < DOUBLE_CLICK
             && (tile == Some(&last.tile) || stayed.is_some_and(|(a, b)| a.distance(b) < SLIP))
     }
 }

@@ -700,7 +700,7 @@ fn drop_whole_room_effect(
     rect: egui::Rect,
     pos: egui::Pos2,
 ) {
-    if !rect.contains(pos) {
+    if !rect.contains(pos) || !canvas.area.is_some_and(|area| area.contains(pos)) {
         return;
     }
     let painter = ctx.layer_painter(egui::LayerId::new(
