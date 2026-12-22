@@ -598,7 +598,6 @@ impl Editor {
 
         let mut pin_clips: Vec<QueuedAudioClip> = Vec::new();
         self.collect_due_pin_clips(now_s, &mut pin_clips);
-        self.remark_on_timers_done(pin_clips.len());
 
         let mut played = 0;
         for (surf, uv, clip, vol, mute_in_focus) in queued_clips {

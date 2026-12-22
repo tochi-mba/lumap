@@ -532,6 +532,21 @@ mod timers_done_tests {
         });
         assert_eq!(timers_end(&mut e, 1).as_deref(), Some("It is noon."));
     }
+
+    #[test]
+    fn a_timer_is_not_spoken_of_live_over_a_recording_or_over_a_person() {
+        let hold: [fn(&mut Editor); 4] = [
+            |e| e.show_mode = true,
+            |e| e.recording = true,
+            |e| e.project.blackout = true,
+            |e| e.companion.turn.start_listening(None),
+        ];
+        for (i, hold) in hold.into_iter().enumerate() {
+            let (mut e, _out) = show(TalkPolicy::NowAndThen);
+            hold(&mut e);
+            assert_eq!(timers_end(&mut e, 1), None, "{i}");
+        }
+    }
 }
 
 mod second_screen_tests {

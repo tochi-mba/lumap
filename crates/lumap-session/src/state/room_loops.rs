@@ -349,6 +349,19 @@ impl Editor {
         }
     }
 
+    /// How many wall notes' timers [`Editor::tick_piece_and_widget_audio`] rings at `utc`, asked
+    /// just before it: due, and not rung yet.
+    pub(in crate::state) fn timers_about_to_ring(&self, utc: f64) -> usize {
+        let now = utc.max(0.0) as u64;
+        let pins = self.project.memory_pins.pins.iter();
+        pins.filter(|pin| !pin.dismissed)
+            .filter_map(|pin| Some((&pin.id, pin.timer_due_unix.filter(|due| *due <= now)?)))
+            .filter(|(id, due)| {
+                with_audio_rt(self.session_id, |rt| rt.fired_pins.get(*id) != Some(due))
+            })
+            .count()
+    }
+
     /// Decodes this show's custom loop sounds with `decoder` (a held or stand-in one in tests).
     #[cfg(test)]
     pub(crate) fn use_loop_decoder(&self, decoder: ClipDecoder) {

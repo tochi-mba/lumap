@@ -6,9 +6,10 @@ Written 2026-12-22, not built or run.
 
 - `crates/lumap-app/src/editor/panels/steps/companion_tell_ui.rs`: *When it talks*, a combo box above
   the *Quiet for an hour* row, calling `set_companion_talk_policy`.
-- `crates/lumap-session/src/state/notify.rs`: `remark_on_timers_done` (988 lines now).
-- `crates/lumap-session/src/state/room_audio.rs`: one line, the call when wall-note timers ring
-  (999 lines now: nothing more fits).
+- `crates/lumap-session/src/state/notify.rs`: `remark_on_timers_done` (992 lines now).
+- `crates/lumap-session/src/state/room_loops.rs`: `timers_about_to_ring`, how many ring at this tick.
+- `crates/lumap-session/src/state/room_time.rs`: asks that before the room's sounds are ticked, and
+  has the companion say it after. `room_audio.rs` is not touched.
 - `crates/lumap-session/src/state/notify_tests.rs`, `crates/lumap-app/src/editor/ui_tests/companion_tests.rs`: tests.
 - `docs/interactive/companion.md`: "When it talks". The lane runs `cargo xtask docs`.
 - `tryout/companion-turn-offline-words-and-voice.md`: a step, and where it stands.
@@ -68,3 +69,54 @@ When it talks
 ## Changelog line
 
 The AI Companion card has *When it talks*: only when you talk to it, now and then (it also tells you when a wall note's timer is done), or never aloud.
+
+## Second reading
+
+Read 2026-12-22 by someone who did not write it. Read, not built or run.
+
+**Fixed.**
+
+- The line in `room_audio.rs`, which another crew holds, is gone: that file is as it was. The same
+  count is asked from `room_loops.rs` (a child module, so it sees which timers have rung) and
+  `room_time.rs` (the only caller of `tick_piece_and_widget_audio`).
+- The remark could be spoken in show mode (a list run by hand has no follow-on, so
+  `show_running` is false), over a camera recording, and over a person talking to the companion.
+  It now also asks `show_mode`, `recording` and the `Listening` turn. A new test,
+  `a_timer_is_not_spoken_of_live_over_a_recording_or_over_a_person`, holds these.
+- The hover text and the guide say so.
+
+**What keeps the remark silent, and where.** In `remark_on_timers_done`: companion off, a bubble up,
+an answer awaited, a question open, a person talking to it, show mode, a recording. In
+`companion_voice_silenced`: Focus when it mutes the voice, quiet hours and a sleeping room, *Quiet
+for an hour*, the companion's own focus mode, a hush, *Go away*, *Never speaks*. In
+`can_speak_first`: Blackout, hidden, hushed, the choice itself, night, Focus, a running list or
+song, a game, twice an hour.
+
+**Judged.**
+
+- The remark is not in the to-do, but without it *Now and then* is a choice that does nothing. It is
+  one fixed sentence that never reads the note out. Kept.
+- Show mode is a strict gate: a room left live on its ambient scene hears only the ring. If that is
+  too quiet, `self.a_show_plays()` in place of `self.show_mode` lets it speak there. The lead decides.
+- With Focus on but its *mute the voice* off, it speaks: the person chose that.
+- A program can set a timer and so cause the sentence (now on the to-do). It already can with
+  `companion_say`, which the guide says.
+- *Never speaks* takes no safety message away: only the companion uses this voice; its questions
+  and errors stay in the bubble, on the card and on the status line.
+- The `adopt_services` line is right (it copies the value, and stopping the new editor's voice is
+  harmless). Until it lands, "Kept until you open another show or close lumap." is true.
+- Names: only `When it talks` is missing from `docs/ordinary-names.txt`; the three choices are there.
+
+**The tests.** The UI test and `a_timer_rings_whatever_is_chosen...` fail without the change. In
+`a_timer_is_not_spoken_of_in_a_hush_or_over_an_answer` nothing fails without it, but the second case
+(*Quiet for an hour*) fails without its gate. In the new test, show mode, recording and listening
+fail without theirs; Blackout was already held. `FakeOut`'s clock stands still, so the fake
+sentence never ends by itself and *Never speaks* is what stops it.
+
+**For the lane to watch.** `timers_about_to_ring` in `room_loops.rs` (reads the parent's private
+`fired_pins`); the coercion of the four closures in the new test; the pointer click on a choice in
+the open list; card tests that click without the `click` helper, now one row lower.
+`a_companion_dead_zones_menu_renames_and_deletes_it` uses `click`, which scrolls, and then a handle
+on the canvas, so the row should not reach it.
+
+Verdict: ready for the lane, with doubts (show mode is gated strictly; the names line must land with it)

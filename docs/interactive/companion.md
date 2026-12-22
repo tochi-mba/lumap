@@ -74,8 +74,8 @@ before the helper counts as stuck, so a long reply that is still being read out 
 | *Never speaks* | It answers in its speech bubble, without a sound. A sentence it is saying stops at once. |
 
 A timer rings whichever you choose. *Now and then* stays silent while you have asked for quiet, in
-quiet hours, at night, in Focus, in a blackout, during a show or a game, and while the companion is
-answering or asking something. The choice holds until you open another show or close lumap. A
+quiet hours, at night, in Focus, in a blackout, whenever lumap is live, while it records, during a
+show or a game, and while you talk to the companion or it is answering or asking something. The choice holds until you open another show or close lumap. A
 program you connected can still make it say something, unless you choose *Never speaks*, which keeps
 that to the bubble.
 

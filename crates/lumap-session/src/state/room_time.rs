@@ -129,7 +129,9 @@ impl Editor {
         let Some(reading) = self.rules.watch.clock.tick(utc, zone) else {
             return;
         };
+        let timers_done = self.timers_about_to_ring(utc);
         let _ = self.tick_piece_and_widget_audio(utc, &reading);
+        self.remark_on_timers_done(timers_done);
         let Reading {
             hour,
             fresh,

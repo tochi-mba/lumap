@@ -203,7 +203,7 @@ fn render_when_it_talks(ui: &mut egui::Ui, editor: &mut Editor) {
                     .on_hover_text(match policy {
                         TalkPolicy::OnlyWhenAsked => "It answers you, and says nothing by itself.",
                         TalkPolicy::NowAndThen => {
-                            "It also tells you when a timer is done, at most twice an hour."
+                            "It also tells you when a timer is done, at most twice an hour and never live."
                         }
                         TalkPolicy::NeverSpeaks => {
                             "It answers in its speech bubble, without a sound. Timers still ring."

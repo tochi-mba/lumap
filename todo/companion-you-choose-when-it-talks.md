@@ -15,9 +15,10 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 **What is left.**
 
 1. The choice is kept for the next start. It lives in the session, so it goes back to *Only when I talk to it* when lumap closes. A line in the settings file, read at the start. This is saving, so it is never written first: build and test it.
-2. The choice is kept when another show is opened. Each show is a new `Editor` with manners of its own; `adopt_services` in `state/control.rs` should carry the choice over, or whoever picked *Never speaks* hears it again.
+2. The choice is kept when another show is opened. Each show is a new `Editor` with manners of its own; `adopt_services` in `state/control.rs` should carry the choice over, or whoever picked *Never speaks* hears it again. A show with a note whose timer ended while lumap was closed rings when it opens; once the choice is kept (here and in 1), the companion would also say "Your timer is done." of that old timer, so leave out timers that ended before the show was opened.
 3. The phone's companion page shows the same choice, for the owner's link only. `/api/companion` already says it (`manners.talk_policy`); a way to set it is a new right for a link, so it is built and reviewed, never written first.
 4. The hover text and the guide say that the choice holds until another show is opened or lumap closes. Change both when 1 and 2 are done.
+5. A wall note does not say who set it, so a timer set by a program (`/api/pins`, `/api/companion/tell`) is spoken of like a person's: fixed words, at most twice an hour, and only after a person picked *Now and then*. If a note ever keeps who set it, speak only of a person's (D12).
 
 **UI/UX.** The three texts stay as they are. Hush ("Quiet until ...") goes on winning over the choice. The choice itself is never on the wall.
 

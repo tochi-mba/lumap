@@ -909,14 +909,18 @@ impl Editor {
     }
 
     /// `done` timers ring now: with [`TalkPolicy::NowAndThen`] the companion says so too. It
-    /// never talks over an answer or a question, nor in any quiet: the ring is enough then.
+    /// never talks over an answer, a question or a person talking to it, nor live, nor over a
+    /// recording, nor in any quiet: the ring is enough then.
     pub(super) fn remark_on_timers_done(&mut self, done: usize) {
         let now_secs = self.companion.turn_clock;
         let busy = self.companion.speech.is_some()
             || self.companion.tell.waiting.is_some()
-            || self.bus.companion_ask.is_some();
+            || self.bus.companion_ask.is_some()
+            || self.companion.turn.turn == lumap_core::companion::CompanionTurn::Listening;
         if done == 0
             || busy
+            || self.show_mode
+            || self.recording
             || !self.project.companion.enabled
             || self.companion_voice_silenced(now_secs)
         {
