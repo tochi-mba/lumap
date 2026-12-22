@@ -41,6 +41,8 @@ pub(super) struct SurfaceUniforms {
     pub(super) linear_light: f32,
     /// The source map's rows, each padded to four.
     pub(super) map: [[f32; 4]; 3],
+    /// What each channel is multiplied by before it is decoded; the fourth is not used.
+    pub(super) tint: [f32; 4],
 }
 
 #[repr(C)]

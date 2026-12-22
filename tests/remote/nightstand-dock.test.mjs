@@ -105,6 +105,31 @@ test('Nightstand Dock renders 4 giant thumb quadrants, clock, dimmer, Sunrise Wa
   handle.destroy();
 });
 
+test('Wind-Down and Path Light say what they do while a live show has the wall', () => {
+  const h = load();
+  const host = h.document.createElement('div');
+  const posts = [];
+  const handle = LumapDock.renderNightstandDock(h.document, host, {
+    now: () => h.clock.now(),
+    setTimeout: h.clock.setTimeout,
+    clearTimeout: h.clock.clear,
+    post: async url => { posts.push(url); },
+    initialState: { wind_down: true, wind_down_waiting: true, live_show: true },
+  });
+  const texts = node => [node.textContent, ...(node.children || []).flatMap(texts)];
+  const find = (node, id) => (node.id === id ? node
+    : (node.children || []).map(c => find(c, id)).find(Boolean));
+  assert.ok(texts(host).includes('On, waiting for the show to end'));
+  assert.ok(texts(host).includes('Not during a show'));
+  fire(find(host, 'dock-btn-path-light'), 'click');
+  assert.deepEqual(posts, [], 'no Path Light is started under a show');
+  handle.update({ wind_down: true, wind_down_waiting: false, live_show: false });
+  assert.ok(texts(host).includes('Floor amber glow'));
+  assert.ok(texts(host).includes('Active'));
+  assert.ok(!texts(host).includes('On, waiting for the show to end'));
+  handle.destroy();
+});
+
 test('Blackout accidental-tap guard blocks single tap, fires on double-tap or hold, and toggles off', async () => {
   const h = load({ vibrate: true });
   const host = h.document.createElement('div');

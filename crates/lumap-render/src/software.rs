@@ -271,6 +271,7 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
                     continue;
                 }
                 let lit = alpha * draw.level;
+                let src = [0, 1, 2].map(|k| src[k] * draw.tint[k]);
                 let idx = (py * w + px) as usize;
                 buf[idx] = if linear {
                     let premul = [0, 1, 2].map(|k| to_light(src[k]) * lit);
@@ -365,6 +366,7 @@ mod tests {
             source_id: "f".into(),
             opacity,
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: mode,
             crop: Crop::default(),
             source_map: None,

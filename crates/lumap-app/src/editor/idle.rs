@@ -9,12 +9,34 @@
 
 use super::LumapApp;
 use crate::update::flow::Moment;
+use eframe::egui;
 use std::time::Instant;
 
 /// How long the ambient scene has to have been on, untouched, before the updater may work.
 pub const QUIET: f64 = 600.0;
 
+/// A click, a key or the wheel this frame: somebody is at the window. Asked before the keys are
+/// handled, since a handled key is taken out of the frame.
+pub(super) fn somebody_used(i: &egui::InputState) -> bool {
+    i.events.iter().any(|e| {
+        matches!(
+            e,
+            egui::Event::PointerButton { pressed: true, .. }
+                | egui::Event::Key { pressed: true, .. }
+                | egui::Event::MouseWheel { .. }
+        )
+    })
+}
+
 impl LumapApp {
+    /// Somebody used lumap's window: a sleeping room wakes, and its stillness is counted
+    /// again. (The projector windows say so themselves, in `outputs.rs`.)
+    pub(super) fn note_person_at_the_computer(&mut self, ctx: &egui::Context) {
+        if ctx.input(somebody_used) {
+            self.editor.person_touched();
+        }
+    }
+
     /// True while the room only idles: the ambient scene on and untouched for [`QUIET`], and
     /// nothing being recorded.
     pub(super) fn room_idles(&self) -> bool {

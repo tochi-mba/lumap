@@ -595,6 +595,7 @@ impl Editor {
         command: RemoteCommand,
         now: f64,
     ) -> Result<bool, String> {
+        self.note_phone(&command);
         match command {
             RemoteCommand::Tracked { command, reply } => {
                 let res = self.run_remote_command(*command, now);
@@ -743,7 +744,6 @@ impl Editor {
             }
             RemoteCommand::RecallAtmosphere(id) => {
                 let res = self.recall_custom_atmosphere(&id, self.sources.time());
-                self.remote_dirty = true;
                 res.map(|()| true)
             }
             RemoteCommand::RoomLightLux(lux) => {

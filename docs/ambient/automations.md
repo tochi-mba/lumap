@@ -190,6 +190,7 @@ Automations can hold a change temporarily and restore your room cleanly when the
   once on startup or wake, or leave it off so missed schedules log `SkippedLate` in the rule
   trace, while remaining active holds restore safely across app restarts without changing `.lumap.toml` compatibility.
 - **Night stand-up path light (`night_standup_path_light`):** One-click dark-hours blueprint that
-  brings up a gentle 60-second warm amber glow (`Path Light (60 s)`) over whatever is on the
-  wall, the show or the ambient scene, when presence sees you step out of bed (honestly noting when an unlit webcam cannot see in pitch
-  darkness).
+  brings up a gentle 60-second warm amber glow (`Path Light (60 s)`) over the ambient
+  scene, never over a live show (see
+  [When a show has the wall](day-parts.md#when-a-show-has-the-wall)), when presence sees you step
+  out of bed (honestly noting when an unlit webcam cannot see in pitch darkness).

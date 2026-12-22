@@ -213,7 +213,10 @@ function renderAmbient() {
     showRange('ambient-sound-level', 'ambient-sound-level-pct', '/ambient/sound_level', a.sound_level ?? 0.8);
   }
   setLit($('ambient-night'), !!a.night_active);
-  setButtonText($('ambient-night'), a.night_active ? 'Wind-down: On' : 'Evening wind-down');
+  // While a live show has the wall the wind-down waits for its end, and says so.
+  const waits = String(a.night_phase || '').includes('waiting');
+  const nightOn = waits ? a.night_phase : 'Wind-down: On';
+  setButtonText($('ambient-night'), a.night_active ? nightOn : 'Evening wind-down');
   if (a.has_followers) {
     setLit($('ambient-follower-pin'), !!a.followers_pinned);
     setButtonText($('ambient-follower-pin'), a.followers_pinned ? 'Screens pinned' : 'Pin screens here');

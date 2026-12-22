@@ -9,6 +9,7 @@ struct Uniforms {
     map0: vec4<f32>,  // the source map's rows: (u, v, 1) to (x w, y w, w)
     map1: vec4<f32>,
     map2: vec4<f32>,
+    tint: vec4<f32>,  // rgb: multiplies the source as it is encoded, before it is decoded
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -55,7 +56,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
     let s = textureSample(src_tex, src_samp, suv);
     let a = s.a * u.opacity * mask;
-    var rgb = s.rgb;
+    var rgb = s.rgb * u.tint.rgb;
     if (u.linear_light > 0.5) {
         rgb = to_light(rgb);
     }

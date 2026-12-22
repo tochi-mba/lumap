@@ -715,6 +715,8 @@ impl LumapApp {
     pub fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.ensure_themed(&ctx);
+        // Before anything takes a key out of the frame, and live as much as while editing.
+        self.note_person_at_the_computer(&ctx);
         self.heartbeat.beat();
         self.part("the show's settings reaching its content");
         let now = Instant::now();

@@ -60,6 +60,10 @@ pub struct DockSnapshot {
     pub accidental_tap_guard: bool,
     /// True when Evening Wind-Down is active.
     pub wind_down: bool,
+    /// True when it is on and waits for a show to end.
+    pub wind_down_waiting: bool,
+    /// True while a show plays (live, or rehearsed while editing), where no Path Light shows.
+    pub live_show: bool,
     /// True when room audio + companion voice are muted.
     pub muted: bool,
     /// True when 60-second Path Light is active.
@@ -226,6 +230,8 @@ impl Editor {
             oled_dimmer: dock.oled_dimmer,
             accidental_tap_guard: dock.accidental_tap_guard,
             wind_down: night.active || self.project.night_mode.enabled,
+            live_show: self.a_show_plays(),
+            wind_down_waiting: night.phase == super::ambient::NightPhase::WaitingForShow,
             muted: !self.project.ambient.sound,
             path_light_active: self.path_light_level(now) > 1e-4,
             path_light_remaining_secs: self.path_light_remaining_secs(now),

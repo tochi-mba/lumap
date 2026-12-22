@@ -68,8 +68,42 @@ Add **Last Light** from *Light* in Design (or control its wake time from the
 climb up to bedtime, an optional faint floor night glow (capped safely below `15 %`), and a reversed
 *Sunrise Wake* transition in the morning. When someone gets up after dark, the **Night stand-up path
 light** rule preset ([Automations](automations.md)) or Nightstand Dock can bring up a dim warm amber
-60-second glow over whatever is on the wall, the show or the ambient scene; choosing the floor or
-doorway surfaces it lights is planned.
+60-second glow over whatever the room has on the wall; choosing the floor or doorway surfaces it
+lights is planned.
+
+### When a show has the wall
+
+Evening wind-down, its sleep and the Path Light belong to the room, not to a show. Live, they apply
+only while the ambient scene has the wall, whether *Auto*, *On Now* or the start of the room put it
+there. A scene that fades in over a show has it once the show is gone from under it. That is how a
+room started with the computer spends its evening, so it warms and dims, falls asleep after the
+stillness you set, and shows the Path Light.
+
+Anything else that is live is a show, and the night leaves it alone: no warming, no dimming, no sleep
+and no glow, even with the wind-down switched on by hand. That covers a running cue list, a list held
+on its last cue, a show of one cue, a song of the show, a show you play by hand with no cues, and a
+look with no ambient scene. While it waits, a wind-down that is on says *Wind-down: On, waiting for
+the show to end*, and the Nightstand Dock's Path Light says *Not during a
+show*. Once the ambient scene comes back by itself after a show, the room has the wall again. While
+you edit, the night shows on the wall, except while an effect is being tried on it or the cue list or
+a song of the show plays.
+
+- **A show that starts over a sleeping room:** the night lets go at once. Master and Blackout are
+  exactly as the show sets them, and nothing of the show is dimmed. The scene that leaves keeps the
+  brightness and the warmth the night gave it, so it never flashes up, and a Path Light that was on fades out unseen.
+- **A show that gives the wall back:** the ambient scene comes in as warm and as dim as the evening has
+  it, from its first frame. While you edit, the night comes back over five seconds, never at a jump. The room falls asleep only once its stillness time has passed
+  from then, settling into the dark over 15 seconds as usual.
+- **Somebody working the room:** a click or a key in lumap or in a projector's window, a change from
+  the phone or its Nightstand Dock, a MIDI control, or an OSC message that moves something of the show
+  starts the stillness time again, even when no
+  camera sees anybody. A fader a controller sends again and again without moving it,
+  notifications, other OSC messages, camera zones, rules and the companion do
+  not, and neither does asking for the Path Light from the phone: the room sleeps on under it.
+- **Games:** a game's picture never goes dark for the night, and a live game is not warmed or dimmed
+  either. While you edit, a wind-down switched on by hand still warms and dims it. A built-in game counts
+  as being played for two minutes after its last input, and the room can count as asleep once nobody plays it.
+- **Blackout:** a Blackout you press always stays black, Path Light or not.
 
 Last Light goes by the computer's local time, the same clock as the parts of the day, so its climb
 comes at the bedtime you set wherever the room is and through summer time.

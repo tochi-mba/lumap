@@ -238,6 +238,29 @@ fn a_surfaces_level_dims_its_colour_the_same_on_the_gpu_as_in_the_oracle() {
 }
 
 #[test]
+fn a_night_on_the_ambient_pieces_is_the_same_on_the_gpu_as_in_the_oracle() {
+    let mut gpu = gpu();
+    for linear in [false, true] {
+        let mut project = demo_project();
+        for s in &mut project.surfaces {
+            s.id = format!("ambient-piece-{}", s.id);
+        }
+        for o in &mut project.outputs {
+            o.color.linear_light = linear;
+        }
+        let mut scene = scenes(&project).remove(1);
+        let plain = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+        scene.lay_night_on_ambient(0.5, 0.9);
+        let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+        assert_ne!(plain.as_raw(), oracle.as_raw());
+        let Some(gpu) = gpu.as_mut() else { continue };
+        let actual = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
+        let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
+        assert!(Thresholds::GPU.accepts(&d), "linear {linear}: {d:?}");
+    }
+}
+
+#[test]
 fn a_source_quad_is_drawn_in_perspective_the_same_on_the_gpu_as_in_the_oracle() {
     use lumap_core::geom::Vec2;
     // The whole source as a quad draws exactly what no quad does.

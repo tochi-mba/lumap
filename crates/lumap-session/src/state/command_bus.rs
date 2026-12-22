@@ -378,6 +378,7 @@ impl Editor {
         // Only the companion's changes are kept to undo tonight, so only its commands pay for a
         // copy of the whole show: OSC, MIDI and the rest run many times a second.
         let before = matches!(env.actor, Actor::Companion(_)).then(|| self.companion_before());
+        let was = self.value_sent(&env);
         let outcome = self.execute_command(&env, &meta, now);
         match &outcome {
             Ok(out) => {
@@ -393,6 +394,7 @@ impl Editor {
                 if env.actor != Actor::Rule {
                     if meta.risk != Risk::ReadOnly {
                         self.note_live_touch();
+                        self.note_person(&env, was.as_ref());
                     }
                     self.invalidate_rule_holds_for_command(&env.command);
                     if by_hand {

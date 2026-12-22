@@ -403,7 +403,7 @@ fn a_flood_of_osc_runs_a_bounded_number_each_frame_and_keeps_the_rest_in_order()
     assert!((master - 0.2).abs() < 1e-6, "{master}");
 }
 
-fn rosc_packet(addr: &str, v: f32) -> Vec<u8> {
+pub(super) fn rosc_packet(addr: &str, v: f32) -> Vec<u8> {
     // Hand-encode a float OSC message so the test does not need the rosc crate.
     fn pad(mut s: Vec<u8>) -> Vec<u8> {
         s.push(0);

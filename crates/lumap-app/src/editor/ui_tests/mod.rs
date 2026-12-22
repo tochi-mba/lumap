@@ -320,6 +320,7 @@ mod mask_pin_menu_tests;
 mod multicam_map_tests;
 mod multicam_setup_tests;
 mod music_tests;
+mod night_tests;
 mod now_playing_tests;
 mod pad_cards_tests;
 mod pad_pictures;

@@ -79,6 +79,21 @@ impl Scene {
         }
     }
 
+    /// Lays a night of its own on the ambient pieces alone, while the scene crosses to or from a
+    /// show that plays as it was made: `light` (`0.0..=1.0`) of their brightness and the amber
+    /// of `warmth`, the same on the wall as [`apply_night_to_post`] with that cap and warmth.
+    /// The cap there comes after the output's gamma and here before it, hence the power. A
+    /// multiplied piece only shades what is under it, which is dimmed already.
+    pub fn lay_night_on_ambient(&mut self, light: f64, warmth: f32) {
+        let dim = light.clamp(0.0, 1.0).powf(self.post.color.gamma.max(1e-3));
+        let tint = amber_gain(warmth).map(|gain| gain * dim);
+        for draw in &mut self.draws {
+            if draw.id.starts_with("ambient-piece-") && draw.blend_mode != BlendMode::Multiply {
+                draw.tint = tint;
+            }
+        }
+    }
+
     /// Adds a tiny low-glare warm-amber orientation sliver near the bottom edge when asleep.
     ///
     /// Intended for scenes dimmed to sleep where `post.blackout` is `false` (surfaces cleared or
@@ -116,6 +131,7 @@ impl Scene {
             source_id: id,
             opacity: (0.14 * cap).clamp(0.02, 0.14),
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
             source_map: None,
@@ -213,6 +229,29 @@ mod tests {
             "amber shift must attenuate blue strongly: got {lit_px:?}"
         );
         assert!(lit_px[0] >= 95, "red stays near cap: got {lit_px:?}");
+    }
+
+    #[test]
+    fn a_night_on_the_ambient_pieces_alone_looks_as_the_night_on_the_whole_wall() {
+        for (linear, gamma) in [(false, 1.0), (true, 1.0), (false, 2.2), (true, 2.2)] {
+            let (mut p, sources) = solid_white_project();
+            p.surfaces.truncate(1);
+            p.surfaces[0].id = "ambient-piece-evening".into();
+            for o in &mut p.outputs {
+                o.color.linear_light = linear;
+                o.color.gamma = gamma;
+            }
+            let mut pieces = Scene::build(&p, "left", &sources, 4).unwrap();
+            let mut wall = pieces.clone();
+            pieces.lay_night_on_ambient(0.55, 0.8);
+            apply_night_to_post(&mut wall.post, 0.8, 0.55);
+            let (a, b) = (software::render(&pieces), software::render(&wall));
+            let (a, b) = (a.get_pixel(16, 18).0, b.get_pixel(16, 18).0);
+            assert!(b[0] > 100, "lit: {b:?}");
+            for (x, y) in a.iter().zip(b) {
+                assert!(x.abs_diff(y) <= 1, "{linear} {gamma}: {a:?}, not {b:?}");
+            }
+        }
     }
 
     #[test]

@@ -213,6 +213,10 @@ fn room_status_pills(ui: &mut egui::Ui, editor: &Editor) {
                 pill_tone(ui, "Warm wind-down on", PillTone::Warning)
                     .on_hover_text("Warm evening wind-down and softer sound levels are active.");
             }
+            NightPhase::WaitingForShow => {
+                pill_tone(ui, night.phase.label(), PillTone::Info)
+                    .on_hover_text("The live show plays as it was made. The room warms and dims again when the ambient scene is back on the wall.");
+            }
             NightPhase::Asleep => {
                 pill_tone(ui, "Room asleep", PillTone::Live)
                     .on_hover_text("Asleep phase is active: walls show only the calm orientation sliver.");

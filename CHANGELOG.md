@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Evening wind-down, sleep and the Path Light now work in a room started live, whenever the ambient scene has the wall. A show or a live game is never warmed, dimmed or slept on, the wind-down says when it is waiting for a show to end, and only a person, not a notification, wakes a sleeping room.
 - New look *Somebody's in there*: put it on a closed door and the door goes black while warm light leaks out round it, with somebody walking past inside and a party when music plays; it lights only the sides your projector can reach, and you can switch each side off.
 - Remove unused scans, in the Map's Tools menu and as `lumap scans --clean`: lists the scans no show names, moves them away where they can be brought back for 30 days, and deletes old ones only when asked separately.
 - With one show open in two lumap windows, neither saving nor the automatic backup in one window deletes or writes over the other window's unsaved work: it is kept and offered the next time the show opens.

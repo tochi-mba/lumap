@@ -72,13 +72,15 @@ fn live_game_scene(
     output: &str,
     builtin_active: bool,
 ) -> Option<lumap_render::Scene> {
-    let game_proj = if builtin_active {
+    let mut game_proj = if builtin_active {
         editor
             .project
             .with_builtin_game(lumap_core::game::GAME_SOURCE_ID)
     } else {
         editor.project.with_game(lumap_core::game::GAME_SOURCE_ID)
     };
+    // Live, a game is a show: a wind-down switched on by hand leaves its picture alone too.
+    game_proj.night_mode.enabled &= !editor.show_mode;
     lumap_render::Scene::build_with(
         &game_proj,
         output,
@@ -155,6 +157,9 @@ fn scene_at(
         !editor.show_mode,
     )
     .ok()?;
+    if let Some((light, warmth)) = editor.crossing_scene_night().filter(|_| preview.is_none()) {
+        scene.lay_night_on_ambient(light, warmth);
+    }
     add_scene_flashes(
         &mut scene,
         project,

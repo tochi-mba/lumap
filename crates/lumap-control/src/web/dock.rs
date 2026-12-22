@@ -37,6 +37,12 @@ pub struct DockState {
     pub accidental_tap_guard: bool,
     /// True when Evening Wind-Down is active.
     pub wind_down: bool,
+    /// True when it is on and waits for a show to end.
+    #[serde(default)]
+    pub wind_down_waiting: bool,
+    /// True while a show plays (live, or rehearsed while editing), where no Path Light shows.
+    #[serde(default)]
+    pub live_show: bool,
     /// True when room audio and companion voice are muted.
     pub muted: bool,
     /// True when the 60-second Path Light is currently lit.
@@ -59,6 +65,8 @@ impl Default for DockState {
             oled_dimmer: 0.35,
             accidental_tap_guard: true,
             wind_down: false,
+            wind_down_waiting: false,
+            live_show: false,
             muted: false,
             path_light_active: false,
             path_light_remaining_secs: 0.0,

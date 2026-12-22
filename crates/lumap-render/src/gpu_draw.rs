@@ -499,6 +499,12 @@ impl GpuRenderer {
                     [m[6] as f32, m[7] as f32, m[8] as f32, 0.0],
                 ]
             },
+            tint: [
+                draw.tint[0] as f32,
+                draw.tint[1] as f32,
+                draw.tint[2] as f32,
+                1.0,
+            ],
         };
         let (src_view, src_gen) = self.source_view(draw);
         let (mask_view, mask_gen) = self.mask_view(draw);

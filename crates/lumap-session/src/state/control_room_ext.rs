@@ -258,6 +258,8 @@ impl Editor {
             oled_dimmer: dock.oled_dimmer,
             accidental_tap_guard: dock.accidental_tap_guard,
             wind_down: dock.wind_down,
+            wind_down_waiting: dock.wind_down_waiting,
+            live_show: dock.live_show,
             muted: dock.muted,
             path_light_active: dock.path_light_active,
             path_light_remaining_secs: dock.path_light_remaining_secs,

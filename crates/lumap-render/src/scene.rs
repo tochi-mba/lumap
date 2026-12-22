@@ -45,6 +45,10 @@ pub struct SurfaceDraw {
     pub opacity: f64,
     /// Colour scale in `[0,1]`: the surface's level.
     pub level: f64,
+    /// What each channel of the picture is multiplied by, as the picture is encoded and before
+    /// it is decoded to light, so a half is the same half on an output that mixes in linear
+    /// light. All 1 but for an ambient scene the night dims ([`Scene::lay_night_on_ambient`]).
+    pub tint: [f64; 3],
     /// Compositing mode.
     pub blend_mode: BlendMode,
     /// Source crop.
@@ -384,6 +388,7 @@ impl SurfaceDraw {
         Arc::ptr_eq(&self.frame, &other.frame)
             && self.opacity.to_bits() == other.opacity.to_bits()
             && self.level.to_bits() == other.level.to_bits()
+            && self.tint.map(f64::to_bits) == other.tint.map(f64::to_bits)
             && self.blend_mode == other.blend_mode
             && self.crop == other.crop
             && self.source_map == other.source_map
@@ -532,6 +537,7 @@ impl Scene {
                 source_id,
                 opacity: s.opacity.clamp(0.0, 1.0),
                 level: s.level.clamp(0.0, 1.0),
+                tint: [1.0; 3],
                 blend_mode: s.blend_mode,
                 crop: s.crop,
                 source_map,
@@ -548,6 +554,7 @@ impl Scene {
                 source_id: format!("overlay:{kind:?}:{width}x{height}"),
                 opacity: 1.0,
                 level: 1.0,
+                tint: [1.0; 3],
                 blend_mode: BlendMode::Normal,
                 crop: Crop::default(),
                 source_map: None,
@@ -602,6 +609,7 @@ impl Scene {
             source_id: "camera-dot".into(),
             opacity: 1.0,
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: BlendMode::Normal,
             crop: Crop::default(),
             source_map: None,
@@ -649,6 +657,7 @@ impl Scene {
             source_id: format!("flash:{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]),
             opacity: strength.min(1.0),
             level: 1.0,
+            tint: [1.0; 3],
             blend_mode: BlendMode::Add,
             crop: Crop::default(),
             source_map: None,

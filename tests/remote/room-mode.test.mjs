@@ -73,6 +73,19 @@ test('Room Mode toggles (wind-down, follower pins, grab) sync state and send par
   assert.equal(pin.textContent, 'Screens pinned');
   assert.equal(pin.getAttribute('aria-pressed'), 'true');
   assert.equal(grab.hidden, true);
+
+  // A live show has the wall: the wind-down is on and says what it waits for.
+  await h.push('patch', {
+    set: {
+      ambient: {
+        ...showState().ambient,
+        night_active: true,
+        night_phase: 'Wind-down: On, waiting for the show to end',
+      },
+    },
+  });
+  assert.equal(night.textContent, 'Wind-down: On, waiting for the show to end');
+  assert.equal(night.getAttribute('aria-pressed'), 'true');
 });
 
 test('Wall notes card renders pins, adds a pin, and dismisses one', async () => {

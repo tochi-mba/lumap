@@ -454,7 +454,8 @@
 
       qWind.btn.setAttribute('aria-pressed', String(Boolean(dockState.wind_down)));
       styleQuadrantButton(qWind.btn, Boolean(dockState.wind_down));
-      qWind.sub.textContent = dockState.wind_down ? 'Active' : 'Warm room';
+      const windOn = dockState.wind_down_waiting ? 'On, waiting for the show to end' : 'Active';
+      qWind.sub.textContent = dockState.wind_down ? windOn : 'Warm room';
 
       qMute.btn.setAttribute('aria-pressed', String(Boolean(dockState.muted)));
       styleQuadrantButton(qMute.btn, Boolean(dockState.muted));
@@ -463,7 +464,8 @@
       qPath.btn.setAttribute('aria-pressed', String(Boolean(dockState.path_light_active)));
       styleQuadrantButton(qPath.btn, Boolean(dockState.path_light_active));
       const rem = Math.ceil(Number(dockState.path_light_remaining_secs || 0));
-      qPath.sub.textContent = dockState.path_light_active && rem > 0 ? `${rem} s left` : 'Floor amber glow';
+      const glow = dockState.path_light_active && rem > 0 ? `${rem} s left` : 'Floor amber glow';
+      qPath.sub.textContent = dockState.live_show ? 'Not during a show' : glow;
 
       qBlackout.btn.setAttribute('aria-pressed', String(Boolean(dockState.blackout)));
       styleQuadrantButton(qBlackout.btn, Boolean(dockState.blackout));
@@ -498,6 +500,8 @@
     });
 
     qPath.btn.addEventListener('click', () => {
+      // The button says why; a glow nobody would see is not started.
+      if (dockState.live_show) return;
       triggerHaptic(nav, [22, 24, 22]);
       dockState.path_light_active = true;
       dockState.path_light_remaining_secs = 60;

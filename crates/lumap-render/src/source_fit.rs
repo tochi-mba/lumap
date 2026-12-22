@@ -123,6 +123,7 @@ mod tests {
                 source_id: "f".into(),
                 opacity: 1.0,
                 level: 1.0,
+                tint: [1.0; 3],
                 blend_mode: BlendMode::Normal,
                 crop,
                 source_map: None,

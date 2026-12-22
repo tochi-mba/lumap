@@ -400,6 +400,9 @@ pub fn show_output_windows(
         let mut child_game_input: Option<lumap_core::arcade::ArcadeInput> = None;
         let mut child_ppp = 1.0f32;
         ctx.show_viewport_immediate(viewport_id, builder, |ui, class| {
+            if ui.input(super::idle::somebody_used) {
+                editor.person_touched();
+            }
             let rect = ui.max_rect();
             // The whole window, not just the content area, so no light-grey strip shows on the
             // wall at an edge.

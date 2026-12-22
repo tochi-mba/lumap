@@ -18,7 +18,6 @@
 
 use super::ambient_studio::RoomMode;
 use super::Editor;
-use lumap_core::command::Actor;
 use lumap_core::companion::places::{resolve_pin, resolve_place, room_surfaces, Unclear};
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::presence::{PresenceConfig, PresenceOutput, PresenceState};
@@ -291,8 +290,8 @@ pub struct PresenceRoom {
     told: Option<PresenceState>,
     /// The drawn level changed since the show last looked (keeps the frames coming).
     moved: bool,
-    /// Last accepted phone-remote bus sequence counted as a person sign.
-    last_remote_seq: u64,
+    /// The phone touches ([`Editor::phone_touches`]) already counted as a person sign.
+    last_phone_touch: u64,
     /// Whether `ambient-override.toml` has been checked for this session.
     pub(super) hydrated: bool,
     /// Last seen `project.ambient.level` when no override held (helps detect controller brightness changes).
@@ -458,17 +457,11 @@ impl Editor {
         };
         let controller = pad_active(&self.game.gamepad_state)
             || self.game.pads.pads.iter().any(|p| pad_active(&p.state));
-        let newest_remote = self
-            .bus
-            .audit
-            .iter()
-            .rev()
-            .find(|a| a.accepted && a.actor == Actor::PhoneRemote)
-            .map(|a| a.seq);
-        let phone = newest_remote.is_some_and(|seq| seq > self.presence.last_remote_seq);
-        if let Some(seq) = newest_remote {
-            self.presence.last_remote_seq = self.presence.last_remote_seq.max(seq);
-        }
+        // What a person did on the phone: never a notification sent through it, nor a wish for
+        // the Path Light, which is for a room that sleeps on.
+        let newest = self.phone_touches();
+        let phone = newest > self.presence.last_phone_touch;
+        self.presence.last_phone_touch = newest;
         hands || controller || phone
     }
 
@@ -731,7 +724,7 @@ mod tests;
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod extra_tests {
     use super::*;
-    use lumap_core::command::{Command, CommandEnvelope};
+    use lumap_core::command::{Actor, Command, CommandEnvelope};
     use lumap_core::geom::Vec2;
     use lumap_core::project::{demo_project, Piece};
     use std::sync::Arc;
