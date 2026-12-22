@@ -5,7 +5,8 @@
 use anyhow::{bail, Context};
 use clap::Args;
 use lumap_core::private_parts::PrivateParts;
-use lumap_core::project::{demo_project, Project, SourceKind};
+use lumap_core::project::widget::repair_widget_sources;
+use lumap_core::project::{demo_project, Project, ProjectError, SourceKind};
 use lumap_core::words::count;
 use lumap_render::gpu::{GpuContext, GpuRenderer};
 use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
@@ -77,18 +78,101 @@ fn load_repaired(path: &Path) -> anyhow::Result<(Project, Vec<String>)> {
     Project::load_repaired(path).with_context(|| format!("loading {}", path.display()))
 }
 
+/// Where in `text` the reader stopped, as a line and a column, both from 1. A byte order mark
+/// that Windows programs put first is not a letter.
+fn place(text: &str, why: &toml::de::Error) -> Option<(usize, usize)> {
+    let before = text.get(..why.span()?.start)?;
+    let before = before.trim_start_matches('\u{feff}');
+    let line = before.matches('\n').count() + 1;
+    let column = before.chars().rev().take_while(|c| *c != '\n').count() + 1;
+    Some((line, column))
+}
+
+/// `words` without the value they quote, which can be a token: what kind of value it is, what
+/// was wanted and the name of the field stay.
+fn without_value(words: &str) -> String {
+    let words = words.trim_end();
+    let (said, field) = words
+        .rsplit_once("\nin `")
+        .map_or((words, String::new()), |(said, field)| {
+            (said, format!(", in `{field}"))
+        });
+    // The name of a field that is not there is lumap's own word.
+    if said.starts_with("missing field `") {
+        return format!("{said}{field}");
+    }
+    let quotes_first = said.starts_with("invalid ") || said.starts_with("unknown ");
+    let (found, wanted) = said
+        .rsplit_once(", expected ")
+        .filter(|_| quotes_first)
+        .map_or((said, String::new()), |(found, wanted)| {
+            (found, format!(", expected {wanted}"))
+        });
+    let quote = ['"', '`'];
+    let found = match (found.find(quote), found.rfind(quote)) {
+        (Some(from), Some(to)) => format!("{}{}", found[..from].trim_end(), &found[to + 1..]),
+        _ => found.to_string(),
+    };
+    format!("{found}{wanted}{field}")
+}
+
+/// Why the show `path` cannot be read, as `file:line:column: reason`. `text` is what it holds
+/// and `words` what opening it said. Neither the line nor the value is quoted: either may hold
+/// a token.
+fn unreadable(path: &Path, text: &str, words: &str) -> String {
+    let text = repair_widget_sources(text);
+    let (at, reason) = match toml::from_str::<toml::Table>(&text) {
+        // The reader's own reasons quote only signs it wanted, but a number too long for it
+        // is quoted whole.
+        Err(why) if why.message().starts_with("invalid type: ") => {
+            (place(&text, &why), without_value(why.message()))
+        }
+        Err(why) => (place(&text, &why), why.message().to_string()),
+        // It is TOML, but a value in it is not one a show can have. Opening reads a table, which
+        // has lost its places, so the text is read again, and its place counts only when both
+        // give the same reason for the same field. The oldest files (schema 0) had other fields,
+        // so theirs can match and still be another fault's: they get no place.
+        Ok(table) => {
+            let same_fields = table
+                .get("schema_version")
+                .and_then(toml::Value::as_integer)
+                .is_some_and(|version| version > 0);
+            let again = toml::from_str::<Project>(&text).err();
+            let at = again.filter(|_| same_fields).and_then(|mut why| {
+                why.set_input(None); // so its words are the reason and the field, no picture
+                if why.to_string() == words {
+                    place(&text, &why)
+                } else {
+                    None
+                }
+            });
+            (at, without_value(words))
+        }
+    };
+    match at {
+        Some((line, column)) => format!("{}:{line}:{column}: {reason}", path.display()),
+        None => format!("{}: {reason}", path.display()),
+    }
+}
+
 /// `lumap validate`. What opening puts right (a number past its range, an id of yours under
 /// the made show's prefix) is printed as a warning: the editor opens such a file and says the
 /// same, so it does not fail validation on its own.
 pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
-    let (project, mut repaired) = load_repaired(path)?;
+    let loading = || format!("loading {}", path.display());
+    let text = std::fs::read_to_string(path).with_context(loading)?;
+    let (project, mut repaired) = match Project::from_toml_repaired(&text) {
+        Err(ProjectError::Parse(words)) => bail!("{}", unreadable(path, &text, &words)),
+        opened => opened.with_context(loading)?,
+    };
     repaired.extend(files_elsewhere(&project));
+    let file = path.display();
     for sentence in &repaired {
-        println!("warning: {sentence}");
+        println!("{file}: warning: {sentence}");
     }
     let issues = project.validate();
     for issue in &issues {
-        println!("{issue}");
+        println!("{file}: {issue}");
     }
     let errors = issues.iter().filter(|i| i.error).count();
     println!(
