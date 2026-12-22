@@ -71,3 +71,51 @@ On a Windows 10 and a Windows 11 PC that never ran lumap, download the installer
 - The check that the site names only buttons the app has belongs to
   `docs-dead-labels-and-the-list-that-excuses-them`; it was not built here. By reading, "Light up my
   wall", "I have no projector here" and "Start from the demo" are all in the app's source.
+
+## Second reading 2026-12-22
+
+Where this differs from the text above, this is newer (the command now ends in `| Format-List`; there
+are seven tests; the page now mentions the browser's warning). Nothing was run on Windows.
+
+Facts, against the documentation:
+
+- "Windows protected your PC", "Run anyway", for a file with no signature: supported.
+  https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation
+- "More info", "Don't run", "App", "Unknown publisher": no Microsoft documentation page found that words
+  them, only Microsoft Q&A answers and third-party guides, for example
+  https://www.pcworld.com/article/3197443/how-to-get-past-windows-defender-smartscreen-in-windows-10.html
+  Check them on a real Windows 10 and 11 PC.
+- A new signed program can bring a warning too, so the page now gives two reasons: not signed, and few
+  people have run it (same smartscreen-reputation page).
+- A work PC can take the way past the box away: supported (same page, and
+  https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/available-settings).
+  That "Run anyway" is then the missing part is our reading of it.
+- Smart App Control blocks unsigned programs it does not know, and no single one can be let past: supported.
+  https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003
+  and https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions
+  Neither describes its box or buttons, so the page no longer says what that box shows.
+- `Get-FileHash`: SHA-256 by default, wildcards allowed in the path, capital letters in the output, in
+  Windows PowerShell 5.1 too: supported.
+  https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash?view=powershell-5.1
+- Edge: three dots, "Keep", "Show more", "Keep anyway" for an unknown file: supported.
+  https://learn.microsoft.com/en-us/deployedge/microsoft-edge-security-smartscreen
+- Chrome warns about uncommon files and lets you choose to download them: supported; no button is named.
+  https://support.google.com/chrome/answer/6261569
+- `installer/build.ps1` writes `<hash in small letters>  lumap-Setup-<version>.exe`. The site's fixed
+  `lumap-Setup.exe` is a copy of that file (`ci.yml`, `release.yml`), so its fingerprint is the same.
+
+Fixed: "the real one" became "arrived whole", with what a match does not prove; what to compare with
+what, the capitals, the differing file name and several installers in one folder; `| Format-List`, so a
+narrow window does not cut the fingerprint; the browser's warning; work and school computers; Smart App
+Control is to be left on.
+
+Tests: the writer's six all fail on the old page, but all at the same line of `setUp` (no
+`windows-warning` block there). Added `test_the_page_claims_no_more_than_it_can_and_turns_nothing_off`.
+Run after the fixes: `site checks passed`; `30 passed, 72 subtests passed`; `tests 58, pass 58, fail 0`.
+Chromium at 1280, 390 and 320 pixels: no sideways scrolling; the copy button is reached by keyboard,
+copies the new command and announces it; the hero line is hidden for a Mac and an iPhone, by a CSS rule
+on the `aria-disabled` that `app.js` sets. The block in Download stays visible there, like the
+install steps around it.
+
+For the lane: nothing here compiles. Run `cargo xtask docs`, commit what it makes, then
+`cargo xtask check-docs` and `cargo xtask check-site-docs`. Not run in this reading.

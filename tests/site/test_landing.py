@@ -71,7 +71,7 @@ class LandingTests(unittest.TestCase):
 
 
 GUIDE = SITE.parent / "docs" / "get-started" / "first-light.md"
-COMMAND = r'Get-FileHash "$HOME\Downloads\lumap-Setup*.exe"'
+COMMAND = r'Get-FileHash "$HOME\Downloads\lumap-Setup*.exe" | Format-List'
 
 
 class WindowsWarningTests(unittest.TestCase):
@@ -112,6 +112,15 @@ class WindowsWarningTests(unittest.TestCase):
         self.assertIn(f"<code>{COMMAND}</code>", self.block)
         self.assertIn('data-copy="' + COMMAND.replace('"', "&quot;") + '"', self.block)
         self.assertIn(COMMAND, self.guide)
+
+    def test_the_page_claims_no_more_than_it_can_and_turns_nothing_off(self) -> None:
+        page = " ".join(re.sub(r"<[^>]+>", " ", self.block).split())
+        for text in (page, self.guide[self.guide.index("## Install lumap") : self.guide.index("## Before you start")]):
+            self.assertIn("This does not prove who made it", text)
+            self.assertIn("Leave Smart App Control on", text)
+            self.assertIn("Ask them, and do not try to get round it.", text)
+            self.assertIn('"Keep", "Show more" and "Keep anyway"', text)
+            self.assertNotRegex(text, r"(?i)\b(safe|real one|turn (it |smart app control |smartscreen )?off|disable)\b")
 
     def test_the_fingerprint_file_is_named_as_the_installer_script_names_it(self) -> None:
         script = (SITE.parent / "installer" / "build.ps1").read_text(encoding="utf-8")

@@ -16,6 +16,11 @@ goes one page back, and **I need help** opens a few tips for the page you are on
 Download [the Windows installer](https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe)
 and run it. It installs for you only and does not ask for an administrator.
 
+Your browser may stop the download first, because few people have downloaded this file yet. In Edge,
+click the three dots next to the download, then "Keep", "Show more" and "Keep anyway". Chrome can
+warn you too, and also lets you choose to download the file. If the browser says it found a virus or
+a dangerous file, do not keep it.
+
 Windows stops the installer with a blue box:
 
 1. The box says "Windows protected your PC", and its only button is "Don't run". Click the words
@@ -29,36 +34,45 @@ Windows stops the installer with a blue box:
    ![The same box after More info. It names lumap-Setup.exe and an unknown publisher. A new button, Run anyway, is marked: click there. It is beside Don't run.](../images/windows-warning-run-anyway.png)
 
 These are drawings; on your screen the box is blue. The box means that Windows does not know this
-file, not that it found something wrong in it. It comes because the installer is not
-signed: a signature tells Windows who made a program, it costs money, and lumap does not pay for one.
-The box is part of Windows, and is called Microsoft Defender SmartScreen.
+file yet. It does not say that something is wrong with it, and it does not say that nothing is. It
+comes because the installer is not signed, and because few people have run it yet. A signature tells
+Windows who made a program, it costs money, and lumap does not pay for one. The box is part of
+Windows, and is called Microsoft Defender SmartScreen.
 
-### Check that your download is the real one
+### Check that your download arrived whole
 
 Every file has a fingerprint, called its SHA-256: 64 letters and digits that change when anything in
 the file changes. Compare yours with the one lumap publishes.
 
 1. Open [lumap's newest release on GitHub](https://github.com/tochi-mba/lumap/releases/latest).
    Under Assets, download the file whose name ends in `.exe.sha256` and open it with Notepad. The
-   fingerprint is the long first word.
+   fingerprint is the long first word; after it comes the name of the file. That name has a version
+   number in it, and yours may not: it is the same installer.
 2. Click Start, type PowerShell and press Enter. Paste this command and press Enter. If you saved the
    installer somewhere else, change the folder in it.
 
    ```powershell
-   Get-FileHash "$HOME\Downloads\lumap-Setup*.exe"
+   Get-FileHash "$HOME\Downloads\lumap-Setup*.exe" | Format-List
    ```
 
-3. Compare the long word under Hash with the one in Notepad. Capital or small letters make no
-   difference.
+3. Compare the long word after "Hash" with the long word in Notepad, from the first letter to the
+   last. PowerShell writes capital letters and the file has small ones: that makes no difference. If
+   you see more than one Hash, you have more than one lumap installer there; the line "Path" says
+   which is which.
 
-The same: you have the file that release lists, and it arrived whole. Not the same: do not run it.
-Delete it and download it again from the release.
+The same: your download arrived whole, and it is the file on that page. This does not prove who made
+it, because the file and its fingerprint come from the same place. Not the same: do not run it. It
+is not the file on that page: it may be damaged, changed, or from an older lumap. Delete it and
+download it again from that page.
 
-### The box has no "More info"
+### There is no "More info" or no "Run anyway"
 
-On some Windows 11 PCs a stricter part of Windows, Smart App Control, can stop lumap instead. It has
-no "Run anyway", and Windows has no way to let one program past it. If it stops lumap, lumap does not
-run on that PC while Smart App Control is on.
+On a computer from work or school, the people who look after it can take "Run anyway" away. Ask
+them, and do not try to get round it.
+
+On some Windows 11 PCs a stricter part of Windows, Smart App Control, can stop lumap instead.
+Windows has no way to let one program past it, so then lumap cannot run on that PC. Leave Smart App
+Control on: it protects everything else on the PC too.
 
 ## Before you start
 
