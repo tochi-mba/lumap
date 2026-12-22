@@ -5,6 +5,7 @@
 
 use super::offer::{Offer, Version};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use std::time::Duration;
 
 /// How lumap treats a newer release.
@@ -19,6 +20,37 @@ pub enum Mode {
     /// Never look.
     Off,
 }
+
+/// How the running lumap came to be on this computer, which decides how it can be updated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyKind {
+    /// Put there by the Windows installer, which can replace it.
+    Installed,
+    /// Unpacked from the zip (or built by hand). The installer would put a second lumap beside
+    /// it and leave this one old, so it is never run from here.
+    Portable,
+    /// On a system lumap has no installer for.
+    NoInstaller,
+}
+
+/// The kind of the lumap running from `folder`, where `windows` says there is an installer for
+/// this system: the installer leaves its uninstaller (`unins000.exe`) beside lumap, the zip has
+/// none. A folder that cannot be read counts as portable, so no second lumap is ever installed
+/// on a guess.
+#[must_use]
+pub fn copy_kind(windows: bool, folder: Option<&Path>) -> CopyKind {
+    if !windows {
+        CopyKind::NoInstaller
+    } else if folder.is_some_and(|f| f.join("unins000.exe").is_file()) {
+        CopyKind::Installed
+    } else {
+        CopyKind::Portable
+    }
+}
+
+/// How the portable copy is updated.
+pub const PORTABLE_UPDATE: &str = "This is the portable copy. Download the new zip from the \
+     website and unpack it over this folder.";
 
 /// Where a pending update is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +266,16 @@ pub fn should_download(settings: &UpdateSettings, moment: Moment) -> bool {
         )
 }
 
+/// This copy cannot install what it would download: a download the mode or another copy of
+/// lumap (they share the settings) asked for goes back to an offer.
+pub fn nothing_downloads_here(settings: &mut UpdateSettings) {
+    if let Some(p) = &mut settings.pending {
+        if p.stage == Stage::Downloading {
+            p.stage = Stage::Available;
+        }
+    }
+}
+
 /// The user asked for the download (Notify mode), or the installer file went missing.
 pub fn request_download(settings: &mut UpdateSettings) {
     if let Some(p) = &mut settings.pending {
@@ -338,12 +380,15 @@ pub enum Banner {
     Downloading(String),
     /// Ready; Install and restart, Later, Skip.
     Ready(String),
+    /// A newer version exists and this copy is the portable one ([`PORTABLE_UPDATE`]); Get the
+    /// new zip, Later, Skip.
+    NewZip(String),
 }
 
 /// The banner for the state, quiet during a show, on a projector, or while "Later" holds. A
 /// ready update is not offered while installing is refused (the idle room's projector stays
 /// open), so the banner never shows a button that cannot work.
-pub fn banner(settings: &UpdateSettings, moment: Moment, now_unix: u64) -> Banner {
+pub fn banner(settings: &UpdateSettings, copy: CopyKind, moment: Moment, now_unix: u64) -> Banner {
     if !moment.allows_fetching() {
         return Banner::None;
     }
@@ -356,6 +401,7 @@ pub fn banner(settings: &UpdateSettings, moment: Moment, now_unix: u64) -> Banne
             stage: Stage::Installing,
             ..
         }) => Banner::None,
+        Some(p) if copy == CopyKind::Portable => Banner::NewZip(format!("lumap {}", p.version)),
         Some(p) => {
             let size = if p.size > 0 {
                 format!(" ({} MB)", (p.size / 1_048_576).max(1))
@@ -449,14 +495,14 @@ mod tests {
         let mut s = UpdateSettings::default();
         after_check(&mut s, Some(&offer("0.4.0")));
         assert_eq!(
-            banner(&s, idle, 0),
+            banner(&s, CopyKind::Installed, idle, 0),
             Banner::Downloading("Downloading lumap 0.4.0 (52 MB)".into())
         );
         download_succeeded(&mut s);
-        assert_eq!(banner(&s, idle, 0), Banner::None);
-        assert_eq!(banner(&s, show, 0), Banner::None);
+        assert_eq!(banner(&s, CopyKind::Installed, idle, 0), Banner::None);
+        assert_eq!(banner(&s, CopyKind::Installed, show, 0), Banner::None);
         assert_eq!(
-            banner(&s, calm(), 0),
+            banner(&s, CopyKind::Installed, calm(), 0),
             Banner::Ready("lumap 0.4.0 is ready".into())
         );
     }
@@ -608,15 +654,58 @@ mod tests {
         after_check(&mut s, Some(&offer("0.4.0")));
         remind_later(&mut s, 1000);
         assert_eq!(s.quiet_until, Some(1000 + LATER.as_secs()));
-        assert_eq!(banner(&s, calm(), 1000), Banner::None);
+        assert_eq!(banner(&s, CopyKind::Installed, calm(), 1000), Banner::None);
         assert_eq!(
-            banner(&s, calm(), 1000 + LATER.as_secs()),
+            banner(&s, CopyKind::Installed, calm(), 1000 + LATER.as_secs()),
             Banner::Available("lumap 0.4.0 (52 MB)".into())
         );
         skip(&mut s);
         assert_eq!(s.skipped.as_deref(), Some("0.4.0"));
         assert!(s.pending.is_none());
         skip(&mut s);
+    }
+
+    #[test]
+    fn the_portable_copy_offers_the_new_zip_and_never_the_installer() {
+        assert_eq!(
+            PORTABLE_UPDATE,
+            "This is the portable copy. Download the new zip from the website and unpack it over this folder."
+        );
+        let mut s = UpdateSettings::default();
+        after_check(&mut s, Some(&offer("0.4.0")));
+        // Whatever stage an installed copy sharing these settings left it at.
+        for stage in [Stage::Available, Stage::Downloading, Stage::Ready] {
+            s.pending.as_mut().unwrap().stage = stage;
+            assert_eq!(
+                banner(&s, CopyKind::Portable, calm(), 0),
+                Banner::NewZip("lumap 0.4.0".into()),
+                "{stage:?}"
+            );
+        }
+        let show = Moment {
+            show_mode: true,
+            ..calm()
+        };
+        assert_eq!(banner(&s, CopyKind::Portable, show, 0), Banner::None);
+        remind_later(&mut s, 0);
+        assert_eq!(banner(&s, CopyKind::Portable, calm(), 1), Banner::None);
+
+        // A ready installer is left alone; a download that cannot happen here is an offer again.
+        nothing_downloads_here(&mut s);
+        assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Ready);
+        s.pending.as_mut().unwrap().stage = Stage::Downloading;
+        nothing_downloads_here(&mut s);
+        assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Available);
+    }
+
+    #[test]
+    fn only_a_folder_with_the_uninstaller_in_it_is_the_installed_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(copy_kind(true, Some(dir.path())), CopyKind::Portable);
+        assert_eq!(copy_kind(true, None), CopyKind::Portable);
+        std::fs::write(dir.path().join("unins000.exe"), b"x").unwrap();
+        assert_eq!(copy_kind(true, Some(dir.path())), CopyKind::Installed);
+        assert_eq!(copy_kind(false, Some(dir.path())), CopyKind::NoInstaller);
     }
 
     #[test]
@@ -665,15 +754,16 @@ mod tests {
             mode: Mode::Notify,
             ..UpdateSettings::default()
         };
-        assert_eq!(banner(&s, calm(), 0), Banner::None);
+        assert_eq!(banner(&s, CopyKind::Installed, calm(), 0), Banner::None);
         after_check(&mut s, Some(&offer("0.4.0")));
         assert_eq!(
-            banner(&s, calm(), 0),
+            banner(&s, CopyKind::Installed, calm(), 0),
             Banner::Available("lumap 0.4.0 (52 MB)".into())
         );
         assert_eq!(
             banner(
                 &s,
+                CopyKind::Installed,
                 Moment {
                     show_mode: true,
                     ..calm()
@@ -685,6 +775,7 @@ mod tests {
         assert_eq!(
             banner(
                 &s,
+                CopyKind::Installed,
                 Moment {
                     outputs_open: true,
                     ..calm()
@@ -696,16 +787,16 @@ mod tests {
         s.pending.as_mut().unwrap().size = 0;
         request_download(&mut s);
         assert_eq!(
-            banner(&s, calm(), 0),
+            banner(&s, CopyKind::Installed, calm(), 0),
             Banner::Downloading("Downloading lumap 0.4.0".into())
         );
         download_succeeded(&mut s);
         assert_eq!(
-            banner(&s, calm(), 0),
+            banner(&s, CopyKind::Installed, calm(), 0),
             Banner::Ready("lumap 0.4.0 is ready".into())
         );
         start_install(&mut s);
-        assert_eq!(banner(&s, calm(), 0), Banner::None);
+        assert_eq!(banner(&s, CopyKind::Installed, calm(), 0), Banner::None);
     }
 
     #[test]

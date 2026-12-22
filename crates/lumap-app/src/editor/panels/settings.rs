@@ -326,8 +326,17 @@ fn settings_body(
     if let Some(p) = &settings.update.pending {
         ui.add_space(6.0);
         ui.label(RichText::new(format!("lumap {} - update", p.version)).strong());
+        if let Some(how) = check.by_hand {
+            ui.label(how);
+        }
         ui.horizontal_wrapped(|ui| {
             match p.stage {
+                _ if check.by_hand.is_some() => {
+                    super::new_zip_button(ui);
+                    if ui.button("Later").clicked() {
+                        actions.update = Some(Request::Later);
+                    }
+                }
                 Stage::Available => {
                     if ui.button("Download update").clicked() {
                         actions.update = Some(Request::Download);
@@ -376,11 +385,12 @@ fn settings_body(
             });
         }
     }
-    ui.label(
-                        RichText::new("Checks run daily. By default, updates download and verify in the background. You choose when to install and restart. Updates pause during live shows.")
-                            .weak()
-                            .small(),
-                    );
+    let what_happens = if check.by_hand.is_some() {
+        "Checks run daily and pause during live shows."
+    } else {
+        "Checks run daily. By default, updates download and verify in the background. You choose when to install and restart. Updates pause during live shows."
+    };
+    ui.label(RichText::new(what_happens).weak().small());
 }
 
 /// Settings ▸ Keep the room running: the open show goes live when the computer starts.

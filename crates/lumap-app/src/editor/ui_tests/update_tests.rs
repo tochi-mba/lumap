@@ -241,3 +241,48 @@ fn install_and_restart_waits_for_the_projector_and_the_show_and_says_why() {
     assert_eq!(buttons.len(), 2, "the status bar's and the settings'");
     assert!(buttons.iter().all(|b| !b.accesskit_node().is_disabled()));
 }
+
+#[test]
+fn the_portable_copy_offers_the_new_zip_and_no_install_button() {
+    use crate::update::flow::{CopyKind, PORTABLE_UPDATE};
+    let _settings = settings_guard();
+    let dir = config_dir();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().updater = Updater::with(
+        Shared(Arc::new(FakeGitHub::default())),
+        dir.join("updates"),
+        Some(Version(0, 1, 0)),
+        Instant::now(),
+    )
+    .on(CopyKind::Portable);
+    // Ready, as an installed lumap sharing these settings may have left it.
+    h.state_mut().settings.update.pending = Some(pending(Stage::Ready));
+    settle(&mut h);
+    h.get_by_label("lumap 0.9.0");
+    h.get_by_label("Get the new zip");
+    assert!(h.query_by_label("Install and restart").is_none());
+    h.get_by_label("lumap 0.9.0").hover();
+    h.run_steps(6);
+    assert!(h.query_all_by_label(PORTABLE_UPDATE).count() >= 1);
+
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
+    assert!(h.query_all_by_label(PORTABLE_UPDATE).count() >= 1);
+    assert_eq!(
+        h.query_all_by_label("Get the new zip").count(),
+        2,
+        "the status bar's and the settings'"
+    );
+    assert!(h.query_by_label("Install and restart").is_none());
+
+    // The way every install goes in refuses too.
+    h.state_mut().panels.settings_open = false;
+    h.state_mut().editor.dirty = false;
+    h.state_mut().request(crate::editor::Pending::InstallUpdate);
+    assert_eq!(h.state().editor.status, PORTABLE_UPDATE);
+    assert!(!h.state().close_confirmed);
+
+    settle(&mut h);
+    click(&mut h, "Skip");
+    assert!(h.query_by_label("Get the new zip").is_none());
+}

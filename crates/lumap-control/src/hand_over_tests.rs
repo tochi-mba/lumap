@@ -81,6 +81,26 @@ fn a_running_show_or_a_question_up_turns_the_hand_over_away_with_its_own_answer(
 }
 
 #[test]
+fn the_installer_hears_whether_closing_would_end_a_show_without_the_editor_taking_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = Listener::start(dir.path()).unwrap();
+    let text = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
+    let client = text.split_whitespace().nth(2).unwrap().to_string();
+    // The text of `$question` in installer/prepare-upgrade.ps1, which cannot use the constant.
+    let question = format!("{client}\nmay-lumap-close\n");
+    let ask = || String::from_utf8(talk_raw(&listener, question.as_bytes())).unwrap();
+    assert_eq!(ask(), "busy\n", "no frame yet: lumap cannot say");
+    listener.tell(true);
+    assert_eq!(ask(), "show-running\n");
+    listener.tell(false);
+    assert_eq!(ask(), "quiet\n");
+    assert!(listener.drain().is_empty(), "nothing reached the editor");
+    // Without the key it says nothing at all.
+    let guess = format!("{}\nmay-lumap-close\n", "0".repeat(32));
+    assert!(talk_raw(&listener, guess.as_bytes()).is_empty());
+}
+
+#[test]
 fn network_and_device_paths_are_refused_on_their_text_alone() {
     // None of these is looked up: the text says enough (on Windows a share would make even
     // asking whether the file exists reach out to that host).

@@ -64,10 +64,10 @@ FinishedLabel={#AppName} is installed. Plug in the projector, switch it on and s
 ConfirmUninstall=Remove {#AppName} from this PC?%n%nYour projects and media are not touched.
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "After installing:"; Flags: unchecked
+Name: "desktopicon"; Description: "Put a lumap icon on the desktop"; GroupDescription: "After installing:"; Flags: unchecked
+Name: "associate"; Description: "Open my shows in lumap when I double-click them"; GroupDescription: "After installing:"; Flags: checkedonce
+Name: "firewall"; Description: "Let phones on my home network reach lumap (needed for the phone remote)"; GroupDescription: "After installing:"; Flags: unchecked
 Name: "addtopath"; Description: "For developers: use lumap from a command window"; GroupDescription: "After installing:"; Flags: unchecked
-Name: "firewall"; Description: "Let phones reach lumap through Windows Firewall (Private networks only)"; GroupDescription: "After installing:"; Flags: unchecked
-Name: "associate"; Description: "Open .lumap.toml projects with lumap"; GroupDescription: "After installing:"; Flags: checkedonce
 Name: "startup"; Description: "When this computer starts, put the last show on the wall (for a permanent installation)"; GroupDescription: "After installing:"; Flags: unchecked
 
 [Files]
@@ -105,15 +105,18 @@ Name: "{autoprograms}\{#AppName} - Open show"; Filename: "{app}\{#AppExe}"; Para
 Name: "{autoprograms}\{#AppName} - Check for updates"; Filename: "{app}\{#AppExe}"; Parameters: "--check-updates"; IconFilename: "{app}\{#AppExe}"; Comment: "Check for verified lumap releases"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#AppExe}"; Tasks: desktopicon
 
-; .lumap.toml projects open in lumap when asked for. Everything is per user and offered, never
-; imposed: lumap joins Explorer's "Open with", and the type's existing default is left alone
-; unless the task is ticked.
+; Shows (.lumap.toml) open in lumap when asked for. Windows looks only at what follows the last
+; dot, .toml, which text editors use too. So with the task ticked lumap opens .toml files on a
+; double-click only when nothing else on this computer does; an editor already chosen for them
+; stays, and lumap is in Explorer's "Open with". Everything is per user.
 [Registry]
 Root: HKA; Subkey: "Software\Classes\lumap.project"; ValueType: string; ValueData: "lumap project"; Flags: uninsdeletekey; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\lumap.project"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "lumap project"; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\lumap.project\DefaultIcon"; ValueType: string; ValueData: "{app}\{#AppExe},0"; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\lumap.project\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\.toml\OpenWithProgids"; ValueType: string; ValueName: "lumap.project"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associate
+; Taken away again by CurUninstallStepChanged, and only while it still names lumap.
+Root: HKA; Subkey: "Software\Classes\.toml"; ValueType: string; ValueData: "lumap.project"; Tasks: associate; Check: NothingOpensToml
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "lumap"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\DefaultIcon"; ValueType: string; ValueData: "{app}\{#AppExe},0"
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExe}"" ""%1"""
@@ -136,6 +139,15 @@ RunOnceId: "RemoveFirewallRule"; Filename: "{sys}\WindowsPowerShell\v1.0\powersh
 [Code]
 const
   EnvironmentKey = 'Environment';
+  TomlKey = 'Software\Classes\.toml';
+  // What prepare-upgrade.ps1 answers.
+  LumapReady = 0;
+  LumapLive = 10;
+  LumapOpen = 11;
+  LumapStillOpen = 12;
+  LumapCannotSay = 13;
+  ShowIsLive = 'A show is live on the projector. Stop the show first, then install.';
+  StillOpen = 'lumap is still open. It may be asking whether to save your work: answer it in lumap''s window, then install again.';
 
 // lumap passes /relaunch=1 when it installs an update of itself.
 function RelaunchAfterUpdate: Boolean;
@@ -143,20 +155,84 @@ begin
   Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
 end;
 
-// Stop the installed copy before its files are replaced.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+// No program is registered to open .toml files, for this user or for everyone.
+function NothingOpensToml: Boolean;
+var
+  Opens: String;
+begin
+  Result := not RegQueryStringValue(HKCR, '.toml', '', Opens) or (Opens = '');
+end;
+
+// Runs prepare-upgrade.ps1 on the installed copy and gives its answer, or -1 when it cannot run.
+function PrepareUpgrade(Options: String): Integer;
 var
   Arguments: String;
   ResultCode: Integer;
 begin
-  Result := '';
   ExtractTemporaryFile('prepare-upgrade.ps1');
-  Arguments := ExpandConstant('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{tmp}\prepare-upgrade.ps1" -InstallDirectory "{app}"');
+  Arguments := ExpandConstant('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{tmp}\prepare-upgrade.ps1" -InstallDirectory "{app}" ') + Options;
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    Result := 'Could not start upgrade preparation. Close lumap and retry.';
-  if (Result = '') and (ResultCode <> 0) then
+    ResultCode := -1;
+  Result := ResultCode;
+  Log('prepare-upgrade.ps1 ' + Options + ' answered ' + IntToStr(Result));
+end;
+
+// Asks before an open lumap is closed. Cancel comes first because a task dialog's first button
+// is the one Enter presses.
+function MayCloseLumap(CannotSay: Boolean): Boolean;
+var
+  Text: String;
+begin
+  Text := 'If you have unsaved work, lumap asks about it first.';
+  if CannotSay then
+    Text := Text + #13#10#13#10 + 'If a show is on the projector, choose Cancel and stop the show first.';
+  Result := TaskDialogMsgBox('lumap is running. Close it and go on?', Text, mbConfirmation,
+    MB_YESNO, ['Cancel', 'Close lumap and install'], 0) = IDNO;
+end;
+
+// With a person at the wizard, an open lumap is asked about on the last page before installing,
+// which stays up when the answer is no: stop the show, or save, and press Install again.
+// A silent install asks nobody; PrepareToInstall refuses for it.
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Found: Integer;
+begin
+  Result := True;
+  if (CurPageID <> wpReady) or WizardSilent then
+    exit;
+  Found := PrepareUpgrade('-Look');
+  if (Found = LumapOpen) or (Found = LumapCannotSay) then
+  begin
+    if not MayCloseLumap(Found = LumapCannotSay) then
+    begin
+      Result := False;
+      exit;
+    end;
+    Found := PrepareUpgrade('-WaitSeconds 15');
+  end;
+  if Found = LumapLive then
+  begin
+    MsgBox(ShowIsLive, mbError, MB_OK);
+    Result := False;
+  end
+  else if Found = LumapStillOpen then
+  begin
+    MsgBox(StillOpen, mbInformation, MB_OK);
+    Result := False;
+  end;
+end;
+
+// Closes the installed copy before its files are replaced, or says why nothing is installed.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  case PrepareUpgrade('') of
+    LumapReady: Result := '';
+    LumapLive: Result := ShowIsLive;
+    LumapStillOpen: Result := StillOpen;
+  else
     Result := 'Could not close the installed lumap. Close it and retry. No files have been replaced.';
+  end;
 end;
 
 procedure EnvAddPath(Path: String);
@@ -217,27 +293,54 @@ begin
     EnvAddPath(ExpandConstant('{app}'));
 end;
 
-// Settings and recent files outlive the app on purpose, so removing them is asked for rather
-// than assumed, and never happens during a silent uninstall.
+// Settings, saved rooms and the rest of what lumap keeps outlive the app on purpose, so removing
+// them is asked for rather than assumed. A silent uninstall asks nobody and keeps them, unless it
+// was started with /deletesettings=1.
+function DeleteSettingsToo(Settings, Downloads: String): Boolean;
+var
+  Folders: String;
+begin
+  if UninstallSilent then
+  begin
+    Result := ExpandConstant('{param:deletesettings|0}') = '1';
+    exit;
+  end;
+  Folders := '';
+  if DirExists(Settings) then
+    Folders := Settings + #13#10;
+  if DirExists(Downloads) then
+    Folders := Folders + Downloads + #13#10;
+  // Keep comes first because a task dialog's first button is the one Enter presses.
+  Result := TaskDialogMsgBox('Keep your settings and saved rooms?',
+    'Shows you saved yourself are not touched either way.' + #13#10#13#10 +
+    'Deleting takes away your settings, your saved rooms and their scans, a show you have not saved, and the voices, web page sign-ins, updates and logs lumap keeps. It cannot be undone: a deleted room has to be scanned again.' + #13#10#13#10 +
+    'They are in:' + #13#10 + Folders,
+    mbConfirmation, MB_YESNO, ['Keep', 'Delete them'], 0) = IDNO;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  SettingsDirectory: String;
+  Settings, Downloads, Opens: String;
 begin
   if CurUninstallStep <> usPostUninstall then
     exit;
 
   EnvRemovePath(ExpandConstant('{app}'));
-  SettingsDirectory := ExpandConstant('{userappdata}\{#AppName}');
-  if not DirExists(SettingsDirectory) then
-    exit;
 
-  if UninstallSilent then
-    exit;
+  if RegQueryStringValue(HKA, TomlKey, '', Opens) and (Opens = 'lumap.project') then
+  begin
+    RegDeleteValue(HKA, TomlKey, '');
+    RegDeleteKeyIfEmpty(HKA, TomlKey + '\OpenWithProgids');
+    RegDeleteKeyIfEmpty(HKA, TomlKey);
+  end;
 
-  if MsgBox('Also delete your saved rooms, your unsaved show and your settings?' + #13#10 + #13#10 +
-      'This cannot be undone. A deleted room has to be scanned again.' + #13#10 + #13#10 +
-      'Choose No to keep them for the next time you install {#AppName}. Shows you saved yourself stay where they are.' + #13#10 + #13#10 +
-      SettingsDirectory,
-      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    DelTree(SettingsDirectory, True, True, True);
+  Settings := ExpandConstant('{userappdata}\{#AppName}');
+  Downloads := ExpandConstant('{localappdata}\{#AppName}');
+  if not DirExists(Settings) and not DirExists(Downloads) then
+    exit;
+  if DeleteSettingsToo(Settings, Downloads) then
+  begin
+    DelTree(Settings, True, True, True);
+    DelTree(Downloads, True, True, True);
+  end;
 end;

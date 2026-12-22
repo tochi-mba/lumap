@@ -885,7 +885,7 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
 }
 
 pub use show_mode::{live_lock_screen, LiveCtx};
-pub(super) use status_bar::update_banner;
+pub(super) use status_bar::{new_zip_button, update_banner};
 pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;

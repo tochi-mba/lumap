@@ -12,7 +12,7 @@ pub mod flow;
 pub mod offer;
 pub mod worker;
 
-use flow::{Banner, Moment, Stage, StartupNews, UpdateSettings};
+use flow::{Banner, CopyKind, Moment, Stage, StartupNews, UpdateSettings};
 use offer::{check_due, is_safe_installer_name, sha256_file_hex, Version};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -44,6 +44,9 @@ pub struct CheckUi {
     pub detail: String,
     /// Why "Install and restart" is greyed out right now, or `None` when it may be clicked.
     pub install_refused: Option<String>,
+    /// How to update by hand, when this copy of lumap is the portable one and nothing here can
+    /// install anything.
+    pub by_hand: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,18 +63,24 @@ pub struct Updater {
     running: Option<Version>,
     /// Set when the installer has been started: the app should close.
     pub closing: bool,
-    can_install: bool,
+    copy: CopyKind,
     check_requested: bool,
     in_flight: Option<CheckKind>,
     check_feedback: Option<String>,
 }
 
-/// Whether self-installing downloaded installers is supported on this platform.
-pub const fn installer_supported() -> bool {
-    matches!(
+/// How the lumap now running came to be on this computer. A test build counts as installed on
+/// every system, so tests see the same whatever they run on.
+fn this_copy() -> CopyKind {
+    if crate::folders::TEST_SANDBOX {
+        return CopyKind::Installed;
+    }
+    let windows = matches!(
         lumap_sources::live_input::os::host_platform(),
         lumap_sources::live_input::os::HostPlatform::Windows
-    )
+    );
+    let exe = std::env::current_exe().ok();
+    flow::copy_kind(windows, exe.as_deref().and_then(std::path::Path::parent))
 }
 
 impl std::fmt::Debug for Updater {
@@ -106,14 +115,20 @@ impl Updater {
     /// An updater for the running build, fetching with `curl` (with nothing at all in a test
     /// build: see [`worker::default_fetcher`]).
     pub fn new() -> Self {
-        let mut updater = Self::with_shared(
+        Self::with_shared(
             worker::default_fetcher(),
             downloads_dir(),
             Version::running(),
             Instant::now(),
-        );
-        updater.can_install = installer_supported();
-        updater
+        )
+        .on(this_copy())
+    }
+
+    /// The same updater for another kind of copy ([`Updater::with`] makes an installed one's).
+    #[must_use]
+    pub fn on(mut self, copy: CopyKind) -> Self {
+        self.copy = copy;
+        self
     }
 
     /// An updater with every outside dependency passed in. The rules in [`flow`] hold the
@@ -140,7 +155,7 @@ impl Updater {
             launched,
             running,
             closing: false,
-            can_install: true,
+            copy: CopyKind::Installed,
             check_requested: false,
             in_flight: None,
             check_feedback: None,
@@ -157,6 +172,9 @@ impl Updater {
     /// status bar, if there is news.
     pub fn startup(&self, settings: &mut UpdateSettings) -> Option<String> {
         let news = flow::on_startup(settings, self.running);
+        if self.copy != CopyKind::Installed {
+            flow::nothing_downloads_here(settings);
+        }
         match news {
             StartupNews::None => None,
             StartupNews::Installed(v) => {
@@ -222,7 +240,7 @@ impl Updater {
                 return message;
             }
         }
-        if self.can_install && flow::should_download(settings, moment) {
+        if self.copy == CopyKind::Installed && flow::should_download(settings, moment) {
             if let Some(p) = &settings.pending {
                 self.worker.start_download(p.clone(), self.dir.clone());
             }
@@ -241,6 +259,9 @@ impl Updater {
                 let manual = self.in_flight.take() == Some(CheckKind::Manual);
                 settings.last_check = Some(now_unix);
                 let news = flow::after_check(settings, offer.as_ref());
+                if self.copy != CopyKind::Installed {
+                    flow::nothing_downloads_here(settings);
+                }
                 if settings.pending.is_none() {
                     worker::discard_downloads(&self.dir);
                 }
@@ -305,9 +326,14 @@ impl Updater {
                 return Some(why.into());
             }
         }
+        if self.copy == CopyKind::Portable
+            && matches!(request, Request::Download | Request::Install)
+        {
+            return Some(flow::PORTABLE_UPDATE.into());
+        }
         match request {
             Request::Download => {
-                if !self.can_install {
+                if self.copy != CopyKind::Installed {
                     return Some(
                         "Automatic installer downloads are only available on Windows.".into(),
                     );
@@ -316,7 +342,7 @@ impl Updater {
                 None
             }
             Request::Install => {
-                if !self.can_install {
+                if self.copy != CopyKind::Installed {
                     return Some(
                         "In-app updates use the Windows installer; download this platform's release build from GitHub."
                             .into(),
@@ -413,12 +439,13 @@ impl Updater {
             enabled,
             detail,
             install_refused: flow::install_refusal(moment).map(str::to_string),
+            by_hand: (self.copy == CopyKind::Portable).then_some(flow::PORTABLE_UPDATE),
         }
     }
 
     /// What the status bar shows.
-    pub fn banner(settings: &UpdateSettings, moment: Moment, now_unix: u64) -> Banner {
-        flow::banner(settings, moment, now_unix)
+    pub fn banner(&self, settings: &UpdateSettings, moment: Moment, now_unix: u64) -> Banner {
+        flow::banner(settings, self.copy, moment, now_unix)
     }
 
     /// The moment, from what the editor knows and when it launched. `show_mode` and
@@ -564,7 +591,7 @@ mod tests {
         );
         assert_eq!(s.last_check, Some(now));
         assert_eq!(
-            Updater::banner(&s, calm(), now),
+            u.banner(&s, calm(), now),
             Banner::Available("lumap 0.4.0 (1 MB)".into())
         );
         assert!(
@@ -583,7 +610,7 @@ mod tests {
             vec!["lumap 0.4.0 is ready to install.".to_string()]
         );
         assert_eq!(
-            Updater::banner(&s, calm(), now),
+            u.banner(&s, calm(), now),
             Banner::Ready("lumap 0.4.0 is ready".into())
         );
         assert!(dir
@@ -599,7 +626,7 @@ mod tests {
         assert_eq!(s.pending.as_ref().unwrap().failures, 1);
 
         u.request(&mut s, Request::Later, calm(), now);
-        assert_eq!(Updater::banner(&s, calm(), now), Banner::None);
+        assert_eq!(u.banner(&s, calm(), now), Banner::None);
         u.request(&mut s, Request::Skip, calm(), now);
         assert!(s.pending.is_none());
         assert!(!dir
@@ -802,10 +829,57 @@ mod tests {
         assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Downloading);
 
         // Non-Windows OS gate prevents automatic download / install.
-        u.can_install = false;
+        u.copy = CopyKind::NoInstaller;
         s.pending.as_mut().unwrap().stage = Stage::Available;
         assert!(u.request(&mut s, Request::Download, calm(), now).is_some());
         assert!(settle(&mut u, &mut s, calm(), now).is_empty());
+        assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Available);
+    }
+
+    #[test]
+    fn the_portable_copy_says_how_to_update_and_neither_downloads_nor_installs() {
+        let dir = tempfile::tempdir().unwrap();
+        let updates = dir.path().join("updates");
+        let mut u = Updater::with(
+            fake_with_release(),
+            updates.clone(),
+            Version::parse("0.3.0"),
+            Instant::now(),
+        )
+        .on(CopyKind::Portable);
+        // The mode that fetches by itself, as it is out of the box.
+        let mut s = UpdateSettings {
+            mode: Mode::Download,
+            ..UpdateSettings::default()
+        };
+        let now = 1_700_000_000;
+        assert_eq!(
+            settle(&mut u, &mut s, calm(), now),
+            vec!["lumap 0.4.0 is available.".to_string()]
+        );
+        assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Available);
+        assert_eq!(
+            u.banner(&s, calm(), now),
+            Banner::NewZip("lumap 0.4.0".into())
+        );
+        assert_eq!(u.check_ui(calm()).by_hand, Some(flow::PORTABLE_UPDATE));
+        // An installed copy sharing the settings left a verified installer ready.
+        std::fs::create_dir_all(&updates).unwrap();
+        std::fs::write(updates.join("lumap-Setup-0.4.0.exe"), b"hello").unwrap();
+        s.pending.as_mut().unwrap().stage = Stage::Ready;
+        s.pending.as_mut().unwrap().sha256 = Some(sha256_hex(b"hello"));
+        let ready = s.clone();
+        for request in [Request::Download, Request::Install] {
+            assert_eq!(
+                u.request(&mut s, request, calm(), now).as_deref(),
+                Some(flow::PORTABLE_UPDATE)
+            );
+            assert!(!u.closing);
+            assert_eq!(s, ready, "nothing was started or counted as failed");
+        }
+        // One left downloading would otherwise stop this copy from ever looking again.
+        s.pending.as_mut().unwrap().stage = Stage::Downloading;
+        assert_eq!(u.startup(&mut s), None);
         assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Available);
     }
 

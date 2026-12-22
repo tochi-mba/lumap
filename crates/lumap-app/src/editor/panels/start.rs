@@ -166,9 +166,9 @@ pub fn start_page(
                                     super::update_banner(ui, banner, actions);
                                 });
                                 ui.label(
-                                    RichText::new(
+                                    RichText::new(check.by_hand.unwrap_or(
                                         "Downloads are verified. You decide when to install.",
-                                    )
+                                    ))
                                     .weak()
                                     .small(),
                                 );

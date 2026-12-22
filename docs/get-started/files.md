@@ -132,6 +132,12 @@ The commands that open no window, such as `lumap render`, `validate`, `migrate` 
 `new`, run beside an open editor. A lumap started with a different `LUMAP_CONFIG_DIR` counts as
 a lumap of its own.
 
+On Windows a double-click on a show file (`.lumap.toml`) opens it in lumap, when *Open my shows
+in lumap when I double-click them* was ticked in the installer. Windows goes by the last part of
+the name, `.toml`, which text editors use as well: if one of them already opens `.toml` files on
+your computer, it stays that way. To change it, right-click a show, choose *Open with ▸ Choose
+another app*, pick lumap and press *Always*. Shows you already have need no change.
+
 Double-clicking a show file (`.lumap.toml`) while lumap is open opens that show in the lumap
 that is open, and its window comes forward; the second one closes without a word. The show
 opens just as it would from *Menu ▸ Open…*, so if the show that is open has unsaved changes you
@@ -190,6 +196,21 @@ it waits even when the room's ambient scene has been idling long enough for luma
 update. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
 builds (any version that is not `x.y.z`) do not update. Downloads live in
 `%LOCALAPPDATA%\lumap\updates`.
+
+The portable copy (the one unpacked from the zip) is updated by hand. When a newer version is
+out it shows *Get the new zip*, which opens the download page: close lumap and unpack the new zip
+over the old folder. It never runs the installer, which would put a second lumap beside it.
+
+Running the installer yourself while lumap is open asks first: *Close lumap and install* or
+*Cancel*. lumap closes as it does from its own window, so unsaved work gets its question. While a
+show is live, a recording runs or a projector window is open, the installer says so and changes
+nothing: stop the show, then press *Install* again.
+
+## Uninstalling
+
+Uninstalling asks whether to keep your settings and saved rooms, in `%APPDATA%\lumap` and
+`%LOCALAPPDATA%\lumap`. *Keep* is the default. *Delete them* also takes away a show you never
+saved, and cannot be undone. Shows you saved yourself are not touched either way.
 
 lumap only downloads over https, only from the releases of lumap's own GitHub repository, and
 gives up on a download that is far too large or takes too long. The check it makes is a SHA-256

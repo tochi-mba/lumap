@@ -1,7 +1,8 @@
 # Proves an installer does what the website promises: installs for the current user without a
 # prompt, puts lumap.exe, ffmpeg and hand models where the app looks, validates and renders the
-# demo project with no ffmpeg on the PATH, registers the lumap command, and uninstalls cleanly.
-# CI runs it on every push (build-windows) and before every release.
+# demo project with no ffmpeg on the PATH, registers the lumap command, opens a show on a
+# double-click, refuses to install over a live show, and uninstalls cleanly, keeping the settings
+# unless told otherwise. CI runs it on every push (build-windows) and before every release.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Installer,
@@ -13,6 +14,12 @@ $ErrorActionPreference = "Stop"
 
 $app = Join-Path $env:LOCALAPPDATA "Programs\lumap"
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
+
+# What opens .toml files on a double-click, or nothing.
+function Get-TomlOwner { [Microsoft.Win32.Registry]::GetValue("HKEY_CLASSES_ROOT\.toml", "", $null) }
+
+# What opened .toml files before: an editor already chosen for them must stay.
+$tomlBefore = Get-TomlOwner
 
 Write-Host "Installing $Installer"
 $setup = Start-Process -FilePath $Installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/MERGETASKS=addtopath", "/LOG=$env:TEMP\lumap-setup.log" -Wait -PassThru
@@ -155,13 +162,107 @@ try {
     Remove-Item $assistantOut -ErrorAction SilentlyContinue
 }
 
+# The parts below open lumap's window and, at the end, delete lumap's own settings, so they run
+# only on CI's throwaway machines.
+$throwaway = $env:GITHUB_ACTIONS -eq "true"
+$prepare = Join-Path $PSScriptRoot "prepare-upgrade.ps1"
+
+function Get-InstalledLumap {
+    @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'lumap.exe'" |
+            Where-Object { $_.ExecutablePath -and $_.ExecutablePath -eq $exe })
+}
+
+# What the installer finds: runs its preparation script until it answers $Expected.
+function Assert-Prepare([int]$Expected, [string]$When) {
+    $deadline = (Get-Date).AddSeconds(60)
+    do {
+        $look = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$prepare`"", "-InstallDirectory", "`"$app`"", "-Look" -Wait -PassThru
+        if ($look.ExitCode -eq $Expected) { return }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $deadline)
+    throw "The installer's look at the running lumap answered $($look.ExitCode) instead of $Expected $When."
+}
+
+if ($throwaway) {
+    # The lumaps started here keep their settings apart and skip the welcome page.
+    $env:LUMAP_CONFIG_DIR = Join-Path $env:TEMP "lumap-smoke-config"
+    New-Item -ItemType Directory -Force -Path $env:LUMAP_CONFIG_DIR | Out-Null
+    Set-Content -Path (Join-Path $env:LUMAP_CONFIG_DIR "settings.toml") -Value "skip_welcome = true`n" -Encoding ascii
+    $show = Join-Path $env:TEMP "lumap smoke show.lumap.toml"
+    Copy-Item $demo $show -Force
+
+    $toml = Get-TomlOwner
+    if ($tomlBefore) {
+        if ($toml -ne $tomlBefore) { throw "The installer took .toml files away from $tomlBefore." }
+        Write-Host "::warning::$tomlBefore already opens .toml files here, so the double-click was not tried."
+        Start-Process -FilePath $exe -ArgumentList "`"$show`""
+    } else {
+        if ($toml -ne "lumap.project") { throw "A double-click on a show does not open lumap: .toml belongs to '$toml'." }
+        # Starting a file starts what a double-click on it starts.
+        Start-Process -FilePath $show
+    }
+    $deadline = (Get-Date).AddSeconds(60)
+    while (@(Get-InstalledLumap).Count -eq 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    $opened = @(Get-InstalledLumap)
+    if ($opened.Count -ne 1) { throw "A double-click on a show started $($opened.Count) lumaps." }
+    if ($opened[0].CommandLine -notlike "*$(Split-Path -Leaf $show)*") { throw "lumap was not given the show: $($opened[0].CommandLine)" }
+    Write-Host "A double-click opened the show in lumap."
+
+    # With nothing live the installer would ask; a look closes nothing.
+    Assert-Prepare 11 "with lumap open and nothing live"
+    if (@(Get-InstalledLumap).Count -ne 1) { throw "Looking at the running lumap closed it." }
+    Get-InstalledLumap | ForEach-Object { & taskkill.exe /PID $_.ProcessId /T /F | Out-Null }
+    Start-Sleep -Seconds 2
+
+    # A live show: the installer refuses, and the show goes on.
+    Start-Process -FilePath $exe -ArgumentList "show", "`"$show`""
+    Assert-Prepare 10 "with a show live"
+    $running = @(Get-InstalledLumap)[0].ProcessId
+    $over = Start-Process -FilePath $Installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:TEMP\lumap-setup-live.log" -Wait -PassThru
+    if ($over.ExitCode -ne 7) {
+        Get-Content "$env:TEMP\lumap-setup-live.log" -Tail 40
+        throw "Installing over a live show exited with $($over.ExitCode) instead of refusing (7)."
+    }
+    if (@(Get-InstalledLumap | Where-Object { $_.ProcessId -eq $running }).Count -ne 1) { throw "The installer ended a live show." }
+    & taskkill.exe /PID $running /T /F | Out-Null
+    Start-Sleep -Seconds 2
+    Write-Host "The installer refused to install over a live show."
+    $env:LUMAP_CONFIG_DIR = $null
+}
+
+function Invoke-Uninstall([string[]]$More) {
+    $remove = Start-Process -FilePath (Join-Path $app "unins000.exe") -ArgumentList (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") + $More) -Wait -PassThru
+    if ($remove.ExitCode -ne 0) { throw "The uninstaller exited with $($remove.ExitCode)." }
+    # The uninstaller removes itself a moment after it exits.
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    if (Test-Path $app) { throw "The install folder is still there after uninstalling: $app" }
+}
+
+$kept = @((Join-Path $env:APPDATA "lumap"), (Join-Path $env:LOCALAPPDATA "lumap"))
+if ($throwaway) {
+    foreach ($folder in $kept) {
+        New-Item -ItemType Directory -Force -Path $folder | Out-Null
+        Set-Content -Path (Join-Path $folder "smoke-test.txt") -Value "kept" -Encoding ascii
+    }
+}
 Write-Host "Uninstalling"
-$remove = Start-Process -FilePath (Join-Path $app "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
-if ($remove.ExitCode -ne 0) { throw "The uninstaller exited with $($remove.ExitCode)." }
-# The uninstaller removes itself a moment after it exits.
-$deadline = (Get-Date).AddSeconds(30)
-while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
-if (Test-Path $app) { throw "The install folder is still there after uninstalling: $app" }
+Invoke-Uninstall @()
+$tomlAfter = Get-TomlOwner
+if ($tomlAfter -eq "lumap.project") { throw "Uninstalling left .toml files opening in lumap." }
+if ($throwaway) {
+    foreach ($folder in $kept) {
+        if (-not (Test-Path (Join-Path $folder "smoke-test.txt"))) { throw "A quiet uninstall deleted $folder." }
+    }
+    # Again, this time deleting the settings: what the uninstaller's Delete them does.
+    $again = Start-Process -FilePath $Installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+    if ($again.ExitCode -ne 0) { throw "Installing again exited with $($again.ExitCode)." }
+    Invoke-Uninstall @("/deletesettings=1")
+    foreach ($folder in $kept) {
+        if (Test-Path $folder) { throw "Uninstalling with /deletesettings=1 left $folder." }
+    }
+    Write-Host "Uninstalling keeps the settings, and deletes them when told to."
+}
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if ($userPath -like "*$app*") { throw "The install folder is still on the user PATH after uninstalling." }
 Write-Host "Install, run and uninstall all passed."

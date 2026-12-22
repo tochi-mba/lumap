@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- A double-click opens a show in lumap, unless a text editor already opens those files. The installer asks before it closes lumap and never ends a live show, the portable copy points to the new zip instead of installing a second lumap, and uninstalling asks whether to keep your settings.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.

@@ -44,6 +44,7 @@ fn harness_for(
                     enabled: true,
                     detail: String::new(),
                     install_refused: None,
+                    by_hand: None,
                 };
                 let ctx = StartPageCtx {
                     monitors: &r.monitors,

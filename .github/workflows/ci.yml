@@ -439,6 +439,7 @@ jobs:
           # The same installer under a name that never changes, so .../releases/latest/download/lumap-Setup.exe
           # (the website's download button and the in-app updater's fallback) is always the newest.
           cp "lumap-Setup-$version.exe" lumap-Setup.exe
-          gh release create "$tag" lumap-Setup-*.exe lumap-Setup-*.exe.sha256 lumap-Setup.exe lumap-*-windows-x64.zip lumap-*-windows-x64.zip.sha256             --repo "$GITHUB_REPOSITORY"             --target "$GITHUB_SHA"             --title "lumap $version"             --generate-notes             --latest
+          sha256sum lumap-Setup.exe > lumap-Setup.exe.sha256
+          gh release create "$tag" lumap-Setup-*.exe lumap-Setup-*.exe.sha256 lumap-Setup.exe lumap-Setup.exe.sha256 lumap-*-windows-x64.zip lumap-*-windows-x64.zip.sha256             --repo "$GITHUB_REPOSITORY"             --target "$GITHUB_SHA"             --title "lumap $version"             --generate-notes             --latest
           echo "### Published lumap $version" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"

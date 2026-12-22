@@ -4,6 +4,7 @@
 use super::{LumapApp, Pending};
 use eframe::egui;
 use lumap_control::hand_over::{Answer, Asked};
+use std::time::Instant;
 
 impl LumapApp {
     /// Opens each show a second start handed over through the same request Menu > Open makes,
@@ -48,9 +49,13 @@ impl LumapApp {
             || ctx.memory(|m| m.top_modal_layer().is_some())
     }
 
-    /// Takes in what reached this lumap's hand-over listener since the last frame.
+    /// Takes in what reached this lumap's hand-over listener since the last frame, and tells it
+    /// whether an installer run by hand may close lumap: by the same rule as lumap's own
+    /// *Install and restart*.
     pub(super) fn poll_handed(&mut self, ctx: &egui::Context) {
-        let asked = crate::one_lumap::handed(ctx);
+        let moment = self.update_moment(Instant::now());
+        let live = crate::update::flow::install_refusal(moment).is_some();
+        let asked = crate::one_lumap::handed(ctx, live);
         if !asked.is_empty() {
             self.take_handed(ctx, asked);
         }

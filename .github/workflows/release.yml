@@ -55,7 +55,13 @@ jobs:
         run: ./installer/smoke-test.ps1 -Installer (Get-Item dist/lumap-Setup-*.exe).FullName
 
       - name: Fixed-name copy of the installer
-        run: cp "dist/lumap-Setup-${{ steps.version.outputs.name }}.exe" dist/lumap-Setup.exe
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+        shell: bash
+        run: |
+          cd dist
+          cp "lumap-Setup-$NAME.exe" lumap-Setup.exe
+          sha256sum --text lumap-Setup.exe > lumap-Setup.exe.sha256
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -69,6 +75,7 @@ jobs:
             dist/lumap-Setup-*.exe
             dist/lumap-Setup-*.exe.sha256
             dist/lumap-Setup.exe
+            dist/lumap-Setup.exe.sha256
             dist/lumap-*-windows-x64.zip
             dist/lumap-*-windows-x64.zip.sha256
           fail_on_unmatched_files: true

@@ -145,3 +145,47 @@ fn a_second_start_with_no_lumap_listening_falls_back_to_the_message() {
         Some(Answer::Refused)
     );
 }
+
+/// What `installer/prepare-upgrade.ps1` hears when it asks the lumap whose files are in `dir`
+/// whether it may be closed, asked the way the script does.
+fn installer_asks(dir: &Path) -> String {
+    use lumap_control::hand_over::{FILE, MAY_CLOSE};
+    use std::io::{BufRead, BufReader, Write};
+    let text = std::fs::read_to_string(dir.join(FILE)).unwrap();
+    let parts: Vec<&str> = text.split_whitespace().collect();
+    let mut stream =
+        std::net::TcpStream::connect(("127.0.0.1", parts[0].parse::<u16>().unwrap())).unwrap();
+    stream.set_read_timeout(Some(SEND_WAIT)).unwrap();
+    let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+    assert!(lines.next().unwrap().unwrap().ends_with(parts[1]));
+    stream
+        .write_all(format!("{}\n{MAY_CLOSE}\n", parts[2]).as_bytes())
+        .unwrap();
+    lines.next().unwrap().unwrap()
+}
+
+#[test]
+fn an_installer_run_by_hand_hears_that_a_show_is_live() {
+    let _lock = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join(crate::one_lumap::FILE);
+    let _listening = crate::one_lumap::listen(Some(&marker));
+    assert_eq!(installer_asks(dir.path()), "busy", "still starting");
+    let mut h = harness(Editor::new(demo_project(), None));
+    settle(&mut h);
+    assert_eq!(installer_asks(dir.path()), "quiet");
+    h.state_mut().editor.show_mode = true;
+    h.run_steps(2);
+    assert_eq!(installer_asks(dir.path()), "show-running", "show mode");
+    h.state_mut().editor.show_mode = false;
+    h.state_mut().editor.open_outputs.push("left".into());
+    h.run_steps(2);
+    assert_eq!(
+        installer_asks(dir.path()),
+        "show-running",
+        "a projector window alone is a picture on the wall"
+    );
+    h.state_mut().editor.open_outputs.clear();
+    h.run_steps(2);
+    assert_eq!(installer_asks(dir.path()), "quiet");
+}

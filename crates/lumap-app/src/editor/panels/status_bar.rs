@@ -353,6 +353,19 @@ fn camera_moved(ui: &mut egui::Ui, moved: &crate::editor::moved::Watch, actions:
     ui.separator();
 }
 
+/// Opens the page the new zip is downloaded from: the one step of updating the portable copy
+/// that lumap can help with.
+pub fn new_zip_button(ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    super::dialogs::help_topics::external_url_button(
+        ui,
+        "Get the new zip",
+        crate::update::offer::RELEASES_PAGE,
+        super::dialogs::help_topics::is_show_mode(&ctx),
+        super::dialogs::help_topics::has_open_outputs(&ctx),
+    );
+}
+
 /// The update offer in the status bar: a line and the choices it allows. Quiet when there is
 /// nothing to say.
 pub fn update_banner(
@@ -360,7 +373,7 @@ pub fn update_banner(
     banner: &crate::update::flow::Banner,
     actions: &mut Actions,
 ) {
-    use crate::update::flow::Banner;
+    use crate::update::flow::{Banner, PORTABLE_UPDATE};
     use crate::update::Request;
     let (text, choices): (&str, &[(&str, Request)]) = match banner {
         Banner::None => return,
@@ -381,8 +394,13 @@ pub fn update_banner(
                 ("Skip", Request::Skip),
             ],
         ),
+        Banner::NewZip(t) => (t, &[("Later", Request::Later), ("Skip", Request::Skip)]),
     };
-    ui.label(RichText::new(text).color(crate::theme::ACCENT));
+    let line = ui.label(RichText::new(text).color(crate::theme::ACCENT));
+    if matches!(banner, Banner::NewZip(_)) {
+        line.on_hover_text(PORTABLE_UPDATE);
+        new_zip_button(ui);
+    }
     for (label, request) in choices {
         if ui.small_button(*label).clicked() {
             actions.update = Some(*request);

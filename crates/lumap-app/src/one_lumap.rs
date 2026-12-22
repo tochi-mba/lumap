@@ -355,12 +355,14 @@ pub fn listen(marker: Option<&Path>) -> Listening {
     Listening
 }
 
-/// The shows handed over since the last frame; the listener wakes `ctx` when one comes.
-pub fn handed(ctx: &egui::Context) -> Vec<hand_over::Asked> {
+/// The shows handed over since the last frame; the listener wakes `ctx` when one comes. `live`
+/// is what the installer hears when it asks whether lumap may be closed.
+pub fn handed(ctx: &egui::Context, live: bool) -> Vec<hand_over::Asked> {
     let slot = LISTENING.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(listener) = slot.as_ref() else {
         return Vec::new();
     };
+    listener.tell(live);
     listener.wake.attach(|| {
         let ctx = ctx.clone();
         Box::new(move || ctx.request_repaint())

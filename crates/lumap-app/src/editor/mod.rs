@@ -518,7 +518,8 @@ impl LumapApp {
     /// The update banner for this frame.
     fn update_banner(&self, now: Instant) -> crate::update::flow::Banner {
         let moment = self.update_moment(now);
-        crate::update::Updater::banner(&self.settings.update, moment, crate::update::now_unix())
+        self.updater
+            .banner(&self.settings.update, moment, crate::update::now_unix())
     }
 
     /// Looks ffmpeg up again after its path changed and remembers whether and where it was found.

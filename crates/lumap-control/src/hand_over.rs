@@ -15,6 +15,11 @@
 //! asked about it), and hands the rest to the editor through [`Listener::drain`], which answers
 //! each with [`Asked::reply`]. A web page cannot read the file, so it never has a key.
 //!
+//! The installer uses the same port to ask, before it replaces lumap, whether lumap may be
+//! closed: it sends [`MAY_CLOSE`] where the path goes and the listener answers by itself with
+//! what the editor last said ([`Listener::tell`]), so a frame that stands still still answers
+//! (`installer/prepare-upgrade.ps1` is the other end). Nothing is opened or closed by asking.
+//!
 //! One connection is served at a time, each for at most [`READ_WAIT`] plus [`ANSWER_WAIT`];
 //! the thread never touches the editor, so the frame never waits on it.
 
@@ -26,7 +31,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// The file beside `lumap.lock` holding the port and the two keys.
@@ -49,6 +54,27 @@ pub const SEND_WAIT: Duration = Duration::from_secs(8);
 
 /// The listener's first words, before its key.
 const GREETING: &str = "lumap-hand-over-1";
+
+/// What the installer sends in place of a path, to ask whether lumap may be closed. A lumap from
+/// before this question refuses it like any text that is not a show's path. The answer is the
+/// word of [`Answer::ShowRunning`] while closing would end a show, [`QUIET`] when it would not,
+/// and the word of [`Answer::Busy`] while lumap is still starting and cannot say.
+pub const MAY_CLOSE: &str = "may-lumap-close";
+
+/// The answer to [`MAY_CLOSE`] when nothing is live.
+pub const QUIET: &str = "quiet";
+
+/// What the editor last said about being live, or nothing until its first frame.
+type Live = Arc<Mutex<Option<bool>>>;
+
+/// The word [`MAY_CLOSE`] is answered with.
+fn may_close(live: &Live) -> &'static str {
+    match *live.lock().unwrap_or_else(PoisonError::into_inner) {
+        Some(true) => Answer::ShowRunning.word(),
+        Some(false) => QUIET,
+        None => Answer::Busy.word(),
+    }
+}
 
 /// What the open lumap did with a show handed to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +137,7 @@ pub struct Listener {
     addr: SocketAddr,
     file: PathBuf,
     written: String,
+    live: Live,
     stop: Arc<AtomicBool>,
 }
 
@@ -142,16 +169,28 @@ impl Listener {
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let wake = InputWake::default();
+        let live = Live::default();
+        let thread_live = Arc::clone(&live);
         let (thread_stop, thread_wake) = (Arc::clone(&stop), wake.clone());
         std::thread::Builder::new()
             .name("hand-over".into())
-            .spawn(move || serve(&socket, &keys, &tx, &thread_wake, &thread_stop))?;
+            .spawn(move || {
+                serve(
+                    &socket,
+                    &keys,
+                    &tx,
+                    &thread_wake,
+                    &thread_live,
+                    &thread_stop,
+                );
+            })?;
         Ok(Self {
             wake,
             rx,
             addr,
             file,
             written,
+            live,
             stop,
         })
     }
@@ -159,6 +198,12 @@ impl Listener {
     /// The shows handed over since the last call; call once per frame.
     pub fn drain(&self) -> Vec<Asked> {
         self.rx.try_iter().collect()
+    }
+
+    /// Says whether closing lumap now would end a show; call once per frame. The installer is
+    /// answered with it (see [`MAY_CLOSE`]).
+    pub fn tell(&self, live: bool) {
+        *self.live.lock().unwrap_or_else(PoisonError::into_inner) = Some(live);
     }
 
     /// Where it listens.
@@ -217,6 +262,7 @@ fn serve(
     keys: &Keys,
     tx: &Sender<Asked>,
     wake: &InputWake,
+    live: &Live,
     stop: &AtomicBool,
 ) {
     for stream in socket.incoming() {
@@ -228,7 +274,7 @@ fn serve(
             std::thread::sleep(Duration::from_millis(100));
             continue;
         };
-        if let Err(why) = serve_one(&stream, keys, tx, wake) {
+        if let Err(why) = serve_one(&stream, keys, tx, wake, live) {
             log::info!("a show handed over was not opened: {why}");
         }
     }
@@ -239,6 +285,7 @@ fn serve_one(
     keys: &Keys,
     tx: &Sender<Asked>,
     wake: &InputWake,
+    live: &Live,
 ) -> Result<(), String> {
     let io = |e: std::io::Error| e.to_string();
     stream.set_read_timeout(Some(READ_WAIT)).map_err(io)?;
@@ -252,7 +299,13 @@ fn serve_one(
     if !ct_eq(key.as_bytes(), keys.client.as_bytes()) {
         return Err("the key was wrong".into());
     }
-    let path = match show_path(lines.next().unwrap_or_default()) {
+    let asked = lines.next().unwrap_or_default();
+    if asked == MAY_CLOSE {
+        return out
+            .write_all(format!("{}\n", may_close(live)).as_bytes())
+            .map_err(io);
+    }
+    let path = match show_path(asked) {
         Ok(path) => path,
         Err(why) => {
             let _ = out.write_all(format!("{}\n", Answer::Refused.word()).as_bytes());
