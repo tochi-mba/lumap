@@ -196,3 +196,74 @@ Needed in held files:
 - `docs/ordinary-names.txt` may need `Stop sending what other programs play` too.
 - `lab/plugin.rs` (not held): `ONLY_A_PERSON` tells the lab to press *Ask me later*, which is not
   there for this button. It was left, since other controls share it.
+
+## Second reading of the rework
+
+Read 2026-12-22 by an agent that did not write it, as a security reader. Nothing was compiled or run
+but rustfmt (clean) and `todo.py check`.
+
+**Who can give the yes.** `GameDev::heard_yes` is written in two places, both in
+`state/heard_for_games.rs`: `send_heard_music` sets it, `stop_sending_heard_music` clears it.
+Outside tests, `send_heard_music` has one caller, the button in `game_dev_ui.rs`.
+
+| Way in | Why it gives no yes |
+|---|---|
+| OSC, MIDI, rules, automations, MCP, assistant, the lab's `param`, the command bus, `handle_control` | They set parameters. The yes has no address and no command. |
+| `/lab/ui` (click, key, drag, typing) | `refuse_all_but_a_person` asks `refuse_the_lab`: a frame with lab events, or one after which no person has pressed anything, is the lab's. It answers 403. |
+| `/api/keyboard`, `/api/trackpad`, a phone with the pointer | They go through the input helper. The same check counts it for 1 second after the helper did it, and while one waits. |
+| Undo, redo, a rule that was tried, an earlier version | They put a `Project` back. The yes is not in it. |
+| Save, autosave, a recovered draft, the wire to a phone | `GameDev` derives `Debug` and `Default` only: no serde, no `Clone`. A draft clears the yes. |
+
+A program that works the system's own mouse or a screen reader's actions is not told from a person,
+as for every other control that takes a yes.
+
+**How long it lasts.** Every place that puts another editor in calls `adopt_services` on the new one,
+or starts from a fresh `Editor::new`. The editor set aside for a party keeps its yes while it waits,
+sends nothing, and loses it when `end_party` hands back to it.
+
+**A party that changes its show.** `party_show` need not clear the yes. Its draft is a clone of the
+party's own project, so the game's address stays the same, and no file is read. It runs only after
+songs were added, and `party_songs` turned listening off then, which ends the yes at the next frame.
+Whoever ticks listening on again after that is still in the same party, with the same game.
+
+**One address and port.** The yes is compared by the name as written (trimmed, lower case) and the
+port, not by the resolved address. A name that later means another machine keeps it, until the show is
+closed. That is what the person was shown. An address on another computer still needs
+`game_messages_may_go`.
+
+**Fixed.** A yes for one place came back when the show named another place and then the first again.
+The guide says that it ends. `hear_music` now drops it as soon as `sends_heard_music` is false, with a
+step added to `the_yes_ends_with_listening_and_counts_for_one_place_only`.
+
+**Without a yes** `live_audio_features` runs the same four lines as the base, with the same numbers and
+`heard` false. The stream is not byte for byte the old one: `/lumap/stage/audio/heard 0` goes out
+beside lumap's own sound.
+
+**The words.** The music card and the developers' fold are true. The lab's refusal text is not quite:
+"The lab can press Ask me later" names a button that is not there. `ONLY_A_PERSON` is shared, so it was
+left.
+
+**The tests, by hand.** All hold. The six new ones and the longer one of the developers' fold check
+what the rework adds. The other three, `a_game_hears_another_program_...`, `a_program_that_blocks_...`
+and `a_game_gets_the_beat_...`, only give the yes first and guard the first commit.
+
+- The sent show: frames are 50 ms apart and messages 33 ms, so each frame could send. Level 0.6 is above
+  the silence of 0.01, so the frame after the yes sends `heard 1.000`. The next has no sound of lumap's
+  own, so it sends the zeros, and the one after sends nothing.
+- `no_controller_rule_or_assistant_...`: an actor that is refused leaves the show listening from the
+  step before, so the check still means something.
+- The lab test: its person was last there 60 seconds ago, past every wait of `lab/guard.rs`. The later
+  click is newer than the lab's, so it counts as a person's.
+
+**For the lane to watch.** `live_tests` keeps what was last sent by the app's address in memory. In one
+process (`cargo test`) a later app at the same address could get another's zeros first. With nextest it
+cannot.
+
+**Held files.** `state/private_here/addresses.rs`: name the sound in the question about another
+computer, as the writer says. `docs/ordinary-names.txt`: exactly these two of this change are reported
+by the names check, `Listen to other programs` and `Stop sending what other programs play`.
+
+This is consent and OSC, so it is of the kind that is never written-first: it has to be built and its
+tests run before it lands.
+
+Verdict: ready for the lane

@@ -135,3 +135,34 @@ To check by hand: the longer status line can be read whole on a small laptop scr
 
 Least sure of: the lab test sets a person's last press to a minute ago so that the lab is not held up,
 and expects the lab to reach a button inside the dialog.
+
+## Second reading of the rework
+
+Read 2026-12-22 by an agent that did not write it. Nothing was compiled or run but rustfmt (clean) and
+`todo.py check`.
+
+- **The earlier photo.** The line is right: it shows only when this export left the photo out and a
+  `room.jpg` is a file in that folder, and nothing touches the file. It is said for a person's own
+  `room.jpg` too, which is why it says "if".
+- **"Put it in".** `refuse_all_but_a_person` refuses the lab and a phone that has the pointer, by click
+  and by key. The question stays open after a refusal, and nothing is written. The lab may still tick
+  the box and press *Leave it out*.
+- **The tests, by hand.** The longer one exports with the photo, then without: the file's bytes stay and
+  the status has the sentence. The lab test gets 403, the question still stands and there is no
+  `stage.json`; then a person's click writes `room.jpg`. Both fail without the rework.
+
+**Writing over `room.jpg` and `depth.png`: acceptable.** The person chooses the folder for the kit, the
+names are the kit's own, and `README.md` and `stage.json` are written over in the same way already.
+Exporting again to the same folder has to replace the old pictures. The cost is real all the same:
+somebody's own `room.jpg` would be gone for good, and nothing on the screen says so beforehand. The
+guide now says it. A question after the folder is chosen would be a change of its own.
+
+**Names.** Exactly these three of this change are reported by the names check and have to go into
+`docs/ordinary-names.txt` (held): `A depth picture of the room`, `The photo of the room` and
+`Put it in`. The question ends with a question mark, so it is not read as a name, and `Leave it out`
+is there already.
+
+**For the lane to watch:** the lab test needs the hand-made scan to stay in the store, as the test of
+the first commit does.
+
+Verdict: ready for the lane, with doubts (an export with a picture replaces a file of the same name without asking; only the guide says so)

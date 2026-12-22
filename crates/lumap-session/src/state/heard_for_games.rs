@@ -4,8 +4,8 @@
 //! a show file, OSC, MIDI, a phone, a rule or an assistant. So none of them sends what is heard:
 //! that takes a person's press on **Listen to other programs** in this run of lumap. The yes is
 //! held here only. It is in no file and has no parameter address, it is for the one place the
-//! game's messages went when it was given, and it is over when lumap stops listening or another
-//! show is opened.
+//! game's messages went when it was given, and it is over when lumap stops listening, they go
+//! somewhere else or another show is opened.
 
 use super::private_here::plain_name;
 use super::Editor;
@@ -186,6 +186,12 @@ mod tests {
         assert!(!e.live_audio_features().heard);
         let place = e.game_on_another_computer().unwrap();
         assert!(place.contains("192.0.2.7"), "{place}");
+        // Naming the first place again does not bring the first yes back.
+        let elsewhere = e.project.game.osc_host.clone();
+        e.hear_music(Instant::now());
+        e.project.game.osc_host = lumap_core::game::DEFAULT_OSC_HOST.into();
+        assert!(!e.sends_heard_music());
+        e.project.game.osc_host = elsewhere;
         assert!(e.send_heard_music());
         assert!(e.sends_heard_music());
 

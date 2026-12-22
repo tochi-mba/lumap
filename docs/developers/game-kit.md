@@ -65,6 +65,9 @@ draw them again.
   the same folder stays there until you delete it; the line at the bottom of the window says so after
   an export without the photo.
 
+An export with a picture writes over a file of the same name in the folder you choose. Do not choose
+a folder that holds a `room.jpg` or `depth.png` of your own that you want to keep.
+
 Without a scan neither box can be ticked. The depth picture also needs a scan from two places at
 once (a second camera); the dialog says what is missing. Two spots of a walkaround do not count yet.
 
