@@ -227,6 +227,8 @@ pub enum RoomEffect {
     Kintsugi,
     /// The rims of the projector's cast shadows burn and leak embers.
     ShadowPortals,
+    /// The room, drawn in points of light on top of itself, comes apart and lands again.
+    RoomApart,
 
     // Physics and nature
     /// Water pools on the room's ledges and spills off them.
@@ -241,7 +243,7 @@ pub enum RoomEffect {
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -258,6 +260,8 @@ impl RoomEffect {
         Self::ShadowVines,
         Self::AcousticRipples,
         Self::Fireflies,
+        // The room itself
+        Self::RoomApart,
     ];
 
     /// What the library calls it.
@@ -279,6 +283,7 @@ impl RoomEffect {
             Self::ShadowVines => "Bioluminescent overgrowth",
             Self::AcousticRipples => "Room wave tank",
             Self::Fireflies => "Perching fireflies",
+            Self::RoomApart => "The room comes apart",
         }
     }
 
@@ -303,6 +308,7 @@ impl RoomEffect {
             Self::Waterfall | Self::AcousticRipples => [0.2, 0.65, 1.0, 1.0],
             Self::ShadowVines => [0.1, 1.0, 0.65, 1.0],
             Self::Fireflies => [1.0, 0.78, 0.25, 1.0],
+            Self::RoomApart => [0.25, 0.65, 1.0, 1.0],
         }
     }
 
@@ -325,6 +331,9 @@ impl RoomEffect {
             Self::ShadowVines => "Glowing vines creep out of the room's shadows and bloom.",
             Self::AcousticRipples => "Waves ripple across the wall and bounce off its edges.",
             Self::Fireflies => "Fireflies settle on ledges and learn to flash together.",
+            Self::RoomApart => {
+                "Your room, drawn in points of light on top of itself, flies apart and lands again."
+            }
         }
     }
 
@@ -365,7 +374,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::RoomApart => true,
         }
     }
 
@@ -396,7 +406,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::RoomApart => true,
         }
     }
 
@@ -420,7 +431,8 @@ impl RoomEffect {
             | Self::Waterfall
             | Self::ShadowVines
             | Self::AcousticRipples
-            | Self::Fireflies => true,
+            | Self::Fireflies
+            | Self::RoomApart => true,
         }
     }
 
@@ -476,6 +488,14 @@ impl RoomEffect {
             Self::Fireflies => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,
+                ScanLayer::Clutter,
+                ScanLayer::Albedo,
+            ],
+            Self::RoomApart => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Relief,
+                ScanLayer::Steps,
                 ScanLayer::Clutter,
                 ScanLayer::Albedo,
             ],
@@ -694,7 +714,7 @@ mod tests {
             RoomEffect::AcousticRipples,
             RoomEffect::Fireflies,
         ];
-        assert_eq!(&RoomEffect::ALL[11..], &nature);
+        assert_eq!(&RoomEffect::ALL[11..15], &nature);
         for e in nature {
             // They work with no camera at all; the camera only joins in when asked.
             assert!(!e.needs_camera() && e.uses_live_camera_bonus(), "{e:?}");

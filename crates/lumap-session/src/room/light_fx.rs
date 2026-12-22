@@ -1,4 +1,5 @@
-//! The light and relief room effects (Relief contours, Tesla arcs, Kintsugi, Shadow portals):
+//! The light and relief room effects (Relief contours, Tesla arcs, Kintsugi, Shadow portals,
+//! The room comes apart):
 //! what a room source keeps of them between frames, and one frame of each.
 //!
 //! Each reads its scan's [`RoomFields`] (worked out once per scan by [`fields_for`] and held
@@ -10,13 +11,32 @@
 use super::fields::fields_for;
 use super::Inputs;
 use lumap_core::haptics::RumblePulse;
+use crate::scan::ScanData;
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
+use lumap_vision::room_fx::apart::{room_seed, ApartLook, RoomApart};
 use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography};
 use lumap_vision::{Gray, Rgba};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+
+/// The lamps a crowd of points landed round since the app last asked, a bit each.
+static LANDINGS: AtomicU32 = AtomicU32::new(0);
+
+/// The thud a lamp feels when a crowd of points lands round it: soft and low.
+pub const LANDING_THUD: RumblePulse = RumblePulse {
+    left: 0.55,
+    right: 0.1,
+    duration_ms: 110,
+    rate_hz: 0.0,
+};
+
+/// The lamps the points of The room comes apart have landed round since this was last asked:
+/// bit `n` is the lamp numbered `n + 1`, as in [`take_strikes`].
+pub fn take_landings() -> u32 {
+    LANDINGS.swap(0, Ordering::Relaxed)
+}
 
 /// The lamps bolts struck since the app last asked, a bit each: what their rumble answers to.
 static STRIKES: AtomicU32 = AtomicU32::new(0);
@@ -43,6 +63,7 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
             | RoomEffect::RoomArcs
             | RoomEffect::Kintsugi
             | RoomEffect::ShadowPortals
+            | RoomEffect::RoomApart
     )
 }
 
@@ -56,6 +77,7 @@ pub(super) struct LightFx {
     arcs: Option<RoomArcs>,
     kintsugi: Option<Kintsugi>,
     portals: Option<ShadowPortals>,
+    apart: Option<RoomApart>,
 }
 
 /// Fields with nothing in them, for a source with no scan yet.
@@ -73,6 +95,29 @@ fn empty_fields(size: (u32, u32)) -> RoomFields {
         projector_per_px: 1.0,
         reach: None,
     })
+}
+
+/// The room of `scan` as points of light that can come apart, for the fields made from it; a
+/// drawn room with no scan.
+#[must_use]
+pub fn come_apart(scan: Option<&ScanData>, fields: &RoomFields) -> RoomApart {
+    let Some(scan) = scan else {
+        return RoomApart::new(fields, &Rgba::default(), &[], room_seed("drawn"));
+    };
+    let (kx, ky) = (
+        fields.width as f32 / scan.map.proj_w.max(1) as f32,
+        fields.height as f32 / scan.map.proj_h.max(1) as f32,
+    );
+    // The doorways and frames among what the scan found, each as the box round it.
+    let boxed = scan.found.iter().filter(|f| f.points.len() == 4).map(|f| {
+        let start = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        f.points.iter().fold(start, |[l, t, r, b], p| {
+            let (x, y) = (p.x as f32 * kx, p.y as f32 * ky);
+            [l.min(x), t.min(y), r.max(x), b.max(y)]
+        })
+    });
+    let openings: Vec<[f32; 4]> = boxed.collect();
+    RoomApart::new(fields, &scan.photo, &openings, room_seed(&scan.projector))
 }
 
 /// What one frame of a light or relief effect sees.
@@ -138,6 +183,20 @@ pub(super) fn render(
             .portals
             .get_or_insert_with(|| ShadowPortals::new(&fields, 29))
             .render(out, &fields, &drive),
+        RoomEffect::RoomApart => {
+            let t = tuning.apart;
+            let look = ApartLook {
+                wild: t.wildness,
+                amount: t.points,
+                own_colours: t.room_colors,
+                second: t.second_color,
+                apart: t.apart_seconds,
+            };
+            let scan = inputs.scan.as_deref();
+            let apart = fx.apart.get_or_insert_with(|| come_apart(scan, &fields));
+            apart.render(out, &fields, &drive, &look);
+            LANDINGS.fetch_or(apart.take_landings(), Ordering::Relaxed);
+        }
         _ => {}
     }
 }

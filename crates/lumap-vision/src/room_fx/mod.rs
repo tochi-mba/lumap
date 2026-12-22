@@ -6,12 +6,14 @@ mod lamps;
 pub use lamps::{Lamp, Lamps, MAX_LAMPS};
 
 // Light and relief
+pub mod apart;
 mod arcs;
 mod kintsugi;
 mod light_kit;
 mod portals;
 mod topography;
 
+pub use apart::{ApartLook, RoomApart};
 pub use arcs::RoomArcs;
 pub use kintsugi::Kintsugi;
 pub use light_kit::Drive as LightDrive;

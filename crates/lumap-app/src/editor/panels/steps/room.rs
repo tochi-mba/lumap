@@ -8,6 +8,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
+mod apart;
 mod tuning;
 
 /// Picks the projector to use for a room/paint effect: `preferred` if valid, else the first
@@ -81,6 +82,11 @@ pub fn apply_room_effect(
                 effect.label()
             )
         }
+    } else if effect == RoomEffect::RoomApart {
+        format!(
+            "{} is live on {projector} with a drawn room: scan the room in Rig to use your own",
+            effect.label()
+        )
     } else {
         format!(
             "{} is live on {projector}: scan the room in Rig so it reacts to real ledges",
@@ -259,7 +265,7 @@ pub fn controls(
             tuning,
         } => {
             ui.separator();
-            scan_note(ui, editor, projector, *effect == RoomEffect::Snow, actions);
+            scan_note(ui, editor, projector, Some(*effect), actions);
             show_on_row(ui, editor, id);
             let mut chosen = *effect;
             egui::ComboBox::from_label("Effect")
@@ -311,7 +317,8 @@ pub fn controls(
                     }
                 });
             }
-            tint_and_speed(ui, editor, id, *color, *speed);
+            let tinted = *effect != RoomEffect::RoomApart || apart::tinted(&tuning.apart);
+            tint_and_speed(ui, editor, id, tinted.then_some(*color), *speed);
             tuning::controls(ui, editor, id, *effect, *tuning);
         }
         SourceKind::Paint {
@@ -323,7 +330,7 @@ pub fn controls(
             fade_seconds,
         } => {
             ui.separator();
-            scan_note(ui, editor, projector, false, actions);
+            scan_note(ui, editor, projector, None, actions);
             show_on_row(ui, editor, id);
             let gyro_ok = editor.has_gyro_pad();
             let mut i = *input;
@@ -645,11 +652,11 @@ fn scan_note(
     ui: &mut egui::Ui,
     editor: &Editor,
     projector: &str,
-    is_snow: bool,
+    effect: Option<RoomEffect>,
     actions: &mut Actions,
 ) {
     if editor.scans.get(projector).is_some() {
-        let msg = if is_snow {
+        let msg = if effect == Some(RoomEffect::Snow) {
             format!("Settling on {projector}'s scanned ledges & edges.")
         } else {
             format!("Drawn on {projector}'s scanned wall.")
@@ -662,9 +669,14 @@ fn scan_note(
         ui.label(RichText::new("Loading the scan…").weak().small());
     } else {
         ui.horizontal_wrapped(|ui| {
+            let without = if effect == Some(RoomEffect::RoomApart) {
+                "a drawn room comes apart until you scan yours."
+            } else {
+                "falling without ledges."
+            };
             ui.colored_label(
                 crate::theme::LIVE,
-                format!("{projector} has no scan yet - falling without ledges."),
+                format!("{projector} has no scan yet - {without}"),
             );
             if ui.small_button("Scan the room").clicked() {
                 actions.scan = Some((crate::editor::scan::Kind::Full, Some(projector.to_string())));
@@ -780,24 +792,16 @@ pub fn library_section(
     (shown_any, clicked)
 }
 
-fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32; 4], speed: f32) {
-    let mut c = color;
-    ui.horizontal(|ui| {
-        let label = ui.label("Tint");
-        let cr = ui
-            .color_edit_button_rgba_unmultiplied(&mut c)
-            .labelled_by(label.id);
-        #[allow(clippy::float_cmp)]
-        if cr.changed() && c != color {
-            edit_kin(editor, id, false, |k| {
-                if let SourceKind::Room { color, .. } = k {
-                    *color = c;
-                }
-            });
-        }
-        super::super::finish_drag(editor, &cr);
-        crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
-    });
+fn tint_and_speed(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    color: Option<[f32; 4]>,
+    speed: f32,
+) {
+    if let Some(color) = color {
+        tint(ui, editor, id, color);
+    }
     let mut sp = speed;
     ui.horizontal(|ui| {
         let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Speed"));
@@ -815,6 +819,27 @@ fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
             }
         });
         midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
+    });
+}
+
+/// The colour the effect of source `id` is drawn in.
+fn tint(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32; 4]) {
+    let mut c = color;
+    ui.horizontal(|ui| {
+        let label = ui.label("Tint");
+        let cr = ui
+            .color_edit_button_rgba_unmultiplied(&mut c)
+            .labelled_by(label.id);
+        #[allow(clippy::float_cmp)]
+        if cr.changed() && c != color {
+            edit_kin(editor, id, false, |k| {
+                if let SourceKind::Room { color, .. } = k {
+                    *color = c;
+                }
+            });
+        }
+        super::super::finish_drag(editor, &cr);
+        crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
     });
 }
 

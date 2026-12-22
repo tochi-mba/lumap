@@ -24,6 +24,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::RoomArcs, arcs),
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
+    (RoomEffect::RoomApart, comes_apart),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -333,6 +334,35 @@ fn portals(img: Rect, out: &mut Vec<Shape>) {
             r,
             crate::theme::SIGNAL,
         ));
+    }
+}
+
+/// A shelf and a frame in dots, the right of them coming off the wall in a curl.
+fn comes_apart(img: Rect, out: &mut Vec<Shape>) {
+    let mut dot = |x: f32, y: f32, r: f32, color: Color32| {
+        out.push(Shape::circle_filled(at(img, x, y), r, color));
+    };
+    for i in 0..22 {
+        let t = i as f32 / 21.0;
+        // How far it has come off: nothing at the left, all the way at the right.
+        let off = (t - 0.35).max(0.0) / 0.65;
+        let (turn, r) = (off * 5.0, 1.0 + 1.6 * off * off);
+        let color = if off > 0.0 && i % 3 != 0 {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::TEXT
+        };
+        let x = -0.4 + 0.74 * t;
+        dot(x, 0.22 - 0.42 * off * off + 0.05 * turn.sin(), r, color);
+        if i < 8 {
+            // The frame over the shelf, still in its place.
+            let (across, down) = (i % 4, i / 4);
+            let y = -0.28 + 0.26 * down as f32;
+            dot(-0.36 + 0.07 * across as f32, y, 1.0, crate::theme::TEXT);
+        }
+    }
+    for (x, y, r) in [(0.36, -0.3, 1.5), (0.2, -0.32, 1.1), (0.3, 0.02, 1.9)] {
+        dot(x, y, r, crate::theme::INFO);
     }
 }
 
