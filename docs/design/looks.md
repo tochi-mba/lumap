@@ -36,8 +36,9 @@ answer to the music. After that it is yours: choose it again, or put it on a sec
 it keeps what you set. Every surface that shows the look shows the same one, so a new tint
 changes on all of them. For a second copy with its own settings, press *Make unique*.
 
-**Reset this look**, in the look's settings, gives it its own colour, speed and answer to the
-music back. It is grey while there is nothing to reset, and one undo brings your settings back.
+**Reset this look**, in the look's settings and in its tile's menu in the Library, gives it its own
+colour, speed and answer to the music back. It is grey while there is nothing to reset, and one
+undo brings your settings back.
 A cue still puts back the values it was stored with.
 
 ## Find a look for an occasion

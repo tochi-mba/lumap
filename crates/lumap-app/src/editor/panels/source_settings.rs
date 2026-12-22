@@ -2,6 +2,7 @@
 //! and Source Inspector.
 
 use super::super::{camera::CameraHub, Editor};
+use super::missing::in_show;
 use super::param_menu::{colour_menu, param_menu, plain};
 use super::{apply_source_drag, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
 use eframe::egui::{self, RichText};
@@ -146,7 +147,9 @@ pub(in crate::editor::panels) fn source_settings(
             beat_toggle(ui, editor, id, *pattern, *beats_per_cycle);
             look_dial(ui, editor, id, *pattern, *dial);
             start_again(ui, editor, id, *pattern);
-            reset_look(ui, editor, id, kind);
+            if reset_look_button(ui, editor, id) {
+                reset_look(editor, id);
+            }
         }
         SourceKind::Sequence { fps, path, .. } => {
             sequence_controls(ui, editor, id, actions, *fps, path);
@@ -365,12 +368,18 @@ fn start_again(ui: &mut egui::Ui, editor: &mut Editor, id: &str, pattern: Genera
 
 /// The button that gives a look its own colour, speed and answer to the music again.
 pub const RESET_LOOK: &str = "Reset this look";
+/// Why [`RESET_LOOK`] is greyed out while there is nothing to reset.
+const LOOK_AS_IT_COMES: &str = "It has its own colour, speed and answer to the music now.";
 
-/// Reset this look: one undo step, for every surface that shows it. Nothing for a generator
-/// that draws no look; greyed out, with the reason, while the look is as it comes.
-fn reset_look(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
+/// The [`RESET_LOOK`] button for source `id`, the same in its settings and in its tile's menu.
+/// Nothing for content that draws no look; greyed out, with the reason, while the look is as it
+/// comes and during a live show. True when it was pressed: [`reset_look`] then does it.
+pub(super) fn reset_look_button(ui: &mut egui::Ui, editor: &Editor, id: &str) -> bool {
+    let Some(kind) = editor.project.source(id).map(|s| &s.kind) else {
+        return false;
+    };
     let Some(own) = looks::reset(kind) else {
-        return;
+        return false;
     };
     let shown = editor
         .project
@@ -383,16 +392,32 @@ fn reset_look(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKin
     } else {
         String::new()
     };
-    if ui
-        .add_enabled(own != *kind, egui::Button::new(RESET_LOOK))
-        .on_hover_text(format!(
-            "Its own colour, speed and answer to the music again.{wherever}"
-        ))
-        .on_disabled_hover_text("It has its own colour, speed and answer to the music now.")
-        .clicked()
-        && editor.edit_source(id, |k| *k = own)
-    {
+    let live = in_show(editor);
+    ui.add_enabled(
+        live.is_none() && own != *kind,
+        egui::Button::new(RESET_LOOK),
+    )
+    .on_hover_text(format!(
+        "Its own colour, speed and answer to the music again.{wherever}"
+    ))
+    .on_disabled_hover_text(live.unwrap_or(LOOK_AS_IT_COMES))
+    .clicked()
+}
+
+/// Gives source `id` its look's own settings back: one undo step, for every surface that shows
+/// it. Refused, like any edit, during a live show.
+pub(super) fn reset_look(editor: &mut Editor, id: &str) {
+    let Some(own) = editor
+        .project
+        .source(id)
+        .and_then(|s| looks::reset(&s.kind))
+    else {
+        return;
+    };
+    if editor.edit_source(id, |k| *k = own) {
         editor.status = "The look is as it comes again. Undo brings your settings back.".into();
+    } else if let Some(why) = in_show(editor) {
+        editor.problem(why);
     }
 }
 

@@ -1,8 +1,9 @@
 //! The Content Library's right-click menu. Every tile (a look, a live widget, a room effect or
 //! paint, the pet or a 3D illusion, a pattern, the camera, content already in the show) can be
 //! put on the selected surfaces, on every surface of the projector, across the whole room (room
-//! effects and paint), into the ambient scene, or opened in its settings; content from a file
-//! can also be copied, relinked, found on disk or taken out of the show.
+//! effects and paint), into the ambient scene, or opened in its settings; a look can be reset to
+//! how it comes, and content from a file can also be copied, relinked, found on disk or taken out
+//! of the show.
 //!
 //! The menu only says what was picked; [`LibraryMenu::apply`] does it once the tiles are drawn,
 //! through the same functions a click or a drop uses.
@@ -12,6 +13,7 @@ use super::super::super::room::whole::{hidden_strip_for_surface, is_hidden_strip
 use super::super::super::state::ambient::{Content, Put};
 use super::super::super::{Editor, Selection};
 use super::super::missing::{self, Step, Want};
+use super::super::source_settings::{reset_look, reset_look_button, RESET_LOOK};
 use super::super::Actions;
 use super::content::{apply_tile_to_surfaces, tile_kind, Tile, CANDLE_GLOW, SOLID_PRESETS};
 use eframe::egui::{self, RichText};
@@ -43,6 +45,8 @@ pub const REMOVE: &str = "Remove from show";
 
 /// Why the selected-surfaces item is greyed out.
 const NO_SELECTION: &str = "Select a surface on the canvas or in the Surfaces list first.";
+/// Why [`RESET_LOOK`] is greyed out for a look the show does not hold.
+const NOT_IN_SHOW: &str = "Put it on a surface first: until then it is as it comes.";
 /// Why the projector and whole-room items are greyed out.
 const NO_PROJECTOR: &str = "Add a projector first.";
 
@@ -59,6 +63,8 @@ pub enum Pick {
     Ambient,
     /// [`INSPECT`].
     Inspect,
+    /// [`RESET_LOOK`].
+    Reset,
     /// [`MAKE_UNIQUE`].
     Unique,
     /// [`RELINK`].
@@ -488,14 +494,22 @@ impl LibraryMenu {
             pick = Some(Pick::Ambient);
         }
         ui.separator();
+        let settings = settings_source(editor, tile, projector);
         if entry(
             ui,
-            settings_source(editor, tile, projector).is_some(),
+            settings.is_some(),
             INSPECT,
             "Its settings, in the panel on the right",
             "Put it on a surface first: its settings belong to the content it makes.",
         ) {
             pick = Some(Pick::Inspect);
+        }
+        let reset = match &settings {
+            Some(id) => reset_look_button(ui, editor, id),
+            None => matches!(tile, Tile::Look(_)) && entry(ui, false, RESET_LOOK, "", NOT_IN_SHOW),
+        };
+        if reset {
+            pick = Some(Pick::Reset);
         }
         if let Tile::Source(id) = tile {
             pick = Self::source_items(ui, editor, id).or(pick);
@@ -584,6 +598,11 @@ impl LibraryMenu {
                 if let Some(id) = settings_source(editor, &tile, projector) {
                     editor.selection = Selection::Source(id);
                     editor.extra_selected.clear();
+                }
+            }
+            Pick::Reset => {
+                if let Some(id) = settings_source(editor, &tile, projector) {
+                    reset_look(editor, &id);
                 }
             }
             Pick::Unique => {
@@ -797,6 +816,40 @@ mod tests {
             e.project.source("poster").map(|s| s.kind.clone())
         );
         assert_eq!(make_unique(&mut e, "gone"), None);
+    }
+
+    #[test]
+    fn a_look_is_not_reset_during_a_live_show() {
+        let mut e = editor();
+        let campfire = LOOKS.iter().position(|l| l.name == "Campfire").unwrap_or(0);
+        let id = LOOKS[campfire].source_id();
+        super::super::content::apply_tile(&mut e, &Tile::Look(campfire), "wall-left");
+        assert!(e.edit_source(&id, |k| {
+            if let SourceKind::Generator { speed, .. } = k {
+                *speed = 0.4;
+            }
+        }));
+        let kind = |e: &Editor| e.project.source(&id).map(|s| s.kind.clone());
+        let mine = kind(&e);
+        let own = Some(LOOKS[campfire].source_kind());
+        assert_ne!(mine, own);
+        let reset = |e: &mut Editor| {
+            let menu = LibraryMenu {
+                picked: Some((Tile::Look(campfire), Pick::Reset)),
+                ..LibraryMenu::default()
+            };
+            menu.apply(e, &CanvasState::default(), &mut Actions::default());
+        };
+        let undo = e.history.undo_len();
+        e.show_mode = true;
+        reset(&mut e);
+        assert_eq!(kind(&e), mine);
+        assert_eq!(e.history.undo_len(), undo);
+        assert_eq!(e.status, missing::IN_SHOW);
+        e.show_mode = false;
+        reset(&mut e);
+        assert_eq!(kind(&e), own);
+        assert_eq!(e.history.undo_len(), undo + 1, "one step");
     }
 
     #[test]

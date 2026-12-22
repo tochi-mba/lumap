@@ -1,6 +1,6 @@
 //! The Content Library's right-click menu through the real UI: a look goes on the selected
 //! surface or the whole projector and opens its settings, paint goes across the room, a look
-//! becomes an ambient piece, and content from a file is copied, relinked and removed.
+//! becomes an ambient piece or is reset, and content from a file is copied, relinked and removed.
 
 #![allow(clippy::unwrap_used)]
 
@@ -9,6 +9,8 @@ use super::*;
 use crate::editor::panels::steps::library_menu::{
     ADD_AMBIENT, APPLY_PROJECTOR, APPLY_ROOM, APPLY_SELECTED, INSPECT, MAKE_UNIQUE, RELINK, REMOVE,
 };
+use egui_kittest::kittest::NodeT;
+use lumap_core::looks::find;
 use lumap_core::project::{PaintInput, Source, SourceKind};
 
 fn on_library(editor: Editor) -> Harness<'static, LumapApp> {
@@ -96,6 +98,72 @@ fn a_look_becomes_an_ambient_piece_and_paint_goes_across_the_room() {
         "{}",
         h.state().editor.status
     );
+}
+
+/// Checks the open menu's *Reset this look* is greyed out and says `reason`, then closes the menu.
+fn reset_waits(h: &mut Harness<'static, LumapApp>, reason: &str) {
+    let reset = h.get_all_by_label("Reset this look").last().unwrap();
+    assert!(reset.accesskit_node().is_disabled());
+    reset.hover();
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label(reason).count() >= 1,
+        "it does not say: {reason}"
+    );
+    h.key_press(Key::Escape);
+    settle(h);
+}
+
+#[test]
+fn a_looks_menu_resets_it_in_one_undo_step_and_waits_while_there_is_nothing_to_reset() {
+    const AS_IT_COMES: &str = "It has its own colour, speed and answer to the music now.";
+    let _settings = settings_guard();
+    let campfire = find("Campfire").unwrap();
+    let mut project = demo_project();
+    assert!(campfire.apply(&mut project, "logo"));
+    let mut h = on_library(Editor::new(project, None));
+    let kind = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        p.source("look-campfire").unwrap().kind.clone()
+    };
+    let own = campfire.source_kind();
+    assert_eq!(kind(&h), own);
+
+    // A look the show does not hold, and one that is as it comes: nothing to reset.
+    tile_menu(&mut h, "Anniversary");
+    reset_waits(
+        &mut h,
+        "Put it on a surface first: until then it is as it comes.",
+    );
+    tile_menu(&mut h, "Campfire");
+    reset_waits(&mut h, AS_IT_COMES);
+
+    h.state_mut().editor.edit_source("look-campfire", |k| {
+        if let SourceKind::Generator { color, speed, .. } = k {
+            (*color, *speed) = ([0.1, 0.2, 1.0, 1.0], 0.4);
+        }
+    });
+    settle(&mut h);
+    let mine = kind(&h);
+    assert_ne!(mine, own);
+    let undo = h.state().editor.history.undo_len();
+    tile_menu(&mut h, "Campfire");
+    item(&mut h, "Reset this look");
+    assert_eq!(kind(&h), own);
+    assert_eq!(source_of(&h, "logo"), "look-campfire", "still on the wall");
+    assert_eq!(h.state().editor.history.undo_len(), undo + 1, "one step");
+    let status = &h.state().editor.status;
+    assert!(
+        status.contains("Undo brings your settings back."),
+        "{status}"
+    );
+    click(&mut h, "Undo");
+    assert_eq!(kind(&h), mine);
+
+    // Plain light has no look of its own to go back to.
+    tile_menu(&mut h, "White");
+    assert!(h.query_by_label(INSPECT).is_some(), "the menu is open");
+    assert_eq!(h.query_all_by_label("Reset this look").count(), 0);
 }
 
 #[test]
