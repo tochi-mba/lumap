@@ -17,7 +17,7 @@ pub(super) fn render(
     pulse: AudioPulse,
 ) -> Option<Frame> {
     Some(match kind {
-        GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse),
+        GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, None),
         _ => return None,
     })
 }
@@ -33,7 +33,8 @@ pub(super) fn render_dialled(
     pulse: AudioPulse,
     dial: Option<f32>,
 ) -> Option<Frame> {
-    // No look here has a dial yet: the first replaces this with a `match kind` like `render`'s.
-    let _ = (kind, t, c, color, pulse, dial);
-    None
+    Some(match kind {
+        GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, dial),
+        _ => return None,
+    })
 }

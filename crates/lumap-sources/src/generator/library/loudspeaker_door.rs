@@ -11,14 +11,13 @@
 //! and a ribbon is dimmer than a tenth of full light. No single place can change by a tenth of
 //! full light, which is the least that counts as a flash, however fast the beats come. The
 //! brighter rings and screws hold still, and the lamp breathes once in [`BREATH`] seconds.
+//! Nor does a thump jump: a beat lands all at once in the pulse, and [`swell`] eases it.
 
 use super::super::canvas::{cover, smoothstep, Canvas};
 use super::super::hash;
 use crate::{AudioPulse, Frame};
+use lumap_core::project::GeneratorKind;
 use std::f64::consts::{PI, TAU};
-
-/// How far the cones move, 0 to 1, until a dial can set it.
-const TRAVEL: f64 = 0.6;
 
 /// The brightness of a cone, and the most its shading adds or takes away.
 const MID: f64 = 0.345;
@@ -68,12 +67,19 @@ const SWAY: f64 = 9.0;
 /// While nothing plays a cone gives one small jump in every stretch of this many seconds.
 const JOLT_EVERY: f64 = 150.0;
 
+/// How fast `AudioPulse::beat_hit` dies away, in seconds: as every ear that fills it does.
+const BEAT_TAU: f64 = 0.15;
+/// When a thump is furthest out and when it is back at rest, in seconds after its beat. The
+/// pulse never gives two beats within a third of a second, so each starts from rest.
+const OUT: f64 = 0.1;
+const BACK: f64 = 0.3;
+
 /// One speaker: its middle and its size, in the square measure.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Speaker {
     at: (f64, f64),
     r: f64,
-    /// It follows the bass and the beat; a small one follows the level.
+    /// It moves furthest with the bass and the beat; a small one less.
     big: bool,
 }
 
@@ -95,9 +101,30 @@ struct Shade {
     tilt: f64,
 }
 
-/// Draws the cabinet at `t` (seconds on the look's own clock).
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    cabinet(t, c, color, pulse, TRAVEL)
+/// Draws the cabinet at `t` (seconds on the look's own clock) with its dial at `dial` (`None`:
+/// its default).
+pub(super) fn draw(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Frame {
+    cabinet(t, c, color, pulse, travel(dial))
+}
+
+/// How far the cones move, 0 to 1, with the look's dial at `dial` (`None`: its default).
+fn travel(dial: Option<f32>) -> f64 {
+    GeneratorKind::LoudspeakerDoor
+        .dial()
+        .map_or(0.0, |d| d.value(dial))
+}
+
+/// How far a beat pushes a cone, 0 to 1, when `hit` of it is left (1 on the beat, dying away):
+/// nothing on the beat itself, eased out by [`OUT`] and back to rest by [`BACK`].
+fn swell(hit: f64) -> f64 {
+    let since = -BEAT_TAU * hit.max(1e-9).ln();
+    smoothstep(0.0, OUT, since) * (1.0 - smoothstep(OUT, BACK, since))
 }
 
 /// The speakers that fit canvas `c`, top to bottom or left to right.
@@ -220,15 +247,12 @@ fn ribbon_at(tied: Ribbon, dx: f64, dy: f64, blow: f64, t: f64, px: f64) -> f64 
 /// Draws the cabinet with its cones moving `travel` of the way (0 to 1) they can.
 fn cabinet(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse, travel: f64) -> Frame {
     let pulse = pulse.clamped();
-    let (level, bass, hit) = (
-        f64::from(pulse.env),
-        f64::from(pulse.bass),
-        f64::from(pulse.beat_hit),
-    );
+    // The level (`env`) is the bare meter, which jumps from one frame to the next: left out.
+    let (bass, beat) = (f64::from(pulse.bass), swell(f64::from(pulse.beat_hit)));
     let all = speakers(&c);
     let tied = ribbons(&all);
-    let blow = 0.3 * bass + 0.7 * hit;
-    let silent = 1.0 - smoothstep(0.0, 0.15, level.max(bass).max(hit));
+    let blow = 0.3 * bass + 0.7 * beat;
+    let silent = 1.0 - smoothstep(0.0, 0.15, bass);
     let (jumps, jump) = jolt(t, all.len());
     // The lamp sits beside the upper right screw of the first big speaker.
     let lamp = all
@@ -241,9 +265,9 @@ fn cabinet(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse, travel: f64) -
         .enumerate()
         .map(|(i, &s)| {
             let music = if s.big {
-                0.55 * bass + 0.45 * hit
+                0.55 * bass + 0.45 * beat
             } else {
-                0.8 * level
+                0.5 * bass + 0.3 * beat
             };
             let alone = if i == jumps { jump * silent } else { 0.0 };
             let push = (music + alone).min(1.0) * travel.clamp(0.0, 1.0);

@@ -1,8 +1,8 @@
 //! Tests of the loudspeaker door ([`super`]).
 
 use super::super::super::{render_live, render_sized};
+use super::super::render_dialled;
 use super::*;
-use lumap_core::project::GeneratorKind;
 
 const WHITE: [f32; 4] = [1.0; 4];
 /// A door, a wide front and a square, as a show draws them.
@@ -15,6 +15,11 @@ fn pulse(level: f32, bass: f32, beat_hit: f32) -> AudioPulse {
         beat_phase: 0.0,
         beat_hit,
     }
+}
+
+/// What is left of a beat when its thump is furthest out.
+fn thump() -> f32 {
+    (-OUT / BEAT_TAU).exp() as f32
 }
 
 /// How much light a pixel gives, 0 to 1 (WCAG's relative luminance).
@@ -81,7 +86,7 @@ fn a_thump_moves_the_light_of_a_cone_and_does_not_change_how_much_there_is() {
     for (w, h) in SHAPES {
         let c = Canvas::new(w, h);
         let rest = cabinet(1.0, c, WHITE, pulse(0.0, 0.0, 0.0), 1.0);
-        let out = cabinet(1.0, c, WHITE, pulse(1.0, 1.0, 1.0), 1.0);
+        let out = cabinet(1.0, c, WHITE, pulse(1.0, 1.0, thump()), 1.0);
         for s in speakers(&c) {
             let (a, b) = (inside(&rest, s, PAPER), inside(&out, s, PAPER));
             let mean = |of: &dyn Fn([u8; 4]) -> f64, all: &[[u8; 4]]| {
@@ -106,9 +111,10 @@ fn a_thump_moves_the_light_of_a_cone_and_does_not_change_how_much_there_is() {
 
 /// How far from the middle the crease round the dome is, as a share of the cone's size: the
 /// darkest place on the line across the light, where the lit side and the dark one meet.
-fn crease(push: f32, travel: f64) -> f64 {
+fn crease(bass: f32, travel: f64) -> f64 {
     let c = Canvas::new(512, 512);
-    let f = cabinet(1.0, c, WHITE, pulse(0.0, push, push), travel);
+    let hit = if bass > 0.0 { thump() } else { 0.0 };
+    let f = cabinet(1.0, c, WHITE, pulse(0.0, bass, hit), travel);
     let steps = |share: f64| (share * BIGGEST * 512.0 / std::f64::consts::SQRT_2) as i64;
     let darkest = (steps(0.2)..steps(0.5))
         .min_by_key(|k| {
@@ -125,7 +131,7 @@ fn the_dome_comes_out_with_the_bass_as_far_as_the_cones_are_let() {
     assert!((rest - DOME).abs() < 0.02, "{rest}");
     let out = crease(1.0, 1.0);
     assert!((out - DOME - DOME_GROWS).abs() < 0.02, "{out}");
-    let some = crease(1.0, TRAVEL);
+    let some = crease(1.0, travel(None));
     assert!(some > rest + 0.03 && some < out - 0.02, "{some}");
     assert_eq!(crease(1.0, 0.0), rest, "let nowhere, they stay");
 }
@@ -139,9 +145,11 @@ fn no_place_changes_by_a_tenth_of_full_light_whatever_the_music_does() {
         let mut high = vec![0.0_f64; (w * h) as usize];
         for step in 0..=10_u8 {
             let push = f32::from(step) / 10.0;
-            for (level, bass, hit) in [(push, push, push), (push, 0.0, push), (1.0, push, 0.0)] {
+            // The bass from none to all, without a beat and with one furthest out, and a beat
+            // from its start to its end: between them every push there is.
+            for (bass, hit) in [(push, 0.0), (push, thump()), (0.0, push), (1.0, push)] {
                 let c = Canvas::new(w, h);
-                let f = cabinet(2.0, c, WHITE, pulse(level, bass, hit), 1.0);
+                let f = cabinet(2.0, c, WHITE, pulse(push, bass, hit), 1.0);
                 for (i, p) in f.rgba.chunks_exact(4).enumerate() {
                     let l = light([p[0], p[1], p[2], p[3]]);
                     low[i] = low[i].min(l);
@@ -157,12 +165,61 @@ fn no_place_changes_by_a_tenth_of_full_light_whatever_the_music_does() {
 }
 
 #[test]
+fn a_beat_is_an_eased_swell_and_never_a_step() {
+    // The fastest beats the pulse gives, three a second, at 60 frames a second: what is left of
+    // a beat jumps to 1 on each, and the swell goes on from rest.
+    let mut before = 0.0;
+    let mut furthest = 0.0_f64;
+    for i in 0..120_u32 {
+        let hit = (-f64::from(i % 20) / 60.0 / BEAT_TAU).exp();
+        let now = swell(hit);
+        assert!((0.0..=1.0).contains(&now));
+        assert!((now - before).abs() < 0.3, "frame {i}: {before} to {now}");
+        furthest = furthest.max(now);
+        before = now;
+    }
+    assert!(furthest > 0.99, "it does come out: {furthest}");
+    assert_eq!(swell(0.0), 0.0, "no beat, no push");
+    // So the picture is the same just before a beat and on it, and the bare level, which
+    // jumps with every sound, moves nothing.
+    for (w, h) in SHAPES {
+        let c = Canvas::new(w, h);
+        let at = |level, hit| cabinet(2.0, c, WHITE, pulse(level, 0.5, hit), 1.0);
+        let rest = at(0.5, 0.0);
+        let old = (-1.0_f64 / 3.0 / BEAT_TAU).exp() as f32;
+        assert_eq!(at(0.5, old), rest, "{w}x{h}: a third of a second on");
+        assert_eq!(at(0.5, 1.0), rest, "{w}x{h}: on the beat");
+        assert_eq!(at(1.0, 0.0), rest, "{w}x{h}: a loud moment");
+        assert_ne!(at(0.5, thump()), rest, "{w}x{h}: and it does thump");
+    }
+}
+
+#[test]
+fn the_dial_sets_how_far_the_cones_move_and_starts_where_the_look_does() {
+    let kind = GeneratorKind::LoudspeakerDoor;
+    let dial = kind.dial().unwrap();
+    assert_eq!(dial.label, "How far the cones move");
+    let song = pulse(0.7, 0.8, thump());
+    for (w, h) in SHAPES {
+        let c = Canvas::new(w, h);
+        let set = |at: f32| render_dialled(kind, 2.5, c, WHITE, song, Some(at)).unwrap();
+        let usual = render_live(kind, 2.5, WHITE, w, h, song);
+        assert_eq!(set(dial.default), usual, "{w}x{h}");
+        assert_ne!(set(0.0), usual, "{w}x{h}: held still");
+        assert_ne!(set(1.0), usual, "{w}x{h}: as far as they go");
+    }
+    let c = Canvas::new(64, 64);
+    let other = render_dialled(GeneratorKind::Plasma, 2.5, c, WHITE, song, Some(0.5));
+    assert!(other.is_none(), "another look's dial is not drawn here");
+}
+
+#[test]
 fn it_is_never_white_and_black_round_the_speakers() {
     for (w, h) in SHAPES {
         for p in [
             AudioPulse::QUIET,
             pulse(0.6, 0.5, 0.0),
-            pulse(1.0, 1.0, 1.0),
+            pulse(1.0, 1.0, thump()),
         ] {
             let f = render_live(GeneratorKind::LoudspeakerDoor, 3.0, WHITE, w, h, p);
             let brightest = f.rgba.chunks_exact(4).map(|p| p[0].max(p[1]).max(p[2]));
@@ -185,7 +242,7 @@ fn it_is_never_white_and_black_round_the_speakers() {
 
 #[test]
 fn it_draws_at_any_size_and_the_same_picture_for_the_same_music() {
-    let beat = pulse(0.7, 0.5, 1.0);
+    let beat = pulse(0.7, 0.5, thump());
     for (w, h) in [(960, 540), (270, 480), (300, 300), (32, 32), (7, 3), (2, 2)] {
         let draw = || render_live(GeneratorKind::LoudspeakerDoor, 4.2, WHITE, w, h, beat);
         let f = draw();

@@ -48,20 +48,18 @@ Changed: `cargo nextest run -p lumap-core looks project::tests`.
    change of a tenth of full light or more. What the music moves never changes any one place by
    that much: a cone stays within 0.26 to 0.43 in brightness (about 0.05 to 0.14 of full light),
    and a ribbon is 0.09 of full light on black. So no tempo or level can make a flash, and the
-   test checks each pixel over the range of the pulse. **Read this strictly:** a cone's shading
-   does still move by less than a tenth on every beat, so in a song over 180 beats a minute (the
-   beat finder goes up to 195) a place brightens slightly more than three times a second. A look
-   is drawn from the pulse alone and cannot leave beats out. Without music, at speed 10, the lamp
+   test checks each pixel over the range of the pulse. Over 180 beats
+   a minute the pulse itself answers every other beat (see "Second reading"). Without music, at speed 10, the lamp
    brightens 1.25 times a second and a swaying ribbon passes a place at most 2.3 times.
 2. **White.** The brightest thing is the copper ring, 0.75 in red by the numbers in the code.
 3. **Easing.** Nothing appears or leaves inside the look. The jump in silence rises over 0.15 s
-   and falls over 0.75 s. The sway and the lamp are plain sines, so there is no seam. A beat moves
-   the cone at once, as `beat_hit` does, by less than a tenth of full light. **The look has no
+   and falls over 0.75 s. The sway and the lamp are plain sines, so there is no seam. A beat
+   swells out over 0.1 s and is back at rest 0.3 s after it (`swell`). **The look has no
    fade-in of its own**: see "Least sure of".
 4. **The tests that go over every look.**
    - `looks_tests.rs`: unique name, has a look, label is the look's name, plain source id, counts.
      It has no `cycle`, so no beats per cycle.
-   - `dial_tests.rs`: it has no dial, so the list of three stands.
+   - `dial_tests.rs`: its dial is the fourth in the list.
    - `project/tests.rs`: unique label, count.
    - `flashing.rs`: no rate of its own, so it is held at speed 10 only.
    - `flash_tests.rs`: drawn at speed 10 without music only the lamp and the ribbons move.
@@ -106,19 +104,6 @@ Changed: `cargo nextest run -p lumap-core looks project::tests`.
 
 ## Left on the to-do
 
-- **The dial, "How far the cones move".** `library::render` is not given the dial, and
-  `generator/mod.rs` and `helpers.rs` are not this change's to edit. Declaring it in
-  `GeneratorKind::dial` now would show a slider that does nothing, so it is not declared; the
-  cones move 0.6 of the way. The drawing takes it already (`cabinet`, its last argument). To wire it:
-  - `library/mod.rs`: `pub(super) mod loudspeaker_door;`
-  - `loudspeaker_door.rs`: `pub(in crate::generator) fn cabinet`
-  - `helpers.rs`, in `render_tuned` (and `library` in its `use super::{..}`):
-    `(GeneratorKind::LoudspeakerDoor, Tuning { dial: Some(d), .. }) => library::loudspeaker_door::cabinet(t, Canvas::new(width, height), color, pulse, f64::from(d)),`
-  - `generators.rs`, in `dial`: `Self::LoudspeakerDoor => Some(Dial { label: "How far the cones move", range: (0.0, 1.0), default: 0.6, whole: false }),`
-  - `TRAVEL` must then be the same number as that default (`f64::from(0.6_f32)`), or
-    `a_dial_at_its_default_draws_the_look_it_always_was` may differ by a step.
-  - `dial_tests.rs`: the kind in the list of looks with a dial, last, after `WindowLight` (the order
-    of `ALL`).
 - The tile's picture shows the cones at rest, not half out: `look_preview`
   (`content_previews.rs`) draws every look without music.
 - "This look needs the music to move" in the settings while Move with the music is off.
@@ -128,3 +113,52 @@ Changed: `cargo nextest run -p lumap-core looks project::tests`.
 ## Line for the looks page
 
 **The door is a loudspeaker**: the door turns into a stack of speakers whose cones move in and out with the bass, and in silence one small lamp stays on.
+
+## Second reading
+
+Read, not built or run. Read against the source: every name, path, visibility, signature and type
+in the diff, every loop over `LOOKS` and `GeneratorKind::ALL`, and what fills `AudioPulse`.
+
+Changed in this reading:
+
+- **The dial** ("How far the cones move", 0 to 1, starts at 0.6): declared in
+  `GeneratorKind::dial`, in the list of `dial_tests.rs`, drawn by `library::render_dialled`. `draw`
+  takes the dial and `travel` reads it from the declaration, so the default is written once.
+- **The beat**: `beat_hit` stepped a cone and the ribbons in one frame. `swell` now turns it into
+  nothing on the beat, furthest out 0.1 s later, at rest from 0.3 s.
+- **The level**: the small cones followed `env`, the bare meter, which jumps from frame to frame.
+  They now take less of the same bass and beat. The to-do says they "shiver with the level": they
+  do not. The small jump in silence is held back by the bass alone, for the same reason.
+- Tests: `a_beat_is_an_eased_swell_and_never_a_step` and
+  `the_dial_sets_how_far_the_cones_move_and_starts_where_the_look_does` are new. The tests that
+  drew a full beat with `beat_hit` 1 now use the moment it is furthest out, and the pixel-by-pixel
+  test goes over the bass with and without a beat, and over a whole beat. The UI test
+  finds the dial by its label.
+
+The four checks:
+
+1. FLASH: no pixel is to change by a tenth of full light over the whole range of the pulse (by the
+   constants about 0.09 at most, at full travel), so nothing is counted by `flash_tests.rs` at any
+   tempo. The writer's worry about songs over 180 beats a minute is unfounded: `PulseFollower`
+   (`lumap-session/src/pulse.rs`, `BEAT_GAP_LEAST`) leaves a third of a second between two beats.
+   Without music at speed 10 a ribbon passes a place at most 2.3 times a second.
+2. WHITE: 191 of 255 in red at most, on the ring; asserted at 200, with over 30 % black.
+3. EASING: a beat swells, the jump in silence is eased, the lamp and the sway are sines. No fade-in
+   of its own: that is the cue's. The bass is passed on as it is (see below).
+4. LOOPS: read against each; the first frame shows lit cones, rings and the lamp, so
+   `parity_all_content.rs` does not see it blank.
+
+What is left:
+
+- The bass can still step, under a tenth of full light: at a bar line of a song the show maker
+  listened to (`SongBeat::energy_at` is one number a bar), when the sound starts, and when it falls
+  under the level that counts as silence. A look has no memory, so only the pulse could ease it.
+- As the dome swells its edge passes over a place and back, so a thin ring of the paper may brighten
+  slightly twice in one beat, far under a tenth.
+- For the lane: the docs gate will likely ask for the look's name in `docs/terms.json` and "How far
+  the cones move" in `docs/ordinary-names.txt`.
+- Most likely to be rejected: the mean-light test (about 2 % by hand, limit 5 %) and the pixel test
+  (about 0.09, limit 0.1) if a colour was reckoned wrong; then turn `DEPTH` down, not the limits.
+  The `&dyn Fn` casts read as sound.
+
+Verdict: ready for the proving lane, once a third agent has read `swell`, `travel` and the two new tests.

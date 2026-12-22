@@ -86,6 +86,10 @@ fn the_door_is_a_loudspeaker_goes_on_the_chosen_surface_and_one_undo_takes_it_aw
             ..
         }
     ));
+    // Its own setting is among the look's, under its own name.
+    h.state_mut().editor.selection = Selection::Source("look-the-door-is-a-loudspeaker".into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("How far the cones move").count() > 0);
     click(&mut h, "Undo");
     assert_eq!(h.state().editor.project.surfaces, before);
 }
