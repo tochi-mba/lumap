@@ -10,8 +10,19 @@ fn note(title: &str) -> Notification {
     Notification::new("mail", title, "body")
 }
 
+/// Nothing holds the wall, and the app may show its words.
 fn calm() -> Moment {
-    Moment::default()
+    Moment {
+        shows: Shows::Words,
+        ..Moment::default()
+    }
+}
+
+/// Picks `shows` for `app`, as a person does once it is on the list.
+fn pick(e: &mut Editor, app: &str, shows: Shows) {
+    e.meet_notice_app(app);
+    let key = lumap_core::notice_manners::app_key(app);
+    assert!(e.choose_notice_app(&key, shows), "{app}");
 }
 
 fn rule(id: &str, topic: &str, actions: Vec<RuleAction>) -> Rule {
@@ -101,7 +112,7 @@ fn the_route_keeps_the_wall_quiet_in_a_show_and_rules_off_their_own() {
     };
     let show = Moment {
         show_running: true,
-        ..Moment::default()
+        ..calm()
     };
     let r = route(&mut g, NoticeOrigin::Web, show, 1.0);
     assert!(!r.wall && r.rules && r.share_words);
@@ -112,7 +123,7 @@ fn the_route_keeps_the_wall_quiet_in_a_show_and_rules_off_their_own() {
     assert!(route(&mut g, NoticeOrigin::Web, allowed, 2.0).wall);
     let dark = Moment {
         blackout: true,
-        ..Moment::default()
+        ..calm()
     };
     assert!(!route(&mut g, NoticeOrigin::Web, dark, 3.0).wall);
     let own = route(&mut g, NoticeOrigin::Rule, calm(), 4.0);
@@ -141,6 +152,7 @@ fn a_computer_notification_fires_rules_and_reaches_the_wall_without_sharing_its_
     let feed = FakeFeed::new(FeedState::Listening);
     e.pump_system_notices(&feed, 0.5);
     assert!(!feed.wanted(), "no rule listens yet");
+    pick(&mut e, "Discord", Shows::Words);
     e.add_rule(rule(
         "chat",
         "discord",
@@ -190,6 +202,7 @@ fn a_rule_that_sends_a_notification_cannot_set_itself_off() {
             value: ParamValue::Text("again".into()),
         }],
     ));
+    pick(&mut e, "mail", Shows::Words);
     let fired = e.receive_notice(NoticeOrigin::Web, note("start"), None, 1.0);
     assert_eq!(fired, Some(1));
     assert!(e.rules.recent.len() <= 2, "{:?}", e.rules.recent);
@@ -448,5 +461,44 @@ mod focus_tests {
         assert!(!e.companion_speak_first(UnpromptedReason::OwnerDoorbell, "Doorbell", 3.0));
         e.set_focus_enabled(false);
         assert!(e.companion_speak_first(UnpromptedReason::OwnerDoorbell, "Doorbell", 4.0));
+    }
+}
+
+mod second_screen_tests {
+    use super::*;
+    use lumap_core::companion::CompanionCommand;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn keep_personal_on_phone_routes_notices_and_companion_replies_off_wall() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.companion.enabled = true;
+        e.set_keep_personal_on_phone(true);
+        let note = Notification::new("Bank", "Code 4821", "Secret transfer");
+        e.receive_notice(NoticeOrigin::System, note, None, 10.0);
+        assert_eq!(e.private_phone_inbox()[0].title, "Code 4821");
+        assert_eq!(
+            e.wall_private_badge().as_deref(),
+            Some("1 private note on phone")
+        );
+        assert_eq!(
+            e.rules.wall_toast.as_ref().unwrap().0,
+            "1 private note on phone"
+        );
+        e.apply_companion_command(CompanionCommand::Say {
+            text: "Secret appointment at 3 PM.".into(),
+            mood: None,
+            duration: Some(10.0),
+            speak: Some(true),
+        });
+        e.push_companion_render_state(12.0);
+        let render = e.companion.shared.lock().unwrap().clone();
+        assert!(!render.speaking && render.card.is_none());
+        assert_eq!(render.speech.as_deref(), Some("2 private notes on phone"));
+        assert!(e.set_focus_enabled(true));
+        e.push_companion_render_state(12.0);
+        assert_eq!(e.companion.shared.lock().unwrap().speech, None);
+        assert_eq!(e.wall_private_badge(), None);
+        assert_eq!(e.private_phone_inbox().len(), 2);
     }
 }

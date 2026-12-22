@@ -6,6 +6,58 @@ related: [automations.md, ../design/status-and-now-playing.md]
 
 Show this computer's notifications on the wall, as words or as a glow.
 
+## What each app may show
+
+Each app's name goes up when something comes, and nothing that was written. The words go up only
+for the apps you pick them for, and a login code goes up for none.
+
+Open **Ambient** and find **Notifications** under **Room behaviors**, or press
+**What each app may show...** where a banner or a glow is set up, or in its right-click menu.
+An app joins the list with its first notification, and lumap says so once on the status line.
+
+| Pick | What the wall shows |
+|---|---|
+| **Words** | The app's name, the title, the words and the picture |
+| **Just the name** | The app's name. This is what a new app shows |
+| **Not on the wall** | Nothing, not even its name. A rule for it still runs, but its flash, its words and what it has the companion say stay off the wall too |
+
+- **A login code is never shown.** That goes for the title and the words, whichever app sends it and
+  whatever you picked. lumap looks for a number near words like "code", "PIN", "Passwort" or
+  "код", in some thirty languages, also when the digits are cut up as `48-21` or `4 8 2 1`, and
+  for a six-digit number by itself or one written out as "four eight two one". For two minutes after an
+  app speaks of a code, a number from it counts as that code. When it is not sure it shows the name only.
+- **What was up comes down.** It does so the moment you pick less for an app.
+- **One app under two names is one line.** WhatsApp and WhatsAppDesktop are, for example.
+- **Put back** beside the list takes your last pick back. Undo does not reach it, because the
+  list is kept on this computer (`this-computer.toml` in the settings folder) and not in your
+  show. It holds names and picks, never a word anybody wrote, and a show somebody sends you
+  cannot change it.
+- **What counts as an app.** The programs of this computer, and any program that posts to
+  `/api/notify`. What is written for the wall shows its words at once: a message typed on the phone, a rule, OSC and the
+  test button. Pick for its name, if it is on the list, and the pick counts for those too. A
+  program that posts words you wrote yourself can say so with `"written": true`.
+- lumap cannot see whether Windows itself is set not to disturb you: use the switch below.
+
+## Friends are here
+
+One switch for a room full of people: every notification shows its app's name at most, whatever
+you picked, and an app that is not on the wall stays off it. What is up when you press it comes
+down. It is at the top of **Ambient**, under the room in Perform, and on the phone's Room tab.
+
+It says until when it lasts, and ends by itself at 6:00 the next morning (after twelve hours when
+lumap does not know the time). It stays on when you open another show or start lumap again. A
+rule, a controller or another program can turn it on with `/ambient/friends`; only a person at the computer or on
+the phone turns it off. Words you type on the phone to show on the wall still go up, and so do
+safety alerts. With two lumaps open on one computer, the other one follows within a few seconds.
+
+## What you missed
+
+What comes while a show runs or the wall is blacked out does not go up, and in the
+[quiet hours](room-switch.md#quiet-hours) it is held to a glow. When that is over, a line under
+the room's switch says how many: "Not shown in full: 3 while the show ran, 4 in the quiet hours."
+Rest the pointer on it for the apps. **Got it** clears it. The numbers are kept until lumap
+closes, and never what was said.
+
 ## The banner
 
 | Setting | What you can choose |
@@ -25,6 +77,9 @@ the show opened are shown, the words go to the wall and nowhere else, and hiding
 taking it out) keeps them off the wall. Windows only for now. If the
 reader ever stops, lumap starts it again within seconds and shows what came meanwhile; if it keeps
 stopping, the banner's settings and [Room health](after-a-restart.md#a-room-that-runs-all-week) say so. A very long notification is cut
+the show opened are shown, each with what you [picked for its app](#what-each-app-may-show), and hiding the piece (or
+taking it out) keeps them off the wall. The words go to the wall, to your rules and, if you ask for that, to your own
+phone (whole, with a login code in it: only its full and room links get them), and nowhere else. Windows only for now. A very long notification is cut
 to its first 200 characters of title and 1000 of message, with `...` where it was cut.
 A notification that carries a picture (a photo or GIF sent through Phone Link, for one) shows
 it at the head of its words, whole and in its own shape, filling most of the band's height
@@ -101,7 +156,8 @@ Nothing is listed at first, so nothing breaks through until you list it. A show 
 lumap may hold a list: opening it asks once whether to add those names to this computer's list, and
 none of them counts until you tick the box and save. A message whose words say
 "security code", "urgent" or "fire" is still personal unless its source is on that list, so a
-one-time code is never projected for the room to read.
+one-time code is never projected for the room to read. A safety alert always shows its words,
+whatever is picked for its app; if it holds a code, its digits are drawn as stars, and so are the capitals right after "code:" or "code is".
 
 At night a notification is held to a glow; see [Quiet hours](room-switch.md#quiet-hours). A safety
 alert, or the one thing you let through there, comes as it does by day.

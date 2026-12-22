@@ -143,6 +143,8 @@ struct Showing {
 pub struct BannerSource {
     look: Look,
     seen: u64,
+    /// The newest notification taken off the walls that it knows of.
+    gone: u64,
     waiting: VecDeque<Notice>,
     showing: Option<Showing>,
     empty: Arc<Frame>,
@@ -156,6 +158,7 @@ impl BannerSource {
         Self {
             look,
             seen: notices::newest(),
+            gone: notices::withdrawn(),
             waiting: VecDeque::new(),
             showing: None,
             empty: empty(look.width()),
@@ -169,7 +172,19 @@ impl BannerSource {
         self.waiting.push_back(n);
     }
 
+    /// Drops what it shows and what waits when something up to number `gone` was taken off the
+    /// walls since it last looked.
+    fn drop_up_to(&mut self, gone: u64) {
+        if gone > self.gone {
+            self.gone = gone;
+            self.seen = self.seen.max(gone);
+            self.waiting.clear();
+            self.showing = None;
+        }
+    }
+
     fn take_new(&mut self) {
+        self.drop_up_to(notices::withdrawn());
         for n in notices::since(self.seen) {
             self.seen = self.seen.max(n.seq);
             self.waiting.push_back(n);

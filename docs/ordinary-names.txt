@@ -2811,3 +2811,9 @@ Top right corner
 Yes, it glows
 Your show is ready
 Your wall is alive
+# What each app may put on the wall: each says what it does or how it is
+Find an app
+Got it
+New
+No app has sent anything yet
+Notifications

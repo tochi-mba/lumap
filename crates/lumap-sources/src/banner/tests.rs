@@ -266,6 +266,36 @@ fn a_notice_scrolls_across_once_and_the_band_goes_clear() {
 }
 
 #[test]
+fn what_is_taken_off_the_walls_does_not_finish_its_way_across() {
+    let mut b = BannerSource::new(look());
+    b.show_next(notice(None));
+    b.show_next(notice(None));
+    let _ = b.frame(10.0).unwrap();
+    assert!(b.showing.is_some() && !b.waiting.is_empty());
+    let gone = b.gone + 1;
+    b.drop_up_to(gone);
+    assert!(b.showing.is_none() && b.waiting.is_empty());
+    assert!(b.seen >= gone, "nor does it come back from the log");
+    // The same news again takes nothing more down.
+    b.show_next(notice(None));
+    b.drop_up_to(gone);
+    assert_eq!(b.waiting.len(), 1);
+}
+
+#[test]
+fn only_a_name_is_drawn_when_only_a_name_is_sent() {
+    let fonts = fonts().unwrap();
+    let mut n = notice(None);
+    n.app = "Signal".into();
+    n.title.clear();
+    n.body.clear();
+    for look in [look(), plain()] {
+        let drawn = layout::drawn(&fonts, &look, &n).join("");
+        assert_eq!(drawn.trim().to_lowercase(), "signal");
+    }
+}
+
+#[test]
 fn the_look_follows_the_source_kind() {
     let kind = SourceKind::Notifications {
         speed: 1.5,

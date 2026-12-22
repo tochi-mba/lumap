@@ -225,6 +225,7 @@ fn parse_routes(
                 title: n.title,
                 body: n.body,
                 color: n.color,
+                written: n.written,
             }]),
             Ok(_) => reply(
                 400,

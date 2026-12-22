@@ -14,6 +14,7 @@
 //! is asked about in the same place and kept for the whole computer (`addresses`).
 
 mod addresses;
+mod apps;
 mod calls;
 mod camera_passwords;
 mod store;
@@ -21,6 +22,7 @@ mod words;
 
 pub use addresses::AskedAddress;
 pub use camera_passwords::use_this_computers_password_store;
+pub use apps::AppManners;
 pub use words::{plain_name, travels_in_clear};
 
 use super::readiness::{Check, Fix};

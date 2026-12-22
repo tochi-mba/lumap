@@ -686,6 +686,10 @@ impl Editor {
         now: Instant,
         notes: &mut Vec<String>,
     ) {
+        if self.notices.keeps_off_the_wall() && is_seen_on_the_wall(action) {
+            notes.push("kept off the wall, as you picked for the app that set it off".into());
+            return;
+        }
         match action {
             RuleAction::Rumble { spec } => {
                 if self.rule_buzz_allowed(fired, notes) {
@@ -948,6 +952,18 @@ impl Editor {
         } else {
             self.rules.sent_out = self.rules.sent_out.wrapping_add(1);
         }
+    }
+}
+
+/// Whether `action` says on the wall that something came: what an app kept off the wall may not
+/// do through a rule.
+fn is_seen_on_the_wall(action: &RuleAction) -> bool {
+    match action {
+        RuleAction::WallToast { .. } | RuleAction::FlashSurface { .. } => true,
+        RuleAction::Param { address, .. } => {
+            address.starts_with("/notify") || address == "/companion/say"
+        }
+        _ => false,
     }
 }
 

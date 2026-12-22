@@ -63,6 +63,9 @@ brings all of it back.
 
 ## Triggers
 
+A rule for a notification gets what [its app may show](notifications.md#what-each-app-may-show)
+and no more: a message on the wall with no text of its own names the app, unless you picked *Words* for it.
+
 | WHEN | Comes from |
 | --- | --- |
 | Notification | The phone remote's `/api/notify`, OSC `/notify/<topic>`, the lab, or *Send test alert (for real)* |

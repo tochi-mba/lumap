@@ -12,6 +12,7 @@
 //! A token is kept under the address it is for ([`lumap_control::webhook::address_of`]), so a
 //! show that names one of its targets like yours and points it elsewhere never gets the token.
 
+use lumap_core::notice_manners::Shows;
 use lumap_core::smart_home::REDACTED;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -53,6 +54,17 @@ pub struct SharedHere {
     /// It was a web page lumap opened itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
+}
+
+/// An app whose notifications came here. Nothing any of them said is ever kept.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NoticeApp {
+    /// Its name, as it came first.
+    pub name: String,
+    /// What a person picked for it; `None` until somebody does, which shows its name only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shows: Option<Shows>,
 }
 
 /// What this computer keeps for one show, by its file's full path.
@@ -128,6 +140,13 @@ pub struct ThisComputer {
     /// password itself is in the computer's own password store, never here.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub camera_passwords: BTreeSet<String>,
+    /// The apps that sent notifications here and what each may put on the wall, by
+    /// [`lumap_core::notice_manners::app_key`].
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub notice_apps: BTreeMap<String, NoticeApp>,
+    /// Friends are here until this many seconds since 1970: names only on the wall.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub friends_until: Option<i64>,
     /// What is kept for each show, by [`crate::consents::show_key`].
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shows: BTreeMap<String, ShowHere>,

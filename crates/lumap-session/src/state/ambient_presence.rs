@@ -322,6 +322,7 @@ pub fn takes_over(address: &str) -> bool {
             | "active"
             | "check_position"
             | "quiet"
+            | "friends"
     )
 }
 

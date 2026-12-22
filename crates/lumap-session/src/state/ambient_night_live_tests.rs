@@ -585,6 +585,7 @@ fn a_web_notification_never_wakes_a_room_the_camera_watches() {
             title: "Front door".into(),
             body: String::new(),
             color: None,
+            written: false,
         },
         RemoteCommand::Param(path_light),
     ];

@@ -7,7 +7,7 @@ use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::ambient::zones::Zone;
 use lumap_core::companion::ambient::AmbientOp;
-use lumap_core::project::{Source, OWN_SOURCE};
+use lumap_core::project::{Source, SourceKind, OWN_SOURCE};
 
 /// Shows the ambient scene on the wall now, the piece picked.
 pub const PREVIEW: &str = "Preview piece now";
@@ -47,6 +47,7 @@ pub fn attach(r: &egui::Response, editor: &mut Editor, id: &str) {
     let Some(visible) = editor.project.ambient.piece(id).map(|p| p.visible) else {
         return;
     };
+    let notices = shows_notices(editor, id);
     let mut pick = None;
     r.context_menu(|ui| {
         if ui
@@ -77,6 +78,9 @@ pub fn attach(r: &egui::Response, editor: &mut Editor, id: &str) {
         {
             pick = Some(Pick::Toggle);
         }
+        if notices && super::notices::open_button(ui) {
+            ui.close();
+        }
         ui.separator();
         if ui
             .button(RichText::new(REMOVE).color(crate::theme::LIVE))
@@ -92,6 +96,18 @@ pub fn attach(r: &egui::Response, editor: &mut Editor, id: &str) {
     if let Some(pick) = pick {
         apply(editor, id, visible, pick);
     }
+}
+
+/// Whether the piece `id` is a notifications banner or glow.
+fn shows_notices(editor: &Editor, id: &str) -> bool {
+    let piece = editor.project.ambient.piece(id);
+    let source = piece.and_then(|p| editor.project.source(&p.source));
+    source.is_some_and(|s| {
+        matches!(
+            s.kind,
+            SourceKind::Notifications { .. } | SourceKind::NoticeGlow { .. }
+        )
+    })
 }
 
 fn apply(editor: &mut Editor, id: &str, visible: bool, pick: Pick) {

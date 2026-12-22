@@ -125,8 +125,19 @@ fn routing_is_pure() {
             title: "Front Door".into(),
             body: String::new(),
             color: None,
+            written: false,
         }]
     );
+    // The page's own form says that somebody typed it for the wall.
+    let sent = commands(
+        "POST",
+        "/api/notify",
+        r#"{"topic":"alert","title":"Dinner","written":true}"#,
+    );
+    assert!(matches!(
+        sent.as_slice(),
+        [RemoteCommand::Notify { written: true, .. }]
+    ));
 }
 
 #[test]

@@ -542,6 +542,7 @@ mod tests {
             title: "Door".into(),
             body: String::new(),
             color: None,
+            written: true,
         };
         let table: [(RemoteCommand, &[RemoteRole]); 17] = [
             (RemoteCommand::CueGo(None), &[Full, Show]),
