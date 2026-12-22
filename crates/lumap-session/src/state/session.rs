@@ -181,6 +181,9 @@ impl Editor {
         self.drop_autosave();
         // Saved, so the folder is one that can be written: any notice about it is over.
         self.safety = None;
+        // What was changed live is in the file with the rest. Left waiting, it would be written
+        // over what is changed and saved after this, when the show ends.
+        self.kept.clear();
         self.dirty = false;
         self.autosave.mark_saved(Instant::now());
         self.status = format!("saved {}", path.display());

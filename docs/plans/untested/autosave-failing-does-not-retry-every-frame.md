@@ -134,3 +134,64 @@ before; after a failure it reads only the copy in `safety-copies`.
 When there is no safety copy yet, the first one holds the whole show as it is at that moment, faders
 included, as `autosave_now` always did. A file held for a moment by a sync program during a show also
 counts as a failure: what changes after it reaches the show's file when the show ends.
+
+## Third reading 2026-12-22
+
+Read only: nothing was compiled or run, also not the changes below.
+
+Fixed:
+
+- Changes left waiting for the end of the show were written over what the person had saved since: an
+  edge moved on the phone, saved, changed another way and saved again went back when the show ended.
+  A save now clears what waits (`write_and_adopt`), as it holds all of it.
+- The live changes were put into any copy of this editor in `safety-copies`, also one older than its
+  copy beside the show, which was then the newest and offered first. Only its latest copy
+  (`autosaved`) is built on; otherwise the whole show is written.
+- The end of a show that could not write because the settings folder failed, and a show's file that
+  could not be read as a show, did not count as unsaved unless something else had said so.
+- The read-only test skipped its checks as root, unseen (nextest hides what a passing test prints). As
+  root a folder now stands where the copy should go, and the same checks run.
+- New tests: `a_save_by_hand_in_a_show_tries_the_folder_that_failed_and_nothing_older_is_written_after_it`,
+  `an_older_copy_of_its_own_is_not_built_on_when_the_folder_fails_in_a_show`.
+
+What is on the disk, and what the next start offers. "Copy" is the one in `safety-copies`.
+
+| What happens | On the disk | Offered at the next open |
+| --- | --- | --- |
+| Folder fails before the show, unsaved edits, then a crash or power cut | old file, copy with the edits | the copy |
+| Folder fails in the show, crash more than 2 s after the last change | old file, copy with the live changes | the copy |
+| The same, less than 2 s after a fader moved | that last movement is nowhere (as before) | the copy without it |
+| Folder and settings folder both fail, crash | old file; the changes were in memory only | nothing: lost |
+| Folder comes back in the show, crash before the end | old file, perhaps an older autosave beside it, copy | the later by file time; a share whose clock is ahead can put the older one first, the other stays |
+| Show ends, the write works | file written and flushed, then the copy deleted if the file holds everything | nothing, or the unsaved rest |
+| Show ends, the write fails | old file, copy; the show is unsaved | closing asks; after a crash the copy |
+| Closed with *Quit without saving* | old file | nothing, as asked |
+| Folder still away at the next start | copy | nothing is said: the show does not open, and the copy is offered only once it does |
+| Power cut, folder back, the room starts live again and writes newer live changes to the file | newer file, older copy | the older copy, with the time it was saved: *Recover* replaces the newer show in the window, not in the file |
+| Power cut in the seconds after a save to a stick or a share | the copy is deleted after the file's own flush, but the folder entry is not flushed | perhaps the old file and no copy |
+
+`recoverable` compares contents, never dates, with the show's file; dates only choose between the two
+autosaves. Nothing is replaced without the question. Two untitled shows never use `safety-copies`; they
+share the one draft (its own to-do). Shows of one name in two folders have two copies. *Save As* over
+another show's file is the one way found, besides those already on the to-do, to be offered another
+show's copy (now on the to-do).
+
+Retries, by reading: `autosave_now` runs once per finished edit; `write_kept` sets `last` to `None`
+after a failed folder, so nothing is due until the next change; `write_autosave` waits by `Backoff`;
+`keep_unsaved` runs once per show of a playlist; `keep_consents` pauses 3 s and is said once;
+`keep_room_ambient` runs once per finished edit. Two are not "said once", both as before this change:
+while something private cannot be kept, `write_kept` asks `settle_private` again every 2 s and says it
+each time; `save_takeover` writes for each message of an ambient fader, which can be once a frame while
+it moves (now on `files-written-off-the-draw-thread`).
+
+Writes for one live change in a healthy folder: the show's file, and its autosave if there is one, as
+before. One more only while a copy in `safety-copies` is still there after the folder came back.
+`put_live_into_autosaves` and `write_safety_copy` read an autosave once more than before.
+
+Left as it is: leaving the show says "editing" over the words that the live changes were not saved; the
+star in the title and the question at closing remain, and the notice comes with the second failure. A
+playlist's next show does not count as the end of the show: what waited is in the copy, not in the file.
+
+For the lane: the commands of the second reading, then once more
+`cargo nextest run -p lumap-session --all-features -E 'test(/safety_copy|keep_tests|private_here/)'` as root
+and as an ordinary user. Most likely not to compile: the `held` filter in `keep_live_in_own_folder`.

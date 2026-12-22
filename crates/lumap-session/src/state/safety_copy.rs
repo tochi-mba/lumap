@@ -266,6 +266,6 @@ impl Editor {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::print_stderr)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 #[path = "safety_copy_tests.rs"]
 mod tests;

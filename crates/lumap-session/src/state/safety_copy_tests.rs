@@ -190,8 +190,10 @@ fn a_read_only_folder_keeps_the_copy_in_lumaps_own_folder() {
     perms.set_readonly(true);
     std::fs::set_permissions(&folder, perms.clone()).unwrap();
     // Not every system or user is stopped by a read-only folder (an administrator is not):
-    // there the copy goes beside the show, which other tests cover.
-    let stopped = std::fs::write(folder.join("probe"), "x").is_err();
+    // there a folder where the copy should go stops it, so what is checked is never skipped.
+    if std::fs::write(folder.join("probe"), "x").is_ok() {
+        std::fs::create_dir_all(autosave::autosave_path(&path).join("in the way")).unwrap();
+    }
     let mut e = Editor::open(&path).unwrap();
     assert!(e.edit(|p| p.name = "unsaved work".into()));
     let now = Instant::now();
@@ -203,14 +205,10 @@ fn a_read_only_folder_keeps_the_copy_in_lumaps_own_folder() {
     std::fs::set_permissions(&folder, perms).unwrap();
     assert!(wrote);
     assert!(quiet, "failing once, with the work kept, is not said");
-    if stopped {
-        let kept = autosave::fallback_path(&path).unwrap();
-        assert_eq!(e.autosaved.as_ref(), Some(&kept));
-        assert_eq!(autosave::recoverable(&path), Some(kept));
-        assert!(e.status.starts_with(CANNOT), "{}", e.status);
-    } else {
-        eprintln!("skipping the read-only folder: this user (an administrator) may write in it");
-    }
+    let kept = autosave::fallback_path(&path).unwrap();
+    assert_eq!(e.autosaved.as_ref(), Some(&kept));
+    assert_eq!(autosave::recoverable(&path), Some(kept));
+    assert!(e.status.starts_with(CANNOT), "{}", e.status);
     e.drop_autosave();
 }
 
@@ -431,5 +429,51 @@ fn what_was_changed_live_is_unsaved_work_when_the_folder_is_still_gone_after_the
     let kept = autosave::fallback_path(&path).unwrap();
     let held = Project::load(&kept).unwrap();
     assert_eq!(held.outputs[0].blend.right.width, 0.35);
+    e.drop_autosave();
+}
+
+#[test]
+fn a_save_by_hand_in_a_show_tries_the_folder_that_failed_and_nothing_older_is_written_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path, away) = live_with_its_folder_gone(dir.path());
+    let kept = autosave::fallback_path(&path).unwrap();
+    let width = |file: &Path| Project::load(file).unwrap().outputs[0].blend.right.width;
+    soft_edge(&mut e, 0.35, 1.0);
+    assert!(!e.write_kept(10.0));
+    assert!(e.save().is_err(), "tried, and still gone");
+    assert!(e.dirty && kept.is_file());
+
+    let folder = path.parent().unwrap().to_path_buf();
+    std::fs::remove_file(&folder).unwrap();
+    std::fs::rename(&away, &folder).unwrap();
+    // The show is not over, and lumap itself still leaves the folder alone.
+    assert!(e.waits_for_the_show_to_end(&autosave::autosave_path(&path)));
+    e.save().unwrap();
+    assert_eq!(width(&path), 0.35);
+    assert!(e.safety.is_none() && !e.kept.waiting() && !e.dirty);
+    assert!(!kept.exists());
+
+    // Changed another way and saved again: the end of the show does not turn it back.
+    e.project.outputs[0].blend.right.width = 0.5;
+    e.save().unwrap();
+    e.exit_show_mode();
+    assert_eq!(width(&path), 0.5);
+}
+
+#[test]
+fn an_older_copy_of_its_own_is_not_built_on_when_the_folder_fails_in_a_show() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path, _away) = live_with_its_folder_gone(dir.path());
+    let kept = autosave::fallback_path(&path).unwrap();
+    autosave::write(&demo_project(), &kept, &e.autosave_id).unwrap();
+    // Its latest copy went beside the show, before the folder failed.
+    e.autosaved = Some(autosave::autosave_path(&path));
+    e.project.name = "later work".into();
+    soft_edge(&mut e, 0.35, 1.0);
+    assert!(!e.write_kept(10.0));
+    let held = Project::load(&kept).unwrap();
+    assert_eq!(held.name, "later work");
+    assert_eq!(held.outputs[0].blend.right.width, 0.35);
+    assert_eq!(e.autosaved.as_ref(), Some(&kept));
     e.drop_autosave();
 }

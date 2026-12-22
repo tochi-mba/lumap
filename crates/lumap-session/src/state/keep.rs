@@ -44,7 +44,7 @@ impl Kept {
     }
 
     /// Nothing waits any more.
-    fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         self.patches.clear();
         (self.ambient, self.rules) = (false, false);
         self.last = None;
@@ -159,6 +159,8 @@ impl Editor {
         }
         if !self.settle_private().safe {
             self.kept.last = Some(self.sources.time());
+            // At the end the show's file is without them so far: closing asks.
+            self.dirty |= ending;
             self.live_not_saved(super::private_here::NOT_SAFE_YET);
             return false;
         }
@@ -194,7 +196,8 @@ impl Editor {
                 true
             }
             Err(e) => {
-                if matches!(e, ProjectError::Io(_)) {
+                let folder_failed = matches!(e, ProjectError::Io(_));
+                if folder_failed {
                     // The folder is left alone from here until the show ends, its autosave too:
                     // the changes wait, and are in lumap's own folder meanwhile.
                     let beside = crate::autosave::autosave_path(&path);
@@ -203,9 +206,8 @@ impl Editor {
                     self.keep_live_in_own_folder(&path);
                 } else {
                     self.put_live_into_autosaves(&path);
-                    self.kept.clear();
                 }
-                if ending {
+                if ending || !folder_failed {
                     // The show's file is without them: closing asks, and the autosave goes on.
                     self.kept.clear();
                     self.dirty = true;
@@ -260,8 +262,10 @@ impl Editor {
             return;
         }
         let open = self.for_the_file(&self.project);
+        // Only the copy that is this editor's latest: one left from before a later copy beside the
+        // show lacks what that one holds, and would be offered in its place as the newer.
         let held = crate::autosave::fallback_path(path)
-            .filter(|kept| self.wrote_autosave(kept))
+            .filter(|kept| self.autosaved.as_ref() == Some(kept) && self.wrote_autosave(kept))
             .and_then(|kept| Project::load(&kept).ok());
         let show = if let Some(held) = &held {
             let mut show = held.clone();
