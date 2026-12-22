@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: music
 files: [crates/lumap-app/src/editor/panels/steps/bus.rs]
-depends: [hear-anything-the-computer-plays, a-show-with-a-story]
+depends: [a-show-with-a-story]
 added: 2026-12-15
 ---
 

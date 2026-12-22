@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -196,6 +197,7 @@
           <li class="level-2"><a href="#keep-it-out-of-the-way">Keep it out of the way</a></li>
           <li class="level-3"><a href="#room-attention-mood--quiet-restraint">Room attention, mood &amp; quiet restraint</a></li>
           <li class="level-2"><a href="#what-it-does-by-itself-and-undo-tonight">What it does by itself, and Undo tonight</a></li>
+          <li class="level-2"><a href="#what-it-remembers">What it remembers</a></li>
           <li class="level-2"><a href="#what-your-ai-may-see">What your AI may see</a></li>
           <li class="level-2"><a href="#room-knowledge--wall-notes-memory-pins">Room knowledge &amp; Wall notes (Memory Pins)</a></li>
         </ul>
@@ -205,7 +207,7 @@
 <h1 id="ai-companion">AI Companion</h1>
 <p>Put a talking character on the wall.</p>
 <p>Two words on the card: <strong>TTS</strong> is text to speech, the computer reading words out loud.
-<strong>Speech-to-text</strong> is the other way round, a program that writes down what you say.</p>
+Speech-to-text is the other way round, a program that writes down what you say.</p>
 <p><strong>AI Companion (<code>lumap.companion.v1</code>).</strong> The Interactive workspace's <em>AI Companion</em> card plugs any
 assistant (<a class="term" data-term="http" href="../developers/lab.html">HTTP</a>/<a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>/Lab or Python/Node <a class="term" data-term="companion-sdk" href="../developers/companion-clients.html">SDK</a>) into mapped room surfaces with an uploaded face or
 expressive avatar, speech bubbles + TTS, camera user tracking, automatic blurry/shadowed/cluttered/user
@@ -306,6 +308,15 @@ list starts again with the next one. Only the newest 200 lines can be undone; an
 <em>too old to undo</em> and is left as it is, and after 1,000 lines the oldest drop off the list.</p>
 <p>A message from a guest's phone with words such as &quot;save&quot;, &quot;delete&quot;, &quot;scan&quot;, &quot;camera&quot;, &quot;<a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>&quot;,
 &quot;go live&quot; or &quot;undo&quot; in it is refused before the companion sees it.</p>
+<h2 id="what-it-remembers">What it remembers <a class="heading-link" href="#what-it-remembers" aria-label="Link to: What it remembers"><span aria-hidden="true">#</span></a></h2>
+<p>Open &quot;What it remembers&quot; under the talk box to read every name the companion knows from this show,
+with how many there are beside it: what people call a surface (&quot;the shelf&quot; means logo) and the
+named spots on it (&quot;keyhole&quot; is a spot on logo). These are the words you can use when you tell it
+where to put something. They are kept in the show file, so they go with the show if you send it to
+someone, and an AI that answers for the companion can read them too.</p>
+<p>The list is for reading. To change a name, select the surface in <strong>Design</strong> and edit
+<a href="../design/surfaces.html"><strong>Also called</strong></a>. What the Co-Pilot wrote down about a show is a list of its
+own, <em>Show notes</em>, in the <a class="term" data-term="co-pilot" href="co-pilot.html">Co-Pilot</a>'s drawer; the companion does not use it.</p>
 <h2 id="what-your-ai-may-see">What your AI may see <a class="heading-link" href="#what-your-ai-may-see" aria-label="Link to: What your AI may see"><span aria-hidden="true">#</span></a></h2>
 <p>Nothing reaches your assistant from the wall unless <em>Enable AI vision feed</em> is ticked. These shape
 the picture it gets:</p>
@@ -344,8 +355,8 @@ show edits, queues messages visibly while another answer is running, falls back 
 if a connected outside AI stops replying, stops with a plain sentence if <em>Companion day limit</em> is
 reached, and shows today's Claude cost on the Companion card. The limit is checked before a
 message goes to Claude: an answer already paid for is always said, and the next message is the
-one refused. The day starts again at this computer's local midnight. With <em>Keep personal on
-phone</em> on, an answer that streams in is one note in the phone's private inbox, filled in as it
+one refused. The day starts again at this computer's local midnight. With <em><a class="term" data-term="private-second-screen" href="phone-remote.html#match-object-sketchpad-pocket--shortcuts">Keep personal
+messages here</a></em> on, an answer that streams in is one note in the phone's private inbox, filled in as it
 arrives, not one note for every moment of it.</li>
 </ul>
 <p><em>Developer plug-in (lumap.companion.v1)</em>, at the end of the card, saves the files a programmer needs
@@ -360,7 +371,7 @@ to connect an assistant.</p>
             <a class="prev" rel="prev" href="own-game.html"><span>Previous</span>Make your own game</a>
             <a class="next" rel="next" href="co-pilot.html"><span>Next</span>Co-Pilot</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

@@ -59,7 +59,8 @@ impl HandsAtWork {
         self.pointers.remove(camera);
     }
 
-    fn picture(&mut self, seen: &Seen, now: Instant) -> f64 {
+    /// When the newest picture of `seen` was taken, in seconds.
+    pub(super) fn picture(&mut self, seen: &Seen, now: Instant) -> f64 {
         picture_time(seen, *self.since.get_or_insert(now), now)
     }
 }

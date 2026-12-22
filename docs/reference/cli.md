@@ -366,7 +366,7 @@ lumap assistant fix-scan [OPTIONS]
 | Option | What it does | If you leave it out |
 |---|---|---|
 | `--project <PROJECT>` | Show `.lumap.toml` file to work on (loads `<show>.assistant/notes.md`; saved after approved changes). Without it the Co-Pilot works on the demo show and saves nothing | - |
-| `--model <MODEL>` | Claude model | `claude-opus-5-5` |
+| `--model <MODEL>` | Claude model | `claude-opus-5-6` |
 | `--effort <EFFORT>` | Reasoning effort (`low`, `high`, or `xhigh`) | `high` |
 | `--max-budget-usd <MAX_BUDGET_USD>` | Hard USD budget ceiling | `0.5` |
 | `--allow-photos` | Allow attaching room photos to model messages | - |
@@ -391,7 +391,7 @@ lumap assistant chat [OPTIONS] <PROMPT>
 |---|---|---|
 | `<PROMPT>` | Question or instruction | you must give it |
 | `--project <PROJECT>` | Show `.lumap.toml` file to work on (loads `<show>.assistant/notes.md`; saved after approved changes). Without it the Co-Pilot works on the demo show and saves nothing | - |
-| `--model <MODEL>` | Claude model | `claude-opus-5-5` |
+| `--model <MODEL>` | Claude model | `claude-opus-5-6` |
 | `--effort <EFFORT>` | Reasoning effort (`low`, `high`, or `xhigh`) | `high` |
 | `--max-budget-usd <MAX_BUDGET_USD>` | Hard USD budget ceiling | `0.5` |
 | `--allow-photos` | Allow attaching room photos to model messages | - |

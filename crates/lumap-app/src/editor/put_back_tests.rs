@@ -227,6 +227,29 @@ impl Rig {
         panic!("the put-back never ended: {:?}", self.app.editor.status);
     }
 
+    /// Ticks until the first dots are on the wall.
+    fn dots(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while self.app.editor.scan_pattern.is_none() {
+            assert!(Instant::now() < deadline, "{}", self.app.editor.status);
+            self.look();
+            self.app.tick_put_back(Instant::now());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Many frames in which nothing goes on the wall: no scan, no put-back, no pattern.
+    fn nothing_starts(&mut self) {
+        let t0 = Instant::now();
+        for step in 0..60 {
+            self.app
+                .tick_put_back(t0 + Duration::from_millis(step * 300));
+            assert!(self.app.scan.is_none(), "no scan starts by itself");
+            assert!(!self.app.live.put_back.busy());
+            assert!(self.app.editor.scan_pattern.is_none());
+        }
+    }
+
     /// The scan in place now.
     fn scan(&self) -> Arc<ScanData> {
         self.app.editor.scans.get(&self.out).unwrap()
@@ -392,6 +415,26 @@ fn somebody_in_most_of_the_picture_or_a_running_show_changes_nothing() {
         "{}",
         r.app.editor.status
     );
+}
+
+/// Something in a corner of the picture spoils the camera's measure of its own move while every
+/// dot is still read: the picture stays where it is, and the person reads why and what to do.
+#[test]
+fn a_camera_move_that_cannot_be_trusted_changes_nothing_and_says_what_to_do() {
+    let mut r = rig("put-back-untrusted-cam");
+    let before = r.app.editor.project.surfaces.clone();
+    let steps = r.app.editor.history.undo_len();
+    r.person = Some([270, 150, 300, 180]);
+    r.app.ask_put_back(None);
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(
+        said.contains("so nothing changed. Something big in the room may have moved"),
+        "{said}"
+    );
+    assert!(said.contains("scan again"), "{said}");
+    assert_eq!(r.app.editor.project.surfaces, before);
+    assert_eq!(r.app.editor.history.undo_len(), steps);
 }
 
 /// A repair saves the show by itself only when nothing else in it was unsaved; otherwise the
@@ -675,4 +718,165 @@ fn a_put_back_answers_the_go_live_lines_or_offers_the_scan_when_it_could_not_tel
         .put_back
         .said_scan_again(&r.app.editor)
         .is_empty());
+}
+
+/// *Re-align* takes the two photos first. When they could not tell it says so and offers the
+/// scan; no scan starts, live or not, and nothing in the show changes.
+#[test]
+fn realign_that_could_not_tell_offers_the_scan_and_starts_none() {
+    let mut r = rig("put-back-realign-cam");
+    r.person = Some([40, 20, 290, 165]);
+    let before = r.app.editor.project.surfaces.clone();
+    r.app.editor.show_mode = true;
+    r.app.ask_realign();
+    assert!(r.app.live.put_back.busy(), "{}", r.app.editor.status);
+    r.run();
+    r.nothing_starts();
+    r.app.editor.show_mode = false;
+    r.nothing_starts();
+
+    r.app.panels.scan_sheet = true;
+    r.app.ask_realign();
+    assert!(!r.app.panels.scan_sheet, "the results make room");
+    assert!(r.app.scan.is_none(), "two photos first");
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(said.contains("nothing changed"), "{said}");
+    assert!(!said.contains("Scanning again"), "{said}");
+    assert!(r.app.panels.looks_wrong.open, "the answer has its window");
+    assert_eq!(
+        r.app.panels.looks_wrong.scan_again,
+        [(r.out.clone(), said)],
+        "offered, with what was said"
+    );
+    r.nothing_starts();
+    assert_eq!(r.app.editor.project.surfaces, before);
+}
+
+/// Blackout, or show mode, on and off again while the photos are taken: nothing starts after.
+#[test]
+fn realign_interrupted_by_blackout_or_show_mode_starts_nothing_later() {
+    let mut r = rig("put-back-realign-dark-cam");
+    r.person = Some([40, 20, 290, 165]);
+    r.app.ask_realign();
+    r.dots();
+    r.app.editor.project.blackout = true;
+    r.app.tick_put_back(Instant::now());
+    assert!(!r.app.live.put_back.busy(), "ended by the blackout");
+    r.nothing_starts();
+    r.app.editor.project.blackout = false;
+    r.nothing_starts();
+    assert!(r.app.panels.looks_wrong.scan_again.is_empty(), "no verdict");
+
+    // Live with no show running the photos go on, and only say what they found.
+    r.app.ask_realign();
+    r.dots();
+    r.app.editor.show_mode = true;
+    r.app.tick_put_back(Instant::now());
+    r.app.editor.show_mode = false;
+    r.run();
+    r.nothing_starts();
+    assert_eq!(r.app.panels.looks_wrong.scan_again.len(), 1);
+
+    // After the verdict too.
+    r.app.editor.project.blackout = true;
+    r.nothing_starts();
+    r.app.editor.project.blackout = false;
+    r.nothing_starts();
+}
+
+/// The wall in somebody else's hands: *Re-align* is refused at once, and nothing goes up when
+/// the wall is free again.
+#[test]
+fn realign_is_refused_while_something_else_has_the_wall_and_never_waits() {
+    let mut r = rig("put-back-realign-held-cam");
+    r.app.editor.scan_pattern = Some((r.out.clone(), Arc::new(Frame::solid(4, 4, [0, 0, 0, 255]))));
+    r.app.ask_realign();
+    assert!(!r.app.live.put_back.busy(), "not kept for later");
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(said.contains("cannot be put back now"), "{said}");
+    assert!(said.contains("Place by light"), "{said}");
+    r.app.editor.scan_pattern = None;
+    r.nothing_starts();
+}
+
+/// The whole way in the real window: the verdict comes with *Scan again*, nothing but its press
+/// starts the scan, and a press under Blackout starts none, then or once it is lifted.
+#[test]
+fn only_scan_again_starts_the_scan_after_a_realign_that_could_not_tell() {
+    use crate::editor::panels::Actions;
+    use crate::editor::scan::Kind;
+    use crate::editor::ui_tests::{click, settings_guard};
+    use egui_kittest::kittest::Queryable;
+
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("scan-left");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut r = rig_in("put-back-realign-window-cam", folder.clone());
+    // Named by the show, or the first whole frame would forget it.
+    r.app.editor.project.output_mut(&r.out).unwrap().scan =
+        Some(folder.to_string_lossy().into_owned());
+    r.person = Some([40, 20, 290, 165]);
+    r.app.ask_realign();
+    r.run();
+    let out = r.out.clone();
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), r.app);
+    crate::theme::apply(&h.ctx);
+    h.run_steps(30);
+    assert!(h.query_by_label("Scan again").is_some());
+    assert!(h.state().scan.is_none(), "nobody pressed it");
+
+    // Show mode on: the window is not there, and what its button asks for is refused.
+    h.state_mut().editor.show_mode = true;
+    h.run_steps(5);
+    assert!(h.query_by_label("Scan again").is_none());
+    let press = Actions {
+        scan: Some((Kind::Realign, Some(out.clone()))),
+        ..Actions::default()
+    };
+    h.state_mut().run_scan_action(&press, Instant::now());
+    assert!(h.state().scan.is_none());
+    h.state_mut().panels.error = None;
+    h.state_mut().editor.show_mode = false;
+    h.run_steps(30);
+    assert!(h.state().scan.is_none(), "nor after show mode");
+
+    // Pressed under Blackout, also when lumap checks the camera before a scan: refused, not kept.
+    h.state_mut().settings.prove_camera = true;
+    h.state_mut().editor.project.blackout = true;
+    h.run_steps(3);
+    click(&mut h, "Scan again");
+    let why = h.state().panels.error.clone().unwrap_or_default();
+    assert!(why.contains("blacked out"), "{why}");
+    assert!(h.state().scan.is_none() && !h.state().live.sight.waits());
+    h.state_mut().panels.error = None;
+    h.state_mut().editor.project.blackout = false;
+    h.run_steps(30);
+    assert!(h.state().scan.is_none() && !h.state().live.sight.waits());
+    h.state_mut().settings.prove_camera = false;
+
+    // Opened again it still offers the scan, and the press starts it.
+    h.state_mut().panels.looks_wrong.open = true;
+    h.run_steps(3);
+    click(&mut h, "Scan again");
+    let app = h.state();
+    let scan = app.scan.as_ref().unwrap();
+    assert_eq!(scan.kind, Kind::Realign);
+    assert_eq!(scan.projectors().collect::<Vec<_>>(), [out.as_str()]);
+    assert!(app.panels.scan_sheet, "with its Stop scanning button");
+    assert!(!app.panels.looks_wrong.open);
+}
+
+/// *Re-align* that the photos answer puts the picture back and scans nothing.
+#[test]
+fn realign_that_two_photos_answer_never_scans() {
+    let mut r = rig("put-back-realign-good-cam");
+    r.app.ask_realign();
+    r.run();
+    let said = r.app.live.put_back.said.clone().unwrap();
+    assert!(said.contains("put the picture back"), "{said}");
+    assert!(r.app.scan.is_none());
 }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [each-game.md, game-mode.md, players.md, game-night.md, own-game.md]
 ---
 
@@ -66,6 +66,7 @@ Points that add up over several rounds: [A game night](game-night.md). A game of
 | Cool Wall | `cool_wall` | 1 to 8 | Out of lives, or one is left |
 | Paint the Room | `paint_the_room` | 1 against the computer, or 2 to 8 | After a minute |
 | Beat Catch | `beat_catch` | 1 to 8 | After a minute |
+| Pass it on | `pass_it_on` | 2 to 8, with one controller | One is left |
 | Mote Fetch | `mote_fetch` | 1 to 8, in turns | When you stop |
 
 What happens in each: [the room games, one by one](each-game.md).

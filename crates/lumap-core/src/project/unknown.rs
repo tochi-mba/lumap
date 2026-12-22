@@ -33,6 +33,10 @@ pub fn parts_lost(text: &str) -> Option<String> {
     super::migrate(&mut doc).ok()?;
     let project: Project = doc.clone().try_into().ok()?;
     let written: Table = toml::from_str(&project.to_toml().ok()?).ok()?;
+    // What a save leaves out because it belongs to this computer is not lost: it is asked
+    // about and kept here. The fields of that kind are known ones, and this list is the one
+    // that sits among the settings kept as they stood, where any value would pass for unknown.
+    crate::private_parts::take_safety_list(&mut doc);
 
     let mut found = Vec::new();
     let mut tried: HashMap<String, bool> = HashMap::new();
@@ -272,6 +276,30 @@ mod tests {
             parts_lost(&text).as_deref(),
             Some("`owl` of the night mode settings")
         );
+    }
+
+    #[test]
+    fn what_a_save_keeps_on_this_computer_is_not_named() {
+        // A show of an older lumap: the token and the safety list leave the file on saving, on
+        // purpose, and neither is something this lumap does not know.
+        let text = newer(|doc| {
+            let mut focus = Table::new();
+            focus.insert("enabled".into(), Value::Boolean(true));
+            focus.insert(
+                "safety_sources".into(),
+                Value::Array(vec![Value::String("Smoke alarm".into())]),
+            );
+            doc.insert("focus".into(), Value::Table(focus));
+            let mut target = Table::new();
+            target.insert("id".into(), Value::String("ha".into()));
+            target.insert("url".into(), Value::String("http://ha.local:8123".into()));
+            target.insert("bearer_token".into(), Value::String("SECRET".into()));
+            target.insert("is_home_assistant".into(), Value::Boolean(true));
+            let mut home = Table::new();
+            home.insert("targets".into(), Value::Array(vec![Value::Table(target)]));
+            doc.insert("smart_home".into(), Value::Table(home));
+        });
+        assert_eq!(parts_lost(&text), None);
     }
 
     #[test]

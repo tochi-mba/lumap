@@ -394,7 +394,7 @@
         {
           "file": "interactive/each-game.md",
           "title": "The room games, one by one",
-          "description": "What you do in each of the seven games, and how it is won."
+          "description": "What you do in each of the games, and how it is won."
         },
         {
           "file": "interactive/game-night.md",
@@ -584,15 +584,15 @@
       "anchor": "developers",
       "pages": [
         {
+          "file": "developers/build-on-lumap.md",
+          "title": "Build on lumap",
+          "description": "What you can make with lumap, and which page to open for it."
+        },
+        {
           "file": "developers/game-kit.md",
           "title": "The game kit",
           "description": "Make a game in Unity, Godot or another engine that plays on the room.",
           "anchor": "games"
-        },
-        {
-          "file": "developers/film-kit.md",
-          "title": "The film kit",
-          "description": "Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back."
         },
         {
           "file": "developers/unity.md",
@@ -603,6 +603,11 @@
           "file": "developers/touchdesigner.md",
           "title": "TouchDesigner, step by step",
           "description": "Put your TouchDesigner picture on the mapped wall, and bring the room into TouchDesigner."
+        },
+        {
+          "file": "developers/film-kit.md",
+          "title": "The film kit",
+          "description": "Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back."
         },
         {
           "file": "developers/companion.md",

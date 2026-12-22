@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -258,12 +259,20 @@ old check.</p>
 <ul>
 <li><strong>The projector</strong>, a little: moves all its surfaces along, curves too.</li>
 <li><strong>The camera</strong>: leaves the surfaces, and moves the scan to where the camera is now.</li>
-<li><strong>One object</strong>: changes nothing, and names the surface to fit again.</li>
+<li><strong>One object</strong>: changes nothing, and names the surface to fit again. lumap checks that a thing that moved is not
+taken for a bumped projector. It can still be misled, most of all by something that fills a quarter of the picture
+or more: after moving that, scan again. If a repair looks wrong, <strong>Undo</strong> takes it back.</li>
 <li><strong>Nothing</strong>, or less than one camera pixel: changes nothing.</li>
 </ul>
 <p><strong>If it goes wrong:</strong></p>
 <ul>
 <li>The message says that the photos cannot tell: <a href="scan.html">scan the room again</a>.</li>
+<li><strong><a class="term" data-term="re-align" href="#before-going-live">Re-align</a></strong> in <a class="term" data-term="it-looks-wrong" href="scan.html#it-looks-wrong">It looks wrong</a> takes the same two photos, and the window stays open for
+the answer. When they could not tell, it says why and offers <strong>Scan again</strong>: that scans the projector and moves
+its surfaces to follow. The scan puts bright patterns on the wall, so it starts only when you press that button,
+never by itself, and not under <strong>Blackout</strong> or in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>.</li>
+<li>While something else has the wall, <em>Re-align</em> says what, and does nothing later. Press it again when the wall is
+free.</li>
 <li><strong>Put it back</strong> does not start: the status line says what it waits for.</li>
 <li>The message ends <em>Save to keep it.</em>: your show had other changes. Save it.</li>
 </ul>
@@ -275,7 +284,7 @@ works out what moved. A scan made before lumap kept these places has them chosen
 <p>When the dots, with the camera's own move taken out, sit within a camera pixel of where the scan saw them, the projector has not
 moved and is left alone.</p>
 <p>The photos cannot tell when half the dots are unread, when somebody stands in most of the picture, when a fit is not clearly
-better than what is there, when the room looks too different from the scan to believe the camera's move, and when the projector
+better than what is there, when something big moved or stands in the picture, when the room is so dim or plain that the camera's own move cannot be told, and when the projector
 moved further or more slanted than a knock gives. Then nothing changes.</p>
 <p>It never runs under a blackout, because the dots are light, and nothing else lights the wall meanwhile.</p>
 <p>A show that was saved before the repair is saved with it. If it had other changes nobody saved, lumap saves nothing by itself, and
@@ -322,7 +331,7 @@ focus. It is advice, and the same the <strong>Go live</strong> check gives.</p>
             <a class="prev" rel="prev" href="calibration-studio.html"><span>Previous</span>The Calibration Studio</a>
             <a class="next" rel="next" href="room-spots.html"><span>Next</span>Room spots</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/alignment.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Check%20the%20alignment&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Falignment.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/alignment.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Check%20the%20alignment&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Falignment.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

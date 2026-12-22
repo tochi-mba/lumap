@@ -25,7 +25,7 @@ is on, or the master is at 0.
 1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
    is open: click it and press **Turn the wall on**. `NOT FULL SCREEN` means a window does not fill
    its display: turn the wall off and on again.
-2. If the line above the canvas says *The wall is black. Blackout is on.*, press `B` (or **End blackout**).
+2. If the line above the canvas says *The wall is black.* *Blackout is on.*, press `B` (or **End blackout**).
 3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
    master is at 0: nothing will be seen*, press **Lift the blackout** or **Master to full**.
 4. Press `I` (**Identify**): each projector flashes its name on its wall. A name on the wrong
@@ -95,8 +95,10 @@ scan: its light lands 12 px across and 3 px down from where it did ... Put it ba
 again.*
 
 1. Press **Put it back** beside that sentence, on the bar *The projector was bumped. Put the
-   picture back?*, or **Re-align** in the go-live check. Two photos with dots on the wall, and
-   every surface moves back onto its object in one step (**Undo** takes it back).
+   picture back?*, or **Re-align** in the go-live check or in *It looks wrong*. Two photos with
+   dots on the wall, and every surface moves back onto its object in one step (**Undo** takes it
+   back). When the photos cannot tell, *It looks wrong* says why and offers **Scan again**. No scan
+   starts until you press it: step out of the light first.
 2. *Could not put P1 back, so nothing changed* with *Only 9 of 24 guard spots could be read*:
    something or somebody covers much of the wall, or the room is too bright. Step out of the
    light, dim the room and press **Put it back** again, or scan again.
@@ -104,7 +106,7 @@ again.*
    undo (it was moved far, or something was moved with it). Scan again.
 4. *Something in the room was moved (door), not P1: nothing changed*: one object moved, not the
    projector. Put it back where it was, or fit that surface again.
-5. *The camera was moved, not P1*: the scan now fits where the camera stands; the surfaces did
+5. *The camera was moved, not P1: ...*: the scan now fits where the camera stands; the surfaces did
    not move.
 6. *The wall is blacked out* or *A show is running*: lift the blackout, or stop the show, then
    press **Put it back**.
@@ -392,7 +394,9 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
 The editor shows the file's name and the reason. *project schema 5 is newer than this build
 supports* means the show was saved by a newer lumap: update lumap.
 
-1. Run `lumap validate show.lumap.toml` in a terminal: it lists what is wrong, with the line.
+1. Run `lumap validate show.lumap.toml` in a terminal. When the file cannot be read, it says where
+   and why, as `show.lumap.toml:14:9: ...` (line 14, column 9). When it can be read, it lists what
+   is wrong by the name of the surface, projector, content or cue, without a line.
 2. A show saved by an older lumap is upgraded when it opens; `lumap migrate show.lumap.toml`
    rewrites the file in the current format.
 
@@ -489,6 +493,8 @@ you press **Noted**.
   then press **Check position**.
 - *There is no camera, so lumap could not check that the projector has not moved.* Plug the
   camera in, then press **Check position**.
+- *Last night's cue is back without its music. GO on the first cue starts the music.* The
+  song does not start when the cue comes back; run the first cue to hear it from its beginning.
 - Show mode is off: that is on purpose. Press **Go live** when you are ready.
 - The card is missing from the welcome page: the show was never saved, or *Start fresh instead*
   hid it. Open the show from **Open a show** instead.

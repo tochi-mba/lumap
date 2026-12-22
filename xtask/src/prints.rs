@@ -51,6 +51,10 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "the hand-following bench: the numbers it prints are its output",
     ),
     (
+        "crates/lumap-vision/examples/room_fx_bench.rs",
+        "the room effects' bench: the numbers it prints are its output",
+    ),
+    (
         "crates/lumap-vision/examples/scan_bench.rs",
         "the scan bench: the table it prints is its output",
     ),

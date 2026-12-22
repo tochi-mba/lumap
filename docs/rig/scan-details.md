@@ -193,7 +193,7 @@ when it was removed. It stays open after **Move these scans away**, so a slip is
 - **Put back** moves the scan whole into the show's scan folder, by a rename, so it needs no free
   room on the disk. When a projector of the show names it, the show uses it again at once.
 - When a scan of that name is there now, lumap does not write over it: the button says the free name
-  it goes back under, such as *Put back as left.take-back*.
+  it goes back under after *Put back*, such as `left.take-back`.
 - It works also when nothing can be removed, such as when the show names a scan that is missing: that
   may be the very one to put back. During a show and while a scan runs, nothing is moved.
 - If part of a scan is gone, the window says so and leaves what is left where it is. A folder in there
@@ -264,7 +264,7 @@ When a scan ends, lumap looks over what it read, and checks the worst places aga
 says which places and how long is left. **Skip the close-up checks** stops them. To turn them off, untick
 **Check unsure places close up after a scan** in Settings.
 
-**Scan closer** in a surface's inspector checks that one surface close up whenever the room is not showing.
+**Look closer** in a surface's inspector checks that one surface close up whenever the room is not showing.
 
 <details>
 <summary>How it works</summary>
@@ -291,7 +291,7 @@ filled, and where it disagrees (a camera knocked between the two) it is flagged 
 `scan.toml` lists each place checked, why, with what settings and what it changed (`[[closeups]]`). Untick
 **Check unsure places close up after a scan** in Settings to turn it off.
 
-*Scan closer* in a surface's inspector checks that one surface close up whenever the room is not showing.
+*Look closer* in a surface's inspector checks that one surface close up whenever the room is not showing.
 
 What the projector cannot reach (the shaded shadows in the scan results and on Design's canvas) is decided by the light
 that comes straight from the projector, not by how bright a place looks: a shadow behind a chair that glows with light
@@ -382,7 +382,7 @@ reads it from the scan.
   only when they lower the misfit by more than chance (an F-test at 1 %). When the photo has long
   straight edges, the k1 that makes them straightest is weighed with the light's: if the two
   differ by more than 3 errors, the edges win only when three or more of them lie in different
-  parts of the picture.
+  parts of the picture. An extra camera's bend is checked the same way, on its own photo of the white.
 - The gate: the rule is kept only when the middle reading lies within its own error of its
   line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
   camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
@@ -551,7 +551,7 @@ How lumap places a reading more finely than the stripes are wide.
 
 After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines that position from
 the exposure-normalized pair differences `P_b/g_b - Q_b/h_b`. For each 32 px camera tile and axis,
-`focus::TileContrast` estimates the local Gaussian blur (from eight levels) from how fast contrast drops between
+`focus::TileContrast` estimates the local Gaussian blur (from levels under 0.2 px apart up to 4.5 px of blur, wider beyond) from how fast contrast drops between
 coarse and fine stripes, while local slope sets the width of a one-camera-pixel box.
 
 Quarter-pixel template correlation (`graycode_softread.rs`) scores switching, unclipped pairs weighted by `1 /

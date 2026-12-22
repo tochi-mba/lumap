@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -193,7 +194,9 @@
 <h1 id="co-pilot">Co-Pilot</h1>
 <p>Ask Claude to change the show, and approve each change.</p>
 <p><strong>Lumap Co-Pilot.</strong> <em>Menu &gt; Lumap Co-Pilot</em> opens a drawer where Claude reads the show and
-changes it through the same commands as the editor (the <code>model</code> in the assistant settings, <code>claude-opus-5-5</code> by default).</p>
+changes it through the same commands as the editor (the <code>model</code> in the assistant settings, <code>claude-opus-5-6</code> by default; settings that still held the earlier default move to it once and say so).
+Not every account with zero data retention may use that model; if Anthropic refuses it on yours, set
+<code>model</code> back to <code>claude-opus-5-5</code> after lumap has moved it, and lumap keeps it.</p>
 <p>You need an <strong>API key</strong> from Anthropic, the company that makes Claude. An <strong>API</strong> is the door through
 which one program asks another to do something; the key is your password for that door, and what the
 Co-Pilot uses is charged to the account the key belongs to. Enter it under <em>Menu ▸ Settings… &gt;
@@ -217,7 +220,8 @@ description fits best) and adds an <em>Intro</em>, <em>Peak</em> and <em>Calm</e
 <p>Under <em>Menu ▸ Settings… &gt; Companion / AI</em>, <em>Enable assistant</em> turns the Co-Pilot on or off,
 <em>Assistant budget</em> is the per-run dollar cap, <em>Companion day limit</em> caps daily <a class="term" data-term="companion" href="companion.html">companion</a> small-talk
 spend, and <em>Companion model</em> switches between <em>Haiku 5.5 (fast, low cost)</em> and <em>Full Co-Pilot
-model</em>. Re-read cached input is billed at its cached tier price, and new questions sent from the
+model</em>. The dollar figures lumap shows are its own estimate (they say <em>about</em>); what you pay is on
+your Anthropic account. Re-read cached input is billed at its cached tier price, and new questions sent from the
 phone's Ask tab while a run is active wait in a visible queue instead of dropping the run in flight.</p>
 <p>The budget and the day limit are checked before each question goes to Claude, never after: an
 answer Claude has already written (and that has been paid for) is always shown, and it is the next
@@ -249,9 +253,9 @@ them: until then, <em>Show notes</em> says the show came with notes this compute
 they are ignored. Read them there, and press <em>Use these notes</em> if you want the Co-Pilot to use them.
 Notes kept before this version of lumap are treated the same way the first time, so press <em>Use
 these notes</em> once for your own shows.</p>
-<p>Another program can change the show too, through the <a href="../developers/lab.html">lab</a>. <em>Pause Lab
-automation</em> in the <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a> stops it from changing anything while you work, and <em>Resume Lab
-automation</em> lets it go on.</p>
+<p>Another program can change the show too, through the <a href="../developers/lab.html">lab</a>. <em>Lab
+automation: running</em> in the <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a> stops it from changing anything while you work, and the
+same line, <em>Lab automation: paused</em> by then, lets it go on.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -262,7 +266,7 @@ automation</em> lets it go on.</p>
             <a class="prev" rel="prev" href="companion.html"><span>Previous</span>AI Companion</a>
             <a class="next" rel="next" href="zones-and-gestures.html"><span>Next</span>Zones and gestures</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/co-pilot.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Co-Pilot&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fco-pilot.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/co-pilot.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Co-Pilot&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fco-pilot.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

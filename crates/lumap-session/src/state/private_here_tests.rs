@@ -569,7 +569,7 @@ fn a_damaged_file_says_that_cameras_are_asked_about_again() {
 }
 
 /// A second lumap holds this computer's file.
-fn hold(place: &Place) -> std::fs::File {
+fn hold(place: &Place) -> crate::folders::Held {
     crate::folders::hold_lock(&place.computer().join(LOCK_FILE)).unwrap()
 }
 

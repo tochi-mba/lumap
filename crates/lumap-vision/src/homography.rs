@@ -22,6 +22,64 @@ impl Default for RansacSettings {
     }
 }
 
+/// How far a pair may miss a map and still be on it, destination pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Limit {
+    /// This far in any direction.
+    Round(f64),
+    /// This far across and this far down, each judged by itself.
+    Axes([f64; 2]),
+}
+
+/// How much one pair counts in a fit, and when it counts as on the map. The axes are kept apart
+/// because a stripe reading may be sure across and unsure down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PairTrust {
+    /// Inverse-variance weight of the destination's place across and down.
+    pub weight: [f64; 2],
+    /// How far off it may be.
+    pub limit: Limit,
+}
+
+impl PairTrust {
+    /// One weight for both axes and a round limit.
+    #[must_use]
+    pub const fn round(weight: f64, limit: f64) -> Self {
+        Self {
+            weight: [weight; 2],
+            limit: Limit::Round(limit),
+        }
+    }
+
+    /// Whether a pair that lies `at` where the map puts it `mapped` is on the map.
+    #[must_use]
+    pub fn holds(&self, mapped: Vec2, at: Vec2) -> bool {
+        match self.limit {
+            Limit::Round(t) => mapped.distance(at) <= t,
+            Limit::Axes([x, y]) => (mapped.x - at.x).abs() <= x && (mapped.y - at.y).abs() <= y,
+        }
+    }
+
+    /// Both axes' weight as one number: their mean.
+    #[must_use]
+    pub fn both(&self) -> f64 {
+        f64::midpoint(self.weight[0], self.weight[1])
+    }
+
+    fn usable(&self) -> bool {
+        let limits = match self.limit {
+            Limit::Round(t) => [t; 2],
+            Limit::Axes(t) => t,
+        };
+        self.weight.iter().all(|w| w.is_finite() && *w >= 0.0)
+            && self.both() > 0.0
+            && limits.iter().all(|t| t.is_finite() && *t > 0.0)
+    }
+}
+
+/// A `(source, destination)` pair and its weight across and down.
+type Weighed = (Vec2, Vec2, [f64; 2]);
+
 /// Hartley normalization parameters `(mean_x, mean_y, scale)` for a set of 2-D points.
 fn hartley_params<'a>(pts: impl Iterator<Item = &'a Vec2>) -> Option<(f64, f64, f64)> {
     let (mut sx, mut sy, mut count) = (0.0, 0.0, 0usize);
@@ -50,7 +108,7 @@ fn hartley_params<'a>(pts: impl Iterator<Item = &'a Vec2>) -> Option<(f64, f64, 
 
 /// Smallest eigenvector of an `N x N` symmetric matrix via Jacobi rotations.
 /// Returns `(min_eig, second_eig, max_eig, min_vec)`.
-fn jacobi_smallest_n<const N: usize>(
+pub(crate) fn jacobi_smallest_n<const N: usize>(
     mut a: [[f64; N]; N],
     sweeps: usize,
 ) -> (f64, f64, f64, [f64; N]) {
@@ -115,14 +173,14 @@ fn jacobi_smallest(a: &[[f64; 9]; 9]) -> Option<[f64; 9]> {
     Some(vec)
 }
 
-fn solve_normalized_dlt(norm_pairs: &[(Vec2, Vec2, f64)]) -> Option<[f64; 9]> {
+fn solve_normalized_dlt(norm_pairs: &[Weighed]) -> Option<[f64; 9]> {
     let mut ata = [[0.0_f64; 9]; 9];
     for &(s, d, w) in norm_pairs {
         let rows = [
             [s.x, s.y, 1.0, 0.0, 0.0, 0.0, -d.x * s.x, -d.x * s.y, -d.x],
             [0.0, 0.0, 0.0, s.x, s.y, 1.0, -d.y * s.x, -d.y * s.y, -d.y],
         ];
-        for row in rows {
+        for (row, w) in rows.into_iter().zip(w) {
             for (ata_row, &ri) in ata.iter_mut().zip(&row) {
                 let wi = w * ri;
                 for (cell, &rj) in ata_row.iter_mut().zip(&row) {
@@ -135,7 +193,7 @@ fn solve_normalized_dlt(norm_pairs: &[(Vec2, Vec2, f64)]) -> Option<[f64; 9]> {
 }
 
 struct NormSetup {
-    pairs: Vec<(Vec2, Vec2, f64)>,
+    pairs: Vec<Weighed>,
     src: (f64, f64, f64),
     dst: (f64, f64, f64),
 }
@@ -156,23 +214,23 @@ fn hartley_mat(mx: f64, my: f64, scale: f64) -> Mat3 {
 
 fn normalized_active_pairs(
     pairs: &[(Vec2, Vec2)],
-    weights: Option<&[f64]>,
+    weights: Option<&[[f64; 2]]>,
     min_count: usize,
 ) -> Option<NormSetup> {
     if pairs.len() < min_count || pairs.iter().any(|(a, b)| !a.is_finite() || !b.is_finite()) {
         return None;
     }
     if let Some(w) = weights {
-        if w.len() != pairs.len() || w.iter().any(|v| !v.is_finite() || *v < 0.0) {
+        if w.len() != pairs.len() || w.iter().flatten().any(|v| !v.is_finite() || *v < 0.0) {
             return None;
         }
     }
-    let active: Vec<(Vec2, Vec2, f64)> = pairs
+    let active: Vec<Weighed> = pairs
         .iter()
         .enumerate()
         .filter_map(|(i, &(s, d))| {
-            let w = weights.map_or(1.0, |ws| ws[i]);
-            (w > 0.0).then_some((s, d, w))
+            let w = weights.map_or([1.0; 2], |ws| ws[i]);
+            (w[0] > 0.0 || w[1] > 0.0).then_some((s, d, w))
         })
         .collect();
     if active.len() < min_count {
@@ -197,7 +255,7 @@ fn normalized_active_pairs(
     })
 }
 
-fn fit_impl(pairs: &[(Vec2, Vec2)], weights: Option<&[f64]>) -> Option<Homography> {
+fn fit_impl(pairs: &[(Vec2, Vec2)], weights: Option<&[[f64; 2]]>) -> Option<Homography> {
     let setup = normalized_active_pairs(pairs, weights, 4)?;
     let norm_pairs = setup.pairs;
     let mut h_norm = solve_normalized_dlt(&norm_pairs)?;
@@ -209,7 +267,7 @@ fn fit_impl(pairs: &[(Vec2, Vec2)], weights: Option<&[f64]>) -> Option<Homograph
                 let denom = (h_norm[6] * s.x + h_norm[7] * s.y + h_norm[8])
                     .abs()
                     .max(1e-4);
-                dst.2 = base_w / (denom * denom);
+                dst.2 = base_w.map(|w| w / (denom * denom));
             }
             if let Some(next) = solve_normalized_dlt(&irls_pairs) {
                 h_norm = next;
@@ -241,7 +299,8 @@ pub fn fit(pairs: &[(Vec2, Vec2)]) -> Option<Homography> {
 
 /// Fits a projective transform with per-pair non-negative weights.
 pub fn fit_weighted(pairs: &[(Vec2, Vec2)], weights: &[f64]) -> Option<Homography> {
-    fit_impl(pairs, Some(weights))
+    let both: Vec<[f64; 2]> = weights.iter().map(|w| [*w; 2]).collect();
+    fit_impl(pairs, Some(&both))
 }
 
 pub(crate) fn next_rng(rng: &mut u64) -> u64 {
@@ -290,38 +349,22 @@ fn source_diag(pairs: &[(Vec2, Vec2)], active: &[usize]) -> f64 {
     (maxx - minx).hypot(maxy - miny)
 }
 
-fn fit_inliers(
-    pairs: &[(Vec2, Vec2)],
-    weights: Option<&[f64]>,
-    mask: &[bool],
-) -> Option<Homography> {
-    let inlier_pairs: Vec<(Vec2, Vec2)> = pairs
+fn fit_inliers(pairs: &[(Vec2, Vec2)], trust: &[PairTrust], mask: &[bool]) -> Option<Homography> {
+    let (kept, weights): (Vec<_>, Vec<_>) = pairs
         .iter()
+        .zip(trust)
         .zip(mask)
-        .filter_map(|(&p, &keep)| keep.then_some(p))
-        .collect();
-    match weights {
-        Some(w) => {
-            let inlier_w: Vec<f64> = w
-                .iter()
-                .zip(mask)
-                .filter_map(|(&wi, &keep)| keep.then_some(wi))
-                .collect();
-            fit_weighted(&inlier_pairs, &inlier_w)
-        }
-        None => fit(&inlier_pairs),
-    }
+        .filter_map(|((&p, t), &keep)| keep.then_some((p, t.weight)))
+        .unzip();
+    fit_impl(&kept, Some(&weights))
 }
 
 fn ransac_search(
     pairs: &[(Vec2, Vec2)],
     active: &[usize],
-    weights: Option<&[f64]>,
-    tolerances: Option<&[f64]>,
+    trust: &[PairTrust],
     s: &RansacSettings,
 ) -> Option<Homography> {
-    let weight_of = |i: usize| weights.map_or(1.0, |w| w[i]);
-    let tol_of = |i: usize| tolerances.map_or(s.threshold, |t| t[i]);
     let diag = source_diag(pairs, active);
     let r2 = (diag * 0.30).powi(2);
     let local_step = (active.len() / 512).max(1);
@@ -362,8 +405,8 @@ fn ransac_search(
         let mut count = 0usize;
         for &idx in active.iter().step_by(score_step) {
             let (a, b) = pairs[idx];
-            if h.map(a).is_some_and(|p| p.distance(b) <= tol_of(idx)) {
-                score += weight_of(idx);
+            if h.map(a).is_some_and(|p| trust[idx].holds(p, b)) {
+                score += trust[idx].both();
                 count += 1;
             }
         }
@@ -378,28 +421,24 @@ fn ransac_search(
     best_h
 }
 
-fn ransac_impl(
+/// Robustly fits a transform to pairs that each say how far to trust them, across and down.
+/// Returns an inlier mask too.
+pub fn ransac_trusted(
     pairs: &[(Vec2, Vec2)],
-    weights: Option<&[f64]>,
-    tolerances: Option<&[f64]>,
+    trust: &[PairTrust],
     s: &RansacSettings,
 ) -> Option<(Homography, Vec<bool>)> {
-    if pairs.len() < 4 || !s.threshold.is_finite() || s.threshold <= 0.0 {
-        return None;
-    }
-    if weights.is_some_and(|w| w.len() != pairs.len())
-        || tolerances.is_some_and(|t| t.len() != pairs.len())
+    if pairs.len() < 4
+        || trust.len() != pairs.len()
+        || !s.threshold.is_finite()
+        || s.threshold <= 0.0
     {
         return None;
     }
-    let weight_of = |i: usize| weights.map_or(1.0, |w| w[i]);
-    let tol_of = |i: usize| tolerances.map_or(s.threshold, |t| t[i]);
-    let active_flag: Vec<bool> = (0..pairs.len())
-        .map(|i| {
-            let (a, b) = pairs[i];
-            let (w, t) = (weight_of(i), tol_of(i));
-            a.is_finite() && b.is_finite() && w.is_finite() && w > 0.0 && t.is_finite() && t > 0.0
-        })
+    let active_flag: Vec<bool> = pairs
+        .iter()
+        .zip(trust)
+        .map(|((a, b), t)| a.is_finite() && b.is_finite() && t.usable())
         .collect();
     let active: Vec<usize> = active_flag
         .iter()
@@ -410,13 +449,13 @@ fn ransac_impl(
         return None;
     }
 
-    let seed_h = ransac_search(pairs, &active, weights, tolerances, s)?;
+    let seed_h = ransac_search(pairs, &active, trust, s)?;
     let eval_mask = |h: &Homography| -> Vec<bool> {
         (0..pairs.len())
             .map(|i| {
                 active_flag[i]
                     && h.map(pairs[i].0)
-                        .is_some_and(|p| p.distance(pairs[i].1) <= tol_of(i))
+                        .is_some_and(|p| trust[i].holds(p, pairs[i].1))
             })
             .collect()
     };
@@ -424,13 +463,13 @@ fn ransac_impl(
     if mask.iter().filter(|&&v| v).count() < 4 {
         return None;
     }
-    let mut model = fit_inliers(pairs, weights, &mask)?;
+    let mut model = fit_inliers(pairs, trust, &mask)?;
     for _ in 0..2 {
         let next_mask = eval_mask(&model);
         if next_mask.iter().filter(|&&v| v).count() < 4 {
             break;
         }
-        if let Some(refined) = fit_inliers(pairs, weights, &next_mask) {
+        if let Some(refined) = fit_inliers(pairs, trust, &next_mask) {
             model = refined;
             mask = next_mask;
         } else {
@@ -442,7 +481,11 @@ fn ransac_impl(
 
 /// Robustly fits a transform and returns an inlier mask.
 pub fn ransac(pairs: &[(Vec2, Vec2)], s: &RansacSettings) -> Option<(Homography, Vec<bool>)> {
-    ransac_impl(pairs, None, None, s)
+    ransac_trusted(
+        pairs,
+        &vec![PairTrust::round(1.0, s.threshold); pairs.len()],
+        s,
+    )
 }
 
 /// Robustly fits a transform using per-point weights and tolerances, with IRLS refit on inliers.
@@ -452,7 +495,15 @@ pub fn ransac_weighted(
     tolerances: &[f64],
     s: &RansacSettings,
 ) -> Option<(Homography, Vec<bool>)> {
-    ransac_impl(pairs, Some(weights), Some(tolerances), s)
+    if weights.len() != pairs.len() || tolerances.len() != pairs.len() {
+        return None;
+    }
+    let trust: Vec<PairTrust> = weights
+        .iter()
+        .zip(tolerances)
+        .map(|(&w, &t)| PairTrust::round(w, t))
+        .collect();
+    ransac_trusted(pairs, &trust, s)
 }
 
 fn undistort_pairs(
@@ -549,7 +600,8 @@ pub fn fit_fundamental_weighted(
     pairs: &[(Vec2, Vec2)],
     weights: &[f64],
 ) -> Option<([f64; 9], [f64; 3], [f64; 9])> {
-    let setup = normalized_active_pairs(pairs, Some(weights), 8)?;
+    let both: Vec<[f64; 2]> = weights.iter().map(|w| [*w; 2]).collect();
+    let setup = normalized_active_pairs(pairs, Some(&both), 8)?;
     let f_norm = solve_fundamental_dlt(&setup.pairs)?;
     let (f2_norm, e_norm) = enforce_rank2_and_epipole(f_norm)?;
     let ts = hartley_mat(setup.src.0, setup.src.1, setup.src.2);
@@ -724,9 +776,9 @@ impl TwoViewRule {
     }
 }
 
-fn solve_fundamental_dlt(norm_pairs: &[(Vec2, Vec2, f64)]) -> Option<[f64; 9]> {
+fn solve_fundamental_dlt(norm_pairs: &[Weighed]) -> Option<[f64; 9]> {
     let mut ata = [[0.0_f64; 9]; 9];
-    for &(s, d, w) in norm_pairs {
+    for &(s, d, [w, _]) in norm_pairs {
         let row = [
             d.x * s.x,
             d.x * s.y,
@@ -838,155 +890,5 @@ pub(crate) fn fit_fundamental_on_mask(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ninety_px_patch_with_8px_bands_recovers_corners_within_one_and_half_px() {
-        let src_corners = [
-            Vec2::new(420.0, 280.0),
-            Vec2::new(510.0, 280.0),
-            Vec2::new(510.0, 370.0),
-            Vec2::new(420.0, 370.0),
-        ];
-        let dst_corners = [
-            Vec2::new(720.0, 240.0),
-            Vec2::new(1120.0, 310.0),
-            Vec2::new(1040.0, 690.0),
-            Vec2::new(660.0, 610.0),
-        ];
-        let Ok(truth) = Homography::from_points(src_corners, dst_corners) else {
-            panic!("valid quad");
-        };
-        let quant8 = |v: f64| (v / 8.0).floor() * 8.0 + 4.0;
-        let mut pairs = Vec::with_capacity(200);
-        for iy in 0..10 {
-            for ix in 0..20 {
-                let c = Vec2::new(422.25 + f64::from(ix) * 4.5, 284.5 + f64::from(iy) * 9.0);
-                let Some(p) = truth.map(c) else {
-                    panic!("mapped");
-                };
-                pairs.push((c, Vec2::new(quant8(p.x), quant8(p.y))));
-            }
-        }
-        assert_eq!(pairs.len(), 200);
-        let Some(fitted) = fit(&pairs) else {
-            panic!("fit should succeed");
-        };
-        let mut errs = [0.0_f64; 4];
-        for (slot, c) in errs.iter_mut().zip(src_corners) {
-            let (Some(got), Some(want)) = (fitted.map(c), truth.map(c)) else {
-                panic!("corner maps");
-            };
-            *slot = got.distance(want);
-        }
-        errs.sort_by(f64::total_cmp);
-        let worst = errs[3];
-        let mean = errs.iter().sum::<f64>() / 4.0;
-        // Exact MLE under +/-4 px (8 px band) quantization on this grid has max ~1.61 px; normalized
-        // IRLS stays near that floor (~1.68 px worst, <1.0 px mean vs 7.8 px unnormalized).
-        assert!(mean < 1.0, "mean corner error {mean} px (errs {errs:?})");
-        assert!(worst < 1.8, "worst corner error {worst} px");
-    }
-
-    #[test]
-    fn weighted_ransac_respects_band_weights_and_local_neighbourhoods() {
-        let src_corners = [
-            Vec2::new(100.0, 100.0),
-            Vec2::new(300.0, 100.0),
-            Vec2::new(300.0, 300.0),
-            Vec2::new(100.0, 300.0),
-        ];
-        let dst_corners = [
-            Vec2::new(200.0, 150.0),
-            Vec2::new(720.0, 190.0),
-            Vec2::new(680.0, 620.0),
-            Vec2::new(170.0, 560.0),
-        ];
-        let Ok(truth) = Homography::from_points(src_corners, dst_corners) else {
-            panic!("valid quad");
-        };
-        let mut pairs = Vec::new();
-        let mut weights = Vec::new();
-        let mut tolerances = Vec::new();
-        for iy in 0..10 {
-            for ix in 0..10 {
-                let c = Vec2::new(110.0 + f64::from(ix) * 19.0, 110.0 + f64::from(iy) * 19.0);
-                let Some(p) = truth.map(c) else {
-                    panic!("mapped");
-                };
-                if ix < 4 && iy < 4 {
-                    // Coarse 32-px band readings with quantization jitter.
-                    let q = |v: f64| (v / 32.0).floor() * 32.0 + 16.0;
-                    pairs.push((c, Vec2::new(q(p.x), q(p.y))));
-                    weights.push(crate::correspondence::Correspondence::band_weight(5));
-                    tolerances.push(crate::correspondence::Correspondence::band_tolerance(5));
-                } else {
-                    pairs.push((c, p));
-                    weights.push(1.0);
-                    tolerances.push(2.5);
-                }
-            }
-        }
-        // Inject 15 gross outliers.
-        for k in 0..15 {
-            pairs[k * 6].1.x += 90.0;
-        }
-        let settings = RansacSettings {
-            threshold: 2.5,
-            iterations: 300,
-            seed: 7,
-        };
-        let Some((fitted, mask)) = ransac_weighted(&pairs, &weights, &tolerances, &settings) else {
-            panic!("ransac_weighted should succeed");
-        };
-        assert!(mask.iter().filter(|&&v| v).count() >= 80);
-        let test_pt = Vec2::new(250.0, 250.0);
-        let (Some(got), Some(want)) = (fitted.map(test_pt), truth.map(test_pt)) else {
-            panic!("mapped");
-        };
-        assert!(got.distance(want) < 0.5, "got {got:?}, want {want:?}");
-    }
-
-    #[test]
-    #[allow(clippy::unwrap_used, clippy::expect_used)]
-    fn fundamental_fit_gives_linear_relief_on_each_plane() {
-        let p_cam = [0.45_f64, 0.05, 0.0];
-        let (f_cam, f_proj, cw, ch) = (320.0_f64, 520.0_f64, 320.0_f64, 180.0_f64);
-        let mut pairs = Vec::new();
-        let mut weights = Vec::new();
-        let mut front_pts = Vec::new();
-        for gy in 0..10 {
-            for gx in 0..12 {
-                let cx = 30.0 + f64::from(gx) * 24.0;
-                let cy = 20.0 + f64::from(gy) * 15.0;
-                let in_box = (4..8).contains(&gx) && (3..7).contains(&gy);
-                let z = if in_box { 1.8 } else { 3.0 };
-                let wx = p_cam[0] + (cx - cw * 0.5) * z / f_cam;
-                let wy = p_cam[1] - (cy - ch * 0.5) * z / f_cam;
-                let p = Vec2::new(320.0 + f_proj * wx / z, 180.0 - f_proj * wy / z);
-                pairs.push((Vec2::new(cx, cy), p));
-                weights.push(1.0);
-                if in_box {
-                    front_pts.push((Vec2::new(cx, cy), p));
-                }
-            }
-        }
-        let (f, e, _) = fit_fundamental_weighted(&pairs, &weights).expect("fundamental fit");
-        for c in 0..3 {
-            let prod = e[0] * f[c] + e[1] * f[3 + c] + e[2] * f[6 + c];
-            assert!(prod.abs() < 1e-10, "e^T F != 0: {prod}");
-        }
-        let rule = TwoViewRule::from_matrix(f, 0.0, 0.0, 0.2, 0.0, pairs.len()).unwrap();
-        let front_k: Vec<_> = front_pts
-            .iter()
-            .map(|&(c, p)| (c, rule.relief(c, p, 0).unwrap().k))
-            .collect();
-        let m = fit_relief_plane(&front_k).expect("plane fit");
-        let max_res = front_k
-            .iter()
-            .map(|&(c, k)| (k - (m[0] * c.x + m[1] * c.y + m[2])).abs())
-            .fold(0.0_f64, f64::max);
-        assert!(max_res < 1e-6, "plane relief residual {max_res}");
-    }
-}
+#[path = "homography_tests.rs"]
+mod tests;

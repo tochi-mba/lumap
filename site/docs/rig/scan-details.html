@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -361,7 +362,7 @@ when it was removed. It stays open after <strong>Move these scans away</strong>,
 <li><strong>Put back</strong> moves the scan whole into the show's scan folder, by a rename, so it needs no free
 room on the disk. When a projector of the show names it, the show uses it again at once.</li>
 <li>When a scan of that name is there now, lumap does not write over it: the button says the free name
-it goes back under, such as <em>Put back as left.take-back</em>.</li>
+it goes back under after <em>Put back</em>, such as <code>left.take-back</code>.</li>
 <li>It works also when nothing can be removed, such as when the show names a scan that is missing: that
 may be the very one to put back. During a show and while a scan runs, nothing is moved.</li>
 <li>If part of a scan is gone, the window says so and leaves what is left where it is. A folder in there
@@ -416,7 +417,7 @@ again.</p>
 <p>When a scan ends, lumap looks over what it read, and checks the worst places again close up: at most six, in about four minutes. The sheet
 says which places and how long is left. <strong>Skip the close-up checks</strong> stops them. To turn them off, untick
 <strong>Check unsure places close up after a scan</strong> in Settings.</p>
-<p><strong>Scan closer</strong> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
+<p><strong>Look closer</strong> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing.</p>
 <details>
 <summary>How it works</summary>
 <p>When a scan ends, lumap looks over what it read before it says it is done.</p>
@@ -436,7 +437,7 @@ The sheet says <em>Checking 3 unsure places close up: the white box (glare), ...
 filled, and where it disagrees (a camera knocked between the two) it is flagged and the scan is left as it was.
 <code>scan.toml</code> lists each place checked, why, with what settings and what it changed (<code>[[closeups]]</code>). Untick
 <strong>Check unsure places close up after a scan</strong> in Settings to turn it off.</p>
-<p><em>Scan closer</em> in a surface's inspector checks that one surface close up whenever the room is not showing.</p>
+<p><em>Look closer</em> in a surface's inspector checks that one surface close up whenever the room is not showing.</p>
 <p>What the projector cannot reach (the shaded shadows in the scan results and on Design's canvas) is decided by the light
 that comes straight from the projector, not by how bright a place looks: a shadow behind a chair that glows with light
 bounced off a pale wall is not reached, and dark wood the projector lights is.</p>
@@ -511,7 +512,7 @@ rule each time. A second term (k2), and a bend centre off the middle of the pict
 only when they lower the misfit by more than chance (an F-test at 1 %). When the photo has long
 straight edges, the k1 that makes them straightest is weighed with the light's: if the two
 differ by more than 3 errors, the edges win only when three or more of them lie in different
-parts of the picture.</li>
+parts of the picture. An extra camera's bend is checked the same way, on its own photo of the white.</li>
 <li>The gate: the rule is kept only when the middle reading lies within its own error of its
 line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
 camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
@@ -640,7 +641,7 @@ shadows: one number for a photo is then only right on average.</p>
 <summary>How it works</summary>
 <p>After the direct-light rough decode places each camera pixel inside a stripe band, lumap refines that position from
 the exposure-normalized pair differences <code>P_b/g_b - Q_b/h_b</code>. For each 32 px camera tile and axis,
-<code>focus::TileContrast</code> estimates the local Gaussian blur (from eight levels) from how fast contrast drops between
+<code>focus::TileContrast</code> estimates the local Gaussian blur (from levels under 0.2 px apart up to 4.5 px of blur, wider beyond) from how fast contrast drops between
 coarse and fine stripes, while local slope sets the width of a one-camera-pixel box.</p>
 <p>Quarter-pixel template correlation (<code>graycode_softread.rs</code>) scores switching, unclipped pairs weighted by <code>1 / noise^2</code> within <code>max(0.75 * band, 12)</code> projector px of the rough reading, then fits a parabola through the best three
 steps. A refined reading is kept only when its positive correlation exceeds <code>0.9</code>, no competing peak more than 4 px
@@ -695,7 +696,7 @@ from its band, exactly as before. Nothing is weighed by these errors yet.</p>
             <a class="prev" rel="prev" href="scan-daylight.html"><span>Previous</span>Scan in daylight</a>
             <a class="next" rel="next" href="calibration-studio.html"><span>Next</span>The Calibration Studio</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

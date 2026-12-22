@@ -15,6 +15,7 @@ impl GameKind {
             Self::CoolWall => "Play Cool Wall",
             Self::PaintTheRoom => "Play Paint the Room",
             Self::BeatCatch => "Play Beat Catch",
+            Self::PassItOn => "Play Pass it on",
             Self::MoteFetch => "Play Mote Fetch",
             Self::OwnGame => "Play your own game",
         }
@@ -26,6 +27,7 @@ impl GameKind {
         match self {
             Self::RoomBreaker => "1 player",
             Self::EchoTheRoom => "1 to 8 players, as a relay",
+            Self::PassItOn => "1 controller, 2 to 8 people",
             Self::MoteFetch => "1 to 8 players, in turn",
             _ => "1 to 8 players",
         }
@@ -45,7 +47,7 @@ impl GameKind {
     /// Up and Down too.
     #[must_use]
     pub const fn goes_up_and_down(self) -> bool {
-        !matches!(self, Self::RoomBreaker | Self::BeatCatch)
+        !matches!(self, Self::RoomBreaker | Self::BeatCatch | Self::PassItOn)
     }
 
     /// Whether the keys that go up (`W`, `ArrowUp`) launch as well: not where pressing means
@@ -68,7 +70,7 @@ impl GameKind {
     pub const fn press_plays(self) -> bool {
         matches!(
             self,
-            Self::EchoTheRoom | Self::BeatCatch | Self::MoteFetch | Self::OwnGame
+            Self::EchoTheRoom | Self::BeatCatch | Self::PassItOn | Self::MoteFetch | Self::OwnGame
         )
     }
 }
@@ -114,6 +116,7 @@ impl ArcadeHud {
                 };
                 format!("P1 {}%  {rival} {}%", self.score, p2.unwrap_or(0))
             }
+            (GameKind::PassItOn, _) => format!("{} still in", self.lives),
             (GameKind::MoteFetch, _) => format!("Fetched {}", self.score),
             (GameKind::OwnGame, None) => format!("Points {}", self.score),
         }
@@ -148,6 +151,7 @@ impl ArcadeHud {
                 format!("Surge {}", self.wave),
                 format!("Lives {}", self.lives),
             ],
+            GameKind::PassItOn => vec![format!("Bangs {}", self.wave)],
             GameKind::MoteFetch => vec![format!("Best {}", self.high_score)],
             GameKind::OwnGame => vec![format!("Lives {}", self.lives)],
             _ => vec![
@@ -213,8 +217,14 @@ impl ArcadeHud {
                 "Be under each note when it reaches the gold bar; press Space or Cross right \
                  then for double"
             }
-            GameKind::MoteFetch | GameKind::OwnGame if self.game_over => {
+            GameKind::PassItOn | GameKind::MoteFetch | GameKind::OwnGame if self.game_over => {
                 "Press R or Restart game to play again"
+            }
+            GameKind::PassItOn if self.waiting_launch => {
+                "Stand in a ring: Left and Right set how many you are, Space or Cross starts it"
+            }
+            GameKind::PassItOn => {
+                "Hand the controller on: whoever gets it presses Space or Cross to take it"
             }
             GameKind::MoteFetch if self.waiting_launch => {
                 "Aim at the top of a surface and press Space or Cross to throw"

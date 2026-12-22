@@ -453,7 +453,10 @@ fn midi_items(
 
 fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: MidiMode) {
     let live = editor.show_mode;
-    let armed = editor.cam_learn.as_ref().is_some_and(|(a, _)| a == address);
+    let armed = editor
+        .cam_learn
+        .as_ref()
+        .is_some_and(|l| l.address == address);
     let learn = if armed {
         STOP_CAMERA_LEARN
     } else {
@@ -463,14 +466,13 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
         ui.add_enabled(!live, egui::Button::new(learn))
             .on_disabled_hover_text(LOCKED_LIVE),
         "Camera learn",
-        "Then move in a camera zone or make a gesture: it drives this parameter.",
+        "Teach it on the Camera card, in Perform, Control: do it three times, then say yes.",
     );
     if learn_btn.clicked() {
         if armed {
             editor.cam_learn = None;
         } else {
-            editor.cam_learn = Some((address.to_string(), mode));
-            editor.status = format!("move in a zone or make a gesture for {address}");
+            super::steps::camera_learn::start(editor, address, mode);
         }
         ui.close();
     }

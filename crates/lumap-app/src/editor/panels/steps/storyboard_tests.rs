@@ -8,7 +8,10 @@ use crate::editor::ui_tests::app;
 use crate::editor::LumapApp;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::Harness;
+use lumap_core::beatmap::SongBeat;
 use lumap_core::project::demo_project;
+use lumap_core::song_parts::{PartKind, SongPart};
+use lumap_core::soundtrack::Track;
 
 fn settle(h: &mut Harness<'static, LumapApp>) {
     h.run_steps(4);
@@ -44,6 +47,72 @@ fn plain_english_transition_and_timing_labels_match_presets() {
     assert_eq!(timing_label(&e, 0, None), "Wait for my click");
     assert!(e.set_cue_stay_seconds(0, 10.0));
     assert_eq!(timing_label(&e, 0, Some(0.0)), "Stay for 10 s");
+}
+
+/// A show made on two songs of a minute each, a bar every two seconds, with these parts.
+fn made_on(songs: [&[(f64, f64, PartKind)]; 2]) -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    for (n, parts) in songs.into_iter().enumerate() {
+        let path = format!("song-{n}.flac");
+        e.project.beatmap.set(SongBeat {
+            path: path.clone(),
+            bpm: 120.0,
+            bars: (0..30).map(|bar| f64::from(bar) * 2.0).collect(),
+            energy: vec![0.5; 30],
+            parts: parts
+                .iter()
+                .map(|&(from, to, kind)| SongPart {
+                    from,
+                    to,
+                    kind,
+                    ..SongPart::default()
+                })
+                .collect(),
+            ..SongBeat::default()
+        });
+        e.project.soundtrack.tracks.push(Track {
+            path,
+            title: String::new(),
+            seconds: 60.0,
+        });
+    }
+    e.make_show(120.0);
+    assert!(e.has_made_show(), "heard already: made at once");
+    e
+}
+
+fn timing_labels(e: &Editor) -> Vec<String> {
+    let cues = &e.project.cues;
+    let times = start_times(cues);
+    (0..cues.len())
+        .filter(|&i| !cues[i].is_hit())
+        .map(|i| timing_label(e, i, times.get(i).copied()))
+        .collect()
+}
+
+#[test]
+fn a_made_moment_is_named_by_its_start_and_the_song_part_it_is_on() {
+    // The big part begins between two bars: its moment starts on the bar before it, and is
+    // still the big part's, not the start's.
+    let first: &[(f64, f64, PartKind)] = &[
+        (0.0, 16.7, PartKind::Start),
+        (16.7, 32.0, PartKind::Big),
+        (32.0, 60.0, PartKind::Break),
+    ];
+    let mut e = made_on([first, &[(0.0, 60.0, PartKind::Quiet)]]);
+    assert_eq!(
+        timing_labels(&e),
+        [
+            "At 0:00 - Start",
+            "At 0:16 - Big",
+            "At 0:32 - Break",
+            "At 1:00 - Quiet",
+            "Wait for my click",
+        ]
+    );
+    // A part with no name leaves no dash behind.
+    e.project.beatmap.songs[1].parts.clear();
+    assert_eq!(timing_labels(&e)[3], "At 1:00");
 }
 
 #[test]

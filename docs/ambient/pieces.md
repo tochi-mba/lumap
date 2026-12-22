@@ -50,6 +50,7 @@ The piece you picked opens under the room picture.
 | *Bring forward*, *Send back* | Its place in the stack |
 | *Whole surface* | Makes a small piece fill its surface |
 | *Piece sound* | Silent, a built-in sound or its own file |
+| *From here...* | Where along the wall [the sound comes from](sound.md#put-a-sound-somewhere-by-hand), and how far away |
 | The strip of 24 hours | The parts of the day it shows in. *All day* clears them |
 | *Layers* | More looks over it. *Add layer* lays one on |
 

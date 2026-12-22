@@ -10,7 +10,7 @@ added: 2026-12-22
 ---
 Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, nothing was run.
 
-**What is true today.** F1 opens the list of keys (`editor/shortcuts.rs`); the `?` in the top bar does something else. `docs/get-started/window.md` says F1 or `?` jump "straight to the matching guide page".
+**What is true today.** F1 opens the list of keys (`editor/shortcuts.rs`); the `?` after the workspace tabs opens the guide page of the workspace you are in. `docs/get-started/window.md`, "Built-in help", says the same: "Press `F1` or `?`, while you are not typing, for the list of keyboard shortcuts."
 
 **What a person meets.** Somebody is stuck in Rig, presses F1 as in any program, and gets a table of keys.
 
@@ -23,5 +23,5 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 ## Docs & ADRs to update
 
 - `docs/get-started/window.md`, `docs/reference/shortcuts.md`, the card contextual-help-and-offline-docs.
-- `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
+- `CHANGELOG.md` and the 0.16.1 notes (`docs/reference/whats-new/0-16.md`, D5) if a person would notice.
 - ADR: none expected unless the change alters a file format or a protocol.

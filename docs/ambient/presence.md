@@ -31,6 +31,13 @@ room. Presence uses the camera you already have. It looks for movement, and noth
 | *Presence: Dark* | Nobody for 15 minutes | The pieces are off, but for a faint glow so that the camera can still see |
 | *Presence: Cannot see* | The camera's picture is too dark to tell | It stays as it was |
 | *Presence: Manual only* | There is no camera picture | As bright as you set it. You run the room by hand |
+| *Presence: Active (held)*, *Presence: Resting (held)*, *Presence: Dark (held)* | The pictures stopped after presence had some | It stays as it was. After 30 seconds without pictures the scene is on as you set it |
+
+While the camera cannot tell, a line on the card says when somebody was last seen and why: *Last seen 4 min ago.
+The camera's picture has stopped.* "Cannot see" is never counted as "nobody is here".
+
+Presence goes by movement, not by people. A television, a swaying curtain or a pet in the camera's view counts as
+somebody, even on the less sensitive setting. Point the camera away from them.
 
 A hand the camera follows, a controller in use and a touch on the phone remote count as somebody too.
 

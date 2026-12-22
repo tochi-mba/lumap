@@ -242,3 +242,58 @@ fn no_camera_at_all_still_leaves_the_room_to_be_run_by_hand() {
     assert!(e.presence.seeing);
     assert!(!e.presence.paused);
 }
+
+#[test]
+fn a_held_room_says_when_somebody_was_last_seen_and_why_it_cannot_tell() {
+    let mut e = room();
+    frame(&mut e, 0.0, None);
+    assert_eq!(e.presence_held_line(0.0), None, "no camera to wait for");
+    frame(&mut e, 1.0, see(0.0));
+    frame(&mut e, 2.0, None);
+    let line = e.presence_held_line(2.0).unwrap();
+    assert!(line.starts_with("Nobody seen yet."), "{line}");
+
+    // Somebody is seen, sits still, and the picture stops with them in the room.
+    frames(&mut e, 3.0, 10.0, see(0.5));
+    let last = 9.5;
+    frames(&mut e, 10.0, 12.0, see(0.0));
+    assert_eq!(e.presence_held_line(12.0), None, "it can tell");
+    frames(&mut e, 12.0, 14.0, None);
+    assert_eq!(
+        e.presence_held_line(14.0).unwrap(),
+        "Last seen less than a minute ago. The camera's picture has stopped. Holding the room \
+         as it was."
+    );
+    // The time is the time by the clock, held or not, and the room is never called empty.
+    frames(&mut e, 14.0, last + 245.0, None);
+    assert_eq!(e.presence_state(), PresenceState::Active);
+    assert_eq!(
+        e.presence_held_line(last + 245.0).unwrap(),
+        "Last seen 4 min ago. The camera's picture has stopped. The scene is on as you set it \
+         until the camera is back."
+    );
+    let hours = e.presence_held_line(last + 7300.0).unwrap();
+    assert!(hours.starts_with("Last seen 2 h ago."), "{hours}");
+    assert!(!fired_since(&e, "empty", 0.0));
+    frame(&mut e, 300.0, see(0.0));
+    assert_eq!(e.presence_held_line(300.0), None, "the picture is back");
+}
+
+#[test]
+fn an_hour_of_a_picture_too_dark_to_judge_is_never_an_empty_room() {
+    let mut e = room();
+    frames(&mut e, 0.0, 5.0, see(0.5));
+    frames(&mut e, 5.0, 3605.0, Some(PresenceReading::cannot_see()));
+    assert_eq!(e.presence_state(), PresenceState::Active);
+    assert_eq!(e.presence_look().shown_level(), 1.0);
+    assert_eq!(e.empty_room_minutes(), 0);
+    assert!(!fired_since(&e, "empty", 0.0) && !fired_since(&e, "resting", 0.0));
+    assert_eq!(
+        e.presence_held_line(3605.0).unwrap(),
+        "Last seen 1 h ago. The camera's picture is too dark to judge. Holding the room as it \
+         was."
+    );
+    // The light comes on in a room everybody has left: it rests after the usual quiet time.
+    frames(&mut e, 3605.0, 3620.0, see(0.0));
+    assert_eq!(e.presence_state(), PresenceState::Resting);
+}

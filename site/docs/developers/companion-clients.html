@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details open><summary>Developers</summary><ul>
+            <li><a href="build-on-lumap.html">Build on lumap</a></li>
             <li><a href="game-kit.html">The game kit</a></li>
-            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="companion.html">The companion API</a></li>
             <li><a href="companion-clients.html" aria-current="page">Companion clients for Python and Node</a></li>
             <li><a href="mcp.html">MCP</a></li>
@@ -192,6 +193,7 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
           <li class="level-2"><a href="#python">Python</a></li>
           <li class="level-2"><a href="#node">Node</a></li>
           <li class="level-2"><a href="#where-it-may-stand">Where it may stand</a></li>
@@ -201,25 +203,61 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">Companion clients for Python and Node</li></ol></nav>
 <h1 id="companion-clients-for-python-and-node">Companion clients for Python and Node</h1>
 <p>Move a character on the wall and make it speak, from a few lines of script.</p>
-<p><strong>Export Companion SDK...</strong> in the <em>AI Companion</em> card writes both clients into a folder, with nothing
-else to install. (An <strong>SDK</strong> is a folder of ready-made code and examples for connecting your own
+<p><strong>Export Companion SDK…</strong> writes both clients into a folder, with nothing else to install. It is on the
+<em>AI Companion</em> card in Interactive, under <em>More</em>, on the <em>Connect AI (MCP &amp; SDK)</em> tab. (An <strong>SDK</strong> is a folder of ready-made code and examples for connecting your own
 program to something.) What each call does is in <a href="companion.html">The companion API</a>.</p>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Turn on the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>: tick <em>Enable AI Companion</em> on the card.</li>
+<li>Start the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> with <strong>Start remote</strong> on the <strong>Phone remote</strong> card (Perform, <strong>Control</strong> tab).
+The clients talk to the same server. Export the folder after this, so the clients know its address.</li>
+<li>Under <em>Who is this link for?</em> choose <em>Room remote</em> and press <em>Copy plain link</em>, or <em>Copy remote URL</em>
+when the plain link is not there. What stands between <code>token=</code> and <code>&amp;role=</code> is your <a class="term" data-term="token" href="lab.html">token</a>. Keep it out
+of files you share. Stopping the remote, or closing lumap, makes new tokens.</li>
+<li>Put the token in a variable called <code>LUMAP_TOKEN</code>, where the examples read it.</li>
+</ol>
+<p>The clients do not send a token yet, and lumap answers <code>401</code> without one. Until they do, the examples add
+it themselves, and only to what goes to lumap: a script that also talks to another service must not hand
+it your token.</p>
+<p>The clients use the address of this computer on your network, over plain <code>http</code>. When the script runs on the
+same computer, give them <code>&quot;http://127.0.0.1:8080&quot;</code> instead, as the examples do, and the token stays on it.</p>
 <h2 id="python">Python <a class="heading-link" href="#python" aria-label="Link to: Python"><span aria-hidden="true">#</span></a></h2>
-<div class="code-block"><button class="copy-button" type="button" data-copy="from lumap_companion import CompanionClient&#10;&#10;ai = CompanionClient()&#10;ai.move(0.62, 0.38, surface=&quot;wall-right&quot;)&#10;ai.say(&quot;Stage calibrated!&quot;, mood=&quot;happy&quot;, speak=True)&#10;ai.card(title=&quot;Rig&quot;, bullets=[&quot;60 fps&quot;, &quot;12 cues&quot;], progress=1.0)&#10;events = ai.events(since=0)">Copy</button><pre tabindex="0"><code class="language-python">from lumap_companion import CompanionClient
+<div class="code-block"><button class="copy-button" type="button" data-copy="import os&#10;import urllib.request&#10;from lumap_companion import CompanionClient&#10;&#10;ai = CompanionClient(&quot;http://127.0.0.1:8080&quot;)&#10;&#10;class LumapToken(urllib.request.BaseHandler):&#10;    def http_request(self, request):&#10;        if request.full_url.startswith(ai.base_url + &quot;/&quot;):&#10;            request.add_unredirected_header(&quot;Authorization&quot;, &quot;Bearer &quot; + os.environ[&quot;LUMAP_TOKEN&quot;])&#10;        return request&#10;&#10;urllib.request.install_opener(urllib.request.build_opener(LumapToken()))&#10;&#10;ai.move(0.62, 0.38, surface=&quot;wall-right&quot;)&#10;ai.say(&quot;Stage calibrated!&quot;, mood=&quot;happy&quot;, speak=True)&#10;ai.card(title=&quot;Rig&quot;, bullets=[&quot;60 fps&quot;, &quot;12 cues&quot;], progress=1.0)&#10;events = ai.events(since=0)">Copy</button><pre tabindex="0"><code class="language-python">import os
+import urllib.request
+from lumap_companion import CompanionClient
 
-ai = CompanionClient()
+ai = CompanionClient(&quot;http://127.0.0.1:8080&quot;)
+
+class LumapToken(urllib.request.BaseHandler):
+    def http_request(self, request):
+        if request.full_url.startswith(ai.base_url + &quot;/&quot;):
+            request.add_unredirected_header(&quot;Authorization&quot;, &quot;Bearer &quot; + os.environ[&quot;LUMAP_TOKEN&quot;])
+        return request
+
+urllib.request.install_opener(urllib.request.build_opener(LumapToken()))
+
 ai.move(0.62, 0.38, surface=&quot;wall-right&quot;)
 ai.say(&quot;Stage calibrated!&quot;, mood=&quot;happy&quot;, speak=True)
 ai.card(title=&quot;Rig&quot;, bullets=[&quot;60 fps&quot;, &quot;12 cues&quot;], progress=1.0)
 events = ai.events(since=0)</code></pre></div>
 <h2 id="node">Node <a class="heading-link" href="#node" aria-label="Link to: Node"><span aria-hidden="true">#</span></a></h2>
-<div class="code-block"><button class="copy-button" type="button" data-copy="import { CompanionClient } from &quot;./lumap_companion.mjs&quot;;&#10;&#10;const ai = new CompanionClient();&#10;await ai.move({ x: 0.62, y: 0.38, surface: &quot;wall-right&quot; });&#10;await ai.say(&quot;Stage calibrated!&quot;, &quot;happy&quot;, 5.0, true);&#10;const zones = await ai.zones();&#10;const frame = await ai.viewPng();">Copy</button><pre tabindex="0"><code class="language-js">import { CompanionClient } from &quot;./lumap_companion.mjs&quot;;
+<div class="code-block"><button class="copy-button" type="button" data-copy="import { CompanionClient } from &quot;./lumap_companion.mjs&quot;;&#10;&#10;const ai = new CompanionClient(&quot;http://127.0.0.1:8080&quot;);&#10;&#10;const plainFetch = globalThis.fetch;&#10;globalThis.fetch = (url, options = {}) =&gt; {&#10;  if (!String(url).startsWith(`${ai.baseUrl}/`)) return plainFetch(url, options);&#10;  const headers = { ...options.headers, Authorization: `Bearer ${process.env.LUMAP_TOKEN}` };&#10;  return plainFetch(url, { ...options, headers });&#10;};&#10;&#10;await ai.move({ x: 0.62, y: 0.38, surface: &quot;wall-right&quot; });&#10;await ai.say(&quot;Stage calibrated!&quot;, &quot;happy&quot;, 5.0, true);&#10;const zones = await ai.zones();&#10;const frame = await ai.viewPng();">Copy</button><pre tabindex="0"><code class="language-js">import { CompanionClient } from &quot;./lumap_companion.mjs&quot;;
 
-const ai = new CompanionClient();
+const ai = new CompanionClient(&quot;http://127.0.0.1:8080&quot;);
+
+const plainFetch = globalThis.fetch;
+globalThis.fetch = (url, options = {}) =&gt; {
+  if (!String(url).startsWith(`${ai.baseUrl}/`)) return plainFetch(url, options);
+  const headers = { ...options.headers, Authorization: `Bearer ${process.env.LUMAP_TOKEN}` };
+  return plainFetch(url, { ...options, headers });
+};
+
 await ai.move({ x: 0.62, y: 0.38, surface: &quot;wall-right&quot; });
 await ai.say(&quot;Stage calibrated!&quot;, &quot;happy&quot;, 5.0, true);
 const zones = await ai.zones();
 const frame = await ai.viewPng();</code></pre></div>
+<p>The Python client raises an error when lumap refuses. The Node client hands you the answer, so look for
+<code>error</code> in it.</p>
 <h2 id="where-it-may-stand">Where it may stand <a class="heading-link" href="#where-it-may-stand" aria-label="Link to: Where it may stand"><span aria-hidden="true">#</span></a></h2>
 <p>Every move keeps off places that are out of focus, in shadow, cluttered, not mapped, or that you
 marked as a <a class="term" data-term="dead-zone" href="../interactive/companion.html">dead zone</a>. <em>What your AI sees</em> in the <em><a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a></em> card shows the picture it gets: the
@@ -233,7 +271,7 @@ clean picture, the wall as it really looks, both side by side, or with the unrea
             <a class="prev" rel="prev" href="companion.html"><span>Previous</span>The companion API</a>
             <a class="next" rel="next" href="mcp.html"><span>Next</span>MCP</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion-clients.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Companion%20clients%20for%20Python%20and%20Node&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion-clients.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion-clients.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Companion%20clients%20for%20Python%20and%20Node&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion-clients.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

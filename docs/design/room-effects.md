@@ -84,7 +84,7 @@ plays or a scan is going. While the ambient scene is on the wall, it waits for
   is out of focus. Each says why.
 - **Places better left dark** are cables and clutter. You can light them anyway.
 - **Yours** on a row means a surface you made already lights that edge. A click selects it.
-- **A light you changed** is hidden in **Layers** when you turn it off, not deleted.
+- A light you changed is hidden in **Layers** when you turn it off, not deleted.
 - **After a new scan** a lit edge stays lit and keeps its row, also when the new scan misses it.
 
 ## Light and relief
@@ -131,7 +131,8 @@ Four more room effects are simulations that run from the scan alone and answer t
 ledges and lips, runs along them and pours off their ends (faster the deeper the pool) and
 over their fronts when full; *Bioluminescent overgrowth* (`shadow_vines`) grows glowing vines
 out of the rims of the patches the projector's light never reached (and the room's corners)
-that creep along its real edges; *Room wave tank* (`acoustic_ripples`) turns the wall into
+that creep along its real edges, spread until they are over most of the wall in a minute or
+two, and from then on wither and grow again; *Room wave tank* (`acoustic_ripples`) turns the wall into
 water whose waves bounce off the room's edges and ledges, slow over what stands off the wall
 and die in its blind spots, only the crests lit; *Perching fireflies* (`fireflies`) settle on
 the tops of the ledges and in the corners, the darker the wall the better, and come to flash

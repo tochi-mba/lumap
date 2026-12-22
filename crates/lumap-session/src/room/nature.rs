@@ -151,6 +151,7 @@ pub(super) fn render(
         raw_beat: signals.raw_beat(react),
         intensity: look.tuning.intensity,
         respect_clutter: look.tuning.respect_clutter,
+        real_dt: Some(dt as f32),
     };
     let pace = if look.speed.is_finite() {
         f64::from(look.speed.max(0.0))

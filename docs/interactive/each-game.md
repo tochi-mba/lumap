@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [room-games.md, players.md, game-mode.md]
 ---
 # The room games, one by one
 
-What you do in each of the seven games, and how it is won.
+What you do in each of the games, and how it is won.
 
 How to move and press, and how many can play: [the built-in room games](room-games.md).
 
@@ -56,6 +56,24 @@ The beat is the song's while one from the soundtrack plays that lumap has listen
 show, or finding its tempo, listens to it). With no such song the game keeps a steady beat of its
 own, ticks it, and says so on the wall before you start. Everybody catches
 for their own score.
+
+## Pass it on
+
+Two to eight people stand in a ring with one controller. Left and right set how many you are, then
+press to start. The controller ticks, in the speakers and in your hand, faster and faster. Hand it to
+the next person, who presses to take it: the wall and the controller's light turn their colour.
+Whoever has it at the bang is out, and the last one left wins. Nobody can say when the bang comes, and
+it is another time every round. You have to hold it for a little over half a second before it can go on.
+
+After a bang the ticking stops and the wall says who is next. Take your time: nothing starts until that
+person has the controller and presses.
+
+It needs no camera, and any controller plays: one without a light only ticks. Nothing flashes: the
+bang is a sound, a long buzz and one slow glow. A press counts once the words on the wall have been
+there for a little over half a second, so hurried presses cannot make them blink.
+
+A phone that plays can start it and take it, but not set how many you are: do that with the controller
+or the arrow keys.
 
 ## Mote Fetch
 

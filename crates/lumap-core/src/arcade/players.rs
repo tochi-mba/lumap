@@ -37,7 +37,8 @@ pub fn player_rgb(seat: u8) -> [u8; 3] {
 #[allow(clippy::cast_possible_truncation)]
 pub const fn most_players(kind: GameKind) -> u8 {
     match kind {
-        GameKind::RoomBreaker => 1,
+        // Pass it on is one controller in turn, whoever holds it.
+        GameKind::RoomBreaker | GameKind::PassItOn => 1,
         GameKind::LightChase
         | GameKind::EchoTheRoom
         | GameKind::CoolWall
@@ -201,6 +202,7 @@ mod tests {
     fn every_game_takes_somebody() {
         assert!(GameKind::ALL.iter().all(|k| most_players(*k) >= 1));
         assert_eq!(most_players(GameKind::RoomBreaker), 1);
+        assert_eq!(most_players(GameKind::PassItOn), 1, "it is handed round");
         assert_eq!(usize::from(most_players(GameKind::LightChase)), MAX_PLAYERS);
     }
 

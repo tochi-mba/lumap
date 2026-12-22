@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -296,8 +297,13 @@ fades take three seconds and work during a show too. A hand on the fader stops t
 <h2 id="undo-and-what-is-moved-live">Undo and what is moved live <a class="heading-link" href="#undo-and-what-is-moved-live" aria-label="Link to: Undo and what is moved live"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Undo takes back what you edited.</strong> A value that a controller, a phone or a <a class="term" data-term="cue" href="cues.html">cue</a> has moved since stays where it is
 now. Redo does the same.</p>
-<p>So you can undo a surface you added an hour ago, and this evening's faders stay where the hands on them left them. The
-status line says so: <em>Undone. Logo opacity stays as it was set live.</em> A film that plays goes on playing.</p>
+<p>So you can undo a surface you added an hour ago, and the faders of this evening stay where the hands
+on them left them. If you set a value yourself and a controller moved it after that, Undo leaves it
+too, and the status line says so: <em>Undone. Logo opacity stays as it was set live.</em> If you set it after
+the controller did, it is your edit, and Undo puts it back to where the controller had it. A film
+that plays goes on playing.</p>
+<p>What a cue set goes with the cue: undo the step that made the cue (<em><a class="term" data-term="show-maker" href="show-maker.html">Make the show</a></em>, for one), and what
+it had set goes back too, unless a hand or another cue has moved it since.</p>
 <h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><a href="../reference/troubleshooting.html#osc-messages-do-not-arrive">OSC messages do not arrive</a></li>
@@ -315,7 +321,7 @@ status line says so: <em>Undone. Logo opacity stays as it was set live.</em> A f
             <a class="prev" rel="prev" href="show-maker.html"><span>Previous</span>The show maker</a>
             <a class="next" rel="next" href="go-live.html"><span>Next</span>Go live</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/control.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20and%20MIDI&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcontrol.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/control.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20and%20MIDI&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcontrol.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

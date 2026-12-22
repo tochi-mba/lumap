@@ -6,7 +6,7 @@ related: [corner-pin.md, canvas.md]
 
 Bend a surface round a pillar or a curved wall.
 
-A surface with straight sides cannot follow a curve. Bending turns it into a **Bezier mesh**: a net of
+A surface with straight sides cannot follow a curve. Bending turns it into a Bezier mesh: a net of
 points you can pull one by one.
 
 **Before you start:** a [surface](surfaces.md) whose four corners are already

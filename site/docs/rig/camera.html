@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -362,13 +363,18 @@ show file. Three things can send a picture further, and each is off until you tu
 <li><strong>The Co-Pilot</strong> sends a room photo to Claude only with <strong>Allow sending room photos to Claude</strong> ticked. A step that
 needs a photo asks first, with <strong>Allow photos &amp; approve</strong>.</li>
 <li><strong>The AI Companion</strong> sees the simulated wall, not the camera, unless <strong>Allow AI to access live camera</strong> is ticked or
-the <strong>Open room</strong> privacy tier is chosen. See <a href="../developers/companion.html">the AI Companion</a>.</li>
+the <strong>Open room</strong> privacy tier is chosen. Then a program that asks the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> for the companion's view gets
+the camera's picture only for 30 seconds after a person asks that program something: by voice, in lumap or on a
+paired phone. A program that only asks for the picture gets none, and nor does a guest's phone open it. What lumap
+does by itself (<em>Quiet for an hour</em>, <em>dimmer</em>) goes to no program, so it opens nothing. Unticking it, turning the
+companion off, or opening another show takes that picture down at once. See
+<a href="../developers/companion.html">the AI Companion</a>.</li>
 <li><strong>The lab.</strong> <code>lumap --lab</code> serves camera photos to programs on this computer only. See
 <a href="../developers/lab.html">the lab</a>.</li>
 </ul>
 <details>
 <summary>How it works</summary>
-<p>With the companion's view on the live camera and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> on, a program that asks the remote for the
+<p>With the companion's view on the live camera and the phone remote on, a program that asks the remote for the
 companion's view (<code>/api/companion/view.png</code>) gets the camera's picture up to twice a second, whether or not anyone is
 talking to the companion. Unticking it (or the permission going off any other way), turning the companion off, or
 opening another show takes that picture down at once. The remote then answers with no picture until a new one is
@@ -510,7 +516,7 @@ watches for the phone, and offers <strong>Use this phone camera</strong> when it
             <a class="prev" rel="prev" href="test-patterns.html"><span>Previous</span>Test patterns</a>
             <a class="next" rel="next" href="camera-check.html"><span>Next</span>Check that a camera sees the wall</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20camera&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20camera&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

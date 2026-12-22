@@ -83,6 +83,13 @@ pub(super) fn vision_section(
         ui.checkbox(&mut allow_ambient, "Let the AI change the ambient scene");
         ui.checkbox(&mut allow_override, "Let external AI override view filters");
     });
+    if allow_cam {
+        ui.label(
+            RichText::new(super::companion_menu::CAMERA_WHEN)
+                .weak()
+                .small(),
+        );
+    }
 
     if cfg != editor.project.companion.vision
         || allow_cam != editor.project.companion.allow_camera_view

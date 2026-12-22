@@ -125,7 +125,9 @@ impl LumapApp {
     /// meant to see the wall at all.
     pub(crate) fn scan_waits(&mut self, kind: Kind, projector: Option<&str>) -> bool {
         let scanning = self.scan.as_ref().is_some_and(|s| !s.finished());
-        if kind == Kind::Drift || !self.settings.prove_camera || scanning || self.editor.show_mode {
+        // `start_scan` refuses these at once: no scan is kept waiting for them to end.
+        let refused = self.editor.show_mode || self.editor.project.blackout;
+        if kind == Kind::Drift || !self.settings.prove_camera || scanning || refused {
             return false;
         }
         let Some(main) = self.camera_device() else {

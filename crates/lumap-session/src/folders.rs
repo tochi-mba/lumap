@@ -27,7 +27,7 @@ const ALIVE: &str = ".alive";
 const UNMARKED_GRACE: Duration = Duration::from_hours(24);
 
 /// This process's sandbox and the open, locked marker that says it is alive.
-static SANDBOX: OnceLock<(PathBuf, Option<File>)> = OnceLock::new();
+static SANDBOX: OnceLock<(PathBuf, Option<Held>)> = OnceLock::new();
 
 /// The temporary folder a test build keeps everything in, one per test process.
 ///
@@ -49,24 +49,39 @@ pub fn sandbox_root() -> PathBuf {
 }
 
 /// Makes `root` and locks its marker, keeping the file open so the lock lasts.
-fn hold_alive(root: &Path) -> Option<File> {
+fn hold_alive(root: &Path) -> Option<Held> {
     hold_lock(&root.join(ALIVE)).ok()
 }
 
+/// A lock taken by [`hold_lock`], held until this is dropped.
+#[derive(Debug)]
+#[must_use = "the lock is let go when this is dropped"]
+pub struct Held(File);
+
+impl Drop for Held {
+    /// Unlocks, and does not only close the file: a program being started on another thread has a
+    /// copy of it for a moment, and closing ours alone would leave the lock with that copy.
+    fn drop(&mut self) {
+        // Failing that, the lock goes with the last copy, when the file closes.
+        let _ = self.0.unlock();
+    }
+}
+
 /// Opens the marker file at `path` (making it and its folder when missing) and takes the
-/// system's exclusive lock on it, without waiting. The lock lasts while the returned file is
-/// open, and the system lets go of it when the process ends, however it ends: a crash, a
+/// system's exclusive lock on it, without waiting. The lock lasts until the returned [`Held`]
+/// is dropped, and the system lets go of it when the process ends, however it ends: a crash, a
 /// `process::exit` or being killed. So a locked marker is a live process, never a leftover.
 ///
 /// The file is opened the way the standard library opens every file, not handed down to
-/// programs this process starts, so a child (ffmpeg, a restarted lumap) never holds it.
+/// programs this process starts, so a child (ffmpeg, a restarted lumap) never keeps it. For the
+/// moment before a child's program runs it does have a copy, which is why [`Held`] unlocks.
 ///
 /// # Errors
 ///
 /// [`std::fs::TryLockError::WouldBlock`] while another open file holds the lock (another
 /// process, or another handle of this one), and [`std::fs::TryLockError::Error`] when the
 /// folder or file cannot be made or opened.
-pub fn hold_lock(path: &Path) -> Result<File, std::fs::TryLockError> {
+pub fn hold_lock(path: &Path) -> Result<Held, std::fs::TryLockError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(std::fs::TryLockError::Error)?;
     }
@@ -77,7 +92,7 @@ pub fn hold_lock(path: &Path) -> Result<File, std::fs::TryLockError> {
         .open(path)
         .map_err(std::fs::TryLockError::Error)?;
     marker.try_lock()?;
-    Ok(marker)
+    Ok(Held(marker))
 }
 
 /// Removes every sandbox in `temp` but `own` whose process has ended: its marker is not
@@ -267,6 +282,24 @@ mod tests {
             hold_lock(&blocked.join("x.lock")),
             Err(std::fs::TryLockError::Error(_))
         ));
+    }
+
+    #[test]
+    fn a_lock_let_go_is_free_although_a_program_just_started_has_a_copy_of_its_file() {
+        let marker = sandbox_root().join("copied-lock-test").join("x.lock");
+        let held = hold_lock(&marker).unwrap();
+        // What a program being started has until it runs: another handle on the same open file.
+        let copy = held.0.try_clone().unwrap();
+        assert!(matches!(
+            hold_lock(&marker),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
+        drop(held);
+        let next = hold_lock(&marker).unwrap();
+        // The copy going takes nothing from whoever holds it now.
+        drop(copy);
+        assert!(hold_lock(&marker).is_err());
+        drop(next);
     }
 
     #[test]

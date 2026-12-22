@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
-
 Build it on one surface first. The spinner that lives in the room's corners and hums with the
 music uses the same web.
 
@@ -135,3 +134,5 @@ Split when taken.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, crew5): Decided 22 Dec (lead): it starts with a thread or two already drawn, never blank; a look that shows nothing for its first second reads as broken. Written and read but taken out of the batch: all_45_looks_render_end_to_end_through_source_set_and_scene fails on its blank first second. A builder starts from that failing test.

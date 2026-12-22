@@ -230,9 +230,9 @@ fn version_and_licence(listed: &Listed) -> String {
         );
     }
     // Only the id and the number go in the address: neither needs escaping there.
-    let _ = write!(
+    let _ = writeln!(
         out,
-        "      <p><a href=\"{REPOSITORY}/issues/new?title=The%20Shelf%3A%20{}%20version%20{}&amp;body=What%20is%20wrong%3F\">Something wrong with this?</a> It opens a form on GitHub, which needs a free account.</p>\n",
+        "      <p><a href=\"{REPOSITORY}/issues/new?title=The%20Shelf%3A%20{}%20version%20{}&amp;body=What%20is%20wrong%3F\">Something wrong with this?</a> It opens a form on GitHub, which needs a free account.</p>",
         listed.id, thing.version
     );
     out

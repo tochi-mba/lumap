@@ -174,10 +174,11 @@
             <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -253,7 +254,7 @@ is on, or the master is at 0.</p>
 <li>Look at the <a class="term" data-term="output-pill" href="../get-started/top-bar.html">output pill</a> on the right of the top bar. <code>Output: Off</code> means no projector window
 is open: click it and press <strong>Turn the wall on</strong>. <code>NOT FULL SCREEN</code> means a window does not fill
 its display: turn the wall off and on again.</li>
-<li>If the line above the canvas says <em>The wall is black. Blackout is on.</em>, press <kbd>B</kbd> (or <strong>End blackout</strong>).</li>
+<li>If the line above the canvas says <em>The wall is black.</em> <em>Blackout is on.</em>, press <kbd>B</kbd> (or <strong>End blackout</strong>).</li>
 <li>Press <kbd>F10</kbd>. If it says <em>Blackout is on: the wall stays dark until it is lifted</em> or <em>The
 master is at 0: nothing will be seen</em>, press <strong>Lift the blackout</strong> or <strong>Master to full</strong>.</li>
 <li>Press <kbd>I</kbd> (<strong>Identify</strong>): each projector flashes its name on its wall. A name on the wrong
@@ -314,8 +315,10 @@ scan: its light lands 12 px across and 3 px down from where it did ... Put it ba
 again.</em></p>
 <ol>
 <li>Press <strong>Put it back</strong> beside that sentence, on the bar <em>The projector was bumped. Put the
-picture back?</em>, or <strong>Re-align</strong> in the go-live check. Two photos with dots on the wall, and
-every surface moves back onto its object in one step (<strong>Undo</strong> takes it back).</li>
+picture back?</em>, or <strong>Re-align</strong> in the go-live check or in <em>It looks wrong</em>. Two photos with
+dots on the wall, and every surface moves back onto its object in one step (<strong>Undo</strong> takes it
+back). When the photos cannot tell, <em>It looks wrong</em> says why and offers <strong>Scan again</strong>. No scan
+starts until you press it: step out of the light first.</li>
 <li><em>Could not put P1 back, so nothing changed</em> with <em>Only 9 of 24 guard spots could be read</em>:
 something or somebody covers much of the wall, or the room is too bright. Step out of the
 light, dim the room and press <strong>Put it back</strong> again, or scan again.</li>
@@ -323,7 +326,7 @@ light, dim the room and press <strong>Put it back</strong> again, or scan again.
 undo (it was moved far, or something was moved with it). Scan again.</li>
 <li><em>Something in the room was moved (door), not P1: nothing changed</em>: one object moved, not the
 projector. Put it back where it was, or fit that surface again.</li>
-<li><em>The camera was moved, not P1</em>: the scan now fits where the camera stands; the surfaces did
+<li><em>The camera was moved, not P1: ...</em>: the scan now fits where the camera stands; the surfaces did
 not move.</li>
 <li><em>The wall is blacked out</em> or <em>A show is running</em>: lift the blackout, or stop the show, then
 press <strong>Put it back</strong>.</li>
@@ -581,7 +584,9 @@ that: wait, or scan the code, which needs no PIN.</p>
 <p>The editor shows the file's name and the reason. <em>project schema 5 is newer than this build
 supports</em> means the show was saved by a newer lumap: update lumap.</p>
 <ol>
-<li>Run <code>lumap validate show.lumap.toml</code> in a terminal: it lists what is wrong, with the line.</li>
+<li>Run <code>lumap validate show.lumap.toml</code> in a terminal. When the file cannot be read, it says where
+and why, as <code>show.lumap.toml:14:9: ...</code> (line 14, column 9). When it can be read, it lists what
+is wrong by the name of the surface, projector, content or <a class="term" data-term="cue" href="../perform/cues.html">cue</a>, without a line.</li>
 <li>A show saved by an older lumap is upgraded when it opens; <code>lumap migrate show.lumap.toml</code>
 rewrites the file in the current format.</li>
 </ol>
@@ -663,6 +668,8 @@ photos with dots, see <a href="#a-projector-was-bumped">A projector was bumped</
 then press <strong><a class="term" data-term="check-position" href="../rig/calibration-studio.html">Check position</a></strong>.</li>
 <li><em>There is no camera, so lumap could not check that the projector has not moved.</em> Plug the
 camera in, then press <strong>Check position</strong>.</li>
+<li><em>Last night's cue is back without its music. GO on the first cue starts the music.</em> The
+song does not start when the <a class="term" data-term="cue" href="../perform/cues.html">cue</a> comes back; run the first cue to hear it from its beginning.</li>
 <li><a class="term" data-term="show-mode" href="../perform/go-live.html">Show mode</a> is off: that is on purpose. Press <strong>Go live</strong> when you are ready.</li>
 <li>The card is missing from the welcome page: the show was never saved, or <em>Start fresh instead</em>
 hid it. Open the show from <strong>Open a show</strong> instead.</li>
@@ -737,7 +744,7 @@ line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) c
             <a class="prev" rel="prev" href="requirements.html"><span>Previous</span>System requirements</a>
             <a class="next" rel="next" href="whats-new/0-16.html"><span>Next</span>What's new in lumap 0.16</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

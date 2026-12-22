@@ -107,6 +107,9 @@ fn rig(url: Option<&str>) -> (Harness<'static, LumapApp>, Arc<Drawer>) {
         });
     }
     let mut h = harness(editor);
+    // The harness gives every editor a stand-in camera of its own: these are the ones whose
+    // addresses were said yes to and whose passwords the store above keeps.
+    h.state_mut().editor.cameras = Arc::clone(&cameras);
     h.state_mut().camera = listed(CameraHub::new(cameras));
     workspace(&mut h, "Rig");
     h.run_steps(3);

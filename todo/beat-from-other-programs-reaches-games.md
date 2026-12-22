@@ -54,3 +54,5 @@ Size: one change.
 ## Docs & ADRs to update
 
 - CHANGELOG.md if a person would notice; the page that describes it.
+
+Note (2026-12-22, lane-next): Written on the same branch as game-kit-carries-depth-and-photo, built by the lane and SENT BACK: editor::live::tests::a_game_gets_the_beat_of_another_program_s_music_and_is_told_when_it_stops fails, the game keeps being sent heard 1.000 after the music stopped (it was built together with pulse-beats-never-faster-than-three-a-second, which also changes adopt_services and the pulse: try it with and without). A builder starts from that test.

@@ -7,7 +7,7 @@ related: [co-pilot.md, ../developers/companion.md]
 Put a talking character on the wall.
 
 Two words on the card: **TTS** is text to speech, the computer reading words out loud.
-**Speech-to-text** is the other way round, a program that writes down what you say.
+Speech-to-text is the other way round, a program that writes down what you say.
 
 **AI Companion (`lumap.companion.v1`).** The Interactive workspace's *AI Companion* card plugs any
 assistant (HTTP/OSC/Lab or Python/Node SDK) into mapped room surfaces with an uploaded face or
@@ -117,6 +117,18 @@ list starts again with the next one. Only the newest 200 lines can be undone; an
 A message from a guest's phone with words such as "save", "delete", "scan", "camera", "blackout",
 "go live" or "undo" in it is refused before the companion sees it.
 
+## What it remembers
+
+Open "What it remembers" under the talk box to read every name the companion knows from this show,
+with how many there are beside it: what people call a surface ("the shelf" means logo) and the
+named spots on it ("keyhole" is a spot on logo). These are the words you can use when you tell it
+where to put something. They are kept in the show file, so they go with the show if you send it to
+someone, and an AI that answers for the companion can read them too.
+
+The list is for reading. To change a name, select the surface in **Design** and edit
+[**Also called**](../design/surfaces.md). What the Co-Pilot wrote down about a show is a list of its
+own, *Show notes*, in the [Co-Pilot](co-pilot.md)'s drawer; the companion does not use it.
+
 ## What your AI may see
 
 Nothing reaches your assistant from the wall unless *Enable AI vision feed* is ticked. These shape
@@ -156,8 +168,8 @@ the picture it gets:
   if a connected outside AI stops replying, stops with a plain sentence if *Companion day limit* is
   reached, and shows today's Claude cost on the Companion card. The limit is checked before a
   message goes to Claude: an answer already paid for is always said, and the next message is the
-  one refused. The day starts again at this computer's local midnight. With *Keep personal on
-  phone* on, an answer that streams in is one note in the phone's private inbox, filled in as it
+  one refused. The day starts again at this computer's local midnight. With *Keep personal
+  messages here* on, an answer that streams in is one note in the phone's private inbox, filled in as it
   arrives, not one note for every moment of it.
 
 *Developer plug-in (lumap.companion.v1)*, at the end of the card, saves the files a programmer needs

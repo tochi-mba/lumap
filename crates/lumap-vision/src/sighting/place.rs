@@ -21,6 +21,12 @@ const FEWEST: usize = 6;
 const SHARP: f64 = 0.65;
 /// Spots beside an edge, and spots in the middle of a square, that a measure of it takes.
 const MEASURED: usize = 4;
+/// Of the 25 places a square is read at, those that must lie in the picture for it to be in view.
+const IN_VIEW: usize = 13;
+/// And those that lumap's own drawing must leave free for it to be read. What a smaller rest says
+/// is mostly the light of the square beside it: with 4, on a wall over half of the picture each
+/// way, a square could stay dark for six seconds after what stood before it had gone.
+const READABLE: usize = 10;
 /// Spots the projection may stick out of the picture and still count as inside.
 const SLACK: f64 = 0.6;
 /// Squares wider for their height than they are, and narrower: a wall seen from the side.
@@ -79,8 +85,14 @@ pub(super) enum Found {
     Unclear,
 }
 
-/// Lays `patchwork` over `follow`. `aspect` is the picture's width over its height.
-pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found {
+/// Lays `patchwork` over `follow`. `aspect` is the picture's width over its height, `before` what
+/// was said of the squares last, for those that lumap's own drawing covers now.
+pub(super) fn lay(
+    follow: &Follow,
+    patchwork: &Patchwork,
+    aspect: f64,
+    before: Option<&[Square; SQUARES]>,
+) -> Found {
     let spots = Spots::new(&follow.how, &follow.skip);
     // One spot is this much wider than it is high.
     let wide = aspect * DOWN as f64 / ACROSS as f64;
@@ -92,7 +104,7 @@ pub(super) fn lay(follow: &Follow, patchwork: &Patchwork, aspect: f64) -> Found 
     if best.score < FITS {
         return Found::Nothing;
     }
-    let squares = squares(&best, &spots, patchwork);
+    let squares = squares(&best, &spots, patchwork, before);
     let in_view = squares.iter().filter(|s| **s != Square::OutOfView).count();
     let seen = squares.iter().filter(|s| **s == Square::Seen).count();
     if seen < FEWEST {
@@ -318,40 +330,70 @@ fn refine(rough: Fit, spots: &Spots<'_>, patchwork: &Patchwork) -> Fit {
     fit
 }
 
+/// The spots of the picture that the middle of `square` falls on. Its edges share their spots
+/// with the next one.
+fn middle_of(map: &Homography, square: usize) -> impl Iterator<Item = usize> + '_ {
+    let (col, row) = ((square % COLS) as f64, (square / COLS) as f64);
+    let at = |n: i32| 0.2 + 0.6 * f64::from(n) / 4.0;
+    (0..25).filter_map(move |i| {
+        let p = Vec2::new(
+            (col + at(i % 5)) / COLS as f64,
+            (row + at(i / 5)) / ROWS as f64,
+        );
+        let p = map.map(p)?;
+        let inside = (0.0..ACROSS as f64).contains(&p.x) && (0.0..DOWN as f64).contains(&p.y);
+        inside.then(|| p.y as usize * ACROSS + p.x as usize)
+    })
+}
+
+/// The squares in the picture of which too little is left to read when the spots `skip` are
+/// left out. `corners` are the projection's, `0..=1` both ways.
+pub(super) fn covered(corners: &[Vec2; 4], skip: &[bool]) -> [bool; SQUARES] {
+    let spots = corners.map(|p| Vec2::new(p.x * ACROSS as f64, p.y * DOWN as f64));
+    let Ok(map) = Homography::unit_square_to(spots) else {
+        return [false; SQUARES];
+    };
+    std::array::from_fn(|square| {
+        let all = middle_of(&map, square).count();
+        let left = middle_of(&map, square)
+            .filter(|s| !skip.get(*s).copied().unwrap_or(false))
+            .count();
+        all >= IN_VIEW && left < READABLE
+    })
+}
+
 /// What became of each square.
-fn squares(fit: &Fit, spots: &Spots<'_>, patchwork: &Patchwork) -> [Square; SQUARES] {
+fn squares(
+    fit: &Fit,
+    spots: &Spots<'_>,
+    patchwork: &Patchwork,
+    before: Option<&[Square; SQUARES]>,
+) -> [Square; SQUARES] {
     let mut out = [Square::OutOfView; SQUARES];
     let Ok(map) = Homography::unit_square_to(fit.quad) else {
         return out;
     };
     for (square, state) in out.iter_mut().enumerate() {
-        let (col, row) = ((square % COLS) as f64, (square / COLS) as f64);
-        let (mut inside, mut unmasked, mut follows) = (0.0, 0.0, 0.0);
-        for i in 0..25 {
-            // The middle of the square: its edges share their spots with the next one. Masked
-            // spots (steady dots/rings/text) are left out of the sum so they never make a lit
-            // square look dark.
-            let at = |n: i32| 0.2 + 0.6 * f64::from(n) / 4.0;
-            let p = Vec2::new(
-                (col + at(i % 5)) / COLS as f64,
-                (row + at(i / 5)) / ROWS as f64,
-            );
-            let Some(p) = map.map(p) else { continue };
-            if (0.0..ACROSS as f64).contains(&p.x) && (0.0..DOWN as f64).contains(&p.y) {
-                inside += 1.0;
-                let idx = p.y as usize * ACROSS + p.x as usize;
-                if !spots.is_skipped(idx) {
-                    unmasked += 1.0;
-                    follows += spots.how[idx];
-                }
+        // Masked spots (steady dots/rings/text) are left out of the sum so they never make a lit
+        // square look dark.
+        let (mut inside, mut unmasked, mut follows) = (0, 0, 0.0);
+        for spot in middle_of(&map, square) {
+            inside += 1;
+            if !spots.is_skipped(spot) {
+                unmasked += 1;
+                follows += spots.how[spot];
             }
         }
-        if inside >= 13.0 && unmasked >= 4.0 {
-            *state = if follows * patchwork.sign(square) / unmasked >= 0.35 {
+        if inside >= IN_VIEW && unmasked >= READABLE {
+            *state = if follows * patchwork.sign(square) / unmasked as f64 >= 0.35 {
                 Square::Seen
             } else {
                 Square::Dark
             };
+        } else if inside >= IN_VIEW {
+            // It lies in the picture, under what lumap draws there itself: nothing is read of it
+            // now, so what was said of it last stands until it is.
+            *state = before.map_or(Square::OutOfView, |b| b[square]);
         }
     }
     out

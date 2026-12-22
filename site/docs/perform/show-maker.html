@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -197,6 +198,7 @@
           <li class="level-2"><a href="#keep-your-own-pictures-in-it">Keep your own pictures in it</a></li>
           <li class="level-2"><a href="#make-it-again-after-a-change">Make it again after a change</a></li>
           <li class="level-2"><a href="#change-one-part-of-it">Change one part of it</a></li>
+          <li class="level-2"><a href="#the-part-each-surface-plays">The part each surface plays</a></li>
           <li class="level-2"><a href="#how-the-show-maker-chooses">How the show maker chooses</a></li>
           <li class="level-2"><a href="#the-scenes-it-picks-from">The scenes it picks from</a></li>
           <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
@@ -245,6 +247,33 @@ the wall moves with it.</li>
 <li>The hits are folded under their scene in the <strong>Cue list</strong>. The <strong>+</strong> on a scene shows its own, and
 <strong>List hits too</strong> shows them all.</li>
 </ul>
+<h2 id="the-part-each-surface-plays">The part each surface plays <a class="heading-link" href="#the-part-each-surface-plays" aria-label="Link to: The part each surface plays"><span aria-hidden="true">#</span></a></h2>
+<p>Every surface has a <strong>part</strong>, and its <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> says which: <em>Part in a made show: Star</em>.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The part each surface plays"><table class="api-table">
+<thead><tr><th scope="col">Part</th><th scope="col">What gets it</th><th scope="col">What a made show does with it</th></tr></thead>
+<tbody>
+<tr><td>Stage</td><td>The wall, or a big surface with none like it</td><td>Carries the big looks</td></tr>
+<tr><td>Star</td><td>A door, or else the biggest thing with a name of its own (<em>guitar</em>, <em>logo</em>)</td><td>Gets no looks of its own until the first big part, then comes in. With no big part, or alone on its projector, it is lit from the start</td></tr>
+<tr><td>Chorus</td><td>Two or more of like size and shape</td><td>Smaller looks</td></tr>
+<tr><td>Line</td><td>Something long and thin: a shelf, an edge</td><td>Smaller looks</td></tr>
+<tr><td>Reading place</td><td>Something wide, and high enough for words</td><td>Smaller looks</td></tr>
+<tr><td>Spark</td><td>Any other small thing</td><td>Smaller looks</td></tr>
+<tr><td>Keep dark</td><td>A hidden surface, or one called <em>cables</em>, <em>switch</em>, <em>socket</em> or <em>mirror</em></td><td>No looks of its own</td></tr>
+</tbody></table></div>
+<ul>
+<li>A door that is the biggest thing gets the hits of light as softly as a wall does.</li>
+<li>A look on a wall behind a surface kept dark still crosses it. So do the effects that follow a scanned room.</li>
+<li>lumap guesses the part from the surface's name, what you typed in <strong>Also called</strong>, its size and its shape. It
+knows English words only, and the sizes it goes by are first guesses.</li>
+<li>The last word of a name counts: a <em>light switch</em> is kept dark, a <em>cable car</em> is not.</li>
+<li>A name with <em>mirror</em>, <em>cot</em>, <em>crib</em> or <em>exit</em> as a word anywhere in it (but not <em>panel by the mirror</em>) is kept
+dark, as light there can dazzle somebody or hide the way out.</li>
+<li>This is a guess from a name, not a safety check. Look at what the light falls on before people come in.</li>
+<li>A <em>clock</em> or a <em>radiator</em> is lit like any small thing and is never the Star.</li>
+<li>If every surface is one lumap keeps dark, it makes no show and names them.</li>
+<li>You cannot choose a part yet. To change a part, change the name: call a box <em>the door</em> and it is the Star.</li>
+<li>A show you made before keeps what it has until you make it again.</li>
+</ul>
 <h2 id="how-the-show-maker-chooses">How the show maker chooses <a class="heading-link" href="#how-the-show-maker-chooses" aria-label="Link to: How the show maker chooses"><span aria-hidden="true">#</span></a></h2>
 <p>lumap listens to each song for three things:</p>
 <ul>
@@ -292,7 +321,7 @@ Those would blur away there.</p>
             <a class="prev" rel="prev" href="music.html"><span>Previous</span>Music</a>
             <a class="next" rel="next" href="control.html"><span>Next</span>OSC and MIDI</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/show-maker.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20show%20maker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fshow-maker.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/show-maker.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20show%20maker&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fshow-maker.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

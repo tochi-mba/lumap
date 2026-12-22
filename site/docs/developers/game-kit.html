@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details open><summary>Developers</summary><ul>
+            <li><a href="build-on-lumap.html">Build on lumap</a></li>
             <li><a href="game-kit.html" aria-current="page">The game kit</a></li>
-            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="film-kit.html">The film kit</a></li>
             <li><a href="companion.html">The companion API</a></li>
             <li><a href="companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="mcp.html">MCP</a></li>
@@ -230,12 +231,11 @@ Breaker</a> uses the same roles: a portal <a class="term" data-term="warp" href=
 <tr><td><code>stage.json</code></td><td>The room for a game, version 2 (below).</td></tr>
 <tr><td><code>stage_template.png</code></td><td>Every surface to scale, to line a scene up on.</td></tr>
 <tr><td><code>baked_warp.json</code>, <code>warp_&lt;projector&gt;.png</code>, <code>blend_&lt;projector&gt;.png</code></td><td>Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running.</td></tr>
-<tr><td><code>unity/*.cs</code></td><td><code>LumapStage</code> (loads <a class="term" data-term="stagejson" href="#stagejson-version-2">stage.json</a>, sizes the <a href="https://docs.unity3d.com/ScriptReference/RenderTexture.html">RenderTexture</a>, reloads on change), <code>LumapSpout</code> (gives the picture and its name to <a class="term" data-term="klakspout" href="unity.html">KlakSpout</a>'s sender), <code>LumapInput</code> (keys and buttons with either of Unity's input systems), <code>LumapWarpOutput</code> (the baked warp on a camera of its own), <code>LumapVisionOsc</code> (camera, players and phone gamepad over OSC), <code>LumapHaptics</code> (rumble and light bar), <code>LumapBakedWarpBinder</code> (feeds a warp material), <code>LumapRoomBreaker</code>.</td></tr>
+<tr><td><code>unity/*.cs</code></td><td><code>LumapStage</code> (loads <a class="term" data-term="stagejson" href="#stagejson-version-2">stage.json</a>, sizes the <a href="https://docs.unity3d.com/ScriptReference/RenderTexture.html">RenderTexture</a>, reloads on change), <code>LumapSpout</code> (gives the picture and its name to <a class="term" data-term="klakspout" href="unity.html">KlakSpout</a>'s sender), <code>LumapInput</code> (keys and buttons with either of Unity's input systems), <code>LumapWarpOutput</code> (the baked warp on a camera of its own), <code>LumapVisionOsc</code> (camera, players and phone gamepad over OSC), <code>LumapHaptics</code> (rumble and light bar), <code>LumapBakedWarpBinder</code> (feeds a warp material), <code>LumapSpatialAudio</code> (maps stage coordinates onto calibrated audio speakers), <code>LumapRoomBreaker</code>.</td></tr>
 <tr><td><code>unity/builtin</code>, <code>unity/urp</code>, <code>unity/hdrp</code></td><td>The baked warp shader for each pipeline.</td></tr>
 <tr><td><code>godot/</code></td><td><code>lumap_stage.gd</code>, <code>lumap_osc.gd</code>, <code>lumap_audio.gd</code>, and <code>lumap_baked_warp.gdshader</code>.</td></tr>
 <tr><td><code>touchdesigner/</code></td><td><code>lumap_touchdesigner.py</code>, a script that builds the network in TouchDesigner and knows this kit's folder: see <a href="touchdesigner.html">TouchDesigner, step by step</a>.</td></tr>
-<tr><td><code>unreal/</code></td><td><code>LumapStageAdapter.h</code> (C++ struct helper for <code>layout_profile</code> and <code>spatial_audio</code>).</td></tr>
-<tr><td><code>unity/*.cs</code></td><td>Also includes <code>LumapSpatialAudio.cs</code> (maps stage coordinates onto <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibrated</a> audio speakers).</td></tr>
+<tr><td><code>unreal/</code></td><td><code>LumapStageAdapter.h</code> (a C++ struct for <code>layout_profile</code> and <code>spatial_audio</code>). It comes with any Unity or Godot pack.</td></tr>
 <tr><td><code>README.md</code></td><td>What is in the kit, for this room: canvas size, <a class="term" data-term="spout" href="../design/media.html">Spout</a> name, ports, each surface's role.</td></tr>
 </tbody></table></div>
 <p>From the command line: <code>lumap export-stage &lt;show&gt; --out &lt;folder&gt; --complete</code>.</p>
@@ -278,11 +278,12 @@ walls, or multi-projector wrap-around rooms without hardcoding surface IDs:</p>
 solves 1..N viewport panes respecting <code>playable_bounds</code> and <code>min_aspect</code>; query helpers
 <code>get_primary_surface</code>, <code>get_surfaces_left_to_right</code>, <code>find_by_role_or_fallback</code>,
 <code>get_best_hud_position</code>, and <code>generate_ledge_colliders</code> provide safe single-wall fallbacks.</li>
-<li><strong>Engine starter helpers (<code>lumap_core::game</code>):</strong> <a class="term" data-term="unity" href="unity.html">Unity</a> (<code>GetPrimarySurface()</code>,
+<li><strong>The same helpers for an engine:</strong> the kit's scripts do not have them yet. <code>lumap_core::game</code> holds
+their text to paste into your own script: <code>unity_adaptive_stage_helper()</code> for <a class="term" data-term="unity" href="unity.html">Unity</a> (<code>GetPrimarySurface()</code>,
 <code>GetSurfacesLeftToRight()</code>, <code>FindByRoleOrFallback()</code>, <code>GetBestHudPosition()</code>,
-<code>GenerateLedgeColliders()</code>), Godot 4 (<code>get_primary_surface()</code>, <code>get_surfaces_left_to_right()</code>,
-<code>find_by_role_or_fallback()</code>, <code>get_best_hud_position()</code>, <code>generate_ledge_colliders()</code>), and Unreal
-(<code>LumapStageAdapter.h</code>).</li>
+<code>GenerateLedgeColliders()</code>) and <code>godot_adaptive_stage_helper()</code> for Godot 4 (<code>get_primary_surface()</code>, <code>get_surfaces_left_to_right()</code>,
+<code>find_by_role_or_fallback()</code>, <code>get_best_hud_position()</code>, <code>generate_ledge_colliders()</code>). For Unreal the
+kit has only the struct in <code>LumapStageAdapter.h</code>.</li>
 <li><strong>Synthetic room simulator fixtures:</strong> <code>bundled_room_fixtures()</code> provides
 <code>single-wall-bedroom.stage.json</code>, <code>l-corner-desk.stage.json</code>, <code>wall-door-and-shelf.stage.json</code>,
 and <code>wide-dual-projector.stage.json</code> for testing room adaptation without owning multiple rooms.</li>
@@ -350,10 +351,10 @@ Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 
             <li><a href="film-kit.html">The film kit</a><span>Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="../reference/whats-new/0-12.html"><span>Previous</span>What's new in lumap 0.12</a>
-            <a class="next" rel="next" href="film-kit.html"><span>Next</span>The film kit</a>
+            <a class="prev" rel="prev" href="build-on-lumap.html"><span>Previous</span>Build on lumap</a>
+            <a class="next" rel="next" href="unity.html"><span>Next</span>Unity, step by step</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

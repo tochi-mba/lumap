@@ -174,10 +174,11 @@
             <li><a href="whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -197,7 +198,7 @@ read. You can read it, keep it under version control and write it with a
 script. Media paths are stored relative to the file when possible, so a folder with the show and its
 media can be moved.</p>
 <p>The smallest useful show is one thing to see, one projector, and one surface that shows it:</p>
-<div class="code-block"><button class="copy-button" type="button" data-copy="schema_version = 1&#10;name = &quot;Lobby show&quot;&#10;&#10;[[sources]]&#10;id = &quot;vault&quot;&#10;kind = &quot;generator&quot;&#10;pattern = &quot;astrolabe_vault&quot;&#10;&#10;[[outputs]]&#10;id = &quot;wall&quot;&#10;width = 1920&#10;height = 1080&#10;&#10;[[surfaces]]&#10;id = &quot;main_wall&quot;&#10;output = &quot;wall&quot;&#10;source = &quot;vault&quot;&#10;warp = { kind = &quot;quad&quot;, corners = [{ x = 0.08, y = 0.06 }, { x = 0.92, y = 0.08 }, { x = 0.90, y = 0.92 }, { x = 0.09, y = 0.94 }] }">Copy</button><pre tabindex="0"><code class="language-toml">schema_version = 1
+<div class="code-block"><button class="copy-button" type="button" data-copy="schema_version = 2&#10;name = &quot;Lobby show&quot;&#10;&#10;[[sources]]&#10;id = &quot;vault&quot;&#10;kind = &quot;generator&quot;&#10;pattern = &quot;astrolabe_vault&quot;&#10;&#10;[[outputs]]&#10;id = &quot;wall&quot;&#10;width = 1920&#10;height = 1080&#10;&#10;[[surfaces]]&#10;id = &quot;main_wall&quot;&#10;output = &quot;wall&quot;&#10;source = &quot;vault&quot;&#10;warp = { kind = &quot;quad&quot;, corners = [{ x = 0.08, y = 0.06 }, { x = 0.92, y = 0.08 }, { x = 0.90, y = 0.92 }, { x = 0.09, y = 0.94 }] }">Copy</button><pre tabindex="0"><code class="language-toml">schema_version = 2
 name = &quot;Lobby show&quot;
 
 [[sources]]
@@ -233,7 +234,7 @@ longer one to start from (<a href="cli.html">Command line</a>).</p>
             <a class="prev" rel="prev" href="cli.html"><span>Previous</span>Command line</a>
             <a class="next" rel="next" href="glossary.html"><span>Next</span>Glossary</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/project-file.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20project%20file&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fproject-file.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/project-file.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20project%20file&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fproject-file.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

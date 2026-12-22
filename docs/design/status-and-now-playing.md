@@ -51,6 +51,11 @@ moves with the sound, and a bar shows the speaker volume.
 `/source/<id>/wide` is the place's width over its height. On an Ambient piece's row, *Settings* opens the
 same settings.
 
+The bars show the bass at one end and the hats at the other while **React to any music this
+computer plays** is on (**Perform**, *Music*: see [Music](../perform/music.md)) or lumap's own
+songs play. With it off lumap does not listen to the sound: the bars follow only how loud
+Windows says it is.
+
 ## More on device status
 
 **Device status** shows the battery of the computer, its Wi-Fi and the battery of the linked phone, each

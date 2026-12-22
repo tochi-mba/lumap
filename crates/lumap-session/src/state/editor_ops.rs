@@ -113,6 +113,8 @@ impl Editor {
                     .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
                 shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
             }
+            let arriving = self.ambient_arriving_sources();
+            shown.extend(arriving.iter().map(String::as_str));
             let xf_sources: Vec<String> = self
                 .snapshot_crossfaded_pieces()
                 .map(|v| v.into_iter().map(|p| p.source).collect())
@@ -757,6 +759,53 @@ mod tests {
             e.outside_music_notice(),
             Some(lumap_sources::now_playing::PROTECTED_STREAM_NOTICE)
         );
+    }
+
+    #[test]
+    fn music_from_other_apps_never_beats_the_looks_faster_than_three_a_second() {
+        use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
+        use std::f64::consts::TAU;
+
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let sound = FakeSystemSound::new(48_000);
+        assert!(e.set_outside_music(true));
+        e.sources.listen_outside_sound(Box::new(sound.clone()));
+
+        // A kick drum over a hum, 60 frames a second: ten seconds at 179 beats a minute, where
+        // a beat is a hair over a third of a second, then ten at 128.
+        let t0 = std::time::Instant::now();
+        let mut since_kick = 0.0_f64;
+        let mut was = 0.0;
+        let mut hits = Vec::new();
+        for k in 0..1200u32 {
+            let period = 60.0 / if k < 600 { 179.0 } else { 128.0 };
+            let chunk: Vec<f32> = (0..800)
+                .map(|_| {
+                    let kick = 0.8 * (TAU * 60.0 * since_kick).sin() * (-since_kick / 0.06).exp();
+                    let hum = 0.02 * (TAU * 220.0 * since_kick).sin();
+                    since_kick += 1.0 / 48_000.0;
+                    if since_kick >= period {
+                        since_kick -= period;
+                    }
+                    (kick + hum) as f32
+                })
+                .collect();
+            sound.push(&chunk, SoundState::Playing);
+            let secs = f64::from(k) / 60.0;
+            e.hear_music(t0 + std::time::Duration::from_secs_f64(secs));
+            let hit = e.sources.audio_pulse().beat_hit;
+            if hit > was + 1e-4 {
+                hits.push(secs);
+            }
+            was = hit;
+        }
+        assert!(hits.len() >= 15, "the ear found the beat: {hits:?}");
+        for pair in hits.windows(2) {
+            assert!(
+                pair[1] - pair[0] >= crate::pulse::BEAT_GAP_LEAST - 1e-5,
+                "{hits:?}"
+            );
+        }
     }
 
     #[test]

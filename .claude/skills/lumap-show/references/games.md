@@ -19,7 +19,7 @@ physical wall using `source_quad` perspective warps.
 
 - Built-in games besides Room Breaker (`lumap-core::arcade`, each in its own file behind
   `RoomGame`): `light_chase`, `echo_the_room`, `cool_wall`, `paint_the_room`, `beat_catch`,
-  `mote_fetch`. All but Light Chase share `table.rs`
+  `pass_it_on` (one controller handed round), `mote_fetch`. All but Light Chase share `table.rs`
   (which surfaces, cursors, queues) and `words.rs` (labels, score lines, prompts). Start one by
   name with the command `play_room_game`; `GET /v1/state` game `hud.game` says which one runs.
 - Room Breaker's difficulty is `/game/difficulty` (`chill` default, `normal`, `arcade`;

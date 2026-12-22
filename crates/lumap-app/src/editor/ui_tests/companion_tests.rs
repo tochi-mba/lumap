@@ -350,7 +350,7 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
         .query_by_label("Waiting in queue (1): \"second question\"")
         .is_some());
     assert!(h
-        .query_by_label("Today's Claude cost: $0.0012 / $0.25")
+        .query_by_label("Today's Claude cost: about $0.0012 / $0.25")
         .is_some());
 
     menu(&mut h, "Menu", "Settings…");
@@ -361,9 +361,32 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
     assert!(h.query_by_label("Companion model").is_some());
     assert!(h.query_all_by_label("Companion day limit").next().is_some());
     assert_eq!(
-        h.query_all_by_label("Today's Claude cost: $0.0012 / $0.25")
+        h.query_all_by_label("Today's Claude cost: about $0.0012 / $0.25")
             .count(),
         2
     );
     click(&mut h, "Close settings");
+}
+
+#[test]
+fn the_card_lists_what_the_companion_remembers() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    // Nothing named yet: the list says so, and how to give it something.
+    click(&mut h, "What it remembers (0)");
+    settle(&mut h);
+    assert!(h
+        .query_by_label_contains("Nothing yet. Select a surface in Design")
+        .is_some());
+
+    h.state_mut()
+        .editor
+        .set_surface_nicknames("logo", &["the shelf".into()])
+        .unwrap();
+    settle(&mut h);
+    assert!(h.query_by_label("What it remembers (1)").is_some());
+    assert!(h.query_by_label("\"the shelf\" means logo").is_some());
+    assert!(h.query_by_label_contains("Nothing yet.").is_none());
 }

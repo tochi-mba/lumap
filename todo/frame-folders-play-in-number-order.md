@@ -23,3 +23,5 @@ Split out of media-opens-in-its-true-colours on 2026-12-22; read from the code, 
 - ADR: none expected.
 
 Note (2026-12-22, crew3): Written 2026-12-22, not built or run: see docs/plans/untested/frame-folders-play-in-number-order.md
+
+Note (2026-12-22, crew3): The lyrics folder of the Kinetic lyrics widget is listed by the same function (files::listing, called by lyric_file in widget/media.rs), so when no file fits the song's title the one shown first can now be another one. The line in CHANGELOG.md names the numbered folder and the Photo frame only: add the lyrics folder there. docs/design/widgets.md line 67 still says 'in name order'.

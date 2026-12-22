@@ -33,7 +33,7 @@ what it does:
 
 - *Freeze follower screens* keeps them where they are.
 - *Mute companion voice* and *Mute piece chimes* keep it quiet.
-- *Soften wall alerts* turns a notification into a small dot in the corner, the *Calm corner alert*. **Clear** takes the dot away.
+- *Soften wall alerts* turns a notification into a small dot in the corner. **Clear** takes the dot away.
 
 Only alerts from *Safety alert sources* still come through as they are. See
 [Safety alerts](notifications.md#safety-alerts-and-private-notifications).
@@ -47,7 +47,7 @@ the wall you are near.
 2. Turn on *Wake on camera motion* too, with a camera that sees you. That is how lumap knows where you are.
 3. Walk to another wall.
 4. To keep it where it is, press *Pin here*. The pill then reads **Pinned here** instead of **Following**. Perform has the same
-   *Following / Pinned here* switch.
+   *Following* and *Pinned here* switch.
 
 *Follower fine tuning* sets how fast it changes walls, and has ready-made places
 for *Desk*, *Kitchen* and *Bed*.

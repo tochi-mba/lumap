@@ -67,6 +67,100 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 }
 
 #[test]
+fn the_wheels_that_turn_go_on_the_chosen_surface_and_one_undo_takes_them_off() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.clone();
+    design_library(&mut h);
+    click(&mut h, "Wheels that turn");
+    let p = &h.state().editor.project;
+    assert_eq!(
+        p.surface("wall-left").unwrap().source,
+        "look-wheels-that-turn"
+    );
+    assert_eq!(
+        p.source("look-wheels-that-turn").unwrap().kind,
+        find("Wheels that turn").unwrap().source_kind()
+    );
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before.surfaces);
+}
+
+#[test]
+fn mirror_ball_spots_go_on_the_chosen_surface_and_one_undo_takes_them_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Mirror ball spots");
+    let p = &h.state().editor.project;
+    assert_eq!(
+        p.surface("wall-left").unwrap().source,
+        "look-mirror-ball-spots"
+    );
+    assert_eq!(
+        p.source("look-mirror-ball-spots").unwrap().kind,
+        find("Mirror ball spots").unwrap().source_kind()
+    );
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
+#[test]
+fn the_door_is_a_loudspeaker_goes_on_the_chosen_surface_and_one_undo_takes_it_away() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "The door is a loudspeaker");
+    let p = &h.state().editor.project;
+    let left = p.surface("wall-left").unwrap();
+    assert_eq!(left.source, "look-the-door-is-a-loudspeaker");
+    assert_eq!(left.blend_mode, BlendMode::Normal);
+    assert!(matches!(
+        p.source("look-the-door-is-a-loudspeaker").unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::LoudspeakerDoor,
+            audio_reactive: true,
+            ..
+        }
+    ));
+    // Its own setting is among the look's, under its own name.
+    h.state_mut().editor.selection = Selection::Source("look-the-door-is-a-loudspeaker".into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("How far the cones move").count() > 0);
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
+#[test]
+fn written_in_the_steam_goes_on_the_chosen_surface_and_one_undo_takes_it_off() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Written in the steam");
+    let p = &h.state().editor.project;
+    assert_eq!(
+        p.surface("wall-left").unwrap().source,
+        "look-written-in-the-steam"
+    );
+    assert!(matches!(
+        p.source("look-written-in-the-steam").unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::WrittenInTheSteam,
+            ..
+        }
+    ));
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
+#[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);
@@ -85,6 +179,38 @@ fn the_source_menu_groups_generators_by_category() {
         .sources
         .iter()
         .any(|s| s.kind == aurora));
+}
+
+#[test]
+fn two_birds_go_on_the_chosen_surface_and_start_again_from_their_settings() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    design_library(&mut h);
+    click(&mut h, "Two birds on a wire");
+    let id = "look-two-birds-on-a-wire";
+    let restarts = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        match p.source(id).unwrap().kind {
+            SourceKind::Generator {
+                pattern: GeneratorKind::TwoBirds,
+                audio_reactive: true,
+                restart_token,
+                ..
+            } => restart_token,
+            _ => panic!("the birds, moving with the music"),
+        }
+    };
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    assert_eq!(restarts(&h), 0);
+    // The evening has a beginning, and its settings go back to it.
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    let how_long = GeneratorKind::TwoBirds.dial().unwrap().label;
+    assert!(h.query_all_by_label(how_long).next().is_some());
+    click(&mut h, "Start again");
+    assert_eq!(restarts(&h), 1);
 }
 
 #[test]
@@ -298,4 +424,40 @@ fn a_door_with_no_wall_in_the_picture_is_refused_in_plain_words() {
     let state = h.state();
     assert_eq!(state.editor.project.surfaces, before.surfaces);
     assert_eq!(state.editor.status, lumap_core::behind_door::sides::NOWHERE);
+}
+
+#[test]
+fn colours_you_made_up_goes_on_a_surface_and_can_be_started_again() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Colours you made up");
+    let id = "look-colours-you-made-up";
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    let own = find("Colours you made up").unwrap().source_kind();
+    assert_eq!(p.source(id).unwrap().kind, own);
+    // One undo takes it off the wall, and one redo puts it back.
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+    click(&mut h, "Redo");
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    // Its settings have its staring time and run it from its beginning.
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    assert!(h
+        .query_all_by_label("Staring time (12 to 30 s)")
+        .next()
+        .is_some());
+    click(&mut h, "Start again");
+    assert!(matches!(
+        h.state().editor.project.source(id).unwrap().kind,
+        SourceKind::Generator {
+            restart_token: 1,
+            ..
+        }
+    ));
 }

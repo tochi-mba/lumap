@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators
 depends: []
 added: 2026-12-15
 ---
-
 Pitch: A panel of still wheels that all slowly turn, except the one you are looking at.
 
 The moment: You say "it's a video", someone holds a phone to the wall, and nothing in it is
@@ -104,3 +103,5 @@ needs the real wall is a card in `tryout/`, never a claim.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-abdb289aca0ff3091): Written 2026-12-22, not built or run: see docs/plans/untested/look-wheels-that-turn.md

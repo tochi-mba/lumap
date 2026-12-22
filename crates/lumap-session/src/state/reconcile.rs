@@ -190,6 +190,8 @@ impl Editor {
         self.open_outputs
             .retain(|id| self.project.output(id).is_some());
 
+        // With the new colours, not a frame after them: a borrowed one runs in, taken or undone.
+        self.tell_last_light();
         if prev.sources != self.project.sources
             || prev.camera.main_camera() != self.project.camera.main_camera()
         {
@@ -197,8 +199,6 @@ impl Editor {
         } else {
             self.sources.sync(&self.project);
         }
-        // With the new colours, not a frame after them: a borrowed one runs in, taken or undone.
-        self.tell_last_light();
 
         let outputs_scan_changed = prev.outputs.len() != self.project.outputs.len()
             || prev

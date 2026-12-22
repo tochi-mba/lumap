@@ -4,7 +4,7 @@ title: lumap learns the room while you carry the camera into place
 status: open
 priority: 1
 area: scan
-files: [crates/lumap-session/src/scan/session.rs, crates/lumap-session/src/scan/session_tick.rs]
+files: [crates/lumap-session/src/scan/session.rs, crates/lumap-session/src/scan/session_tick.rs, crates/lumap-vision/src/tags/mod.rs, crates/lumap-vision/src/stereo_pose.rs]
 depends: []
 added: 2026-12-15
 ---
@@ -85,12 +85,27 @@ Done looks like, added: a UI test with a fake camera on a path shows the sentenc
 screen, starts the scan with no click after the camera stands still, and with a camera that never
 moves gives exactly today's result and the "one place only" line.
 
-Split when taken (it is marked large):
-1. The tag picture and the reader (lumap-vision `tags/`), with tests on drawn pictures with blur
-   and compression. Pure, no UI.
+Split when taken (it is marked large). Part 1 is written (2026-12-22, not built or run:
+docs/plans/untested/tags-while-you-carry-the-camera.md); parts 2 and 3 are left.
+
+1. WRITTEN. The tag picture and the reader: `lumap_vision::tags` (`TagGrid::new`, `draw`, `read`).
+   Nothing calls it yet. What it settled:
+   - `read` gives each tag's four corners in projector pixels and in camera pixels, which is what
+     `stereo_pose` wants as points (part 3).
+   - `draw` takes the level of the light ground, so part 2 decides the brightness; 58 % is lit.
+   - A sketch of the reader in Python on a drawn 640x360 camera: with the wall 460 px wide in its
+     picture all 190 small tags read; at 280 px 3 small ones and all 72 large (`LARGE_DOT`,
+     160 px) ones; at 180 px 6 large ones. So "large when fewer than 12 are read" holds.
+   - A tag over the edge of a box is NOT always unreadable, as the plan above says: one bent
+     very little still reads, with corners up to about 0.6 px out. Part 3 must drop strays.
 2. Choosing and keeping views on a worker (`walk_views.rs`), the words on the wall and screen,
-   the automatic start.
-3. `stereo_pose` widened from two views to many, and the scan using the result.
+   the automatic start. It lights the wall while a person walks past the lens and starts a scan by
+   itself, and the level of that light is the scan's own (`scan/dimming.rs`): light and people, so
+   it is built, tested and reviewed, never written first. The patchwork this follows is
+   `lumap_vision::sighting` with `lumap-session/src/sighting_aim.rs`; today the scan itself lights
+   the whole wall while it waits for the camera to be put right (`Phase::Adjust`).
+3. `stereo_pose` widened from two views to many, and the scan using the result. It needs only
+   part 1 and can be tried on drawn views before part 2 exists.
 
 ## Docs & ADRs to update
 
@@ -106,3 +121,5 @@ Split when taken (it is marked large):
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1 (priority inversion): one-more-look-only-when-it-helps is priority 1 and has this one in its depends.
+
+Note (2026-12-22, crew4-tags-while-you-carry-the-camera): Written 2026-12-22, not built or run: see docs/plans/untested/tags-while-you-carry-the-camera.md

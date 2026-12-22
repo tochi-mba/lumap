@@ -18,11 +18,13 @@ use lumap_sources::live_input::camera::{FakeCamera, FakeRig};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Painted white, so the plaster's grain does not show on it: what can be picked is found in the
+/// photo when the saved scan is read again, and a grainy brown door is no one flat colour there.
 const DOOR: Thing = Thing {
     name: "door",
     kind: "door",
     at: [20.0, 15.0, 50.0, 75.0],
-    colour: [160, 90, 50],
+    colour: [255, 255, 255],
 };
 const LOOK: &str = "Look at my wall";
 const YES: &str = "Yes, it glows";
@@ -93,6 +95,13 @@ fn land(h: &mut Harness<'static, LumapApp>) {
         std::thread::sleep(Duration::from_millis(5));
         h.run_steps(1);
     }
+    // Saving the show moves its scan beside it, which is then read again on a thread.
+    h.run_steps(1);
+    while h.state().editor.scans.any_loading() {
+        assert!(asked.elapsed() < Duration::from_mins(1), "it never came");
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
     h.run_steps(3);
 }
 
@@ -129,21 +138,21 @@ fn from_the_welcome_page_to_a_saved_show_in_six_presses() {
 
     // Something plays from the first moment, and is in a file already.
     assert_eq!(page(&h), Some(Page::Pick));
-    assert_eq!(wall_shows(&h, "projector-1-wall"), "northern-lights");
+    assert_eq!(wall_shows(&h, "projector-1-wall"), "look-northern-lights");
     let file = h.state().editor.path.clone().unwrap();
     assert!(file.is_file());
     assert!(name::of(&file).starts_with(name::ROOM), "{file:?}");
     assert_eq!(h.state().settings.first_light.as_ref(), Some(&file));
 
     press(&mut h, "Campfire");
-    assert_eq!(wall_shows(&h, "projector-1-wall"), "campfire");
+    assert_eq!(wall_shows(&h, "projector-1-wall"), "look-campfire");
     press(&mut h, KEEP);
     assert_eq!(page(&h), Some(Page::Kept));
     assert!(h.query_by_label_contains(&name::of(&file)).is_some());
     let saved = Project::load(&file).unwrap();
     assert_eq!(
         saved.surface("projector-1-wall").unwrap().source,
-        "campfire"
+        "look-campfire"
     );
     assert_eq!(saved.name, name::of(&file));
     assert_eq!(
@@ -178,7 +187,7 @@ fn a_thing_on_the_wall_can_be_picked_in_place_of_all_of_it() {
     let p = &h.state().editor.project;
     assert!(!p.surface("projector-1-wall").unwrap().visible);
     let door = p.surfaces.iter().find(|s| s.visible).unwrap();
-    assert_eq!(door.source, "northern-lights");
+    assert_eq!(door.source, "look-northern-lights");
     click(&mut h, "The whole wall");
     let p = &h.state().editor.project;
     assert_eq!(p.surfaces.len(), 1, "what it made for the door is gone");

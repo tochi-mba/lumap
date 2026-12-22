@@ -118,6 +118,11 @@ fn the_tile_puts_a_ring_up_and_the_thing_held_in_it_colours_the_wall() {
     let asks = r.editor().borrow.words();
     assert!(asks.starts_with("Hold something with a colour"), "{asks}");
     settle(&mut r.h);
+    // The status line says it too, as a toast for a few seconds: with that put away, the one
+    // that is left is the card's.
+    assert_eq!(r.editor().status, asks, "the status line says it");
+    r.h.state_mut().panels.toasts.clear();
+    settle(&mut r.h);
     assert!(r.h.query_by_label(&asks).is_some(), "the card says it");
     assert_eq!(r.borrowed(), None);
 
@@ -136,9 +141,13 @@ fn the_tile_puts_a_ring_up_and_the_thing_held_in_it_colours_the_wall() {
         half.corners[2].x = 0.5;
         p.surfaces[0].warp = WarpKind::Quad(half);
     });
-    // Drawn at the new shape.
+    // Drawn at the new shape, and blue in every picture until then.
     r.until(None, |e| {
-        shown(e).is_some_and(|f| f.width < f.height * 3 / 2)
+        shown(e).is_some_and(|f| {
+            let px = f.pixel(i64::from(f.width / 2), i64::from(f.height / 2));
+            assert!(blue(px), "{px:?} at {} by {}", f.width, f.height);
+            f.width < f.height * 3 / 2
+        })
     });
     assert!(blue(r.middle()), "{:?}", r.middle());
 

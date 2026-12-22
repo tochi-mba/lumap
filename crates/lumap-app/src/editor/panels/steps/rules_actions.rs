@@ -495,6 +495,17 @@ pub(super) fn webhook_guide_body(
     );
 }
 
+/// What a recent notification says after its app's name. An app that may show its name only
+/// has that name for a title and no words: the name is said once, not twice in a row.
+fn recent_line(topic: &str, title: &str, body: &str) -> Option<String> {
+    match (title == topic || title.is_empty(), body.is_empty()) {
+        (true, true) => None,
+        (true, false) => Some(body.to_string()),
+        (false, true) => Some(title.to_string()),
+        (false, false) => Some(format!("{title} - {body}")),
+    }
+}
+
 pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
     if editor.rules.recent.is_empty() {
         return;
@@ -509,12 +520,9 @@ pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
                     .small()
                     .color(crate::theme::INFO),
             );
-            let line = if rec.body.is_empty() {
-                rec.title.clone()
-            } else {
-                format!("{} - {}", rec.title, rec.body)
-            };
-            ui.label(RichText::new(line).small());
+            if let Some(line) = recent_line(&rec.topic, &rec.title, &rec.body) {
+                ui.label(RichText::new(line).small());
+            }
             crate::theme::pill_tone(
                 ui,
                 &count(rec.fired_rules, "rule"),
@@ -729,6 +737,22 @@ mod tests {
         assert_eq!(
             rule.conditions,
             vec![lumap_core::rules::RuleCondition::SunIs { up: false }]
+        );
+    }
+
+    #[test]
+    fn a_recent_notification_names_its_app_once() {
+        // An app that may show its name only: the tag before the line is all there is to say.
+        assert_eq!(recent_line("Chatter", "Chatter", ""), None);
+        assert_eq!(recent_line("Chatter", "", ""), None);
+        assert_eq!(
+            recent_line("Chatter", "Chatter", "See you there").as_deref(),
+            Some("See you there")
+        );
+        assert_eq!(recent_line("Chatter", "Sam", "").as_deref(), Some("Sam"));
+        assert_eq!(
+            recent_line("Chatter", "Sam", "See you there").as_deref(),
+            Some("Sam - See you there")
         );
     }
 

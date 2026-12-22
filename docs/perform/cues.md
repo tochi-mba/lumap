@@ -78,7 +78,10 @@ To add one, make the room look right and press **+ Save current room as moment**
 
 Each card has pills:
 
-- **When the next moment comes:** **Until next song part**, **Stay for 10 s**, **Stay for 20 s**, a length of
+- **The timing pill.** On a made show with a song it says when the moment starts and which part of the song it is
+  on, such as "At 0:42 - Big", or only "At 0:42" when lumap heard no parts in the song. Otherwise it says how long
+  the moment stays, or that it waits for you. Point at it for the start time to a tenth of a second. Click it to
+  choose: **Until next song part**, **Stay for 10 s**, **Stay for 20 s**, a length of
   your own under **Custom seconds...**, or **Wait for my click (Next)**, which waits for GO.
 - **How this one comes in:** **Snap on the beat** (no fade), **Smooth fade (1 s)**, **Slow melt (3 s)** or
   **Flash blackout** (a very short fade, 0.15 seconds).

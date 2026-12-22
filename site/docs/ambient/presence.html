@@ -174,10 +174,11 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
@@ -230,7 +231,12 @@ does not change those.</li>
 <tr><td><em>Presence: Dark</em></td><td>Nobody for 15 minutes</td><td>The pieces are off, but for a faint glow so that the camera can still see</td></tr>
 <tr><td><em>Presence: Cannot see</em></td><td>The camera's picture is too dark to tell</td><td>It stays as it was</td></tr>
 <tr><td><em>Presence: Manual only</em></td><td>There is no camera picture</td><td>As bright as you set it. You run the room by hand</td></tr>
+<tr><td><em>Presence: Active (held)</em>, <em>Presence: Resting (held)</em>, <em>Presence: Dark (held)</em></td><td>The pictures stopped after presence had some</td><td>It stays as it was. After 30 seconds without pictures the scene is on as you set it</td></tr>
 </tbody></table></div>
+<p>While the camera cannot tell, a line on the card says when somebody was last seen and why: <em>Last seen 4 min ago.
+The camera's picture has stopped.</em> &quot;Cannot see&quot; is never counted as &quot;nobody is here&quot;.</p>
+<p>Presence goes by movement, not by people. A television, a swaying curtain or a pet in the camera's view counts as
+somebody, even on the less sensitive setting. Point the camera away from them.</p>
 <p>A hand the camera follows, a controller in use and a touch on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody too.</p>
 <p><em>Presence fine tuning</em> has the times and levels: <em>Rest after quiet</em>, <em>Dark after quiet</em>, <em>Resting brightness</em>,
 <em>Greeting pulse</em> and more.</p>
@@ -311,7 +317,7 @@ unless its time ran out meanwhile.</p>
             <a class="prev" rel="prev" href="smart-home.html"><span>Previous</span>Connect your smart home</a>
             <a class="next" rel="next" href="position-check.html"><span>Next</span>If the projector is knocked</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
         </footer>
       </article>
     </div>

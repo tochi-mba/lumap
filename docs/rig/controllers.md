@@ -37,7 +37,7 @@ One controller by itself gets one plain card and does everything. For that one, 
 | Role | What it does |
 | --- | --- |
 | Player 1 | Plays the built-in game. The game's rumble goes to it. |
-| Player 2, 3, ... | As many seats as there are controllers. The [built-in games](../interactive/room-games.md#the-games) take up to eight, Room Breaker one. |
+| Player 2, 3, ... | As many seats as there are controllers. The [built-in games](../interactive/room-games.md#the-games) take up to eight, Room Breaker and Pass it on one. |
 | Room lamp | A light in the room with [a place of its own](../ambient/controller-lamps.md). Its triggers pulse the room effects. |
 | Show remote | Its buttons fire the controller rules (Automations). Several can be. |
 | Off | Ignored, and dark. |

@@ -385,6 +385,38 @@ fn making_a_show_listens_to_the_music_first_and_is_one_undo_step() {
 }
 
 #[test]
+fn undoing_a_made_show_that_ran_gives_the_surfaces_back_beside_a_cue_of_ones_own() {
+    let (mut e, out) = editor(0.0);
+    let dir = tempfile::tempdir().unwrap();
+    // A cue a person stores holds every surface's brightness, so it names what the made ones do.
+    e.store_cue("Mine", 0.0);
+    e.commit();
+    let levels = |p: &Project| -> Vec<(String, f64, bool)> {
+        let each = p.surfaces.iter();
+        each.map(|s| (s.id.clone(), s.opacity, s.visible)).collect()
+    };
+    let mine = levels(&e.project);
+    e.make_show(60.0);
+    assert!(e.has_made_show());
+    let made = |c: &Cue| c.id.starts_with("show-");
+    let first = e.project.cues.iter().position(made).unwrap();
+    assert!(e.project.cues.iter().any(|c| c.name == "Mine"));
+    assert!(e.cue_go(first, 10.0));
+    tick(&mut e, &out, 40.0);
+    let ran = levels(&e.project);
+    assert!(
+        mine.iter().any(|m| !ran.contains(m)),
+        "it moved the surfaces"
+    );
+    assert!(e.undo());
+    assert!(!e.has_made_show());
+    assert_eq!(levels(&e.project), mine);
+    let path = dir.path().join("mine.lumap.toml");
+    e.project.save(&path).unwrap();
+    assert_eq!(levels(&Project::load(&path).unwrap()), mine);
+}
+
+#[test]
 fn a_show_without_music_is_made_at_once_and_one_without_surfaces_says_what_to_do() {
     let (mut e, _out) = editor(0.0);
     e.make_show(60.0);

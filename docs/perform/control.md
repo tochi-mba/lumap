@@ -118,8 +118,14 @@ While the show is live, nothing new can be tied.
 **Undo takes back what you edited.** A value that a controller, a phone or a cue has moved since stays where it is
 now. Redo does the same.
 
-So you can undo a surface you added an hour ago, and this evening's faders stay where the hands on them left them. The
-status line says so: *Undone. Logo opacity stays as it was set live.* A film that plays goes on playing.
+So you can undo a surface you added an hour ago, and the faders of this evening stay where the hands
+on them left them. If you set a value yourself and a controller moved it after that, Undo leaves it
+too, and the status line says so: *Undone. Logo opacity stays as it was set live.* If you set it after
+the controller did, it is your edit, and Undo puts it back to where the controller had it. A film
+that plays goes on playing.
+
+What a cue set goes with the cue: undo the step that made the cue (*Make the show*, for one), and what
+it had set goes back too, unless a hand or another cue has moved it since.
 
 ## If it goes wrong
 
