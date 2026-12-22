@@ -178,6 +178,9 @@ pub enum GeneratorKind {
     /// A web spun thread by thread across one corner by a spider, then swaying there; every ten
     /// minutes the next corner gets one.
     WebInTheCorner,
+    /// Fogged glass a finger nobody has draws on, drops running down from its lines, until the
+    /// mist creeps back.
+    WrittenInTheSteam,
 }
 
 /// Built-in test patterns.

@@ -147,6 +147,12 @@ impl GeneratorKind {
                 default: 0.0,
                 whole: true,
             }),
+            Self::WrittenInTheSteam => Some(Dial {
+                label: "Mist comes back after, in minutes",
+                range: (1.0, 15.0),
+                default: 3.0 / 14.0,
+                whole: true,
+            }),
             _ => None,
         }
     }
@@ -157,7 +163,7 @@ impl GeneratorKind {
     /// from its beginning instead. A look named here must begin calmly.
     #[must_use]
     pub fn dial_sets_its_length(self) -> bool {
-        false
+        matches!(self, Self::WrittenInTheSteam)
     }
 
     /// Whether the look has a beginning worth seeing again: Start again
@@ -179,7 +185,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 68] = [
+    pub const ALL: [Self; 69] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -231,6 +237,7 @@ impl GeneratorKind {
         Self::Kaleidoscope,
         Self::Hearts,
         Self::Candle,
+        Self::WrittenInTheSteam,
         Self::TopoContour,
         Self::BauhausGrid,
         Self::SunShafts,
@@ -315,7 +322,7 @@ impl GeneratorKind {
             | Self::LissajousLaser
             | Self::MirrorBallSpots
             | Self::LoudspeakerDoor => GeneratorCategory::Party,
-            Self::Hearts | Self::Candle => GeneratorCategory::Romance,
+            Self::Hearts | Self::Candle | Self::WrittenInTheSteam => GeneratorCategory::Romance,
             Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
                 GeneratorCategory::Seasonal
             }
@@ -376,6 +383,7 @@ impl GeneratorKind {
             Self::Kaleidoscope => "Kaleido",
             Self::Hearts => "Anniversary",
             Self::Candle => "Candlelight",
+            Self::WrittenInTheSteam => "Written in the steam",
             Self::TopoContour => "Topo contours",
             Self::BauhausGrid => "Bauhaus grid",
             Self::SunShafts => "Sun shafts",

@@ -162,6 +162,30 @@ fn the_web_in_the_corner_goes_on_the_chosen_surface_and_one_undo_takes_it_off() 
 }
 
 #[test]
+fn written_in_the_steam_goes_on_the_chosen_surface_and_one_undo_takes_it_off() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Written in the steam");
+    let p = &h.state().editor.project;
+    assert_eq!(
+        p.surface("wall-left").unwrap().source,
+        "look-written-in-the-steam"
+    );
+    assert!(matches!(
+        p.source("look-written-in-the-steam").unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::WrittenInTheSteam,
+            ..
+        }
+    ));
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
+#[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);

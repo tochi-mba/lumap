@@ -1,13 +1,32 @@
 ---
 id: look-written-in-the-steam
-title: New look: Written in the steam, a finger nobody has writes your message
+title: Written in the steam writes your own words, not only a heart, a smile and a flower
 status: open
 priority: 2
 area: library
-files: [crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators.rs]
-depends: []
+files: [crates/lumap-sources/src/generator/library/written_in_the_steam.rs, crates/lumap-core/src/looks.rs, crates/lumap-core/src/project/generators.rs]
+depends: [looks-short-text]
 added: 2026-12-15
 ---
+## What is left (2026-12-22)
+
+The first part is written: the look itself, drawing a heart, a smile and a flower, with its
+drops, its returning mist and its dial (`docs/plans/untested/look-written-in-the-steam.md`; not
+built or run when this was written). It cannot carry words, because no look can. Left:
+
+1. `looks-short-text`: the text field, its address and its inspector field, called "Words" here.
+2. A single-line alphabet drawn by hand in `generator/library/written_in_the_steam.rs` or beside
+   it: 26 letters and ten digits as short curves, as `drawings` holds the three pictures now.
+   `plan` already writes any list of strokes in order at the speed of a hand.
+3. The words wrapped to the surface, and refused with the sentence below once a stroke would be
+   thinner than 4 projector pixels; letters it lacks are left out and named. No words: as now.
+4. Its blurb then says "Type the words in its settings", which it must not say before.
+5. With music each letter begins on a beat. A look is told how hard the beat hits now, not when
+   the beats fall, so this needs a way to hear the beats; today only the bead of water swells.
+6. The try-out card, the still for the guide (`docs/images/looks/written-in-the-steam.png`, from
+   the ignored test `render_look_previews`), its line in the looks page, and the measured cost.
+
+## The whole idea
 
 Pitch: The panel is fogged glass, and an invisible finger writes a message on it.
 
@@ -110,3 +129,5 @@ Split when taken.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, crew 5): Written 2026-12-22, not built or run: see docs/plans/untested/look-written-in-the-steam.md

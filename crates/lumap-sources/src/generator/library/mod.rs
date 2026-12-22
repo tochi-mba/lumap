@@ -7,6 +7,7 @@ mod mirror_ball_spots;
 mod the_lift;
 mod web_in_the_corner;
 mod wheels_that_turn;
+mod written_in_the_steam;
 
 use super::canvas::Canvas;
 use super::helpers::Tuning;
@@ -27,6 +28,7 @@ pub(super) fn render(
         GeneratorKind::TheLift => the_lift::draw(t, c, color, pulse),
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, None),
         GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, None, None),
+        GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, None),
         _ => return None,
     })
 }
@@ -45,6 +47,7 @@ pub(super) fn render_dialled(
     Some(match kind {
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, dial),
         GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, dial, None),
+        GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, dial),
         _ => return None,
     })
 }
