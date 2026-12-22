@@ -120,6 +120,7 @@ pub fn card(
     });
 
     super::companion_tell_ui::talk_section(ui, editor);
+    super::companion_memory_ui::remembers(ui, editor);
     ui.add_space(4.0);
     egui::CollapsingHeader::new("More")
         .id_salt("lumap-companion-more")

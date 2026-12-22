@@ -123,7 +123,9 @@ Under **Settings -> Speakers**, lumap detects your Windows audio endpoint topolo
 `Stereo`, `4.0`, `5.1`, or `7.1` surround) and shows an honest notice of what speaker placement your
 hardware actually supports. Use **"Find my speakers"** to send three gentle calibrated knocks to
 each speaker on the top-down room diagram, swap Front/Rear or L/R channels if cables are backwards,
-confirm with a round-the-room chime check, and toggle **Songs all round**. Profiles save automatically per computer and audio device configuration.
+confirm with a round-the-room chime check, and toggle **Songs all round**. Profiles save automatically per computer and audio device configuration. When you open
+*Speakers* with your surround speakers unplugged, lumap plays in stereo and the card says so; plug them in
+and press **Refresh outputs** to have your set-up back.
 
 ## Built-in help
 

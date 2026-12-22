@@ -117,6 +117,18 @@ list starts again with the next one. Only the newest 200 lines can be undone; an
 A message from a guest's phone with words such as "save", "delete", "scan", "camera", "blackout",
 "go live" or "undo" in it is refused before the companion sees it.
 
+## What it remembers
+
+Open "What it remembers" under the talk box to read every name the companion knows from this show,
+with how many there are beside it: what people call a surface ("the shelf" means logo) and the
+named spots on it ("keyhole" is a spot on logo). These are the words you can use when you tell it
+where to put something. They are kept in the show file, so they go with the show if you send it to
+someone, and an AI that answers for the companion can read them too.
+
+The list is for reading. To change a name, select the surface in **Design** and edit
+[**Also called**](../design/surfaces.md). What the Co-Pilot wrote down about a show is a list of its
+own, *Show notes*, in the [Co-Pilot](co-pilot.md)'s drawer; the companion does not use it.
+
 ## What your AI may see
 
 Nothing reaches your assistant from the wall unless *Enable AI vision feed* is ticked. These shape

@@ -96,7 +96,8 @@ nothing, and the camera looks for hands from then on:
 
 1. In **Perform > Control**, on the *Camera* card, open **Details: any camera address** and type
    `/game/hello`.
-2. Press **Learn as button** and hold a pinch in front of the camera until the pinch is listed.
+2. Press **Learn as button** (and **A hand sign**, if it asks), pinch three times in front of the
+   camera, and say yes when lumap asks whether it was a pinch.
 
 *Forget* beside it turns this off again.
 

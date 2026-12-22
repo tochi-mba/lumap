@@ -89,7 +89,7 @@ fn tile_means(photo: &Gray, side: u32) -> Vec<f64> {
 }
 
 /// The value a `share` of `values` lie below, `None` when there are none.
-fn quantile(values: &mut [f64], share: f64) -> Option<f64> {
+pub(crate) fn quantile(values: &mut [f64], share: f64) -> Option<f64> {
     let last = values.len().checked_sub(1)?;
     let at = ((last as f64 * share).round() as usize).min(last);
     Some(*values.select_nth_unstable_by(at, f64::total_cmp).1)

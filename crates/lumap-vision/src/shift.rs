@@ -398,7 +398,7 @@ fn norm_to_px_homography(h_norm: &Mat3, w: u32, h: u32) -> Option<Homography> {
     Homography::from_matrix(to_px.mul(h_norm).mul(&to_norm)).ok()
 }
 
-fn sample_f32_bilinear(img: &[f32], w: u32, h: u32, x: f64, y: f64) -> Option<f64> {
+pub(crate) fn sample_f32_bilinear(img: &[f32], w: u32, h: u32, x: f64, y: f64) -> Option<f64> {
     let (fx, fy) = (x - 0.5, y - 0.5);
     if !fx.is_finite()
         || !fy.is_finite()

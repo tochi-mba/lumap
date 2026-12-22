@@ -70,12 +70,20 @@ What lumap does goes by what moved:
 
 - **The projector**, a little: moves all its surfaces along, curves too.
 - **The camera**: leaves the surfaces, and moves the scan to where the camera is now.
-- **One object**: changes nothing, and names the surface to fit again.
+- **One object**: changes nothing, and names the surface to fit again. lumap checks that a thing that moved is not
+  taken for a bumped projector. It can still be misled, most of all by something that fills a quarter of the picture
+  or more: after moving that, scan again. If a repair looks wrong, **Undo** takes it back.
 - **Nothing**, or less than one camera pixel: changes nothing.
 
 **If it goes wrong:**
 
 - The message says that the photos cannot tell: [scan the room again](scan.md).
+- **Re-align** in [It looks wrong](scan.md#it-looks-wrong) takes the same two photos, and the window stays open for
+  the answer. When they could not tell, it says why and offers **Scan again**: that scans the projector and moves
+  its surfaces to follow. The scan puts bright patterns on the wall, so it starts only when you press that button,
+  never by itself, and not under **Blackout** or in show mode.
+- While something else has the wall, *Re-align* says what, and does nothing later. Press it again when the wall is
+  free.
 - **Put it back** does not start: the status line says what it waits for.
 - The message ends *Save to keep it.*: your show had other changes. Save it.
 
@@ -90,7 +98,7 @@ When the dots, with the camera's own move taken out, sit within a camera pixel o
 moved and is left alone.
 
 The photos cannot tell when half the dots are unread, when somebody stands in most of the picture, when a fit is not clearly
-better than what is there, when the room looks too different from the scan to believe the camera's move, and when the projector
+better than what is there, when something big moved or stands in the picture, when the room is so dim or plain that the camera's own move cannot be told, and when the projector
 moved further or more slanted than a knock gives. Then nothing changes.
 
 It never runs under a blackout, because the dots are light, and nothing else lights the wall meanwhile.

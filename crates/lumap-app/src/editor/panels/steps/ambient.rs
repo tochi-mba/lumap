@@ -30,6 +30,7 @@ mod presence;
 mod quiet;
 mod room_canvas;
 mod snapshots;
+mod sound_place;
 mod studio;
 pub(in crate::editor) use room_canvas::canvas_pick;
 pub use studio::{live_room, perform_room};

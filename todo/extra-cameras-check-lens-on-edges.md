@@ -1,7 +1,7 @@
 ---
 id: extra-cameras-check-lens-on-edges
 title: Extra cameras check their lens bend on straight edges too
-status: later
+status: open
 priority: 3
 area: scan
 files: [crates/lumap-session/src/scan/multicam.rs]
@@ -25,3 +25,5 @@ nearer the truth). Parked (`later`) until the several-camera work is asked for.
 ## Docs & ADRs to update
 
 - docs/rig/scan-details.md and docs/plans/one-scan.md where a person would notice; CHANGELOG.md.
+
+Note (2026-12-22, crew4-extra-cameras-check-lens-on-edges): Written 2026-12-22, not built or run: see docs/plans/untested/extra-cameras-check-lens-on-edges.md

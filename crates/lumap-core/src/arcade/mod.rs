@@ -1,8 +1,9 @@
 //! The built-in room games, each played on the mapped surfaces behind one [`RoomGame`] trait
 //! and picked by [`GameKind`]: **Room Breaker** (this module), **Light Chase** (`chase`),
 //! **Echo the Room** (`echo`), **Cool Wall** (`cool`), **Paint the Room** (`paint`), **Beat
-//! Catch** (`beat`) and **Mote Fetch** (`mote`). Those after Light Chase share `table`: which
-//! surfaces they are played on, the cursors, the sound and rumble queues.
+//! Catch** (`beat`), **Pass it on** (`pass_it_on`) and **Mote Fetch** (`mote`). Those after Light
+//! Chase share `table`: which surfaces they are played on, the cursors, the sound and rumble
+//! queues.
 //!
 //! Room Breaker:
 //! Turns calibrated room surfaces from a [`StageKit`] into playable game geometry:
@@ -30,6 +31,7 @@ mod mote;
 mod night;
 mod own;
 mod paint;
+mod pass_it_on;
 mod players;
 mod render;
 mod room;
@@ -49,6 +51,7 @@ pub use mote::MoteFetch;
 pub use night::{Night, NightHud, NightMode};
 pub use own::{Cost, Ends, Every, Goal, Hurts, OwnGame, OwnPlay};
 pub use paint::PaintTheRoom;
+pub use pass_it_on::PassItOn;
 pub use players::{most_players, player_rgb, MAX_PLAYERS, PLAYER_COLOURS};
 pub use room::Dark;
 pub use sound::GameSound;

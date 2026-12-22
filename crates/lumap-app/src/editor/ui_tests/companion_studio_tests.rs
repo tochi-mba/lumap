@@ -4,6 +4,7 @@
 use super::companion_tests::studio_tab;
 use super::*;
 use crate::editor::panels::steps::companion_connect::{copy_label, SERVER_TOGGLE};
+use crate::editor::panels::steps::companion_menu::CAMERA_WHEN;
 use crate::editor::panels::steps::companion_rig_ui::{
     RigSlot, RIG_LAYERED, RIG_NONE, RIG_PICKER, RIG_SHEET,
 };
@@ -101,6 +102,16 @@ fn privacy_tiers_set_the_senses_and_talk_now_opens_the_push_to_talk_hub() {
     click(&mut h, PrivacyTier::Private.label());
     let cfg = h.state().editor.project.companion.clone();
     assert!(!cfg.mic.enabled && !cfg.allow_camera_view && !cfg.vision.enabled);
+}
+
+#[test]
+fn the_camera_tick_says_when_a_picture_leaves() {
+    let _settings = settings_guard();
+    let mut h = enabled();
+    studio_tab(&mut h, StudioTab::Voice);
+    assert!(h.query_by_label(CAMERA_WHEN).is_none());
+    click(&mut h, PrivacyTier::Open.label());
+    assert!(h.query_by_label(CAMERA_WHEN).is_some());
 }
 
 #[test]

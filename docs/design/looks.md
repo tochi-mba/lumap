@@ -105,6 +105,10 @@ flashes 2.5 times a second at speed 1.
 
 Every other pattern is held only at a speed of 7.5 or more, past the end of the slider.
 
+A look that moves with the music answers at most three beats a second. In a faster song it takes every other beat.
+The light of some looks also follows how loud the music is, and that is not held yet: music with many short, loud
+hits and little between them can move it faster.
+
 ## What the wall gets
 
 What a look does not light is true black, so the projector throws nothing there. A look is drawn at the

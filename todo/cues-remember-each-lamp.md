@@ -8,7 +8,6 @@ files: [crates/lumap-core/src/cues.rs, crates/lumap-core/src/project/params.rs, 
 depends: []
 added: 2026-12-15
 ---
-
 A cue keeps the room's light (/lightbar/r, g, b and brightness, cues.rs snapshot) but nothing of a
 lamp with a colour of its own (/game/lamp/<number>/rgb, /brightness, /follow). So a cue that turns
 the room red leaves the blue lamp on the shelf blue, and a show cannot fade one lamp.
@@ -61,3 +60,5 @@ Size: one change.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, w4/cues-remember-each-lamp): Written 2026-12-22, not built or run: see docs/plans/untested/cues-remember-each-lamp.md. It changes what a cue saves: read and build before it lands.

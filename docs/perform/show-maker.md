@@ -52,6 +52,33 @@ over, or when you press **Stop all**.
 - The hits are folded under their scene in the **Cue list**. The **+** on a scene shows its own, and
   **List hits too** shows them all.
 
+## The part each surface plays
+
+Every surface has a **part**, and its inspector says which: *Part in a made show: Star*.
+
+| Part | What gets it | What a made show does with it |
+|---|---|---|
+| Stage | The wall, or a big surface with none like it | Carries the big looks |
+| Star | A door, or else the biggest thing with a name of its own (*guitar*, *logo*) | Gets no looks of its own until the first big part, then comes in. With no big part, or alone on its projector, it is lit from the start |
+| Chorus | Two or more of like size and shape | Smaller looks |
+| Line | Something long and thin: a shelf, an edge | Smaller looks |
+| Reading place | Something wide, and high enough for words | Smaller looks |
+| Spark | Any other small thing | Smaller looks |
+| Keep dark | A hidden surface, or one called *cables*, *switch*, *socket* or *mirror* | No looks of its own |
+
+- A door that is the biggest thing gets the hits of light as softly as a wall does.
+- A look on a wall behind a surface kept dark still crosses it. So do the effects that follow a scanned room.
+- lumap guesses the part from the surface's name, what you typed in **Also called**, its size and its shape. It
+  knows English words only, and the sizes it goes by are first guesses.
+- The last word of a name counts: a *light switch* is kept dark, a *cable car* is not.
+- A name with *mirror*, *cot*, *crib* or *exit* as a word anywhere in it (but not *panel by the mirror*) is kept
+  dark, as light there can dazzle somebody or hide the way out.
+- This is a guess from a name, not a safety check. Look at what the light falls on before people come in.
+- A *clock* or a *radiator* is lit like any small thing and is never the Star.
+- If every surface is one lumap keeps dark, it makes no show and names them.
+- You cannot choose a part yet. To change a part, change the name: call a box *the door* and it is the Star.
+- A show you made before keeps what it has until you make it again.
+
 ## How the show maker chooses
 
 lumap listens to each song for three things:

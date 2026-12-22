@@ -229,6 +229,38 @@ fn a_second_bend_term_or_a_moved_centre_needs_the_f_test_at_1_percent() {
     assert!(!f_test_1pct(100.0, 1.0, 13, 8, 1));
 }
 
+/// Readings 8 px wide err together, whole rows of them the same way, and the F-tests count them
+/// as if each erred alone. That noise must still not bend a straight lens. In the whole picture
+/// the search for `k2` finds nothing to gain; with only the middle read it does, and the F-test
+/// is what refuses it.
+#[test]
+fn eight_px_bands_alone_add_no_second_bend_term_to_a_straight_lens() {
+    let straight = LensDistortion::identity(320, 180);
+    let whole = make_room(straight, 3, None);
+    let mut middle = whole.clone();
+    for (i, p) in middle.proj.iter_mut().enumerate() {
+        if !(40..280).contains(&(i % 320)) || !(30..150).contains(&(i / 320)) {
+            *p = [f32::NAN; 2];
+        }
+    }
+    for (name, corr) in [("whole", whole), ("middle", middle)] {
+        let fit = fit_from_scan(&corr).expect("8px band room");
+        assert!(fit.rule.is_some(), "{name}: not fitted as a room");
+        assert_eq!(fit.lens, straight, "{name}");
+    }
+}
+
+/// The centre is only looked for once a bend is kept, so this room has one (`k1` alone). The
+/// search then finds a centre some 17 px off that fits the bands a little better.
+#[test]
+fn eight_px_bands_do_not_move_the_centre_of_a_real_bend() {
+    let id = LensDistortion::identity(320, 180);
+    let fit = fit_from_scan(&make_room(id.with_k1(0.03), 3, Some(20))).expect("8px band room");
+    assert!(fit.rule.is_some() && !fit.lens.is_identity());
+    // `k2` is 0 and the centre is the picture's own: only `k1` differs from no bend.
+    assert_eq!(fit.lens, id.with_k1(fit.lens.k1));
+}
+
 #[test]
 fn a_bend_that_explains_nothing_is_refused() {
     // The saved case: 31.7 px off without a bend, 29.7 with one, readings good to about 1.

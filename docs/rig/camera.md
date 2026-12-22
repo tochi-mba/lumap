@@ -190,7 +190,12 @@ show file. Three things can send a picture further, and each is off until you tu
 - **The Co-Pilot** sends a room photo to Claude only with **Allow sending room photos to Claude** ticked. A step that
   needs a photo asks first, with **Allow photos & approve**.
 - **The AI Companion** sees the simulated wall, not the camera, unless **Allow AI to access live camera** is ticked or
-  the **Open room** privacy tier is chosen. See [the AI Companion](../developers/companion.md).
+  the **Open room** privacy tier is chosen. Then a program that asks the phone remote for the companion's view gets
+  the camera's picture only for 30 seconds after a person asks that program something: by voice, in lumap or on a
+  paired phone. A program that only asks for the picture gets none, and nor does a guest's phone open it. What lumap
+  does by itself (*Quiet for an hour*, *dimmer*) goes to no program, so it opens nothing. Unticking it, turning the
+  companion off, or opening another show takes that picture down at once. See
+  [the AI Companion](../developers/companion.md).
 - **The lab.** `lumap --lab` serves camera photos to programs on this computer only. See
   [the lab](../developers/lab.md).
 

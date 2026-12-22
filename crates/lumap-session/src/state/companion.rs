@@ -74,6 +74,8 @@ pub struct CompanionRuntime {
     pub last_view_png_at: Option<Instant>,
     /// Bumped when the published `view.png` is withdrawn: a picture still being drawn is dropped.
     pub view_epoch: Arc<std::sync::atomic::AtomicU64>,
+    /// Until when the live camera's picture may leave: a person's words went to an outside AI.
+    pub(super) camera_view_until: Option<Instant>,
     /// Rolling buffer of non-presence companion events for `GET /api/companion/events`.
     pub events: VecDeque<CompanionEvent>,
     /// Separate rolling buffer for presence enter/leave events so flickering readings never evict messages.
@@ -158,6 +160,7 @@ impl Default for CompanionRuntime {
             last_sdk_export: None,
             last_view_png_at: None,
             view_epoch: Arc::default(),
+            camera_view_until: None,
             events: VecDeque::new(),
             presence_events: VecDeque::new(),
             next_event_seq: 1,
@@ -577,7 +580,7 @@ impl Editor {
         if !self.project.companion.enabled || !self.project.companion.speak_audio {
             self.companion.voice.stop();
         }
-        self.withdraw_companion_view_unless_allowed();
+        self.withdraw_companion_view_unless_allowed(Instant::now());
         self.sync_companion_source();
         self.rebuild_companion_safe_map();
         if let Some(map) = &self.companion.safe_map {

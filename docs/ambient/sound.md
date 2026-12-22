@@ -24,6 +24,24 @@ You should hear it when the scene is up. It stops when a show takes over.
 A **drone** is one long, steady note under everything else. *Tanpura drone* is one, made of the sound of an Indian
 string instrument.
 
+## Put a sound somewhere by hand
+
+1. Pick the piece on the room canvas.
+2. Press *From here...* under *Piece sound*. A small picture opens. The wall is the line, the seat is in front of
+   it, and the space above the line is farther away.
+3. Drag the dot sideways along the wall, and up to send the sound away.
+
+**You should hear** the sound move, when the scene is on the wall and its sounds are on.
+
+- The grey dots are the other sounds of the same projector, each with the name of its piece.
+- Near the middle of the piece the dot stays on the piece and moves with it from then on. *Back to the piece* does
+  the same.
+- The arrow keys move the dot too, a tenth at a time with Shift. *Sound across* and *Sound far away* are the same
+  place as numbers.
+- One drag is one undo step.
+- A sound cannot be put beside or behind you yet. One that follows a track has no dot, because the track says
+  where it is.
+
 ## Turn it all up, down or off
 
 - **All the sounds on or off:** press `M`, or *Ambient sound* in the top bar, or *Hear the ambient sounds* under

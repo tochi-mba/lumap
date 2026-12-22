@@ -1,13 +1,32 @@
 ---
 id: sound-placed-by-hand
-title: Drag a sound to anywhere in the room, also behind you
+title: Put a sound beside or behind you, let it walk a line, or stand without a picture
 status: open
 priority: 3
 area: ambient
-files: [crates/lumap-app/src/editor/panels/steps/ambient/room_canvas.rs, crates/lumap-app/src/editor/panels/steps/ambient/inspector.rs, crates/lumap-core/src/project/ambient_sound.rs]
+files: [crates/lumap-app/src/editor/panels/steps/ambient/sound_place.rs, crates/lumap-app/src/editor/panels/steps/ambient/inspector.rs, crates/lumap-core/src/project/ambient_sound.rs]
 depends: []
 added: 2026-12-15
 ---
+Written 2026-12-22, not built (docs/plans/untested/sound-placed-by-hand.md): *From here...* in the piece's
+inspector (`panels/steps/ambient/sound_place.rs`) opens the picture for the place a sound already has:
+`at` (across its projector's picture) and `depth`. The dot is dragged, moved with the arrow keys or typed as two
+numbers, snaps to the piece's own middle, and shows the other sounds dimmed and named.
+
+What is left needs new fields in the show file, so it is built and tested, never written first:
+
+- A sound beside or behind you. `at` and `depth` only reach the arc of the wall in front
+  (`room_sound::place_on_wall`), so `PieceSound` needs an optional `place` (`room_sound::Place`: `round`, `far`).
+  The picture then goes all round the seat, with *straight behind*, *left* and *right* to snap to and the
+  hatched area. Give `place` an address in `get_param` and `apply_patch`.
+- A line the sound walks along. `PieceSound::path` is already the sound's file, so the field needs
+  another name (`walk`). `track` is a file and is measured in the wall's pixels.
+- *+ Sound only*: a sound without a picture. The phone's soundboard already keeps loops that are not
+  pieces (`WallSoundLoop` in `crates/lumap-session/src/state/soundboard.rs`, in `Project::extra`), but each
+  hangs on a surface. Look there before making a list of its own.
+- Quiet hours and "no speakers set up" do not have their own line on the picture yet.
+
+The task as first written, for the parts above:
 
 What is wrong: a sound must hang on a lit surface. *Piece sound* offers a list, *Near to far* is a slider
 in another drawer, its place (`at`) can only be set through the lab, and nothing can be behind you.
@@ -61,3 +80,5 @@ Review 2026-12-22 (list review): the sections from here to the docs list were ad
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, w4/sound-placed-by-hand): Written 2026-12-22, not built or run: see docs/plans/untested/sound-placed-by-hand.md

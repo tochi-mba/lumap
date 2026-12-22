@@ -381,9 +381,29 @@ pub fn room_optics_with_gains(
 /// Side length in camera pixels of each tile used for per-axis blur estimation.
 pub const BLUR_TILE: u32 = 32;
 
-/// Discrete Gaussian blur levels (standard deviation in projector pixels) used when reading
-/// sub-pixel coordinates from stripe grey values.
-pub const BLUR_SIGMAS: [f32; 8] = [0.25, 0.75, 1.25, 2.0, 3.0, 4.5, 7.0, 11.0];
+/// The eight blurs (standard deviation in projector pixels) [`BLUR_SIGMAS`] runs through.
+const BLUR_ANCHORS: [f32; 8] = [0.25, 0.75, 1.25, 2.0, 3.0, 4.5, 7.0, 11.0];
+/// Even steps from one of [`BLUR_ANCHORS`] to the next: enough that a blur up to 4.5 px lies
+/// within 0.1 px of a level. With the eight alone, 2.5 px was read as 3.
+const BLUR_STEPS: usize = 8;
+/// How many [`BLUR_SIGMAS`] there are.
+pub const BLUR_LEVELS: usize = (BLUR_ANCHORS.len() - 1) * BLUR_STEPS + 1;
+
+/// Discrete Gaussian blur levels (standard deviation in projector pixels), softest last, used
+/// when reading sub-pixel coordinates from stripe grey values.
+pub const BLUR_SIGMAS: [f32; BLUR_LEVELS] = blur_sigmas();
+
+const fn blur_sigmas() -> [f32; BLUR_LEVELS] {
+    let mut out = [BLUR_ANCHORS[BLUR_ANCHORS.len() - 1]; BLUR_LEVELS];
+    let mut i = 0;
+    while i < BLUR_LEVELS - 1 {
+        let lo = BLUR_ANCHORS[i / BLUR_STEPS];
+        let hi = BLUR_ANCHORS[i / BLUR_STEPS + 1];
+        out[i] = lo + (hi - lo) * ((i % BLUR_STEPS) as f32 / BLUR_STEPS as f32);
+        i += 1;
+    }
+    out
+}
 
 /// Minimum samples required for a tile's width bucket before trusting its 80th percentile.
 const TILE_MIN_SAMPLES: usize = 6;
@@ -493,12 +513,13 @@ impl TileContrast {
         })
     }
 
-    /// Picks the [`BLUR_SIGMAS`] index whose expected 80th-percentile contrasts best match
-    /// `observed` (filling missing widths from `fallback`).
+    /// Picks the index into `expected_p80` (one entry per blur level, as [`BLUR_SIGMAS`] lists
+    /// them) whose 80th-percentile contrasts best match `observed` (filling missing widths from
+    /// `fallback`).
     pub fn best_sigma_index(
         observed: [Option<f32>; 4],
         fallback: [Option<f32>; 4],
-        expected_p80: &[[f32; 4]; 8],
+        expected_p80: &[[f32; 4]],
     ) -> usize {
         let mut best_idx = 0usize;
         let mut best_err = f32::INFINITY;

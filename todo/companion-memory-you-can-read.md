@@ -8,7 +8,6 @@ files: [crates/lumap-session/src/settings.rs, crates/lumap-session/src/assistant
 depends: []
 added: 2026-12-15
 ---
-
 The plan: A memory you can read.
 
 **What.** It remembers names, likes and what things are called, in a list the owner can read and
@@ -76,8 +75,26 @@ UI/UX:
 - Docs: `docs/interactive/companion.md`; CHANGELOG. Privacy: a reviewer who did not write
   it reads the change and its tests.
 
-Split when taken: 1. the facts, the file and the three ways to save, with the list;
-2. local rules use the facts; 3. sharing with Claude behind its switch.
+Written first on 2026-12-22 (not built or run, docs/plans/untested/companion-memory-you-can-read.md):
+a folded, read-only list *What it remembers (n)* on the card, of the names and named spots the
+show already holds (`companion/memory.rs` `place_names`, `companion_memory_ui.rs`).
+
+Left, in this order:
+1. The facts, their file and the three ways to save, joined to that list, with *Forget*,
+   *Forget everything* and *Show the file*. It writes and deletes a person's file, so it is
+   built, tested and reviewed by a second agent before it lands, never written first.
+2. "What do you know about me?": a new `LocalIntent` with its words in `understand_parse.rs`, its
+   answer in `companion_tell.rs`, and an arm in both matches of `companion/rights.rs`
+   (`local_intent_right`: `DoesIt`; `local_intent_changes_room`: changes nothing). A guest's phone
+   must not be given the owner's facts.
+3. Local rules use the facts.
+4. Sharing with Claude behind its switch, off by default (a saved setting: built, not written
+   first).
+
+Found while reading: the Co-Pilot's show notes are not sent to a companion run
+(`assistant_companion.rs` sends `notes_file: None`), so today they are not the companion's
+memory. By owner decision D10 they are the Co-Pilot's and stay in its drawer; join them only if
+the owner asks for one list.
 
 ## Docs & ADRs to update
 
@@ -90,3 +107,5 @@ Split when taken: 1. the facts, the file and the three ways to save, with the li
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, crew4-companion-memory-you-can-read): Written 2026-12-22, not built or run: see docs/plans/untested/companion-memory-you-can-read.md

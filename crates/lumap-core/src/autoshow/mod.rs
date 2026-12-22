@@ -10,12 +10,14 @@
 //! and leaves the surfaces, content and cues you made yourself alone. Pure: the songs arrive
 //! as a [`Score`] someone else listened for.
 
+mod cast;
 mod looks;
 mod own;
 mod parts;
 mod party;
 mod rebuild;
 
+pub use cast::{cast_surfaces, surface_cards, SurfaceCard, SurfacePart};
 pub(crate) use own::free_own_ids;
 pub use own::{own_id, OWN_PREFIX};
 pub use party::{build_party, PARTY_SECONDS};
@@ -472,12 +474,17 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
 struct Canvas {
     surface: Surface,
     main: bool,
+    /// What it plays: [`SurfacePart::KeepDark`] gets no looks and the Star waits for its moment.
+    part: SurfacePart,
+    /// As big as the main one or bigger: a hit is no brighter on it than on the main one.
+    big: bool,
     /// Out of the projector's focus: thin looks are swapped for broad ones.
     soft: bool,
 }
 
-/// The surfaces looks go on: per projector the biggest visible one as the main surface and up
-/// to six more as accents. Those named in `soft` are out of focus.
+/// The surfaces of the show: the biggest visible ones of each projector. The main one is its
+/// Stage; without one, the biggest that is not the Star; up to six more are accents. Those kept
+/// dark come on top of these, to be turned off. Those named in `soft` are out of focus.
 fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
     let area = |s: &Surface| {
         let pts = s.warp.points();
@@ -492,6 +499,8 @@ fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
             (hi.0 - lo.0) * (hi.1 - lo.1)
         }
     };
+    let parts = cast_surfaces(&surface_cards(project));
+    let part = |s: &Surface| parts.get(&s.id).copied().unwrap_or(SurfacePart::Spark);
     let mut out = Vec::new();
     for output in &project.outputs {
         let mut own: Vec<&Surface> = project
@@ -500,10 +509,23 @@ fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
             .filter(|s| s.output == output.id && s.visible && !is_made(&s.id))
             .collect();
         own.sort_by(|a, b| area(b).total_cmp(&area(a)));
-        for (i, s) in own.into_iter().take(1 + MAX_ACCENTS).enumerate() {
+        let mut lit = 0;
+        own.retain(|s| {
+            let dark = part(s) == SurfacePart::KeepDark;
+            lit += usize::from(!dark);
+            dark || lit <= 1 + MAX_ACCENTS
+        });
+        let first = |fits: fn(SurfacePart) -> bool| own.iter().position(|s| fits(part(s)));
+        let main = first(|p| p == SurfacePart::Stage)
+            .or_else(|| first(|p| !matches!(p, SurfacePart::KeepDark | SurfacePart::Star)))
+            .or_else(|| first(|p| p == SurfacePart::Star));
+        let main_area = main.map_or(0.0, |i| area(own[i]));
+        for (i, s) in own.into_iter().enumerate() {
             out.push(Canvas {
                 surface: s.clone(),
-                main: i == 0,
+                main: main == Some(i),
+                part: part(s),
+                big: area(s) >= main_area,
                 soft: soft.contains(&s.id),
             });
         }
@@ -539,6 +561,8 @@ struct Stage<'a> {
     canvases: Vec<Canvas>,
     layers: Vec<String>,
     z: i32,
+    /// The first big part is still to come: the Star is dark until then.
+    star_waits: bool,
 }
 
 impl Stage<'_> {
@@ -629,6 +653,16 @@ impl Stage<'_> {
         self.add_layer(surface)
     }
 
+    /// Whether canvas `c` gets light now. A Star that is all its projector has never waits.
+    fn is_lit(&self, c: usize) -> bool {
+        let canvas = &self.canvases[c];
+        match canvas.part {
+            SurfacePart::KeepDark => false,
+            SurfacePart::Star => canvas.main || !self.star_waits,
+            _ => true,
+        }
+    }
+
     /// Which layers a scene lights, and how much.
     fn light(&mut self, scene: &Scene, bpm: f64) -> BTreeMap<String, f64> {
         let mut lit = BTreeMap::new();
@@ -637,8 +671,12 @@ impl Stage<'_> {
             *slot = slot.max(level);
         };
         for c in 0..self.canvases.len() {
+            if !self.is_lit(c) {
+                continue;
+            }
+            // By size, not by part: the biggest thing of a projector shows a scene's main looks.
             let (main, output) = (
-                self.canvases[c].main,
+                self.canvases[c].big,
                 self.canvases[c].surface.output.clone(),
             );
             if main {
@@ -647,10 +685,9 @@ impl Stage<'_> {
                     put(&mut lit, id, *level);
                 }
                 // A projector with one surface shows the accents on it, turned down.
-                let alone = !self
-                    .canvases
-                    .iter()
-                    .any(|o| !o.main && o.surface.output == output);
+                let alone = !self.canvases.iter().any(|o| {
+                    !o.main && o.part != SurfacePart::KeepDark && o.surface.output == output
+                });
                 if alone {
                     for (ink, level) in scene.accent {
                         let id = self.layer(c, ink, bpm);
@@ -683,9 +720,12 @@ impl Stage<'_> {
 
     /// The flash layers a hit lights.
     fn hit(&mut self) -> BTreeMap<String, f64> {
-        (0..self.canvases.len())
+        let lit: Vec<usize> = (0..self.canvases.len())
+            .filter(|c| self.is_lit(*c))
+            .collect();
+        lit.into_iter()
             .map(|c| {
-                let level = if self.canvases[c].main {
+                let level = if self.canvases[c].big {
                     HIT_MAIN
                 } else {
                     HIT_ACCENT
@@ -752,12 +792,8 @@ fn make(
     let mut draft = project.clone();
     clear(&mut draft);
     let canvases = canvases(&draft, soft);
-    if canvases.is_empty() {
-        return Err(
-            "There is nothing to put a show on yet. Add a surface in Design first: after a scan, \
-             Straight screen makes one in a click."
-                .into(),
-        );
+    if canvases.iter().all(|c| c.part == SurfacePart::KeepDark) {
+        return Err(cast::nothing_to_light(&draft));
     }
     let silent;
     let score = match score {
@@ -775,6 +811,7 @@ fn make(
         canvases,
         layers: Vec::new(),
         z,
+        star_waits: false,
     };
     // First what every cue lights, which also makes the layers; then the cues, once every
     // layer is known, so each scene can turn the others off.
@@ -806,11 +843,14 @@ type Lit = (String, BTreeMap<String, f64>);
 
 /// What each moment lights, in order. Lighting a scene makes the layers it needs.
 fn lighting(stage: &mut Stage<'_>, moments: &[Moment]) -> Vec<Lit> {
+    let big = |m: &Moment| m.what == What::Scene(Tier::High);
+    stage.star_waits = moments.iter().any(big);
     let (mut calm, mut mid, mut high) = (0, 0, 0);
     let mut last = "";
     let mut shown: BTreeMap<(usize, u16, Tier), &'static Scene> = BTreeMap::new();
     let mut lit: Vec<Lit> = Vec::new();
     for (i, m) in moments.iter().enumerate() {
+        stage.star_waits &= !big(m);
         match m.what {
             What::Scene(tier) => {
                 let key = m.part.map(|(song, group)| (song, group, tier));

@@ -9,6 +9,7 @@ use super::map::{blend_label, pins_section};
 use super::surface_values::{percent_slider, LEVEL_HINT, OPACITY_HINT};
 use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, RichText};
+use lumap_core::autoshow::{cast_surfaces, surface_cards};
 use lumap_core::project::{BlendMode, Surface};
 
 fn cached_occlusion_note(
@@ -82,6 +83,7 @@ pub fn surface_panel(
         return;
     };
     nicknames_box(ui, editor, &surface);
+    part_line(ui, editor, id);
 
     let mut switched_away = false;
     ui.horizontal_wrapped(|ui| {
@@ -525,4 +527,16 @@ fn nicknames_box(ui: &mut egui::Ui, editor: &mut Editor, surface: &Surface) {
             ui.data_mut(|d| d.remove::<String>(key));
         }
     });
+}
+
+/// The part *Make the show* gives this surface; nothing for a surface the show maker made.
+fn part_line(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+    let parts = cast_surfaces(&surface_cards(&editor.project));
+    if let Some(part) = parts.get(id) {
+        ui.label(format!("Part in a made show: {}", part.label()))
+            .on_hover_text(format!(
+                "{} lumap guesses it from the surface's names (in English), size and shape.",
+                part.say()
+            ));
+    }
 }
