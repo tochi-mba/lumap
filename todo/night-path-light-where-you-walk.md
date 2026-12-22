@@ -23,7 +23,7 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 ## Docs & ADRs to update
 
 - `docs/ambient/day-parts.md`, the card bedside-dock-winddown-focus-and-pins.
-- `CHANGELOG.md` and the 0.16.1 notes (`docs/reference/whats-new/0-16.md`, D5) if a person would notice.
+- `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
 - ADR: none expected unless the change alters a file format or a protocol.
 
 Note (2026-12-22, lane-text): Second reading 2026-12-22 (crew 3's readers; read, not run): there is no automation's card for the stand-up light today. The rule is written, but no control in the app adds it (`all_cards`, core rules/suggest_cards.rs 14, has none); the step editor for a Path Light in a rule built by hand exists (panels/steps/rules_actions.rs 224) and passes over the list of surfaces. The card is night-stand-up-light-can-be-added; the ticks for surfaces stay here.

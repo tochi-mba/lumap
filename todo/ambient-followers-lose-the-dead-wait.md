@@ -23,7 +23,7 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 ## Docs & ADRs to update
 
 - `docs/ordinary-names.txt`; the card room-mode-followers-zones-and-snapshots.
-- `CHANGELOG.md` and the 0.16.1 notes (`docs/reference/whats-new/0-16.md`, D5) if a person would notice.
+- `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
 - ADR: none expected unless the change alters a file format or a protocol.
 
 Note (2026-12-22, lane-text): Second reading 2026-12-22 (crew 3's readers; read, not run): confirmed at this commit. `feed_follower_position` (state/ambient_follower.rs 609) is the only reader of the followers' `dwell_ms` (618), and only tests call it (state/ambient_follower_tests.rs and state/notify_tests.rs 294 and 301). When the function goes, those two tests in notify_tests.rs need another way to move the follower: the real one, not a stand-in.

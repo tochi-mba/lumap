@@ -23,5 +23,5 @@ Found on 2026-12-22 by reading the code; nothing was run.
 ## Docs & ADRs to update
 
 - `docs/design/screens.md`, if its words on Take off change.
-- `CHANGELOG.md` and the 0.16.1 notes (`docs/reference/whats-new/0-16.md`, D5).
+- `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5).
 - ADR: none expected.

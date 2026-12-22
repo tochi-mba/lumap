@@ -89,7 +89,7 @@ night-vision camera for dark-room jobs.
   - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
 - Architecture Decision Record (ADR / Plans): docs/adr/NNNN-camera-ir-night-vision.md -- document monochrome IR detection heuristic, role routing between visible RGB and IR sensors, and SCHEMA_VERSION stability.
 - Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` (under 0.16.1) -- add a concise user-facing entry.
+  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry.
   - Update `tryout/wifi-camera-bodycam-zc-m11.md` (and `tryout/` export) with IR night-mode verification steps.
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
