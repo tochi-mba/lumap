@@ -59,6 +59,14 @@ When unsure which, it is the first kind.
   never force, never rebase what is pushed.
 - **Who holds what** is said between the crews before work starts; a to-do with a file in this
   folder is taken. Two writers are never in one file at a time.
+- **The shared branch always compiles.** Written code stays on its writer's own local branch until
+  a second agent has read it and that crew's proving lane has merged it and seen it compile
+  (`cargo check` of the crates it touches and the crates that use them). Only the lane pushes.
+  So what the three crews pull from each other can always be built on.
+- **Read before built.** Before the lane spends a build on a change, a reviewer who did not write
+  it reads the diff against the source, as a compiler would (every name, signature, field, import
+  and type), and as an engineer would (is it the smallest change, does each test fail without it).
+  Reading is cheap and builds are not: most mistakes should die here.
 - **Stop the line.** If the branch stops compiling after a merge, the crew whose merge did it
   fixes or reverts that before it lands anything else.
 - **The pull request is not merged** until this folder holds only this page and CI is green on
