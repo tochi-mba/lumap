@@ -5,6 +5,9 @@
 //! allocation inside it. What a look does not light is true black: a projector throws nothing
 //! there, so the wall keeps its own colour and a neighbouring surface is not washed out.
 
+#[path = "hearts.rs"]
+mod hearts;
+
 use super::canvas::{cover, off_line, smoothstep, Canvas};
 use super::{hash, value_noise};
 use crate::Frame;
@@ -310,43 +313,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 + ((px + py) * 9.0 + t * 0.6).sin();
             p.mul_add(1.0 / 6.0, 0.5).clamp(0.0, 1.0) * (1.0 - r).clamp(0.0, 1.0)
         }),
-        GeneratorKind::Hearts => {
-            // Fourteen hearts rising at their own pace, swaying a little, all beating together.
-            // Each comes in from under the picture and leaves above it; between them the wall
-            // is black.
-            let beat = (t * 1.1 * TAU).sin().max(0.0).powi(6) * 0.12;
-            let hearts: [(f64, f64, f64); 14] = std::array::from_fn(|i| {
-                let k = i as i64;
-                let size = 0.045 + hash(k, 41, 1) * 0.05;
-                let rise = 0.06 + hash(k, 43, 2) * 0.08;
-                let phase = hash(k, 47, 3);
-                let y = 1.15 - (t * rise + phase * 1.35).rem_euclid(1.35);
-                let x = 0.08 + 0.84 * hash(k, 53, 4) + 0.04 * (t * 0.7 + phase * TAU).sin();
-                (x, y, size * (1.0 + beat))
-            });
-            c.shade(color, move |x, y| {
-                let (u, v) = c.uv(x, y);
-                let mut best: f64 = 0.0;
-                for (cx, cy, size) in hearts {
-                    // The heart curve (x^2 + y^2 - 1)^3 - x^2 y^3 <= 0, y pointing up.
-                    let hx = (u - cx) * c.ax / size;
-                    let hy = -(v - cy) * c.ay / size + 0.25;
-                    if hx.abs() > 1.6 || hy.abs() > 1.8 {
-                        continue;
-                    }
-                    let f = (hx * hx + hy * hy - 1.0).powi(3) - hx * hx * hy.powi(3);
-                    // Brightest in its middle, and the glow around it falls away from the
-                    // heart's own edge with no step between the two.
-                    let glow = if f <= 0.0 {
-                        0.75 + (-f / 0.4).min(1.0) * 0.25
-                    } else {
-                        (1.0 - f / 0.5).clamp(0.0, 1.0).powi(2) * 0.75
-                    };
-                    best = best.max(glow);
-                }
-                best
-            })
-        }
+        GeneratorKind::Hearts => hearts::draw(t, c, color),
         _ => return None,
     };
     Some(frame)
