@@ -295,6 +295,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - *This is one* on the song strip no longer also changes the song to 3/4 when lumap was not sure where the bars begin.
 - Escape now closes an open right-click menu or list, and uses up nothing else: Blackout or GO pressed in the same moment still act. The menu used to stay open while Escape put down the tool behind it or began to leave the show.
 - **Light up my wall** no longer offers the whole wall as one of the things on it.
+- One part of the day now really fades into the next: the picture coming in runs before its hour strikes, a clock stays in front of it, and pieces with hours of their own fade too.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".

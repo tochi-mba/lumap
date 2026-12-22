@@ -659,3 +659,181 @@ fn ambient_put_refuses_teleporting_track_and_accepts_smooth_track() {
     assert!(e.ambient_put(good).is_ok());
     assert_eq!(e.project.ambient.pieces.len(), 1);
 }
+
+/// Minutes and seconds past an hour, as an hour of the day.
+fn at(hour: u32, minute: u32, second: u32) -> f64 {
+    f64::from(hour) + f64::from(minute) / 60.0 + f64::from(second) / 3600.0
+}
+
+/// A live room with a grey picture for Dusk and one for Evening on `wall-left`, crossing over
+/// the five minutes a new scene comes with. Each has a source nothing else shows.
+fn dusk_and_evening(hour: f64) -> (Editor, String) {
+    let mut e = editor();
+    for name in ["dusk", "evening"] {
+        let grey = SourceKind::Solid {
+            color: [0.6, 0.6, 0.6, 1.0],
+        };
+        e.ambient_put(Put {
+            id: name.into(),
+            hours: Some(Some(day_part(name).unwrap().hours)),
+            ..put("wall-left", Content::Kind(grey))
+        })
+        .unwrap();
+    }
+    e.ambient_settings(|a| {
+        a.enabled = true;
+        a.fade_seconds = 1.0;
+    });
+    let output = e.project.surface("wall-left").unwrap().output.clone();
+    e.fixed_clock_secs = Some(hour * 3600.0);
+    e.enter_show_mode();
+    run(&mut e, 0.0, 3.0);
+    assert_eq!(e.ambient.phase(), Phase::On);
+    (e, output)
+}
+
+/// Moves the room's clock to `hour`, ticks, and gives how much of each piece the wall draws.
+fn pieces_at(e: &mut Editor, output: &str, now: f64, hour: f64) -> Vec<(String, f64)> {
+    e.fixed_clock_secs = Some(hour * 3600.0);
+    e.tick_show(now);
+    e.poll_sources(false);
+    let scene = super::super::helpers::scene_for(e, output).unwrap();
+    let piece = |id: &str| id.strip_prefix("ambient-piece-").map(str::to_string);
+    let draws = scene.draws.iter();
+    draws
+        .filter_map(|d| Some((piece(&d.id)?, d.opacity)))
+        .collect()
+}
+
+fn assert_pieces(got: &[(String, f64)], want: &[(&str, f64)]) {
+    assert_eq!(got.len(), want.len(), "{got:?} for {want:?}");
+    for ((id, up), (want_id, want_up)) in got.iter().zip(want) {
+        assert!(
+            id == want_id && (up - want_up).abs() < 1e-3,
+            "{got:?} for {want:?}"
+        );
+    }
+}
+
+#[test]
+fn dusk_crosses_into_evening_and_the_wall_is_never_brighter_than_one_of_them() {
+    let (mut e, output) = dusk_and_evening(19.5);
+    let one = brightest(&mut e, &output);
+    assert!(one > 50, "{one}");
+    // Nothing at 19:55, half way at 19:57:30, done on the hour.
+    let half = [("dusk", 0.5), ("evening", 0.5)];
+    assert_pieces(
+        &pieces_at(&mut e, &output, 3.1, at(19, 54, 59)),
+        &[("dusk", 1.0)],
+    );
+    assert_pieces(&pieces_at(&mut e, &output, 3.2, at(19, 57, 30)), &half);
+    assert_pieces(&pieces_at(&mut e, &output, 3.3, 20.0), &[("evening", 1.0)]);
+    let mut dusk_was = 1.0;
+    for second in 0..=360 {
+        let hour = at(19, 54, 30) + f64::from(second) / 3600.0;
+        let now = 4.0 + f64::from(second) / 10.0;
+        let up = pieces_at(&mut e, &output, now, hour);
+        let dusk = up.iter().find(|(id, _)| id == "dusk").map_or(0.0, |p| p.1);
+        assert!(
+            (dusk_was - dusk).abs() < 0.01,
+            "a jump at {hour}: {dusk_was} to {dusk}"
+        );
+        dusk_was = dusk;
+        let bright = brightest(&mut e, &output);
+        assert!(
+            bright > 0 && bright <= one + 1,
+            "{bright} of {one} at {hour}"
+        );
+    }
+    assert_eq!(dusk_was, 0.0);
+}
+
+#[test]
+fn the_picture_that_comes_runs_before_its_hour_strikes() {
+    let mut e = editor();
+    for (name, look) in [("dusk", "Starfield"), ("evening", "Campfire")] {
+        e.ambient_put(Put {
+            id: name.into(),
+            hours: Some(Some(day_part(name).unwrap().hours)),
+            ..put("wall-left", Content::Look(look.into()))
+        })
+        .unwrap();
+    }
+    e.ambient_settings(|a| a.enabled = true);
+    let output = e.project.surface("wall-left").unwrap().output.clone();
+    e.fixed_clock_secs = Some(at(19, 50, 0) * 3600.0);
+    e.enter_show_mode();
+    run(&mut e, 0.0, 5.0);
+    // The fire's picture at `now`, seconds on the app's clock, and `hour` in the room.
+    let mut fire = |now: f64, hour: f64| {
+        e.sources.set_time(now);
+        let up = pieces_at(&mut e, &output, now, hour);
+        (Arc::clone(e.sources.frame("ambient-evening").unwrap()), up)
+    };
+    // Before the crossfade it rests: the same picture two seconds on.
+    let (resting, _) = fire(6.0, at(19, 54, 0));
+    assert!(Arc::ptr_eq(&resting, &fire(8.0, at(19, 54, 2)).0));
+    // Half way in, still before the hour, it burns.
+    let (first, up) = fire(10.0, at(19, 57, 30));
+    assert_pieces(&up, &[("dusk", 0.5), ("evening", 0.5)]);
+    assert!(!Arc::ptr_eq(&resting, &first), "a fresh picture comes in");
+    let (then, _) = fire(12.0, at(19, 57, 32));
+    assert_ne!(first.rgba, then.rgba, "and it moves");
+}
+
+#[test]
+fn a_rule_that_hides_one_piece_in_the_crossfade_never_makes_the_wall_brighter() {
+    use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
+    for hidden in ["dusk", "evening"] {
+        let (mut e, output) = dusk_and_evening(19.5);
+        let one = brightest(&mut e, &output);
+        e.add_rule(Rule {
+            id: "hide".into(),
+            name: "hide".into(),
+            enabled: true,
+            trigger: RuleTrigger::Notification { topic: "*".into() },
+            conditions: Vec::new(),
+            run_during_show: true,
+            actions: vec![RuleAction::AmbientPieceVisible {
+                piece: hidden.into(),
+                visible: false,
+            }],
+            cooldown_seconds: 0.0,
+        });
+        assert_eq!(pieces_at(&mut e, &output, 3.1, at(19, 57, 30)).len(), 2);
+        assert!(e.test_rule("hide", 3.1));
+        assert!(!e.project.ambient.piece(hidden).unwrap().visible);
+        for second in 0..=200 {
+            let hour = at(19, 57, 30) + f64::from(second) / 3600.0;
+            let up = pieces_at(&mut e, &output, 3.2 + f64::from(second) / 10.0, hour);
+            assert!(up.iter().all(|(id, _)| id != hidden), "{up:?}");
+            let bright = brightest(&mut e, &output);
+            assert!(bright <= one + 1, "{bright} of {one} at {hour}");
+        }
+        // Past the hour: the evening in full, or the dark when it is the one that was hidden.
+        let after = brightest(&mut e, &output);
+        assert_eq!(after > 50, hidden == "dusk", "{hidden}: {after} of {one}");
+    }
+}
+
+#[test]
+fn a_change_by_hand_is_never_left_half_way_and_its_end_is_no_cut() {
+    // Taken over well before the hour: held until Evening, and it crosses into it.
+    let (mut e, output) = dusk_and_evening(19.0);
+    assert!(e.take_over("a hand"));
+    let half = [("dusk", 0.5), ("evening", 0.5)];
+    assert_pieces(
+        &pieces_at(&mut e, &output, 3.1, at(19, 50, 0)),
+        &[("dusk", 1.0)],
+    );
+    assert_pieces(&pieces_at(&mut e, &output, 3.2, at(19, 57, 30)), &half);
+    assert!(e.takeover_view().is_some(), "still held");
+    assert_pieces(&pieces_at(&mut e, &output, 3.3, 20.0), &[("evening", 1.0)]);
+    assert!(e.takeover_view().is_none());
+    // Taken over in the middle of the crossfade, it outlasts the hour: what was going stays.
+    let (mut e, output) = dusk_and_evening(at(19, 57, 30));
+    assert!(e.take_over("a hand"));
+    for hour in [at(19, 57, 30), at(19, 59, 0), at(20, 1, 0)] {
+        assert_pieces(&pieces_at(&mut e, &output, 3.1, hour), &[("dusk", 1.0)]);
+    }
+}
