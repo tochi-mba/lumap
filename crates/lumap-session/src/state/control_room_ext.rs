@@ -50,6 +50,12 @@ impl Editor {
                     Some(self.trigger_path_light_action(&PathLightConfig::default(), now))
                 }
             }
+            ["ambient", "night", "movement_wakes"] => {
+                let on = value
+                    .as_bool()
+                    .unwrap_or(!self.project.night_mode.movement_wakes);
+                Some(self.set_movement_wakes(on))
+            }
             ["ambient", "last_light", "wake"] => {
                 let mins = value.as_f64().map(|m| m.round().clamp(0.0, 1439.0) as u32);
                 match mins {

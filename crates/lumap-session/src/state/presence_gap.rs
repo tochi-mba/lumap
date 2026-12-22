@@ -29,6 +29,9 @@ pub struct PresenceGap {
     settle_until: Option<f64>,
     /// The pictures have been away for [`GONE_SECS`] or more.
     gone: bool,
+    /// lumap started in the night: until the first picture the room is as unknown as in a gap,
+    /// and stays dark ([`Editor::start_presence_dark`]).
+    waits: bool,
 }
 
 impl PresenceGap {
@@ -41,15 +44,16 @@ impl PresenceGap {
         }
         if !picture {
             if !self.had_picture {
-                // No camera yet: presence decides nothing, as before.
-                return false;
+                // No camera yet: presence decides nothing, unless the room started dark.
+                return self.waits;
             }
             self.settle_until = None;
             let since = *self.since.get_or_insert(now);
             self.gone = now - since >= GONE_SECS;
             return true;
         }
-        if self.since.take().is_some() {
+        let waited = std::mem::take(&mut self.waits);
+        if self.since.take().is_some() || waited {
             self.settle_until = Some(now + SETTLE_SECS);
         }
         self.gone = false;
@@ -64,7 +68,7 @@ impl PresenceGap {
     /// True while the pictures are away or settling: what presence knows is held.
     #[must_use]
     pub const fn unknown(&self) -> bool {
-        self.since.is_some() || self.settle_until.is_some()
+        self.since.is_some() || self.settle_until.is_some() || self.waits
     }
 
     /// True once the pictures have been away long enough that the scene is run by hand.
@@ -75,6 +79,34 @@ impl PresenceGap {
 }
 
 impl Editor {
+    /// lumap came back by itself in the night's hours, or before it knows the hour: presence
+    /// starts `Dark` and stays so until the camera sees somebody by the usual rules. By day it
+    /// starts as always. True when it starts dark. (A test build knows no hour until it holds a
+    /// clock, so its tests are the same at night.)
+    pub(in crate::state) fn start_presence_dark(&mut self) -> bool {
+        let no_clock = crate::folders::TEST_SANDBOX && self.fixed_clock_secs.is_none();
+        let night = &self.project.night_mode;
+        let by_day = self.known_hour().is_some_and(|h| !night.in_night_hours(h));
+        if !self.project.ambient.presence.enabled || no_clock || by_day {
+            return false;
+        }
+        self.ambient.restart_presence(true);
+        self.presence.gap.waits = true;
+        true
+    }
+
+    /// The dark start is over (it is day after all, or the room was lit): presence starts as
+    /// always, with a room that is not empty.
+    pub(in crate::state) fn start_presence_by_day(&mut self) {
+        self.ambient.restart_presence(false);
+        self.presence.gap.waits = false;
+    }
+
+    /// True while a room that started dark still waits for the camera's first picture.
+    pub(in crate::state) fn presence_waits_for_camera(&self) -> bool {
+        self.presence.gap.waits
+    }
+
     /// True while a gap in the camera's pictures holds presence (not yet gone for good): the
     /// empty minutes stand where they were instead of starting again.
     #[must_use]

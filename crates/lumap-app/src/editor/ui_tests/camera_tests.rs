@@ -670,6 +670,40 @@ fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
 }
 
 #[test]
+fn a_zone_is_said_to_be_the_bed_whatever_it_is_called() {
+    use lumap_core::project::ZoneKind;
+    let _settings = settings_guard();
+    let camera = camera("Camera over the bed (ui test)");
+    let mut h = show_step(&camera);
+    for id in ["lit", "bedside"] {
+        let zone = Zone::rect(id, Vec2::new(0.1, 0.1), Vec2::new(0.5, 0.5));
+        h.state_mut().editor.project.camera.zones.push(zone);
+    }
+    h.run_steps(3);
+    let bed = |h: &Harness<'static, LumapApp>, i: usize| {
+        let camera = &h.state().editor.project.camera;
+        (
+            camera.zones[i].kind,
+            camera.zone_is_bed(&camera.zones[i].id),
+        )
+    };
+    // The camera's picture arrives a few frames late and pushes the list down.
+    let tick = |h: &mut Harness<'static, LumapApp>, label: &str| {
+        h.get_by_label(label).scroll_to_me();
+        h.run_steps(30);
+        click(h, label);
+    };
+    assert_eq!(bed(&h, 0), (ZoneKind::Unsaid, false));
+    assert_eq!(bed(&h, 1), (ZoneKind::Unsaid, true), "by its name");
+    tick(&mut h, "Zone lit is the bed");
+    assert_eq!(bed(&h, 0), (ZoneKind::Bed, true));
+    tick(&mut h, "Zone bedside is the bed");
+    assert_eq!(bed(&h, 1), (ZoneKind::Other, false));
+    assert!(h.state_mut().editor.undo(), "one step back");
+    assert_eq!(bed(&h, 1), (ZoneKind::Unsaid, true));
+}
+
+#[test]
 fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
     use super::context_menu_tests::{item, right_click_at};
     use crate::editor::panels::steps::control_menus::{

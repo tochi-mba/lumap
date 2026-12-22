@@ -100,6 +100,25 @@ a song of the show plays.
   camera sees anybody. A fader a controller sends again and again without moving it,
   notifications, other OSC messages, camera zones, rules and the companion do
   not, and neither does asking for the Path Light from the phone: the room sleeps on under it.
+- **Asleep until the morning:** a room that falls asleep inside the wind-down's hours (21:00 to 7:00
+  unless you changed them) stays asleep until they end. Somebody turning over in bed or crossing the
+  room does not light the wall; *Wake room* on the **Evening wind-down** card does. Turn on *Movement wakes the room at night* under *Wind-down schedule* on the **Evening wind-down** card (`/ambient/night/movement_wakes 1`)
+  and movement gets the dim Path Light for a minute, never the whole wall. Somebody working the room
+  (see above) still wakes it in two seconds. By day, movement wakes a sleeping room as before.
+  An automation you added that turns the Path Light on when somebody moves (*Night stand-up path light*)
+  still does, whatever that switch says; the card names it.
+- **The morning:** when the hours end, the wall comes up over a minute, not at once. A *Wake me* time you
+  set for Last Light always wakes the room, before the hours end too: the wall comes up over a minute
+  from that time, though nobody is seen, and the room does not fall asleep again for an hour.
+- **A restart in the night:** the room remembers on this computer that it is asleep and until when, so
+  a computer that restarts at 3 am comes back with a dark wall, whatever the show and however lumap is
+  started. See
+  [Keep the room running](after-a-restart.md).
+- **Countdowns:** a countdown pin that comes due while the room is asleep, or while the computer is off in
+  the night, rings in the morning. Each rings once, however often lumap restarts.
+- **The bed:** the room sleeps on somebody lying still in the camera zone that is the bed. Tick
+  *This is the bed* under the zone on the *Camera* card (Perform, the **Control** tab), whatever the zone
+  is called. Until you do, a zone with *bed* or *sleep* in its name counts as the bed.
 - **Games:** a game's picture never goes dark for the night, and a live game is not warmed or dimmed
   either. While you edit, a wind-down switched on by hand still warms and dims it. A built-in game counts
   as being played for two minutes after its last input, and the room can count as asleep once nobody plays it.
@@ -118,7 +137,8 @@ pictures. They are only pictures: looking at them never changes the wall.
   sunrise or 08:00, whichever is later, and then takes as long as the sunset did. A bedtime after
   01:00, or one by day, has its morning seven hours later at the earliest.
 - **Wake me:** the light starts to come up *Takes* minutes before the time you set, and is all the way
-  up at that time.
+  up at that time. In a room that Evening wind-down put to sleep, the wall stays black until that time and
+  then comes up.
 - **No jumps:** after a start, a change of the settings, an hour looked at or a show, the light comes up
   over a minute from the dark, never at once.
 

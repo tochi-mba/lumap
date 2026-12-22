@@ -192,9 +192,14 @@ fn notes(editor: &Editor, config: &LastLightConfig, sun: SunTimes) -> Vec<String
         } else {
             format!("it ends at {}", format_hour(f64::from(night.end_hour)))
         };
+        let until = if config.wake_me.is_some() {
+            format!("your wake time, {until}")
+        } else {
+            until
+        };
         notes.push(format!(
             "Evening wind-down turns the wall black, night glow too, once the room is still. This \
-             light then waits until {until} or somebody moves.",
+             light then waits until {until} or somebody uses lumap.",
         ));
     }
     if let Some(trouble) = editor.clock_trouble() {

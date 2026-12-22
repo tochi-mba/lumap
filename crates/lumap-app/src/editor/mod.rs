@@ -408,8 +408,14 @@ impl LumapApp {
             }
         } else if let Some(resumed) = launch.resumed.as_ref().filter(|r| r.show) {
             resumed.go_live(&mut editor);
-        } else if launch.show {
-            editor.enter_show_mode();
+        } else {
+            if launch.show {
+                editor.enter_show_mode();
+            }
+            // One that lumap put back in the editor was told already (`resume`).
+            if launch.resumed.is_none() {
+                editor.opened_in_the_night(launch.show);
+            }
         }
         editor.tell_what_waits_live();
         let heartbeat = Heartbeat::new();

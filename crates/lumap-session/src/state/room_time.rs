@@ -45,6 +45,17 @@ impl Editor {
         (utc, localtime::zone())
     }
 
+    /// Now, in seconds since 1970, by the clock the room reads (one held still included).
+    pub(in crate::state) fn unix_now(&self) -> f64 {
+        self.clock_reading().0
+    }
+
+    /// The local hour of the day (0 to 24) at `utc` seconds since 1970; `None` while the time
+    /// zone is not known.
+    pub(in crate::state) fn hour_at(&self, utc: f64) -> Option<f64> {
+        self.clock_reading().1.map(|z| z.hour_at(utc))
+    }
+
     /// The local hour of the day (0 to 24); `None` while the time zone is not known. What acts
     /// on the hour waits for this one.
     #[must_use]

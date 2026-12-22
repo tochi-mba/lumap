@@ -1,0 +1,158 @@
+# night-a-restart-does-not-wake-the-room: a room asleep for the night stays asleep, through a restart and through movement
+
+Nothing here has been compiled or run. The change adds an optional field to the show file
+(`kind` of a camera zone, `movement_wakes` of the night) and one OSC address, and decides when a
+wall is dark: by `README.md` those are kinds of work that need a build, the tests and a second
+agent's review before it lands. The lead put this task in the write-first class.
+
+## Files changed
+
+- `crates/lumap-core/src/night.rs`, `crates/lumap-core/src/project/camera.rs`, `project/mod.rs`: the switch, the night's hours, the kind of a zone.
+- `crates/lumap-session/src/state/night_kept.rs` (new): `room-night.toml` in the settings folder, asleep until, which countdowns rang.
+- `crates/lumap-session/src/state/ambient_night.rs`, `keep.rs`, `room_audio.rs`, `room_time.rs`, `control_room_ext.rs`, `crates/lumap-session/src/resume.rs`.
+- `crates/lumap-app/src/editor/panels/steps/ambient/night.rs`, `watch.rs`, `osc_addresses.rs`.
+- Tests that build a `Zone` by hand gained its new field: `live_tests.rs`, `watching_tests.rs`, `ambient_follower_tests.rs`, `camera_zones.rs`, `rules_tests.rs`, `game/tests_adaptive_audio.rs`.
+- `CHANGELOG.md`, `docs/ambient/after-a-restart.md`, `docs/ambient/day-parts.md`, `docs/interactive/zones-and-gestures.md`, `docs/reference/osc.md`. The `site/docs` pages need `cargo xtask docs`.
+
+## Tests written (name, and the exact command that runs them)
+
+- `cargo nextest run -p lumap-core --all-features -E 'test(/night|camera::|adaptive_audio/)'`: the night's hours, the bed by kind and by name.
+- `cargo nextest run -p lumap-session --all-features -E 'test(/night|resume|last_light|quiet|room_audio|keep|follower/)'`: `night_kept_tests.rs` has ten, and the rest are the neighbours. Restart at 3 am (started with the computer, and by the watchdog), movement in bed, the switch's dim light, the morning's minute, countdowns, the bed, a file that cannot be read or written.
+- `cargo nextest run -p lumap-app --all-features -E 'test(/night_tests|zone_is_said_to_be_the_bed|docs_reference|live_tests|watching_tests/)'`: the line and the switch on the card, the tick on a zone, the address in the guide.
+
+Each fails on the old code: it kept nothing over a restart, woke on movement, woke in two seconds,
+rang a countdown at every start, and knew the bed by its name alone. The camera, night-card and
+file tests also need names the old code does not have.
+
+## To check by hand in the app
+
+- Ambient, *Evening wind-down*: *Asleep until 7:00* under the switch while it sleeps; *Movement wakes the room at night* under *Wind-down schedule*, off at first.
+- Perform, **Control**, *Camera*: *This is the bed* under each zone, and the card still fits the narrow panel.
+
+## To check on the real rig
+
+- Let the room fall asleep in the night's hours, restart the computer with *Start with the computer* on: the wall stays black from the first frame.
+- Turn over in bed: black. With the switch on: a dim warm light for about a minute, never the greeting.
+- The end hour: the wall comes up over a minute.
+
+## Least sure of
+
+- `pin_may_ring`: `RINGS_ON_TIME_SECS`. A countdown more than a minute late in the night's hours waits for the morning even in a room that is awake, and also when Evening wind-down is off (the hours are then 21 to 7).
+- `Resumed::go_live`: it asks for the ambient scene and stops there when no cue was on the wall. That the recorded cue is empty for a sleeping room is read from `cue_on_the_wall`, not seen.
+- `night_kept_tests.rs`: light levels are read from `scene.post`, on the reading that the night filter's cap is in `post.master`; the half-way window of the morning depends on it.
+- `night_tests.rs` in the app: the clock there is the real one plus 200 s, so the room must still be asleep after three frames.
+- `rt.rung.take_if(..)` and the borrow of `show` from `file` in `pin_may_ring`.
+- The tick in `watch.rs`: its on-screen words and its accessible name differ (*Zone lit is the bed*).
+
+## Left on the to-do
+
+- Prove it: compile, run the commands above, a second agent's review.
+
+## Second reading 2026-12-22
+
+Read against the source by an agent that did not write it. Nothing was compiled or run.
+
+Checked: every name, field, import and borrow in the diff; every `Zone` and `NightModeConfig`
+literal in the workspace has its new field (none missed). `kind` and `movement_wakes` are serde
+defaults, left out of the file when unset, and nothing in lumap-core denies unknown fields: old
+files open, no `SCHEMA_VERSION` bump, and an older lumap opens a new file (it warns through
+`unknown.rs` and drops the two fields when it saves). `movement_wakes` is a command in
+`control_room_ext.rs`, as `/ambient/night` is, so it is not in `get_param`/`apply_patch` and a cue
+cannot hold it. The recorded cue is empty for a room asleep live: `cue_on_the_wall` asks that the
+show owns the stage, and the ambient scene does then. The test light levels follow from
+`apply_night_to_post`.
+
+Fixed:
+
+- lumap relaunched while it was in the editor (`Resumed.show` false) never reached `go_live`, so a
+  sleeping room's projector windows came back lit. `resume()` puts it to sleep; new test
+  `a_sleeping_room_left_in_the_editor_comes_back_black`.
+- Countdowns are looked at once a minute, so a one-second stall made one 60 s late and silent until
+  morning. Late is now ten minutes, as for timed rules.
+- Clippy: a fourth bool in `NightModeConfig`, and a lazy `then` over a plain subtraction.
+- Last Light's note said movement ends the dark; it now says using lumap does.
+
+Decided by the lead on 2026-12-22, and written in after this reading (not compiled or run either):
+
+- **Presence.** A restart inside the night's hours starts room presence *Dark*; it comes up when the
+  camera sees somebody by the ordinary rules. By day it starts as before. Without a camera picture it
+  waits for somebody at the controls or for the morning, and is then run by hand. A person who opens
+  the show in the editor is not a restart: presence starts as before. Tests:
+  `a_restart_at_3_am_leaves_a_room_that_presence_kept_dark_black_until_it_sees_somebody`,
+  `a_dark_start_without_a_camera_ends_with_a_person_or_in_the_morning`,
+  `a_room_that_starts_dark_waits_for_somebody_and_counts_no_quiet_before_it`.
+- **Every start.** The kept "asleep until" holds for the start with the computer, `lumap show`, the
+  watchdog (with a cue or a game too) and a show opened by hand, with or without an ambient scene. The
+  recorded cue is then only selected, so its music does not sound in the dark: a person has to press GO.
+  Tests: `a_sleeping_room_is_black_however_lumap_starts_and_whatever_it_opens`,
+  `a_live_show_that_started_asleep_comes_up_over_a_minute_in_the_morning`,
+  `a_show_opened_in_the_night_by_hand_or_for_a_live_show_sleeps_on`.
+- **Wake me.** It was a bug: the hold ignored the wake time and kept the room dark to 7:00. "Asleep
+  until" is now the earlier of the two and moves when the time is changed. The wall starts up at the set
+  time and takes a minute; it is not up beforehand, as Last Light alone would be. For an hour from then
+  the room does not fall asleep again, and presence cannot keep it dark. Tests:
+  `a_wake_time_before_the_morning_wakes_the_room_then_and_nothing_wakes_it_sooner`,
+  `a_wake_time_wakes_a_room_asleep_by_day_and_one_that_presence_keeps_dark`,
+  `a_room_asleep_gets_up_in_the_morning_or_at_the_wake_time_if_that_is_sooner`.
+- **Asleep at 21:20 with people up.** It stays asleep on movement. The night card already has *Wake
+  room* whenever the room sleeps; no code change, one test:
+  `the_card_wakes_the_room_by_hand_and_names_a_light_somebody_asked_for`.
+- **Night stand-up path light.** The person's own automation wins; the card names it in one line while
+  it is on (same test).
+
+Not in this change, for `show-stop-save-and-crash` (D6): Blackout pressed live is written in no file, and
+only the watchdog hands it over to the lumap it starts. A restart of the computer (`start_up`) does not,
+so a room put to bed with Blackout comes back lit.
+
+Still open: `/ambient/night/movement_wakes` counts as taking the room over by hand (`takes_over`), as
+`/ambient/night` does.
+
+For the lane, first: `cargo check -p lumap-core -p lumap-session -p lumap-app --all-targets`, then
+`cargo test -p lumap-core night`, `cargo test -p lumap-core presence`, `cargo test -p lumap-session
+night`, `cargo test -p lumap-session presence`, `cargo test -p lumap-session resume`,
+`cargo test -p lumap-app night_tests`, and `cargo xtask docs` (three guides changed; the site pages are
+not made yet). Most likely to fail to compile: `pin_may_ring` in `night_kept.rs` (`take_if`, and
+`show` borrowed from `file` until `file.filter`); the closure in `tick_night_mode` that changes `out`
+and `rt` together; `bed()` in `watch.rs`; the array of starts in `night_kept_tests.rs`. Most likely to
+fail when run: the brightness limits (20 and 60 of 255) in the presence tests, which are guesses.
+
+## Third reading 2026-12-22
+
+Only commit 0362c79a. Read, not built and not run.
+
+Fixed:
+
+- **A dark start could stay dark under somebody's hand.** Touching a control lit it only while the
+  camera had sent no picture at all. At night the first picture is often too dark to judge, and then
+  presence holds still: a touch did nothing. A touch now lights any room that started dark, in two
+  seconds, and presence goes on from there as in any room.
+  Test: `somebody_at_the_controls_lights_a_dark_start_whatever_the_camera_sees`.
+- **A clock put back kept the room dark by day.** "Asleep until" is a moment in UTC. With the clock or
+  the time zone put right from the night to the day, the room slept until the next 7:00 and movement did
+  not wake it, also after a restart. Now it wakes, over a minute, as soon as the known hour is outside the
+  night's hours, and a start by day forgets the kept time.
+  Test: `a_clock_put_right_in_the_night_never_leaves_the_room_dark_by_day`.
+- Added: `a_blackout_pressed_after_the_wake_time_stays` and
+  `a_game_in_a_room_that_started_asleep_is_dark_until_somebody_plays`.
+
+When the kept time goes: at its time, by day, on any wake by a person or a show, and when sleep is
+switched off. Inside the night it is worked out again every frame, so daylight saving moves it. While the
+time zone is unknown only the UTC time counts.
+
+A person wakes the room through `person_touched`: a click, key or wheel in any lumap window, the phone, a
+MIDI control, or a show address over OSC. Tests: `a_restart_at_3_am_leaves_a_sleeping_room_black`,
+`a_sleeping_room_is_black_however_lumap_starts_and_whatever_it_opens`.
+
+For an hour after the wake time the room does not fall asleep; Blackout and *Off* are not touched by
+that. There is no "sleep now" button, so nothing of a person's is overruled.
+
+The limits 20 and 60 (of 255) follow from the code, worked out by hand. The grid's white border is about
+100 or more in a 64 by 36 picture. At 3 am the wind-down's cap of 0.55 leaves about 59 or more: over 20.
+By day all of it is there: over 60. Two seconds into the minute the light is 1/30: under 10, or 51 at
+most were it mixed as light: under 60.
+
+Left: in a room that presence made dark in the ordinary way (nobody seen for 15 minutes, no restart),
+touching the computer still does not light it, as before this change; the scene's own controls do.
+
+For the lane, run first: `cargo nextest run -p lumap-session -E 'test(/night_kept|presence/)'`. Least sure
+of: the game test (its light after the touch is read from `live_game_scene`).

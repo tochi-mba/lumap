@@ -101,6 +101,7 @@ fn watched() -> (LumapApp, Arc<FakeCamera>, Arc<AtomicBool>) {
             Vec2::new(0.0, 1.0),
         ],
         sensitivity: 1.0,
+        kind: lumap_core::project::ZoneKind::Unsaid,
     });
     let somebody = Arc::new(AtomicBool::new(false));
     let there = Arc::clone(&somebody);

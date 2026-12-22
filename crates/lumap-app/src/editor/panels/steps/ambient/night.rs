@@ -49,6 +49,13 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             }
         });
 
+        if let Some(until) = editor.asleep_until_line() {
+            ui.label(RichText::new(until).small()).on_hover_text(
+                "The room stays dark until then, also if this computer restarts. Wake room, or \
+                 any key or click, wakes it now.",
+            );
+        }
+
         if expanded {
             preview_bar(ui, cfg.warmth, cfg.max_luminance, status.active);
 
@@ -234,6 +241,22 @@ fn schedule_section(ui: &mut egui::Ui, editor: &mut Editor) {
             }
             ui.end_row();
         });
+
+    let mut movement = cfg.movement_wakes;
+    if theme::toggle(ui, &mut movement, "Movement wakes the room at night")
+        .on_hover_text(
+            "Off, a room asleep in these hours stays dark when somebody turns over in bed or walks \
+             by. On, they get a dim warm light for a minute, never the whole wall.",
+        )
+        .changed()
+    {
+        editor.set_movement_wakes(movement);
+    }
+    if let Some(name) = editor.standup_light_rule() {
+        let says =
+            format!("Your automation \"{name}\" still gives a dim light when somebody stands up.");
+        ui.label(RichText::new(says).weak().small());
+    }
 
     let mut sliver = cfg.orientation_sliver;
     if theme::toggle(ui, &mut sliver, "Soft floor sliver when asleep")

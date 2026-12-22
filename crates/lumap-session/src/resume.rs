@@ -39,6 +39,22 @@ impl Resumed {
         let clock = editor.sources.time();
         // Before the cue, so the wall is never lit for a frame it was not lit before.
         self.put_back_the_light(editor, clock);
+        editor.come_back_dark();
+        // A room that slept when lumap stopped answering sleeps on. A cue is only selected, as
+        // under Blackout: its music would sound in the dark.
+        if editor.stay_asleep_after_restart() {
+            let cue = self.cue.as_deref();
+            let index = cue.and_then(|id| editor.project.cues.iter().position(|c| c.id == id));
+            if index.is_some() {
+                editor.selected_cue = index;
+            }
+            editor.ambient.show();
+            let until = editor
+                .asleep_until_line()
+                .unwrap_or_else(|| "Asleep".into());
+            editor.status = format!("{said} {until}: the wall stays dark.");
+            return;
+        }
         if let Some(cue) = &self.cue {
             let index = editor.project.cues.iter().position(|c| c.id == *cue);
             match index {
@@ -107,6 +123,11 @@ pub fn resume(editor: &mut Editor, resumed: &Resumed) {
         editor
             .status
             .push_str(" The edits that were not saved could not be read back.");
+    }
+    // A room can sleep while lumap is in the editor, its projector windows open: they come back
+    // as dark as they were. A live one is put to sleep as it goes live ([`Resumed::go_live`]).
+    if !resumed.show {
+        editor.opened_in_the_night(true);
     }
 }
 

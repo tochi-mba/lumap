@@ -210,6 +210,7 @@ fn the_quiet_room_and_who_comes_back_fire_from_the_camera() {
             Vec2::new(0.4, 0.4),
         ],
         sensitivity: 1.0,
+        kind: lumap_core::project::ZoneKind::Unsaid,
     });
     e.add_rule(listener("empty", RuleTrigger::RoomEmpty { minutes: 2 }));
     e.add_rule(listener("back", RuleTrigger::RoomActive));

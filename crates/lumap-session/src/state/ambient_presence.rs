@@ -357,7 +357,15 @@ impl Editor {
         if self.presence.takeover.is_some() || self.presence_camera_gone() {
             PresenceOutput::default()
         } else {
-            self.ambient.presence_output()
+            // A wake time somebody set, or a room run by hand after a dark start, comes up
+            // whatever presence holds (`night_kept.rs`).
+            let lift = self.presence_lift();
+            let out = self.ambient.presence_output();
+            PresenceOutput {
+                level_scale: out.level_scale.max(lift),
+                clock_only: out.clock_only && lift <= 0.0,
+                ..out
+            }
         }
     }
 
