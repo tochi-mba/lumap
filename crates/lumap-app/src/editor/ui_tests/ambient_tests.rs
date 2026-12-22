@@ -517,3 +517,62 @@ fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override(
         crate::editor::state::ambient_studio::RoomMode::Auto
     );
 }
+
+/// The pointer's sound no longer offers a file it never played. An old show that chose it opens
+/// without a word, is called what it plays, and keeps what it held when it is saved.
+#[test]
+fn the_pointers_custom_loop_is_gone_and_an_old_show_that_has_it_opens_whole() {
+    const PICKER: &str = "Gyro pointer audio";
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.lumap.toml");
+    let demo = demo_project().to_toml().unwrap();
+    std::fs::write(&path, &demo).unwrap();
+    let said = Editor::open(&path).unwrap().status;
+    let old = format!(
+        "{demo}\n[followers.grab.gyro_audio]\nstyle = \"custom_loop\"\n\
+         custom_loop_path = \"audio/beam.ogg\"\n"
+    );
+    std::fs::write(&path, old).unwrap();
+    let editor = Editor::open(&path).unwrap();
+    assert_eq!(editor.status, said, "nothing to say about it");
+    let mut h = harness(editor);
+    workspace(&mut h, "Ambient");
+    let picked = |h: &Harness<'static, LumapApp>| {
+        h.get_by_role_and_label(Role::ComboBox, PICKER)
+            .value()
+            .unwrap()
+    };
+    assert_eq!(picked(&h), "Plain tone");
+    assert!(h.query_by_label("Gyro audio volume").is_some());
+    assert!(h.query_by_label("Custom loop file").is_none());
+
+    // Another edit of the same card, saved: the old choice and its file are still in the show.
+    click(&mut h, "Wall edge detents");
+    assert!(!h.state().editor.grab_config().gyro_audio.edge_detents);
+    h.state_mut().save();
+    settle(&mut h);
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("edge_detents = false"), "{saved}");
+    assert!(saved.contains("style = \"custom_loop\""), "{saved}");
+    assert!(saved.contains("audio/beam.ogg"), "{saved}");
+
+    // The list has the other sounds, in their order, and not that one under either name.
+    click(&mut h, PICKER);
+    let tops: Vec<f32> = [
+        "Air shimmer",
+        "Laser hum",
+        "Glass harp",
+        "Water ripple",
+        "Soft synth",
+    ]
+    .iter()
+    .map(|style| h.get_by_label(style).rect().top())
+    .collect();
+    assert!(tops.windows(2).all(|w| w[0] < w[1]), "{tops:?}");
+    assert!(h.query_by_label("Custom loop").is_none());
+    assert!(h.query_by_label("Plain tone").is_none());
+    click(&mut h, "Laser hum");
+    assert_eq!(picked(&h), "Laser hum");
+    assert!(h.query_by_label("Custom loop file").is_none());
+}

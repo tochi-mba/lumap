@@ -248,6 +248,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- *Gyro pointer audio* no longer offers a custom loop and a file for it: your file never played, only a plain tone. A show that has it opens as before, sounds the same, and now says *Plain tone*.
 - While a scan runs, *Camera on* and the scan's window say that photos of your room are kept and where, instead of "Nothing is recorded." The switch that turns the camera off now has one name everywhere, and *Borrow a Colour* no longer says that a show runs after it has ended.
 - A locked surface now stays as it is: Fill the whole picture, Align, the Precise numbers, cut-outs, the arrow keys and Delete leave it alone and say *"wall-left is locked. Press L to unlock it."* Its card shows a padlock and **Unlock this surface**, and clicks and drags on the canvas go through it to what is under it. Its content, opacity, level and cues still change.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.

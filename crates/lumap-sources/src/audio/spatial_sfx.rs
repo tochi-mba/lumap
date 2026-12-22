@@ -683,13 +683,11 @@ pub struct GyroAudioSynth {
     phase_main: f32,
     phase_sub: f32,
     phase_lfo: f32,
-    loop_cursor: usize,
     envelope: f32,
     cutoff_hz: f32,
     lp_state: [f32; 2],
     detent_env: f32,
     detent_phase: f32,
-    custom_loop: Option<PcmClip>,
 }
 
 impl Default for GyroAudioSynth {
@@ -706,13 +704,11 @@ impl GyroAudioSynth {
             phase_main: 0.0,
             phase_sub: 0.0,
             phase_lfo: 0.0,
-            loop_cursor: 0,
             envelope: 0.0,
             cutoff_hz: 600.0,
             lp_state: [0.0; 2],
             detent_env: 0.0,
             detent_phase: 0.0,
-            custom_loop: None,
         }
     }
 
@@ -721,13 +717,6 @@ impl GyroAudioSynth {
         self.envelope = 0.0;
         self.detent_env = 0.0;
         self.lp_state = [0.0; 2];
-        self.loop_cursor = 0;
-    }
-
-    /// Installs or clears the loopable clip used when `style == GyroAudioStyle::CustomLoop`.
-    pub fn set_custom_loop(&mut self, clip: Option<PcmClip>) {
-        self.custom_loop = clip;
-        self.loop_cursor = 0;
     }
 
     /// Current smoothed motion envelope (`0.0..=1.0`).
@@ -903,14 +892,6 @@ impl GyroAudioSynth {
                 (s, s)
             }
             GyroAudioStyle::CustomLoop => {
-                if let Some(clip) = &self.custom_loop {
-                    let frames = clip.frames();
-                    if frames > 0 {
-                        let idx = (self.loop_cursor % frames) * CHANNELS;
-                        self.loop_cursor = (self.loop_cursor + 1) % frames;
-                        return (clip.samples[idx], clip.samples[idx + 1]);
-                    }
-                }
                 let s = self.phase_main.sin() * 0.25;
                 (s, s)
             }

@@ -601,26 +601,6 @@ fn gyro_tuning_section(ui: &mut egui::Ui, editor: &mut Editor, cfg: &GrabConfig)
             }
             finish_drag(editor, &r);
             ui.end_row();
-
-            if cfg.gyro_audio.style == GyroAudioStyle::CustomLoop {
-                let lbl = ui.label("Custom loop file");
-                let mut loop_path = cfg.gyro_audio.custom_loop_path.clone().unwrap_or_default();
-                let r = ui
-                    .add(
-                        egui::TextEdit::singleline(&mut loop_path)
-                            .hint_text("Optional .wav / .ogg / .mp3"),
-                    )
-                    .labelled_by(lbl.id)
-                    .on_hover_text("Loopable audio file modulated by controller aim velocity.");
-                if r.changed() {
-                    editor.edit_grab_config_live(false, |g| {
-                        g.gyro_audio.custom_loop_path =
-                            (!loop_path.trim().is_empty()).then_some(loop_path);
-                    });
-                }
-                finish_drag(editor, &r);
-                ui.end_row();
-            }
         });
 
     ui.horizontal_wrapped(|ui| {

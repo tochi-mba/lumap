@@ -256,3 +256,15 @@ fn spatial_sound_events_and_gyro_audio_config_round_trip_with_serde_default() {
     let reparsed: GrabConfig = toml::from_str(&raw).unwrap();
     assert_eq!(reparsed, clean);
 }
+
+#[test]
+fn a_custom_loop_an_older_lumap_saved_still_opens_and_is_written_back_whole() {
+    let old = "[gyro_audio]\nstyle = \"custom_loop\"\ncustom_loop_path = \"audio/beam.ogg\"\n";
+    let cfg: GrabConfig = toml::from_str(old).unwrap();
+    assert_eq!(cfg.gyro_audio.style, GyroAudioStyle::CustomLoop);
+    let written = toml::to_string(&cfg.sanitised()).unwrap();
+    assert!(written.ends_with(old), "{written}");
+    // It is not offered again, and is called what it plays.
+    assert!(!GyroAudioStyle::ALL.contains(&cfg.gyro_audio.style));
+    assert_eq!(cfg.gyro_audio.style.label(), "Plain tone");
+}

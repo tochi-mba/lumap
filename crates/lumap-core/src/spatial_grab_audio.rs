@@ -174,20 +174,20 @@ pub enum GyroAudioStyle {
     WaterRipple,
     /// Warm filtered soft synthesizer pad.
     SoftSynth,
-    /// Loopable user-supplied `.wav`/`.ogg`/`.mp3` audio file.
+    /// A plain tone. No longer offered: it was to play a file and never did, but shows and the
+    /// room file hold its name, so it still opens.
     CustomLoop,
 }
 
 impl GyroAudioStyle {
-    /// All gyroscope pointer audio styles in UI display order.
-    pub const ALL: [Self; 7] = [
+    /// The gyroscope pointer audio styles to choose from, in UI display order.
+    pub const ALL: [Self; 6] = [
         Self::Off,
         Self::AirShimmer,
         Self::LaserHum,
         Self::GlassHarp,
         Self::WaterRipple,
         Self::SoftSynth,
-        Self::CustomLoop,
     ];
 
     /// Plain-English label for UI selectors.
@@ -200,7 +200,7 @@ impl GyroAudioStyle {
             Self::GlassHarp => "Glass harp",
             Self::WaterRipple => "Water ripple",
             Self::SoftSynth => "Soft synth",
-            Self::CustomLoop => "Custom loop",
+            Self::CustomLoop => "Plain tone",
         }
     }
 
@@ -217,7 +217,7 @@ impl GyroAudioStyle {
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct GyroAudioConfig {
-    /// Synthesis or loop style for the gyro pointer beam.
+    /// Synthesis style for the gyro pointer beam.
     #[serde(default, skip_serializing_if = "GyroAudioStyle::is_default")]
     pub style: GyroAudioStyle,
     /// Master volume (`0.0..=1.0`, default `0.55`).
@@ -241,7 +241,8 @@ pub struct GyroAudioConfig {
     /// Apply gentle harmonic interval offsets per controller seat when multiple players aim.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub multi_pad_harmony: bool,
-    /// Optional custom loopable `.wav`/`.ogg`/`.mp3` file when `style == GyroAudioStyle::CustomLoop`.
+    /// The file an older lumap kept for [`GyroAudioStyle::CustomLoop`]. Nothing plays or offers
+    /// it; it is kept so that opening and saving an old show loses nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_loop_path: Option<String>,
 }

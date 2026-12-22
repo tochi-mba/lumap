@@ -68,8 +68,9 @@ hours sounds are off (the line under the room's switch in **Ambient** says so).
 
 ## Where this stands
 
-- Three controls here do nothing and are being removed. The pointer sound's *Custom loop* never
-  plays your file, only a plain tone (`sound-the-dead-custom-loop-goes`). *Memory-pin countdown
+- The pointer sound's custom loop is no longer in the list: it never played your file. An old show
+  that has it says *Plain tone* and sounds as it did (`sound-the-dead-custom-loop-goes`).
+- Two controls here do nothing and are being removed. *Memory-pin countdown
   chime* changes nothing: a pin that is due rings either way
   (`sound-the-dead-pin-chime-box-goes`). *Gyro sensitivity* of the menu on the wall changes
   nothing (`menu-the-dead-gyro-slider-goes`). Do not test them.
