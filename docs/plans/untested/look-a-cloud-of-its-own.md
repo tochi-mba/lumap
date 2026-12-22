@@ -190,3 +190,42 @@ pedantic lint in the tests.
   them. Look at all of them on a wall.
 
 Verdict: `ready for the proving lane`, once a third agent has read the changes above.
+
+## Last reading
+
+Verdict: `READY for the proving lane`. No fault in behaviour was found, and nothing but this section
+was changed. Read 2026-12-22 by a third agent. Still not built, not run: the numbers below are from
+a throwaway C copy of the formulas, written anew from the Rust (dither and rounding to bytes
+included). It is not the Rust, and it proves nothing about compiling.
+
+1. **As a compiler.** Nothing found. The six functions and the three closures have `fn` pointer types
+   and no closure captures (`RATE` is a constant). `size` is visible to a module below `generator`.
+   Nothing is unused now that the arm and the cycle are gone. The pins agree: 64 kinds, 60 looks,
+   the list of looks that move with the music. rustfmt is content.
+2. **Under a tenth, in every tint and where lights cross.** In a white tint the rain, the water and the
+   boat drawn together give 0.091 at most in any pixel, over a whole round at five shapes. Rain
+   takes the brighter, never the sum, stops above the highest wave, and starts below the cloud's
+   underside. The water and the boat are laid over what is there. The glow is the one light that is
+   added, to the cloud alone: 0.085 at most as drawn, 0.091 at full strength; there is no rain
+   under it. A tint only scales the parts down, so white is the worst.
+3. **The cloud and its face: 2 rises a second at most, everywhere counted, never 3.** Counted per
+   pixel at speed 10 and -10 with the bass steady, falling with a fast beat, jumping every picture,
+   and jumping a few times a second: whole rounds at 384 by 384, 512 by 288 and 480 by 960 (some at
+   60 pictures a second and in later rounds), three rounds at 512 by 128, two at 128 by 512, and
+   short spans at 960 by 540 and at 1024 by 1024 (only the first 30 s of the round). 480 by 960 is the
+   largest counted for a whole round; larger is unproved. The app does not draw it larger:
+   `size_for` gives about 65,000 pixels, from 256 by 256 to 512 by 128. This is a count, not a proof.
+4. **The first picture is dim.** A third of the drawn value is a tenth of the light: 0.028 at the
+   brightest place, so the cut from black is no flash. The rise after it is one. Start again from a
+   bright moment is one fall, then that one rise. Sent many times a second at a high speed it can
+   still flash, as said under Risks left.
+5. **The tests.** They can fail: the flash test wants at least one rise and at most two, and the copy
+   gives 2 at all five of its sizes; the counter is shown a flicker it must see. The other limits hold
+   in the copy too (brightest 204 against 216, at least 0.66 black against 0.5, the seam, the water).
+   The white limit is tighter than it was. The old limit of three rises is now two. The flash
+   test draws 1440 pictures; `lumap-sources` is built at level 1 for tests, so about 10 s is
+   expected and over 30 s is unlikely. That is an estimate, not a measurement.
+6. **The words are true.** That the lightning is not on a beat, and why, is in the to-do under "What is
+   left" and above under Second reading; it is a choice, not work left. Two small things above are
+   out of date: "at most 0.87 of full light" is now 0.80, and the `&Arc<Frame>` closure under "Least
+   sure of" is gone.
