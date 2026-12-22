@@ -417,7 +417,7 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     } else if view.other {
         format!("{system} starts lumap with another show (or the last one opened). Tick this to start this one instead.")
     } else {
-        "It goes live by itself after a restart: the ambient scene, every projector on its display, the camera when it answers. Changes made live to the projectors are saved to the show.".to_string()
+        format!("It goes live by itself after a restart, once somebody has signed in to {system}: the ambient scene, every projector on its display, the camera when it answers. Changes made live to the projectors are saved to the show.")
     };
     ui.label(RichText::new(note).weak().small());
     if let Some(problem) = &view.problem {

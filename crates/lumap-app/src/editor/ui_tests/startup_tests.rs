@@ -42,6 +42,10 @@ fn ticking_start_with_windows_puts_this_show_on_the_list_and_unticking_takes_it_
         "{command}"
     );
     assert!(h.state().panels.start_up.this_show);
+    // A computer that waits at its sign-in screen has a dark wall: the note says what it needs.
+    assert!(h
+        .query_by_label_contains("once somebody has signed in to Windows")
+        .is_some());
 
     click(&mut h, label);
     answered(&mut h);
