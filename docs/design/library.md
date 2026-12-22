@@ -9,7 +9,7 @@ Find something to show and put it on a surface.
 A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
 The tile that is on has a bright edge. After any other change, a press puts it on again.
 
-The *All* view opens on the best twelve looks; *Show every look* unfolds the rest. The search box
+The *All* view opens on the best dozen looks; *Show every look* unfolds the rest. The search box
 takes a name, or what the evening is for: *party*, *calm*, *christmas*, *kids*
 ([Find a look for an occasion](looks.md#find-a-look-for-an-occasion)).
 

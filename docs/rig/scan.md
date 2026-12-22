@@ -179,7 +179,7 @@ results show and says which.
   map* (a sliver with little room for a picture). Switch one on to use it anyway.
 - **In your show already.** A place that one of your surfaces is on is marked and is not made
   twice. Surfaces you have are never moved or changed by this.
-- **When the projector moved**, the review above is what moves your surfaces along (*Use new
+- When the projector moved, the review above is what moves your surfaces along (*Use new
   places*). A surface it could not place is named here too, with what to do.
 
 Then *Put something on them* opens the Library with all the new surfaces selected, so the look you

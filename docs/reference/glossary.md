@@ -367,7 +367,7 @@ Making white look the same on every projector, by turning its red, green and blu
 
 More about it: [Projector colour](../rig/colour.md).
 
-Used on: [The window](../get-started/window.md).
+Used on: [The window](../get-started/window.md), [Scan the room](../rig/scan.md).
 
 ### linear light
 
@@ -819,9 +819,9 @@ More about it: [Room effects](../design/room-effects.md).
 Used on: [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [How a scan works](../rig/scan-details.md), [Controllers](../rig/controllers.md), [Surfaces](../design/surfaces.md).
 
 <details>
-<summary>and 16 more</summary>
+<summary>and 17 more</summary>
 
-[The content library](../design/library.md), [Images, video and other content](../design/media.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [Cues and GO](../perform/cues.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md).
+[The content library](../design/library.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [Cues and GO](../perform/cues.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -1178,6 +1178,8 @@ Light that flashes fast. It can cause a seizure in some people: ask everybody in
 
 More about it: [Images, video and other content](../design/media.md).
 
+Used on: [Looks](../design/looks.md).
+
 ## Blending
 
 ### edge blending
@@ -1245,12 +1247,12 @@ A small sports camera that makes its own Wi-Fi network. lumap can use its pictur
 
 More about it: [Wi-Fi cameras](../rig/action-camera.md).
 
-Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.15](whats-new/0-15.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Scan the room](../rig/scan.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
 
 <details>
-<summary>and 1 more</summary>
+<summary>and 2 more</summary>
 
-[The lab](../developers/lab.md).
+[What's new in lumap 0.15](whats-new/0-15.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -1715,13 +1717,13 @@ More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
 ### Kyoto rain window
 
-A look. Recessed dark-bronze midnight garden window with falling rain streaks and warm lantern bokeh.
+A look. Misty blue hills and still water behind a dark window lattice, a soft light low in the sky. For a plain wall or a frame.
 
 More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
 ### Cathedral corridor
 
-A look. Receding obsidian and brushed-gold Art-Deco arches for tall narrow doors and panels.
+A look. Glowing magenta arches one behind another, going back into the dark. For tall narrow doors and panels.
 
 More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
@@ -1733,7 +1735,7 @@ More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
 ### Cove molding
 
-A look. Dual warm gold and cyan light filaments tracing a dark recessed frame perimeter.
+A look. Two warm gold lights running round a dark frame. For the edge of a panel, a cove or a ceiling.
 
 More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
@@ -1805,7 +1807,7 @@ More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
 ### Neon subway portal
 
-A look. Graphic-novel ink & halftone midnight subway arch bursting with cyan-and-magenta energy.
+A look. An astronaut bursting through a neon frame in ink and halftone, a band of light sweeping past. For a tall wall or a door.
 
 More about it: [Looks](../design/looks.md#scenes-and-illusions).
 
@@ -1979,7 +1981,7 @@ More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
 ### Rain on glass
 
-A look. Ripples spreading across the surface.
+A look. Faint blue rings spreading on the dark, as if rain fell on still water. Calm on a wall or a floor.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
@@ -2031,7 +2033,7 @@ Used on: [Atmospheres](../ambient/atmospheres.md).
 
 ### Disco floor
 
-A look. Tiles flashing on the beat, two per second.
+A look. Coloured tiles that change twice a second, or on the beat of the song that plays.
 
 More about it: [Looks](../design/looks.md#edges-walls-nature-and-the-rest).
 
@@ -2831,12 +2833,12 @@ A stored state of the whole show: every surface's strength, the master, the room
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [The top bar and the command palette](../get-started/top-bar.md), [Scan the room](../rig/scan.md), [Surfaces](../design/surfaces.md), [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [Clocks](../design/clocks.md).
+Used on: [The top bar and the command palette](../get-started/top-bar.md), [Scan the room](../rig/scan.md), [Surfaces](../design/surfaces.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Widgets](../design/widgets.md).
 
 <details>
-<summary>and 30 more</summary>
+<summary>and 31 more</summary>
 
-[Room effects](../design/room-effects.md), [The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.15](whats-new/0-15.md), [The film kit](../developers/film-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
+[Clocks](../design/clocks.md), [Room effects](../design/room-effects.md), [The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Ambient sound](../ambient/sound.md), [The room lamp](../ambient/room-lamp.md), [Automations](../ambient/automations.md), [Keep the room running](../ambient/after-a-restart.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [Co-Pilot](../interactive/co-pilot.md), [The Perform console](../perform/console.md), [A list that runs itself](../perform/self-running-list.md), [Music](../perform/music.md), [The show maker](../perform/show-maker.md), [OSC and MIDI](../perform/control.md), [Go live](../perform/go-live.md), [Setlists](../perform/setlists.md), [When something fails in a show](../perform/when-something-fails.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [Platforms](platforms.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.15](whats-new/0-15.md), [The film kit](../developers/film-kit.md), [Unity, step by step](../developers/unity.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [The logs](../developers/logs.md).
 
 </details>
 

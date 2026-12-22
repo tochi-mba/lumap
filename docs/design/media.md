@@ -76,9 +76,6 @@ look* unfolds the rest, and a search shows every match.
 
 ## Where files may be
 
-The Library's *All* view opens on the best twelve looks:
-*Show every look* unfolds the rest, and a search shows every match.
-
 Every picture, film, frame folder and song a show names must be a file on this computer. A
 path that is a web address (`http://...`), a network share (`\\server\share\...`) or a
 Windows device path is refused when the show opens, and the status line says which source it

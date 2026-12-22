@@ -118,6 +118,7 @@ struct Trouble {
 }
 
 /// The content of a file, which comes back by itself after it could not be shown.
+#[allow(clippy::struct_excessive_bools)] // each is a fact of its own
 pub(crate) struct Mending {
     source: Box<dyn FrameSource>,
     kind: SourceKind,

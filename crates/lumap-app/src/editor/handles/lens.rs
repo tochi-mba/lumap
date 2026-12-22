@@ -97,7 +97,8 @@ pub fn place(view: Rect, pointer: Pos2) -> Option<Lens> {
     } else {
         near.y + off
     };
-    let centre = pos2(x, y);
+    // In a corner it is pushed in whole, which only takes it further from the pointer.
+    let centre = view.shrink(radius + RIM).clamp(pos2(x, y));
     Some(Lens { centre, radius })
 }
 

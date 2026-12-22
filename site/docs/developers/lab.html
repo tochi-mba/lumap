@@ -287,8 +287,9 @@ as the camera sees it (the face's plane is fitted from the scan; <code>flat</cod
 surface lies on it, <code>moved</code> how far the farthest corner went); <code>checker</code> puts a
 checkerboard on it in the same undo step. While a scan runs, <code>scan_story</code> says how it is going: what it is doing with the pattern
 that is up (<code>stage</code>), how exactly pixels are placed so far (<code>precision</code>, in projector pixels
-across and down), and how clearly each stripe pair read (<code>pairs</code>). <code>POST /lab/act</code> runs one or
-more editor actions.</li>
+across and down), how clearly each stripe pair read (<code>pairs</code>), and what is being set on the
+camera (<code>camera_setting</code>) and what became of that (<code>camera</code>, <code>null</code> until the photos are
+taken). <code>POST /lab/act</code> runs one or more editor actions.</li>
 <li><code>GET /lab/camera/drift</code> compares a fresh camera picture with each scan's photo of the room
 and answers, per projector, how far the camera has moved since that scan (<code>dx</code>, <code>dy</code>,
 <code>moved</code> in camera pixels; <code>score</code> and <code>sure</code> say how well the pictures matched). The light

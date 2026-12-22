@@ -91,7 +91,7 @@ pub fn read_aside(
 #[cfg_attr(not(any(test, target_os = "windows")), allow(dead_code))]
 fn free_name(dir: &Path) -> PathBuf {
     std::iter::once("pasted.png".to_string())
-        .chain((2..).map(|n| format!("pasted-{n}.png")))
+        .chain((2..=9999).map(|n| format!("pasted-{n}.png")))
         .map(|name| dir.join(name))
         .find(|path| !path.exists())
         .unwrap_or_else(|| dir.join("pasted.png"))

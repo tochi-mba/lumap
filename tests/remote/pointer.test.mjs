@@ -157,7 +157,11 @@ test('auto-sleep on hidden, blur, face-down, or 10 s stillness parks beam and se
   assert.equal(h.page('window.lumapPointerMath.getState().grabbing'), true);
 
   // 10 s stillness parks and sends sleep: true, grab: false
-  await h.clock.advance(10500);
+  // while lumap keeps saying it is there, as it does every 3 s
+  for (let waited = 0; waited < 10500; waited += 2100) {
+    await h.clock.advance(2100);
+    await h.push('ping', 1);
+  }
   const sleepPost = h.posts()[h.posts().length - 1][1];
   assert.equal(sleepPost.sleep, true);
   assert.equal(sleepPost.active, false);

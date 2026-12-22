@@ -6,7 +6,7 @@ use super::*;
 /// "starting" for ever and a show in step with it waited.
 #[test]
 fn a_film_played_once_that_never_gives_a_picture_is_said() {
-    let (tx, rx) = std::sync::mpsc::sync_channel::<Frame>(1);
+    let (tx, rx) = sync_channel::<Frame>(1);
     drop(tx);
     let mut once = Playback::default();
     once.looping = false;

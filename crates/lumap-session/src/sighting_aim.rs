@@ -369,6 +369,7 @@ impl AimSession {
                 size: w.size,
                 shown_on: output.clone(),
                 still: w.judge.still().spots,
+                light: super::light_px(&said, w.size),
                 camera: w.key.clone(),
                 projector: id.to_string(),
             });

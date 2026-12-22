@@ -73,6 +73,7 @@ impl Ask {
 }
 
 /// What the helper said last.
+#[allow(clippy::struct_excessive_bools)] // each is a question of its own
 struct Heard {
     desktop: DesktopSecurityState,
     cursor: Option<(i32, i32)>,

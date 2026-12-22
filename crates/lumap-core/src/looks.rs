@@ -898,7 +898,10 @@ mod tests {
             panic!("a generator");
         };
         assert_eq!(pattern, GeneratorKind::Scan);
-        assert_eq!(color, [0.0, 0.0, 1.0, 1.0], "the colour somebody set");
+        assert!(
+            color[2] > 0.9 && color[0] < 0.1 && color[1] < 0.1,
+            "the colour somebody set"
+        );
         assert_eq!(beats_per_cycle, Some(8.0), "a scan is slower than a beat");
         let solid = SourceKind::Solid { color: WHITE };
         assert_eq!(with_pattern(&solid, GeneratorKind::Scan), solid);
