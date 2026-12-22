@@ -55,6 +55,7 @@ pub mod room_view;
 pub mod scan_bench;
 pub mod screen;
 pub mod shadow;
+pub mod shadow_moment;
 pub mod shadowplay;
 pub mod shift;
 pub mod side_snap;
