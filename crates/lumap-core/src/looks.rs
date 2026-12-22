@@ -592,6 +592,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Luminous tendrils of ink unfurling and sinking slowly through black water.",
     },
     Look {
+        name: "Two birds on a wire",
+        kind: GeneratorKind::TwoBirds,
+        color: [1.0, 0.88, 0.68, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Add, audio_reactive: true,
+        blurb: "Two birds on a wire, far apart at dusk and asleep on each other later. Leave it on all evening. For the top of a panel or a window.",
+    },
+    Look {
         name: "Disco floor",
         kind: GeneratorKind::Disco,
         color: [1.0, 0.3, 0.8, 1.0],
