@@ -92,6 +92,9 @@ Shared tests it meets: `cargo nextest run -p lumap-core looks project::`,
 - On a door from three metres: do the teeth read as teeth, and the dark pull as a pull?
 - Whether the parted flaps read as rolled edges, from the side of the room too.
 - Whether the denim is bright enough to be seen on dark wood.
+- For the owner's eye, as it is not what the to-do asked for (one flat field of light): while the zip
+  runs, the light is dim just behind the pull and full further up, and it is even all the way down only
+  once the zip stands open. Does that look like daylight behind cloth, or like a zip on a dark room?
 
 ## Least sure of
 
@@ -131,6 +134,9 @@ called "Animation speed", not "Speed"; `generator/mod.rs` is 944 lines now.
 - `docs/terms.json`: `{"name": "Unzipped", "also": [], "how": "N", "goes_to": "design/looks.md#scenes-and-illusions", "group": "Looks", "says": "A look. A zip runs down the middle and daylight comes out. Best on a door or a tall panel."},`
 - Dial label: "Inside: 0 sky, 1 gold, 2 clear".
 - Counts: one more look, one more generator (`xtask/src/docs.rs` compares the docs with both).
+- `crates/lumap-core/src/project/flashing.rs`: *Hand in the door* edits the same first line of
+  `fewest_beats_per_cycle`, its comment and the same asserts. Keep both arms: `Unzipped` 16.0 and
+  `HandInTheDoor` 8.0, both kinds named in the comment, all four asserts.
 
 ## Line for the looks page
 
@@ -206,3 +212,69 @@ More than thirty lines are the second reader's own logic (`days`, `flood`, `part
 third agent should read them.
 
 Verdict: ready for the proving lane, once that third reading is done.
+
+## Last reading
+
+By a third agent, who wrote none of it. Read, not built or run. The numbers are from another C copy
+written from the Rust (dither, bytes, alpha, `SongLock`), and `flash_tests.rs`'s own measure.
+
+**Verdict: PARK.** One fault, for the second reader's lines rest on "at any speed up to 10", and a song
+moves the zip faster than that.
+
+**The fault.** When a song's beat becomes known while the look is on the wall (a song starts, *Keep the
+song's beat* is ticked, the microphone finds the beat again), `SongLock` slides the look to its place
+in the song within one beat, by up to half a round. No other look has so long a round: half of this
+one is ten seconds of zip, in a third of a second. A place can then brighten **4** times in a second:
+once before the slide, twice as the zip slams, once after. No speed setting is needed. At speed 1, 32
+beats a round, a tall door:
+
+| Picture | Song | Rises of a tenth in a second | Pixels over three |
+|---|---|---|---|
+| 48x96 | 128 a minute | 4 (still 4 counting 0.14) | 0.04 % |
+| 48x96 | 174 a minute | 4 (still 4 counting 0.16) | 0.13 % |
+| 100x200 | 174 a minute | 4 (still 4 counting 0.16) | 0.12 % |
+
+It is a few pixels, once per slide, and only from some starts (about 1 in 100 at speed 1 and 174, up to
+1 % of the pixels on 32x64; at speed 10 before the song, 1 in 13 and up to 7 %). Averaged over an
+eighth of the picture each way a place is at 3, and a quarter of the picture at 1, so `flash_tests.rs`
+would pass. It is still over "nowhere more than three", and a zip that slams in a third of a second is
+not eased. The rate that was removed would not have stopped it: a rate holds the speed, not the slide.
+
+**The failing test to write first**, in `unzipped_tests.rs`:
+`a_song_that_starts_while_the_zip_runs_is_no_flash`. A `GeneratorSource` of the kind, speed 1, white,
+`with_beats_per_cycle(Some(32.0))`, size (48, 96), 60 pictures a second for 2.5 s from t = 12.0. No song for
+the first second; from then `SongPlace { beats: 12.0 + since * 174.0 / 60.0, bpm: 174.0 }`. At most 3 from
+`most_rises`; expected 4 as it stands. Then the same over a dozen starts of the look and of the song.
+The cure probably belongs in `song_lock.rs` (a slide no faster than some speed), which every look on
+the beat shares: not a reader's to choose. `fewest_beats_per_cycle`'s comment, "keeps those apart on any
+song", is true only once the look is in step, and wants correcting with it.
+
+**Each check**
+1. COMPILER. Nothing found. The rise test's tuples: `f64::abs(speed)` makes the first `f64`, the
+   parameters of `dialled` and `light` make the others `f32` and `f64`, the sizes `u32`. `from_fn` after
+   the early return takes its type from `Canvas::paint`'s bound. `&mut 0.0` is a temporary. No constant,
+   function or import is left unused. The pedantic lints that would mind the casts and short names are
+   allowed in `Cargo.toml`.
+2. FLASH without a slide. Shapes 1:2, 1:1 and 16:9; white, denim, red and amber tints (gold is the
+   dial and the amber tint); sky, gold, clear over black and over white, half clear over white:
+   - Speed 1: 1. Speed 5: 2. Speeds 10 and -10: 2, with no beat and with a real one. Confirmed.
+   - A beat of any value in any picture: 2, but 3 under an amber tint at -10, which the second
+     reading did not try. Counting rises of 0.08 it is 3 at 10, not 2, with a real beat too. All
+     within the limit.
+   - `flash_tests.rs`'s measure, worst place: 1, 1, 2 and 2.
+   - The dial in twenty steps in a second: 2 there and back at speed 1, 2 one way at speed 10, 3 to and
+     fro at 10 and at -10. Confirmed, with no margin.
+   - Held on a song from the start, 16 beats a round: 2 up to 300 a minute.
+3. THE TABLE. True of a steady speed: a place brightens once as it opens and once as it shuts, so three
+   in a second needs a whole round in one, and at 10 a round is 2.1 s. Not true of the slide above.
+   Nothing here told the lane to keep both arms of `fewest_beats_per_cycle`; it does now.
+4. THE DRAG'S LIMIT, 0.03 to 0.05: truthful, not weakened. The same bound for a step three times as big
+   would be 0.09. The old drag, a step a picture, moves this drawing by 0.012; the new one by 0.034, and
+   0.046 at the worst of any shape or speed tried. The count beside it went from 3 to 2.
+5. THE LIGHT BEHIND THE PULL was under "Look at" only. It is now under "To check on the real rig".
+6. SEAM: the pictures just before, at and just after it are the same bytes. FIRST FRAME: lit cloth, mean
+   light 0.20 under white. BRIGHTEST BYTE: 229, not 228 (the dither adds one); the test's 240 holds.
+   CLEAR: the colour is never brighter than what it is painted, so no bright fringe; the alpha is
+   straight, 128 half way and 0 at the end, and the cloth keeps 255.
+
+The other tests of the file were worked through in the copy with their own numbers and would pass.
