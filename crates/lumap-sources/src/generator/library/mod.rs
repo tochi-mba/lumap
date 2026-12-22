@@ -18,7 +18,7 @@ pub(super) fn render(
     pulse: AudioPulse,
 ) -> Option<Frame> {
     Some(match kind {
-        GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, None),
+        GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, None, None),
         _ => return None,
     })
 }
@@ -35,7 +35,7 @@ pub(super) fn render_dialled(
     dial: Option<f32>,
 ) -> Option<Frame> {
     Some(match kind {
-        GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, dial),
+        GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, dial, None),
         _ => return None,
     })
 }
@@ -52,9 +52,17 @@ pub(super) fn render_told(
     pulse: AudioPulse,
     tuning: Tuning,
 ) -> Option<Frame> {
-    // No look here reads the hour yet: the first puts a `match kind` round this, with this
-    // line as its `_` arm.
-    tuning
-        .dial
-        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
+    match kind {
+        GeneratorKind::WebInTheCorner => Some(web_in_the_corner::draw(
+            t,
+            c,
+            color,
+            pulse,
+            tuning.dial,
+            tuning.hour,
+        )),
+        _ => tuning
+            .dial
+            .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial)),
+    }
 }

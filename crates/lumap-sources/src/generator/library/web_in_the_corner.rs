@@ -2,7 +2,7 @@
 //! time, over two minutes. Two anchor threads go from edge to edge, then five spokes out of the
 //! corner, then nine turns that hang between them. Finished, it sways in a breeze and the spider
 //! waits in the corner, coming out to the middle now and then to see what it caught. After ten
-//! minutes it fades and the next corner gets one.
+//! minutes it fades and the next corner gets one. Told the hour, it gathers dew before sunrise.
 //!
 //! Nothing is kept between frames: [`web_at`] walks the spider along its [`steps`] to the time
 //! asked for, and a thread is the piece of a step it has walked, so no thread is ever ahead of
@@ -12,8 +12,11 @@
 //! - every bright thing moves by the clock alone, slowly: the web sways once in fourteen
 //!   seconds, and only when nothing is being spun, and no place is passed by the spider more than
 //!   twice in ten;
-//! - the spider's quick legs, and the glow the music puts round the threads, are too dim
-//!   ([`FAINT`]) for their coming and going to count as a flash, however fast they are;
+//! - the spider's quick legs are too dim ([`FAINT`]) for their coming and going to count as a
+//!   flash, however fast they are;
+//! - the music changes nothing. Every part of an [`AudioPulse`] can jump from one frame to the
+//!   next (the beat does on every beat, the bass where a gap in the sound ends), and a look that
+//!   keeps nothing between frames cannot ease that;
 //! - nothing is brighter than [`BRIGHTEST`], and most of the surface is black.
 
 use super::super::canvas::{cover, off_line, smoothstep, Canvas};
@@ -51,7 +54,7 @@ const FAINT: f64 = 0.33;
 /// Half the width of a thread, in the square measure; never under a pixel, so that a thread is
 /// at least two wide.
 const HALF_THREAD: f64 = 0.004;
-/// How far the glow round a humming thread reaches, in the square measure.
+/// How far the glow round the bead of light reaches, in the square measure.
 const HALO: f64 = 0.008;
 /// How long the spider's legs are, in the square measure.
 const LEG: f64 = 0.042;
@@ -324,25 +327,15 @@ impl Pen {
     }
 }
 
-/// Draws the look at `t` seconds, moving with the music as `pulse` says, with its dial at
-/// `dial`: from a half up a bead of light spins, and no spider is seen (`None`: the spider).
+/// Draws the look at `t` seconds with its dial at `dial`: from a half up a bead of light spins,
+/// and no spider is seen (`None`: the spider). The dew of the `hour` hangs on it (`None`: no
+/// dew). It is handed the music as every look of this folder is, and does not answer it (why is
+/// at the top of this file).
 pub(super) fn draw(
     t: f64,
     c: Canvas,
     color: [f32; 4],
-    pulse: AudioPulse,
-    dial: Option<f32>,
-) -> Frame {
-    // A look of this folder is not told the hour yet: no dew.
-    web(t, c, color, pulse, dial, None)
-}
-
-/// Draws the look as [`draw`] does, with the dew of the `hour` on it.
-fn web(
-    t: f64,
-    c: Canvas,
-    color: [f32; 4],
-    pulse: AudioPulse,
+    _: AudioPulse,
     dial: Option<f32>,
     hour: Option<ShowHour>,
 ) -> Frame {
@@ -360,13 +353,11 @@ fn web(
         let by = sway * free * (TAU * SWAYS * clock + 2.0 * (p.0 + p.1)).sin() * FRAC_1_SQRT_2;
         (p.0 + by, p.1 + by)
     };
-    let pulse = pulse.clamped();
-    let hum = FAINT * 0.5 * (f64::from(pulse.bass) + f64::from(pulse.beat_hit));
     let half = HALF_THREAD.max(c.px);
     let dew = dew_at(hour);
     for (n, thread) in web.threads.iter().enumerate() {
         for p in thread.windows(2) {
-            pen.line(stirred(p[0]), stirred(p[1]), half, THREAD, hum);
+            pen.line(stirred(p[0]), stirred(p[1]), half, THREAD, 0.0);
         }
         if let ([_, hanging @ .., _], true) = (thread.as_slice(), dew > 0.0) {
             for (i, p) in hanging.iter().enumerate() {

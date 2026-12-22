@@ -1,7 +1,7 @@
 //! Tests of *Web in the corner* ([`super`]).
 
 use super::*;
-use crate::generator::{render_live, render_sized, GeneratorSource};
+use crate::generator::{render_live, render_sized, GeneratorSource, GENERATOR_SIZE};
 use crate::FrameSource;
 use lumap_core::project::GeneratorKind;
 
@@ -22,7 +22,7 @@ fn at(t: f64) -> Frame {
 /// The look with its dial and an hour, square.
 fn told(t: f64, dial: Option<f32>, hour: Option<ShowHour>) -> Frame {
     let c = Canvas::new(256, 256);
-    web(t, c, WHITE, AudioPulse::QUIET, dial, hour)
+    draw(t, c, WHITE, AudioPulse::QUIET, dial, hour)
 }
 
 fn sum(f: &Frame) -> u64 {
@@ -65,7 +65,7 @@ fn it_draws_on_any_shape_mostly_black_and_never_near_white() {
             (150.0, Some(dawn)),
         ] {
             let c = Canvas::new(w, h);
-            let f = web(t, c, WHITE, BEAT, None, hour);
+            let f = draw(t, c, WHITE, BEAT, None, hour);
             assert_eq!((f.width, f.height), (w, h));
             assert!(f.is_consistent());
             assert!(black_share(&f) > 0.8, "{} at {t} s", black_share(&f));
@@ -217,42 +217,51 @@ fn dew_gathers_before_sunrise_and_only_then() {
         assert_eq!(told(150.0, None, hour(h)), plain, "at {h} o'clock");
     }
     assert!(dew_at(hour(4.5)) > 0.0 && dew_at(hour(4.5)) < dew_at(hour(5.5)));
+    // The way a show tells it, with the dial left alone and set.
+    for dial in [None, Some(1.0)] {
+        let mut shown = GeneratorSource::new(KIND, 1.0, WHITE).with_dial(dial, 0);
+        shown.set_hour(hour(5.5));
+        assert_eq!(*shown.frame(150.0).unwrap(), told(150.0, dial, hour(5.5)));
+    }
 }
 
 #[test]
-fn the_music_makes_the_threads_glow_too_faintly_to_flash() {
+fn the_music_changes_nothing_since_a_beat_would_be_a_step() {
     for t in [60.0, 150.0] {
-        let still = at(t);
-        assert_eq!(
-            render_live(KIND, t, WHITE, 256, 256, AudioPulse::QUIET),
-            still
-        );
-        let beat = render_live(KIND, t, WHITE, 256, 256, BEAT);
-        assert!(sum(&beat) > sum(&still), "the web hums");
-        // From silence to the loudest beat there is, no pixel gains a tenth of full light.
-        for (a, b) in still.rgba.chunks_exact(4).zip(beat.rgba.chunks_exact(4)) {
-            assert!(light(b[0]) - light(a[0]) < 0.1, "{} to {}", a[0], b[0]);
-        }
+        assert_eq!(render_live(KIND, t, WHITE, 256, 256, BEAT), at(t));
     }
 }
 
 #[test]
 fn no_pixel_brightens_more_than_three_times_a_second_at_the_fastest_speed() {
-    const SIDE: u32 = 192;
+    /// The fastest a look runs, and pictures a second, as `flash_tests` looks at them.
+    const SPEED: f64 = 10.0;
     const RATE: usize = 30;
-    // Speed 10, thirty pictures a second: the anchors and spokes, some turns, and the
-    // finished web swaying while the spider comes out and goes back.
-    for (from, until) in [(0.0, 58.0), (80.0, 110.0), (138.0, 168.0)] {
+    // As big as a show draws it: the smaller the picture, the fewer pixels the breeze moves a
+    // thread by.
+    const SIDE: u32 = GENERATOR_SIZE;
+    assert_eq!(f64::from(KIND.safe_speed(1000.0)), SPEED);
+    let lights: Vec<f64> = (0..=u8::MAX).map(light).collect();
+    let dawn = ShowHour::UNTOLD.with_seconds(5.5 * 3600.0);
+    // The anchors and spokes, the longest turns and the way home, and the finished web swaying
+    // while the spider comes out and goes back: dry, and with dew on it.
+    for (from, until, hour) in [
+        (0.0, 58.0, None),
+        (98.0, 124.0, None),
+        (138.0, 162.0, None),
+        (138.0, 162.0, Some(dawn)),
+    ] {
         let n = (SIDE * SIDE) as usize;
         let (mut low, mut high) = (vec![1.0_f64; n], vec![0.0_f64; n]);
         let mut up = vec![true; n];
         let mut rises: Vec<Vec<usize>> = vec![Vec::new(); n];
-        let pictures = ((until - from) / 10.0 * RATE as f64) as usize;
+        let pictures = ((until - from) / SPEED * RATE as f64) as usize;
         for picture in 0..pictures {
-            let t = from + picture as f64 * 10.0 / RATE as f64;
-            let f = render_sized(KIND, t, WHITE, SIDE, SIDE);
+            let t = from + picture as f64 * SPEED / RATE as f64;
+            let f = told(t, None, hour);
+            assert_eq!((f.width, f.height), (SIDE, SIDE));
             for (i, p) in f.rgba.chunks_exact(4).enumerate() {
-                let v = light(p[0]);
+                let v = lights[usize::from(p[0])];
                 if picture == 0 {
                     (low[i], high[i], up[i]) = (v, v, false);
                 } else if up[i] {
@@ -275,7 +284,7 @@ fn no_pixel_brightens_more_than_three_times_a_second_at_the_fastest_speed() {
                 let in_a_second = r[k..].iter().filter(|p| **p < start + RATE).count();
                 assert!(
                     in_a_second <= 3,
-                    "pixel {i} rises {in_a_second} times in a second from picture {start}"
+                    "pixel {i} rises {in_a_second} times in a second from picture {start}, {from} s on"
                 );
             }
         }

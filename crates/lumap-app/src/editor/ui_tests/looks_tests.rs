@@ -83,7 +83,7 @@ fn the_web_in_the_corner_goes_on_the_chosen_surface_and_one_undo_takes_it_off() 
         p.source("look-web-in-the-corner").unwrap().kind,
         SourceKind::Generator {
             pattern: GeneratorKind::WebInTheCorner,
-            audio_reactive: true,
+            audio_reactive: false,
             ..
         }
     ));

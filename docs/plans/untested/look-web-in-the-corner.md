@@ -12,8 +12,7 @@ Written 2026-12-22 by reading. Not built, not run, not looked at.
 - `crates/lumap-core/src/project/generators.rs`: `ALL` (64), category Nature, label, the
   dial (who spins) and `has_beginning` (Start again: the web takes two minutes to spin).
 - `crates/lumap-core/src/looks.rs`: the `Look`, at the end of the Nature group.
-- `crates/lumap-core/src/looks_tests.rs`: the count (60) and the list of looks that move with
-  the music. `crates/lumap-core/src/project/tests.rs`: the count of kinds (64).
+- `crates/lumap-core/src/looks_tests.rs`: the count (60). `crates/lumap-core/src/project/tests.rs`: the count of kinds (64).
 - `crates/lumap-core/src/project/dial_tests.rs`: this kind in the list of looks with a dial.
 - `crates/lumap-app/src/editor/ui_tests/looks_tests.rs`: one new test.
 
@@ -33,7 +32,7 @@ that uses it, as with every look added before.
 - `finished_it_sways_and_the_spider_comes_out_to_look`
 - `the_dial_swaps_the_spider_for_a_bead_of_light`
 - `dew_gathers_before_sunrise_and_only_then`
-- `the_music_makes_the_threads_glow_too_faintly_to_flash`
+- `the_music_changes_nothing_since_a_beat_would_be_a_step`
 - `no_pixel_brightens_more_than_three_times_a_second_at_the_fastest_speed`
 
 `cargo nextest run -p lumap-app the_web_in_the_corner_goes_on_the_chosen_surface`
@@ -48,11 +47,9 @@ Registration: `cargo nextest run -p lumap-core looks dial_tests project::tests`
    finished web sways at 0.07 a second, 0.7 at speed 10; a pixel near where a spoke meets a turn
    can be lit four times in one sway, so 2.8 a second. It does not sway while it is spun. By the
    paths and times in `steps`, the spider's body passes no place more than twice in ten seconds
-   of the clock. Its legs do pass quickly, and the music's glow does follow each beat, up to 3.25
-   a second at the ear's 195 BPM: both are held at `FAINT` (0.33), which is 0.089 of full light,
-   under the tenth that `flash_tests.rs` counts as a flash. So a pixel does get slightly lighter
-   more than three times a second there; it never flashes. The whole web is also under an eighth
-   of a square picture, and that test needs a quarter.
+   of the clock. Its legs do pass quickly: they are held at `FAINT` (0.33), which is 0.09 of full
+   light, under the tenth that `flash_tests.rs` counts as a flash. The music changes nothing. The
+   whole web is also under an eighth of a square picture, and that test needs a quarter.
 2. **Not white.** `BRIGHTEST` is 0.8 and overlaps take the brighter, never the sum. Asserted at
    205 of 255 at most, with over 0.8 of the picture black.
 3. **Eased.** The spider walks in from outside the picture, threads grow behind it, and the web
@@ -65,7 +62,7 @@ Registration: `cargo nextest run -p lumap-core looks dial_tests project::tests`
    - `flash_tests.rs`: above.
    - `wall_tests.rs`: the seams, and the native size stays square.
    - `generator/mod.rs`: pure function, moves between 1.25 s and 2.3 s (the first anchor grows),
-     opaque, drawn through `Canvas::shade` so it keeps the tint and alpha; quiet music adds zero.
+     opaque, drawn through `Canvas::shade` so it keeps the tint and alpha.
      The cost test should pass: about 150 short lines, each touching only the pixels round it.
    - `helpers_tests.rs`: told nothing, or the dial at its default, it is the same drawing as
      `render_live`: `draw` treats no dial and 0 alike.
@@ -80,22 +77,22 @@ Registration: `cargo nextest run -p lumap-core looks dial_tests project::tests`
 - The look's settings: "Who spins" at 1 shows a bead of light and no spider.
 - Start again begins the web from an empty corner. Set speed to 10 to see a whole web in 12 s.
 - Look at the spider while it walks and turns: it turns at once, not smoothly.
-- Move with the music on, with a song: a faint glow round the threads follows the beat.
+- Between about 3:30 and 8:30 with the sun up at 6, beads of dew hang on the web and glint.
 
 ## To check on the real rig
 
 - The threads read as lines, not fog, at 3 m on a door or a frame, and meet its real edges.
 - The spider's dim legs can be seen at all.
-- At speed 10 with loud music nothing feels like a flicker.
+- At speed 10 nothing feels like a flicker.
 
 ## Least sure of
 
 - The no-more-than-three-rises argument was worked out on paper. If that test fails, slow
   `SWAYS` or lengthen the step it names; do not loosen the test.
-- That test draws about 350 pictures at 192 pixels; it may be slow without optimisation.
+- That test draws about 390 pictures at 256 pixels (this crate's tests are built with
+  `opt-level = 1`).
 - Slice patterns: `if let [.., from, to] = gone.as_slice()` and
   `if let ([_, hanging @ .., _], true) = (thread.as_slice(), dew > 0.0)`.
-- `fn web` has a local called `web` that hides it; legal, but a lint could object.
 - On a very narrow surface (short side under about 190 pixels) neighbouring threads can just
   touch each other's pixels as they sway, faintly.
 - The dial is a slider from 0 to 1 in whole steps: its name has to say what each end is.
@@ -111,7 +108,7 @@ Registration: `cargo nextest run -p lumap-core looks dial_tests project::tests`
   nothing is wrong today; a scene that does must add `| GeneratorKind::WebInTheCorner` there.
 - "By hand the threads are widened instead": nothing tells a generator how soft a surface is.
 - "Threads shake with `beat_hit`": not done. A thread moved on every beat lights its pixels once
-  a beat or more, and the ear follows up to 195 BPM, over three a second. They glow faintly.
+  a beat or more, and the ear follows up to 195 BPM, over three a second.
 - "On the bass the spider runs to the middle": not done. The bass level can fall to nothing in
   one frame (a gap in the sound), which would make it jump. It goes on its own, every 40 s.
 - "It starts empty": a look runs on the show's clock, so one put on a surface later begins part
@@ -119,11 +116,9 @@ Registration: `cargo nextest run -p lumap-core looks dial_tests project::tests`
 
 ## Left on the to-do
 
-- **The dew is drawn and tested, but not reachable**: a look in `library/` is not told the hour.
-  To connect it, in `generator/helpers.rs`, `render_tuned`, above the arm for any dial:
-  `(GeneratorKind::WebInTheCorner, Tuning { dial, hour: Some(_) }) => library::web_in_the_corner::web(t, Canvas::new(width, height), color, pulse, dial, tuning.hour),`
-  with `pub(super) mod web_in_the_corner;` in `library/mod.rs`, `pub(in crate::generator) fn web`,
-  and the kind in `knows_the_hour`.
+- **An answer to the music.** There is none (see "Second reading"): the look's "Move with the
+  music" box is off and does nothing when ticked. One needs a level that is eased before the look
+  is told it.
 - The Library's tile (`look_preview` in `panels/steps/content_previews.rs`) and the guide's still
   (`render_look_previews` in `generator/looks.rs`, at 0.7, 2.3 and 4.1 s) should show a finished
   web: draw this kind 150 s further on.
@@ -137,3 +132,53 @@ Registration: `cargo nextest run -p lumap-core looks dial_tests project::tests`
 
 **Web in the corner**: a spider spins a web across one corner of the surface, thread by thread
 over two minutes; it sways there for a while, then fades, and the next corner gets one.
+
+## Second reading
+
+2026-12-22, by an agent who did not write the look. Read only: not built, not run. Where it
+differs from the text above, this section is right (the parts above that it made false were
+corrected).
+
+Checked: every line of the diff against the source, as a compiler and as an engineer; the bodies
+of the tests that loop over every look; the pulse the session makes (`lumap-session/src/pulse.rs`).
+
+Changed:
+
+- `library/web_in_the_corner.rs`: **the glow the music put round the threads is gone.** It
+  followed `beat_hit`, which goes from almost 0 to 1 in one frame on every beat. `bass` is no
+  way out: it is zeroed while the sound is under 0.01 and comes back whole in one frame, and with a
+  listened song it is one level a bar. A look that keeps nothing between frames cannot ease that.
+- `looks.rs`: `audio_reactive: false`, so `looks_tests.rs` has its old list of dancing looks back.
+- `looks.rs`: the blurb says that a spider walks in, and that "Who spins" at 1 gives a bead of
+  light and no spider.
+- **The dew is reachable**: an arm in `library::render_told`, and the kind in `knows_the_hour`,
+  which is read in one place (`GeneratorSource::frame`, to hand the hour on). `fn web` became
+  `draw`, with the hour as its last argument.
+- Tests: the music changes nothing; the dew through `GeneratorSource::set_hour`; the per-pixel
+  flash test now draws at 256 as a show does (at 192 the breeze moves a thread by fewer pixels, so
+  it was the easier case), asks `safe_speed` for the top speed (10), takes in the longest turns and
+  the walk home, and does the finished web a second time with dew. About 390 pictures.
+  `dial_tests.rs` asserts the beginning and the hour.
+
+The four checks:
+
+1. **Flash**: the per-pixel test counts a rise as `flash_tests.rs` does (a tenth of full light up
+   from the last low, after a tenth down), for each pixel and not for a quarter of the picture. At
+   speed 10 the breeze goes there and back 0.7 times a second and moves a thread at most about 4
+   pixels in all, too few to cross two threads and return within a second. Legs: 85 of 255 at most
+   is 0.091 of full light, from black. Dew glints at the breeze's pace.
+2. **White**: `BRIGHTEST` 0.8, the brightest wins and nothing adds up; asserted at 205 of 255, over
+   0.8 of the picture black.
+3. **Easing**: it walks in from outside, threads grow, dew gathers over two hours, it fades in six
+   seconds (0.6 at speed 10) and is black for four before the next. A drop of dew on a thread being
+   spun appears under the spider. The dial changes the spider for the bead at once: a spot 3 % of
+   the short side wide, and only when a hand moves it.
+4. **Loops**: `told_nothing...`, `a_dial_at_its_default...`, the tint, seam, cost, label, count and
+   `ALL` tests were read against it, and nothing was found that it should fail.
+
+A build is most likely to reject: the patterns `[.., from, to]` and
+`([_, hanging @ .., _], true)` (both read as right: the slices are references, so the names are
+too), or a lint on the unnamed `_: AudioPulse` in `draw`. It stays so that `pulse` is used in
+`library/mod.rs` whichever looks are merged.
+
+Verdict: ready for the proving lane.

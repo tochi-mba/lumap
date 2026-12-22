@@ -157,7 +157,10 @@ impl GeneratorKind {
     /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
     #[must_use]
     pub fn knows_the_hour(self) -> bool {
-        matches!(self, Self::SunShafts | Self::WindowLight)
+        matches!(
+            self,
+            Self::SunShafts | Self::WindowLight | Self::WebInTheCorner
+        )
     }
 
     /// Every kind, for menus.
