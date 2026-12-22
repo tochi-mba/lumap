@@ -27,6 +27,10 @@ What is left of the audit of 2026-12-22. The rest is written and waits for a bui
    view is blind). Take the button away there and say what to do: "The camera does not see the
    projector's light. Turn it towards the lit wall, or choose another camera." with *Try again* and
    *Switch camera*.
+5. A failed scan carries only words (`Phase::Failed(String)`,
+   `crates/lumap-session/src/scan/session.rs`), so `after_scan`
+   (`crates/lumap-app/src/editor/panels/scan/preflight.rs`) looks for "The camera" in them to tell
+   whether the camera ended it. Say which kind it was where `fail` is called, and match on that.
 
 Done when each has a test through the UI, in `ui_tests/scan_buttons_tests.rs`. No scan or aiming
 starts by itself, and nothing here runs in a live show except Stop. Guide: `docs/rig/scan.md`, which

@@ -86,8 +86,12 @@ impl LumapApp {
     }
 
     /// Why projector `id` alone cannot be scanned, in words: it is on no display, so its stripes
-    /// would show in a window on this screen, where the camera cannot see them.
+    /// would show in a window on this screen, where the camera cannot see them. A computer that
+    /// lists no display at all has none to pick, so there the person's own placing counts.
     pub(super) fn no_display(&self, id: &str) -> Option<String> {
+        if self.monitors.is_empty() {
+            return None;
+        }
         let unplaced = self.editor.unplaced_projectors(&self.monitors);
         unplaced.iter().any(|u| u == id).then(|| {
             let which = format!("{id} is not on a display");
@@ -98,7 +102,7 @@ impl LumapApp {
     /// What to do about a projector on no display: `which` says who, and `pick` what to pick once
     /// there is one.
     pub(super) fn pick_a_display(&self, which: &str, pick: &str) -> String {
-        if self.monitors.len() <= 1 {
+        if self.monitors.len() == 1 {
             format!(
                 "{which}, and lumap finds only one. Plug in the projector and set Windows to \
                  Extend (Win+P). Then {pick} in Rig, and scan."

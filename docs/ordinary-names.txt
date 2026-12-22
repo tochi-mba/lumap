@@ -816,6 +816,7 @@ Go live anyway
 Go live now
 Go on lighting up my wall
 Go on without a camera
+Go to the scan
 Goes at
 Gold
 Good spot - take the photo
@@ -1768,6 +1769,7 @@ Scan ready
 Scan reveal
 Scan the room (every projector)
 Scan the room again
+Scan the room now
 Scan this projector
 Scan without the check
 Scanned carefully for daylight

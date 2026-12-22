@@ -423,6 +423,8 @@ impl LumapApp {
         // A show, a Blackout or a camera that is not there is said first, by `start_scan`.
         if self.scan_refused().is_none() && self.camera_device().is_some() {
             if let Some(why) = projector.as_deref().and_then(|id| self.no_display(id)) {
+                // Asked for this scan alone: the next one, the lab's too, starts without it.
+                self.live.careful = false;
                 self.panels.error = Some(why);
                 return;
             }
