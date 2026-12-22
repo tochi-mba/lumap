@@ -1,78 +1,43 @@
 ---
 id: docs-rewrite-get-started-and-reference
-title: Get started and Reference pages: mend what a newcomer cannot follow and what no longer matches the app
+title: Get started and Reference pages: check the rewritten pages, and mend the wrong words in the app
 status: open
 priority: 3
 area: docs
-files: [docs/get-started/files.md, docs/get-started/top-bar.md, docs/get-started/wall-sim.md, docs/reference/osc.md, docs/reference/shortcuts.md, docs/reference/platforms.md, docs/reference/troubleshooting.md, docs/nav.json, crates/lumap-app/src/editor/panels/steps/osc_addresses.rs]
+files: [docs/ordinary-names.txt, docs/get-started/files.md, docs/get-started/top-bar.md, docs/get-started/wall-sim.md, docs/reference/osc.md, docs/reference/shortcuts.md, docs/reference/troubleshooting.md, crates/lumap-app/src/editor/panels/steps/osc_addresses.rs, crates/lumap-app/src/editor/panels/widgets.rs, crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/panels/status_bar.rs]
 depends: []
 added: 2026-12-15
 ---
+The pages are rewritten and not checked by the gates yet. What is left:
 
-From the keyword audit of 2026-12-15: every page of Get started and Reference, the three What's
-new pages and troubleshooting, read in full. The other sections have their docs-rewrite-* tasks;
-these pages had none.
+1. Delete two lines from `docs/ordinary-names.txt`: "Show on wall" and "Start with Windows". No page
+   and no screen has them now, so `cargo xtask check-site-docs` fails until they go. Then run
+   `cargo xtask docs` and the checks in
+   `docs/plans/untested/docs-rewrite-get-started-and-reference.md`.
+2. Words in the app that are wrong. `docs/reference/osc.md` and `docs/reference/shortcuts.md` are
+   made from them, so change the code and run `cargo xtask reference`:
+   - `/game/difficulty` in `panels/steps/osc_addresses.rs` says "How hard Room Breaker is"; it is for
+     every built-in game. Say "How hard the game is".
+   - The Game Mode rows in `panels/widgets.rs` say "Move paddle / ship" and "Launch ball / fire". No
+     built-in game has a ship. Say "Move" and "Start or fire". The code also takes Up, Down, W, S and
+     Enter: list them.
+   - The coach text in `panels/shell.rs` says "Store cues (C)" and `panels/status_bar.rs` offers
+     "C: Keep look", but `shortcuts.rs` has no `C` key. Add the key or take the words out.
+   - One window has four names: "Practice wall" (the buttons), "Simulated Wall" (its title), "Wall
+     Sim" (the shortcut list and the welcome screen) and "Close Mini-Window" (its right-click menu).
+     Use "Practice wall" everywhere, then rename the page `docs/get-started/wall-sim.md` too.
+   Keep the accessible names the tests click.
+3. When decision D3 (`owner-decisions-2026-12-22`) is built, `M` and `R` change during a show: check
+   `docs/reference/shortcuts.md` says so then.
+4. `docs/get-started/files.md` is longer than the 1,200 words of `docs/STYLE.md`. If it is too much,
+   move "One lumap at a time" and "The settings file" to a page of their own.
 
-What is wrong:
-- `docs/get-started/files.md` opens with "Projects are TOML with a `schema_version`". A newcomer
-  is lost in the first line. Say what a show file is and where it lies; the format belongs to
-  `docs/reference/project-file.md`. It also says "The show inspector says which one is in use"
-  about ffmpeg: the app says it in Settings > Video ("ffmpeg found (...): video plays.").
-- `docs/get-started/files.md`, "Where ffmpeg comes from", never says what ffmpeg is.
-- `docs/get-started/top-bar.md` lists the buttons of the output pill's menu by name only. Hold
-  Wall, Push to Wall, Resume Live and Test Card need what they do and when
-  (docs-links-1-explain-every-name has the sentences).
-- `docs/get-started/wall-sim.md` leaves out thirteen of the window's choices
-  (docs-names-missing-from-the-docs-1 lists them).
-- `docs/reference/osc.md` says `/game/difficulty` is "How hard Room Breaker is"; it is for every
-  built-in game. The text comes from
-  `crates/lumap-app/src/editor/panels/steps/osc_addresses.rs`: change it there.
-- `docs/reference/shortcuts.md`, built-in Game Mode: "Move paddle / ship" and "Launch ball /
-  fire". No built-in game has a ship. Change it in the code the page is made from.
-- `docs/reference/platforms.md` is a developers' page (a Proof column of test names) among the
-  users' pages: move it to Developers in `docs/nav.json`, and leave one line in requirements.md.
-- `docs/reference/troubleshooting.md`: the link text "Workspaces: the top bar" is an old name of
-  the page ("The top bar").
-- `docs/reference/whats-new/0-14.md` links to three places that do not tell what it promises:
-  room-switch.md (the drift watch), music.md (looks that follow music from other apps),
-  recording.md (more films of one show). The rewrite tasks of those pages carry the missing
-  text; check each link at the end of this one.
+Done when: `cargo xtask check-docs` and `check-site-docs` pass, and somebody who has never used lumap
+can say after reading files.md what a show file is and how to get an older one back.
 
-What to do: mend the above, to `docs/STYLE.md`; rebuild with `cargo xtask docs`.
-
-Done when: each point is gone; `cargo xtask check-docs` and `check-site-docs` pass; somebody who has
-never used lumap can say after reading files.md what a show file is and how to get an older one
-back.
-
-Added 2026-12-22 (to-do review).
-
-Checked: the Settings line is "ffmpeg found (...): video plays." in
-`crates/lumap-app/src/editor/panels/settings.rs`. `docs-links-1-explain-every-name` and
-`docs-names-missing-from-the-docs-1` are no longer on the list, so the sentences and the
-thirteen choices they held must be read from the app again (the Wall Sim window is
-`crates/lumap-app/src/editor/wall_sim.rs`; the output pill is `panels/output_pill.rs`).
-
-UI/UX: two of the points change words a person reads in the app, not only in the guide: the
-OSC line for `/game/difficulty` (`panels/steps/osc_addresses.rs`) and the Game Mode rows of
-the shortcut list. Say "How hard the game is" and "Move" / "Start or fire" (check what the
-games do), and keep the accessible names the tests click. The rest is for the reader: plain
-first sentences, what ffmpeg is in one line ("the free program lumap uses to play films").
-
-Size: one change.
+Note (2026-12-22, worktree-agent-a87ee7e0dfc19b30d): Written 2026-12-22, not built or run: see docs/plans/untested/docs-rewrite-get-started-and-reference.md
 
 ## Docs & ADRs to update
 
-- User documentation pages:
-  - `docs/get-started/files.md` -- already named in task; update behavior and examples to match final code.
-  - `docs/get-started/top-bar.md` -- already named in task; update behavior and examples to match final code.
-  - `docs/get-started/wall-sim.md` -- already named in task; update behavior and examples to match final code.
-  - `docs/reference/osc.md` -- already named in task; update behavior and examples to match final code.
-  - `docs/reference/shortcuts.md` -- already named in task; update behavior and examples to match final code.
-- UI copy, glossary & docs validation:
-  - `docs/terms.json` & `docs/ordinary-names.txt` -- register any new user-facing labels, buttons, or glossary concepts.
-  - Rebuild `site/` (`cargo xtask docs`) and run `cargo xtask check-docs` + `cargo xtask check-site-docs` before finishing.
-- Architecture Decision Record (ADR / Plans): docs/adr/NNNN-docs-rewrite-get-started-and-reference.md -- document algorithmic trade-offs, coordinate/channel assumptions, and fallback paths when hardware or sensors differ.
-- Release notes & verification:
-  - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
-  - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
-- Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+- `docs/ordinary-names.txt`, `docs/reference/osc.md` and `docs/reference/shortcuts.md`: as above. Then
+  `cargo xtask docs` for the site. No ADR.

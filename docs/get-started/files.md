@@ -4,197 +4,177 @@ related: [../reference/project-file.md, ../reference/troubleshooting.md]
 ---
 # Files, settings and updates
 
-Where lumap keeps your shows and your settings, and how it keeps itself current.
+Where your show is kept, how to get an older one back, and what lumap keeps about itself.
 
 ## Show files
 
-A show is one file whose name ends in `.lumap.toml`. It is plain text you can read: see
-[The show file](../reference/project-file.md). Films and pictures stay beside it, and the show file
-only says where they are. A show made with an older lumap is brought up to date when you open it;
-`lumap migrate` writes the new form back to the file. `lumap validate` reports every broken reference or degenerate warp.
+Your show is one file, in the folder you choose when you save it. Its name ends in `.lumap.toml`.
+To open it again, choose **Menu > Open…** or pick it under *Recent shows*, or double-click the file.
 
-Opening a show never makes the window wait for its films and pictures. The show appears at once;
-each film is looked at and each picture, GIF and folder of pictures is read in the background, and
-its surface stays empty until it is ready, usually well under a second (a long GIF can take a few). A film or picture that cannot be opened is said in
-the status line as soon as lumap knows. `lumap render` still waits for everything, so a render
-always shows the whole show.
+The show file remembers your projectors, your surfaces and what plays on them. It does not hold
+your films and pictures: those stay where they are on your disk, and the show file only says
+where. So to take a show to another computer, copy the films and pictures as well.
+
+A show appears at once when you open it. Its films and pictures come a moment later, and a surface
+stays empty until its own is ready. If one cannot be opened, the status bar at the bottom says
+which.
+
+A show made with an older lumap is brought up to date when you open it. You can read what is inside
+the file, or change it by hand: see [The show file](../reference/project-file.md).
 
 ## Earlier versions
 
 lumap keeps older copies of your show by itself, so a show you broke is not lost. To go back:
 
-1. Choose **Menu > Earlier versions…**. The newest is at the top, each with a picture, the day and
+1. Choose **Menu > Earlier versions…**. The newest is at the top. Each has a picture, the day and
    time it is from, and what putting it back changes. *Played live* marks the ones that were on the
    wall. The same button stands beside *Recover* when lumap asks about unsaved work.
 2. Press *Put this one back*.
 
-What was open a moment before is kept as a version first; if that cannot be done, nothing is put
-back and the window says why. *Undo putting it back*, or Undo later, brings it back too. The show's file
-changes only when you save. A permission that is off now (the camera for the companion, say) stays
-off until you turn it on yourself. During a show, and while a scan runs, nothing is put back.
+What was open a moment before is kept as a version first. If that cannot be done, nothing is put
+back and the window says why. *Undo putting it back*, or Undo later, brings it back too. The show's
+file changes only when you save. During a show, and while a scan runs, nothing is put back.
 
-A copy is made each time you save over the show, of what the file held before, and each time you go
-live, of the show as it is played, unsaved changes too. Saving the same thing twice makes one copy.
-lumap keeps the last 20, and after those one a day for 60 days: the one played live that day, or
-else the show as that day began. Older ones are deleted, and only copies lumap made, under the names it gave them: one
-you rename is yours and stays.
+If a show file no longer opens at all, copy the newest file from the `.history` folder beside it to
+the folder the show is in, and open that copy.
 
-The copies are ordinary show files in `<show file>.history` beside the show, so they travel with it
-on a USB stick when you copy that folder as well. Each picture is what the projectors show at rest, with
-the surfaces outlined; cameras, shared windows and web pages are drawn as plain grey, and none is
-opened for it. Films, pictures and room scans are not copied: a version uses the ones on your disk,
-and says so when its room scan is gone. A film that is gone is named in the status bar once you put
-the version back.
-*Remove unused scans...* leaves alone every scan an earlier version names.
+### When a copy is made
 
-A copy holds what the show's file held, except what a show never carries: a smart home access
-token, an address that says which home it is, and the safety alert sources. So it does hold other
-web addresses, a password somebody wrote into an address in the file, the places and names in your widgets,
-and anything you have taken out of the show since. Before you give the show's folder to somebody,
-delete the `.history` folder from what you give them.
+lumap makes a copy each time you save over the show, of what the file held before, and each time you
+go live, of the show as it is played. Saving the same thing twice makes one copy. It keeps the last
+20, and after those one a day for 60 days. Older ones are deleted, but never one you have renamed.
 
-If you rename or move a show by hand, rename or move its `.history` folder with it, or the list is
-empty. lumap keeps nothing in a `.history` that is a link to another folder.
+If a copy cannot be made (the disk is full, say), your save still goes through and the status bar
+says there may be nothing to go back to. `lumap migrate`, `lumap import-mapping` and
+`lumap new --force` keep a copy too before they write over a show.
 
-Save As starts a new list for the new file. When you save over another show's file, that show is kept
-first, and its versions stay in the list under *Of the show this file held before*.
+### Where the copies are
 
-If a copy cannot be made (a full disk, a folder lumap may not write in), your save still goes
-through and the status bar says there may be nothing to go back to. `lumap migrate`,
-`lumap import-mapping` and `lumap new --force` keep a copy too before they write over a show.
+They are ordinary show files in `<show file>.history`, a folder beside the show. If you rename or
+move a show by hand, rename or move that folder with it, or the list is empty.
 
-A show file that no longer opens at all: copy the newest file from its `.history` folder to
-beside the show, and open that.
+- Films, pictures and room scans are not copied. A version uses the ones on your disk and says so
+  when its room scan is gone. *Remove unused scans...* leaves alone every scan an earlier version
+  names.
+- *Save as…* starts a new list for the new file. When you save over another show's file, that show is
+  kept first, and stays in the list under *Of the show this file held before*.
+- A permission that is off now (the camera for the companion, say) stays off until you turn it on
+  yourself.
+
+Before you give the show's folder to somebody, delete the `.history` folder from what you give
+them. The copies hold web addresses, a password written into an address, the places and names in
+your widgets, and things you have taken out of the show since. They never hold a smart home access
+token, an address that says which home it is, or where safety alerts come from.
+
 ### A show from a newer lumap
 
 A newer lumap can write settings that an older one does not know. Such a show opens, and the status
-line names what this lumap does not know. Nothing is lost by opening it, only by saving over it, so
-**Save** asks first:
+bar names what this lumap does not know. Nothing is lost by opening it, only by saving over it, so
+*Save* asks first:
 
 - **Save as a copy…** puts your work in a new file and goes on there. The first file stays as it is,
   and a newer lumap opens it with everything in it.
 - **Save and drop them** saves over the file without the parts it named.
 
-During a show nothing asks: Save puts a copy beside the show and says where. What you change live is
-not written into the first file by itself either; it stays in this window until you save. `lumap
-migrate` wants a file of its own to write to (`--out`). Updating lumap is the other way out.
+During a show nothing asks: *Save* puts a copy beside the show and says where. `lumap migrate` wants
+a file of its own to write to (`--out`). Updating lumap is the other way out.
 
 ## Settings
 
-Preferences live in `settings.toml` in the OS config directory (`%APPDATA%\lumap` on
-Windows; `LUMAP_CONFIG_DIR` overrides): recent files, OSC port, MIDI port, OSC feedback
-target, remote port, grid, snap, magnifier, edit-on-wall, autosave interval, ffmpeg path and whether to
-skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
-start-up apps (see [Keep the room running](../ambient/after-a-restart.md)).
+**Menu > Settings…** holds what is yours and not the show's:
 
-If a value in `settings.toml` cannot be read, only that setting goes back to lumap's own; every
-other setting keeps its value, and the status line names the settings that went back. A bad
-value inside a section, such as `[assistant]`, loses only that one key. Before lumap writes the
-file again, it keeps the old one beside it as `settings.bad.toml`, then `settings.bad.2.toml`,
-`settings.bad.3.toml` and so on, so a later problem never replaces an earlier copy; the newest
-five copies are kept and older ones are removed. A list with one bad entry, such as `recent`,
-loses only that entry, and the status line names it by its place, such as `recent[2]`. Letters
-that are not UTF-8 (an old path written in another code page) lose only the setting or entry
-they are in, and a byte-order mark at the start of the file is fine.
+| Setting | What it does |
+|---|---|
+| *Show the start page when lumap opens* | Whether you see the welcome screen first or go straight to the editor |
+| *Allow closing while a show is running* | Whether lumap asks before it closes during a show |
+| *Text size*, *Row spacing*, *Reduce motion* | How easy lumap is to read, see [Larger text](#larger-text-and-screen-readers) |
+| *ffmpeg path* | Which copy of ffmpeg plays your films, see [Where ffmpeg comes from](#where-ffmpeg-comes-from) |
+| *Updates* | Whether lumap fetches new versions, see [Updates](#updates) |
 
-A setting that is missing because the file is older than the setting takes lumap's usual
-value. A setting that is there but cannot be read takes the cautious choice instead, and the
-status line says so: updates only offered, never fetched unasked; recording off (shows are
-recorded only when you ask); the camera dot shown; the AI assistant off and asking before every
-look, its limits at the lowest the settings offer; the phone remote off; OSC listening on this
-computer only; and closing during a show asking first. When the day's Claude spending cannot be
-read, the day counts as spent up to the daily limit, so nothing more is spent before midnight.
-
-A file that was read but makes no sense as settings at all is kept aside whole the same way, and
-lumap starts with its own settings on the cautious side, says so once, and writes them in its
-place. A file the system will not let lumap open (an antivirus or a backup holding it, say) is
-tried again for about a second; if it still cannot be opened, lumap uses the cautious settings
-for that run only, leaves the file exactly as it is and saves nothing over it, so the next start
-reads it again. The same goes for a file whose copy could not be kept.
-
-## One lumap at a time
-
-Only one lumap editor or show runs on a computer at a time, so two of them never fight over the
-projector windows, the ports, the autosave or the settings. If lumap is already open (for
-example it started with Windows and then somebody opened it from the Start menu), the second
-one says "lumap is open already on this computer, so this second one has closed" and closes:
-use the window that is open. A start by hand says it in a message box; a start nobody is
-watching (`lumap --lab`, `lumap show --start-up`) says it only in the log and closes at once,
-so a script or an agent is never left waiting for a click.
-
-lumap knows by a lock that the open one holds on `lumap.lock`
-beside `settings.toml`; the system lets go of it when that lumap ends, even if it crashed, so a
-file left behind never stops lumap from starting. When lumap starts itself again after the
-graphics card stopped answering, the new one waits up to 20 seconds for the old one to finish
-closing. If the old one is still stuck after that, the new one starts anyway and takes the lock
-within a tenth of a second of the old one ending, so a later start by hand is still turned away.
-The commands that open no window, such as `lumap render`, `validate`, `migrate` and
-`new`, run beside an open editor. A lumap started with a different `LUMAP_CONFIG_DIR` counts as
-a lumap of its own.
-
-Double-clicking a show file (`.lumap.toml`) while lumap is open opens that show in the lumap
-that is open, and its window comes forward; the second one closes without a word. The show
-opens just as it would from *Menu ▸ Open…*, so if the show that is open has unsaved changes you
-are asked first. While a show is running or a projector window is open, nothing is opened and
-the second one says "lumap is open already on this computer and a show is running in it, so
-your show was not opened and this second one has closed." If the open lumap is waiting for you
-to answer a question in its window (save your changes first, say), it comes forward with that
-question and opens nothing, and the second one says "lumap is open already on this computer
-and is waiting for you to answer a question in its window, so your show was not opened and
-this second one has closed." If the open lumap does not answer
-within a few seconds, the second one says lumap is open already, as above. The two talk only
-inside this computer, through a port on the loopback address and a key in the file
-`lumap.hand-over` beside `settings.toml` that only your user account can read, so another
-user of the computer or a web page cannot make lumap open anything; only an existing
-`.lumap.toml` file on this computer or a mapped drive is ever opened this way, never one given
-as a network path such as `\\server\share`. On Windows, a lumap whose settings folder is outside
-your user folder (a `LUMAP_CONFIG_DIR` on a shared drive) does not take shows from a second
-start at all, as others might read that key there.
-
-*Show the start page when lumap opens* decides whether you see the welcome screen first or go straight
-to the editor.
+lumap can also start by itself with the computer: see
+[Keep the room running](../ambient/after-a-restart.md).
 
 ## Larger text and screen readers
 
-*Text size* in *Menu ▸ Settings…*, also at the bottom of the welcome page, is *Normal*, *Large* or
+*Text size* in **Menu > Settings…**, also at the bottom of the welcome screen, is *Normal*, *Large* or
 *Larger*. It changes lumap's own windows; the picture on the wall stays as it is. Every control has
 a name that a screen reader (Narrator on Windows) can read.
 
-In Settings, choose Compact or Comfortable under Row spacing. Comfortable gives controls more
-room without changing the size of the projected image. Turn on Reduce motion to keep the
-library previews still and stop interface transitions. The show keeps playing.
+Under *Row spacing*, *Comfortable* gives controls more room than *Compact*. Tick *Reduce motion* to
+keep the library previews still and stop the panels from sliding. The show keeps playing.
 
 ## Where ffmpeg comes from
 
-Video needs `ffmpeg` and `ffprobe`. lumap looks, in order, at the ffmpeg path in the settings
-(the `LUMAP_FFMPEG` environment variable; `LUMAP_FFPROBE` names ffprobe separately), then at
-`ffmpeg\ffmpeg.exe` or `ffmpeg.exe` beside its own executable (the copy the Windows installer
-ships), then at the PATH. The show inspector says which one is in use. The bundled copy is an
-LGPL build; its licence and origin are in `ffmpeg\LICENSE.txt` and `ffmpeg\VERSION.txt` next
-to it.
+ffmpeg is the free program lumap uses to play films. Songs, cameras and recording need it too. The
+Windows installer puts a copy beside lumap, so there is nothing to do.
 
-To use a copy of your own, open *Menu ▸ Settings…* and type its place in *ffmpeg path*, or press *Browse…*
-beside it (a screen reader says *Browse ffmpeg path*).
+**Settings > Video** says whether lumap found it and which copy is in use: *ffmpeg found (bundled with
+lumap): video plays.* or *ffmpeg not found: video cannot play.* To use a copy of your own, type its
+place in *ffmpeg path*, or press *Browse…* beside it.
+
+lumap looks in this order:
+
+1. the *ffmpeg path* setting, or the `LUMAP_FFMPEG` environment variable (`LUMAP_FFPROBE` names
+   ffprobe, the part that reads a film's length and size);
+2. `ffmpeg\ffmpeg.exe`, then `ffmpeg.exe`, beside lumap;
+3. the PATH, the list of folders where Windows looks for programs.
+
+The licence of the copy that comes with lumap is in `ffmpeg\LICENSE.txt`, and where it is from is in
+`ffmpeg\VERSION.txt`.
 
 ## Updates
 
-Once a day, and never while show mode is on or an output window is open, lumap asks GitHub
-whether a newer release exists. *Updates* under *Menu ▸ Settings… ▸ Keeping lumap current*
-decides what happens next: *Download automatically* (the default) fetches the installer in the
-background and offers *Install and restart* once lumap has checked that the download is complete and
-undamaged; *Notify only* shows a line in the status bar and downloads only when asked; *Off
-(manual only)* never looks by itself. *Check for updates* asks at once. Installing always asks: lumap saves, closes, the installer replaces it and opens it
-again. Because it closes lumap, *Install and restart* is greyed out while show mode is on, while
-a recording runs or while a projector window is open, and resting the pointer on it says which;
-it waits even when the room's ambient scene has been idling long enough for lumap to fetch the
-update. Later keeps the offer quiet for a day; Skip never offers that version again. Developer
-builds (any version that is not `x.y.z`) do not update. Downloads live in
-`%LOCALAPPDATA%\lumap\updates`.
+Once a day lumap asks GitHub, where it is published, whether a newer version exists. It does not ask
+while a show runs or a projector window is open, unless the wall has only shown its ambient scene
+for a while. *Updates*, under **Settings > Keeping lumap current**, decides what happens next:
 
-lumap only downloads over https, only from the releases of lumap's own GitHub repository, and
-gives up on a download that is far too large or takes too long. The check it makes is a SHA-256
-hash: each release carries a `.sha256` file beside its installer, and lumap compares the
-installer it saved with it. Because that file comes from the same release as the installer, a
-match proves the download arrived whole and is the file that release lists; it does not prove
-who made the release. The installer is not signed, so your trust rests on GitHub and on the
-lumap repository itself.
+- *Download automatically* (the default) fetches the installer in the background, and then offers
+  *Install and restart*.
+- *Notify only* shows a line in the status bar and downloads only when you press *Download*.
+- *Off (manual only)* never looks by itself.
+
+*Check for updates*, there and in **Menu**, asks at once. *Later* keeps the offer quiet for a day.
+*Skip* leaves that version out until you press *Check for updates*.
+
+Installing always asks. lumap saves, closes, the installer replaces it and lumap opens again. That is
+why *Install and restart* is greyed out during a show, while a recording runs and while a projector
+window is open; rest the pointer on it to see which.
+
+lumap downloads only from its own releases on GitHub, over https, into
+`%LOCALAPPDATA%\lumap\updates`. It checks each installer against the SHA-256 file that comes with the
+release, which proves that the download arrived whole. It does not prove who made it: the installer
+is not signed, so your trust rests on GitHub and on the lumap repository. A version somebody built
+from the source with a number that is not `x.y.z` does not update.
+
+## One lumap at a time
+
+Only one lumap runs on a computer at a time, so two never fight over the projectors. If you start a
+second one, it says *lumap is open already on this computer, so this second one has closed*. Use the
+window that is open.
+
+Double-click a show file while lumap is open and the open lumap comes forward and opens it. You are
+asked first about unsaved changes. While a show runs or a projector window is open, or while lumap
+waits for your answer to a question, the show is not opened and a message says why. A show given as a
+network path, such as `\\server\share`, is never opened this way: use **Menu > Open…**.
+
+The commands that open no window (`lumap render`, `validate`, `migrate`, `new`) run beside an open
+lumap. A lumap started with another `LUMAP_CONFIG_DIR` counts as one of its own, and on Windows takes
+no show from a double-click when that folder is outside your user folder.
+
+## The settings file
+
+You never need this file, but it is there: `settings.toml` in `%APPDATA%\lumap` on Windows
+(`LUMAP_CONFIG_DIR` names another folder).
+
+- A value that cannot be read goes back alone. The other settings keep theirs, and the status bar
+  names the ones that went back. The old file is kept beside it first, as `settings.bad.toml`, then
+  `settings.bad.2.toml` and so on, the newest five.
+- Where a wrong guess could cost you something, lumap takes the careful choice: updates are only
+  offered, recording is off, the camera dot shows, the Co-Pilot is off, the phone remote is off, OSC
+  listens on this computer only, and closing during a show asks first. When the day's Claude spending
+  cannot be read, nothing more is spent before midnight.
+- A file that makes no sense at all is kept aside whole the same way, and lumap starts on the
+  careful side.
+- A file another program is holding (a virus scanner or a backup, say) is tried again for about a
+  second. If it still cannot be opened, lumap uses the careful settings for that run and writes
+  nothing over the file, so the next start reads it again.

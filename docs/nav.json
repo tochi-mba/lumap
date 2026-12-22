@@ -490,12 +490,6 @@
           "description": "What is in a .lumap.toml file, and the smallest one that works."
         },
         {
-          "file": "reference/platforms.md",
-          "title": "Platforms",
-          "description": "What lumap does on Windows, macOS and Linux.",
-          "made_from": "docs/platforms.json"
-        },
-        {
           "file": "reference/glossary.md",
           "title": "Glossary",
           "description": "What each word in the app and in these docs means.",
@@ -594,6 +588,12 @@
           "file": "developers/shelf.md",
           "title": "The Shelf",
           "description": "Write down a thing for the website's Shelf, and make the page that lists it."
+        },
+        {
+          "file": "reference/platforms.md",
+          "title": "Platforms",
+          "description": "What lumap does on Windows, macOS and Linux.",
+          "made_from": "docs/platforms.json"
         }
       ]
     }
