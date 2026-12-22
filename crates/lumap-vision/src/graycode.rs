@@ -103,6 +103,10 @@ impl GrayCode {
     pub fn full_bits(&self) -> (u32, u32) {
         (self.bx + self.sx, self.by + self.sy)
     }
+    /// The photo at which the stripe pairs of each axis start, after white and black.
+    pub(crate) fn axes(&self) -> [usize; 2] {
+        [2, 2 + 2 * self.bx as usize]
+    }
     /// Renders into an existing buffer.
     pub fn render_into(&self, frame: &PatternFrame, out: &mut Gray) {
         *out = Gray::from_fn(self.w, self.h, |x, y| match *frame {
@@ -274,7 +278,7 @@ impl Decoder {
                 slot += 2;
             }
         }
-        let exposure = crate::exposure::solve(&self.photos, &balanced);
+        let exposure = crate::exposure::solve(&self.photos, &balanced, &self.code.axes());
         let g_white = exposure.gains.first().copied().unwrap_or(1.0);
         let g_black = exposure.gains.get(1).copied().unwrap_or(1.0);
         let white_f32 = crate::exposure::divide_f32(&raw_white, g_white);

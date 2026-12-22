@@ -11,7 +11,7 @@
 //! Everything here that asks the camera runs on a thread of its own: a webcam's helper takes a
 //! second or two to start. A lock beside the file keeps two running lumaps apart.
 
-use crate::folders::hold_lock;
+use crate::folders::{hold_lock, Held};
 use crate::settings::{settings_path, write_whole};
 use lumap_sources::camera_hub::ControlsOf;
 use lumap_sources::live_input::camera::{CameraControls, Control, ControlKind};
@@ -276,7 +276,7 @@ pub fn finish(limit: Duration) -> bool {
 }
 
 /// Takes the lock beside `path`, waiting up to `limit` for whoever has it.
-fn alone(path: &Path, limit: Duration) -> Option<std::fs::File> {
+fn alone(path: &Path, limit: Duration) -> Option<Held> {
     let marker = path.with_extension("lock");
     let asked = Instant::now();
     loop {

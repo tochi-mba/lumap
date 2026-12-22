@@ -176,6 +176,7 @@ mod tests {
     };
     use lumap_sources::SourceError;
     use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
 
     struct DynamicFakeRig {
         scope: u64,
@@ -303,6 +304,16 @@ mod tests {
         click(&mut h, "Use my phone");
         click(&mut h, "Android");
         assert!(h.query_by_label_contains("Waiting for a camera.").is_some());
+
+        // The guide also looks by itself, and a phone it finds takes the button's place. Its
+        // first look is over before the phone comes and its next is an hour away, so the look
+        // that finds the phone is the button's.
+        assert!(eventually(|| {
+            h.run_steps(1);
+            !h.state().camera.looking()
+        }));
+        h.state_mut().panels.cameras_ui.phone_guide.last_refresh =
+            Some(Instant::now() + Duration::from_hours(1));
 
         // Phone arrives as a new OS camera device.
         let phone_name = "Phone Link Virtual Camera (phone ui test)";
