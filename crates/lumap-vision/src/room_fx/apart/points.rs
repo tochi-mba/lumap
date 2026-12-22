@@ -186,10 +186,27 @@ fn lifted(c: [f32; 3], mean: [f32; 3]) -> [f32; 3] {
     out
 }
 
-/// Three colours for the air, out of the strongest of the room's own: a hundred colours mixed
-/// in flight are grey noise, three that lie in drifts are silk. A room with none lends blue,
-/// rose and gold.
-pub(super) fn air_colours(points: &[Point]) -> [[f32; 3]; 3] {
+/// How much more light the points give on the wall in `photo`: a dark wall swallows most of it.
+pub(super) fn against(photo: &Rgba) -> f32 {
+    let (mut sum, mut count) = (0.0f32, 0.0f32);
+    for px in photo.data.chunks_exact(4).step_by(7).filter(|p| p[3] > 0) {
+        sum += f32::from(px[0].max(px[1]).max(px[2])) / 255.0;
+        count += 1.0;
+    }
+    if count > 0.0 {
+        1.0 + 1.6 * ((0.55 - sum / count) / 0.4).clamp(0.0, 1.0)
+    } else {
+        1.3
+    }
+}
+
+/// How many steps the colours of the air have.
+pub(super) const AIR: usize = 32;
+
+/// The colours of the air, from one to a second to a third, out of the strongest of the room's
+/// own: a hundred colours mixed in flight are grey noise, a few that lie in drifts are silk. A
+/// room with none lends blue, rose and gold.
+pub(super) fn air_colours(points: &[Point]) -> [[f32; 3]; AIR] {
     const HUES: usize = 24;
     let mut found = [0.0f32; HUES];
     for p in points {
@@ -206,7 +223,9 @@ pub(super) fn air_colours(points: &[Point]) -> [[f32; 3]; 3] {
                 4.0 + (r - g) / much
             };
             let i = (sixth.rem_euclid(6.0) / 6.0 * HUES as f32) as usize % HUES;
-            found[i] += much * much;
+            // Plants and book backs are green enough: it does not take the room over.
+            let green = if (5..=10).contains(&i) { 0.35 } else { 1.0 };
+            found[i] += much * much * green;
         }
     }
     let mut hues = [0.58f32, 0.93, 0.1];
@@ -229,7 +248,13 @@ pub(super) fn air_colours(points: &[Point]) -> [[f32; 3]; 3] {
             }
         }
     }
-    hues.map(|h| light::hsv(f64::from(h), 0.72, 1.0))
+    // Round the wheel from one to the next, the short way: straight through would be grey.
+    std::array::from_fn(|i| {
+        let k = i as f32 / (AIR - 1) as f32 * 2.0;
+        let (from, to, k) = if k < 1.0 { (hues[0], hues[1], k) } else { (hues[1], hues[2], k - 1.0) };
+        let way = (to - from + 0.5).rem_euclid(1.0) - 0.5;
+        light::hsv(f64::from((from + way * k).rem_euclid(1.0)), 0.76, 1.0)
+    })
 }
 
 /// Soft noise over the picture, 0 to 1.

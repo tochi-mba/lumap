@@ -101,7 +101,9 @@ pub struct RoomApart {
     points: Vec<Point>,
     edges: Vec<Edge>,
     /// The colours of the air, out of the room's own.
-    air: [[f32; 3]; 3],
+    air: [[f32; 3]; points::AIR],
+    /// How much more light they give, by how dark the wall is.
+    against: f32,
     world: World,
     story: Story,
     plan: Plan,
@@ -155,6 +157,7 @@ impl RoomApart {
         let mut out = Self {
             size,
             air,
+            against: points::against(photo),
             passed: 0.0,
             fresh: true,
             seed,
@@ -409,10 +412,10 @@ impl RoomApart {
                 0.0
             },
             tint: [drive.color[0], drive.color[1], drive.color[2]].map(share),
-            few: (MOST_POINTS as f32 / count.max(1) as f32).powf(0.35),
+            few: (MOST_POINTS as f32 / count.max(1) as f32).powf(0.35) * self.against,
             crowd: match self.story.act {
-                Act::Gather => 1.0 - 0.68 * share(at),
-                Act::Burst => 0.32 + 0.68 * share(at / 0.8),
+                Act::Gather => 1.0 - 0.52 * share(at),
+                Act::Burst => 0.48 + 0.52 * share(at / 0.8),
                 _ => 1.0,
             },
         }
@@ -429,15 +432,15 @@ impl RoomApart {
         if p.aired > 0.01 {
             let in_air = if !look.own_colours {
                 blend(view.tint, look.second, p.air)
-            } else if p.air < 0.5 {
-                blend(self.air[0], self.air[1], p.air * 2.0)
             } else {
-                blend(self.air[1], self.air[2], p.air * 2.0 - 1.0)
+                self.air[((p.air * points::AIR as f32) as usize).min(points::AIR - 1)]
             };
             rgb = blend(rgb, in_air, p.aired * 0.85);
         }
         if p.lent_by > 0.01 {
-            rgb = blend(rgb, p.lent, p.lent_by.min(0.92));
+            // Not one flat colour: some burn nearly white, some keep a little of their own.
+            let hot = 0.45 * p.dice[0].powi(3);
+            rgb = blend(rgb, p.lent.map(|c| c + (1.0 - c) * hot), p.lent_by.min(0.88));
         }
         rgb
     }

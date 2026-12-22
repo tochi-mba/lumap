@@ -252,13 +252,19 @@ impl World {
 
     /// The pull and the push of the controllers on something at `p`: the force, the colour it
     /// is lent and how strongly it is held (0 to 1). Between two, each has its share.
-    fn hold(&self, p: [f32; 3], v: [f32; 3], turn: f32) -> ([f32; 3], [f32; 3], f32) {
+    fn hold(&self, point: &Point, turn: f32) -> ([f32; 3], [f32; 3], f32) {
+        let (p, v) = (point.p, point.v);
         let mut shares = [0.0f32; MAX_LAMPS];
         let mut sum = 0.0;
         for (s, hold) in shares.iter_mut().zip(&self.holds[..self.held]) {
-            let far = self.h * (0.24 + 0.36 * hold.pull.max(hold.blast));
+            // Some of the room always stays behind, so a hole is never a black one.
+            if point.dice[2] > 0.66 + 0.2 * hold.pull + hold.blast {
+                continue;
+            }
+            let far = self.h * (0.24 + 0.24 * hold.pull.max(hold.blast));
             let d = (p[0] - hold.at[0]).hypot(p[1] - hold.at[1]) / far;
-            *s = (1.0 - d * d).max(0.0);
+            // The nearer one has far the most of it, or the strongest would take them all.
+            *s = (1.0 - d * d).max(0.0).powi(2);
             sum += *s;
         }
         let (mut force, mut rgb, mut most) = ([0.0f32; 3], [0.0f32; 3], 0.0f32);
@@ -275,8 +281,10 @@ impl World {
             let d = dx.hypot(dy).max(1.0);
             let (ox, oy) = (dx / d, dy / d);
             // They ring it, wide when it is only there and tight when its trigger is held.
-            let ring = self.h * (0.13 - 0.095 * hold.pull);
-            let spin = self.h * (0.55 + 1.3 * hold.pull) * turn;
+            // Not one ring but a disc of many, the inner ones quicker.
+            let own = 0.45 + 1.1 * point.dice[1];
+            let ring = self.h * (0.13 - 0.085 * hold.pull) * own;
+            let spin = self.h * (0.42 + 0.6 * hold.pull) * (1.35 - 0.45 * own) * turn;
             let inward = (ring - d) * (9.0 + 26.0 * hold.pull);
             let grip = 3.0 + 5.0 * hold.pull;
             force[0] += k * (ox * inward + (-oy * spin - v[0]) * grip);
@@ -461,7 +469,7 @@ impl World {
             _ => {}
         }
         let (force, rgb, held) = if self.held > 0 && !story.settled() {
-            self.hold(p.p, p.v, story.turn)
+            self.hold(p, story.turn)
         } else {
             ([0.0; 3], [0.0; 3], 0.0)
         };
@@ -493,7 +501,9 @@ impl World {
             return false;
         }
         let (mut to, mut grip, mut push) = self.air(p, story, tick);
-        if story.act == Act::Gather && !taken {
+        // A few never join the shape: the dark round it is full of drifting dust.
+        let stray = p.dice[2] > 0.86 && story.shape != Shape::Door;
+        if story.act == Act::Gather && !taken && !stray {
             let at = self.shaped(p, story, tick);
             let stiff = 16.0 + 30.0 * share(story.at - tick.hold + 0.6);
             for i in 0..3 {

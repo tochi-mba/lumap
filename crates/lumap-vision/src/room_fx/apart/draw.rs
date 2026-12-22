@@ -9,9 +9,12 @@ use crate::paint::light;
 /// The steps of the table a dot's falloff is read from.
 const STEPS: usize = 256;
 /// How many widths from its middle a dot ends.
-const ENDS: f32 = 2.6;
+const ENDS: f32 = 2.2;
+/// The furthest a dot reaches from its middle, in pixels, and how many pixels that is across.
+const WIDEST: f32 = 40.0;
+const ACROSS: usize = 84;
 /// The most dots a fast point is drawn as.
-const TRAIL: f32 = 7.0;
+const TRAIL: f32 = 5.0;
 
 /// The light of one frame.
 #[derive(Debug, Clone)]
@@ -30,7 +33,7 @@ pub(super) struct Light {
 }
 
 /// How long light lingers behind what moves, in seconds.
-const LINGERS: f32 = 0.11;
+const LINGERS: f32 = 0.09;
 
 /// One dot to draw.
 #[derive(Debug, Clone, Copy)]
@@ -53,9 +56,9 @@ impl Light {
             sum: vec![[0.0; 4]; n],
             gain: 1.0,
             falloff: std::array::from_fn(|i| {
-                let d2 = i as f32 / STEPS as f32 * ENDS * ENDS;
-                let end = (1.0 - i as f32 / STEPS as f32).min(0.15) / 0.15;
-                (-0.5 * d2).exp() * end
+                let d = i as f32 / STEPS as f32;
+                let end = (1.0 - d).min(0.15) / 0.15;
+                (-0.5 * (d * ENDS).powi(2)).exp() * end
             }),
             touched: 0,
             most: n * 14,
@@ -96,7 +99,7 @@ impl Light {
     /// Adds a dot, drawn out along the way it came.
     pub(super) fn dot(&mut self, dot: &Dot) {
         let far = dot.came[0].hypot(dot.came[1]);
-        let gap = dot.wide * 1.1;
+        let gap = dot.wide * 1.5;
         let steps = (far * 1.4 / gap).clamp(1.0, TRAIL).floor();
         if steps < 2.0 {
             self.splat(dot.at, dot.wide, dot.rgb.map(|c| c * dot.bright));
@@ -116,7 +119,7 @@ impl Light {
     }
 
     fn splat(&mut self, at: [f32; 2], wide: f32, rgb: [f32; 3]) {
-        let r = wide * ENDS;
+        let r = (wide * ENDS).min(WIDEST);
         let (x0, x1) = ((at[0] - r - 0.5).ceil(), (at[0] + r - 0.5).floor());
         let (y0, y1) = ((at[1] - r - 0.5).ceil(), (at[1] + r - 0.5).floor());
         if !(x1 >= 0.0 && y1 >= 0.0 && x0 < self.w as f32 && y0 < self.h as f32) {
@@ -127,19 +130,27 @@ impl Light {
         if x0 > x1 || y0 > y1 || self.touched > self.most {
             return;
         }
-        self.touched += (x1 + 1 - x0) * (y1 + 1 - y0);
-        let to_step = STEPS as f32 / (r * r);
-        let light = [rgb[0], rgb[1], rgb[2], 0.0].map(|c| c * self.gain);
+        let across = x1 + 1 - x0;
+        self.touched += across * (y1 + 1 - y0);
+        // A round soft dot is one falloff across times the same one down.
+        let to_step = STEPS as f32 / r;
+        let fall = |d: f32| self.falloff[((d.abs() * to_step) as usize).min(STEPS)];
+        let mut row_of = [0.0f32; ACROSS];
+        let row_of = &mut row_of[..across.min(ACROSS)];
+        for (i, k) in row_of.iter_mut().enumerate() {
+            *k = fall((x0 + i) as f32 + 0.5 - at[0]);
+        }
         for y in y0..=y1 {
-            let dy = y as f32 + 0.5 - at[1];
+            let k = fall(y as f32 + 0.5 - at[1]) * self.gain;
+            let light = [rgb[0] * k, rgb[1] * k, rgb[2] * k, 0.0];
             let row = &mut self.sum[y * self.w + x0..=y * self.w + x1];
-            for (i, px) in row.iter_mut().enumerate() {
-                let dx = (x0 + i) as f32 + 0.5 - at[0];
-                let step = ((dx * dx + dy * dy) * to_step) as usize;
-                let k = self.falloff[step.min(STEPS)];
-                for (s, v) in px.iter_mut().zip(light) {
-                    *s += v * k;
-                }
+            for (px, k) in row.iter_mut().zip(&*row_of) {
+                *px = [
+                    px[0] + light[0] * k,
+                    px[1] + light[1] * k,
+                    px[2] + light[2] * k,
+                    px[3] + light[3] * k,
+                ];
             }
         }
     }
