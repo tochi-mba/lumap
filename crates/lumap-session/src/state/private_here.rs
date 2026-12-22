@@ -21,8 +21,8 @@ mod store;
 mod words;
 
 pub use addresses::AskedAddress;
-pub use camera_passwords::use_this_computers_password_store;
 pub use apps::AppManners;
+pub use camera_passwords::use_this_computers_password_store;
 pub use words::{plain_name, travels_in_clear};
 
 use super::readiness::{Check, Fix};

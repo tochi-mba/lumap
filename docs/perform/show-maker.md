@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [music.md, self-running-list.md, ../design/looks.md]
 ---
 # The show maker
@@ -62,19 +62,22 @@ ready. It waits until you unlock and this show is over." It goes in by itself th
 press **Stop all**. **Rebuild cues on this track**, when you right-click a song, does not wait: the
 show plays on from the same moment.
 
-What lumap heard in each song is kept in the project, so making the show again (or after
-reopening the file) needs no listening. The **Beat & energy** card draws it along the music:
+lumap listens to a song as soon as you add it, and what it heard is kept in the project, so making
+the show (or making it again after reopening the file) seldom has to wait. The **Beat & energy** card
+draws it as [the song strip](music.md#the-song-strip): the song's parts as named blocks, and under them
 one column a bar, as tall as the bar is loud; click or drag it to hear the music from there
 (on the [Storyboard](cues.md#the-storyboard) it puts the whole show there, cues and all).
 For the song selected in the Music card (or the one playing) it shows the tempo: **x0.5** and
 **x2** fix a tempo heard twice too fast or too slow, and **Tap BPM** takes it from four or more
 taps along with the beat. The beats lumap heard are kept too, so these keep the bars on them:
 a tap a little off does not drift away over a long song, and in a song that slows down the bars
-slow down with it. The 3/4 and 4/4 switches count the bars in three or four, and **Bar starts here**
-puts bar 1 on the heard beat nearest the playhead. *Keep my surface content* makes the show put its looks on top of
+slow down with it. The 3/4 and 4/4 switches count the bars in three or four, and **This is one**,
+pressed on the first beat of a bar while the song plays, puts the bars there. The show changes at
+the parts, so a part whose edge you move on the strip moves the change with it. *Keep my surface content* makes the show put its looks on top of
 what your own surfaces show instead of turning them off. When the music, a tempo or that
 choice has changed since the show was made, the card says *Out of date*: **Rebuild show**
-makes it again from what is kept, *Listen again* listens afresh.
+makes it again from what is kept, *Listen again* listens afresh. A part you moved stays where you put it either way, and the status
+bar says how many did.
 
 ## The scenes it picks from
 

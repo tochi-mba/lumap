@@ -1,4 +1,8 @@
 # a value: a choice in a list, a state, a number, a colour, a day
+Quiet
+Rising
+Big
+Break
 # another product, or a word of everyday computing
 # says what it does where it stands: a button, a field, a heading, a short message
 # Studio layout and file recovery
@@ -2133,8 +2137,10 @@ The camera does not see the light
 The camera is not ready
 The camera missed this side
 The camera moved since the scan
+The columns are the bars
 The computer is busy
 The copied surface, centred on this spot
+The line
 The music has lost a file: ...
 The phone game pad's launch button
 The phone game pad's restart button
@@ -2176,6 +2182,7 @@ Timing, style & daylight
 Tint
 Title
 TO DO
+To move where a part begins
 TODAY
 Toggle confirm on stick release
 Toggle freeze followers in Focus
@@ -2377,6 +2384,7 @@ What's new in this version
 Whatever needs the camera starts it again
 When
 When a show starts
+When a song cannot be listened to
 When ambient turns off
 When morning starts
 When music
@@ -2536,7 +2544,6 @@ A lab check is already running
 A late camera frame
 Add a song
 Aurora Portal
-Bar starts here
 Beat flashes: Off
 Beat flashes: On
 Before
@@ -2604,7 +2611,6 @@ Review surface positions
 Run this fix action now
 + Save current room as moment
 Says it, waits for a yes
-Set bar start
 Set the corners by hand
 Settings -> Live shows
 Shift bar start
@@ -2627,7 +2633,6 @@ Turn up Master
 Undo what it did tonight
 Unlock the editor to change the metre
 Unlock the editor to move bar 1
-Unlock the editor to set bar 1
 Until Evening
 Until I say
 Until next song part
@@ -2664,6 +2669,12 @@ The party is over
 Whatever is playing
 
 # Perform: the show's music and moments
+Song strip
+This is one
+Put the part back
+Begin a bar earlier
+Begin a bar later
+Try to listen once more
 Audio and video sync
 Stay for 10 s
 Stay for 20 s

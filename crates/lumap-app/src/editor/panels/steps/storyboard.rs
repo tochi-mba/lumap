@@ -160,7 +160,7 @@ fn starter_card(
                 {
                     actions.add_songs = true;
                 }
-                let can_make = !editor.maker.busy() && !editor.project.surfaces.is_empty();
+                let can_make = !editor.maker.making() && !editor.project.surfaces.is_empty();
                 let secs = if editor.project.soundtrack.is_empty() || !state.show_to_music {
                     state.show_minutes * 60.0
                 } else {

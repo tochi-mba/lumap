@@ -13,3 +13,5 @@ iPhone photos (Display P3) and films with no colour tags come out in the wrong c
 ## Docs & ADRs to update
 
 docs/design/media.md.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/media-colours at 578a50a2 in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Written and committed, never compiled or tested. Next: build its example in release (lumap-sources example media_look; test media in the lead scratchpad folder m), look at the sheets it writes, improve until good, remove the example, then cherry-pick onto claude/lumap-todos-1f7576, add its changelog line and run cargo xtask docs. probe.rs conflicts on merge: keep both sides.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

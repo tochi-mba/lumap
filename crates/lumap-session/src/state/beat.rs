@@ -6,6 +6,13 @@
 use super::Editor;
 use lumap_core::beatmap::SongBeat;
 use lumap_core::cues::{part_of, start_times};
+use lumap_sources::audio::listen::{Heard, HeardDetail};
+
+mod hearing;
+mod strip;
+
+pub use hearing::{Listening, Unheard};
+pub use strip::{TapGo, ONE_STEP};
 
 impl Editor {
     /// What was heard in song `track` of the soundtrack, when it has been listened to.
@@ -73,32 +80,33 @@ impl Editor {
         if self.show_mode || track >= self.project.soundtrack.tracks.len() {
             return false;
         }
-        let kept = self
-            .project
-            .soundtrack
-            .tracks
-            .iter()
-            .map(|t| {
-                self.project.beatmap.song(&t.path).map(|b| {
-                    lumap_sources::audio::listen::HeardDetail {
-                        heard: lumap_sources::audio::listen::Heard {
-                            bpm: b.bpm,
-                            beats: b.beats.clone(),
-                            bars: b.bars.clone(),
-                            energy: b.energy.clone(),
-                        },
-                        per_bar: b.per_bar,
-                        sure: b.sure.unwrap_or(0.0),
-                        parts: b.parts.clone(),
-                        loudness: b.loudness,
-                    }
-                })
-            })
-            .collect();
+        let kept = self.kept_of_songs();
         let base = self.base_dir();
         self.maker
             .listen_one(&self.project.soundtrack, &base, seconds, track, kept);
         true
+    }
+
+    /// What was heard in each song before, by its place in the music, as the show maker takes it.
+    pub(super) fn kept_of_songs(&self) -> Vec<Option<HeardDetail>> {
+        let beatmap = &self.project.beatmap;
+        let kept = |b: &SongBeat| HeardDetail {
+            heard: Heard {
+                bpm: b.bpm,
+                beats: b.beats.clone(),
+                bars: b.bars.clone(),
+                energy: b.energy.clone(),
+            },
+            per_bar: b.per_bar,
+            sure: b.sure.unwrap_or(0.0),
+            parts: b.parts.clone(),
+            loudness: b.loudness,
+        };
+        let tracks = &self.project.soundtrack.tracks;
+        tracks
+            .iter()
+            .map(|t| beatmap.song(&t.path).map(kept))
+            .collect()
     }
 
     /// Plays the music from `at` seconds on its timeline, to hear that place: the beat strip's

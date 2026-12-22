@@ -111,3 +111,5 @@ on it. Found on 2026-12-15.
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, lumap-todos): 2026-12-22: the converter is in (outline_surface/shape.rs, Ruler::carrier picks the plane): L-shapes, circles and leaning doors get a level rectangle on their own wall, a guess is said. Left: compare with the tuned scans, Combine into one surface and rescans still use upright boxes, width and height in cm, measure a circle on a side wall with a ruler.
+
+Note (2026-12-22, lumap-todos): 2026-12-22: the main part is merged in PR 65 (true shapes). Left: Combine into one surface and rescans still make upright boxes, existing surfaces need remaking, proportions depend on a guessed focal length, nothing measured in a real room.

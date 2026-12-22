@@ -182,6 +182,9 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#what-each-app-may-show">What each app may show</a></li>
+          <li class="level-2"><a href="#friends-are-here">Friends are here</a></li>
+          <li class="level-2"><a href="#what-you-missed">What you missed</a></li>
           <li class="level-2"><a href="#the-banner">The banner</a></li>
           <li class="level-2"><a href="#the-glow">The glow</a></li>
           <li class="level-2"><a href="#safety-alerts-and-private-notifications">Safety alerts and private notifications</a></li>
@@ -191,6 +194,52 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Notifications on the wall</li></ol></nav>
 <h1 id="notifications-on-the-wall">Notifications on the wall</h1>
 <p>Show this computer's notifications on the wall, as words or as a glow.</p>
+<h2 id="what-each-app-may-show">What each app may show <a class="heading-link" href="#what-each-app-may-show" aria-label="Link to: What each app may show"><span aria-hidden="true">#</span></a></h2>
+<p>Each app's name goes up when something comes, and nothing that was written. The words go up only
+for the apps you pick them for, and a login code goes up for none.</p>
+<p>Open <strong><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></strong> and find <strong>Notifications</strong> under <strong>Room behaviors</strong>, or press
+<strong>What each app may show...</strong> where a banner or a glow is set up, or in its right-click menu.
+An app joins the list with its first notification, and lumap says so once on the status line.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What each app may show"><table class="api-table">
+<thead><tr><th scope="col">Pick</th><th scope="col">What the wall shows</th></tr></thead>
+<tbody>
+<tr><td><strong>Words</strong></td><td>The app's name, the title, the words and the picture</td></tr>
+<tr><td><strong>Just the name</strong></td><td>The app's name. This is what a new app shows</td></tr>
+<tr><td><strong>Not on the wall</strong></td><td>Nothing, not even its name. A rule for it still runs, but its flash, its words and what it has the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> say stay off the wall too</td></tr>
+</tbody></table></div>
+<ul>
+<li><strong>A login code is never shown.</strong> That goes for the title and the words, whichever app sends it and
+whatever you picked. lumap looks for a number near words like &quot;code&quot;, &quot;<a class="term" data-term="pin-1" href="../interactive/phone-remote.html">PIN</a>&quot;, &quot;Passwort&quot; or
+&quot;код&quot;, in some thirty languages, also when the digits are cut up as <code>48-21</code> or <code>4 8 2 1</code>, and
+for a six-digit number by itself or one written out as &quot;four eight two one&quot;. For two minutes after an
+app speaks of a code, a number from it counts as that code. When it is not sure it shows the name only.</li>
+<li><strong>What was up comes down.</strong> It does so the moment you pick less for an app.</li>
+<li><strong>One app under two names is one line.</strong> WhatsApp and WhatsAppDesktop are, for example.</li>
+<li><strong>Put back</strong> beside the list takes your last pick back. Undo does not reach it, because the
+list is kept on this computer (<code>this-computer.toml</code> in the settings folder) and not in your
+show. It holds names and picks, never a word anybody wrote, and a show somebody sends you
+cannot change it.</li>
+<li><strong>What counts as an app.</strong> The programs of this computer, and any program that posts to
+<code>/api/notify</code>. What is written for the wall shows its words at once: a message typed on the phone, a rule, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> and the
+test button. Pick for its name, if it is on the list, and the pick counts for those too. A
+program that posts words you wrote yourself can say so with <code>&quot;written&quot;: true</code>.</li>
+<li>lumap cannot see whether Windows itself is set not to disturb you: use the switch below.</li>
+</ul>
+<h2 id="friends-are-here">Friends are here <a class="heading-link" href="#friends-are-here" aria-label="Link to: Friends are here"><span aria-hidden="true">#</span></a></h2>
+<p>One switch for a room full of people: every notification shows its app's name at most, whatever
+you picked, and an app that is not on the wall stays off it. What is up when you press it comes
+down. It is at the top of <strong><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></strong>, under the room in Perform, and on the phone's Room tab.</p>
+<p>It says until when it lasts, and ends by itself at 6:00 the next morning (after twelve hours when
+lumap does not know the time). It stays on when you open another show or start lumap again. A
+rule, a controller or another program can turn it on with <code>/ambient/friends</code>; only a person at the computer or on
+the phone turns it off. Words you type on the phone to show on the wall still go up, and so do
+safety alerts. With two lumaps open on one computer, the other one follows within a few seconds.</p>
+<h2 id="what-you-missed">What you missed <a class="heading-link" href="#what-you-missed" aria-label="Link to: What you missed"><span aria-hidden="true">#</span></a></h2>
+<p>What comes while a show runs or the wall is blacked out does not go up, and in the
+<a href="room-switch.html#quiet-hours">quiet hours</a> it is held to a glow. When that is over, a line under
+the room's switch says how many: &quot;Not shown in full: 3 while the show ran, 4 in the quiet hours.&quot;
+Rest the pointer on it for the apps. <strong>Got it</strong> clears it. The numbers are kept until lumap
+closes, and never what was said.</p>
 <h2 id="the-banner">The banner <a class="heading-link" href="#the-banner" aria-label="Link to: The banner"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The banner"><table class="api-table">
 <thead><tr><th scope="col">Setting</th><th scope="col">What you can choose</th></tr></thead>
@@ -209,6 +258,9 @@ the show opened are shown, the words go to the wall and nowhere else, and hiding
 taking it out) keeps them off the wall. Windows only for now. If the
 reader ever stops, lumap starts it again within seconds and shows what came meanwhile; if it keeps
 stopping, the banner's settings and <a class="term" data-term="room-health" href="after-a-restart.html#a-room-that-runs-all-week">Room health</a> say so. A very long notification is cut
+the show opened are shown, each with what you <a href="#what-each-app-may-show">picked for its app</a>, and hiding the piece (or
+taking it out) keeps them off the wall. The words go to the wall, to your rules and, if you ask for that, to your own
+phone (whole, with a login code in it: only its full and room links get them), and nowhere else. Windows only for now. A very long notification is cut
 to its first 200 characters of title and 1000 of message, with <code>...</code> where it was cut.
 A notification that carries a picture (a photo or GIF sent through <a class="term" data-term="phone-link" href="../design/status-and-now-playing.html#more-on-device-status">Phone Link</a>, for one) shows
 it at the head of its words, whole and in its own shape, filling most of the band's height
@@ -279,7 +331,8 @@ Nothing is listed at first, so nothing breaks through until you list it. A show 
 lumap may hold a list: opening it asks once whether to add those names to this computer's list, and
 none of them counts until you tick the box and save. A message whose words say
 &quot;security code&quot;, &quot;urgent&quot; or &quot;fire&quot; is still personal unless its source is on that list, so a
-one-time code is never projected for the room to read.</p>
+one-time code is never projected for the room to read. A safety alert always shows its words,
+whatever is picked for its app; if it holds a code, its digits are drawn as stars, and so are the capitals right after &quot;code:&quot; or &quot;code is&quot;.</p>
 <p>At night a notification is held to a glow; see <a class="term" data-term="quiet-hours" href="room-switch.html#quiet-hours">Quiet hours</a>. A safety
 alert, or the one thing you let through there, comes as it does by day.</p>
         <footer class="docs-foot">

@@ -161,7 +161,7 @@ fn show_seconds(editor: &Editor, state: &PanelState) -> f64 {
 fn cannot_make(editor: &Editor) -> Option<&'static str> {
     if editor.show_mode {
         Some("Exit live show mode to make a show.")
-    } else if editor.maker.busy() {
+    } else if editor.maker.making() {
         Some("Listening to the music and building cues...")
     } else if editor.project.surfaces.is_empty() {
         Some("Map a surface first: after a scan, Straight screen makes one in a click.")

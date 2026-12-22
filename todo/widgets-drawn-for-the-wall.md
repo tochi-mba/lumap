@@ -13,3 +13,5 @@ The shared part, first and alone: shape, sharpness with a cached still layer, fr
 ## Docs & ADRs to update
 
 docs/design/widgets.md.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/widgets-for-the-wall at af908d25 in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Written and committed, never compiled or tested. Next: build its example in release (lumap-sources example widget_sheet), look at the sheets it writes, improve until good, remove the example, then cherry-pick onto claude/lumap-todos-1f7576, add its changelog line and run cargo xtask docs.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

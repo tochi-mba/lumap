@@ -13,3 +13,5 @@ cargo xtask scan-bench, rooms 1 to 40, on 2026-12-21: with a phone camera the fi
 ## Docs & ADRs to update
 
 docs/plans/one-scan.md.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/finder at a0eb8577 in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). The new surface finder: was waiting for one last build (lumap-session example surface_score, copied as surface_score5.exe) to prove its final rules, then removes the example. Script numbers on drawn rooms: 90 to 98 of 117 faces in the first six offers with 4 to 23 extras; the owner's tuned door stays. Closes with it when merged: one-line-for-each-side, corners-from-crossings, ten-surfaces-worth-having, object-tree. Independent review wanted (it changes what a scan offers).  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

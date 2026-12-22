@@ -167,7 +167,7 @@ pub fn decode_at_most(
     seconds: f64,
 ) -> Result<Vec<f32>, SourceError> {
     crate::local_path::check_file(path).map_err(|why| failed(path, why))?;
-    let mut child = crate::live_input::background(&tools.ffmpeg)
+    let mut child = crate::live_input::unhurried(&tools.ffmpeg)
         .args(["-v", "error", "-nostdin"])
         .args(crate::local_path::ONLY_FILES)
         .arg("-i")

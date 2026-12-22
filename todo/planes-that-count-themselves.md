@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/facets/mod.rs, crates/lumap-vision/src/find/mod.
 depends: []
 added: 2026-12-15
 ---
-
 Grow from seeds as CAPE does and let the score decide. Do not merge pairs of regions by smallest
 plane error: that is the subject of US9412040, and the result should be the same either way.
 
@@ -89,3 +88,5 @@ on it. Found on 2026-12-15.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/planes-count at 7d16e350 in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Planes from readings; prototype 67 of 68 planes, 0 false. Needs lumap-session example planes built and run as planes --bench 12 --first 1. Nothing in the app uses it yet: connect to Ruler::carrier in outline_surface/shape.rs, the finder's carries(photo_outline), room_model fit(0) and crossings. planes-with-three-numbers closes with it.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

@@ -690,6 +690,8 @@ impl Editor {
                 stored: self.relative_path(file),
             })
             .collect();
+        // A song that could not be listened to before is tried again when it is added again.
+        self.maker.retry_unheard();
         self.maker.read(picked);
         files.len()
     }
@@ -800,7 +802,10 @@ impl Editor {
             let score = self.project.beatmap.score(&self.project.soundtrack);
             self.put_in_show(NewShow::new(seconds, Some(score)));
         } else {
-            self.listen_and_make(seconds);
+            // Only to what nobody has listened to yet.
+            let (base, kept) = (self.base_dir(), self.kept_of_songs());
+            self.maker
+                .listen_to_the_rest(&self.project.soundtrack, &base, seconds, kept);
         }
     }
 
@@ -886,7 +891,8 @@ impl Editor {
     }
 
     /// Picks up what the show maker has finished: songs that were read join the soundtrack,
-    /// and music that was listened to becomes the show. While a show is on, or the editor is
+    /// and music that was listened to becomes the show. Then the next song nobody has heard is
+    /// listened to. While a show is on, or the editor is
     /// locked live, both wait.
     pub fn poll_maker(&mut self) {
         self.put_in_waiting();
@@ -904,7 +910,9 @@ impl Editor {
                     failed,
                     beats,
                 }),
+                Report::Heard { file, beat } => self.put_in_heard(file, *beat),
             }
         }
+        self.listen_on();
     }
 }

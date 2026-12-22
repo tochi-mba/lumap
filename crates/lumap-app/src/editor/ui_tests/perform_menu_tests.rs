@@ -137,7 +137,6 @@ fn a_songs_menu_moves_removes_and_plays_from_it() {
     let mut h = with_songs();
 
     menu_on(&mut h, "intro");
-    // Not heard yet: the tempo waits for the show maker, and says so.
     assert!(h.query_by_label(music_menus::HALVE).is_some());
     item(&mut h, music_menus::SONG_DOWN);
     assert_eq!(song_labels(&h), ["outro", "intro"]);
@@ -170,7 +169,7 @@ fn a_songs_menu_listens_to_that_song_alone_again() {
         h.run_steps(1);
     }
     settle(&mut h);
-    // Nothing was kept of either song yet, so both were heard and kept.
+    // What was heard of the other one is still there.
     assert!(h.state().editor.song_beat(0).is_some());
     assert!(h.state().editor.song_beat(1).is_some());
 }

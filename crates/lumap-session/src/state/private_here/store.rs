@@ -516,7 +516,7 @@ impl Editor {
 
     /// True when the answers given since this was asked last are on this computer's disk. When
     /// they are not the status line says how long they count.
-    pub(super) fn answers_kept(&mut self) -> bool {
+    pub(in crate::state) fn answers_kept(&mut self) -> bool {
         let kept = !std::mem::take(&mut self.here.not_kept);
         if !kept {
             self.status = ONLY_NOW.into();

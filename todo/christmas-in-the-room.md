@@ -13,3 +13,5 @@ Asked for by the owner on 2026-12-22, for this Christmas. Real shelves, frames a
 ## Docs & ADRs to update
 
 docs/design/room-effects.md and the Library page that lists the room effects.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/christmas-room at f317cb0e in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Asked for by the owner on 2026-12-22 for this Christmas, with the wish that it be audited and amazing. Its agent was still writing at the time of this note: check the branch for commits and C:\Users\tochi\Downloads\lumap visuals\christmas for stills. Then as the other effects: build lumap-session example christmas_sheet (test-sandbox), look, have someone who did not write it judge it, merge.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

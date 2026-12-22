@@ -13,3 +13,5 @@ Grains of light on a door or panel gather into the pattern of the note you sing 
 ## Docs & ADRs to update
 
 docs/design/room-effects.md or docs/design/library.md, whichever lists it.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/sing-to-the-door at 23355f1f in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Written and committed, never compiled or tested. Next: build its example in release (lumap-sources example sing_sheet), look at the sheets it writes, improve until good, remove the example, then cherry-pick onto claude/lumap-todos-1f7576, add its changelog line and run cargo xtask docs. Opens the microphone behind the consent book: needs an independent privacy review before merging. Talking still moves the door 75 % of the time.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

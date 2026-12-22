@@ -23,3 +23,5 @@ Asked for by the owner on 2026-12-21, after the ten of ten-more-room-effects: fi
 ## Docs & ADRs to update
 
 docs/design/room-effects.md and docs/design/library.md.
+
+Note (2026-12-22, lumap-todos): 2026-12-22: not started. The owner asked for five more generative room effects, better than the ten, after researching generative art; wait until ten-more-room-effects is merged so they share its kit.

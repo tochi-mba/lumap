@@ -182,7 +182,8 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#the-song-strip-and-the-storyboard">The song strip and the Storyboard</a></li>
+          <li class="level-2"><a href="#the-song-strip">The song strip</a></li>
+          <li class="level-2"><a href="#the-strip-and-the-storyboard">The strip and the Storyboard</a></li>
           <li class="level-2"><a href="#audio-and-video-sync">Audio and video sync</a></li>
         </ul>
       </nav>
@@ -198,6 +199,11 @@ the cues, to hear the order and the fades. <a class="term" data-term="go" href="
 cue of a list that runs itself moves the music to that cue's place, so the two stay together.
 lumap listens for where the sound really is and makes the cues wait when a song starts late, so
 pictures land on the beat they were made for.</p>
+<p>lumap listens to a song as soon as you add it, one song after another, and the <em><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></em> card
+under the songs says how far it is (&quot;Listening: 3 of 20&quot;). You need not wait: a song can be played,
+moved and taken off meanwhile. When it is done the card shows the song as a picture, the
+<a href="#the-song-strip">song strip</a>. While a show is on, or while the editor is locked live, lumap listens
+to nothing new; it goes on by itself afterwards.</p>
 <p>You can change the list while the show plays in the editor. A change that leaves the song you
 hear where it is (moving or removing a later song, the crossfade) keeps it playing without a
 break. A change that moves it goes on from the same moment of the show, as a seek does, with the
@@ -210,7 +216,35 @@ through your speakers on Windows (lumap listens only while this is on, and the s
 saved or sent). lumap's own songs still take over whenever they play. If an app blocks its
 sound from being heard while the volume meter moves, lumap shows <em>This app does not let its
 sound be heard</em> and falls back to the level meter.</p>
-<h2 id="the-song-strip-and-the-storyboard">The song strip and the Storyboard <a class="heading-link" href="#the-song-strip-and-the-storyboard" aria-label="Link to: The song strip and the Storyboard"><span aria-hidden="true">#</span></a></h2>
+<h2 id="the-song-strip">The song strip <a class="heading-link" href="#the-song-strip" aria-label="Link to: The song strip"><span aria-hidden="true">#</span></a></h2>
+<p>The strip draws one song: the one selected in the list, else the one that plays. With more songs
+the whole music is drawn above it.</p>
+<ul>
+<li><strong>The blocks on top are the song's parts</strong>, each with its name: <em>Start</em>, <em>Quiet</em>, <em>Steady</em>,
+<em>Rising</em>, <em>Big</em>, <em>Break</em>, <em>End</em>. The shape of a block says the same as its name: a rising part
+climbs, a break is nearly flat. A block too narrow for its name has its number in the list below.</li>
+<li><strong>The columns are the bars</strong>, as tall as each is loud.</li>
+<li><strong>The ticks at the bottom are hits of light</strong>, once a show is made.</li>
+<li><strong>The line</strong> is where the music is.</li>
+</ul>
+<p>Click anywhere to hear the song from there. The parts are also a list of buttons under the strip:
+press one to hear it. With the keyboard, the left and right arrows go from part to part and Enter
+plays; on the strip itself, hold Shift with an arrow for steps of a second.</p>
+<p><strong>To move where a part begins</strong>, drag its edge between two blocks. It lands on the first beat of a bar. Or press
+the part in the list, then <em>Begin a bar earlier</em> or <em>Begin a bar later</em>. An edge you moved has a small
+diamond on it, stays where you put it when lumap listens again or makes the show again, and
+<em>Put the part back</em> returns it to where lumap heard it.</p>
+<p><strong>When the bars begin on the wrong beat</strong>, play the song and press <strong>This is one</strong> on the first
+beat of a bar, or go on tapping along with the beat for a surer answer. The beats lumap heard stay
+where they are; only which of them is the first moves. One undo takes back all presses of one go.
+A paused song works too: the press counts where the line is. The card says &quot;Not sure where the bar
+starts. Tap along for four beats.&quot; only when lumap is not sure itself.</p>
+<p><strong>When a song cannot be listened to</strong>, the card names it and says why: the file has moved, it is
+broken, or <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> does not start. Put that right and press <em>Try to listen once more</em>. Until then
+the song still plays if it can, and a show treats it as steady. A song with no clear beat, or one
+too short to have parts, says so in place of the blocks.</p>
+<p>While the editor is locked live the strip shows the song and where it is, and changes nothing.</p>
+<h2 id="the-strip-and-the-storyboard">The strip and the Storyboard <a class="heading-link" href="#the-strip-and-the-storyboard" aria-label="Link to: The strip and the Storyboard"><span aria-hidden="true">#</span></a></h2>
 <p>On the <a href="cues.html#the-storyboard">Storyboard</a> the song strip of the <em><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></em> card and the
 moment cards stay in step: click or drag along the strip and the show goes to that point of the
 song, the moment that is on there becomes the current card, and the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a> shows it. In the
@@ -241,8 +275,9 @@ uses (<code>LUMAP_FFPLAY</code> names another). The check before going live says
 song's file has gone. Song files are stored in the project as paths, like media.</p>
 <p>If the show moves at half or twice the speed you hear, the <a class="term" data-term="tempo" href="show-maker.html">tempo</a> was heard wrong. Right-click the
 song and choose <em>Halve its tempo</em> or <em>Double its tempo</em>.
-If the changes come on the wrong beat, the bar was counted wrong: the <a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a> card counts it
-in three or four and moves bar 1 (see <a href="show-maker.html">the show maker</a>). A song with no clear beat
+If the changes come on the wrong beat, the bar was counted wrong: press <em>This is one</em> on
+<a href="#the-song-strip">the song strip</a>, or count it in three or four there
+(see <a href="show-maker.html">the show maker</a>). A song with no clear beat
 changes scene where the music swells or falls.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -255,7 +290,7 @@ changes scene where the music swells or falls.</p>
             <a class="prev" rel="prev" href="self-running-list.html"><span>Previous</span>A list that runs itself</a>
             <a class="next" rel="next" href="show-maker.html"><span>Next</span>The show maker</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-20">20 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/music.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Music&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fmusic.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/music.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Music&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fmusic.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

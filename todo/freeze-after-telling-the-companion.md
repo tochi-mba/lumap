@@ -27,3 +27,5 @@ Note (2026-12-15, angry-hermann): The new log line caught seven freezes of 5 to 
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-21, claude/lumap-todos-1f7576): 2026-12-21: cause still unknown. The frame after a message to the companion now has parts of its own (the answer and its voice; saving what the Co-Pilot spent) and the 5 s freeze line ends with the four parts the frame came through, so the next freeze on the rig names where it hung. Lead, unproven: WindowsSpeaker::say (lumap-sources voice.rs about 368-393) starts the speech helper and does a blocking write and flush to its stdin on the frame thread; the mend would be a writer thread with try_send as in gamepad/mod.rs.
+
+Note (2026-12-22, lumap-todos): 2026-12-22: the code is in PR 65; held only because the lead time of the freeze can be checked on the real rig alone (phone webcam frozen while the companion speaks).

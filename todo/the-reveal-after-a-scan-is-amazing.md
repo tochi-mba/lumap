@@ -28,3 +28,5 @@ Done when: rendered to sheets in the test room (flat wall, room with depth, no f
 ## Docs & ADRs to update
 
 docs/rig/scan.md (what plays after a scan), docs/design/room-effects.md if the kit grows, docs/images if a picture shows it.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/scan-reveal at e9c93111 in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Written and committed, never compiled or tested. Next: build its example in release (lumap-session example reveal_sheets, features test-sandbox, run with --quick), look at the sheets it writes, improve until good, remove the example, then cherry-pick onto claude/lumap-todos-1f7576, add its changelog line and run cargo xtask docs. Round 2; needs cargo fmt. Lamps must light by their real position during the reveal.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

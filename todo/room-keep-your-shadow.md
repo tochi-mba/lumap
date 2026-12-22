@@ -8,7 +8,6 @@ files: [crates/lumap-vision/src/shadow.rs, crates/lumap-vision/src/shadowplay.rs
 depends: []
 added: 2026-12-15
 ---
-
 Two looks of one thing: glow-in-the-dark paint that keeps every shadow and slowly forgets it, and
 a ring of light that closes and takes one pose. Build the paint first, because it needs no timing.
 
@@ -80,3 +79,5 @@ Safety: one slow charge (half a second up, half a second down), never closer tha
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, lumap-todos): 2026-12-22 hand-over: work is on the local branch refs/heads/todo/keep-shadow at c563f54b in the repository at C:\Users\tochi\Documents\Code\lumap (not pushed, not in PR 65). Written and committed, never compiled or tested. Next: build its example in release (lumap-session example keep_shadow_sheet, features test-sandbox), look at the sheets it writes, improve until good, remove the example, then cherry-pick onto claude/lumap-todos-1f7576, add its changelog line and run cargo xtask docs. Python look scored 4.3 of 5, lamps/party/nobody scenes never seen.  How to do each step is in lead-handover-2026-12-22.md in the session notes folder.

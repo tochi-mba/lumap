@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: music
 files: [crates/lumap-core/src/autoshow/rebuild.rs, crates/lumap-app/src/editor/panels/steps/music_menus.rs]
-depends: [a-show-with-a-story, the-song-strip]
+depends: [a-show-with-a-story]
 added: 2026-12-15
 ---
 

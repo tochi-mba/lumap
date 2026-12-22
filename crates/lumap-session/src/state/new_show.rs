@@ -6,6 +6,7 @@ use super::{Editor, CROSSFADE};
 use lumap_core::autoshow::Score;
 use lumap_core::beatmap::SongBeat;
 use lumap_core::soundtrack::{Soundtrack, Track};
+use std::path::PathBuf;
 
 mod party;
 
@@ -14,6 +15,8 @@ mod party;
 #[derive(Default)]
 pub struct Waiting {
     songs: Vec<Track>,
+    /// What was heard in songs that were listened to by themselves, by file.
+    heard: Vec<(PathBuf, SongBeat)>,
     /// The show, and the music it was made to.
     show: Option<(NewShow, Vec<Track>)>,
     party: Option<party::Party>,
@@ -60,7 +63,7 @@ impl Editor {
     }
 
     /// Until when a new show and new songs have to wait; `None` when they can go in now.
-    fn waits_until(&self) -> Option<&'static str> {
+    pub(super) fn waits_until(&self) -> Option<&'static str> {
         match (self.show_mode, self.show_is_on()) {
             (true, true) => Some("until you unlock and this show is over"),
             (true, false) => Some("until you unlock"),
@@ -86,7 +89,9 @@ impl Editor {
 
     /// True when something has waited and can go in now, at the next tick.
     pub(super) fn new_show_due(&self) -> bool {
-        let waiting = self.waiting.show.is_some() || !self.waiting.songs.is_empty();
+        let waiting = self.waiting.show.is_some()
+            || !self.waiting.songs.is_empty()
+            || !self.waiting.heard.is_empty();
         waiting && self.waits_until().is_none()
     }
 
@@ -97,7 +102,11 @@ impl Editor {
             return;
         }
         let songs = std::mem::take(&mut self.waiting.songs);
+        let heard = std::mem::take(&mut self.waiting.heard);
         let show = self.waiting.show.take();
+        for (file, beat) in heard {
+            self.keep_heard(&file, &beat);
+        }
         if !songs.is_empty() {
             self.put_in_songs(songs, &[]);
         }
@@ -115,11 +124,29 @@ impl Editor {
     }
 
     /// Keeps what was heard in the songs with the project, whether or not a show can be made of
-    /// it: the next make needs no listening.
-    fn keep_beats(&mut self, beats: Vec<SongBeat>) {
+    /// it: the next make needs no listening. Cuts between parts that a person moved stay where
+    /// they were put. Returns how many did.
+    fn keep_beats(&mut self, beats: Vec<SongBeat>) -> usize {
         self.dirty |= !beats.is_empty();
+        let mut moved = 0;
         for beat in beats {
+            let beat = match self.project.beatmap.song(&beat.path) {
+                Some(old) => beat.keeping_cuts_of(old),
+                None => beat,
+            };
+            moved += beat.moved_cuts.len();
             self.project.beatmap.set(beat);
+        }
+        moved
+    }
+
+    /// Keeps what was heard in a song that was listened to by itself, or has it wait: the looks
+    /// of a show that is on go on keeping the beat they kept.
+    pub(super) fn put_in_heard(&mut self, file: PathBuf, beat: SongBeat) {
+        if self.waits_until().is_some() {
+            self.waiting.heard.push((file, beat));
+        } else {
+            self.keep_heard(&file, &beat);
         }
     }
 
@@ -162,8 +189,22 @@ impl Editor {
             self.status = self.new_show_note().unwrap_or_default();
             return;
         }
-        self.keep_beats(new.beats);
-        if self.finish_show(new.seconds, new.score.as_ref()) {
+        let moved = self.keep_beats(new.beats);
+        // The show is made to the parts as they were put, not as they were heard.
+        let score = if moved > 0 {
+            Some(self.project.beatmap.score(&self.project.soundtrack))
+        } else {
+            new.score
+        };
+        if self.finish_show(new.seconds, score.as_ref()) {
+            if moved > 0 {
+                let them = if moved == 1 { "it" } else { "them" };
+                self.status = format!(
+                    "{} {} you moved stayed where you put {them}.",
+                    self.status,
+                    lumap_core::words::count(moved, "part")
+                );
+            }
             if let Some(why) = new.failed.first() {
                 self.status = format!("{} But {why}", self.status);
             }
