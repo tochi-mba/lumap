@@ -43,10 +43,16 @@ pub(super) enum Api {
     /// `DirectShow` (Windows): `-f dshow -i video=<name>`.
     Dshow,
     /// `AVFoundation` (macOS): `-f avfoundation -i <index>:none`.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_os = "macos"),
+        allow(dead_code, reason = "only a Mac opens cameras this way")
+    )]
     AvFoundation,
     /// `Video4Linux2` (Linux): `-f v4l2 -i /dev/videoN`, with the nodes found in this folder.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_os = "linux"),
+        allow(dead_code, reason = "only Linux opens cameras this way")
+    )]
     V4l2(PathBuf),
 }
 

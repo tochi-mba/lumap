@@ -31,3 +31,5 @@ Public items that nothing calls are not in this task: clippy cannot see them, an
 
 - `CHANGELOG.md`: no line, a person using lumap notices nothing.
 - ADR: none expected.
+
+Note (2026-12-22, worktree-agent-a73386711b8f98896): Written 2026-12-22, not built or run: see docs/plans/untested/dead-code-allows-say-why.md
