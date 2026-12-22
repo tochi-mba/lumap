@@ -125,3 +125,96 @@ not a run of this code. That the tests fail on the old code was reasoned, not ru
 
 Under Changed: *Shadow fill* and *Shadow monsters* now draw beside your shadow and where it was,
 never in it, so the light no longer lands on people's faces; old shows with them look different.
+
+## Second reading
+
+Read 2026-12-22 by an agent that did not write it. Nothing was built or run. The numbers marked
+*model* come from the reader's own throwaway Python copy of `track`, `KeepOut` and `fill` (a 160 by
+90 frame, 30 a second, the people of `people_tests.rs`, the grown-up at x 50, tint alpha 1). It is not a run of this code. No code was changed.
+
+Verdict: send back (it puts light on people, and on a child's face, that the old code did not)
+
+### Why
+
+The old code lit only the last mask, soft by about 2 px. The new code lights the wall beside it (2 to
+6.5 % of the width away) and, for 2.5 s, where a mask was. So whoever is there and not in the mask
+gets light they did not get before. How bright: *Shadow fill* has no cap of its own (tint times a wave
+that reaches 1, so full white with a white tint). Eyes reach 0.8, teeth the full tint.
+
+| Who | Old | New (*model*) |
+|---|---|---|
+| **A child who holds a grown-up's hand (one shape) and whom the camera loses.** The grown-up is 80 % of the shape, over `WHOLE` (0.6), so nothing goes out. The place counts as left and is filled, then the rim comes there | fades out, time constant 0.12 s | **face at 0.99**, from about 0.5 s after the loss until the camera finds the child again |
+| A child close beside a grown-up, a shape of their own, lost | fades out | dark for `FORGET` (3 s), then the grown-up's rim, **face at 0.99**, for as long as it lasts |
+| An arm, or the lower legs, lost (under 40 % of the shape) | fades out | 0.99 on that part, for as long as it lasts |
+| Somebody steps in beside a person standing still, body | nothing | 0.99 until the camera reports them: 0.2, 1 or 2 s for a camera that late |
+| The same, a small child (under about 1 m beside a grown-up of 1.7 m) | nothing | **face** lit for the same time: 0.33 where the model stood them, more nearer. A child of 1.1 m or more: body only |
+| The person who stood still crouches a little to one side | face lit inside the old mask only | **face at 0.99** when the camera is 1 s late (0.7 s long) or 2 s late (1.7 s); none at 0.2 s |
+| They walk off, or come back to the place they left | body lit inside the late mask only | body lit in the rim or in the colour left there, 0.9 to 2.1 s in all; the face stays dark |
+| A child in front of a grown-up | lit in full | dark: better |
+| Somebody the camera sees, standing still | lit in full, face too | dark: better |
+
+`somebody_the_camera_loses_stays_in_the_dark` misses the first two because its child stands at x 95,
+away from the rim, as a shape of its own. "None at all from the moment a shadow vanishes or shrinks by
+40 %" is true; a child is less than 40 % of the shape. The guide's "When the camera loses somebody
+... the colour goes out" is therefore not true either.
+
+### The failing tests to write first
+
+1. `people_tests::a_child_holding_a_hand_whom_the_camera_loses_gets_no_light_on_the_face`: grown-up
+   `x 50, top 6, tall 78`; child `x 68, top 46, tall 38`; a hand joins them (x 59 to 64, y 65 to 67).
+   90 frames of both as one shape, then 240 of the grown-up alone. No light on the child's face in any
+   frame. The model fails it from frame 106.
+2. The same with no hand (two shapes): fails from frame 207.
+3. `somebody_who_steps_in_beside_a_still_person_gets_no_more_light_than_before`, camera 0.2, 1 and 2 s
+   late: no code can pass this while light is drawn beside a person. It is a decision, not a bug:
+   either the trick beside people waits, or the lead relaxes the rule in writing. The part that only
+   takes light away (nothing in the shadow) can land alone, and then the two effects show the pool only.
+
+### The camera that stopped (`shadows::from_camera`)
+
+It reaches every effect that watches shadows, through `shadow_mask`; `caught_shadow` has no caller.
+It lets go once nothing new came for 1.5 s and the camera's delay. If the person still stands there:
+
+- **More light on them than before:** Snow, Letters, Bouncing light and Marbles (the shadow was solid
+  to them; now they fall and roll across the body, face included), Waterfall (drops no longer bounce
+  off) and Fireflies (no longer driven away). For as long as the camera is stopped, as bright as the
+  effect draws. The wave tank also sends one ripple from where the body was.
+- **Less:** Kintsugi and Relief contours (they brighten inside a shadow), Shadow portals, Tesla arcs
+  (they strike the top of a shadow), Shadow fill and Shadow monsters.
+
+If the person has moved, the old frozen shadow protected nobody, so neither is better. By the lead's
+rule this does not belong in this change for the other effects. Keep it for the two shadow tricks only,
+which takes a line in `shadow_mask` (`room.rs`, held), or give it its own to-do.
+
+### Flashes
+
+Not under three a second. A frame with no mask takes 20 % off `trust` at once (time constant 0.15 s)
+and `trust` comes back at 1 a second with no wait. One empty frame in n, from the code: n = 5 gives 6 a
+second at a swing of 13 % of the trick's light, n = 6 gives 5 at 17 %, n = 7 gives 4.3 at 20 %, n = 8
+gives 3.8 at 20 %; from n = 10 on it is 3 or fewer. The model counts the same. An area that drops under 60 % for
+a frame does the same. The old code flashed as often and harder (36 % for one frame, 66 % for two), so
+this is better than before, and still over D7. The writer's test moves the shadow and never drops
+it. The cure is small and only takes light away: after a frame that is not `whole`, `trust` does not
+rise for 0.35 s; test it with one empty frame in 5 to 9. One pixel by itself (`clear`) is safe: 0.3 s
+of waiting and then a slow rise, at most 2.6 a second. A blink comes at most once in 2.4 s.
+
+### Checked and right
+
+- The backlight in a shadow, line by line: `wash_over(behind(..)) * reach` in both, white, the same
+  rounding, and `front` is 0 there. The same picture as `pool`, which the camera is told to expect.
+- `keep_out.rs`: every buffer is `w * h`; a mask of another size, an inconsistent one or an empty one
+  never reaches `distance` or an index; `open` and `colour` are only asked inside the frame. A step is
+  held to 0.1 s; a time that is not a number is 0. No search is quadratic: `distance`, `blur` and
+  `contours` are linear, the first two only on a new mask. `fill` now calls `contours` each frame
+  too. Not measured.
+- As a compiler: names, signatures, visibility, borrows, the one use of `coverage` gone. No error found.
+- Old tests: replacing the five is right, they asserted the harm. **One guard was lost:** the old room
+  test said nothing is lit anywhere away from the shadow; the new one leaves everything below row 213
+  and over 44 px away unchecked, so a face or a rim in the wrong place would pass. Add an outer bound.
+- Held files untouched, `room.rs` is 998 lines as before, no file over 1000, rustfmt clean, `todo.py
+  check` passes, both new to-dos are well formed. The tiles' words are whole sentences, so
+  `docs/ordinary-names.txt` needs nothing.
+
+### Not confirmed
+
+Clippy, frame time, and the sums of each assertion in the rewritten tests.
