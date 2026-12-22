@@ -84,6 +84,7 @@ pub(crate) struct TickRequest {
     pub room_light: Option<room_light::LightAdaptation>,
     pub style_pack: Option<lumap_core::style_pack::PackStyle>,
     pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
+    pub look_epoch: u64, // of this light and style: no picture drawn before them is shown
 }
 
 #[derive(Default)]
@@ -588,6 +589,7 @@ impl WorkerState {
 
     fn apply_tick_settings(&mut self, req: &TickRequest) {
         self.core.time = req.time;
+        self.applied_epoch = self.applied_epoch.max(req.look_epoch);
         if !Arc::ptr_eq(&self.core.last_light_room, &req.last_light_room) {
             self.core.last_light_room = Arc::clone(&req.last_light_room);
             for src in self.core.sources.values_mut() {

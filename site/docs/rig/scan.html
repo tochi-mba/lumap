@@ -182,6 +182,8 @@
           <li class="level-2"><a href="#aiming-the-camera">Aiming the camera</a></li>
           <li class="level-2"><a href="#review-surface-positions">Review surface positions</a></li>
           <li class="level-2"><a href="#what-it-found">What it found</a></li>
+          <li class="level-3"><a href="#map-the-room-in-one-press">Map the room in one press</a></li>
+          <li class="level-3"><a href="#the-reveal">The reveal</a></li>
           <li class="level-2"><a href="#one-more-look-only-when-it-helps">One more look, only when it helps</a></li>
           <li class="level-2"><a href="#put-the-scan-right">Put the scan right</a></li>
           <li class="level-2"><a href="#it-looks-wrong">It looks wrong</a></li>
@@ -194,8 +196,11 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Scan the room</li></ol></nav>
 <h1 id="scan-the-room">Scan the room</h1>
 <p>Let the camera find the wall, the doors and the boxes your projectors light.</p>
-<p><strong>Scan the room</strong> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> ▸ <em>Camera</em>). Pick the camera, <em>Look through it</em> to aim it so
-every projector's picture is inside the frame, then <em>Scan the room</em>. Each projector in turn
+<p><strong>Scan the room</strong> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> ▸ <em>Camera</em>) is the first button on the camera card. Under it, pick the
+camera and <em>Look through it</em> to aim it so every projector's picture is inside the frame, then press
+<em>Scan the room</em>. With several cameras and none picked, lumap asks each of them what it sees and
+uses the one whose picture the projector's light fills the most of. It says which, and you can pick
+another on the card. Each projector in turn
 shows white, black and stripe patterns while the others stay black: one to three minutes each,
 longer with a camera that runs behind.
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
@@ -216,7 +221,7 @@ about two dozen well-read, matte places on the wall and keeps them in <code>scan
 <em>Put it back</em> shows dots on them and puts the picture back from two photos (see
 <a href="alignment.html#when-the-projector-is-bumped">Check the alignment</a>).
 Beside <em>Scan the room</em>, <em>Check &amp; fine-tune...</em> opens the <a class="term" data-term="calibration-studio" href="calibration-studio.html">Calibration Studio</a> on its checklist
-(before any scan, on the camera check and <a class="term" data-term="quick-scan" href="calibration-studio.html">Quick Scan</a>): <em><a class="term" data-term="projector-drift" href="calibration-studio.html">Check projector drift</a></em>, <em>Check
+(before any scan, on <a class="term" data-term="quick-scan" href="calibration-studio.html">Quick Scan</a>): <em><a class="term" data-term="projector-drift" href="calibration-studio.html">Check projector drift</a></em>, <em>Check
 alignment of all surfaces</em>, <em>Did it move?</em>, <em><a class="term" data-term="check-glare" href="calibration-studio.html">Check glare</a></em> and <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
 results, the controller card, the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a>): <em>Located</em>, <em>Not located yet</em> or <em>Controller
@@ -226,14 +231,16 @@ own <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> 
 <em><a class="term" data-term="alignment-check" href="alignment.html">Check alignment</a></em> runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
 has said why it will not open, 45 for one that is still starting (a phone or Wi-Fi camera on a busy network
-can take a moment). If a Wi-Fi camera does not answer in <a class="term" data-term="pre-flight-check" href="calibration-studio.html">Pre-Flight</a>, check that the camera is
+can take a moment). If the Studio says a Wi-Fi camera does not answer, check that the camera is
 powered on and on the same network, or open <strong>Wi-Fi cameras</strong> in the Studio to probe it.</p>
 <h2 id="aiming-the-camera">Aiming the camera <a class="heading-link" href="#aiming-the-camera" aria-label="Link to: Aiming the camera"><span aria-hidden="true">#</span></a></h2>
 <p>If the first two photos show a view that would spoil the scan (the
 projection runs off the picture, is tiny, comes out pure white, or cannot be seen) the scan stops before the stripes
 and the sheet becomes an aiming aid. The projector stays white; the projection's outline
 follows the camera as you move it, a bar and an arrow mark each side it runs off, and a dashed
-frame shows how much of the picture to fill. When the view has looked right for a second and a
+frame shows how much of the picture to fill. A phone that stands upright sends black bars at the
+sides, and lumap says so here, on the camera card and in the result: <em>Turn the phone on its side:
+black bars take up more than half of the camera's picture.</em> The bars never stop a scan. When the view has looked right for a second and a
 half the scan checks again by itself (once per projector; after that, <em>Check again</em>). <em>Scan
 anyway</em> scans with the view as it is.</p>
 <p><strong>When the wall comes out pure white.</strong> Nothing can be read where a photo is
@@ -307,8 +314,32 @@ the room's edges glowing on it, the found surfaces drawing themselves in with th
 everything standing off the wall shaded by how far it stands off (point at it for the distance
 in projector pixels; <em>Relief</em> turns the shading off). Beside it: how
 much of the projector the camera saw, the surfaces found, how long the scan took. <em>See them in
-Design</em>, <em><a class="term" data-term="use-measured-blends" href="edge-blending.html">Use measured blends</a></em> and <em>Close</em> are where they were.
-At the same moment the scanned projectors play it <strong>on the real wall</strong> for a few seconds. This is
+Design</em>, <em><a class="term" data-term="use-measured-blends" href="edge-blending.html">Use measured blends</a></em> and <em>Close</em> are where they were.</p>
+<h3 id="map-the-room-in-one-press">Map the room in one press <a class="heading-link" href="#map-the-room-in-one-press" aria-label="Link to: Map the room in one press"><span aria-hidden="true">#</span></a></h3>
+<p><em>Use these</em>, with the number of places that are on, makes a surface on every one of them. Each
+gets the name of its place (<code>door</code>, and <code>door-2</code> for a second one) and the first content of your
+show, and all are one undo step. With several projectors scanned, the button works on the one whose
+results show and says which.</p>
+<ul>
+<li><strong>Leave one out.</strong> Press its name in the list, or press the thing in the picture. It turns grey
+and stays listed; press it again to use it after all. Double-click a name to change it first.</li>
+<li><strong>Left out by themselves</strong>, with the reason beside the name: places <em>too shallow to map</em> (the
+projector's light only grazes them, so a picture there is stretched and dim) and <em>too thin to
+map</em> (a sliver with little room for a picture). Switch one on to use it anyway.</li>
+<li><strong>In your show already.</strong> A place that one of your surfaces is on is marked and is not made
+twice. Surfaces you have are never moved or changed by this.</li>
+<li><strong>When the projector moved</strong>, the review above is what moves your surfaces along (<em>Use new
+places</em>). A surface it could not place is named here too, with what to do.</li>
+</ul>
+<p>Then <em>Put something on them</em> opens the <a class="term" data-term="library" href="../design/library.html">Library</a> with all the new surfaces selected, so the look you
+pick goes on every one. <em>Take them away again</em> is the same as Undo and is there while mapping
+was the last thing you did. If the projector's window is closed, a button opens it: until then
+nothing shows on the wall. While a show is live nothing can be added.</p>
+<p>If the scan found no flat places, it says so: outline things yourself with
+<a href="../design/picking-surfaces.html"><em>Pick Surface</em></a>, or scan again with more of the room in the
+camera's picture.</p>
+<h3 id="the-reveal">The reveal <a class="heading-link" href="#the-reveal" aria-label="Link to: The reveal"><span aria-hidden="true">#</span></a></h3>
+<p>At the same moment the scanned projectors play it <strong>on the real wall</strong> for a few seconds. This is
 the <strong>reveal</strong>: a line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
 then the found outlines draw on, and the show comes back. It is the proof that lumap knows the
 room, and an honest check: outlines that sit beside the real edges mean the camera or the
@@ -324,9 +355,15 @@ they stay disabled with <em>Stop the show first</em>.</p>
 <li>If one flat plane explains at least 95 % of the readings within noise and neither shadow nor <a class="term" data-term="glare" href="calibration-studio.html">glare</a>
 covers more than 2 % of the picture, it says <em>One look was enough: this wall is flat.</em></li>
 <li>If every found surface corner is already known within 1 camera pixel, it says <em>One look was enough.</em></li>
-<li>Otherwise it says nothing. Asking for one extra photo from a better spot, and taking it, is
-planned.</li>
+<li>If a photo from another place would show something this one could not, it says where to stand
+and what that brings, such as <em>Stand about two big steps to the left of where the camera stood,
+facing the wall. That brings Shelf's left side into view.</em> <em>Take that look</em> opens
+<a href="several-cameras.html">the walk around the room</a> with this scan as its first look. When the camera
+only has to be turned, <em>Scan once more</em> scans again.</li>
+<li>If corners are in doubt and no photo would help, it says so, and <em>Set the corners by hand</em> opens
+Design with the wall photo.</li>
 </ol>
+<p><em>Good enough</em> puts the advice away. The scan is kept whatever you choose.</p>
 <h2 id="put-the-scan-right">Put the scan right <a class="heading-link" href="#put-the-scan-right" aria-label="Link to: Put the scan right"><span aria-hidden="true">#</span></a></h2>
 <p>The result says where it could not read the wall, as numbered spots. Point at one to see what to do.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Put the scan right"><table class="api-table">

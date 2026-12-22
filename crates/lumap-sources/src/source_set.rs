@@ -516,6 +516,7 @@ impl SourceSet {
             room_light: self.core.room_light,
             style_pack: self.core.style_pack,
             source_style_overrides: self.core.source_style_overrides.clone(),
+            look_epoch: self.content.as_ref().map_or(0, |c| c.min_global_epoch),
         }
     }
 
@@ -937,9 +938,8 @@ impl SourceSet {
         }
         self.core.room_light = adapt;
         if let Some(c) = &mut self.content {
+            // What is on the wall stays until the thread has drawn it in the new light.
             c.min_global_epoch = c.bump_epoch();
-            let failed = &c.state.error_map;
-            self.cache.retain(|id, _| failed.contains_key(id));
         } else {
             for src in self.core.sources.values_mut() {
                 src.set_room_light(adapt);
@@ -961,6 +961,7 @@ impl SourceSet {
         self.core.source_style_overrides = overrides;
         if let Some(c) = &mut self.content {
             c.min_global_epoch = c.bump_epoch();
+            return;
         }
         let widget_ids: Vec<String> = self
             .core

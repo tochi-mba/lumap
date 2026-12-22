@@ -347,17 +347,18 @@ holds one, as it would be lost: give them another file with <code>--out</code>.<
 sunset</em>).</p>
 <h2 id="actions">Actions <a class="heading-link" href="#actions" aria-label="Link to: Actions"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="rumble" href="../rig/sticks-and-rumble.html">Rumble</a>, flash the controller's LED, the <a class="term" data-term="room-lamp" href="room-lamp.html">Room Lamp</a>'s mode, a <em>Wall toast</em> (a short message that
-shows on the wall for a few seconds and goes), a cue <a class="term" data-term="go" href="../perform/cues.html">GO</a>, any
+shows on the wall for a few seconds and goes), a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> <a class="term" data-term="go" href="../perform/cues.html">GO</a>, any
 parameter with <em>+ Change setting</em> (a number, on or off, or text), the ambient scene on or off (<em>Send ambient away</em>), blackout, show or hide a
 surface or an ambient piece (a surface's name also hides the pieces that take its place), a
-bright pulse over a mapped surface on the projector (<em>Flash surface</em>), an Atmosphere, a style
+bright pulse over a mapped surface on the projector (<em>Flash surface</em>), a room effect's
+<a href="../design/room-effects.html#big-moment-now">big moment</a> (<strong>+ Big moment</strong>: one effect, or <em>Every effect on the wall</em>), an Atmosphere, a style
 pack, one ambient piece, the room pet's pose, and <strong>Call webhook / Home Assistant</strong> (sending a
 service call or <a class="term" data-term="json" href="../developers/lab.html">JSON</a> payload to a configured local target without stalling the frame loop).</p>
 <p>Everything a rule changes in the show goes through the same checks as a person: in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> a
 rule cannot change what the live show refuses, flashes and notices stay dark during a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>,
 and an <a class="term" data-term="atmosphere" href="atmospheres.html">Atmosphere</a> is sent as the <code>apply_atmosphere</code> command, so it is refused while a show has
-the room (a show running by itself, music playing, a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> fading or a list part way through)
-exactly as the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s changes to the ambient scene are, and refused too while the room is
+the room (a show running by itself, music playing, a cue fading or a list part way through)
+exactly as the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s changes to the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> are, and refused too while the room is
 taken over by hand, until that change ends by itself or you press <em>Resume Auto</em>. The refusal is in the rule's trace and the command
 log. A rule's Atmosphere never takes the room over itself, and a rule with an Atmosphere counts
 as automation, so a person's change by hand holds it off. <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="mcp" href="../developers/mcp.html">MCP</a> and the phone can send the
@@ -370,7 +371,7 @@ changed. Undo takes the automation's change away rather than skipping over it, a
 is a step of its own. The step holds only what the rule changed, so Undo and Redo put back the
 rule's change and nothing else: a fader you moved from OSC, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> or the phone after the rule fired
 stays where you moved it. Where the rule put up something whole, such as an Atmosphere in place of
-the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a>, Undo puts back the whole scene it replaced. When a rule that holds a change ends
+the ambient scene, Undo puts back the whole scene it replaced. When a rule that holds a change ends
 and puts things back after an edit of yours, that is a step too, named <em>Automation ended:</em> and the
 rule's name.</p>
 <p>The same rule firing again with no edit of yours in between adds to its step instead of making a
@@ -419,7 +420,7 @@ out of bed (honestly noting when an unlit webcam cannot see in pitch darkness).<
             <a class="prev" rel="prev" href="controller-lamps.html"><span>Previous</span>Controllers as lamps</a>
             <a class="next" rel="next" href="presence.html"><span>Next</span>Presence and the manual override</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/automations.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Automations&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fautomations.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/automations.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Automations&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fautomations.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

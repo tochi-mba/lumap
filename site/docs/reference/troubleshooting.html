@@ -188,7 +188,7 @@
           <li class="level-3"><a href="#the-displays-went-to-sleep-or-the-computer-locked">The displays went to sleep or the computer locked</a></li>
           <li class="level-3"><a href="#a-projector-was-bumped">A projector was bumped</a></li>
           <li class="level-2"><a href="#content">Content</a></li>
-          <li class="level-3"><a href="#a-surface-is-magenta-and-black">A surface is magenta and black</a></li>
+          <li class="level-3"><a href="#a-picture-or-film-does-not-show">A picture or film does not show</a></li>
           <li class="level-3"><a href="#a-video-will-not-play">A video will not play</a></li>
           <li class="level-3"><a href="#no-sound">No sound</a></li>
           <li class="level-3"><a href="#the-show-stutters">The show stutters</a></li>
@@ -316,13 +316,15 @@ curtains or check after dark.</li>
 </ol>
 <p>See <a href="../rig/camera.html">The camera</a>.</p>
 <h2 id="content">Content <a class="heading-link" href="#content" aria-label="Link to: Content"><span aria-hidden="true">#</span></a></h2>
-<h3 id="a-surface-is-magenta-and-black">A surface is magenta and black <a class="heading-link" href="#a-surface-is-magenta-and-black" aria-label="Link to: A surface is magenta and black"><span aria-hidden="true">#</span></a></h3>
-<p>That is lumap's sign for content that failed to open: a file that moved, a video with no
-ffmpeg, a camera that is not there. The status bar says <em>2 pieces of content failed to open</em>.</p>
+<h3 id="a-picture-or-film-does-not-show">A picture or film does not show <a class="heading-link" href="#a-picture-or-film-does-not-show" aria-label="Link to: A picture or film does not show"><span aria-hidden="true">#</span></a></h3>
+<p>The surface is empty, or stays on an old picture, and the status bar says <em>No picture: ...</em>: the
+file moved, will not open, or stopped, or a video has no ffmpeg. The wall never shows an error;
+the <a class="term" data-term="library" href="../design/library.html">Library</a>'s tile is magenta and black, and the canvas says why over the surface.</p>
 <ol>
-<li>Select the surface and look at its content in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>.</li>
-<li>If the file moved, press <strong>Relink file…</strong> and pick it again (in the <a class="term" data-term="library" href="../design/library.html">Library</a>, right-click the
-tile for <strong>Relink file...</strong>).</li>
+<li>Point at <em>No picture: ...</em> in the status bar, or select the content, to read the reason.</li>
+<li>If the file moved, press <strong>Relink file...</strong> in the Library's row (or <strong>Relink file…</strong> in the
+<a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>) and pick it again. If its drive was unplugged, plug it in: lumap shows the picture
+again by itself.</li>
 <li>If it is a video, see the next entry.</li>
 </ol>
 <h3 id="a-video-will-not-play">A video will not play <a class="heading-link" href="#a-video-will-not-play" aria-label="Link to: A video will not play"><span aria-hidden="true">#</span></a></h3>
@@ -583,7 +585,8 @@ user name, file paths and <a class="term" data-term="token" href="../developers/
 <p><a href="../developers/logs.html">The logs</a> says what is in the files.</p>
 <h3 id="media-moved">Media moved <a class="heading-link" href="#media-moved" aria-label="Link to: Media moved"><span aria-hidden="true">#</span></a></h3>
 <p>The go-live check says <em>Missing on the disk: ...</em> with the path. Press <strong>Choose content</strong>, then
-<strong>Relink file…</strong> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>.</p>
+<strong>Relink file…</strong> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>. <em>Cannot be shown: ...</em> means that the file is there and will
+not open: see <a href="#a-picture-or-film-does-not-show">A picture or film does not show</a>.</p>
 <h3 id="an-update-will-not-install">An update will not install <a class="heading-link" href="#an-update-will-not-install" aria-label="Link to: An update will not install"><span aria-hidden="true">#</span></a></h3>
 <p>Updates never install during a show or with a projector window open (<em>Close projector windows
 and leave show mode to check for updates.</em>). If a download fails it is offered again
@@ -650,6 +653,7 @@ The lines are advice: <strong>Go live anyway</strong> is always there.</p>
 <tr><td><em>Blackout is on: the wall stays dark until it is lifted</em></td><td><strong>Lift the blackout</strong></td></tr>
 <tr><td><em>The master is at 0: nothing will be seen</em></td><td><strong>Master to full</strong></td></tr>
 <tr><td><em>Missing on the disk: ...</em></td><td><strong>Choose content</strong>, then relink</td></tr>
+<tr><td><em>Cannot be shown: ...</em></td><td><strong>Choose content</strong>, see <a href="#a-picture-or-film-does-not-show">A picture or film does not show</a></td></tr>
 <tr><td><em>An ambient sound has lost its file: ...</em></td><td><strong>Open Ambient</strong></td></tr>
 <tr><td><em>OSC is not listening: ...</em></td><td><strong>Open Control</strong>, see <a href="#osc-messages-do-not-arrive">OSC messages do not arrive</a></td></tr>
 <tr><td><em>The MIDI port did not open: ...</em> / <em>The MIDI controller ... is no longer connected</em></td><td><strong>Open Control</strong></td></tr>
@@ -686,7 +690,7 @@ line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) c
             <a class="prev" rel="prev" href="requirements.html"><span>Previous</span>System requirements</a>
             <a class="next" rel="next" href="whats-new/0-16.html"><span>Next</span>What's new in lumap 0.16</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

@@ -199,10 +199,17 @@ watched all the time, in <a class="term" data-term="show-mode" href="../perform/
 <p><strong>Where.</strong> Perform, the <strong>Control</strong> tab, the <em>Camera</em> card. <em>Add a zone</em>, or drag across the camera picture.
 Each zone has a meter and a <em>Sensitivity</em> value; <em>Delete zone</em> removes it. While a hand is seen,
 <em>Gestures</em> lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
-Point.</p>
+Point. <em>Try your hand</em> shows what the camera sees of it, with <a href="hands.html">what to do</a> when it sees
+none.</p>
+<p><strong>Holding a sign.</strong> A sign counts once you have held it for about a fifth of a second, so a hand on
+its way somewhere starts nothing. It ends about 0.15 seconds after you let go, so one picture that
+misses your hand ends nothing either. A swipe counts at once.</p>
+<p><strong>Whose left.</strong> <em>Swipe left</em> is your own left. The camera that looks at the wall is behind you, and
+its left is yours. One that faces you sees it the other way round, and lumap turns the swipes for
+it: set <em>Looks at</em> to <em>People in the room</em> for that camera, in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>.</p>
 <p><strong>Tie one to something.</strong> Under <em>Do something when somebody moves here</em>, pick <em>What it does</em>, or type
 an address such as <code>/cue/go</code> under <em>Details: any camera address</em>. Press <em>Learn as fader</em>, <em>Learn as button</em> or <em>Learn as switch</em>, then move in a zone or
-make a gesture. <em>Cancel camera learn</em> stops waiting. Any parameter's right-click menu has <em>Camera
+make a gesture and hold it. <em>Cancel camera learn</em> stops waiting. Any parameter's right-click menu has <em>Camera
 Learn (zone / gesture)</em> for the same thing. Each mapping is listed with <em>Forget</em>.</p>
 <p><strong>What can go wrong.</strong> Zones need only the camera; gestures need the <a class="term" data-term="hand-model" href="hands.html">hand models</a> above. A zone
 that fires too easily wants a lower <em>Sensitivity</em>, one that never fires a higher one. A zone or
@@ -221,7 +228,7 @@ its low end, a brush lifts and a grabbed corner is dropped.</p>
             <a class="prev" rel="prev" href="co-pilot.html"><span>Previous</span>Co-Pilot</a>
             <a class="next" rel="next" href="hands.html"><span>Next</span>Paint and grab with your hand</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/zones-and-gestures.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Zones%20and%20gestures&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fzones-and-gestures.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/zones-and-gestures.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Zones%20and%20gestures&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fzones-and-gestures.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

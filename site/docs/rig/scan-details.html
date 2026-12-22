@@ -182,6 +182,7 @@
           <li class="level-2"><a href="#watching-a-scan">Watching a scan</a></li>
           <li class="level-2"><a href="#when-a-new-scan-replaces-the-old-one">When a new scan replaces the old one</a></li>
           <li class="level-2"><a href="#removing-scans-nothing-uses">Removing scans nothing uses</a></li>
+          <li class="level-3"><a href="#put-a-removed-scan-back">Put a removed scan back</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
           <li class="level-2"><a href="#what-counts-as-an-edge">What counts as an edge</a></li>
           <li class="level-2"><a href="#relief-and-the-lens-bend">Relief and the lens bend</a></li>
@@ -292,8 +293,24 @@ the separate <em>Delete the old scans for good</em> button, shown only when ther
 them, and from the command line only <code>--delete-old</code> does (<code>--yes</code> leaves them). That cannot be
 undone. lumap never deletes
 anything in that folder without its file, nor one whose date is before 2020 or ahead of the
-computer's clock, so a wrong clock keeps scans longer, never shorter. To bring one back within
-those days, move its folder back into <code>&lt;show&gt;.scan</code> by hand.</p>
+computer's clock, so a wrong clock keeps scans longer, never shorter.</p>
+<h3 id="put-a-removed-scan-back">Put a removed scan back <a class="heading-link" href="#put-a-removed-scan-back" aria-label="Link to: Put a removed scan back"><span aria-hidden="true">#</span></a></h3>
+<p>The same window lists every scan that was moved away, under <em>Scans moved away</em>, with its size and
+when it was removed. It stays open after <em>Move these scans away</em>, so a slip is put right at once.</p>
+<ul>
+<li><strong>Put back</strong> moves the scan whole into the show's scan folder, by a rename, so it needs no free
+room on the disk. When a projector of the show names it, the show uses it again at once.</li>
+<li>When a scan of that name is there now, lumap does not write over it: the button says the free name
+it goes back under, such as <em>Put back as left.take-back</em>.</li>
+<li>It works also when nothing can be removed, such as when the show names a scan that is missing: that
+may be the very one to put back. During a show and while a scan runs, nothing is moved.</li>
+<li>If part of a scan is gone, the window says so and leaves what is left where it is. A folder in there
+that lumap does not know is left alone too.</li>
+<li>A scan always goes back into the scan folder of the show it lies beside, also after the show was
+copied to another drive. Nothing else in the small file beside it is believed.</li>
+</ul>
+<p>If a file of the scan is open in another program, Windows refuses the move. Nothing has changed then:
+close the program and press the button again.</p>
 <h2 id="how-the-scan-checks-itself">How the scan checks itself <a class="heading-link" href="#how-the-scan-checks-itself" aria-label="Link to: How the scan checks itself"><span aria-hidden="true">#</span></a></h2>
 <p>When a scan ends, lumap looks over what it read before it says
 it is done. It cuts the projector's picture into squares of about 64 pixels and scores each for
@@ -386,7 +403,9 @@ parts of the picture.</li>
 <li>The gate: the rule is kept only when the middle reading lies within its own error of its
 line, and more than 10 % of the cells stand off the main plane by 3 errors. A flat wall, or a
 camera almost at the projector, has no rule: the scan then fits the wall's 8-number plane and
-the bend from it, as before.</li>
+the bend from it, as before. That bend is refused, and the lens called unknown, when the fit
+still misses by more than 3 times the readings' own error (never less than 1.5 camera pixels, or
+0.15 % of the picture's width): a room with depth is not a bent lens.</li>
 <li><a class="term" data-term="relief" href="scan.html#what-it-found">Relief</a>: under the rule every reading becomes one number <code>k</code>, how far it stands off a
 reference plane, with an error from its band. <code>k</code> is linear on every flat face, so a box face,
 a door or a frame parallel to the wall each come out as one even tone. Near the point where the projector's lines
@@ -465,7 +484,7 @@ from its band, exactly as before. Nothing is weighed by these errors yet.</p>
             <a class="prev" rel="prev" href="scan-daylight.html"><span>Previous</span>Scan in daylight</a>
             <a class="next" rel="next" href="calibration-studio.html"><span>Next</span>The Calibration Studio</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

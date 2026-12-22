@@ -186,6 +186,7 @@
           <li class="level-2"><a href="#light-and-relief">Light and relief</a></li>
           <li class="level-2"><a href="#settings-and-the-physics-effects">Settings and the physics effects</a></li>
           <li class="level-2"><a href="#colour-and-big-moments">Colour and big moments</a></li>
+          <li class="level-3"><a href="#big-moment-now">Big moment now</a></li>
           <li class="level-2"><a href="#for-developers-see-every-effect-without-a-projector">For developers: see every effect without a projector</a></li>
           <li class="level-2"><a href="#hidden-strip-lights">Hidden Strip Lights</a></li>
           <li class="level-2"><a href="#dome-over-your-mug">Dome over Your Mug</a></li>
@@ -207,9 +208,9 @@ it. The effects stay off it.</li>
 <p><strong>Room content</strong> (Design ▸ <em><a class="term" data-term="library" href="library.html">Library</a></em>, filter <em>Room FX</em>). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, <a class="term" data-term="cascade-and-pool" href="#settings-and-the-physics-effects">Cascade and pool</a>, <a class="term" data-term="bioluminescent-overgrowth" href="#settings-and-the-physics-effects">Bioluminescent
 overgrowth</a>, <a class="term" data-term="room-wave-tank" href="#settings-and-the-physics-effects">Room wave tank</a>, <a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a>; Paint with light (a phone torch, laser
-or glow stick), <a class="term" data-term="paint-with-your-hand" href="../interactive/hands.html">Paint with your hand</a> (pinch to draw, open hand to stop, fist to
-clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
-width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>).
+or glow stick), <a class="term" data-term="paint-with-your-hand" href="../interactive/hands.html">Paint with your hand</a> (pinch to draw, open hand to stop, a fist
+held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
+width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
 The panel's <em>Show on</em> list puts a room or paint source on one projector or the <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em>
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft pool
@@ -313,6 +314,30 @@ whose colour you never changed, the colour changes with it.</p>
 any <em><a class="term" data-term="audio-reactivity" href="#settings-and-the-physics-effects">Audio reactivity</a></em> above 0. That setting decides how big they are.</p>
 <p><em><a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a></em> flash one after another across the room, and each lights the ledge it sits on.
 About every twenty seconds a ring of light runs out through all of them, on the bar when music plays.</p>
+<h3 id="big-moment-now">Big moment now <a class="heading-link" href="#big-moment-now" aria-label="Link to: Big moment now"><span aria-hidden="true">#</span></a></h3>
+<p>You do not have to wait for the big moment. Choose a room effect that is on the wall and press <strong>Big
+moment now</strong> in its controls. The line under the button says what will happen, and the wall does it
+within about a quarter of a second. <em><a class="term" data-term="tesla-arcs" href="#light-and-relief">Tesla arcs</a></em>, <em><a class="term" data-term="kintsugi" href="#light-and-relief">Kintsugi</a></em>, <em>Bioluminescent overgrowth</em>,
+<em>Room wave tank</em> and <em>Perching fireflies</em> have the button; an effect with no such moment has none.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Big moment now"><table class="api-table">
+<thead><tr><th scope="col">From</th><th scope="col">How</th></tr></thead>
+<tbody>
+<tr><td>The keyboard</td><td><kbd>E</kbd> asks every room effect on the wall, also while the show is live</td></tr>
+<tr><td>A live show</td><td><strong>Big moments</strong> in the console on the right</td></tr>
+<tr><td>The phone</td><td><em>Big moment now</em> on the Room tab, or on the Show tab of a <em><a class="term" data-term="show-operator" href="../interactive/phone-remote.html">Show operator</a></em> link. A guest's link does not have it</td></tr>
+<tr><td><a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a></td><td><em>MIDI</em> beside the button, then press the control you want</td></tr>
+<tr><td><a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> and other apps</td><td><code>/source/&lt;id&gt;/moment</code>, or <code>/show/moment</code> for every effect on the wall</td></tr>
+<tr><td>A rule</td><td><strong>+ Big moment</strong> (<a class="term" data-term="automation" href="../ambient/automations.html#actions">Automations</a>)</td></tr>
+<tr><td>A cue</td><td><strong>Big moment with this cue</strong> in the cue's right-click menu (<a class="term" data-term="cue" href="../perform/cues.html">Cues</a>). It comes when the fade is over, so the wall is there to see it</td></tr>
+</tbody></table></div>
+<ul>
+<li>While it happens the button is grey and says <em>Happening now.</em> A second press, or a controller that
+sends a hundred a second, starts nothing new. The same effect answers again after about 3 seconds,
+so the wall never flashes more than three times a second.</li>
+<li>An effect on several surfaces, or on several projectors, does it on all of them together.</li>
+<li>An effect that nothing shows, or a wall that is blacked out, says so and saves no moment for later.</li>
+<li>It changes nothing in the show: there is nothing to undo and nothing to save.</li>
+</ul>
 <h2 id="for-developers-see-every-effect-without-a-projector">For developers: see every effect without a projector <a class="heading-link" href="#for-developers-see-every-effect-without-a-projector" aria-label="Link to: For developers: see every effect without a projector"><span aria-hidden="true">#</span></a></h2>
 <p>This draws the effects in a drawn test room and writes one picture for each effect and scene (silent,
 beat, people, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
@@ -325,6 +350,10 @@ frame up to each moment, so a flash is not missed. <code>--color 1,1,1</code> ti
 included by itself, and nothing of the tool is in a release.</p>
 <p>What the effects share (glow, light on real edges, afterglow, easing, the clock of big moments) is in
 <code>room_fx/fx_kit.rs</code> and <code>paint/light.rs</code> in <code>crates/lumap-vision/src</code>.</p>
+<p>A new effect gets the button by a sentence in <code>crates/lumap-core/src/project/room_moment.rs</code>. A press
+reaches the effect as a trigger pulse and as a beat of <code>fx_kit::CALLED</code>, which <code>BigMoments::step</code>
+answers whatever its own clock says. A test in <code>lumap-session</code> fails when an effect with a sentence
+does nothing on a press, or when one without a sentence answers.</p>
 <h2 id="hidden-strip-lights">Hidden Strip Lights <a class="heading-link" href="#hidden-strip-lights" aria-label="Link to: Hidden Strip Lights"><span aria-hidden="true">#</span></a></h2>
 <p><em>Hidden Strip Lights</em> (Design &gt; <em><a class="term" data-term="library" href="library.html">Library</a></em>) lights the wall around a mapped shelf, picture, or
 surface while leaving the object itself dark with a configurable gap (<code>Gap</code>, default <code>6 px</code>), as if
@@ -351,7 +380,7 @@ passing through. See <a href="creatures-and-illusions.html#dome-over-your-mug">M
             <a class="prev" rel="prev" href="creatures-and-illusions.html"><span>Previous</span>Mote and 3D illusions</a>
             <a class="next" rel="next" href="design-on-the-room.html"><span>Next</span>Design on the room</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-effects.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20effects&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-effects.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-effects.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20effects&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-effects.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>
