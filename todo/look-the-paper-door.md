@@ -98,3 +98,5 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, worktree-agent-a44c8e2e21bcf6d1c): Written 2026-12-22, not built or run: see docs/plans/untested/look-the-paper-door.md
+
+Note (2026-12-22, crew5): Parked 22 Dec after four readings: at a fixed shape it reads safe, but a round's length depends on the picture's width, so reshaping a wide surface while it runs cuts the cat to another moment each frame (5 to 8 rises a second in a copy). A builder writes the failing test named under Last reading in docs/plans/untested/look-the-paper-door.md first, and runs it.
