@@ -3,7 +3,15 @@
 
 pub mod fx_kit;
 mod lamps;
+pub(crate) mod play_kit;
 pub use lamps::{Lamp, Lamps, MAX_LAMPS};
+
+// At play
+mod bounce;
+mod marbles;
+
+pub use bounce::Bounce;
+pub use marbles::MarbleRun;
 
 // Light and relief
 mod arcs;
