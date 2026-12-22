@@ -101,6 +101,9 @@ pub enum GeneratorKind {
     AutumnLanterns,
     /// A six-fold frost crystal growing its branches and melting back.
     FrostCrystal,
+    /// A tree that grows up from the bottom edge, runs through a whole year in a minute and
+    /// stops at today, or at the day its dial holds.
+    DateTree,
     /// Light from a window that is not there: a soft slanted patch of four panes with leaf
     /// shadows stirring in it, laid as the sun would cast it at the hour of the show, and faint
     /// street light with a passing car after dark.

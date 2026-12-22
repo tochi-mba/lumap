@@ -79,7 +79,8 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         [
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
-            GeneratorKind::WindowLight
+            GeneratorKind::WindowLight,
+            GeneratorKind::DateTree
         ]
     );
     for kind in dials {
@@ -92,6 +93,31 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
     assert!(GeneratorKind::SunShafts.knows_the_hour());
     assert!(GeneratorKind::WindowLight.knows_the_hour());
     assert!(!GeneratorKind::Stars.knows_the_hour());
+}
+
+#[test]
+fn the_date_tree_holds_a_day_or_follows_today_and_can_start_again() {
+    let kind_of_tree = GeneratorKind::DateTree;
+    let d = kind_of_tree.dial().unwrap();
+    assert_eq!(d.label, "Day of the year, 0 is today");
+    // Unset, it is today; held, every day of the year can be reached and is a whole one.
+    assert_eq!(d.value(None), 0.0);
+    for day in 0..=365 {
+        assert_eq!(d.value(Some(d.at(f64::from(day)))), f64::from(day));
+    }
+    assert!(kind_of_tree.has_beginning() && kind_of_tree.knows_the_hour());
+    // A file names it in snake case, and its dial is a live number.
+    let mut p = with_look("date_tree");
+    assert!(matches!(
+        kind(&p),
+        SourceKind::Generator {
+            pattern: GeneratorKind::DateTree,
+            dial: None,
+            ..
+        }
+    ));
+    set(&mut p, "/source/look/dial", ParamValue::Number(0.5)).unwrap();
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(0.5)));
 }
 
 #[test]

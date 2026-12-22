@@ -642,6 +642,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "A six-fold frost crystal growing its branches and melting back. For winter, on a window or a round surface.",
     },
     Look {
+        name: "The tree that knows the date",
+        kind: GeneratorKind::DateTree,
+        color: [1.0, 0.94, 0.84, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Screen, audio_reactive: true,
+        blurb: "A tree that runs through a whole year in a minute and stops at today. For a door or the back of a shelf.",
+    },
+    Look {
         name: "Plasma",
         kind: GeneratorKind::Plasma,
         color: [0.5, 0.8, 1.0, 1.0],

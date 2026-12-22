@@ -299,3 +299,36 @@ fn a_door_with_no_wall_in_the_picture_is_refused_in_plain_words() {
     assert_eq!(state.editor.project.surfaces, before.surfaces);
     assert_eq!(state.editor.status, lumap_core::behind_door::sides::NOWHERE);
 }
+
+#[test]
+fn the_tree_that_knows_the_date_is_put_up_has_its_dial_and_starts_again() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.clone();
+    design_library(&mut h);
+    click(&mut h, "The tree that knows the date");
+    let id = "look-the-tree-that-knows-the-date";
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    let own = find("The tree that knows the date").unwrap().source_kind();
+    assert_eq!(p.source(id).unwrap().kind, own);
+    // Its settings show the day under its own name, and the way back to the beginning.
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    let dial = h.query_all_by_label("Day of the year, 0 is today");
+    assert!(dial.count() >= 1);
+    click(&mut h, "Start again");
+    assert!(matches!(
+        h.state().editor.project.source(id).unwrap().kind,
+        SourceKind::Generator {
+            pattern: GeneratorKind::DateTree,
+            restart_token: 1,
+            ..
+        }
+    ));
+    // One undo for the button, one for the look.
+    click(&mut h, "Undo");
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before.surfaces);
+}
