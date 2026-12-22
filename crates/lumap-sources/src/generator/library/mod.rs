@@ -5,6 +5,7 @@
 mod loudspeaker_door;
 mod mirror_ball_spots;
 mod the_lift;
+mod two_birds;
 mod web_in_the_corner;
 mod wheels_that_turn;
 mod written_in_the_steam;
@@ -29,6 +30,7 @@ pub(super) fn render(
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, None),
         GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, None, None),
         GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, None),
+        GeneratorKind::TwoBirds => two_birds::draw(t, c, color, pulse, None),
         _ => return None,
     })
 }
@@ -48,6 +50,7 @@ pub(super) fn render_dialled(
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, dial),
         GeneratorKind::WebInTheCorner => web_in_the_corner::draw(t, c, color, pulse, dial, None),
         GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, dial),
+        GeneratorKind::TwoBirds => two_birds::draw(t, c, color, pulse, dial),
         _ => return None,
     })
 }

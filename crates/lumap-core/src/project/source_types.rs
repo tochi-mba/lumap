@@ -108,6 +108,9 @@ pub enum GeneratorKind {
     /// Somebody's in there: light leaking out all round a closed door, strongest at the gap
     /// along the floor, and the shadows of feet going past under it. With music, a party.
     SomebodysInThere,
+    /// Two small birds on a sagging wire, far apart at first, shuffling together over the
+    /// evening until one falls asleep on the other.
+    TwoBirds,
     /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
     AstrolabeVault,
     /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.

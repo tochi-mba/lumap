@@ -207,6 +207,38 @@ fn the_source_menu_groups_generators_by_category() {
 }
 
 #[test]
+fn two_birds_go_on_the_chosen_surface_and_start_again_from_their_settings() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    design_library(&mut h);
+    click(&mut h, "Two birds on a wire");
+    let id = "look-two-birds-on-a-wire";
+    let restarts = |h: &Harness<'static, LumapApp>| {
+        let p = &h.state().editor.project;
+        match p.source(id).unwrap().kind {
+            SourceKind::Generator {
+                pattern: GeneratorKind::TwoBirds,
+                audio_reactive: true,
+                restart_token,
+                ..
+            } => restart_token,
+            _ => panic!("the birds, moving with the music"),
+        }
+    };
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    assert_eq!(restarts(&h), 0);
+    // The evening has a beginning, and its settings go back to it.
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    let how_long = GeneratorKind::TwoBirds.dial().unwrap().label;
+    assert!(h.query_all_by_label(how_long).next().is_some());
+    click(&mut h, "Start again");
+    assert_eq!(restarts(&h), 1);
+}
+
+#[test]
 fn a_look_keeps_its_colour_on_a_second_surface_until_it_is_reset() {
     let blue = [0.1, 0.2, 1.0, 1.0];
     let own = find("Campfire").unwrap().source_kind();
