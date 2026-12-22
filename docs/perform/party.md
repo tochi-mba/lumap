@@ -46,11 +46,12 @@ on the line along the top when somebody comes later.
 Press **Party's over: stop and go back** on the line along the top, or *Party's over* on the owner's
 phone. lumap asks once. Then the music and the show stop, guest phones are disconnected, a phone
 remote that was started for the party is off again, and what you had open is back as it was. A
-show that was running comes back paused where it was. Opening another show or closing lumap ends the
-party too.
+show that was running comes back paused where it was. Opening another show, starting the playlist or
+closing lumap ends the party too, and sends the guests home just the same. An update is never installed
+during a party.
 
 To have this party's show again, press **Keep this show...** before you end it. It is saved to a file of
-its own.
+its own, never over the show that waits.
 
 If you changed something in the party's show and did not save it, lumap says once what would be dropped.
 **Keep it as a show** saves it beside the show you opened last. When the party was ended from a phone, by
@@ -69,6 +70,7 @@ another show or by closing lumap, the question comes right after, and **Drop the
 | None of the files is a song | lumap says so and follows what is playing on this computer. |
 | The computer is on its battery | The question says how full it is. The screen stays awake while the party is on. |
 | The speaker plays late | With your own songs the looks wait for the sound, as in any show ([Music](music.md)). |
+| Your show dims the beam for people | The party's show does not: it opens no camera, so [eye-safe beam dimming](../rig/beam-dimming.md) is off until your own show is back. |
 | A show is live | **Party now** is grey until you unlock the editor. |
 | Somebody is asleep next door | lumap adds no sound of its own, so your music's volume is all there is to turn down. |
 
