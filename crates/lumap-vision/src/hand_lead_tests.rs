@@ -33,9 +33,8 @@ fn a_hand_that_rests_gives_way_to_one_that_is_held_up() {
     // Somebody holds a cup; somebody else raises an open hand.
     let (first, _) = watch(&mut lead, (0, 10), &[Held::Fist]);
     assert_eq!(first, 1);
-    let (first, signs) = watch(&mut lead, (10, 10), &[Held::Fist, Held::Open]);
+    let (first, _) = watch(&mut lead, (10, 10), &[Held::Fist, Held::Open]);
     assert_eq!(first, 2);
-    assert!(on(&signs, Gesture::OpenPalm));
     let (first, signs) = watch(&mut lead, (20, 5), &[Held::Fist, Held::Fist]);
     assert!(first == 2 && on(&signs, Gesture::Fist));
 }

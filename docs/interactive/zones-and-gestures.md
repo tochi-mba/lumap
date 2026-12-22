@@ -26,15 +26,15 @@ that fills while you hold it. *Try your hands* lets you practise the signs witho
 anything, and says [what to do](hands.md#try-your-hands) when a hand is not seen.
 
 **Holding a sign.** Hold your hand up, open it to the camera for a moment, make the sign and hold it
-still. A hand that hangs, swings past or carries something starts nothing. Once a sign counts, your
+still. A hand that hangs, swings past, carries something, rests in a lap or at a head starts nothing. Once a sign counts, your
 hand may move. It ends about 0.15 seconds after you let go, so one picture that misses your hand ends
 nothing.
 
 | Sign | When it counts |
 |---|---|
 | Fist, thumbs up, point | Held for a quarter of a second, after an open hand |
-| Pinch | The same. Paint starts the moment your fingers meet |
-| Open hand | Held for 0.7 seconds, because every other sign begins with one |
+| Pinch | The same. [Paint](hands.md#hands) starts the moment your fingers meet |
+| Open hand | Raise your hand closed, open it, and hold it for half a second. A hand that was open all along is no sign, because hands are open most of the time |
 | Swipe | The moment your hand stops. Rest your open hand first, move it sideways quickly, about the length of your hand or more, and stop. For 0.8 seconds after it no other swipe counts, so you can take your hand back |
 
 **Whose left.** *Swipe left* is your own left. The camera that looks at the wall is behind you, and

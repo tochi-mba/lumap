@@ -8,24 +8,28 @@
 //! past, holds a phone or rests on a table is in every one of these shapes now and then:
 //!
 //! - The hand is held up, not hanging, and shows its palm or its back rather than its edge.
-//! - It was open first, for a moment, and closed from there. An open hand itself is the one sign
-//!   that needs nothing before it, so it is held for longer ([`OPEN_HOLD`]).
-//! - It is nearly still while the sign is held ([`SIGN_HOLD`]); how far that has come is told
-//!   below the half that counts. Once it counts the hand may move.
+//! - It changes on purpose. A fist, a thumb, a point or a pinch was an open hand first, for a
+//!   moment; the open hand was a closed one first. A hand that rests in a lap or at a head, open
+//!   or not, stays as it is and so means nothing, however long it is there.
+//! - It is nearly still while the sign is held ([`SIGN_HOLD`], [`OPEN_HOLD`]); how far that has
+//!   come is told below the half that counts. Once it counts the hand may move.
 //! - It ends only after [`SIGN_LETS_GO`] without it: one missed picture ends none.
 //!
 //! The pinch is the pen, and a line has to start where the fingers close: it is on at once, from
-//! a hand that was open some time before ([`PEN_READY`]) and is moving or not. Who needs it meant
-//! (a mapped sign, a grabbed corner) waits for it, and [`GestureClassifier::only_a_pen`] says when
-//! it draws but is no sign. While the pen is down every other gesture reads zero, so a fast
-//! stroke never swipes the show along and a hand closing mid-stroke never clears the paint.
-//! Swipes are one-reading pulses, left and right as the picture has them (the `swipe` module).
-//! Distances are measured in palms, so none of this depends on how far the hand is from the
-//! camera, how large it is, or which hand it is.
+//! a hand that had stopped, open, just before. A hand that reaches for something does not stop
+//! open, so it draws nothing. From then on lines follow one another without a stop
+//! ([`PEN_READY`]), and whoever never stopped draws from the second pinch on: nobody grabs twice
+//! in a row. Who needs a pinch that was meant (a mapped sign, a grabbed corner) waits for it, and
+//! [`GestureClassifier::only_a_pen`] says when it draws but is no sign. While the pen is down
+//! every other gesture reads zero, so a fast stroke never swipes the show along and a hand closing
+//! mid-stroke never clears the paint. Swipes are one-reading pulses, left and right as the picture
+//! has them (the `swipe` module). Distances are measured in palms, so none of this depends on how
+//! far the hand is from the camera, how large it is, or which hand it is.
 
-use crate::swipe::{Moves, Swipes};
 use lumap_core::cammap::{Gesture, OPEN_HOLD, SIGN_HOLD, SIGN_LETS_GO};
 use lumap_core::Vec2;
+use std::collections::VecDeque;
+use std::ops::RangeInclusive;
 
 const WRIST: usize = 0;
 const THUMB_MCP: usize = 2;
@@ -54,30 +58,78 @@ const POSE_OFF: f64 = 0.35;
 pub const NOT_YET: f64 = 0.49;
 /// A hand slower than this, in palms a second, is nearly still: a sign is held.
 const STILL: f64 = 1.3;
-/// One slower than this can show that it is open.
-const SLOW: f64 = 2.6;
-/// The same for the pen, which is used by a hand on its way to where it draws.
-const PEN_SLOW: f64 = 3.5;
+/// The same for the open hand, which nothing but its stillness tells from one that talks.
+const VERY_STILL: f64 = 1.0;
+/// One slower than this can show that it is open...
+const SLOW: f64 = 2.0;
+/// ...this one can be about to swipe...
+const SWIPE_SLOW: f64 = 2.6;
+/// ...and this one, over [`QUICK`] seconds, has stopped to draw.
+const PEN_SLOW: f64 = 1.5;
+const QUICK: f64 = 0.07;
 /// How far apart the outer knuckles are, in palms, of a hand that shows its palm or its back.
 /// Nearer together it shows its edge, where every shape looks like another...
 const EDGE_ON: f64 = 0.38;
 /// ...and further apart it points at the camera or away from it, and its fingers look short.
 const END_ON: f64 = 1.1;
-/// An open hand that is a sign shows more of its palm than that.
-const FLAT: f64 = 0.5;
+/// The same for a hand whose thumb and finger meet to draw.
+const PEN_FACES: RangeInclusive<f64> = 0.42..=0.95;
 /// A hand hangs when its fingers point down more than this, 1 being straight down.
 const HANGS: f64 = 0.64;
-/// An open hand that is a sign points up at least this much, -1 being straight up.
+/// An open hand that is a sign points up at least this much, -1 being straight up, and so does the
+/// closed one it comes from.
 const UPRIGHT: f64 = -0.5;
-/// Every finger out at least this far is an open hand.
+/// Every finger out at least this far is an open hand, and none further than that a closed one.
 const OPEN: f64 = 0.6;
-/// How long a hand has to be open, in seconds, before it can close to a sign...
+const CLOSED: f64 = 0.35;
+/// The last three fingers of a closed hand are no longer than this in the mean, in palms. Relaxed
+/// ones that point at the camera reach no further along the hand, but are longer.
+const CURLED: f64 = 0.52;
+/// How an open hand looks that shows that a sign may come...
+const SHOWN: Flat = Flat {
+    long: 0.5,
+    wide: (0.45, 0.95),
+    thumb: 0.3,
+    down: -0.4,
+};
+/// ...a line...
+const PEN_SHOWN: Flat = Flat {
+    long: 0.5,
+    wide: (0.5, 0.95),
+    thumb: 0.35,
+    down: -0.6,
+};
+/// ...a swipe...
+const SWIPE_SHOWN: Flat = Flat {
+    long: 0.5,
+    wide: (0.5, 0.95),
+    thumb: 0.3,
+    down: -0.5,
+};
+/// ...and how one looks, over the time it is held, that is a sign itself.
+const OPEN_SIGN: Flat = Flat {
+    long: 0.55,
+    wide: (0.55, 0.86),
+    thumb: 0.35,
+    down: -0.75,
+};
+/// A swiping hand keeps its fingers at least this long, in palms.
+const SWIPE_LONG: f64 = 0.45;
+/// How long a hand has to be open, in seconds, before it can close to a sign or a line...
 const OPEN_FIRST: f64 = 0.18;
-/// ...and how soon after that the sign begins.
+/// ...and how soon after that a sign begins...
 const CLOSES_WITHIN: f64 = 0.8;
-/// The same for the pen: it is ready after a glance...
-const PEN_FIRST: f64 = 0.1;
-/// ...and stays so for this long, in seconds, between one line and the next.
+/// ...or a first line.
+const PEN_WITHIN: f64 = 0.7;
+/// How soon after it was closed a hand has to be open for that to be a sign.
+const OPENS_WITHIN: f64 = 0.5;
+/// Thumb and finger this far apart, in palms, are not about to meet...
+const PARTED: f64 = 0.85;
+/// ...and this far apart they have let go.
+const LET_GO: f64 = 0.6;
+/// A second pinch this soon after a first one that drew nothing draws, in seconds.
+const TWICE: RangeInclusive<f64> = 0.15..=2.0;
+/// The pen stays ready for this long, in seconds, between one line and the next.
 pub const PEN_READY: f64 = 4.0;
 /// A hand that hangs for this long, in seconds, has to be opened again.
 const HANGS_FOR: f64 = 0.2;
@@ -142,6 +194,10 @@ pub enum Lacks {
     Raised,
     /// It was not open before it closed.
     OpenFirst,
+    /// It was not closed before it opened.
+    CloseFirst,
+    /// Its fingers are not quite closed.
+    Closed,
     /// It shows its edge to the camera.
     Turned,
     /// It moves.
@@ -166,6 +222,8 @@ pub struct GestureClassifier {
     thumbs_up: Sign,
     point: Sign,
     ready: Ready,
+    /// How the open hand looked in the last [`OPEN_HOLD`] seconds, each with its time.
+    looks: VecDeque<(f64, [f64; 4])>,
     moves: Moves,
     swipes: Swipes,
     /// Whose signs these are.
@@ -245,10 +303,12 @@ impl GestureClassifier {
         self.moves.push(t, shape.middle, shape.palm);
         let speed = self.moves.speed().unwrap_or(f64::INFINITY);
         self.ready.see(shape, speed, t);
+        let quick = self.moves.quick(QUICK).unwrap_or(f64::INFINITY);
+        self.ready.stops_to_draw(shape, quick, t);
         self.pen.update(shape, &self.ready, t);
         let pen_down = self.pen.down();
-        if pen_down {
-            self.ready.goes_on(t, self.pen.meant);
+        if pen_down && self.pen.meant {
+            self.ready.shown = Some(t);
         }
         if self.pen.sign.on && !pen_down {
             // The fingers have only just parted, or one picture misread them: nothing else
@@ -256,10 +316,15 @@ impl GestureClassifier {
             self.swipes.stop();
             return self.as_it_was();
         }
+        let signs = [&self.open_palm, &self.fist, &self.thumbs_up, &self.point];
+        let signing = pen_down || signs.into_iter().any(|sign| sign.on);
+        self.ready.see_closed(shape, signing, t);
         let now = Now {
             shape,
-            still: speed <= STILL,
+            speed,
             first: self.ready.just_shown(t),
+            opens: within(self.ready.closed, OPENS_WITHIN, t),
+            flat: self.looks_flat(shape, t),
             since,
             t,
         };
@@ -287,24 +352,50 @@ impl GestureClassifier {
             (&mut self.point, Gesture::Point, raw(point)),
         ] {
             let lacks = sign.hold(gesture, raw, &now);
-            if sign.on && sign.latch.on {
-                self.ready.goes_on(t, true);
+            if sign.on && sign.latch.on && gesture != Gesture::OpenPalm {
+                self.ready.shown = Some(t);
             }
             if let Some(lacks) = lacks.filter(|_| almost.is_none()) {
                 almost = Some(AlmostSign { gesture, lacks });
             }
         }
         self.almost = almost;
+        let rests = shape.shows(&SWIPE_SHOWN) && speed <= SWIPE_SLOW;
         let mut readings = self.as_it_was();
         if pen_down || shape.hangs() {
             self.swipes.stop();
         } else if let Some(way) =
             self.swipes
-                .update(&self.moves, shape.opened() && speed <= SLOW, t)
+                .update(&self.moves, (rests, shape.long >= SWIPE_LONG), t)
         {
             readings[if way < 0.0 { 3 } else { 4 }] = 1.0;
         }
         readings
+    }
+
+    /// Whether the open hand looks like a sign in the mean of the last [`OPEN_HOLD`] seconds: one
+    /// picture says too little of how a hand is turned.
+    fn looks_flat(&mut self, shape: &Shape, t: f64) -> bool {
+        if shape.fingers.iter().any(|f| *f <= POSE_OFF) {
+            self.looks.clear();
+            return false;
+        }
+        self.looks.push_back((t, shape.look()));
+        while self
+            .looks
+            .front()
+            .is_some_and(|(at, _)| *at < t - OPEN_HOLD - 1e-6)
+        {
+            self.looks.pop_front();
+        }
+        let share = 1.0 / self.looks.len() as f64;
+        let mut mean = [0.0; 4];
+        for (_, look) in &self.looks {
+            for (sum, v) in mean.iter_mut().zip(look) {
+                *sum += v * share;
+            }
+        }
+        OPEN_SIGN.fits(&mean)
     }
 
     /// What every sign reads now, in [`Gesture::ALL`] order; a swipe is over as soon as it is
@@ -331,6 +422,44 @@ impl GestureClassifier {
     }
 }
 
+/// Whether `at` was no longer than `long` seconds before `t`.
+fn within(at: Option<f64>, long: f64, t: f64) -> bool {
+    at.is_some_and(|at| t - at <= long)
+}
+
+/// Whether something that is so now, when `on`, has been for `long` seconds at `t`. `since` is
+/// when it began.
+fn lasts(since: &mut Option<f64>, on: bool, long: f64, t: f64) -> bool {
+    if !on {
+        *since = None;
+        return false;
+    }
+    t - *since.get_or_insert(t) >= long - 1e-6
+}
+
+/// How an open hand is held out and turned to the camera or away from it.
+#[derive(Debug, Clone, Copy)]
+struct Flat {
+    /// The least a finger is long, in palms.
+    long: f64,
+    /// The least and the most the outer knuckles are apart.
+    wide: (f64, f64),
+    /// The least the thumb's tip is from the first knuckle.
+    thumb: f64,
+    /// The most its fingers point down.
+    down: f64,
+}
+
+impl Flat {
+    /// Whether a hand that looks like this (see [`Shape::look`]) is held so.
+    fn fits(&self, [long, wide, thumb, down]: &[f64; 4]) -> bool {
+        *long >= self.long
+            && (self.wide.0..=self.wide.1).contains(wide)
+            && *thumb >= self.thumb
+            && *down <= self.down
+    }
+}
+
 /// Whether the hand has shown that a sign may come.
 #[derive(Debug, Clone, Copy, Default)]
 struct Ready {
@@ -340,53 +469,59 @@ struct Ready {
     /// When it last was, for long enough.
     shown: Option<f64>,
     pen_shown: Option<f64>,
+    /// When it was last closed without that being a sign.
+    closed: Option<f64>,
+    /// Since when it hangs, and whether that is long enough to start over.
     hangs: Option<f64>,
+    hung: bool,
 }
 
 impl Ready {
     fn see(&mut self, shape: &Shape, speed: f64, t: f64) {
-        let open = shape.opened() && shape.pinch < 1.0;
-        let held = |since: &mut Option<f64>, on: bool, long: f64| {
-            if !on {
-                *since = None;
-                return false;
-            }
-            t - *since.get_or_insert(t) >= long - 1e-6
-        };
-        if held(&mut self.open, open && speed <= SLOW, OPEN_FIRST) {
+        let open = shape.shows(&SHOWN) && speed <= SLOW;
+        if lasts(&mut self.open, open, OPEN_FIRST, t) {
             self.shown = Some(t);
         }
-        if held(&mut self.pen_open, open && speed <= PEN_SLOW, PEN_FIRST) {
-            self.pen_shown = Some(t);
-        }
-        if held(&mut self.hangs, shape.hangs(), HANGS_FOR) {
+        self.hung = lasts(&mut self.hangs, shape.hangs(), HANGS_FOR, t);
+        if self.hung {
             (self.shown, self.pen_shown) = (None, None);
         }
     }
 
-    /// A sign or a line goes on at `t`, so another may follow it.
-    fn goes_on(&mut self, t: f64, meant: bool) {
-        self.pen_shown = Some(t);
-        if meant {
-            self.shown = Some(t);
+    /// The same for the pen, by a speed over a shorter time: who draws hardly stops.
+    fn stops_to_draw(&mut self, shape: &Shape, quick: f64, t: f64) {
+        let open = shape.shows(&PEN_SHOWN) && shape.gap >= PARTED && quick <= PEN_SLOW;
+        if lasts(&mut self.pen_open, open, OPEN_FIRST, t) {
+            self.pen_shown = Some(t);
+        }
+    }
+
+    /// A closed hand that opens is a sign, unless it opens because its own is over (`signing`).
+    fn see_closed(&mut self, shape: &Shape, signing: bool, t: f64) {
+        let closed = shape.fingers.iter().all(|f| *f <= CLOSED);
+        if signing {
+            self.closed = None;
+        } else if closed && shape.faces() && shape.down <= UPRIGHT {
+            self.closed = Some(t);
         }
     }
 
     fn just_shown(&self, t: f64) -> bool {
-        self.shown.is_some_and(|at| t - at <= CLOSES_WITHIN)
-    }
-
-    fn pen(&self, t: f64) -> bool {
-        self.pen_shown.is_some_and(|at| t - at <= PEN_READY)
+        within(self.shown, CLOSES_WITHIN, t)
     }
 }
 
 /// The hand in the newest picture, as a sign that is held asks for it.
 struct Now<'a> {
     shape: &'a Shape,
-    still: bool,
+    /// In palms a second.
+    speed: f64,
     /// It was open a moment ago.
     first: bool,
+    /// It was closed a moment ago, and that was no sign.
+    opens: bool,
+    /// Its palm or its back was turned to the camera while it was open.
+    flat: bool,
     /// Seconds since the picture before.
     since: f64,
     t: f64,
@@ -396,8 +531,11 @@ struct Now<'a> {
 #[derive(Debug, Clone, Copy, Default)]
 struct Pen {
     sign: Sign,
-    /// Thumb and finger are together, in a hand that had not been open.
+    /// Thumb and finger are together, in a hand that had not stopped open.
     refused: Option<f64>,
+    /// When a hand that was open pinched and drew nothing, and when its fingers were last apart.
+    tried: Option<f64>,
+    parted: Option<f64>,
     /// It was open just before, as for any sign.
     meant: bool,
     /// When it last drew.
@@ -411,21 +549,45 @@ impl Pen {
     }
 
     fn update(&mut self, shape: &Shape, ready: &Ready, t: f64) {
+        if shape.parted() {
+            self.parted = Some(t);
+        }
+        if shape.hangs() {
+            self.tried = None;
+        }
+        if ready.hung {
+            self.drew = None;
+        }
         let was = self.sign.latch.on;
         let read = self.sign.latch.update(shape.pinch, 1.0, 0.0);
         if !self.sign.latch.on {
             self.refused = None;
         } else if !was {
-            self.refused = (!ready.pen(t) || shape.hangs()).then_some(t);
-            if !self.sign.on {
-                self.meant = ready.just_shown(t);
-            }
+            self.starts(shape, ready, t);
         }
         if self.down() {
             (self.sign.on, self.sign.missed, self.sign.value) = (true, None, read);
             self.drew = Some(t);
         } else {
             self.sign.ends(t);
+        }
+    }
+
+    /// Thumb and finger have just met: it draws, or it is refused.
+    fn starts(&mut self, shape: &Shape, ready: &Ready, t: f64) {
+        let twice = self.tried.is_some_and(|at| {
+            TWICE.contains(&(t - at)) && self.parted.is_some_and(|parted| parted > at)
+        });
+        let ready_to =
+            twice || within(self.drew, PEN_READY, t) || within(ready.pen_shown, PEN_WITHIN, t);
+        if ready_to && PEN_FACES.contains(&shape.wide) && !shape.hangs() {
+            self.refused = None;
+            if !self.sign.on {
+                self.meant = ready.just_shown(t);
+            }
+        } else {
+            self.refused = Some(t);
+            self.tried = within(self.parted, PEN_WITHIN, t).then_some(t);
         }
     }
 
@@ -449,7 +611,7 @@ struct Sign {
     latch: Latch,
     /// When its shape was first seen, while it is seen...
     since: Option<f64>,
-    /// ...whether the hand was open just before...
+    /// ...whether the hand was open just before, or closed if this is the open hand...
     first: bool,
     /// ...and for how many seconds a hand that means it has held it.
     held: f64,
@@ -471,7 +633,11 @@ impl Sign {
         }
         self.missed = None;
         if self.since.is_none() {
-            self.first = now.first;
+            self.first = if gesture == Gesture::OpenPalm {
+                now.opens
+            } else {
+                now.first
+            };
         }
         let since = *self.since.get_or_insert(now.t);
         if self.on {
@@ -479,7 +645,7 @@ impl Sign {
             return None;
         }
         let open = gesture == Gesture::OpenPalm;
-        let lacks = now.shape.lacks(open, self.first, now.still);
+        let mut lacks = now.lacks(open, self.first);
         let need = if open { OPEN_HOLD } else { SIGN_HOLD };
         self.held = if lacks.is_none() {
             self.held + now.since
@@ -487,11 +653,15 @@ impl Sign {
             // One shaken picture costs a little, and moving on costs all of it.
             (self.held - 2.0 * now.since).max(0.0)
         };
-        self.on = self.held >= need - 1e-6;
+        let long_enough = self.held >= need - 1e-6;
+        self.on = long_enough && (!open || now.flat);
+        if long_enough && !self.on {
+            lacks = Some(Lacks::Turned);
+        }
         self.value = if self.on {
             read
         } else {
-            NOT_YET * self.held / need
+            NOT_YET * (self.held / need).min(1.0)
         };
         lacks.filter(|_| now.t - since >= TELL_AFTER)
     }
@@ -538,6 +708,13 @@ struct Shape {
     wide: f64,
     /// Which way the fingers' knuckles are from the wrist: 1 straight down, -1 straight up.
     down: f64,
+    /// How long the shortest finger is, from its knuckle to its tip, in palms.
+    long: f64,
+    /// The same for the last three in the mean.
+    others: f64,
+    /// How far the thumb's tip is from the first knuckle, and from the first finger's tip.
+    thumb_off: f64,
+    gap: f64,
     /// How far out each of the index, middle, ring and little fingers reaches: `0` curled into
     /// the palm, `1` straight out.
     fingers: [f64; 4],
@@ -586,6 +763,17 @@ impl Shape {
             middle: FINGERS.iter().fold(wrist, |sum, f| sum + lm[f[0]]) * 0.2,
             wide: lm[INDEX_MCP].distance(lm[PINKY_MCP]) / palm,
             down: up.y / up.length().max(1e-9),
+            long: FINGERS
+                .iter()
+                .map(|f| lm[f[0]].distance(lm[f[3]]) / palm)
+                .fold(f64::INFINITY, f64::min),
+            others: FINGERS[1..]
+                .iter()
+                .map(|f| lm[f[0]].distance(lm[f[3]]) / palm)
+                .sum::<f64>()
+                / 3.0,
+            thumb_off: lm[THUMB_TIP].distance(lm[INDEX_MCP]) / palm,
+            gap,
             fingers,
             thumb: smoothstep(-0.05, 0.1, thumb_out),
             thumb_up: smoothstep(0.35, 0.75, thumb_up),
@@ -602,21 +790,44 @@ impl Shape {
         (EDGE_ON..=END_ON).contains(&self.wide)
     }
 
-    /// Every finger is out, in a hand that is held up and seen from the front or the back.
-    fn opened(&self) -> bool {
-        self.fingers.iter().all(|f| *f >= OPEN) && self.faces() && !self.hangs()
+    /// What [`Flat::fits`] asks for: its shortest finger, its width, its thumb and which way it
+    /// points.
+    fn look(&self) -> [f64; 4] {
+        [self.long, self.wide, self.thumb_off, self.down]
     }
 
-    /// What a hand lacks to make a sign: the open hand, when `open`, or one that has to be open
-    /// `first`.
-    fn lacks(&self, open: bool, first: bool, still: bool) -> Option<Lacks> {
-        if self.hangs() || (open && self.down > UPRIGHT) {
+    /// Every finger is out and none meets the thumb, in a hand held like `flat`.
+    fn shows(&self, flat: &Flat) -> bool {
+        self.fingers.iter().all(|f| *f >= OPEN) && self.pinch < 1.0 && flat.fits(&self.look())
+    }
+
+    /// Thumb and finger have let go of each other, in an open hand.
+    fn parted(&self) -> bool {
+        self.gap >= LET_GO
+            && self.fingers.iter().all(|f| *f >= OPEN)
+            && self.faces()
+            && self.down <= PEN_SHOWN.down
+    }
+}
+
+impl Now<'_> {
+    /// What the hand lacks to make a sign: the open hand, when `open`, or another. `first` says
+    /// that it had the shape a sign starts from.
+    fn lacks(&self, open: bool, first: bool) -> Option<Lacks> {
+        let still = if open { VERY_STILL } else { STILL };
+        if self.shape.hangs() || (open && self.shape.down > UPRIGHT) {
             Some(Lacks::Raised)
-        } else if !open && !first {
-            Some(Lacks::OpenFirst)
-        } else if !self.faces() || (open && self.wide < FLAT) {
+        } else if !first {
+            Some(if open {
+                Lacks::CloseFirst
+            } else {
+                Lacks::OpenFirst
+            })
+        } else if !self.shape.faces() || (open && self.shape.wide < 0.5) {
             Some(Lacks::Turned)
-        } else if !still {
+        } else if !open && self.shape.others > CURLED {
+            Some(Lacks::Closed)
+        } else if self.speed > still {
             Some(Lacks::Still)
         } else {
             None

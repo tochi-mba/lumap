@@ -357,6 +357,8 @@ fn sign_words(sign: Option<SignNow>, almost: Option<AlmostSign>) -> String {
         let lacks = match almost.lacks {
             Lacks::Raised => "hold your hand up, fingers to the top.",
             Lacks::OpenFirst => "open your hand first, then make the sign.",
+            Lacks::CloseFirst => "close your hand first, then open it and hold it up.",
+            Lacks::Closed => "close your fingers all the way.",
             Lacks::Turned => "turn your palm or its back to the camera.",
             Lacks::Still => "hold your hand still.",
         };

@@ -384,7 +384,7 @@ fn signs(pictures: &[(f64, HandPose)]) -> (Vec<Gesture>, bool) {
 fn people(count: u64) {
     let share = |n: usize| n as f64 * 100.0 / count as f64;
     println!("== {count} people who mean nothing: how many made each sign, %");
-    for doing in Doing::ALL {
+    for doing in Doing::NOTHING.into_iter().chain(Doing::NEARLY) {
         let all: Vec<_> = (0..count).map(|p| signs(&passes(doing, p))).collect();
         print!("{:18}", format!("{doing:?}"));
         for gesture in Gesture::ALL {

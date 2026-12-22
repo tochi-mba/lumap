@@ -76,20 +76,38 @@ fn the_fake_hand_is_as_large_as_it_says() {
     }
 }
 
-#[test]
-fn people_who_mean_nothing_make_no_sign() {
-    const PEOPLE: u64 = 200;
-    for doing in Doing::ALL {
-        let mut signs = 0;
-        for person in 0..PEOPLE {
-            signs += usize::from(!read(&passes(doing, person)).is_empty());
+/// How many of `people` made each gesture, in the order of [`Gesture::ALL`], and last for how
+/// many the pen drew.
+fn made(doing: Doing, people: u64) -> [u32; 8] {
+    let mut count = [0; 8];
+    for person in 0..people {
+        let pictures = passes(doing, person);
+        let signs = read(&pictures);
+        for (n, gesture) in count.iter_mut().zip(Gesture::ALL) {
+            *n += u32::from(signs.contains(&gesture));
         }
-        // Whoever holds a flat hand still in front of the camera makes a sign, meant or not.
-        let most = match doing {
-            Doing::Phones | Doing::TakesSomething => 12,
-            _ => 3,
-        };
-        assert!(signs <= most, "{doing:?}: {signs} of {PEOPLE}");
+        let mut c = GestureClassifier::new();
+        let drew = pictures
+            .iter()
+            .any(|(t, pose)| value(&c.update(Some(pose), *t), Gesture::Pinch) >= 0.5);
+        count[7] += u32::from(drew);
+    }
+    count
+}
+
+#[test]
+fn people_who_mean_nothing_make_no_sign_and_draw_nothing() {
+    // Two in a hundred at most, for each sign and for the pen.
+    for doing in Doing::NOTHING {
+        let count = made(doing, 300);
+        assert!(count.iter().all(|n| *n <= 6), "{doing:?}: {count:?} of 300");
+    }
+}
+
+#[test]
+fn a_hand_that_rests_at_the_head_or_in_a_lap_is_never_an_open_hand() {
+    for doing in [Doing::Sits, Doing::HoldsHead, Doing::Stands] {
+        assert_eq!(made(doing, 300)[1], 0, "{doing:?}");
     }
 }
 
@@ -99,13 +117,12 @@ fn a_sign_that_is_meant_is_read_whoever_makes_it() {
     // A grown-up's hand and a small child's.
     for size in [1.0, 0.6] {
         for gesture in Gesture::ALL {
-            if gesture == Gesture::OpenPalm {
-                continue;
-            }
             let right = (0..PEOPLE)
                 .filter(|person| read(&means(gesture, *person, size)).contains(&gesture))
                 .count();
-            assert!(right >= 190, "{gesture:?}, {size}: {right} of {PEOPLE}");
+            // A mapped pinch is held for a quarter of a second after it, by hands that shiver.
+            let least = if gesture == Gesture::Pinch { 184 } else { 190 };
+            assert!(right >= least, "{gesture:?}, {size}: {right} of {PEOPLE}");
         }
     }
 }
@@ -124,7 +141,7 @@ fn drawing_does_not_stutter() {
             line = on && down;
         }
     }
-    assert!(drawn * 100 >= together * 93, "{drawn} of {together}");
+    assert!(drawn * 100 >= together * 88, "{drawn} of {together}");
     assert!(broken <= 2, "{broken} lines broke");
 }
 
@@ -146,11 +163,32 @@ fn a_sign_counts_once_it_is_held_for_a_quarter_of_a_second() {
 }
 
 #[test]
-fn an_open_hand_is_a_sign_of_its_own_only_when_it_stays() {
+fn an_open_hand_is_a_sign_when_it_was_closed_first_and_stays() {
+    let mut c = GestureClassifier::new();
+    for i in 0..40 {
+        let v = value(&see(&mut c, i, Some(Held::Open)), Gesture::OpenPalm);
+        assert_eq!(v, 0.0, "it was only ever open, picture {i}");
+    }
+    let lacks = Lacks::CloseFirst;
+    let gesture = Gesture::OpenPalm;
+    assert_eq!(c.almost(), Some(AlmostSign { gesture, lacks }));
+    // Raised closed, and opened in picture 5: half a second later it counts.
     let mut c = GestureClassifier::new();
     for i in 0..30 {
-        let v = value(&see(&mut c, i, Some(Held::Open)), Gesture::OpenPalm);
-        assert_eq!(v >= 0.5, i >= 21, "picture {i}: {v}");
+        let held = if i < 5 { Held::Fist } else { Held::Open };
+        let v = value(&see(&mut c, i, Some(held)), Gesture::OpenPalm);
+        assert_eq!(v >= 0.5, i >= 19, "picture {i}: {v}");
+    }
+}
+
+#[test]
+fn a_fist_or_a_line_that_ends_is_no_open_hand() {
+    for held in [Held::Fist, Held::Pinch] {
+        let mut c = holding(held);
+        for i in 30..70 {
+            let told = see(&mut c, i, Some(Held::Open));
+            assert!(value(&told, Gesture::OpenPalm) < 0.5, "{held:?} {i}");
+        }
     }
 }
 
@@ -219,7 +257,10 @@ fn a_hand_that_hangs_or_moves_or_shows_its_edge_makes_no_sign() {
 
 #[test]
 fn a_false_fist_in_one_picture_is_none_and_ends_nothing() {
-    let mut c = holding(Held::Open);
+    let mut c = GestureClassifier::new();
+    for i in 0..30 {
+        see(&mut c, i, Some(if i < 5 { Held::Fist } else { Held::Open }));
+    }
     let told = see(&mut c, 30, Some(Held::Fist));
     assert!(value(&told, Gesture::Fist) < 0.5);
     assert!(value(&told, Gesture::OpenPalm) >= 0.5);
@@ -275,16 +316,22 @@ fn a_pinch_draws_at_once_and_outlives_one_picture_without_it() {
 }
 
 #[test]
-fn a_hand_that_opens_on_its_way_draws_and_makes_no_sign() {
+fn a_hand_that_never_stops_draws_from_its_second_pinch_and_makes_no_sign() {
     let mut c = GestureClassifier::new();
-    // Three palms a second: too fast for a sign, not for the pen.
-    let pose = |i: u32, held| at(held, HERE + Vec2::new(0.0, f64::from(i) * 4.0), 40.0);
-    for i in 0..12 {
-        c.update(Some(&pose(i, Held::Open)), f64::from(i) / 30.0);
+    // Three palms a second: a hand that reaches for something, or one in a hurry to draw.
+    let mut at_picture = |i: u32| {
+        let pinches = (12..18).contains(&i) || i >= 24;
+        let held = if pinches { Held::Pinch } else { Held::Open };
+        let pose = at(held, HERE + Vec2::new(0.0, f64::from(i) * 4.0), 40.0);
+        let told = c.update(Some(&pose), f64::from(i) / 30.0);
+        (value(&told, Gesture::Pinch) >= 0.5, c.only_a_pen())
+    };
+    for i in 0..24 {
+        assert_eq!(at_picture(i), (false, false), "picture {i}");
     }
-    let told = c.update(Some(&pose(12, Held::Pinch)), 0.4);
-    assert!(value(&told, Gesture::Pinch) >= 0.5);
-    assert!(c.only_a_pen());
+    for i in 24..30 {
+        assert_eq!(at_picture(i), (true, true), "picture {i}");
+    }
 }
 
 #[test]

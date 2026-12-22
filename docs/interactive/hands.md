@@ -23,7 +23,9 @@ A hand near the camera is found at once. One across the room can take most of a 
 at one part of the picture at a time, first where something moved and where it sees a shadow.
 
 **Paint with your hand** (Design, the *Room FX* group of the **Library**). Open your hand, then
-pinch thumb and finger to draw, and open your hand to stop. The line starts the moment they meet. Keep a fist closed for a second to wipe the paint: a ring closes
+pinch thumb and finger to draw, and open your hand to stop. The line starts the moment they meet. Before the first line, stop with your hand open for a fifth of
+a second, so that lumap can tell you from somebody who reaches for a glass. After that, draw one line
+after another. If a first line does not start, pinch again. Keep a fist closed for a second to wipe the paint: a ring closes
 round your hand meanwhile, and opening it stops that. Undo (`Ctrl+Z`) brings the paint back, in a live show
 too (there the closing ring is on the wall only with *Show the ring in a live show* on). Its panel has *Draw at this computer*: choose
 a *Drawing webcam* (a webcam on the desk, facing you) and draw in its mirrored preview. The scan
@@ -54,7 +56,7 @@ round your hand meanwhile. The *Camera* card and the
 
 **Signs.** Seven small drawings show how each sign is made: pinch, open hand, fist, swipe left, swipe
 right, thumbs up and point. Each gets a tick once lumap has read it from you. When your hand has the
-shape of a sign and it does not count, a line says what is missing: open your hand first, hold it
+shape of a sign and it does not count, a line says what is missing: open your hand first (or close it first, for the open hand), close your fingers all the way, hold it
 still, hold it up, or turn it to the camera. [Holding a sign](zones-and-gestures.md#zones-and-gestures)
 says how long each takes.
 

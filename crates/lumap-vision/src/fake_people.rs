@@ -110,18 +110,34 @@ pub enum Doing {
     Phones,
     /// Opens the hand on the way to a thing, takes it and draws back.
     TakesSomething,
+    /// Sits, a hand on a knee or an arm of the chair.
+    Sits,
+    /// Raises the hand to the head and leaves it there, anything from relaxed to flat.
+    HoldsHead,
+    /// Talks with the hands, relaxed, half open or open.
+    Talks,
+    /// Talks with every shape a hand has. Among them are an open hand that closes to a fist and
+    /// stays, which is the very sign: some of these are read, and always will be.
+    TalksWithFists,
+    /// Holds a thing up, sets it on a shelf, lets go and stays a moment: a closed hand that opens.
+    SetsSomethingDown,
 }
 
 impl Doing {
-    /// All of them.
-    pub const ALL: [Self; 6] = [
+    /// The ones that make no sign.
+    pub const NOTHING: [Self; 9] = [
         Self::WalksPast,
         Self::WalksAnyWay,
         Self::Carries,
         Self::Stands,
         Self::Phones,
         Self::TakesSomething,
+        Self::Sits,
+        Self::HoldsHead,
+        Self::Talks,
     ];
+    /// The ones that make the movement of a sign without meaning it, now and then.
+    pub const NEARLY: [Self; 2] = [Self::TalksWithFists, Self::SetsSomethingDown];
 }
 
 fn fingers(bends: [[f64; 3]; 4], thumb: Option<[Point; 4]>) -> Points {
@@ -200,6 +216,24 @@ fn mix(a: &Points, b: &Points, share: f64) -> Points {
     std::array::from_fn(|i| std::array::from_fn(|k| a[i][k] + (b[i][k] - a[i][k]) * share))
 }
 
+/// The hand with its outer fingers `by` radians apart from the middle; a finger that pinches
+/// stays where it is.
+fn spread(points: &Points, by: f64) -> Points {
+    let mut out = *points;
+    let [a, b] = [points[4], points[8]];
+    let apart = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+    let by = by * (apart / 6.0).min(1.0);
+    for (f, share) in [1.0, 0.35, -0.35, -1.0].into_iter().enumerate() {
+        let (sin, cos) = (by * share).sin_cos();
+        let [x0, y0, _] = points[5 + 4 * f];
+        for point in &mut out[6 + 4 * f..9 + 4 * f] {
+            let (x, y) = (point[0] - x0, point[1] - y0);
+            (point[0], point[1]) = (x0 + x * cos - y * sin, y0 + x * sin + y * cos);
+        }
+    }
+    out
+}
+
 /// How far a hand has gone that moves off and stops gently, 0 to 1.
 fn gently(share: f64) -> f64 {
     let u = share.clamp(0.0, 1.0);
@@ -221,6 +255,9 @@ struct Person {
     sway: [f64; 6],
     left: bool,
     size: f64,
+    /// How broad the hand is beside others, and how far its fingers spread, in radians.
+    broad: f64,
+    spread: f64,
     taken: Vec<(f64, HandPose)>,
 }
 
@@ -239,6 +276,8 @@ impl Person {
         ];
         Self {
             left: chance.next() < 0.5,
+            broad: chance.from_to(0.88, 1.12),
+            spread: chance.from_to(0.0, 14.0).to_radians(),
             chance,
             rate,
             shiver,
@@ -260,6 +299,7 @@ impl Person {
         let Turn(yaw, pitch, roll) = turn;
         let [a, b, c, d, e, f] = self.sway;
         let sway = Vec2::new(a * (b * t + c).sin(), d * (e * t + f).sin());
+        let points = spread(points, self.spread).map(|[x, y, z]| [x * self.broad, y, z]);
         let mut landmarks = [Vec2::ZERO; 21];
         for (i, out) in landmarks.iter_mut().enumerate() {
             let [x, y, z] = points[i];
@@ -305,11 +345,59 @@ impl Person {
         self.chance.from_to(0.0, TAU)
     }
 
+    /// An open hand as somebody holds it who means it: up to half way to half open.
+    fn flat(&mut self) -> Points {
+        mix(&open(), &half_open(), self.chance.from_to(0.0, 0.45))
+    }
+
     /// Turned to the camera or to the wall, more or less.
     fn shown(&mut self) -> Turn {
         let back = if self.chance.next() < 0.5 { PI } else { 0.0 };
         let yaw = self.chance.about(0.3) + back;
         Turn(yaw, self.chance.about(0.2), self.chance.about(0.3))
+    }
+}
+
+/// Talks for five seconds: from one of `shapes` to another, a little way each time.
+fn talks(p: &mut Person, yaw: f64, shapes: &[Points]) {
+    let turn = (p.chance.from_to(-0.4, 0.6), p.chance.from_to(-1.0, 1.0));
+    let turn = Turn(yaw, turn.0, turn.1);
+    let (mut since, mut long) = (0.0, 0.5);
+    let (mut from, mut to) = (Vec2::ZERO, Vec2::ZERO);
+    let (mut was, mut held) = (relaxed(), relaxed());
+    for t in p.times(5.0) {
+        if t - since >= long {
+            (since, from, was) = (t, to, held);
+            long = p.chance.from_to(0.35, 0.9);
+            to = Vec2::new(p.chance.from_to(-12.0, 12.0), p.chance.from_to(-9.0, 9.0));
+            held = shapes[(p.chance.next() * shapes.len() as f64) as usize % shapes.len()];
+        }
+        let gone = gently((t - since) / long / 0.8);
+        let points = mix(&was, &held, gone);
+        p.take(t, &points, turn, (from.lerp(to, gone), 1.0));
+    }
+}
+
+/// Sets a thing on a shelf, lets go, stays for a moment and takes the hand back.
+fn sets_down(p: &mut Person, yaw: f64, way: f64) {
+    let turn = Turn(
+        yaw,
+        p.chance.from_to(-0.4, 0.6),
+        p.chance.from_to(-1.4, 1.4),
+    );
+    let far = way * p.chance.from_to(20.0, 55.0);
+    let there = p.chance.from_to(0.6, 1.0);
+    let lets_go = there + p.chance.from_to(0.1, 0.4);
+    let leaves = lets_go + p.chance.from_to(0.3, 0.7);
+    let empty = [half_open(), open()][usize::from(p.chance.next() < 0.5)];
+    for t in p.times(3.0) {
+        let held = if t < leaves {
+            mix(&grip(), &empty, (t - lets_go) / 0.25)
+        } else {
+            mix(&empty, &relaxed(), (t - leaves) / 0.3)
+        };
+        let x = gently(t / there) - gently((t - leaves) / 0.7);
+        p.take(t, &held, turn, (Vec2::new(far * x, 0.0), 1.0));
     }
 }
 
@@ -367,6 +455,37 @@ pub fn passes(what: Doing, seed: u64) -> Vec<(f64, HandPose)> {
                 p.raise(t, (&relaxed(), &grip()), turn, share);
             }
         }
+        Doing::Sits => {
+            let other = [half_open(), open(), grip()][(p.chance.next() * 3.0) as usize % 3];
+            let rests = mix(&relaxed(), &other, p.chance.next() * 0.8);
+            let stirs = mix(&rests, &half_open(), 0.6);
+            let turn = Turn(yaw, p.chance.from_to(0.4, 1.2), p.chance.from_to(-1.9, 1.9));
+            let when = p.chance.from_to(1.0, 3.0);
+            for t in p.times(4.0) {
+                let held = mix(&rests, &stirs, (t - when) / 0.3);
+                p.take(t, &held, turn, (Vec2::ZERO, 1.0));
+            }
+        }
+        Doing::HoldsHead => {
+            let turn = Turn(
+                yaw,
+                p.chance.from_to(-0.6, 0.6),
+                p.chance.from_to(-1.0, 1.0),
+            );
+            let up = p.chance.from_to(0.4, 0.9);
+            let least = [relaxed(), open()][usize::from(p.chance.next() < 0.5)];
+            let held = mix(&half_open(), &least, p.chance.next());
+            for t in p.times(3.5) {
+                p.raise(t, (&relaxed(), &held), turn, t / up);
+            }
+        }
+        Doing::Talks => talks(&mut p, yaw, &[relaxed(), half_open(), half_open(), open()]),
+        Doing::TalksWithFists => {
+            let fist = sign(Gesture::Fist);
+            let shapes = [relaxed(), half_open(), open(), grip(), fist];
+            talks(&mut p, yaw, &shapes);
+        }
+        Doing::SetsSomethingDown => sets_down(&mut p, yaw, way),
         Doing::TakesSomething => {
             let turn = Turn(
                 yaw,
@@ -411,19 +530,27 @@ fn walks_any_way(p: &mut Person, yaw: f64, way: f64) {
 }
 
 /// Person `seed` makes `gesture` on purpose, as the guide says to: the hand comes up, is open for
-/// a moment, makes the sign and holds it. `size` is the hand's, 1 for a grown-up's.
+/// a moment (or closed, before it is the open hand), makes the sign and holds it. Nobody opens
+/// the hand as flat as a drawing. `size` is the hand's, 1 for a grown-up's.
 #[must_use]
 pub fn means(gesture: Gesture, seed: u64, size: f64) -> Vec<(f64, HandPose)> {
     let mut p = Person::new(seed);
     p.size = size;
     let shown = p.shown();
+    let flat = p.flat();
     let up = p.chance.from_to(0.35, 0.6);
     let begins = up + p.chance.from_to(0.3, 0.7);
     if matches!(gesture, Gesture::SwipeLeft | Gesture::SwipeRight) {
-        swipes(&mut p, gesture == Gesture::SwipeRight, shown, (up, begins));
+        let right = gesture == Gesture::SwipeRight;
+        swipes(&mut p, (right, &flat), shown, (up, begins));
         return p.taken;
     }
     let (closing, holds) = (p.chance.from_to(0.12, 0.28), p.chance.from_to(0.6, 1.1));
+    let (first, then) = if gesture == Gesture::OpenPalm {
+        (sign(Gesture::Fist), flat)
+    } else {
+        (flat, sign(gesture))
+    };
     let roll = if gesture == Gesture::ThumbsUp {
         // The hand lies on its side, whichever hand it is and whichever way it faces.
         let mirrored = p.left != (shown.0.cos() < 0.0);
@@ -433,11 +560,11 @@ pub fn means(gesture: Gesture, seed: u64, size: f64) -> Vec<(f64, HandPose)> {
     };
     for t in p.times(begins + closing + holds) {
         if t < up {
-            p.raise(t, (&relaxed(), &open()), shown, t / up);
+            p.raise(t, (&relaxed(), &first), shown, t / up);
         } else {
             let share = (t - begins) / closing;
             let turn = Turn(shown.0, shown.1, shown.2 + (roll - shown.2) * gently(share));
-            let held = mix(&open(), &sign(gesture), share);
+            let held = mix(&first, &then, share);
             p.take(t, &held, turn, (Vec2::ZERO, 1.0));
         }
     }
@@ -445,7 +572,7 @@ pub fn means(gesture: Gesture, seed: u64, size: f64) -> Vec<(f64, HandPose)> {
 }
 
 /// Swipes, stops, and takes the hand back.
-fn swipes(p: &mut Person, right: bool, shown: Turn, (up, begins): (f64, f64)) {
+fn swipes(p: &mut Person, (right, flat): (bool, &Points), shown: Turn, (up, begins): (f64, f64)) {
     let way = if right { 1.0 } else { -1.0 };
     let far = way * p.chance.from_to(20.0, 55.0) * p.size;
     let slant = p.chance.from_to(-0.25, 0.25);
@@ -454,13 +581,13 @@ fn swipes(p: &mut Person, right: bool, shown: Turn, (up, begins): (f64, f64)) {
     let takes = p.chance.from_to(0.5, 0.9);
     for t in p.times(back + takes + 0.3) {
         if t < up {
-            p.raise(t, (&relaxed(), &open()), shown, t / up);
+            p.raise(t, (&relaxed(), flat), shown, t / up);
         } else {
             let there = gently((t - begins) / (ends - begins));
             let x = there - gently((t - back) / takes);
             let turn = Turn(shown.0, shown.1, shown.2 + 0.25 * x * way);
             let at = Vec2::new(far * x, far * slant * x);
-            p.take(t, &open(), turn, (at, 1.0));
+            p.take(t, flat, turn, (at, 1.0));
         }
     }
 }
@@ -470,7 +597,7 @@ fn swipes(p: &mut Person, right: bool, shown: Turn, (up, begins): (f64, f64)) {
 #[must_use]
 pub fn draws(seed: u64) -> Vec<(f64, HandPose, bool)> {
     let mut p = Person::new(seed);
-    let shown = p.shown();
+    let (shown, flat) = (p.shown(), p.flat());
     let (up, pace) = (0.45, p.chance.from_to(0.6, 2.0));
     let begins = up + p.chance.from_to(0.3, 0.5);
     let mut lines = Vec::new();
@@ -483,7 +610,7 @@ pub fn draws(seed: u64) -> Vec<(f64, HandPose, bool)> {
     let mut together = Vec::new();
     for t in p.times(t) {
         if t < up {
-            p.raise(t, (&relaxed(), &open()), shown, t / up);
+            p.raise(t, (&relaxed(), &flat), shown, t / up);
             together.push(false);
             continue;
         }
@@ -492,7 +619,7 @@ pub fn draws(seed: u64) -> Vec<(f64, HandPose, bool)> {
         let gone = t - up;
         let at = Vec2::new(20.0 * (pace * gone).sin(), 10.0 * (2.1 * pace * gone).sin())
             * (gone / 0.3).min(1.0);
-        let held = mix(&open(), &sign(Gesture::Pinch), share);
+        let held = mix(&flat, &sign(Gesture::Pinch), share);
         p.take(t, &held, shown, (at, 1.0));
         together.push(share >= 1.0);
     }

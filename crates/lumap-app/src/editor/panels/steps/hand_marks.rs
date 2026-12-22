@@ -142,7 +142,7 @@ pub fn how_to_make(gesture: Gesture) -> &'static str {
     match gesture {
         Gesture::Pinch => "Open your hand, then put the tips of thumb and first finger together.",
         Gesture::OpenPalm => {
-            "Hold your hand up and still, all fingers straight, the palm to the camera."
+            "Raise your closed hand, then open it and hold it still, the palm to the camera."
         }
         Gesture::Fist => "Open your hand, then close all fingers and hold still.",
         Gesture::SwipeLeft => "Hold your open hand still, move it quickly to your left, and stop.",

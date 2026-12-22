@@ -18,9 +18,9 @@ const SETS_OFF: f64 = 3.0;
 /// ...no longer than this after it rested, in seconds.
 const FROM_REST: f64 = 0.35;
 /// A swipe gets at least this quick, in palms a second...
-const PEAK: f64 = 7.0;
+const PEAK: f64 = 8.0;
 /// ...goes at least this far, in palms, and at most...
-const LONG: f64 = 1.6;
+const LONG: f64 = 1.8;
 const LONGEST: f64 = 9.0;
 /// ...at least this many times further sideways than up or down...
 const STRAIGHT: f64 = 2.0;
@@ -71,6 +71,16 @@ impl Moves {
         (now > then).then(|| to.distance(from) / (now - then) / palm)
     }
 
+    /// The same over no more than `over` seconds, or from the picture before when they are
+    /// further apart: quicker to say that the hand has stopped, and easier to fool.
+    pub(crate) fn quick(&self, over: f64) -> Option<f64> {
+        let now = self.0.back()?;
+        let before = self.0.len().checked_sub(2)?;
+        let recent = self.0.iter().position(|s| s.t >= now.t - over - 1e-6)?;
+        let then = self.0[recent.min(before)];
+        Some(now.at.distance(then.at) / (now.t - then.t) / now.palm)
+    }
+
     /// How fast it went sideways from the picture before to the newest, in palms a second: to
     /// the right of the picture above nought.
     fn sideways(&self) -> Option<f64> {
@@ -88,6 +98,8 @@ struct Going {
     /// 1 to the right of the picture, -1 to the left.
     way: f64,
     peak: f64,
+    /// Pictures in which its fingers were not out.
+    curled: u32,
 }
 
 /// Finds the swipes of one hand.
@@ -108,9 +120,15 @@ impl Swipes {
     }
 
     /// Takes the newest picture, taken at `t`, where the hand is at the end of `moves`. `rests`
-    /// says that it is open, held up and nearly still. Gives the way of a swipe that has just
+    /// says that it is open, held up and nearly still, and `out` that its fingers are out: a
+    /// swiping hand stays open, but for one picture that is misread. Gives the way of a swipe that has just
     /// ended: 1 to the right of the picture, -1 to the left.
-    pub(crate) fn update(&mut self, moves: &Moves, rests: bool, t: f64) -> Option<f64> {
+    pub(crate) fn update(
+        &mut self,
+        moves: &Moves,
+        (rests, out): (bool, bool),
+        t: f64,
+    ) -> Option<f64> {
         let step = moves.sideways()?;
         let now = *moves.0.back()?;
         let mut going = match self.going {
@@ -119,6 +137,7 @@ impl Swipes {
         };
         let forward = step * going.way;
         going.peak = going.peak.max(forward);
+        going.curled += u32::from(!out);
         self.going = Some(going);
         let gone = (now.at - going.from) * (1.0 / now.palm);
         let far = gone.x * going.way;
@@ -132,7 +151,7 @@ impl Swipes {
         }
         // Whether it was one or not, the hand comes back now, and that is none.
         self.quiet_until = t + QUIET;
-        let meant = !too_much && far >= LONG && far >= STRAIGHT * gone.y.abs();
+        let meant = !too_much && going.curled <= 1 && far >= LONG && far >= STRAIGHT * gone.y.abs();
         meant.then_some(going.way)
     }
 
@@ -162,6 +181,7 @@ impl Swipes {
             from,
             way: step.signum(),
             peak: 0.0,
+            curled: 0,
         })
     }
 }

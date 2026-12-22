@@ -109,7 +109,7 @@ fn each_drawn_sign_fills_up_and_is_ticked_when_it_counts() {
         let (mut signs, mut watch) = (GestureClassifier::new(), SignWatch::default());
         for i in 0..10 {
             let sign = see(&mut signs, &mut watch, i, Shape::Open);
-            assert!(sign.is_none_or(|s| s.gesture == Gesture::OpenPalm && !s.counts()));
+            assert_eq!(sign, None, "a hand that is only open");
         }
         // Six pictures are a fifth of a second.
         let mut before = -1.0;
@@ -134,11 +134,12 @@ fn each_drawn_sign_fills_up_and_is_ticked_when_it_counts() {
 }
 
 #[test]
-fn an_open_hand_fills_up_too_and_takes_longer() {
+fn a_closed_hand_that_opens_fills_up_too_and_takes_longer() {
     let (mut signs, mut watch) = (GestureClassifier::new(), SignWatch::default());
     let mut half = 0.0;
     for i in 0..25 {
-        let sign = see(&mut signs, &mut watch, i, Shape::Open);
+        let shape = if i < 5 { Shape::Fist } else { Shape::Open };
+        let sign = see(&mut signs, &mut watch, i, shape);
         if i == 11 {
             half = sign.unwrap().hold;
         }
