@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::this_computer::{ThisComputer, FILE_NAME};
-use lumap_core::project::{Project, Source, SourceKind};
+use lumap_core::project::{CameraKind, CameraRole, Project, Source, SourceKind, WifiCamProtocol};
 use lumap_sources::live_input::camera::{
     name_of, place_of, ActionCamBackend, CameraBackend, CompositeCameraBackend, FakeCamera,
 };
@@ -24,6 +24,8 @@ const HEARD: &str = "Authorization: Basic YW5uOm1hZGUtdXAtcGx1bS03";
 struct Drawer {
     kept: Mutex<BTreeMap<String, String>>,
     refuses: AtomicBool,
+    /// It refuses what has this in its name.
+    refuses_at: Mutex<Option<String>>,
 }
 
 impl Drawer {
@@ -36,6 +38,10 @@ impl Drawer {
 impl PasswordStore for Drawer {
     fn save(&self, name: &str, secret: &str) -> Result<(), String> {
         self.works()?;
+        let at = self.refuses_at.lock().unwrap().clone();
+        if at.is_some_and(|at| name.contains(&at)) {
+            return Err("the drawer is stuck".into());
+        }
         let mut kept = self.kept.lock().unwrap();
         kept.insert(name.into(), secret.into());
         Ok(())
@@ -136,6 +142,25 @@ fn until(e: &mut Editor, what: &str, mut done: impl FnMut(&Editor) -> bool) {
         e.poll_sources(true);
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Puts the camera at `url` on the show's list of cameras.
+fn list(p: &mut Project, url: &str) {
+    p.camera.views.push(CameraSlot {
+        id: "garden".into(),
+        name: "Garden".into(),
+        kind: CameraKind::WifiCam {
+            url: url.into(),
+            protocol: WifiCamProtocol::Auto,
+            adapter: None,
+            wakeup_url: None,
+            username: None,
+        },
+        role: CameraRole::SecondView,
+        view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+    });
 }
 
 fn yes(e: &mut Editor, url: &str) {
@@ -260,9 +285,12 @@ fn a_camera_taken_off_the_show_leaves_its_password_to_be_found_and_undo_has_it_b
     until(&mut e, "remembered", |e| {
         e.status.contains("is remembered on")
     });
-    assert!(e.camera_passwords_elsewhere().is_empty());
-    assert!(e.edit(|p| p.sources.clear()));
     let place = place_of(&url).unwrap();
+    // Content has no row with a Forget button, so it is found under the list.
+    assert_eq!(e.camera_passwords_elsewhere(), [place.clone()]);
+    assert!(e.edit(|p| list(p, &url)));
+    assert!(e.camera_passwords_elsewhere().is_empty());
+    assert!(e.edit(|p| p.camera.views.clear()));
     assert_eq!(e.camera_passwords_elsewhere(), [place.clone()]);
     assert!(e.undo());
     assert!(e.camera_password(&url).remembered && e.camera_passwords_elsewhere().is_empty());
@@ -271,6 +299,52 @@ fn a_camera_taken_off_the_show_leaves_its_password_to_be_found_and_undo_has_it_b
     until(&mut e, "forgotten", |e| e.status.contains("lumap forgot"));
     assert!(!e.status.contains("127.0.0.1"), "{}", e.status);
     assert!(pc.places().is_empty() && e.camera_passwords_elsewhere().is_empty());
+}
+
+#[test]
+fn a_camera_whose_yes_was_taken_back_still_has_its_password_to_be_found() {
+    let pc = Computer::new();
+    let (url, _heard) = camera();
+    let mut e = pc.start(&pc.show(&url));
+    assert!(e.edit(|p| list(p, &url)));
+    yes(&mut e, &url);
+    e.type_camera_password(&url, "Garden", creds(), true);
+    until(&mut e, "remembered", |e| {
+        e.status.contains("is remembered on")
+    });
+    assert!(e.camera_passwords_elsewhere().is_empty());
+    let asked = e.asked_camera(&url).unwrap();
+    assert!(e.refuse_address(&asked));
+    assert_eq!(e.camera_passwords_elsewhere(), [place_of(&url).unwrap()]);
+}
+
+#[test]
+fn a_password_kept_for_half_of_a_camera_is_not_kept_at_all() {
+    // The call that wakes it is one place and its picture another; the store takes the second.
+    let pc = Computer::new();
+    let gone = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = gone.local_addr().unwrap().port();
+    drop(gone);
+    let (wakes, _heard) = camera();
+    let device = CameraKind::WifiCam {
+        url: format!("rtsp://127.0.0.1:{port}/live"),
+        protocol: WifiCamProtocol::Rtsp,
+        adapter: None,
+        wakeup_url: Some(wakes),
+        username: None,
+    }
+    .stream_key();
+    let mut e = pc.start(&pc.show(&device));
+    yes(&mut e, &device);
+    *pc.drawer.refuses_at.lock().unwrap() = Some("http://".into());
+    e.type_camera_password(&device, "Garden", creds(), true);
+    assert_eq!(pc.places().len(), 2);
+    until(&mut e, "refused", |e| e.status.contains("did not take"));
+    until(&mut e, "all of it gone", |_| {
+        pc.places().is_empty() && pc.drawer.kept.lock().unwrap().is_empty()
+    });
+    assert!(e.camera_password_is_for_now(&device));
+    drop_from_session(&device);
 }
 
 #[test]

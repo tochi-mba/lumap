@@ -6,11 +6,11 @@
 //! starts with the computer knows to ask the store. Undo never touches any of it: it is not of
 //! the show. The rules for sending one are `lumap_sources::live_input::camera::remembered`'s.
 
-use super::addresses::cameras;
 use super::words::plain_name;
 use super::{Editor, Here, Say};
 use crate::folders::TEST_SANDBOX;
 use lumap_control::platform::{delete_secret, load_secret, save_secret};
+use lumap_core::project::CameraSlot;
 use lumap_sources::live_input::camera::netcam::parse_target;
 use lumap_sources::live_input::camera::{
     clear_stream_credentials, forget_password, get_stream_credentials, keep_password, kept_places,
@@ -24,7 +24,12 @@ use std::sync::Arc;
 pub(super) struct Asked {
     device: String,
     name: String,
+    /// The places the store has not answered about yet.
     places: BTreeSet<String>,
+    /// Those it did what was asked for.
+    done: BTreeSet<String>,
+    /// It refused one of them.
+    failed: bool,
     /// What was typed, to go on with for this session should the store not take it.
     creds: Option<CameraCredentials>,
 }
@@ -172,6 +177,8 @@ impl Editor {
             device: device.to_string(),
             name,
             places,
+            done: BTreeSet::new(),
+            failed: false,
             creds: Some(creds),
         });
     }
@@ -184,11 +191,11 @@ impl Editor {
         self.forget_places(device, name, places);
     }
 
-    /// Forgets the password remembered for `place`, which no camera of this show uses.
+    /// Forgets the password remembered for `place`, which no camera on the list has.
     pub fn forget_camera_password_at(&mut self, place: &str) {
         // The status line is for the whole room to read: it holds no address.
         let places = BTreeSet::from([place.to_string()]);
-        self.forget_places("", "a camera that is not in this show", places);
+        self.forget_places("", "a camera that is not on the list", places);
     }
 
     fn forget_places(&mut self, device: &str, name: &str, places: BTreeSet<String>) {
@@ -202,6 +209,8 @@ impl Editor {
             device: device.to_string(),
             name: plain_name(name),
             places,
+            done: BTreeSet::new(),
+            failed: false,
             creds: None,
         });
     }
@@ -211,7 +220,8 @@ impl Editor {
         try_password_again(self.cameras.scope(), device);
     }
 
-    /// The places with a remembered password that no camera of the open show is at.
+    /// The places with a remembered password that no camera on the show's list can forget: one
+    /// used only as content, or whose address waits for a yes, has no row that says so.
     #[must_use]
     pub fn camera_passwords_elsewhere(&self) -> Vec<String> {
         let kept = &self.here.book.camera_passwords;
@@ -219,9 +229,12 @@ impl Editor {
             return Vec::new();
         }
         let scope = self.cameras.scope();
-        let used: BTreeSet<String> = cameras(&self.project)
-            .iter()
-            .flat_map(|(device, _)| places_of(scope, device))
+        let listed = self.project.camera.views.iter().map(CameraSlot::hub_key);
+        let used: BTreeSet<String> = listed
+            .filter(|device| {
+                self.camera_say(device) == Some(Say::Yes) && self.camera_password(device).remembered
+            })
+            .flat_map(|device| places_of(scope, &device))
             .collect();
         kept.difference(&used).cloned().collect()
     }
@@ -255,14 +268,25 @@ impl Editor {
             };
             let asked = &mut self.here.passwords_asked[at];
             asked.places.remove(&place);
-            if went && !asked.places.is_empty() {
+            asked.failed |= !went;
+            if went {
+                asked.done.insert(place);
+            }
+            if !asked.places.is_empty() {
                 continue;
             }
             let asked = self.here.passwords_asked.remove(at);
             if overtaken {
                 continue;
             }
-            self.status = match (asked.creds, went) {
+            if keeping && asked.failed && !asked.done.is_empty() {
+                // It is said not to be remembered, so it is not: at no place of the camera.
+                if let Err(why) = self.here.list_places(&asked.done, false) {
+                    log::warn!("the list of remembered camera passwords is behind: {why}");
+                }
+                forget_password(self.cameras.scope(), &asked.done);
+            }
+            self.status = match (asked.creds, !asked.failed) {
                 (Some(_), true) => format!(
                     "The password of {} is remembered on this computer.",
                     asked.name

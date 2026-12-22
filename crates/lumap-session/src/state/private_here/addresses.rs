@@ -56,7 +56,7 @@ fn game_address(project: &Project) -> Option<String> {
 }
 
 /// Every camera the show names, by the key it is opened by, with what it is called there.
-pub(super) fn cameras(project: &Project) -> Vec<(String, String)> {
+fn cameras(project: &Project) -> Vec<(String, String)> {
     let setup = &project.camera;
     let slots = setup.all_slots().into_iter();
     let mut out: Vec<(String, String)> = slots.map(|s| (s.hub_key(), s.name)).collect();
