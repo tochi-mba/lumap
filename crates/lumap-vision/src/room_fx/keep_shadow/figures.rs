@@ -617,7 +617,7 @@ impl Who {
 
 /// The longest run of the first `n` numbers for which `on` is true.
 fn longest_run(n: usize, on: impl Fn(usize) -> bool) -> std::ops::Range<usize> {
-    let mut best = 0..0;
+    let mut best = 0..0usize;
     let mut from = 0;
     for i in 0..=n {
         if i == n || !on(i) {
