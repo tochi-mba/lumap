@@ -46,7 +46,7 @@ impl Beam {
         let end = (self.sums[0].len() - 1) as f64;
         let lo = (at - wide / 2.0).clamp(0.0, end - 0.1);
         let hi = (at + wide / 2.0).clamp(lo + 0.1, end);
-        let [a, b] = [0, 1].map(|k| (sum_to(&self.sums[k], hi) - sum_to(&self.sums[k], lo)));
+        let [a, b] = [0, 1].map(|k| sum_to(&self.sums[k], hi) - sum_to(&self.sums[k], lo));
         ((a + (b - a) * f64::from(soft)) / (hi - lo)) as f32
     }
 }

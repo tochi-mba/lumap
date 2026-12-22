@@ -152,9 +152,12 @@ impl Report {
 }
 
 /// The heading of the lines [`Report::row`] gives.
-pub const HEADING: &str = "\
-                    read    fine   wrong  faces   first 6 offers  all 12 offers   corner error, px
-camera            of lit of read  of all  drawn  found  extra  found  extra   middle  worst";
+pub const HEADING: &str = concat!(
+    "                    read    fine   wrong  faces",
+    "   first 6 offers  all 12 offers   corner, px\n",
+    "camera            of lit of read  of all  drawn",
+    "  found  extra  found  extra   middle  worst"
+);
 
 /// The table of several cameras, and under it one line that holds all of it, for comparing two
 /// runs of the same rooms (`rooms` says which). `found 3+2` is three among the first six offers
