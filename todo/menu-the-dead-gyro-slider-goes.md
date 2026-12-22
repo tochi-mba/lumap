@@ -1,27 +1,27 @@
 ---
 id: menu-the-dead-gyro-slider-goes
-title: The *Gyro sensitivity* slider of the menu on the wall, which changes nothing, is gone
+title: The stored gyro_sensitivity of the menu on the wall, which nothing reads, is gone
 status: open
 priority: 3
 area: ambient
-files: [crates/lumap-app/src/editor/panels/steps/ambient/menu.rs]
+files: [crates/lumap-core/src/spatial_menu.rs, crates/lumap-core/src/spatial_menu_tests.rs]
 depends: []
 added: 2026-12-22
 ---
-Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, nothing was run.
+Split out of a grab-bag to-do on 2026-12-22. The slider is gone (written, not yet proved); this is what is left.
 
-**What is true today.** *Gyro sensitivity* in `steps/ambient/menu.rs` (0.5 to 2 x) writes `gyro_sensitivity` of the spatial menu. Nothing reads it. The slider of the same kind for the pointer's sound is another value and does work.
+**What is true today.** `SpatialMenuConfig::gyro_sensitivity` is still written into a show's `[spatial_menu]` and into `ambient-room.toml`. Nothing on screen sets it, and nothing reads it but its own default, its clamp in `sanitised` and one test. A show that holds a value other than 1.0 still counts as having its own menu settings (`is_empty`), so the room's are not taken in.
 
-**What a person meets.** They turn it from 0.5 to 2 and the pointer feels the same.
+**Done looks like.** The field, its default, its clamp and its line in `spatial_menu_tests.rs` go. A file that still holds the value opens with no error and no warning, and the next save drops it. No serde attribute refuses unknown fields there, so no migration should be needed: check it.
 
-**Done looks like.** Remove now. No to-do asks for it back, so nothing replaces it. The slider and `gyro_sensitivity` of the spatial menu go. The sensitivity of the pointer's sound is another value, works, and stays. A kittest opens *Wall controls & menus* and finds no *Gyro sensitivity* in the accessibility tree, and *Gyro menu anchor* still there. A file that still holds the old value opens with no error and no warning, and the value is ignored.
+**Not written-first.** It changes what a show file holds, so it is built, tested and read by a second agent before it lands. The kittest `a_show_that_kept_a_gyro_sensitivity_opens_and_its_slider_is_gone` already opens such a file.
 
-**UI/UX.** The slider is gone and nothing else moves. No guide page names it, so none changes; its line in `docs/ordinary-names.txt` goes, unless another control still has that name. The phone and the wall do not change.
-
-**Owner decision.** none of D1 to D14 binds it. The lead decided on 2026-12-22: a control that does nothing is a lie on screen, so it goes now.
+**Leave alone.** `sensitivity` of `GyroAudioConfig` (the pointer's sound) is another value and works.
 
 ## Docs & ADRs to update
 
-- `docs/ordinary-names.txt`; the card phone-gyro-pointer-and-wall-inventory.
-- `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
-- ADR: none expected unless the change alters a file format or a protocol.
+- `docs/ordinary-names.txt`: *Gyro sensitivity* is on no screen now, but the 0.16 notes name it, so its line stays while they do.
+- `CHANGELOG.md`: nothing more for a person to notice.
+- ADR: none expected.
+
+Note (2026-12-22, worktree-agent-a0c98613848341a41): Written 2026-12-22, not built or run: see docs/plans/untested/menu-the-dead-gyro-slider-goes.md

@@ -51,6 +51,36 @@ fn kittest_tabs_custom_accent_and_reset_defaults() {
     assert_eq!(cfg.skin, SpatialMenuSkin::MinimalGlass);
 }
 
+/// The slider changed nothing and is gone. A show saved while it was there opens as before.
+#[test]
+fn a_show_that_kept_a_gyro_sensitivity_opens_and_its_slider_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.lumap.toml");
+    let mut text = demo_project().to_toml().unwrap();
+    text.push_str("\n[spatial_menu]\nenabled = true\ngyro_sensitivity = 1.5\n");
+    std::fs::write(&path, text).unwrap();
+    let (_, put_right) = lumap_core::project::Project::load_repaired(&path).unwrap();
+    assert!(put_right.is_empty(), "{put_right:?}");
+
+    let mut editor = Editor::open(&path).unwrap();
+    assert!(editor.spatial_menu_config().enabled, "the menu was read");
+    let mut themed = false;
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(460.0, 760.0))
+        .build_ui(move |ui| {
+            if !themed {
+                theme::apply(ui.ctx());
+                themed = true;
+            }
+            egui::ScrollArea::vertical().show(ui, |ui| section(ui, &mut editor));
+        });
+    h.run();
+    h.get_by_label("Gyro Pointer").click();
+    h.run();
+    assert!(h.query_by_label("Gyro menu anchor").is_some());
+    assert_eq!(h.query_all_by_label("Gyro sensitivity").count(), 0);
+}
+
 #[test]
 fn kittest_wall_buttons_crud_add_test_and_remove() {
     let mut editor = Editor::new(demo_project(), None);
