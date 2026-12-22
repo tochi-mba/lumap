@@ -120,6 +120,7 @@ impl LumapApp {
             (hand_paint && desk.is_none()) || trying || self.canvas.hands_map || signs || points;
         let hands = hands && !off;
         self.live.hands.wanted = hands || desk.is_some();
+        self.live.hands.at_the_wall = hands;
         let spot = spot || game_vision || companion_vision;
         let presence = presence && people.is_none();
         let zones_used =
@@ -146,9 +147,13 @@ impl LumapApp {
         let elsewhere = self.watch_people(asked.people.as_deref(), now);
         let here = self.watch_wall(asked, now);
         if self.vision.is_none() {
-            // Nothing at the wall: the cursor follows the hand at the desk, and controller
-            // pointers still stream OSC to Game Mode with zero camera attached.
-            self.desk_cursor(now);
+            // Nothing at the wall: a second camera may follow the hand for it, else the cursor
+            // follows the hand at the desk, and controller pointers still stream OSC to Game
+            // Mode with zero camera attached.
+            self.hand_from_second(now);
+            if self.editor.hand_cursor.is_empty() || self.desk_holds_a_corner() {
+                self.desk_cursor(now);
+            }
             self.stream_game_vision(&vision::Seen::default());
         }
         self.end_unwatched_hands();

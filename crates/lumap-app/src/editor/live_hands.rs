@@ -44,6 +44,8 @@ pub(super) struct HandsAtWork {
     since: Option<Instant>,
     /// Something follows hands in this frame.
     pub(super) wanted: bool,
+    /// Something follows hands through the wall's camera in this frame.
+    pub(super) at_the_wall: bool,
     /// Where on the wall a hand is matters to what follows it, or to somebody who only tries
     /// their hands. A sign needs no place.
     pub(super) wall_matters: bool,
@@ -163,18 +165,27 @@ impl LumapApp {
         let hands = &mut self.live.hands;
         hands.read.insert(seen.camera.clone());
         let pointer = hands.pointers.entry(seen.camera.clone()).or_default();
-        let Some(hand) = pointer.read(seen, Instant::now()) else {
+        let now = Instant::now();
+        let Some(hand) = pointer.read(seen, now) else {
+            self.wait_for_the_hand(&seen.camera, now);
             self.release_grab_of(&seen.camera);
             return;
         };
         let draws = self.draws_with(&seen.camera);
         let mut on: Vec<(String, Vec2)> = Vec::new();
         for scan in self.editor.scans.ready() {
+            if !self.live.moved.may_place(&seen.camera, &scan.projector) {
+                continue;
+            }
             if let Some(n) = super::room::map_hand_to_projector(&scan, seen, hand.at, draws) {
                 on.push((scan.projector.clone(), n));
             }
         }
         let trying = self.editor.hands.trying;
+        if !trying {
+            let pressed = hand.pen != Pen::Up;
+            self.carry_over(&seen.camera, &mut on, pressed, now);
+        }
         let rings = if trying {
             &mut self.editor.hands.tried
         } else {

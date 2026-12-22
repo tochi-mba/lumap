@@ -170,6 +170,7 @@ impl LumapApp {
         let wall = name(&self.vision);
         let desk = name(&self.live.desk).or_else(|| wall.clone());
         let people = name(&self.live.people).or_else(|| wall.clone());
+        let second = self.live.moved.hands_through().map(str::to_string);
         let editor = &self.editor;
         let (light, hand, shadows) = self.room.needs_camera();
         let game = &editor.project.game;
@@ -196,13 +197,21 @@ impl LumapApp {
         ]
         .into_iter()
         .filter(|(is, _)| *is)
-        .filter_map(|(_, user)| {
+        .flat_map(|(_, user)| {
             let camera = match user {
                 User::Presence => &people,
                 User::PaintHand => &desk,
                 _ => &wall,
             };
-            Some((camera.clone()?, user))
+            // It follows hands in the main camera's place, for whatever wants them.
+            let second = match user {
+                User::Presence | User::PaintLight | User::Shadows => None,
+                _ => second.clone(),
+            };
+            [camera.clone(), second]
+                .into_iter()
+                .flatten()
+                .map(move |key| (key, user))
         })
         .collect()
     }

@@ -490,7 +490,7 @@ mod multicam_tests {
             .live
             .moved
             .notice()
-            .is_some_and(|n| n.contains("has taken over")));
+            .is_some_and(|n| n == "Hands now through Side: the main one moved."));
         let hand = lumap_vision::gestures::HandPose {
             landmarks: [lumap_core::geom::Vec2::new(80.0, 45.0); 21],
             handedness: 1.0,
@@ -508,5 +508,110 @@ mod multicam_tests {
         assert!(t.app.editor.hand_cursor.is_empty());
         t.app.hand_cursor(&seen_of("Side cam, backup"));
         assert!(t.app.editor.hand_cursor.contains_key("left"));
+    }
+
+    /// The app in a live show that follows hands at the wall, both cameras reading the wall from
+    /// left to right.
+    fn live_with_hands(main_name: &str, side_name: &str) -> TwoCameras {
+        let mut corr = nothing_mapped();
+        for (i, at) in corr.proj.iter_mut().enumerate() {
+            let (x, y) = (i as u32 % W, i as u32 / W);
+            *at = [x as f32 * 0.8, y as f32 * 0.75];
+        }
+        let mut t = two_cameras_with_corr(main_name, side_name, corr);
+        t.see((0, 0), (0, 0));
+        t.app.editor.show_mode = true;
+        t.app.live.hands.at_the_wall = true;
+        t
+    }
+
+    /// `camera` sees a hand `x` pixels across its picture. Gives how far across the wall the
+    /// pointer is then, from 0 to 1.
+    fn hand_at(t: &mut TwoCameras, camera: &str, x: f64) -> Option<f64> {
+        let hand = lumap_vision::gestures::HandPose {
+            landmarks: [lumap_core::geom::Vec2::new(x, 60.0); 21],
+            handedness: 1.0,
+            score: 1.0,
+            track: 1,
+            carried: false,
+        };
+        t.app.hand_cursor(&crate::editor::vision::Seen {
+            camera: camera.into(),
+            hands: vec![hand],
+            size: (W, H),
+            ..Default::default()
+        });
+        t.app.editor.hand_cursor.get("left").map(|(at, _)| at.x)
+    }
+
+    fn about(at: Option<f64>, x: f64) -> bool {
+        at.is_some_and(|at| (at - x).abs() < 0.08)
+    }
+
+    #[test]
+    fn a_hand_goes_over_to_the_second_camera_without_a_jump_and_comes_back_once() {
+        let (main, side) = ("Main cam, knocked", "Side cam, sees the hand too");
+        let mut t = live_with_hands(main, side);
+        let t0 = Instant::now();
+        t.app.watch_camera(t0);
+        assert!(about(hand_at(&mut t, main, 60.0), 0.3));
+        t.see((5, 0), (0, 0));
+        t.app.watch_camera(t0 + NUDGE_EVERY);
+        assert_eq!(t.app.live.moved.hands_through(), Some(side));
+        // The check may take a while on a busy computer: the hand was seen a moment ago.
+        let mut there = [("left".to_string(), lumap_core::geom::Vec2::new(0.3, 0.5))];
+        t.app.carry_over(main, &mut there, false, Instant::now());
+        // The main camera is not believed any more, and the other has not found the hand yet:
+        // the pointer waits where it was.
+        assert!(about(hand_at(&mut t, main, 180.0), 0.3));
+        // The other camera has the hand further on: the pointer sets out from where it was.
+        let first = hand_at(&mut t, side, 140.0).unwrap();
+        assert!(first < 0.5, "it jumped to {first}");
+        std::thread::sleep(Duration::from_millis(1100));
+        assert!(about(hand_at(&mut t, side, 140.0), 0.7));
+        // Put back: it is believed after two seconds, and not before.
+        for (ms, through) in [(1000, Some(side)), (2500, Some(side)), (3100, None)] {
+            t.see((0, 0), (0, 0));
+            t.app.watch_camera(t0 + Duration::from_millis(ms));
+            assert_eq!(t.app.live.moved.hands_through(), through, "after {ms} ms");
+        }
+        assert_eq!(t.app.live.moved.notice(), None);
+        assert_eq!(t.app.editor.status, "Hands are with the main camera again.");
+        std::thread::sleep(Duration::from_millis(1100));
+        assert!(about(hand_at(&mut t, main, 60.0), 0.3));
+    }
+
+    #[test]
+    fn a_main_camera_that_stops_hands_over_within_a_second() {
+        let (main, side) = ("Main cam, unplugged", "Side cam, still there");
+        let mut t = live_with_hands(main, side);
+        let t0 = Instant::now();
+        t.app.watch_camera(t0);
+        t.rig.camera(0).fail_for_good("unplugged");
+        t.app.watch_camera(t0 + Duration::from_millis(100));
+        assert_eq!(t.app.live.moved.hands_through(), None, "it may be a moment");
+        t.app.watch_camera(t0 + Duration::from_millis(700));
+        assert_eq!(
+            t.app.live.moved.notice().as_deref(),
+            Some("Hands now through Side: the main one stopped.")
+        );
+        assert!(about(hand_at(&mut t, side, 140.0), 0.7));
+        // What the main camera said last is not placed any more.
+        assert!(!about(hand_at(&mut t, main, 60.0), 0.3));
+    }
+
+    #[test]
+    fn a_second_camera_that_is_there_for_the_people_is_not_taken_for_hands() {
+        let (main, side) = ("Main cam, knocked alone", "Side cam, for the people");
+        let mut t = live_with_hands(main, side);
+        let cameras = &mut t.app.editor.project.camera;
+        cameras.set_looks_at(side, lumap_core::project::LooksAt::People);
+        let t0 = Instant::now();
+        t.app.watch_camera(t0);
+        t.see((5, 0), (0, 0));
+        t.app.watch_camera(t0 + NUDGE_EVERY);
+        assert!(t.app.live.moved.lost_proof(main));
+        assert_eq!(t.app.live.moved.hands_through(), None);
+        assert_eq!(hand_at(&mut t, main, 60.0), None);
     }
 }

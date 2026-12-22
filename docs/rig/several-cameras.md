@@ -60,6 +60,28 @@ Each job goes to one camera, and only a camera with a job runs:
 So drawing at a desk does not blind the wall. Zones are drawn on the show's camera and stay
 with it. Presence never starts an action camera by itself: its one picture is yours to spend.
 
+## When the main camera is lost
+
+In a live show that follows hands, lumap notices within about a second that the main camera was
+knocked or unplugged. A picture that froze takes a few seconds to notice, and a covered lens about
+ten. A second camera then follows your hand for it, when:
+
+- its purpose is *Second view*, and it *Looks at* the wall;
+- it took part in the scan, has not been moved since, and a check has not said that it does not see
+  the projector's light.
+
+It places hands only on the projectors it was scanned with. Of several, the one that knows the most
+projectors is taken, and one that does *Beam dimming* only when there is no other as good. It goes
+on dimming all the same. A camera that is off is started for this, and the pointer is gone until it
+has started; an action camera is never started by itself.
+
+The pointer waits where it was for up to a second, then glides to where the second camera sees your
+hand, so what you hold does not jump. The status line says it: *Hands now through Sofa: the main one
+moved.* Put the main camera back and hands go back to it once it has been good for two seconds.
+
+Only the pointer goes over, with what it holds and the menus it opens on the wall. Hand paint,
+signs, zones, lights, shadows and games stay with the main camera and wait for it.
+
 ## Place by light
 
 With a *Second view* or *Audience view* camera and a scanned projector, *Place by light* lights
@@ -118,7 +140,8 @@ What each role does today:
 - *Main*: becomes the show's camera in place of the one chosen at the top of the card.
 - Only a camera with its own map from the scan places a hand, a light or a shadow on the wall. If
   you turn or mirror an extra camera afterwards, its saved scan views reorient with it automatically;
-  if the main camera is nudged during a live show, a scanned backup camera can take over hand tracking.
+  if the main camera is lost during a live show, a scanned *Second view* camera follows your hand in
+  its place (see [When the main camera is lost](#when-the-main-camera-is-lost)).
 - *Second view* and *Audience view*: join every scan. The projector shows its patterns once and
   every such camera is photographed with the main one; the scan sheet lists them under
   *Participating cameras:*. Each one's scan is kept in `<show>.scan/<projector>/views/<camera>/`.

@@ -75,11 +75,10 @@ something in it: keep your back to the projector and do not look into its lens.
 
 ## Where this stands
 
-- Not built yet: a role called *Backup*, and a one-second handover from a covered main camera
-  to a second one. The roles are *Main*, *Second view*, *Audience view*, *Drawing* and *Film
-  only*. The guide says a scanned second camera can take over hand tracking when the main one
-  is nudged in a live show; nothing in the app shows that it did. To-do:
-  `camera-a-second-camera-takes-over-softly` (the handover, and the cameras' trust table that
-  has no caller today).
+- Written, not built or run yet: in a live show that follows hands, a scanned *Second view*
+  camera takes the pointer over when the main one is knocked, unplugged or frozen, and the status
+  line says *Hands now through* and its name. To try it, turn on *Show the ring in a live show*, knock the main camera, then put it back. *See:* the ring glides to the hand within about
+  two seconds, and goes back once. A covered lens takes about ten seconds to notice. What is left (a way to act on it in the live view, the phone's line, paint and signs)
+  is in `camera-a-second-camera-takes-over-softly`. There is no role called *Backup*.
 - The to-dos this sheet named when it was written (`use-my-phone-as-a-camera`,
   `light-borrow-a-colour`, `every-camera-earns-its-say`) are not in `todo/` now.

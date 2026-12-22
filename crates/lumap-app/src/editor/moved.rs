@@ -11,10 +11,10 @@
 //! saw the light shift), one camera (it alone saw a shift), or only the daylight.
 
 use super::scan::ScanData;
-use super::vision::{Vision, Wants};
+use super::vision::Vision;
 use super::LumapApp;
-use lumap_core::project::CameraRole;
 use lumap_core::words::count;
+use lumap_session::eyes::handover::{Feed, HandSwap, SecondCamera};
 use lumap_session::eyes::NudgeTracker;
 use lumap_sources::Frame;
 use lumap_vision::placed::{CameraObservation, MoveCause};
@@ -24,6 +24,9 @@ use serde::Serialize;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+#[path = "moved_handover.rs"]
+mod handover;
 
 /// How often the camera is compared with the scans.
 pub const EVERY: Duration = Duration::from_secs(15);
@@ -188,6 +191,13 @@ pub struct Watch {
     nudge: NudgeTracker,
     takeover_note: Option<String>,
     backup_worker: Option<Vision>,
+    /// The camera that is to follow hands while the main one is lost.
+    second: Option<SecondCamera>,
+    /// What became of the main one: it "moved" or "stopped".
+    lost_how: &'static str,
+    /// Whether the main camera still shows the room, in a live show that follows hands.
+    feed: Feed,
+    swap: HandSwap,
     expect_at: Option<Instant>,
 }
 
@@ -212,12 +222,6 @@ impl Watch {
     /// True while what `camera` sees is not to be placed on the wall: it has moved.
     pub(super) fn untrusted(&self, camera: &str) -> bool {
         self.nudge.untrusted(camera)
-    }
-
-    /// Latest backup camera `Seen` report when a backup camera took over.
-    #[must_use]
-    pub fn backup_seen(&self) -> Option<super::vision::Seen> {
-        self.backup_worker.as_ref().map(Vision::seen)
     }
 
     /// Translation `(dx, dy)` to offer `"Re-align"` only when it is safe to move the main
@@ -310,23 +314,6 @@ impl LumapApp {
         v.feed_expect_from(&mut self.editor, |p| room.shadow_watchers(p), camera, delay);
     }
 
-    /// Checks whether `seen`'s camera is still trusted to place hands on the wall; if not,
-    /// hands over to a backup camera when available.
-    pub(super) fn allow_hand_cursor(&mut self, seen: &super::vision::Seen) -> bool {
-        if seen.camera.is_empty() || !self.live.moved.untrusted(&seen.camera) {
-            return true;
-        }
-        if let Some(backup) = self
-            .live
-            .moved
-            .backup_seen()
-            .filter(|b| b.camera != seen.camera && !b.hands.is_empty())
-        {
-            self.hand_cursor(&backup);
-        }
-        false
-    }
-
     /// Runs the 12-patch nudge & carry check twice a second, including in a live show.
     fn check_nudges(&mut self, now: Instant) {
         if self.optical_scan_active() || self.live.moved.nudge_next.is_some_and(|t| now < t) {
@@ -335,7 +322,7 @@ impl LumapApp {
         self.live.moved.nudge_next = Some(now + NUDGE_EVERY);
         let scans = self.editor.scans.ready();
         if scans.is_empty() {
-            self.live.moved.backup_worker = None;
+            self.live.moved.end_handover();
             return;
         }
         let main_cam = self.camera_device();
@@ -368,49 +355,7 @@ impl LumapApp {
                 .nudge
                 .update(&key, ptr, ew, eb, ec, gray, now);
         }
-        if !self.editor.show_mode
-            || !main_cam
-                .as_deref()
-                .is_some_and(|m| self.live.moved.nudge.untrusted(m))
-        {
-            self.live.moved.takeover_note = None;
-            self.live.moved.backup_worker = None;
-            return;
-        }
-        let backup = views.into_iter().find(|s| {
-            let k = s.hub_key();
-            s.role == CameraRole::SecondView
-                && !self.live.moved.nudge.untrusted(&k)
-                && scans.iter().any(|sc| sc.eye(&k).is_some())
-                && self.camera.stream(&k).is_some()
-        });
-        let Some(slot) = backup else {
-            self.live.moved.backup_worker = None;
-            return;
-        };
-        let k = slot.hub_key();
-        let main_name = self.editor.project.camera.main_camera_name();
-        let note = format!("{main_name} was moved. {} has taken over.", slot.name);
-        if self.live.moved.takeover_note.as_deref() != Some(&note) {
-            self.live.moved.takeover_note = Some(note.clone());
-            self.editor.status = note;
-        }
-        if let Some(stream) = self.camera.ensure(&k, now) {
-            let w = &mut self.live.moved;
-            if w.backup_worker
-                .as_ref()
-                .is_none_or(|v| v.camera() != k || !v.watches(&stream))
-            {
-                w.backup_worker = Some(Vision::start(&k, stream, super::vision::models_dir()));
-            }
-            if let Some(v) = &w.backup_worker {
-                v.want(Wants {
-                    hands: true,
-                    spot: true,
-                    ..Wants::default()
-                });
-            }
-        }
+        self.choose_hands_camera(main_cam.as_deref());
     }
 
     /// Compares the camera with the scans now and then, when the camera is on anyway and no
@@ -420,7 +365,9 @@ impl LumapApp {
         if self.live.moved.view != view {
             self.live.moved.turned(view);
         }
+        self.watch_feed(now);
         self.check_nudges(now);
+        self.keep_second_camera(now);
         let w = &mut self.live.moved;
         if w.receive() {
             if let Some(why) = w.multicam_cause.as_ref().and_then(diagnosis) {
