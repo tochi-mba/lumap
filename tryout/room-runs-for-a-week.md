@@ -6,32 +6,64 @@ priority: 2
 area: ambient
 gear: [projector]
 session: overnight-ambient
-todos: [room-runs-for-a-week]
+todos: [wire-or-remove-what-nothing-reads]
 added: 2026-12-22
 last_tested: ""
 ---
 
+Takes 15 minutes to set up, one night, and 10 minutes in the morning. Step 3 needs the
+internet off for two hours: do it when nobody needs it. Step 2 ends programs in Task Manager:
+end only the PowerShell ones lumap started (they are listed under lumap), nothing else.
+
 ## Setup
 
-- An ambient scene with a *Weather forecast* (internet allowed, a town typed), a *System HUD* and the notification banner, live on the projector.
+- An ambient scene with a *Weather forecast* (internet allowed, a town typed), a *System HUD*
+  and the notification banner, live on the projector.
+- Write down the time you start.
 
 ## Steps to try
 
-1. Look at the top card in **Ambient**: it says *Room health: all well*.
-2. In Task Manager end the PowerShell processes that lumap started. Wait ten seconds, then send yourself a notification.
-3. Switch the internet off for two hours, then on again.
-4. Leave the room on overnight, with the computer asleep for part of it and the projector off.
-5. Make an automation with *Wi-Fi lost*, then switch the Wi-Fi off.
+1. Open **Ambient** and look at the top card. *See:* *Room health: all well*.
+2. Open Task Manager, find lumap, open its group and end the PowerShell processes under it.
+   Wait ten seconds, then send yourself a notification. *See:* the notification on the wall;
+   the gauges and the song's name are back within seconds; no black window flashes up.
+3. Switch the internet off for two hours, then on again. *See, while off:* the forecast stays,
+   fainter, with *as of* and a time. *See, after:* a fresh forecast within 15 minutes.
+4. Leave the room on overnight. Let the computer sleep for part of the night and switch the
+   projector off. In the morning wake both. *See:* the room as it was, on the projector, with
+   today's weather.
+5. On the right rail open **Automations** and add the ready-made rule *Wi-Fi lost -> Wall
+   notice*. Switch the Wi-Fi off. *See:* the notice within half a minute.
 
 ## What good looks like
 
 - No black window ever flashes up over the wall.
-- The notification of step 2 reaches the wall; gauges and song are back within seconds.
-- The forecast stays, fainter, with *as of* and a time, and is fresh within 15 minutes of the internet coming back.
-- In the morning the room is as it was, on the projector, with today's weather.
-- The automation of step 5 starts within half a minute.
+- A helper that was ended comes back by itself, and *Room health* said so meanwhile.
+- An old forecast always says how old it is.
+- In the morning the room is on the projector, not on the laptop's own screen.
+
+## What a fail looks like, and what to note
+
+- A black window over the wall. Gauges that stay empty. A forecast from yesterday with no
+  *as of*. The room on the wrong screen in the morning.
+- Note: the times, the *Room health* card's words (a photo), a photo of the wall, and the
+  logs in `%LOCALAPPDATA%\lumap\logs` from that night. **Menu > Help > Save a report** after
+  the next start gives the report of the night's run.
 
 ## Edge cases to poke
 
 - Type a town that does not exist: the wall shows *--*, and the widget's settings and *Room health* say why.
 - Unplug the projector for the night and plug it in again in the morning.
+- Leave it for three days, not one, and look at the memory lumap uses in Task Manager each
+  morning: note the number.
+
+## Back to normal
+
+- Internet and Wi-Fi on, the projector on, remove the test rule, and type your real town back.
+
+## Where this stands
+
+- `wire-or-remove-what-nothing-reads` says the Wi-Fi automation card does nothing when filled
+  in. If step 5 shows nothing, write that on that to-do: it is known, not new.
+- The to-do this sheet named when it was written, `room-runs-for-a-week`, is not in `todo/`
+  now; the feature is in the app.

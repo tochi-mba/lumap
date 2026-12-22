@@ -54,9 +54,10 @@ Grouped by physical setup so you only wire up each piece of gear once:
 3. **`audio-rig`**: Speaker knock calibration (`Find my speakers`), surround
    propagation, surface-anchored clock chimes, Spatial Soundboard mini-map,
    and Gyro pointer spatial audio.
-4. **`camera-and-scan`**: Phone as a camera, Borrow a Colour, multi-camera
-   trust/handoff, dark-room presence, Vision OSC multi-hand/touch, and Kinect
-   depth bridge.
+4. **`camera-and-scan`**: Phone as a camera, Borrow a Colour, Wi-Fi cameras and
+   their password, Scan the room and Fit all to scan, Snap to edges, Try your
+   hands, dark-room presence and Vision OSC multi-hand/touch. (The Kinect depth
+   bridge is not built: see `todo/kinect-decide-wire-or-say-not-yet.md`.)
 5. **`party-multiplayer`**: Up to 8 phones as players, Crowd voting & Cheer
    pulses, Adaptive Room Game Kit (`stage.json` v2 + spatial audio OSC), and
    controller gyro radial menus & grab/snap.
@@ -82,7 +83,7 @@ python scripts/tryout.py pass studio-top-bar-and-press-preview --note "All toggl
 python scripts/tryout.py fail hidden-strip-lights-and-shadow-gap --note "Gap slider clipped at 20 px on angled shelf" --make-todo
 
 # Skip or reset a card
-python scripts/tryout.py skip dark-room-presence-and-kinect-bridge --note "Kinect USB adapter not plugged in today"
+python scripts/tryout.py skip dark-room-presence-and-kinect-bridge --note "no dark room today"
 python scripts/tryout.py reset hidden-strip-lights-and-shadow-gap
 
 # Validate all cards

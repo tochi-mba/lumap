@@ -1,42 +1,90 @@
 ---
 id: wifi-camera-bodycam-zc-m11
-title: Test Wi-Fi body camera (ZC_M11), LAN RTSP/MJPEG stream URLs, and legacy ActionCam_ regression
+title: A Wi-Fi body camera (ZC_M11), a camera at an address with its password, and the old ActionCam
 status: untested
 priority: 1
 area: camera
 gear: [webcam, phone]
 session: camera-and-scan
-todos: [wifi-camera-discovery-and-any-ssid-join, wifi-camera-universal-rtsp-mjpeg-backend, wifi-camera-auto-probe-and-lan-discovery, wifi-camera-ui-rename-and-guided-setup, docs-wifi-cameras-guide-and-terms]
+todos: [docs-wifi-cameras-guide-and-terms, helpers-back-off-and-hide]
 added: 2026-12-18
 last_tested: ""
 ---
 
+Takes about 40 minutes. Joining the camera's Wi-Fi takes this computer off your home Wi-Fi
+unless you have a second Wi-Fi adapter: do it with no show running, and expect the phone
+remote and the internet to drop meanwhile.
+
 ## Setup
 
-- Power on the Wi-Fi body camera (`ZC_M11_0123456789ab` or another Wi-Fi body/action cam) and turn on its Wi-Fi mode so the SSID + `WPA2: 12345678` screen is visible.
-- Ideally plug in a second USB Wi-Fi adapter so your main Wi-Fi adapter stays on your home router (keeping phone remote + internet alive), OR test single-adapter joining while no projector windows are open.
-- Optional: also have an Android phone running **IP Webcam** or an RTSP/ONVIF camera on your LAN to verify **Network camera / URL** mode.
+- The Wi-Fi body camera (`ZC_M11_` and twelve letters and digits) switched on, in its Wi-Fi
+  mode, so its screen shows the network's name and the password `12345678`.
+- Better: a second USB Wi-Fi adapter, so the main one stays on your router.
+- Optional: an Android phone running the app *IP Webcam*, or another camera on your network
+  that has an `rtsp://` or `http://` address, and one that asks for a user name and password.
+- No projector window open, and not live.
 
 ## Steps to try
 
-1. Open lumap **Rig -> Camera -> Wi-Fi cameras (Rig)** and click **Scan nearby Wi-Fi**.
-2. Confirm `ZC_M11_0123456789ab` appears under **Likely cameras** with a **Body / Action cam** badge and signal percentage (and other router SSIDs remain reachable under **Other nearby Wi-Fi**).
-3. Click **Join ZC_M11_0123456789ab**, tap the **Use 12345678** chip (or type the WPA2 password shown on the camera), accept any adapter confirmation if shown, and wait for the gateway & auto-probe step.
-4. Inspect the probe result: either click **Add Wi-Fi camera** if a live 1-frame preview appears, OR press **Copy probe report** if that firmware uses a locked proprietary protocol.
-5. Switch to the **Network camera / URL** tab, run **Find cameras on this network** (ONVIF) or enter a direct `rtsp://` / `http://` MJPEG URL (e.g. phone IP Webcam `http://<phone-ip>:8080/video`), click **Test stream**, and add it as a camera slot.
-6. Confirm **Look through it**, **Rotate left/right**, **Mirror**, and **Remove** work on the new `Wi-Fi camera` slot, and check there is NO false `"take its battery out"` warning on a standard RTSP/HTTP camera.
-7. Regression check (when you also have the `ActionCam_*` camera handy): verify `ActionCam_*` still shows the Generalplus keep-alive/exposure UI and connects normally.
+1. Open **Rig**. On the *Camera* card open **Wi-Fi cameras** and press **Scan nearby Wi-Fi**.
+   *See:* the camera under **Likely cameras** with a **Body / Action cam** badge and its signal
+   in per cent; your router under *Other nearby Wi-Fi*.
+2. Press **Join** with the camera's name. Press the **Use 12345678** chip (or type the password
+   on the camera's screen). Say yes if it asks about the adapter. *See:* it joins, then looks
+   for the camera's picture by itself.
+3. Read the result. *See:* either a still picture from the camera with **Add Wi-Fi camera**, or
+   a list of what answered with **Copy probe report**. Press whichever is there.
+4. Open the tab **Network camera / URL**. Press **Find cameras on this network**, or type an
+   address (the phone's *IP Webcam* shows one, ending `:8080/video`). Press **Test stream**.
+   *See:* a still picture. Add it.
+5. On the new camera's row press *Look through it*, *Rotate left*, *Rotate right*, tick
+   *Mirror*. *See:* the picture turns each time.
+6. Type the address of the camera that needs a password. *See:* its row says *needs its
+   password*, with boxes. Type them, tick **Remember it on this computer**, press **Use this
+   password**. Close lumap and open it. *See:* that camera opens by itself.
+7. Press **Forget password** on its row. Close and open lumap. *See:* it asks again.
+8. If you still have the old `ActionCam_` camera: join it the same way. *See:* its own
+   keep-alive and exposure controls, as before.
 
 ## What good looks like
 
-- `ZC_M11_*` shows up immediately without hiding non-`ActionCam_` SSIDs, joins cleanly using the WPA2 password (with adapter safety warning honored), and never hardcodes `192.168.100.1`.
-- If the bodycam speaks standard RTSP/HTTP/Viidure/Novatek, lumap detects the stream, shows a crisp 1-frame preview, and streams continuously in **Look through** and scans.
-- If the bodycam firmware locks video to a proprietary mobile-app UDP protocol, lumap clearly reports which ports answered (**Copy probe report** copies the report) instead of timing out silently on `192.168.100.1`.
-- LAN RTSP / HTTP MJPEG URLs stream smoothly with low latency, reconnect after temporary dropouts, and never leak passwords into `.lumap.toml` or logs.
+- `ZC_M11_...` shows at once, other networks are not hidden, and it joins with the password.
+- A camera that speaks a usual language gives a sharp still picture and then a steady stream
+  in *Look through it* and in a scan.
+- A camera that only talks to its own phone app says so, with which ports answered, instead of
+  waiting for ever.
+- No password is in the show's file (open `<show>.lumap.toml` in Notepad and search for it),
+  in the status line or in the log.
+- There is no *take its battery out* advice for an ordinary network camera.
+
+## What a fail looks like, and what to note
+
+- A spinner that never ends. The home Wi-Fi not coming back after you leave the camera's.
+- A password in the show's file, in a message or in the log.
+- Note: press **Copy probe report** and paste it into a file; the camera's model and firmware;
+  the status line; and the newest log in `%LOCALAPPDATA%\lumap\logs`.
 
 ## Edge cases to poke
 
-- Enter a wrong Wi-Fi password on purpose and verify lumap shows a clear password error and stays ready to retry without leaving a stale broken state.
-- Add a second USB Wi-Fi adapter and verify joining `ZC_M11_*` on the spare adapter keeps internet and Phone Remote connected on the main adapter.
-- Enter a camera URL that requires Basic/Digest auth (`401`): verify lumap asks for Username/Password cleanly and scrubs the password from error text, slot badges, and `.lumap.toml`.
-- Try opening a **Projector window** or **Show mode** and verify Wi-Fi switching stays disabled so a live show's network cannot accidentally drop.
+- A wrong Wi-Fi password on purpose: a clear message, and it is ready to try again.
+- With the second adapter: joining the camera on it keeps the internet and the phone remote
+  alive on the first.
+- A wrong camera password: lumap sends it once and stops (many cameras lock after a few).
+  **Try it again** sends the same one once more.
+- Open a projector window, or go live, and look at the Wi-Fi buttons: they are off, so a show's
+  network cannot drop.
+- Switch the camera off while lumap looks through it.
+
+## Back to normal
+
+- Join your home Wi-Fi again (Windows' Wi-Fi menu) and check the internet works. Remove the
+  test cameras from the card (*Remove*). Press **Forget password** for each address listed
+  under the cameras. Unplug the second adapter.
+
+## Where this stands
+
+- The to-dos this sheet named when it was written (`wifi-camera-discovery-and-any-ssid-join`,
+  `wifi-camera-universal-rtsp-mjpeg-backend`, `wifi-camera-auto-probe-and-lan-discovery`,
+  `wifi-camera-ui-rename-and-guided-setup`) are not in `todo/` now; the features are in the
+  app. Open: `docs-wifi-cameras-guide-and-terms`, `helpers-back-off-and-hide`.
+- Steps 6 and 7 are the network-camera password, which had no sheet of its own.

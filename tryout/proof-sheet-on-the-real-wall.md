@@ -6,37 +6,70 @@ priority: 2
 area: show
 gear: [projector, webcam]
 session: camera-and-scan
-todos: [proof-sheet]
+todos: []
 added: 2026-12-20
 last_tested: ""
 ---
 
+Takes about 25 minutes. The wall steps through every cue by itself: if a cue flashes, it
+flashes here too. Do not look into the projector's lens.
+
 ## Setup
 
-- A scanned room with at least three mapped surfaces on the real projector, and a show with two or more cues.
-- The camera that made the scan still in place and sending pictures; the room dark enough for a scan.
-- Open the projector window (the button says *open a projector first* otherwise).
+- A scanned room with at least three mapped surfaces on the real projector, and a show with two
+  or more cues. Save it first.
+- The camera that made the scan still in place and sending pictures; the room dark enough for
+  a scan.
+- The projector's window open (the button says *open a projector first* otherwise). Not live.
+- A sheet of card to cover part of the projector's light.
 
 ## Steps to try
 
-1. In **Perform**, press **Show me how it looks** and stay out of the camera's view.
-2. Watch it step through the cues: each one should settle (fade done) before the photo is taken.
-3. Read the **Proof sheet** card: the surfaces are listed worst first, each with its mark and a fix.
-4. Open the saved sheet (`proof/proof-<time>.png` in the lab's output folder) and compare "meant" against "camera saw" for each scene.
-5. Nudge one surface's corner about 12 px off its real edge, press **Show me how it looks** again, and check that surface now comes first, marked off its edge, with a fix that moves it back.
-6. Cover one surface's light (a sheet of card in front of the lens part that lights it), run it again, and check it comes first as nothing arrived, with a closer scan as its fix.
-7. Run it once more while you stand in the camera's view, then step out after about 10 s.
+1. Open **Perform** (key `5`), press **Show me how it looks**, and stay out of the camera's
+   view. *See:* the wall goes through the cues one by one and waits at each.
+2. Watch a cue with a long fade. *See:* the fade finishes before the wall moves on.
+3. Read the **Proof sheet** card when it appears. *See:* the surfaces listed worst first, each
+   with its mark and what to do about it.
+4. Open the saved picture, `proof-<time>.png` in the folder `proof`, and compare "meant" with
+   "camera saw" for each scene.
+5. In **Design** drag one surface's corner about 12 pixels off its real edge. Go back to
+   Perform and press **Show me how it looks** again.
+6. Put the corner back (`Ctrl+Z`). Hold the card in front of the part of the lens that lights
+   one surface, and run it again.
+7. Run it once more while you stand in the camera's view, and step out after about 10 seconds.
+   *See:* the status line says *Someone is in view - waiting up to 20 s for a clear view.*
 
 ## What good looks like
 
-- No photo is taken mid-fade; each scene's photo shows the cue it names.
-- The 12 px surface and the covered surface are both named before the good ones, with the right fix for each.
-- While you stand in view the status says *Someone is in view - waiting up to 20 s for a clear view.*; when you step out within 20 s it takes the photo without you in it.
-- With Co-Pilot photo permission off, the sheet stays on the computer only (the answer says the photos stayed local).
+- No photo is taken in the middle of a fade; each scene's photo shows the cue it names.
+- Step 5: the moved surface comes first, marked off its edge, with a fix that moves it back.
+- Step 6: the covered surface comes first, as nothing arrived, with a closer scan as its fix.
+- Step 7: the photo is taken once you are out, without you in it.
+- With the Co-Pilot's photo permission off, the sheet stays on this computer, and says so.
+
+## What a fail looks like, and what to note
+
+- A photo of a half-faded cue, or of the wrong cue.
+- A good surface named before the moved or the covered one.
+- The show left on another cue than it was on, or changed.
+- Note: the `proof-<time>.png`, a phone photo of the wall for the same cue, the words on the
+  card, the status line, and the newest log in `%LOCALAPPDATA%\lumap\logs`.
 
 ## Edge cases to poke
 
-- Stay in view for longer than 20 s: it should capture anyway and say the person stayed in view.
-- Run it on a show with no scan: it should give photos only, without marks, and not fail.
-- Run it with daylight on the wall: check whether surfaces are wrongly marked too dim or too bright.
-- Press it while a show is running live: it should refuse with a plain sentence.
+- Stay in view for longer than 20 seconds: it takes the photo anyway and says the person stayed
+  in view.
+- A show with no scan: photos only, without marks, and no failure.
+- Daylight on the wall: check whether surfaces are wrongly marked too dim or too bright.
+- Press it while a show runs live: it refuses with a plain sentence.
+- Press **Blackout**, or `Escape`, while it steps through the cues.
+
+## Back to normal
+
+- Press *Dismiss* on the card. Check the cue list is on the cue you left it on. Take the card
+  away from the lens.
+
+## Where this stands
+
+- The to-do this sheet named when it was written, `proof-sheet`, is not in `todo/` now; the
+  feature is in the app. An open to-do near it: `the-proof-pass`.
