@@ -129,7 +129,7 @@ function phoneStore() {
 // The whole page with its "?", opened by a phone that has `storage`.
 const visit = (options = {}) => load({
   panels: ['remote-terms.js'],
-  version: '1.0.0',
+  words: 'a1',
   replies: { '/remote-terms.json': { status: 200, body: SERVED } },
   ...options,
 });
@@ -144,7 +144,7 @@ async function askGo(h) {
   return panelOf(h, goMark(h)).textContent;
 }
 
-test('the second visit opens a "?" with no fetch, and a new version of lumap fetches again', async () => {
+test('the second visit opens a "?" with no fetch, and a lumap with another list fetches again', async () => {
   const storage = phoneStore();
   const first = visit({ storage });
   assert.ok((await askGo(first)).includes(term('GO').says));
@@ -155,7 +155,7 @@ test('the second visit opens a "?" with no fetch, and a new version of lumap fet
   assert.equal(listReads(second), 0);
 
   const told = SERVED.map(t => (t.name === 'GO' ? { ...t, says: 'The new sentence for it.' } : t));
-  const updated = visit({ storage, version: '1.1.0', replies: { '/remote-terms.json': { status: 200, body: told } } });
+  const updated = visit({ storage, words: 'b2', replies: { '/remote-terms.json': { status: 200, body: told } } });
   assert.ok((await askGo(updated)).includes('The new sentence for it.'));
   assert.equal(listReads(updated), 1);
   assert.equal(storage.size, 1, 'the old list is not left behind');
@@ -166,8 +166,8 @@ test('with the computer away a kept list still opens, and with none the "?" says
   await askGo(visit({ storage }));
   assert.ok((await askGo(visit({ storage, down: true }))).includes(term('GO').says));
 
-  // Another version's list is thrown away, not shown as if it were this one's.
-  const old = visit({ storage, down: true, version: '1.1.0' });
+  // Another list is thrown away, not shown as if it were this one's.
+  const old = visit({ storage, down: true, words: 'b2' });
   assert.equal(await askGo(old), NOT_LOADED);
   assert.equal(storage.size, 0);
   // It is asked for again on the next tap, once the computer is back.
@@ -178,7 +178,7 @@ test('with the computer away a kept list still opens, and with none the "?" says
   // A phone that keeps nothing, or whose kept text is spoiled, is no worse off than before.
   const refuses = () => { throw new Error('not allowed'); };
   assert.ok((await askGo(visit({ storage: { getItem: refuses, setItem: refuses, removeItem: refuses } }))).includes(term('GO').says));
-  storage.setItem('lumap.terms.v1', '{"version":"1.0.0","list":[{}]}');
+  storage.setItem('lumap.terms.v1', '{"words":"a1","list":[{}]}');
   assert.ok((await askGo(visit({ storage }))).includes(term('GO').says));
 });
 
@@ -250,4 +250,26 @@ test('the full link, which shows no name, gets the words from the "?" of the cue
   h.tap(h.$('words-close'));
   assert.equal(h.document.activeElement, open);
   assert.deepEqual(h.posts(), []);
+});
+
+test('what a phone reads before it is let in never says which lumap this is', () => {
+  const read = path => fs.readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+  const [, version] = /^version = "([^"]+)"/m.exec(read('Cargo.toml'));
+  const assets = 'crates/lumap-control/assets/';
+  const files = fs.readdirSync(new URL(`../../${assets}`, import.meta.url)).filter(f => /^remote.*\.(js|html|css)$/.test(f));
+  assert.ok(files.length > 20);
+  files.forEach(f => assert.ok(!read(assets + f).includes(version), f));
+  assert.ok(!read(`${assets}remote-terms.js`).includes('LUMAP_VERSION'));
+  assert.ok(!read('crates/lumap-control/src/web/assets.rs').includes('LUMAP_VERSION'), 'nor is it put in front of the script');
+});
+
+test('a kept list is only ever text, and its links only web pages', async () => {
+  const storage = phoneStore();
+  const list = [{ name: 'GO', says: '<img src=x onerror=alert(1)>', url: 'javascript:alert(1)' }];
+  storage.setItem('lumap.terms.v1', JSON.stringify({ words: 'a1', list }));
+  const h = visit({ storage });
+  assert.ok((await askGo(h)).includes('<img src=x onerror=alert(1)>'));
+  const { id } = panelOf(h, goMark(h));
+  assert.equal(h.all(`#${id} img`).length, 0);
+  assert.equal(h.all(`#${id} .term-link`).length, 0);
 });

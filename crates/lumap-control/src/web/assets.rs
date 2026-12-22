@@ -69,13 +69,8 @@ pub const PAGE_ROOM_WALK_JS: &str = include_str!("../../assets/remote-room-walk.
 pub const PAGE_CROWD_JS: &str = include_str!("../../assets/remote-crowd.js");
 
 /// The "?" marks on the cards: what a named thing is, from the same list as the docs, served at
-/// `/remote-terms.js`. It opens with lumap's version, by which the phone keeps the list.
-pub const PAGE_TERMS_JS: &str = concat!(
-    "globalThis.LUMAP_VERSION = '",
-    env!("CARGO_PKG_VERSION"),
-    "';\n",
-    include_str!("../../assets/remote-terms.js")
-);
+/// `/remote-terms.js` ([`terms_js`]).
+pub const PAGE_TERMS_JS: &str = include_str!("../../assets/remote-terms.js");
 
 /// One term as the phone page gets it: the name, its older names, the sentence of
 /// `docs/terms.json` and the public docs address of its `goes_to`.
@@ -88,6 +83,7 @@ struct PhoneTerm<'a> {
 }
 
 static TERMS_FOR_PHONE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static TERMS_JS_FOR_PHONE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// The whole of `docs/terms.json` for the phone's "?" marks, served at `/remote-terms.json`.
 /// Made once from `lumap_core::terms`, so the phone says what the docs and the editor say.
@@ -104,6 +100,23 @@ pub fn terms_json() -> &'static str {
             })
             .collect();
         serde_json::to_string(&terms).unwrap_or_else(|_| "[]".into())
+    })
+}
+
+/// [`PAGE_TERMS_JS`] as it is served: it opens with a number made from the list
+/// ([`terms_json`]), by which the phone knows whether the list it kept is still this one. Any
+/// phone may read this file before it is let in, so it never says lumap's version; the number
+/// tells no more than the list, which is served beside it.
+#[must_use]
+pub fn terms_js() -> &'static str {
+    use std::hash::Hasher;
+    TERMS_JS_FOR_PHONE.get_or_init(|| {
+        let mut list = std::collections::hash_map::DefaultHasher::new();
+        list.write(terms_json().as_bytes());
+        format!(
+            "globalThis.LUMAP_WORDS = '{:016x}';\n{PAGE_TERMS_JS}",
+            list.finish()
+        )
     })
 }
 
@@ -133,7 +146,7 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote-trackpad.js" => Some(("text/javascript; charset=utf-8", PAGE_TRACKPAD_JS)),
         "/remote-room-walk.js" => Some(("text/javascript; charset=utf-8", PAGE_ROOM_WALK_JS)),
         "/remote-crowd.js" => Some(("text/javascript; charset=utf-8", PAGE_CROWD_JS)),
-        "/remote-terms.js" => Some(("text/javascript; charset=utf-8", PAGE_TERMS_JS)),
+        "/remote-terms.js" => Some(("text/javascript; charset=utf-8", terms_js())),
         "/remote-terms.json" => Some(("application/json; charset=utf-8", terms_json())),
         _ => None,
     }
@@ -212,18 +225,17 @@ mod tests {
         );
         assert_eq!(
             static_asset("/remote-terms.js").map(|(_, text)| text),
-            Some(PAGE_TERMS_JS)
+            Some(terms_js())
         );
     }
 
     #[test]
-    fn the_phone_keeps_the_list_by_lumaps_version() {
-        let first = format!(
-            "globalThis.LUMAP_VERSION = '{}';\n",
-            env!("CARGO_PKG_VERSION")
-        );
-        assert!(PAGE_TERMS_JS.starts_with(&first));
-        assert!(PAGE_TERMS_JS.contains("root.LUMAP_VERSION"));
+    fn the_phone_keeps_the_list_by_the_list_itself_and_no_stranger_reads_the_version() {
+        let served = terms_js();
+        assert!(served.starts_with("globalThis.LUMAP_WORDS = '"));
+        assert!(served.ends_with(PAGE_TERMS_JS));
+        assert!(PAGE_TERMS_JS.contains("root.LUMAP_WORDS"));
+        assert!(!served.contains(env!("CARGO_PKG_VERSION")));
     }
 
     #[test]

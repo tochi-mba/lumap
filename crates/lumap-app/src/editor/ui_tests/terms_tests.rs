@@ -15,7 +15,7 @@ fn nw_terms() -> BTreeMap<String, &'static str> {
         .flat_map(|term| {
             std::iter::once(&term.name)
                 .chain(&term.also)
-                .map(|spelling| (spelling.to_ascii_lowercase(), term.name.as_str()))
+                .map(move |spelling| (spelling.to_ascii_lowercase(), term.name.as_str()))
         })
         .collect()
 }

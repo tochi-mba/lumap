@@ -380,7 +380,7 @@ export function showState(over = {}) {
 
 // Loads the page. `options`: `search` (the link's query), `eventSource: false`, `vibrate`,
 // `wakeLock` (true or 'refused'), `speech` (true, 'local' or 'local-throws'), `sensor`, `secure` (what `isSecureContext` says;
-// left out, the page is not told), `hostname`, `storage` (what `localStorage` is), `version` (lumap's, for the word list), `replies` (`{url: {status, body}}`, there before the
+// left out, the page is not told), `hostname`, `storage` (what `localStorage` is), `words` (the number of lumap's word list), `replies` (`{url: {status, body}}`, there before the
 // page asks anything), `down` (lumap cannot be reached from the start).
 export function load(options = {}) {
   const clock = makeClock();
@@ -598,7 +598,7 @@ export function load(options = {}) {
   };
   if (options.eventSource !== false) sandbox.EventSource = FakeStream;
   if (options.storage) sandbox.localStorage = options.storage;
-  if (options.version) sandbox.LUMAP_VERSION = options.version; // what the served remote-terms.js opens with
+  if (options.words) sandbox.LUMAP_WORDS = options.words; // what the served remote-terms.js opens with
   if (options.sensor) sandbox.AmbientLightSensor = FakeSensor;
   // The panels hang their names on `window`, which in a browser is the page itself.
   if (options.panels) {

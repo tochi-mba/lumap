@@ -2,7 +2,7 @@
 // gets one small "?" at its top right; a tap opens, under the card's title, the sentence the
 // docs and the editor say for each name, and a link to its page. The sentences come from lumap
 // on the computer (/remote-terms.json, made from docs/terms.json), fetched on the first tap
-// only and then kept on the phone for as long as lumap is the same version. A "?" never sends
+// only and then kept on the phone for as long as lumap has the same list. A "?" never sends
 // anything to the wall, and a page with no network still works from the kept list: the link is
 // dead then, nothing else.
 //
@@ -52,23 +52,24 @@
   const isList = body => Array.isArray(body) && body.length > 0
     && body.every(t => t && typeof t.name === 'string' && typeof t.says === 'string');
 
-  // The list kept on this phone, for one version of lumap: another version's is thrown away.
+  // The list kept on this phone, by the number lumap gave it (LUMAP_WORDS): another list is
+  // thrown away.
   // A phone that keeps nothing (a private window) asks lumap each visit, as before.
-  function keeper(version, store) {
+  function keeper(words, store) {
     return {
       read() {
         try {
-          const text = version && store ? store.getItem(KEPT_KEY) : null;
+          const text = words && store ? store.getItem(KEPT_KEY) : null;
           if (!text) return null;
           const kept = JSON.parse(text);
-          if (kept && kept.version === version && isList(kept.list)) return kept.list;
+          if (kept && kept.words === words && isList(kept.list)) return kept.list;
           store.removeItem(KEPT_KEY);
         } catch (_e) { /* not readable: the same as none */ }
         return null;
       },
       write(list) {
         try {
-          if (version && store) store.setItem(KEPT_KEY, JSON.stringify({ version, list }));
+          if (words && store) store.setItem(KEPT_KEY, JSON.stringify({ words, list }));
         } catch (_e) { /* full or not allowed */ }
       },
     };
@@ -153,7 +154,7 @@
 
   function mount(doc, deps = {}) {
     const fetchFn = deps.fetch || (typeof fetch === 'function' ? fetch : null);
-    const kept = keeper(deps.version || root.LUMAP_VERSION, deps.store || phoneStore());
+    const kept = keeper(deps.words || root.LUMAP_WORDS, deps.store || phoneStore());
     let list = kept.read();
     let loading = null;
 
@@ -191,7 +192,8 @@
         const says = doc.createElement('span');
         says.textContent = ` ${entry.says} `;
         p.append(says);
-        if (entry.url) {
+        // A kept list is only as good as the phone it was kept on: no link but a web page's.
+        if (/^https:\/\//.test(entry.url)) {
           const a = doc.createElement('a');
           a.className = 'term-link';
           a.setAttribute('href', entry.url);
