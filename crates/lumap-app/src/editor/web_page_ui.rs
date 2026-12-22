@@ -171,7 +171,18 @@ fn meaning(q: &WindowQuestion) -> String {
 /// Said under the buttons while a yes could be a phone's own click.
 pub(super) const PHONE_HANDS: &str =
     "A phone used this computer a moment ago, so a yes does not count yet. \
-     Wait a second, then answer with the computer's own mouse.";
+     Wait a second, then answer with the computer's own mouse or keyboard.";
+
+/// The same, for a question the owner can also answer on the page of their own phone.
+pub(super) const PHONE_HANDS_ASK: &str =
+    "A phone used this computer a moment ago, so a yes does not count yet. \
+     Wait a second, then answer with the computer's own mouse or keyboard, \
+     or answer on the lumap page of your own phone.";
+
+/// The same, on a control that takes a person's press and asks nothing.
+pub(super) const PHONE_HANDS_PRESS: &str =
+    "A phone used this computer a moment ago, so this does not count yet. \
+     Wait a second, then press it with the computer's own mouse or keyboard.";
 
 /// A click or key of this frame can be a phone's.
 #[derive(Clone, Copy)]

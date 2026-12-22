@@ -207,6 +207,10 @@ run spends money. `CompanionAsk` holds the one request waiting for a yes; "yes" 
 spoken, **Yes, do it** under the talk box, or `Editor::approve_companion_ask` answers it, and
 `may_say_yes` lets only `owner`, `phone` and `voice` approve. A question lapses after
 `ASK_LAPSES_AFTER_SECS` (60 s) and the companion says nothing was done; a late yes runs nothing.
+The remote's trackpad and keyboard arrive in lumap's window like a person's mouse and keys, so
+while a phone's hands are on this computer (`web_page_ui::is_a_phone`, from
+`Editor::look_for_phone_hands`) every control in the window that takes a yes is greyed out, and a
+"yes" typed then in the talk box is not sent (`companion_tell_ui::send_draft`).
 While one waits, a new question from an outside AI or the Co-Pilot is refused with a sentence, and
 one from the owner, a phone or a voice replaces it by saying which question now waits. Each
 question has an `id`: **Yes, do it** and **No, leave it** answer the question they were drawn for

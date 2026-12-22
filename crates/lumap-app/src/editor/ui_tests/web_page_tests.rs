@@ -17,7 +17,7 @@ use std::time::Duration;
 
 const PAGE: u64 = 21;
 
-type Ui = Harness<'static, LumapApp>;
+pub(super) type Ui = Harness<'static, LumapApp>;
 
 fn rig() -> (Ui, FakeDesktop, Arc<FakeBrowser>) {
     let mut project = demo_project();
@@ -62,7 +62,7 @@ fn shows_a_page(h: &Ui) -> bool {
         .is_some_and(|s| matches!(s.kind, lumap_core::project::SourceKind::Screen(_)))
 }
 
-fn wait(h: &mut Ui, what: &str, f: impl Fn(&Ui) -> bool) {
+pub(super) fn wait(h: &mut Ui, what: &str, f: impl Fn(&Ui) -> bool) {
     for _ in 0..1000 {
         h.step();
         if f(h) {
@@ -75,7 +75,7 @@ fn wait(h: &mut Ui, what: &str, f: impl Fn(&Ui) -> bool) {
 
 /// Starts the remote with a phone list of its own and gives the key of a phone paired with a
 /// PIN for the Full remote.
-fn paired_phone(h: &mut Ui, phones: &std::path::Path) -> String {
+pub(super) fn paired_phone(h: &mut Ui, phones: &std::path::Path) -> String {
     let editor = &mut h.state_mut().editor;
     editor.use_phone_store_dir(phones);
     editor.start_ephemeral_remote();
@@ -106,12 +106,12 @@ fn ask_to_open_now(h: &Ui, key: Option<&str>, url: &str) {
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 }
 
-fn enabled(h: &Ui, label: &str) -> bool {
+pub(super) fn enabled(h: &Ui, label: &str) -> bool {
     !h.get_by_label(label).accesskit_node().is_disabled()
 }
 
 /// Presses `label` once the question takes an answer.
-fn press_when_ready(h: &mut Ui, label: &str) {
+pub(super) fn press_when_ready(h: &mut Ui, label: &str) {
     wait(h, label, |h| {
         h.query_by_label(label).is_some() && enabled(h, label)
     });
@@ -121,7 +121,7 @@ fn press_when_ready(h: &mut Ui, label: &str) {
 
 /// Sends a request to the remote's real server, as the phone with `key` or as somebody with the
 /// plain full link, and gives its answer.
-fn http(h: &Ui, key: Option<&str>, method: &str, path: &str, body: &str) -> String {
+pub(super) fn http(h: &Ui, key: Option<&str>, method: &str, path: &str, body: &str) -> String {
     let (addr, token) = {
         let remote = h.state().editor.remote.as_ref().unwrap();
         let port = remote.addr().port();

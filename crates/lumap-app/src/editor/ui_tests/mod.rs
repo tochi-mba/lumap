@@ -346,6 +346,7 @@ mod preflight_tests;
 mod quiet_tests;
 mod record_show_tests;
 mod record_tests;
+mod remote_hands_tests;
 mod report_tests;
 mod residents_tests;
 mod rig_menu_tests;

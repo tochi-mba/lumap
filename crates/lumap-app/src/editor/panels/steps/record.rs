@@ -5,6 +5,7 @@
 use super::super::super::record::{Ask, Blocked, Phase, View};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use crate::editor::web_page_ui::{is_a_phone, PHONE_HANDS_PRESS};
 use crate::settings::RecordPolicy;
 use eframe::egui::{self, RichText};
 use lumap_core::project::{CameraRole, CameraSlot};
@@ -127,13 +128,15 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     ui.horizontal_wrapped(|ui| match view.phase {
         Phase::Off if view.waits() => stop_waiting(ui, editor),
         Phase::Off => {
+            // A recording starts from a person here, never from a phone's hands on the mouse.
+            let phone = is_a_phone(ui.ctx());
             let button = ui
-                .add_enabled(view.blocked.is_none(), egui::Button::new("Record now"))
+                .add_enabled(
+                    view.blocked.is_none() && !phone,
+                    egui::Button::new("Record now"),
+                )
                 .on_hover_text("Films the wall through the camera (R)")
-                .on_disabled_hover_text(
-                    view.blocked
-                        .map_or("Recording cannot start right now.", Blocked::text),
-                );
+                .on_disabled_hover_text(view.blocked.map_or(PHONE_HANDS_PRESS, Blocked::text));
             if button.clicked() {
                 editor.record_ask = Some(Ask::Start);
             }

@@ -3,6 +3,7 @@
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use crate::editor::web_page_ui::{is_a_phone, PHONE_HANDS};
 use eframe::egui::{self, Color32, RichText};
 
 use super::remote_help::reachability_help;
@@ -274,7 +275,8 @@ fn phone(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         if ui
             .checkbox(&mut allow_ptr, "Let phones move the pointer")
             .on_hover_text(
-                "Off when lumap starts. Allows a Full phone remote to move the computer's mouse.",
+                "Off when lumap starts. Allows a Full phone remote to move the computer's mouse. \
+                 While it does, and for a second after, no yes in lumap counts.",
             )
             .changed()
         {
@@ -286,7 +288,8 @@ fn phone(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                 "Allow remote keyboard",
             )
             .on_hover_text(
-                "Off when lumap starts. Allows Full/Room phones to type into the active window.",
+                "Off when lumap starts. Allows Full/Room phones to type into the active window. \
+                 While one does, and for a second after, no yes in lumap counts.",
             )
             .changed()
         {
@@ -477,14 +480,20 @@ fn pending_phone_rows(ui: &mut egui::Ui, pending: &[PendingPhoneRow]) {
     }
     ui.add_space(4.0);
     ui.label(RichText::new("Waiting to join").strong().small());
+    let phone = is_a_phone(ui.ctx());
     for item in pending {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(&item.proposed_name).strong().small());
             crate::theme::pill_tone(ui, item.role.label(), crate::theme::PillTone::Warning);
             ui.monospace(format!("Code {}", item.code));
             let allow = crate::theme::named(
-                crate::theme::primary_button(ui, "Allow")
-                    .on_hover_text("Confirm this 2-digit code matches the phone screen."),
+                if phone {
+                    ui.add_enabled(false, egui::Button::new("Allow"))
+                        .on_disabled_hover_text(PHONE_HANDS)
+                } else {
+                    crate::theme::primary_button(ui, "Allow")
+                        .on_hover_text("Confirm this 2-digit code matches the phone screen.")
+                },
                 &format!("Allow {}", item.proposed_name),
             );
             if allow.clicked() {
@@ -505,6 +514,10 @@ fn pending_phone_rows(ui: &mut egui::Ui, pending: &[PendingPhoneRow]) {
                 );
             }
         });
+    }
+    // Below them, so that no button moves under a pointer.
+    if phone {
+        ui.label(RichText::new(PHONE_HANDS).weak().small());
     }
 }
 

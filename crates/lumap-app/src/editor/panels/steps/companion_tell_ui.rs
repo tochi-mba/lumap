@@ -4,9 +4,11 @@
 //! `Editor::tell_companion`, which parses everyday room commands offline first before falling
 //! back to a connected external AI or Claude when configured.
 
+use super::super::super::web_page_ui::{is_a_phone, PHONE_HANDS_ASK};
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::companion::rights::CompanionAsker;
+use lumap_core::companion::turn::says_yes;
 use lumap_session::state::companion_tell::{TellFrom, TellSpeaker, TellTurn};
 
 /// Says yes to what the companion asked first.
@@ -70,6 +72,7 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
             )
             .labelled_by(label.id)
             .on_hover_text(TELL_PRIVACY);
+        note_who_typed(ui.ctx(), &editor.companion.tell.draft, field.changed());
         if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             send = true;
         }
@@ -87,7 +90,7 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
         }
     });
     if send {
-        editor.send_companion_draft();
+        send_draft(ui.ctx(), editor);
     }
 
     ui.label(
@@ -248,6 +251,44 @@ fn render_quick_actions(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 }
 
+/// The words in the talk box may be a phone's: some came while its hands were on this computer.
+#[derive(Clone, Copy)]
+struct PhoneTyped;
+
+/// Remembers whether a phone may have typed any of `draft`, until the box is empty again: words
+/// a phone left there are still its words when a person presses Enter later.
+fn note_who_typed(ctx: &egui::Context, draft: &str, changed: bool) {
+    let phone = changed && is_a_phone(ctx);
+    ctx.data_mut(|d| {
+        if draft.trim().is_empty() {
+            d.remove::<PhoneTyped>(egui::Id::NULL);
+        } else if phone {
+            d.insert_temp(egui::Id::NULL, PhoneTyped);
+        }
+    });
+}
+
+/// True when a phone may have typed what is in the talk box, or may be the one that sends it.
+fn a_phone_typed(ctx: &egui::Context) -> bool {
+    is_a_phone(ctx)
+        || ctx
+            .data(|d| d.get_temp::<PhoneTyped>(egui::Id::NULL))
+            .is_some()
+}
+
+/// Sends what is in the talk box, except a yes to the waiting question that a phone may have
+/// typed or sent through the remote keyboard.
+fn send_draft(ctx: &egui::Context, editor: &mut Editor) {
+    let a_yes = editor.bus.companion_ask.is_some() && says_yes(&editor.companion.tell.draft);
+    if a_yes && a_phone_typed(ctx) {
+        // The question goes on waiting. The words go, so the next ones are a person's own.
+        editor.companion.tell.draft.clear();
+        editor.status = PHONE_HANDS_ASK.into();
+    } else {
+        editor.send_companion_draft();
+    }
+}
+
 /// What the companion asked first, with a Yes and a No the owner can tap.
 fn render_pending_ask(ui: &mut egui::Ui, editor: &mut Editor) {
     // Yes and No answer the question they were drawn for, never one that replaced it since.
@@ -260,8 +301,14 @@ fn render_pending_ask(ui: &mut egui::Ui, editor: &mut Editor) {
         return;
     };
     ui.label(RichText::new(question).color(crate::theme::WARNING).small());
+    let phone = is_a_phone(ui.ctx());
     ui.horizontal(|ui| {
-        if ui.button(ASK_YES_BUTTON).clicked() {
+        // Greyed out it also gives up the keyboard focus, so a phone cannot leave it there for
+        // the next Enter.
+        let yes = ui
+            .add_enabled(!phone, egui::Button::new(ASK_YES_BUTTON))
+            .on_disabled_hover_text(PHONE_HANDS_ASK);
+        if yes.clicked() {
             let now = editor.sources.time();
             if let Err(why) = editor.approve_companion_ask_for(CompanionAsker::Owner, Some(id), now)
             {
@@ -272,6 +319,10 @@ fn render_pending_ask(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.decline_companion_ask_for(Some(id));
         }
     });
+    // Below them, so that no button moves under a pointer.
+    if phone {
+        ui.label(RichText::new(PHONE_HANDS_ASK).weak().small());
+    }
 }
 
 fn render_tonight_list(ui: &mut egui::Ui, editor: &mut Editor) {

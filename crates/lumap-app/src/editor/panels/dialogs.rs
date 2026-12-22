@@ -3,6 +3,7 @@
 use super::super::{Editor, Pending};
 use super::missing::{self, Step, Want};
 use super::{Actions, LiveCloseAnswer, PanelState, PendingChoice, SHORTCUTS};
+use crate::editor::web_page_ui::{is_a_phone, PHONE_HANDS_PRESS};
 use eframe::egui::{self, RichText};
 
 #[path = "../help_topics.rs"]
@@ -188,14 +189,30 @@ pub fn dialogs(
                 ui.heading("Unsaved changes");
                 ui.label(description);
                 ui.add_space(10.0);
+                // Both answers but Cancel install: neither is a phone's to press.
+                let phone = pending == Pending::InstallUpdate && is_a_phone(ui.ctx());
+                let greyed = |ui: &mut egui::Ui, label: &str| {
+                    ui.add_enabled(false, egui::Button::new(label))
+                        .on_disabled_hover_text(PHONE_HANDS_PRESS)
+                };
                 ui.horizontal_wrapped(|ui| {
-                    if crate::theme::primary_button(ui, save_label).clicked() {
+                    let save = if phone {
+                        greyed(ui, save_label)
+                    } else {
+                        crate::theme::primary_button(ui, save_label)
+                    };
+                    if save.clicked() {
                         actions.resolve_pending = Some(PendingChoice::Save);
                     }
                     if ui.button("Cancel").clicked() {
                         actions.resolve_pending = Some(PendingChoice::Cancel);
                     }
-                    if crate::theme::danger_button(ui, discard_label).clicked() {
+                    let discard = if phone {
+                        greyed(ui, discard_label)
+                    } else {
+                        crate::theme::danger_button(ui, discard_label)
+                    };
+                    if discard.clicked() {
                         actions.resolve_pending = Some(PendingChoice::Discard);
                     }
                 });

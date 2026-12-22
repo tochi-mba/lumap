@@ -9,6 +9,7 @@ use super::super::record::Ask;
 use super::super::Editor;
 use super::steps::bus::{self, BusCtx};
 use super::{param_slider, steps, Actions, PanelState};
+use crate::editor::web_page_ui::{is_a_phone, PHONE_HANDS_PRESS};
 use eframe::egui::{self, RichText};
 use std::time::{Duration, Instant};
 
@@ -216,8 +217,9 @@ fn recorder(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             editor.record_ask = Some(Ask::Stop);
         }
     } else if ui
-        .button("Record show")
+        .add_enabled(!is_a_phone(ui.ctx()), egui::Button::new("Record show"))
         .on_hover_text("Films the wall through the camera (R)")
+        .on_disabled_hover_text(PHONE_HANDS_PRESS)
         .clicked()
     {
         editor.record_ask = Some(Ask::Start);

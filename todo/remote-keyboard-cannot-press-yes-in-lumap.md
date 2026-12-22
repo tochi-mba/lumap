@@ -19,3 +19,5 @@ Done: with both switches on, a "yes" typed or a Yes, Approve or Allow clicked th
 - User documentation pages: `docs/interactive/phone-remote.md`; `CHANGELOG.md`.
 - UI copy, glossary & validation: the two switches' words in lumap.
 - Architecture Decision Record (ADR / Plans): none expected.
+
+Note (2026-12-22, worktree-agent-a178f3c9f1e2b2ddc): Written 2026-12-22, not built or run: see docs/plans/untested/remote-keyboard-cannot-press-yes-in-lumap.md

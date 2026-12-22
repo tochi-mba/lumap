@@ -1,6 +1,7 @@
 //! The Settings window (Menu ▸ Settings): how lumap itself behaves, kept apart from the show.
 
 use super::{Actions, PanelState};
+use crate::editor::web_page_ui::{is_a_phone, PHONE_HANDS_PRESS};
 use crate::settings::Settings;
 use crate::update::flow::{Mode, Stage};
 use crate::update::offer::Version;
@@ -341,7 +342,9 @@ fn settings_body(
                     ui.label("Downloaded and verified. Install when you are ready.");
                     // Installing closes lumap: greyed out during a show or with a projector
                     // open, saying why. The updater refuses it then as well.
-                    let install = match check.install_refused.as_deref() {
+                    // Nor does a phone's hands on the mouse install anything.
+                    let phone = is_a_phone(ui.ctx()).then_some(PHONE_HANDS_PRESS);
+                    let install = match check.install_refused.as_deref().or(phone) {
                         None => crate::theme::primary_button(ui, "Install and restart"),
                         Some(why) => ui
                             .add_enabled(false, egui::Button::new("Install and restart"))

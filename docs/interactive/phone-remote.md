@@ -156,6 +156,14 @@ the companion asked first counts only from a phone that joined with an invitatio
 link may be held by a program, and a program cannot say yes for a person. Such a link is told so
 and nothing is approved. Say yes on the computer or aloud instead.
 
+A phone's trackpad and keyboard cannot say yes in lumap's own window. While a phone moves the
+pointer or types, and for a second after that, lumap greys out what takes a yes: **Yes, do it**
+for the companion, **Approve** for the Co-Pilot, **Allow** for a phone that waits, **Record now**
+and **Record show** (and the R key), and **Install and restart**. A "yes" that a phone typed in the
+companion's box is not sent, also when you press Enter yourself. lumap says why, on the computer. Use the
+computer's own mouse or keyboard, or, from the sofa, answer on the phone's own page. **No**,
+**Deny** and **Stop** always work.
+
 On Windows the moves and keys go through a small helper program that runs beside lumap and
 never holds up the picture: each move is passed on at once, and when Windows refuses one (an
 administrator window is in front) the phone hears it with the next move. Whether the computer

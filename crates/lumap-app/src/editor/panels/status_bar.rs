@@ -5,6 +5,7 @@ use super::super::canvas::CanvasState;
 use super::super::{Editor, Selection};
 use super::shell::Workspace;
 use super::Actions;
+use crate::editor::web_page_ui::{is_a_phone, PHONE_HANDS_PRESS};
 use eframe::egui::{self, RichText};
 use std::time::Instant;
 
@@ -384,7 +385,12 @@ pub fn update_banner(
     };
     ui.label(RichText::new(text).color(crate::theme::ACCENT));
     for (label, request) in choices {
-        if ui.small_button(*label).clicked() {
+        // A phone's hands on the mouse may put an update off, and never install one.
+        let ready = *request != Request::Install || !is_a_phone(ui.ctx());
+        let button = ui
+            .add_enabled(ready, egui::Button::new(*label).small())
+            .on_disabled_hover_text(PHONE_HANDS_PRESS);
+        if button.clicked() {
             actions.update = Some(*request);
         }
     }

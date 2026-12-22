@@ -4,6 +4,7 @@
 
 use crate::editor::assistant::AssistantState;
 use crate::editor::panels::Actions;
+use crate::editor::web_page_ui::{is_a_phone, PHONE_HANDS_ASK};
 use crate::editor::Editor;
 use crate::settings::Settings;
 use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
@@ -292,16 +293,23 @@ pub fn show(
                                     .color(WARNING),
                             );
                         }
+                        let phone = is_a_phone(ui.ctx());
+                        let can_approve = !live_read_only && !phone;
+                        let why_not = if live_read_only {
+                            SHOW_IS_LIVE
+                        } else {
+                            PHONE_HANDS_ASK
+                        };
                         ui.horizontal_wrapped(|ui| {
                             let need_photo_consent =
                                 pending.uses_photo && !settings.assistant.allow_photos;
                             if need_photo_consent {
                                 if ui
                                     .add_enabled(
-                                        !live_read_only,
+                                        can_approve,
                                         egui::Button::new("Allow photos & approve"),
                                     )
-                                    .on_disabled_hover_text(SHOW_IS_LIVE)
+                                    .on_disabled_hover_text(why_not)
                                     .clicked()
                                 {
                                     let mut next = settings.assistant.clone();
@@ -311,8 +319,8 @@ pub fn show(
                                     assistant.decide_approval(true, live_read_only);
                                 }
                             } else if ui
-                                .add_enabled(!live_read_only, egui::Button::new("Approve"))
-                                .on_disabled_hover_text(SHOW_IS_LIVE)
+                                .add_enabled(can_approve, egui::Button::new("Approve"))
+                                .on_disabled_hover_text(why_not)
                                 .clicked()
                             {
                                 assistant.decide_approval(true, live_read_only);
@@ -321,6 +329,10 @@ pub fn show(
                                 assistant.decide_approval(false, live_read_only);
                             }
                         });
+                        // Below them, so that no button moves under a pointer.
+                        if phone {
+                            ui.label(RichText::new(PHONE_HANDS_ASK).weak().small());
+                        }
                     });
                 }
 

@@ -405,7 +405,14 @@ impl LumapApp {
 
     /// The recording key. In the editor it starts and stops. In show mode it starts at once,
     /// and stops only on a second press: a stray key must not end the film of a live show.
+    ///
+    /// It starts nothing while the key can be a phone's, typed through the remote keyboard; it
+    /// still stops.
     pub(crate) fn record_key(&mut self, now: Instant) {
+        if !self.record.active() && self.editor.phone_hands_on() {
+            self.editor.status = crate::editor::web_page_ui::PHONE_HANDS_PRESS.into();
+            return;
+        }
         if !(self.editor.show_mode && self.record.active()) {
             self.record_ask(Ask::Toggle, By::Hand, now);
             return;
