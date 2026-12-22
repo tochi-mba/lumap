@@ -32,7 +32,9 @@ stripes for a minute or two: warn anybody who minds flashing light.
    *Use whole scanned wall*. *See:* one surface that covers what the scan saw.
 4. Open the tab **Library**, choose the filter *Set up* and press the **Grid** tile. *See:* a
    grid on the whole projector, pixel for pixel, over the show. Its lines are the projector's
-   own straight lines.
+   own straight lines. Now press **Fine grid from the scan**, under it. *See:* thin lines close
+   together, drawn through the scan, with nothing written on the wall. Walk up to it and look
+   along the lines, also in the corners.
 5. Stand back and look along the surface's sides and the grid lines beside them. In **Rig**,
    on the scan's result, press *Play the room on the wall* and look at the glowing edges too.
 6. Without moving anything, scan again (step 2) and press *Keep the old places* if lumap asks.
@@ -42,6 +44,7 @@ stripes for a minute or two: warn anybody who minds flashing light.
 
 ## What good looks like
 
+- The lines of *Fine grid from the scan* look straight, and as far apart everywhere.
 - The surface's sides and the glowing edges of the reveal are straight and lie along the
   grid's lines: no slow waves and no small steps every few lines.
 - Two scans from the same place put the surface's sides in the same place, within a pixel or
@@ -77,7 +80,6 @@ stripes for a minute or two: warn anybody who minds flashing light.
 
 - The to-do this sheet named when it was written, `read-the-greys`, is not in `todo/` now; the
   feature is in the app.
-- Not built yet: a fine grid (lines about 20 projector pixels apart) that is drawn through the
-  scan's own map, which is what would show waves and steps directly. The **Grid** of *Set up*
-  is the projector's own grid and is not bent by the scan. To-do:
-  `rig-a-fine-grid-shows-how-true-the-scan-is`.
+- *Fine grid from the scan* (lines 20 projector pixels apart, drawn through the scan's own map)
+  is written and has not been seen on a wall. The **Grid** of *Set up* is the projector's own
+  grid and is not bent by the scan. To-do: `rig-a-fine-grid-shows-how-true-the-scan-is`.

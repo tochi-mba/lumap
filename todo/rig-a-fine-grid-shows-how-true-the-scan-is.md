@@ -25,3 +25,5 @@ Split out of a grab-bag to-do on 2026-12-22; checked by reading the code then, n
 - `docs/rig/test-patterns.md`, `docs/rig/scan-details.md`, and that try-out sheet.
 - `CHANGELOG.md` and the 0.17 notes (`docs/reference/whats-new/0-17.md`, D5) if a person would notice.
 - ADR: none expected unless the change alters a file format or a protocol.
+
+Note (2026-12-22, worktree-agent-a0b19e90a1500f668): Written 2026-12-22, not built or run: see docs/plans/untested/rig-a-fine-grid-shows-how-true-the-scan-is.md

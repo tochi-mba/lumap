@@ -27,6 +27,9 @@ fn refusal(editor: &Editor, tile: &Tile, place: &Place) -> Option<&'static str> 
         (Place::Selected, _) => {
             Some("Nothing is there. Let go on a surface, or on a projector's picture.")
         }
+        (_, Tile::FineGrid) => {
+            Some("This grid covers the whole projector. Press it in the Library instead.")
+        }
         (Place::Between { .. }, _) if editor.scan_pattern.is_some() => {
             Some("The picture is hidden while a test or a scan is on the wall. End that first.")
         }

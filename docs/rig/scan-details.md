@@ -233,6 +233,10 @@ where bounced light flipped stripes in `glow.png`, beside its other files, so a 
 answers the same way and the close-up checks know where the glow was. A scan made before
 these files were kept judges by brightness, as it did then; scan again to get the new answer.
 
+To see with your own eyes whether a scan is good, put up
+[*Fine grid from the scan*](test-patterns.md#see-whether-the-scan-is-true): straight lines drawn
+through the scan, which wave or step on a flat wall where the scan is off.
+
 ## The numbers of a scan
 
 *Scan details*, beside a finished scan's picture, opens the numbers behind its

@@ -11,9 +11,11 @@ use super::content::{
 };
 pub(super) use super::content_features::{draw_scope_tag, filters, more_looks_toggle};
 use super::content_previews::pattern_preview;
+use super::fine_grid_ui;
 use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{Source, SourceKind, TestPattern, OWN_SOURCE};
+use lumap_session::scan::fine_grid;
 use lumap_session::state::tool_stage::ToolKind;
 #[cfg(test)]
 use lumap_sources::solid_soft::SolidLightSettings;
@@ -176,7 +178,7 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 /// Renders the **Light** group (White, soft-edged warm solids, Last Light) and **Set up** group
-/// (Grid, Colour bars, Checker, Grey ramp on the Tool stage).
+/// (Grid, Colour bars, Checker, Grey ramp and the fine grid from the scan on the Tool stage).
 pub(super) fn render_light_and_setup(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -342,7 +344,7 @@ fn render_setup_group(
     ui: &mut egui::Ui,
     editor: &Editor,
     state: &mut PanelState,
-    _canvas: &CanvasState,
+    canvas: &CanvasState,
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
@@ -350,11 +352,13 @@ fn render_setup_group(
         .into_iter()
         .filter(|(name, _)| matches_query(query, name, "set up tool pattern calibration"))
         .collect();
-    if pats.is_empty() {
+    let show_fine = matches_query(query, fine_grid::NAME, fine_grid_ui::FINDS);
+    if pats.is_empty() && !show_fine {
         return (false, None);
     }
     let mut clicked = None;
-    crate::theme::section_header(ui, &format!("Set up ({})", pats.len()));
+    let count = pats.len() + usize::from(show_fine);
+    crate::theme::section_header(ui, &format!("Set up ({count})"));
     grid(ui, |ui| {
         for (name, p) in pats {
             let lib = &mut state.library;
@@ -373,16 +377,25 @@ fn render_setup_group(
                 |ctx| Some((pattern_preview(ctx, lib, name, p).id(), (96, 54))),
             );
             if active {
-                ui.painter().rect_stroke(
-                    r.rect,
-                    8.0,
-                    Stroke::new(2.0, crate::theme::SIGNAL),
-                    egui::StrokeKind::Inside,
-                );
+                ring(ui, &r);
             }
         }
     });
+    let alone = state.library.filter == Filter::SetUp;
+    if show_fine && fine_grid_ui::tile(ui, editor, canvas, alone) {
+        clicked = Some(Tile::FineGrid);
+    }
     (true, clicked)
+}
+
+/// The ring round the tile of the Set up tool that is on the wall.
+pub(super) fn ring(ui: &egui::Ui, tile: &egui::Response) {
+    ui.painter().rect_stroke(
+        tile.rect,
+        8.0,
+        Stroke::new(2.0, crate::theme::SIGNAL),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// What the tile of something that works says when it is pointed at.

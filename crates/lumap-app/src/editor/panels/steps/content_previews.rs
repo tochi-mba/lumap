@@ -142,6 +142,7 @@ pub fn draw_fallback_preview(painter: &egui::Painter, img: Rect, tile: &Tile) {
         Tile::Paint(input) => draw_paint_input(painter, img, *input),
         Tile::Camera => draw_camera_preview(painter, img),
         Tile::Screen => super::screens_picker::draw_screen_preview(painter, img),
+        Tile::FineGrid => super::fine_grid_ui::preview(painter, img),
         Tile::Pet => draw_pet_preview(painter, img),
         Tile::SnowDome => draw_snow_dome_preview(painter, img),
         Tile::Illusion(shape) => draw_illusion_preview(painter, img, *shape),

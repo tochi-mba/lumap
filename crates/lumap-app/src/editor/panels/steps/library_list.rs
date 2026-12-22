@@ -6,13 +6,14 @@ use super::content::{
     is_on, press_tile, LibraryState, Tile, WidgetPreset, PATTERNS, SOLID_PRESETS,
 };
 use super::content_drop::own_content;
-use super::room::NO_GYRO_REASON;
+use super::room::{target_projector, NO_GYRO_REASON};
 use super::screens_picker::{SCREEN_TILE_KEYWORDS, SCREEN_TILE_NAME};
 use crate::editor::canvas::CanvasState;
 use crate::editor::Editor;
 use lumap_core::illusion::IllusionShape;
 use lumap_core::looks::{occasions, LOOKS};
 use lumap_core::project::PaintInput;
+use lumap_session::scan::fine_grid;
 
 /// One tile of the Library.
 pub(in crate::editor) struct Listed {
@@ -38,6 +39,7 @@ pub(super) fn name_of(t: &Tile) -> String {
             .iter()
             .find(|p| p.1 == *pattern)
             .map_or("Pattern", |p| p.0),
+        Tile::FineGrid => fine_grid::NAME,
         Tile::White => "White",
         Tile::SolidLight(i) => SOLID_PRESETS.get(*i).map_or("Light", |p| p.0),
         Tile::LastLight => "Last Light",
@@ -62,13 +64,18 @@ pub(super) fn name_of(t: &Tile) -> String {
 pub(in crate::editor) fn everything(editor: &Editor, show_made: bool, query: &str) -> Vec<Listed> {
     let mut all = Vec::new();
     let mut add = |tile: Tile, sort, about: String| {
-        let no_gyro = tile == Tile::Paint(PaintInput::Controller) && !editor.has_gyro_pad();
+        let why_not = match &tile {
+            Tile::Paint(PaintInput::Controller) if !editor.has_gyro_pad() => Some(NO_GYRO_REASON),
+            Tile::FineGrid => target_projector(editor, None)
+                .and_then(|projector| fine_grid::scan_for(editor, &projector).err()),
+            _ => None,
+        };
         all.push(Listed {
             name: name_of(&tile),
             tile,
             sort,
             about,
-            why_not: no_gyro.then_some(NO_GYRO_REASON),
+            why_not,
         });
     };
     for (i, look) in LOOKS.iter().enumerate() {
@@ -102,6 +109,8 @@ pub(in crate::editor) fn everything(editor: &Editor, show_made: bool, query: &st
     for (_, pattern) in PATTERNS {
         add(Tile::Pattern(pattern), "Test pattern", "set up".into());
     }
+    let lines = "set up straight lines check the scan";
+    add(Tile::FineGrid, "Test pattern", lines.into());
     add(Tile::Camera, "Live input", "webcam video".into());
     add(Tile::Screen, "Live input", SCREEN_TILE_KEYWORDS.into());
     for source in own_content(editor, show_made) {

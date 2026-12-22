@@ -2,6 +2,7 @@
 //! history and its windows are as they were afterwards.
 
 use super::*;
+use crate::scan::beam_wall;
 use crate::state::wall_says::{wall_says, WallFix};
 use crate::state::CameraFreeFix;
 use lumap_core::command::{Command, CommandEnvelope};
@@ -9,6 +10,7 @@ use lumap_core::project::{demo_project, Overlay};
 
 const GRID: ToolKind = ToolKind::Pattern(TestPattern::Grid);
 const BARS: ToolKind = ToolKind::Pattern(TestPattern::Bars);
+const FINE: ToolKind = ToolKind::FineGrid;
 
 fn editor() -> Editor {
     Editor::new(demo_project(), None)
@@ -214,6 +216,61 @@ fn osc_takes_it_off_and_what_moved_the_old_cursor_does_nothing() {
     assert_eq!(e.project, show);
     press(&mut e, "back");
     assert!(!e.tool_stage_active());
+}
+
+/// The demo show whose projector left is as large as the scan [`beam_wall`] makes of it.
+fn sized_for_the_scan() -> Editor {
+    let mut e = editor();
+    let left = &mut e.project.outputs[0];
+    assert_eq!(left.id, "left");
+    (left.width, left.height) = (640, 360);
+    e
+}
+
+fn a_scan() -> crate::scan::ScanData {
+    beam_wall(std::env::temp_dir().join("lumap-fine-grid-tests"), 0, None)
+}
+
+#[test]
+fn the_fine_grid_waits_for_a_scan_that_fits_and_says_why() {
+    let mut e = sized_for_the_scan();
+    assert!(!e.enter_tool_stage("left", FINE));
+    assert!(e.status.contains(fine_grid::NO_SCAN), "{}", e.status);
+    e.scans.put(a_scan());
+    e.project.outputs[0].width = 1920;
+    assert!(!e.enter_tool_stage("left", FINE));
+    assert!(e.status.contains(fine_grid::OTHER_SIZE), "{}", e.status);
+    assert!(e.scan_pattern.is_none() && e.open_outputs.is_empty());
+
+    e.project.outputs[0].width = 640;
+    e.show_mode = true;
+    assert!(!e.enter_tool_stage("left", FINE), "not in a live show");
+    e.show_mode = false;
+    let show = e.project.clone();
+    assert!(e.enter_tool_stage("left", FINE), "{}", e.status);
+    let (on, frame) = e.scan_pattern.clone().unwrap();
+    assert_eq!((on.as_str(), frame.width, frame.height), ("left", 640, 360));
+    assert!(frame.rgba.chunks_exact(4).any(|p| p[0] > 150), "lines");
+    let says = wall_says(&e, &[]);
+    assert_eq!(
+        says.line,
+        "On the wall: Fine grid from the scan, on projector left."
+    );
+    e.fix_wall(WallFix::TakeOffTool);
+    assert!(e.scan_pattern.is_none() && e.open_outputs.is_empty());
+    assert_eq!(e.project, show);
+}
+
+#[test]
+fn the_fine_grid_comes_off_when_its_scan_is_not_the_projectors_any_more() {
+    let mut e = sized_for_the_scan();
+    e.scans.put(a_scan());
+    assert!(e.enter_tool_stage("left", FINE));
+    e.tick_tool_stage(Instant::now(), None);
+    assert!(e.tool_stage_active(), "the same scan leaves it up");
+    e.scans.put(a_scan());
+    e.tick_tool_stage(Instant::now(), None);
+    assert!(!e.tool_stage_active() && e.scan_pattern.is_none());
 }
 
 /// Tools once saved a point into the show. Nothing reads it, and a file that has one still opens

@@ -55,6 +55,8 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
 - **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* go up on one projector, pixel for
   pixel, over your show (the **Tool stage**). Nothing in the show changes and there is nothing to
   undo. If the projector's window was closed it opens for the pattern and closes again after.
+  *Fine grid from the scan* is drawn through the projector's scan and shows
+  [whether the scan is true](../rig/test-patterns.md#see-whether-the-scan-is-true).
 
 ### Borrow a Colour
 

@@ -10,7 +10,7 @@ use crate::editor::camera::CameraHub;
 use crate::editor::panels::Actions;
 use crate::editor::scan::Kind;
 use crate::editor::Editor;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use lumap_core::project::{demo_project, TestPattern};
 use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::live_input::camera::FakeCamera;
@@ -247,4 +247,72 @@ fn a_tool_left_alone_comes_off_and_whoever_comes_back_is_told() {
     settle(&mut h);
     assert!(h.state().panels.toasts.iter().any(|t| t.text == said));
     assert_eq!(h.state_mut().editor.take_tool_note(), None, "said once");
+}
+
+const FINE: &str = "Fine grid from the scan";
+
+/// The Library's Set up tiles, in the demo show with its left projector as large as the scan
+/// that [`a_scan_lands`] puts in.
+fn set_up_tiles() -> (Harness<'static, LumapApp>, Wall) {
+    let (mut h, wall) = demo();
+    let left = &mut h.state_mut().editor.project.outputs[0];
+    assert_eq!(left.id, "left");
+    (left.width, left.height) = (640, 360);
+    design_library(&mut h);
+    click(&mut h, "Set up");
+    (h, wall)
+}
+
+fn a_scan_lands(h: &mut Harness<'static, LumapApp>, folder: &std::path::Path) {
+    let scan = lumap_session::scan::beam_wall(folder.join("left"), 0, None);
+    let editor = &mut h.state_mut().editor;
+    editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    editor.scans.put(scan);
+    settle(h);
+}
+
+#[test]
+fn the_fine_grid_is_held_until_there_is_a_scan_and_says_why() {
+    use lumap_session::scan::fine_grid::NO_SCAN;
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _wall) = set_up_tiles();
+    let help = "Scan this projector, to put the fine grid up";
+    let tile = h.get_by_label(FINE).accesskit_node();
+    assert!(tile.is_disabled());
+    assert_eq!(tile.description().as_deref(), Some(NO_SCAN));
+    assert!(h.query_by_label(help).is_some());
+
+    a_scan_lands(&mut h, dir.path());
+    assert!(!h.get_by_label(FINE).accesskit_node().is_disabled());
+    assert!(h.query_by_label(help).is_none());
+    assert!(!up(&h), "never by itself");
+}
+
+#[test]
+fn the_fine_grid_goes_up_by_its_name_with_no_words_on_the_wall_and_comes_off() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, wall) = set_up_tiles();
+    a_scan_lands(&mut h, dir.path());
+    let show = h.state().editor.project.clone();
+
+    click(&mut h, FINE);
+    assert_eq!(
+        h.state().editor.tool_up().map(|up| up.kind),
+        Some(ToolKind::FineGrid)
+    );
+    let says = "On the wall: Fine grid from the scan, on projector left.";
+    assert!(h.query_by_label(says).is_some());
+    let words = wall.words.borrow().clone();
+    assert!(words.is_empty(), "words over the lines: {words:?}");
+    click(&mut h, "Take it off");
+    assert!(!up(&h));
+
+    // The tile takes it off too, as every Set up tile does.
+    click(&mut h, FINE);
+    assert!(up(&h));
+    click(&mut h, FINE);
+    assert!(!up(&h));
+    assert_eq!(h.state().editor.project, show);
 }

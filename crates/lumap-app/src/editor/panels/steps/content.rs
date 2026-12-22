@@ -12,6 +12,7 @@ use super::content_previews::tile_response;
 #[cfg(test)]
 pub use super::content_previews::MOVES_WITH_MUSIC;
 pub use super::content_widgets::WidgetPreset;
+use super::fine_grid_ui::tool_of;
 use super::library_menu::LibraryMenu;
 use super::{content_drop, content_widgets};
 use eframe::egui::{self, RichText};
@@ -19,7 +20,6 @@ use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
 use lumap_core::pet::PetConfig;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, Source, SourceKind, TestPattern};
-use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::borrow_colour_src::{is_borrow_colour_source, mark_borrow_colour_source};
 use lumap_sources::last_light_src::mark_last_light_source;
 use lumap_sources::solid_soft::{SolidLightSettings, DEFAULT_SOFT_EDGE_PCT, DEFAULT_WARMTH_K};
@@ -81,6 +81,8 @@ pub enum Tile {
     Widget(WidgetPreset),
     /// A Set up calibration test pattern.
     Pattern(TestPattern),
+    /// The Set up grid drawn through the projector's scan.
+    FineGrid,
     /// Plain white light (3000 K, 15 % soft edge).
     White,
     /// A Light solid preset (`index` into `SOLID_PRESETS`).
@@ -264,7 +266,12 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         Tile::Camera => SourceKind::Camera {
             device: String::new(),
         },
-        Tile::Look(_) | Tile::Source(_) | Tile::Screen | Tile::HiddenStrip | Tile::SnowDome => {
+        Tile::Look(_)
+        | Tile::Source(_)
+        | Tile::Screen
+        | Tile::HiddenStrip
+        | Tile::SnowDome
+        | Tile::FineGrid => {
             return None;
         }
     })
@@ -825,12 +832,12 @@ pub(in crate::editor) fn press_tile(
         editor.problem(NO_PROJECTOR);
         return;
     }
-    if let Tile::Pattern(pattern) = t {
+    if let Some(kind) = tool_of(&t) {
         let preferred = super::map::current_projector(editor, canvas);
         let projector = super::room::target_projector(editor, preferred.as_deref());
         match projector {
             Some(projector) => {
-                editor.toggle_tool_stage(&projector, ToolKind::Pattern(pattern));
+                editor.toggle_tool_stage(&projector, kind);
             }
             None => editor.problem(NO_PROJECTOR),
         }
@@ -915,9 +922,8 @@ pub(in crate::editor) fn is_on(
     t: &Tile,
 ) -> bool {
     use super::library_menu::{active_tile_for_targets, hidden_strip_active, snow_dome_active};
-    if let Tile::Pattern(pattern) = t {
-        let up = editor.tool_up();
-        return up.is_some_and(|up| up.kind == ToolKind::Pattern(*pattern));
+    if let Some(kind) = tool_of(t) {
+        return editor.tool_up().is_some_and(|up| up.kind == kind);
     }
     let pressed = library.pressed.as_ref();
     if pressed.is_some_and(|p| p.tile == *t && p.holds(editor)) {

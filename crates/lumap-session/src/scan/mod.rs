@@ -12,6 +12,7 @@ pub mod data;
 pub mod detail;
 pub mod extra_cams;
 pub mod eyes;
+pub mod fine_grid;
 mod fits;
 pub mod folders;
 pub mod guard_spots;

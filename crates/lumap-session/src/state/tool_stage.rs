@@ -7,6 +7,7 @@
 
 use super::stage::WallOwner;
 use super::Editor;
+use crate::scan::{fine_grid, ScanData};
 use lumap_core::command::Actor;
 use lumap_core::project::TestPattern;
 use lumap_sources::Frame;
@@ -21,6 +22,8 @@ pub const LEFT_ALONE: Duration = Duration::from_mins(20);
 pub enum ToolKind {
     /// A Set up test pattern drawn pixel for pixel at the projector's native resolution.
     Pattern(TestPattern),
+    /// Thin lines drawn through the projector's scan (see [`fine_grid`]).
+    FineGrid,
 }
 
 impl ToolKind {
@@ -32,6 +35,7 @@ impl ToolKind {
             Self::Pattern(TestPattern::Bars) => "Colour bars",
             Self::Pattern(TestPattern::Checker) => "Checker",
             Self::Pattern(TestPattern::Ramp) => "Grey ramp",
+            Self::FineGrid => fine_grid::NAME,
         }
     }
 }
@@ -50,6 +54,8 @@ struct ActiveTool {
     up: ToolUp,
     /// The picture put up. The tool is up only while this very picture is on the wall.
     frame: Arc<Frame>,
+    /// The scan the picture was drawn through, when it was.
+    scan: Option<Arc<ScanData>>,
     /// The projector's window was closed, and was opened for the tool.
     opened: bool,
     /// When somebody was last at the controls. Set on the first tick.
@@ -81,8 +87,8 @@ impl Editor {
         self.tool_up().is_some()
     }
 
-    /// Puts `kind` on `projector`, opening its window when it is closed. Refused in show mode
-    /// and while a scan or a check has the wall.
+    /// Puts `kind` on `projector`, opening its window when it is closed. Refused in show mode,
+    /// while a scan or a check has the wall, and when the tool needs a scan there is not.
     pub fn enter_tool_stage(&mut self, projector: &str, kind: ToolKind) -> bool {
         let name = kind.label();
         if self.show_mode {
@@ -104,6 +110,19 @@ impl Editor {
             ));
             return false;
         }
+        let (scan, picture) = match kind {
+            ToolKind::Pattern(pattern) => (
+                None,
+                lumap_sources::pattern::generate(pattern, width, height),
+            ),
+            ToolKind::FineGrid => match fine_grid::draw(self, projector) {
+                Ok((scan, picture)) => (Some(scan), picture),
+                Err(why) => {
+                    self.problem(format!("{name} was not opened. {why}"));
+                    return false;
+                }
+            },
+        };
         // Another tool on this projector hands its window on; one elsewhere gives its own back.
         let hands_on = self
             .tool_up()
@@ -116,8 +135,7 @@ impl Editor {
         if !self.window_open(projector) {
             self.open_outputs.push(projector.to_string());
         }
-        let ToolKind::Pattern(pattern) = kind;
-        let frame = Arc::new(lumap_sources::pattern::generate(pattern, width, height));
+        let frame = Arc::new(picture);
         self.tool = ToolStage {
             active: Some(ActiveTool {
                 up: ToolUp {
@@ -125,6 +143,7 @@ impl Editor {
                     projector: projector.to_string(),
                 },
                 frame: Arc::clone(&frame),
+                scan,
                 opened,
                 last_hand: None,
                 seen_command: self.last_command_seq(),
@@ -212,7 +231,16 @@ impl Editor {
             return;
         };
         let projector = &tool.up.projector;
-        if !up || !self.window_open(projector) || self.project.output(projector).is_none() {
+        // A picture of a scan that was replaced or taken back says nothing about the one there is.
+        let old_scan = tool.scan.as_ref().is_some_and(|drawn| {
+            let now = self.scans.get(projector);
+            now.is_none_or(|now| !Arc::ptr_eq(drawn, &now))
+        });
+        if old_scan
+            || !up
+            || !self.window_open(projector)
+            || self.project.output(projector).is_none()
+        {
             self.exit_tool_stage();
             return;
         }
