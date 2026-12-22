@@ -13,8 +13,9 @@ use lumap_core::lamps::{
 use lumap_core::project::{Crop, Project};
 use std::sync::Arc;
 
-/// The side of a square light's picture; other shapes have as many pixels.
-const LIGHT_SIZE: u32 = 512;
+/// The side of a square light's picture; other shapes have as many pixels. A light has no fine
+/// detail, so this is about cost.
+const LIGHT_SIZE: u32 = 416;
 /// Steps in the table from falloff to colour.
 const STEPS: usize = 2048;
 /// A place longer than this is lit as if it were this long, or a strip would be mostly dark.
@@ -132,8 +133,12 @@ impl Falloff {
         let (u, v) = (x / self.half[0], y / self.half[1]);
         // Black at the edge of the largest oval the surface holds, so it suits any shape.
         let oval = (1.0 - u * u - v * v).max(0.0).powi(2);
-        // Black at the edge of a rectangle, for light that fills one.
-        let from_edge = (self.half[0] - x.abs()).min(self.half[1] - y.abs());
+        // Black at the edge of a rectangle, for light that fills one. The two sides are
+        // multiplied: the nearer of them would leave a crease in every corner.
+        let inside = |margin: f64| {
+            smooth(0.0, margin, self.half[0] - x.abs())
+                * smooth(0.0, margin, self.half[1] - y.abs())
+        };
         let light = match self.shape {
             LightShape::Flat | LightShape::Lamplight => {
                 let spread = 0.09 * self.soft * self.soft;
@@ -143,10 +148,10 @@ impl Falloff {
                 let off = 0.17;
                 let far = (x * x + y * y + off * off).sqrt();
                 let slope = if y < 0.0 { 1.05 } else { 1.35 };
-                let edge = 0.1 * self.soft;
+                let edge = 0.13 * self.soft;
                 let cone = smooth(-edge, edge, y.abs() * slope - x.hypot(off));
                 let glow = 1.0 - (-(off / far).powi(3) * (0.22 + 4.5 * cone)).exp();
-                glow * oval.sqrt() * smooth(0.0, 0.2, from_edge)
+                glow * oval.sqrt() * inside(0.3)
             }
             LightShape::CandleGlow => {
                 let spread = 0.045 * self.soft * self.soft;
@@ -157,15 +162,14 @@ impl Falloff {
                 return (q.powf(-1.5) * oval, [pull * x, pull * low / 1.2]);
             }
             LightShape::PictureLight => {
+                // A lamp on an arm above: brightest under it, and wider and dimmer on its way
+                // down.
                 let down = (v + 1.0) / 2.0;
-                let rim = smooth(0.0, (0.1 * self.soft).min(0.45), from_edge);
-                (1.0 - 0.55 * down) * (1.0 - 0.35 * u * u) * rim
+                let beam = u / (0.85 + 0.6 * down);
+                let fall = (1.0 + 1.1 * down).powi(-2);
+                fall * (-1.2 * beam * beam).exp() * inside((0.2 * self.soft).min(0.5))
             }
-            LightShape::SoftWash => {
-                let margin = (0.4 * self.soft).min(0.5);
-                smooth(0.0, margin, self.half[0] - x.abs())
-                    * smooth(0.0, margin, self.half[1] - y.abs())
-            }
+            LightShape::SoftWash => inside((0.4 * self.soft).min(0.5)),
         };
         (light, [0.0; 2])
     }

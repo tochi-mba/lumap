@@ -63,6 +63,27 @@ fn every_light_is_bright_inside_and_black_before_the_edge_of_any_place() {
 }
 
 #[test]
+fn a_light_that_fills_a_wall_has_no_crease_in_its_corners() {
+    for shape in [LightShape::PictureLight, LightShape::SoftWash] {
+        let f = lit(shape, 1.0, 1.0).frame(0.0);
+        // Down the diagonal and beside it the light bends by the same small amount: a crease is
+        // a place on the diagonal brighter than the mean of the two beside it.
+        let side = i64::from(f.width);
+        for d in side / 40..side / 5 {
+            let mean = |x: i64, y: i64| -> f64 {
+                (0..8)
+                    .flat_map(|j| (0..8).map(move |i| (i, j)))
+                    .map(|(i, j)| f64::from(f.pixel(x + i, y + j)[0]))
+                    .sum::<f64>()
+                    / 64.0
+            };
+            let bend = mean(d, d) - (mean(d - 6, d + 6) + mean(d + 6, d - 6)) / 2.0;
+            assert!(bend < 14.0, "{shape:?} at {d}: {bend}");
+        }
+    }
+}
+
+#[test]
 fn a_light_is_redder_far_from_its_middle() {
     for shape in [LightShape::Lamplight, LightShape::CandleGlow] {
         let f = lit(shape, 1.0, 1.0).frame(0.0);
