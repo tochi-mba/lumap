@@ -252,6 +252,13 @@ fn a_controller_lost_in_the_dark_is_waited_for_once_the_game_goes_on() {
     t.run(&[xbox(0, OPTIONS)], 100);
     t.run(&[xbox(0, 0)], 600);
     assert!(t.e.waiting_for_players().is_some());
+
+    // The wait is nobody's pause: Options makes it one, and does not play on without them.
+    t.run(&[xbox(0, OPTIONS)], 100);
+    t.run(&[xbox(0, 0)], 100);
+    assert!(t.paused());
+    assert!(t.e.waiting_for_players().is_none());
+    assert!(t.wall().unwrap().starts_with("Paused - P1"));
 }
 
 #[test]

@@ -177,7 +177,9 @@ impl Editor {
             self.status = format!("The blackout holds {title} still: end the blackout first");
             return;
         }
-        self.game.paused = false;
+        // Now, not at the next frame: a player who is missing holds it again in this one, and
+        // that wait is nobody's pause.
+        (self.game.paused, self.game.pause.by) = (false, None);
         self.status = format!("{title} resumed");
     }
 
