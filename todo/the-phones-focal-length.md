@@ -90,3 +90,5 @@ Size: one change (it is marked small).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: raised to priority 1 (priority inversion): depth-from-one-scan is priority 1 and has this one in its depends.
+
+Note (2026-12-22, lane-next): Written and read on a branch of the fourth crew (w4/the-phones-focal-length, in the backup branch claude/lumap-todos-1f7576-crew4), then built by the lane and SENT BACK: its own tests fail. stereo_pose::tests::a_nudged_phone_gives_its_focal_length_within_two_percent gets Err(Disagree), and scan::room3d::tests::a_nudged_camera_says_what_its_lens_is_and_another_size_is_another_camera gets no lens. A builder starts from those two tests; never loosen the two per cent.
