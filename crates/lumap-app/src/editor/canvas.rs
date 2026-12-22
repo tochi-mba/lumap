@@ -524,7 +524,7 @@ pub fn show(
     if response.double_clicked_by(egui::PointerButton::Middle) {
         state.reset_view();
     }
-    super::trouble_marks::on_canvas(&painter, &Mapping { rect }, editor, &output_id);
+    super::trouble_marks::on_projector(ui, &painter, &Mapping { rect }, editor, &output_id);
     if !editor.show_mode && !editor.builtin_game_active() && !companion_consumed {
         let map = Mapping { rect };
         super::canvas_menu::projector(

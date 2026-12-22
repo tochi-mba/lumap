@@ -465,6 +465,7 @@ pub fn show(
         Selection::Surface { id, .. } => Some(id.clone()),
         _ => None,
     };
+    let mut marks = Vec::new();
     for (out, scan) in &scans {
         for s in editor.project.surfaces_for_output(out) {
             if !s.visible {
@@ -477,6 +478,7 @@ pub fn show(
                 Stroke::new(1.0, Color32::from_white_alpha(150))
             };
             let mut top: Option<Pos2> = None;
+            let mut bounds = Rect::NOTHING;
             for (a, b) in outline(&s.warp) {
                 let (Some(a), Some(b)) = (
                     seen_in_view(scan, &active_view, &editor.project.viewpoints, a),
@@ -490,6 +492,8 @@ pub fn show(
                 }
                 let (a, b) = (to_screen(a), to_screen(b));
                 painter.line_segment([a, b], stroke);
+                bounds.extend_with(a);
+                bounds.extend_with(b);
                 if top.is_none_or(|t| a.y < t.y) {
                     top = Some(a);
                 }
@@ -507,6 +511,7 @@ pub fn show(
                     },
                 );
             }
+            marks.extend(super::trouble_marks::over(ui, &painter, editor, s, bounds));
         }
     }
     painter.rect_stroke(
@@ -546,7 +551,8 @@ pub fn show(
     let handle_used = super::panels::steps::map_views::draw_seen_from_overlay(
         ui, rect, avail, editor, state, &scans,
     );
-    if response.clicked() && !handle_used {
+    let on_mark = super::trouble_marks::clicked(editor, &marks, &response);
+    if response.clicked() && !on_mark && !handle_used {
         if let Some(pos) = response.interact_pointer_pos() {
             let c = Vec2::new(
                 f64::from((pos.x - rect.min.x) / rect.width()),

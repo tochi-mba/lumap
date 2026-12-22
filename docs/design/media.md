@@ -143,9 +143,11 @@ under it shows, or true black. A crossfade to it fades to nothing.
 | The camera or a shared screen goes away | See [The camera as content](camera-as-content.md) and [Screens and windows](screens.md) | Its own row says so |
 
 Your screen says it in every place you may look. The Library shows a magenta and black tile, and
-a row with the reason and **Relink file...** to pick the file again. The canvas draws a frame
-with the reason over the surface, and the inspector and the status bar (*No picture: ...*) say it
-too. None of this is ever sent to a projector. The recording of a show is filmed through the
+a row with the reason and **Relink file...** to pick the file again. The canvas puts
+a mark with the reason on the surface, and so do the [Stage view](../rig/stage-view.md) and the
+[whole room](whole-room.md): click the mark there to select the surface. Where a surface is drawn small
+the mark is only a warning sign; point at it to read the reason. The inspector and the status bar
+(*No picture: ...*) say it too. None of this is ever sent to a projector. The recording of a show is filmed through the
 camera, so it has what the wall had.
 
 lumap looks for the file again by itself, every few seconds, and shows it when it is back: a

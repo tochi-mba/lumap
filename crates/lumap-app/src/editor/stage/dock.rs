@@ -3,7 +3,8 @@
 //! a display, or clicked and then placed with a click on the display.
 
 use super::super::canvas::CanvasState;
-use super::super::{focus_view, scene_for, Editor, MonitorInfo, Selection};
+use super::super::handles::Mapping;
+use super::super::{focus_view, scene_for, trouble_marks, Editor, MonitorInfo, Selection};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use std::sync::Arc;
 
@@ -171,6 +172,12 @@ fn paint_card(
             scan.as_ref(),
         );
     }
+    // Not to be clicked by itself here: a click anywhere on the card picks the projector up.
+    let clipped = painter.with_clip_rect(rect);
+    let map = Mapping {
+        rect: rect.shrink(3.0),
+    };
+    trouble_marks::on_projector(ui, &clipped, &map, editor, id);
     let selected = matches!(&editor.selection, Selection::Output(sel) if sel == id);
     painter.rect_stroke(
         rect,

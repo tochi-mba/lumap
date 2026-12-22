@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [projectors.md, edge-blending.md]
 ---
 # Stage view
@@ -11,3 +11,8 @@ outlines; overlaps are highlighted and labelled with their size (*Overlap 384x10
 selects, drag moves the placement. Point at a free display to see which projector a click
 puts there. Outputs that are not on a display yet wait in a dock along the bottom, which
 scrolls when there are many: drag one onto a display, or click it and then click the display.
+
+A surface whose film or photo cannot be shown has a mark on it, also in the dock. Click the mark on a
+placed projector to select that surface; [Content that cannot be
+shown](../design/media.md#content-that-cannot-be-shown) says how to bring its picture back. The mark is
+only on your screen, never on the wall.

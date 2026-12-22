@@ -17,7 +17,9 @@ surface outlined where it lands in the room and named. Click a surface to select
 drag its corners there or back in the projector's own picture (pick *Projector* in *View*), where
 its sides and cut-outs have handles too. The picture is redrawn a few times a second. An empty
 ring is a corner where the scan read nothing: it stands where the rest of the surface says it is, so
-it is less exact than the others. Check it on the wall.
+it is less exact than the others. Check it on the wall. A surface whose film or photo cannot be shown
+has a mark that says why; click it to select the surface (see
+[Content that cannot be shown](media.md#content-that-cannot-be-shown)).
 
 ## Map with the wall
 

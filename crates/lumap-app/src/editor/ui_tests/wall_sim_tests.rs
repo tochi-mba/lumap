@@ -7,7 +7,7 @@ use egui_kittest::kittest::NodeT;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::{Gray, Rgba};
 
-fn scanned_unplugged_editor() -> (Editor, String) {
+pub(super) fn scanned_unplugged_editor() -> (Editor, String) {
     let mut editor = Editor::new(demo_project(), None);
     let out_id = editor.project.outputs[0].id.clone();
     let (w, h) = (32u32, 24u32);

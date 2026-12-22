@@ -9,7 +9,7 @@ pub mod menu;
 use super::canvas::CanvasState;
 use super::panels::output_pill::{is_editor_monitor, target_output_for_assignment};
 use super::panels::steps::setup;
-use super::{displays, scene_for, Editor, MonitorInfo, Selection};
+use super::{displays, scene_for, trouble_marks, Editor, MonitorInfo, Selection};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::project::Output;
 use std::sync::Arc;
@@ -231,6 +231,7 @@ pub fn show(
     draw_placed_outputs(ui, &painter, editor, state, avail, format);
     draw_overlaps(ui, &painter, &placed, (origin, scale));
     draw_output_chrome(&painter, editor, monitors, &state.stage_rects);
+    let marks = trouble_marks::on_stage(ui, &painter, editor, &state.stage_rects);
     state.ghost.paint_stage(&painter, &state.stage_rects);
     paint_stage_preview_and_flash(
         ui,
@@ -250,7 +251,7 @@ pub fn show(
         paint_pointer_words(ui.ctx(), avail, intent.at, &intent.words);
     }
 
-    handle_stage_interaction(&response, editor, state, monitors, scale);
+    handle_stage_interaction(&response, editor, state, &marks, monitors, scale);
     menu::show(&response, editor, state, monitors, actions);
 }
 
@@ -665,9 +666,13 @@ fn handle_stage_interaction(
     response: &egui::Response,
     editor: &mut Editor,
     state: &mut CanvasState,
+    marks: &[trouble_marks::Mark],
     monitors: &[MonitorInfo],
     scale: f32,
 ) {
+    if trouble_marks::clicked(editor, marks, response) {
+        return;
+    }
     let hit = |pos: Pos2, rects: &[(String, Rect)]| -> Option<String> {
         rects
             .iter()
