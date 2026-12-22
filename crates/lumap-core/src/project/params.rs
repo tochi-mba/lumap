@@ -204,6 +204,24 @@ impl Project {
         }
     }
 
+    /// Whether the number at `address` is a level of light: one the renderers multiply the whole
+    /// picture, one projector's picture or one layer by, so that lower is darker and 0 is none.
+    /// Contrast and gamma are not: lower can be brighter there.
+    #[must_use]
+    pub fn is_light_level(address: &ParamAddress) -> bool {
+        let segs: Vec<&str> = address.segments().iter().map(String::as_str).collect();
+        matches!(
+            segs[..],
+            ["show", "master"]
+                | ["surface", _, "opacity" | "level"]
+                | ["output", _, "brightness"]
+                | ["output", _, "gain", _]
+                | ["ambient", "level"]
+                | ["ambient", "piece", _, "opacity"]
+                | ["ambient", "piece", _, "layer", _, "opacity"]
+        )
+    }
+
     /// Applies a parameter change.
     // One arm per address, the same shape as `get_param`: longer, not harder to read.
     #[allow(clippy::too_many_lines)]

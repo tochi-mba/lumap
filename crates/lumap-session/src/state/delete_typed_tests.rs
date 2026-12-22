@@ -6,7 +6,7 @@ use super::*;
 use lumap_core::cammap::{CamKey, CamMapping, Gesture};
 use lumap_core::cues::Cue;
 use lumap_core::illusion::{IllusionConfig, IllusionViewpoint};
-use lumap_core::midimap::{Follow, MidiKey, MidiMapping, MidiMode};
+use lumap_core::midimap::{MidiKey, MidiMapping, MidiMode};
 use lumap_core::project::{demo_project, Project, RoomEffect, RoomTuning};
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};
 
@@ -17,7 +17,6 @@ fn midi(note: u8, address: &str) -> MidiMapping {
         mode: MidiMode::Fader,
         min: 0.0,
         max: 1.0,
-        follow: Follow::default(),
     }
 }
 

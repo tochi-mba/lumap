@@ -9,7 +9,7 @@ use crate::geom::Vec2;
 use crate::haptics::ControllerLocation;
 use crate::illusion::{IllusionConfig, IllusionViewpoint};
 use crate::memory_pins::SpatialMemoryPin;
-use crate::midimap::{Follow, MidiKey, MidiMapping, MidiMode};
+use crate::midimap::{MidiKey, MidiMapping, MidiMode};
 use crate::params::ParamValue;
 use crate::rules::{Rule, RuleAction, RuleTrigger};
 use std::collections::BTreeMap;
@@ -57,7 +57,6 @@ fn midi(note: u8, address: &str) -> MidiMapping {
         mode: MidiMode::Fader,
         min: 0.0,
         max: 1.0,
-        follow: Follow::default(),
     }
 }
 

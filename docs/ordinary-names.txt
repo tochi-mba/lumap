@@ -2827,7 +2827,3 @@ Find an app
 Got it
 New
 No app has sent anything yet
-# How a fader or knob takes over a value: each says what it does
-Endless knob
-Jumps to the fader at once
-Waits to meet the value

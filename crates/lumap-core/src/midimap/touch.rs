@@ -1,52 +1,24 @@
-//! Where the faders and knobs of a controller stand, so that touching one makes nothing jump.
+//! Where the faders and knobs of a controller stand, so that touching one never makes the wall
+//! jump brighter.
 //!
 //! A fader sends its own place, not what the show has. So it moves nothing until it has reached
 //! the value (or passed it), and has hold of it from then on, until something else moves the
-//! value. A knob that turns without end sends only "one up" or "one down", and moves the value
-//! from where it is. lumap tells the two apart by the first few messages after one was learned.
+//! value. One thing never waits: a fader pulled down below a level of light dims it at once.
 
-use super::{Follow, MidiEvent, MidiKey, MidiMap, MidiMapping, MidiMode};
+use super::{MidiEvent, MidiKey, MidiMap, MidiMapping, MidiMode};
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
+use crate::project::Project;
 use std::collections::HashMap;
-
-/// How many clicks take an endless knob from one end of its range to the other.
-const CLICKS: f64 = 100.0;
-/// How many times in a row the same small step says that a knob is endless. A fader never sends
-/// the same place twice while it moves.
-const SAME_STEPS: u8 = 3;
-/// How many messages lumap waits for that; after them it takes the control for a fader.
-const LEARN_MESSAGES: u8 = 12;
 
 /// What lumap remembers of the controller between two messages. Nothing of it is in the show.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Touch {
     /// Where each control was last seen.
-    places: HashMap<MidiKey, u16>,
+    places: HashMap<MidiKey, u8>,
     /// The value a control left its parameter at: while it is still that, the control has hold.
     held: HashMap<(MidiKey, String), f64>,
-    /// The fader or knob just learned, while its first messages say which it is.
-    trying: Option<Trying>,
     /// The switch just learned by pressing it: letting go of it sets nothing.
     let_go: Option<MidiKey>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Trying {
-    key: MidiKey,
-    last: u16,
-    same: u8,
-    heard: u8,
-}
-
-/// What a message is, for a control that was just learned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Learned {
-    /// An ordinary message: do what it is mapped to.
-    Ordinary,
-    /// Part of the learning: it moves nothing.
-    Swallowed,
-    /// Part of the learning, and now it is clear that the knob is endless.
-    Endless,
 }
 
 /// What a fader that does not have hold of its value has to do to get it.
@@ -56,23 +28,8 @@ pub struct Meet {
     pub up: bool,
     /// The value it has to meet.
     pub value: f64,
-}
-
-/// How far one message of an endless knob turns it: around 0 (1 up, 127 down) or around 64
-/// (65 up, 63 down), more when it is turned fast.
-fn clicks(value: u16) -> i32 {
-    let value = i32::from(value);
-    match value {
-        0 | 64 => 0,
-        1..=39 => value,
-        40..=88 => value - 64,
-        _ => value - 128,
-    }
-}
-
-/// Whether an endless knob turned slowly could have sent `value`.
-fn small_step(value: u16) -> bool {
-    (1..=7).contains(&clicks(value).abs())
+    /// Moving it the other way dims the light at once, without meeting anything.
+    pub or_dim: bool,
 }
 
 /// Whether two values of a parameter are the same.
@@ -94,12 +51,19 @@ impl MidiMapping {
 
     /// Whether the fader reaches `now` going from `was` to `at`. One step of a knob is near
     /// enough: no knob can stand closer.
-    fn reaches(&self, was: Option<u16>, at: u16, now: f64) -> bool {
+    fn reaches(&self, was: Option<u8>, at: u8, now: f64) -> bool {
         let here = self.value_at(at);
         let before = was.map_or(here, |w| self.value_at(w));
         let near = (self.max - self.min).abs() / 127.0 + 1e-9;
         let now = self.within(now);
         now >= here.min(before) - near && now <= here.max(before) + near
+    }
+
+    /// Whether going from `was` to `at` pulls the fader down below `now`, in value: on a range
+    /// that is upside down that is up on the desk. The first touch says no direction.
+    fn dims(&self, was: Option<u8>, at: u8, now: f64) -> bool {
+        let here = self.value_at(at);
+        here < now && was.is_some_and(|was| here < self.value_at(was))
     }
 }
 
@@ -109,15 +73,6 @@ impl Touch {
         self.stop_learning();
         self.places.insert(event.key, event.value);
         self.held.retain(|(key, _), _| *key != event.key);
-        let knob = matches!(event.key, MidiKey::Cc { .. });
-        if mode == MidiMode::Fader && knob && small_step(event.value) {
-            self.trying = Some(Trying {
-                key: event.key,
-                last: event.value,
-                same: 1,
-                heard: 1,
-            });
-        }
         // Letting go of a blackout pad is always obeyed.
         if mode == MidiMode::Switch && event.pressed() && address != "/show/blackout" {
             self.let_go = Some(event.key);
@@ -126,7 +81,6 @@ impl Touch {
 
     /// Forgets that anything was just learned: each message does what it is mapped to.
     pub fn stop_learning(&mut self) {
-        self.trying = None;
         self.let_go = None;
     }
 
@@ -136,39 +90,18 @@ impl Touch {
         self.held.clear();
     }
 
-    /// Whether `event` still belongs to the learning of its control.
-    pub fn after_learning(&mut self, event: &MidiEvent) -> Learned {
-        if self.let_go == Some(event.key) {
-            self.let_go = None;
-            if !event.pressed() {
-                return Learned::Swallowed;
-            }
+    /// Whether `event` still belongs to the learning of its control, and so sets nothing.
+    pub fn ends_learning(&mut self, event: &MidiEvent) -> bool {
+        if self.let_go != Some(event.key) {
+            return false;
         }
-        let Some(mut trying) = self.trying.filter(|t| t.key == event.key) else {
-            return Learned::Ordinary;
-        };
-        trying.same = if trying.last == event.value {
-            trying.same + 1
-        } else {
-            1
-        };
-        trying.last = event.value;
-        trying.heard += 1;
-        self.trying = None;
-        if trying.same >= SAME_STEPS {
-            return Learned::Endless;
-        }
-        if !small_step(event.value) || trying.heard >= LEARN_MESSAGES {
-            // A fader, and its place is still where it was learned: it reaches whatever it
-            // passed since.
-            return Learned::Ordinary;
-        }
-        self.trying = Some(trying);
-        Learned::Swallowed
+        self.let_go = None;
+        !event.pressed()
     }
 
     /// What `event` sets now, where `current` says what a parameter is. A fader that has not
-    /// reached its value sets nothing. Tell [`Self::landed`] what was set.
+    /// reached its value sets nothing, unless it is being pulled down below a level of light.
+    /// Tell [`Self::landed`] what was set.
     pub fn patches(
         &mut self,
         map: &MidiMap,
@@ -180,24 +113,17 @@ impl Touch {
             .iter()
             .filter_map(|m| {
                 let patch = m.patch(event)?;
-                if !m.has_a_place() || m.follow == Follow::Jump {
+                if !m.has_a_place() {
                     return Some(patch);
                 }
                 // A command such as a jump in the song has no value to meet.
-                let now = match current(&patch.address) {
-                    Some(ParamValue::Number(now)) => Some(now),
-                    _ => None,
+                let Some(ParamValue::Number(now)) = current(&patch.address) else {
+                    return Some(patch);
                 };
-                if m.follow == Follow::Turn {
-                    let step = (m.max - m.min) / CLICKS * f64::from(clicks(event.value));
-                    let next = m.within(now? + step);
-                    return Some(ParamPatch {
-                        address: patch.address,
-                        value: ParamValue::Number(next),
-                    });
-                }
-                now.is_none_or(|now| self.has_hold(m, now) || m.reaches(was, event.value, now))
-                    .then_some(patch)
+                let follows = self.has_hold(m, now)
+                    || m.reaches(was, event.value, now)
+                    || (Project::is_light_level(&patch.address) && m.dims(was, event.value, now));
+                follows.then_some(patch)
             })
             .collect()
     }
@@ -224,18 +150,22 @@ impl Touch {
         let Some(ParamValue::Number(now)) = now else {
             return None;
         };
-        if !m.has_a_place() || m.follow != Follow::Meet {
+        if !m.has_a_place() {
             return None;
         }
         let at = *self.places.get(&m.key)?;
         if self.has_hold(m, *now) || m.reaches(None, at, *now) {
             return None;
         }
-        let above = m.within(*now) > m.value_at(at);
+        let here = m.value_at(at);
+        let below = m.within(*now) > here;
+        let light = ParamAddress::parse(&m.address).is_ok_and(|a| Project::is_light_level(&a));
         Some(Meet {
             // A range that runs backwards: up on the controller is down in value.
-            up: above == (m.max > m.min),
+            up: below == (m.max > m.min),
             value: *now,
+            // Not when it stands at the end already and cannot go lower.
+            or_dim: light && below && here > m.min.min(m.max) + 1e-9,
         })
     }
 }
@@ -249,56 +179,59 @@ mod tests {
         channel: 0,
         controller: 7,
     };
+    const LIGHT: &str = "/show/master";
+    const OTHER: &str = "/music/volume";
 
-    /// A controller on Master, and a show that is only that value.
+    /// A controller on one value, and a show that is only that value.
     struct Desk {
         map: MidiMap,
         touch: Touch,
-        master: f64,
+        value: f64,
     }
 
     impl Desk {
-        fn new(key: MidiKey, follow: Follow, master: f64) -> Self {
+        fn new(address: &str, value: f64) -> Self {
             let mut map = MidiMap::default();
-            map.learn(key, "/show/master", MidiMode::Fader);
-            map.set_follow(0, follow);
+            map.learn(KNOB, address, MidiMode::Fader);
             Self {
                 map,
                 touch: Touch::default(),
-                master,
+                value,
             }
         }
 
-        /// Sends `value`, as the editor does, and gives Master after it.
-        fn send(&mut self, value: u16) -> f64 {
-            let key = self.map.mappings[0].key;
-            let master = self.master;
+        /// Sends `at`, as the editor does, and gives the value after it.
+        fn send(&mut self, at: u8) -> f64 {
+            let value = self.value;
             let patches = self
                 .touch
-                .patches(&self.map, &MidiEvent { key, value }, |_| {
-                    Some(ParamValue::Number(master))
-                });
+                .patches(&self.map, &cc(at), |_| Some(ParamValue::Number(value)));
             for p in patches {
-                self.master = p.value.as_f64().unwrap();
-                self.touch.landed(key, &p.address, Some(&p.value));
+                self.value = p.value.as_f64().unwrap();
+                self.touch.landed(KNOB, &p.address, Some(&p.value));
             }
-            self.master
+            self.value
         }
 
         fn to_meet(&self) -> Option<Meet> {
-            let now = ParamValue::Number(self.master);
+            let now = ParamValue::Number(self.value);
             self.touch.to_meet(&self.map.mappings[0], Some(&now))
         }
     }
 
+    fn cc(value: u8) -> MidiEvent {
+        MidiEvent { key: KNOB, value }
+    }
+
     #[test]
-    fn a_fader_below_the_value_moves_nothing_until_it_gets_there() {
-        let mut d = Desk::new(KNOB, Follow::Meet, 0.6);
+    fn a_fader_below_the_value_raises_nothing_until_it_gets_there() {
+        let mut d = Desk::new(LIGHT, 0.6);
         assert_eq!(d.to_meet(), None, "not touched yet");
         assert_eq!(d.send(10), 0.6);
         let up = Meet {
             up: true,
             value: 0.6,
+            or_dim: true,
         };
         assert_eq!(d.to_meet(), Some(up));
         assert_eq!(d.send(40), 0.6);
@@ -310,14 +243,37 @@ mod tests {
     }
 
     #[test]
+    fn pulled_down_below_a_level_of_light_it_dims_at_once_and_has_hold() {
+        let mut d = Desk::new(LIGHT, 0.9);
+        assert_eq!(d.send(40), 0.9, "the first touch says no direction");
+        assert_eq!(d.send(39), 39.0 / 127.0);
+        assert_eq!(d.to_meet(), None);
+        assert_eq!(d.send(41), 41.0 / 127.0, "from there it goes up as well");
+        // At its very end it cannot be pulled further, and the words do not say so.
+        let mut d = Desk::new(LIGHT, 0.9);
+        d.send(0);
+        assert!(!d.to_meet().unwrap().or_dim);
+    }
+
+    #[test]
+    fn what_is_not_light_is_met_from_both_sides() {
+        let mut d = Desk::new(OTHER, 0.9);
+        assert_eq!(d.send(40), 0.9);
+        assert_eq!(d.send(20), 0.9);
+        assert!(!d.to_meet().unwrap().or_dim);
+        assert_eq!(d.send(127), 1.0);
+    }
+
+    #[test]
     fn a_fader_above_the_value_comes_down_to_it_and_lets_go_when_something_else_moves_it() {
-        let mut d = Desk::new(KNOB, Follow::Meet, 0.2);
+        let mut d = Desk::new(LIGHT, 0.2);
         assert_eq!(d.send(120), 0.2);
-        assert!(!d.to_meet().unwrap().up);
+        let down = d.to_meet().unwrap();
+        assert!(!down.up && !down.or_dim);
         assert_eq!(d.send(100), 0.2);
         assert_eq!(d.send(10), 10.0 / 127.0);
-        // The phone moves it: the fader has to meet it again.
-        d.master = 0.9;
+        // The phone moves it: the fader has to meet it again to raise it.
+        d.value = 0.9;
         assert!(d.to_meet().unwrap().up);
         assert_eq!(d.send(11), 0.9);
         assert_eq!(d.send(127), 1.0);
@@ -325,11 +281,15 @@ mod tests {
 
     #[test]
     fn a_range_upside_down_or_short_of_the_value_can_still_be_met() {
-        let mut d = Desk::new(KNOB, Follow::Meet, 0.9);
+        let mut d = Desk::new(LIGHT, 0.9);
         d.map.set_range(0, 1.0, 0.0);
         assert_eq!(d.send(100), 0.9);
-        assert!(!d.to_meet().unwrap().up, "down on the desk is up in value");
+        let meet = d.to_meet().unwrap();
+        assert!(!meet.up && meet.or_dim, "down on the desk is up in value");
+        assert_eq!(d.send(90), 0.9, "brighter waits");
+        assert_eq!(d.send(100), d.map.mappings[0].value_at(100), "darker not");
         // The value is above the range: its top end is where they meet.
+        let mut d = Desk::new(OTHER, 0.9);
         d.map.set_range(0, 0.2, 0.8);
         assert_eq!(d.send(50), 0.9);
         assert!((d.send(127) - 0.8).abs() < 1e-9);
@@ -337,103 +297,62 @@ mod tests {
 
     #[test]
     fn a_value_the_show_rounds_stays_in_hand() {
-        let mut d = Desk::new(KNOB, Follow::Meet, 0.0);
+        let mut d = Desk::new(OTHER, 0.0);
         d.map.set_range(0, 0.0, 3.0);
         for at in (0..=64).chain([60]) {
             let set = d.send(at);
             // The show keeps whole numbers only, and `landed` is told what it kept.
-            d.master = set.round();
-            let kept = ParamValue::Number(d.master);
-            let address = ParamAddress::parse("/show/master").unwrap();
+            d.value = set.round();
+            let kept = ParamValue::Number(d.value);
+            let address = ParamAddress::parse(OTHER).unwrap();
             d.touch.landed(KNOB, &address, Some(&kept));
         }
         // At 64 the fader says 1.5 and the show keeps 2; a little down, 1.4, is 1 again.
-        assert_eq!(d.master, 1.0);
+        assert_eq!(d.value, 1.0);
     }
 
     #[test]
-    fn jump_goes_there_at_once_and_a_command_with_no_value_is_sent() {
-        let mut d = Desk::new(KNOB, Follow::Jump, 0.6);
-        assert_eq!(d.send(127), 1.0);
-        d.map.set_follow(0, Follow::Meet);
-        let event = MidiEvent {
-            key: KNOB,
-            value: 3,
-        };
-        assert_eq!(d.touch.patches(&d.map, &event, |_| None).len(), 1);
+    fn a_command_with_no_value_is_sent() {
+        let mut d = Desk::new(LIGHT, 0.6);
+        assert_eq!(d.touch.patches(&d.map, &cc(3), |_| None).len(), 1);
     }
 
     #[test]
-    fn a_fader_that_sends_pitch_bend_is_met_too() {
-        let mut d = Desk::new(MidiKey::Bend { channel: 0 }, Follow::Meet, 0.5);
-        assert_eq!(d.send(16_383), 0.5);
-        assert_eq!(d.send(9000), 0.5);
-        assert_eq!(d.send(8000), 8000.0 / 16_383.0);
-    }
-
-    #[test]
-    fn an_endless_knob_moves_the_value_from_where_it_is() {
-        // Both ways that knobs say it.
-        for (up, down) in [(1, 127), (65, 63)] {
-            let mut d = Desk::new(KNOB, Follow::Turn, 0.5);
-            assert!((d.send(up) - 0.51).abs() < 1e-9, "{up}");
-            assert!((d.send(up) - 0.52).abs() < 1e-9, "{up}");
-            assert!((d.send(down) - 0.51).abs() < 1e-9, "{down}");
-            assert_eq!(d.to_meet(), None);
-            d.master = 1.0;
-            assert_eq!(d.send(up), 1.0, "the end of its range");
+    fn levels_of_light_are_what_the_picture_is_multiplied_by() {
+        let light = |a: &str| Project::is_light_level(&ParamAddress::parse(a).unwrap());
+        for yes in [
+            LIGHT,
+            "/surface/logo/opacity",
+            "/surface/logo/level",
+            "/output/left/brightness",
+            "/output/left/gain/r",
+            "/ambient/level",
+            "/ambient/piece/sky/opacity",
+            "/ambient/piece/sky/layer/stars/opacity",
+        ] {
+            assert!(light(yes), "{yes}");
         }
-        let mut fast = Desk::new(KNOB, Follow::Turn, 0.5);
-        assert!((fast.send(5) - 0.55).abs() < 1e-9);
-        assert!((fast.send(64) - 0.55).abs() < 1e-9, "no turn at all");
-    }
-
-    fn cc(value: u16) -> MidiEvent {
-        MidiEvent { key: KNOB, value }
-    }
-
-    #[test]
-    fn learning_tells_an_endless_knob_from_a_fader() {
-        for step in [1, 127, 65, 63] {
-            let mut t = Touch::default();
-            t.learned(&cc(step), "/show/master", MidiMode::Fader);
-            assert_eq!(t.after_learning(&cc(step)), Learned::Swallowed, "{step}");
-            assert_eq!(t.after_learning(&cc(step)), Learned::Endless, "{step}");
-            assert_eq!(t.after_learning(&cc(step)), Learned::Ordinary, "{step}");
+        for no in [
+            OTHER,
+            "/output/left/gamma",
+            "/output/left/contrast",
+            "/output/left/blend/left/width",
+            "/surface/logo/crop/x",
+            "/source/logo/speed",
+            "/ambient/sound_level",
+        ] {
+            assert!(!light(no), "{no}");
         }
-        // A fader learned at the bottom goes on through different places.
-        let mut t = Touch::default();
-        t.learned(&cc(1), "/show/master", MidiMode::Fader);
-        for at in 2..=7 {
-            assert_eq!(t.after_learning(&cc(at)), Learned::Swallowed, "{at}");
-        }
-        assert_eq!(t.after_learning(&cc(8)), Learned::Ordinary);
-        // One that trembles there is taken for a fader in the end.
-        t.learned(&cc(1), "/show/master", MidiMode::Fader);
-        let ordinary = (0..20_u16)
-            .position(|i| t.after_learning(&cc(2 - i % 2)) == Learned::Ordinary)
-            .unwrap();
-        assert_eq!(ordinary, 10);
-        // One learned anywhere else is a fader at once.
-        t.learned(&cc(100), "/show/master", MidiMode::Fader);
-        assert_eq!(t.after_learning(&cc(100)), Learned::Ordinary);
-        // Another control is not held up meanwhile.
-        t.learned(&cc(1), "/show/master", MidiMode::Fader);
-        let other = MidiEvent {
-            key: MidiKey::Bend { channel: 0 },
-            value: 1,
-        };
-        assert_eq!(t.after_learning(&other), Learned::Ordinary);
     }
 
     #[test]
     fn letting_go_of_a_switch_that_was_just_learned_sets_nothing_but_blackout_is_obeyed() {
         let mut t = Touch::default();
         t.learned(&cc(127), "/surface/logo/visible", MidiMode::Switch);
-        assert_eq!(t.after_learning(&cc(0)), Learned::Swallowed);
-        assert_eq!(t.after_learning(&cc(127)), Learned::Ordinary);
-        assert_eq!(t.after_learning(&cc(0)), Learned::Ordinary, "only once");
+        assert!(t.ends_learning(&cc(0)));
+        assert!(!t.ends_learning(&cc(127)));
+        assert!(!t.ends_learning(&cc(0)), "only once");
         t.learned(&cc(127), "/show/blackout", MidiMode::Switch);
-        assert_eq!(t.after_learning(&cc(0)), Learned::Ordinary);
+        assert!(!t.ends_learning(&cc(0)));
     }
 }

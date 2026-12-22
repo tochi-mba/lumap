@@ -803,8 +803,6 @@ mod tests {
         );
         // Mapped, it changes the show, and the change is said too.
         e.project.midi.learn(key, "/show/master", MidiMode::Fader);
-        // Up to where Master is first: a fader moves nothing before it has met the value.
-        e.handle_midi_event(lumap_core::midimap::MidiEvent { key, value: 127 }, 0.0);
         e.handle_midi_event(lumap_core::midimap::MidiEvent { key, value: 0 }, 0.0);
         assert_eq!(
             activity(&e).as_deref(),

@@ -429,7 +429,7 @@ fn midi_learn_finds_ports_takes_a_target_and_a_range_and_forgets_one_control() {
         Some(("/ambient/level".to_string(), MidiMode::Fader))
     );
     assert_eq!(h.state().editor.midi_learn_range, Some((0.2, 0.8)));
-    let cc = |controller: u8, value: u16| MidiEvent {
+    let cc = |controller: u8, value: u8| MidiEvent {
         key: MidiKey::Cc {
             channel: 0,
             controller,

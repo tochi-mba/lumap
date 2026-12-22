@@ -229,7 +229,7 @@ pub struct Editor {
     pub midi: Option<MidiListener>,
     /// Address (and mode) waiting for the next MIDI message to map it.
     pub midi_learn: Option<(String, MidiMode)>,
-    /// Where the controller's faders stand, so that touching one makes nothing jump.
+    /// Where the controller's faders stand, so that touching one never makes the wall jump.
     midi_touch: lumap_core::midimap::touch::Touch,
     /// Last MIDI message seen, for display.
     pub last_midi: Option<MidiEvent>,
@@ -803,7 +803,7 @@ pub mod companion_view;
 pub mod content_trouble;
 pub mod control;
 mod control_batch7;
-pub mod control_midi;
+mod control_midi;
 mod control_room_ext;
 pub mod copilot_card;
 pub mod crowd;

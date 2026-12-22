@@ -20,7 +20,7 @@ fn patch(a: &str, v: ParamValue) -> ParamPatch {
     }
 }
 
-fn cc(controller: u8, value: u16) -> MidiEvent {
+fn cc(controller: u8, value: u8) -> MidiEvent {
     MidiEvent {
         key: MidiKey::Cc {
             channel: 0,
@@ -277,7 +277,7 @@ fn the_last_control_change_is_kept_in_plain_words() {
         "/show/master",
         MidiMode::Fader,
     );
-    // It passes the value on its way down, or it would move nothing.
+    // The first touch says no direction; the way down from there is followed at once.
     e.handle_midi_event(cc(7, 127), 0.0);
     e.handle_midi_event(cc(7, 0), 0.0);
     assert_eq!(e.last_patch.as_deref(), Some("/show/master = 0.00"));

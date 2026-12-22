@@ -9,15 +9,15 @@ depends: []
 added: 2026-12-15
 ---
 **Part 1 is written (2026-12-22), not built or run**: see docs/plans/untested/midi-map-by-touching.md.
-A fader waits until it meets the value, endless knobs and pitch bend work, Escape stops learning, a
-message that learns a control moves nothing, and a new control is not offered the recording (D2).
-This to-do is what is left.
+A fader waits until it meets the value, but one pulled down below a level of light dims it at once;
+Escape stops learning, and a message that learns a control moves nothing. This to-do is what is left.
 
 What is still wrong, read from the code: learning needs the word MIDI (the *MIDI* chips,
 `midi_learn_button` in `panels/mod.rs`, *MIDI Learn* in `panels/param_menu.rs`) or a list on the card.
 The first message is learned, so a trembling knob steals it (`handle_midi_event` in
 `state/control_midi.rs`). A mapped row says "CC 7, channel 1" and learning ends with only "mapped".
-One device only, and nothing is sent to it, so pads stay dark.
+One device only, and nothing is sent to it, so pads stay dark. An endless knob ("one up / one down") is
+read as a place, and pitch bend, which some desks send from their faders, is ignored.
 
 ## What is left, each part one change
 
@@ -40,8 +40,17 @@ One device only, and nothing is sent to it, so pads stay dark.
    "Your controller is ready: the first fader is the master, the first pad is GO.", with *Use this map*
    and *No thanks*. Never forced.
 
-Always: Blackout from a pad works whatever else happens. No mapping that starts a recording is
-offered. A controller that is unplugged says so and its maps are kept. An old show opens unchanged.
+6. **Pitch bend, endless knobs and "may jump".** Taken out of part 1 by the lead: they put something new
+   in the show file, which an older lumap cannot read. All three together, in one change that has
+   (a) a `SCHEMA_VERSION` bump, (b) a `migrate_N_to_N+1` arm in `project/migrate.rs`, and (c) a test
+   with a literal old file. In the file: a `bend` kind of `MidiKey` (14 bits, so `MidiEvent::value`
+   gets wider), and on a mapping how it follows: meets the value (usual), jumps to the fader, or an
+   endless knob that moves the value a hundredth a click. A knob is known as endless when learning
+   hears the same small step three times (1 or 127, 65 or 63). The code is in commit `fdbdefae`
+   (`midimap.rs`, `midimap/touch.rs`), written and never compiled.
+
+Always: Blackout from a pad works whatever else happens, and pulling a light down never waits. A MIDI
+button may start a recording: it is a hand. A controller that is unplugged says so and its maps are kept. An old show opens unchanged.
 "MIDI" is still found in the search (Ctrl+K) and the guide.
 
 Done looks like: a UI test turns on *Map a control*, clicks a slider, feeds messages through

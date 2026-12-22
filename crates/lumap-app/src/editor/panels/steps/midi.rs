@@ -6,7 +6,7 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
-use lumap_core::midimap::{learn_presets, Follow, LearnPreset, MidiKey, MidiMapping, MidiMode};
+use lumap_core::midimap::{learn_presets, LearnPreset, MidiKey, MidiMapping, MidiMode};
 use lumap_session::plain_words::address;
 use std::sync::mpsc::{channel, TryRecvError};
 use std::time::{Duration, Instant};
@@ -103,24 +103,7 @@ pub fn key_label(key: MidiKey) -> String {
             controller,
         } => format!("CC {controller} · channel {}", channel + 1),
         MidiKey::Note { channel, note } => format!("Note {note} · channel {}", channel + 1),
-        MidiKey::Bend { channel } => format!("Pitch bend · channel {}", channel + 1),
     }
-}
-
-/// How a fader takes hold of its value, in the words of the list on its row.
-#[must_use]
-pub fn follow_label(follow: Follow) -> &'static str {
-    match follow {
-        Follow::Meet => "Waits to meet the value",
-        Follow::Jump => "Jumps to the fader at once",
-        Follow::Turn => "Endless knob",
-    }
-}
-
-/// The name of the list on the row of mapped control `key`.
-#[must_use]
-pub fn follow_name(key: &str) -> String {
-    format!("How {key} takes over")
 }
 
 /// Escape stops waiting for a control to learn, wherever learning was started. The key is taken,
@@ -411,30 +394,6 @@ fn range_end(ui: &mut egui::Ui, salt: (usize, &str), current: f64, name: String)
     None
 }
 
-/// How a mapped fader takes hold of its value, and what it waits for while it does not have it.
-fn follow(ui: &mut egui::Ui, editor: &mut Editor, index: usize, now: Follow, key: &str) {
-    let mut picked = now;
-    egui::ComboBox::from_id_salt(("lumap-midi-follow", index))
-        .selected_text(follow_label(now))
-        .show_ui(ui, |ui| {
-            for follow in [Follow::Meet, Follow::Jump, Follow::Turn] {
-                ui.selectable_value(&mut picked, follow, follow_label(follow));
-            }
-        })
-        .response
-        .on_hover_text(
-            "Waits: touching the fader changes nothing until it reaches the value. Endless knob: \
-             one that has no end and moves the value click by click.",
-        )
-        .accessible_name(follow_name(key));
-    if picked != now {
-        editor.set_midi_follow(index, picked);
-    }
-    if let Some(waits) = editor.midi_waits_for(index) {
-        ui.label(RichText::new(waits).small());
-    }
-}
-
 /// The mapped controls, one row each: what drives what, a fader's range, and Forget.
 fn mapped(ui: &mut egui::Ui, editor: &mut Editor) {
     let mappings = editor.project.midi.mappings.clone();
@@ -464,8 +423,8 @@ fn mapped(ui: &mut egui::Ui, editor: &mut Editor) {
                 if low.is_some() || high.is_some() {
                     editor.set_midi_range(index, low.unwrap_or(m.min), high.unwrap_or(m.max));
                 }
-                if !matches!(m.key, MidiKey::Note { .. }) {
-                    follow(ui, editor, index, m.follow, &key);
+                if let Some(waits) = editor.midi_waits_for(index) {
+                    ui.label(RichText::new(waits).small());
                 }
             }
             ui.push_id(("lumap-midi-forget", index), |ui| {

@@ -64,8 +64,8 @@ not run yet is dropped.
 
 **OSC cannot start a recording.** `/record/start`, `/record/toggle` and `/record/active 1` no
 longer work over OSC, from this computer or from another one: a message does not say who sent it,
-and a recording films the people in the room. Start one with **Record now** or `R`, or the phone
-remote. `/record/stop` and `/record/active 0` still stop one, and lumap still sends
+and a recording films the people in the room. Start one with **Record now** or `R`, a MIDI button,
+or the phone remote. `/record/stop` and `/record/active 0` still stop one, and lumap still sends
 `/record/active` back for a light on your controller. An automation you made whose action is
 `/record/start` does still start one, also when an OSC message sets it off.
 
@@ -93,18 +93,16 @@ remote. `/record/stop` and `/record/active 0` still stop one, and lumap still se
    mapped control has a row: a fader's range can be changed there, and *Forget* removes that one
    control and leaves any other control on the same address alone.
 
-**Touching a fader makes nothing jump.** A fader that stands somewhere else than the value does
-nothing until it gets there; its row says *Move the fader up to meet 60 %*. From then on it moves
-the value, until something else does (a cue, the phone, the screen): then it has to meet it again.
-The list on the row changes that: *Waits to meet the value*, or *Jumps to the fader at once*. The
-faders of older shows wait too.
+**Touching a fader never makes the wall jump brighter.** A fader that stands somewhere else than the
+value does nothing until it gets there; its row says *Move the fader up to meet 60 %, or pull it down
+to dim*. From then on it moves the value, until something else does (a cue, the phone, the screen): then it has to meet it
+again. Making it darker never waits: pull a fader down that stands below Master, an opacity, a
+surface's level, a projector's brightness or colour, or the ambient brightness, and the light follows
+at once. The first touch after lumap starts or the port is opened only tells it where the fader
+stands. The faders of older shows do the same.
 
-**Endless knobs**, the ones that turn round and round, move the value a hundredth of its range a
-click. lumap knows one when you learn it: turn it three clicks the same way. If it did not notice,
-choose *Endless knob* on the row. Faders that send pitch bend can be learned like any other.
-
-**The recording cannot be given to a controller**: a person starts it. A MIDI button tied to it in an
-older show still works.
+Knobs that turn round and round without an end, and faders that send pitch bend, are not supported
+yet.
 
 Quicker: right-click any parameter slider or switch (Master, Music level, a surface's
 Opacity, Level and Visible, a projector's colour and blend, a source's speed, a room effect's

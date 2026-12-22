@@ -4,7 +4,7 @@ use crate::cues::{Cue, ShowCountdown};
 use crate::geom::Vec2;
 use crate::haptics::ControllerLocation;
 use crate::illusion::{IllusionConfig, IllusionViewpoint};
-use crate::midimap::{Follow, MidiKey, MidiMapping, MidiMode};
+use crate::midimap::{MidiKey, MidiMapping, MidiMode};
 use crate::params::ParamValue;
 use crate::project::ambient_sound::PieceSound;
 use crate::rules::{Rule, RuleAction, RuleTrigger};
@@ -116,7 +116,6 @@ fn rich_cross_referenced_project() -> Project {
         mode: MidiMode::Fader,
         min: 0.0,
         max: 1.0,
-        follow: Follow::default(),
     });
     p.midi.mappings.push(MidiMapping {
         key: MidiKey::Note {
@@ -127,7 +126,6 @@ fn rich_cross_referenced_project() -> Project {
         mode: MidiMode::Button,
         min: 0.0,
         max: 1.0,
-        follow: Follow::default(),
     });
 
     let mut piece = Piece::new("backdrop", "wall-left", "overview");
