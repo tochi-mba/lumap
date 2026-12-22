@@ -176,3 +176,85 @@ Tests changed to the new rule:
   it now says that it stays open.
 
 This is light and people: build it, run its tests and have it read again before it lands.
+
+## Second reading of the rework
+
+Read against the source on 2026-12-22, the whole branch and not only the rework. Nothing built or run
+except rustfmt and `todo.py check`, both clean.
+
+**Never written-first.** This is light and people. It must be built and its tests must pass, together
+with all of `sees_tests` and `scan_first_tests`, before it lands.
+
+**No scan is carried after Re-align.** `scan_if_unsure`, `to_scan` and `scanning_again` are in no source
+file. The branch sets `Actions::scan` in one new place, `looks_wrong::window`, inside
+`if scan_again`, which is a local that only the button's `clicked()` makes true in that frame.
+What outlives a frame is `PutBack::scan_again` and its copy in `LooksWrongState`: a projector and a
+sentence. Their only readers are that card and the go-live line, and both need a press.
+`put_back.rs` calls neither `start_scan` nor `scan_waits`, and `Sight::then` is set only in
+`scan_waits` and in the answers to its own question.
+
+**The first reading's three problems**
+
+1. A scan long after the press: closed. `ask_realign` refuses before anything is queued. Tests:
+   `realign_is_refused_while_something_else_has_the_wall_and_never_waits` (fails if it queued: `busy()`
+   would be true) and `realign_is_refused_while_a_review_waits_and_leaves_it_open`. Close-up checks
+   are refused too, through `scan_running`.
+2. Show mode or Blackout in between: closed, as nothing is left to withdraw. Test:
+   `realign_interrupted_by_blackout_or_show_mode_starts_nothing_later`.
+3. No fair warning: closed. The scan needs a press, under a line that says to step out of the light.
+   Test: `only_scan_again_starts_the_scan_after_a_realign_that_could_not_tell`.
+
+**The four tests asked for**
+
+- Wall held, then freed: there, but it ends at the refusal, as there is no "run to the end" any more.
+- Blackout during the dots: there. Blackout while it waits for the wall: no such wait exists.
+- Show mode on and off during the photos: there.
+- A scan that starts, two dark seconds, then `cancel_scan`: not there, and no longer needed: the scan
+  is now an ordinary pressed scan.
+
+`nothing_starts` ticks only the put-back, so by itself it could not see a scan started elsewhere in a
+frame. The window test runs whole frames and covers that.
+
+**`scan_waits`, which every scan button goes through.** The change only refuses more. It adds one case,
+Blackout, that returns false; both callers (`run_scan_action`, and the answer *It looks at the wall
+now*) then call `start_scan`, which always returns an error under Blackout (`scan_refused`). Without
+Blackout every line is as before. `sees.rs` is on no other crew's list. The unchanged paths are
+covered by `a_scan_checks_the_camera_first_and_can_be_told_not_to`,
+`a_camera_that_watches_the_room_is_never_scanned_with_by_mistake`,
+`a_camera_that_sees_nothing_stops_the_scan_until_somebody_decides` (`sees_tests`), and
+`a_scan_picks_the_camera_that_sees_the_light_largest_and_says_why`,
+`a_camera_somebody_chose_stays_the_one_for_the_scan` and `a_scan_starts_with_one_click_from_the_studio`
+(`scan_first_tests`). The Blackout case is covered by the window test only.
+
+**The queued scan said to remain is not there.** "Least sure of" says that a scan behind its camera check
+can go on after a Blackout pressed and lifted during the check. By reading, it cannot: `Check::tick`
+(`lumap-session/src/sighting.rs`) ends on the first frame under Blackout; in that same frame
+`tick_sight` takes `Sight::then` and `go_on` calls `start_scan`, which refuses. If a projector was
+already found unseen, the question opens instead and only its button goes on. Only a Blackout on and
+off again between two frames is missed. Nothing to fix and no to-do; no test said so, so this reading
+adds `sees_tests::blackout_during_the_check_drops_the_scan_that_waited_for_it`.
+If that test fails, this paragraph is wrong and the branch must not land.
+
+**The window after a repair.** Nothing false: `put_back_settled` clears the position, drift and *Scan
+again* lines of that projector, and the window goes on to its next explanation. Three things read less
+well than they should; none of them lights the wall:
+
+- It does not say that the picture was put back. Only the toast and the status line do.
+- The same when the photos fail (no camera picture, a scan that went away) or a new *Re-align* is
+  refused: the answer is in the toast, and the window may still show the sentence of an older try.
+- `attempt` is kept, so after *That did not help* the shorter list may open on its second line.
+
+**Also checked.** Borrows in `window`, visibility, the test helpers, `Actions` and `LooksWrongState` literals
+(both `Default`): no compile or clippy error found. `panels/mod.rs` is 999 lines. No held file is
+edited; `panels/scan/done.rs` still sets `actions.scan` itself, on a press, and needs nothing here.
+
+**For the lane to watch, in order of risk**
+
+1. The new `sees_tests` test and the window test: both are the proof that a press is needed.
+2. In the window test `query_by_label("Scan again")` fails if two are on screen (the readiness line can
+   offer one when a scan does not fit its camera). By reading there is one.
+3. With two projectors, the second one's dots (not a scan) wait if something takes the wall in between,
+   as *Put it back* always did. No test.
+4. The site pages need `cargo xtask docs`.
+
+Verdict: ready for the lane, with doubts (light and people: build and run the tests before it lands; the window does not itself say that a repair worked)
