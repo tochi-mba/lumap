@@ -170,20 +170,29 @@ impl Project {
                 found.homes.entry(target.id.trim().into()).or_insert(url);
             }
         }
-        if let Some(toml::Value::Table(focus)) = self.extra.get_mut(FOCUS_EXTRA_KEY) {
-            if let Some(list) = focus.remove("safety_sources") {
-                let names: Vec<String> = list
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|v| v.as_str())
-                    .map(str::to_string)
-                    .collect();
-                found.safety_sources =
-                    crate::focus::FocusConfig::parse_safety_sources(&names.join(","));
-            }
+        if let Some(list) = take_safety_list(&mut self.extra) {
+            let names: Vec<String> = list
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str())
+                .map(str::to_string)
+                .collect();
+            found.safety_sources =
+                crate::focus::FocusConfig::parse_safety_sources(&names.join(","));
         }
         found
+    }
+}
+
+/// Takes the list of safety sources out of the Focus settings of a show's file, or of the
+/// fields of one that are kept as they stood (`Project::extra`). It is the one private part that
+/// is not a field of its own, so a save leaves it out by taking it from there; whoever asks what
+/// a save drops ([`crate::project::parts_lost`]) leaves it out the same way.
+pub(crate) fn take_safety_list(top: &mut toml::Table) -> Option<toml::Value> {
+    match top.get_mut(FOCUS_EXTRA_KEY) {
+        Some(toml::Value::Table(focus)) => focus.remove("safety_sources"),
+        _ => None,
     }
 }
 

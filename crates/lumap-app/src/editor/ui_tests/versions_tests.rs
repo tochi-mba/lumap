@@ -67,10 +67,15 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
     assert_eq!(h.state().editor.project.name, "one");
     assert!(h.query_all_by_label_contains("Save to keep it").count() > 0);
 
+    // What was open is a version of its own now. The list is read again on a thread, and Undo
+    // stands under it: pressed while the rows come back it would be somewhere else.
+    until(&mut h, |h| buttons(h).len() == 3);
     click(&mut h, UNDO);
     assert_eq!(h.state().editor.project.name, "three");
     assert!(h.query_all_by_label(UNDONE).count() > 0);
     assert!(h.query_by_label(UNDO).is_none(), "nothing left to undo");
+    // The copies stay, and so does the list, read once more: Close stands under it too.
+    until(&mut h, |h| buttons(h).len() == 3);
     click(&mut h, CLOSE);
     assert!(h.query_by_label(TITLE).is_none());
 }

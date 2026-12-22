@@ -380,9 +380,7 @@ fn a_new_version_is_not_released_with_the_old_one_on_the_site() {
     );
     let front = std::fs::read_to_string(repo.0.join("site/docs.html")).unwrap();
     assert!(
-        front.contains(
-            "lumap 1.2.0, the newest release: <a href=\"docs/reference/whats-new/1-2.html\">"
-        ),
+        front.contains("lumap 1.2.0: <a href=\"docs/reference/whats-new/1-2.html\">"),
         "{front}"
     );
     repo.write("Cargo.toml", "[workspace.package]\nversion = \"1.2.1\"\n");

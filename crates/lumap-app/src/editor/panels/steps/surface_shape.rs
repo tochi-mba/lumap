@@ -456,7 +456,8 @@ mod tests {
             ]
         );
         assert_eq!(FIT_MENU, "Fit to scan");
-        assert!(FIT_NEEDS_SCAN.contains("Rig"), "the scan is made in Rig");
+        // The button under the menu makes the scan from here, so the words name no workspace.
+        assert!(FIT_NEEDS_SCAN.starts_with(Step::Scan(String::new()).words()));
         assert!(FIT_NEEDS_SCAN.is_ascii());
         assert!(FIT_ITEMS.iter().all(|(_, _, hint)| hint.is_ascii()));
     }
