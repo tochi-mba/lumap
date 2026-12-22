@@ -16,3 +16,7 @@ Owner 2026-12-22: 'a page with a bunch of lumap stuff, like library stuff and ex
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a445ca7a5b82b6dbc): Written 2026-12-22, not built or run: see docs/plans/untested/shelf-films-made-the-same-way.md
+
+Note (2026-12-22, worktree-agent-a445ca7a5b82b6dbc): Second reading 2026-12-22: examples/shelf_film/flash.rs is a second copy of the flash count in lumap-sources/src/generator/flash_tests.rs. When made-things-stay-safe lands its one flash limiter, delete that copy and call the limiter's own count, so a film is judged by the rule the wall is held to. A look drawn at a tall photograph's own size (size_for in generator/mod.rs) is stretched over the whole wall in its film: show it at its own shape before those are filmed.

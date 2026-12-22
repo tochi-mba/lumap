@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-22
 related: [camera.md, scan.md, several-cameras.md]
 ---
 # Check that a camera sees the wall
@@ -9,29 +9,36 @@ light before it scans, and says what to do when it does not.
 
 ## What the card says
 
-Each camera's card in Rig says what it sees: *Sees all of it*, *Sees part of it*, *Does not see it*,
-*Cannot tell* or *Sees the wall: not checked*. **Check now** finds out. Each projector in turn shows
-a patchwork of large grey squares that swap for 7 to 10 seconds, and lumap looks for exactly that
-rhythm and that arrangement in the camera's picture. A lamp, a television or light thrown back by
-the room does not pass for it. When the light could be either, the card says *Cannot tell*. Where
-something is wrong, the card says the one thing to do: turn the camera left, move it back, close the
-curtains.
+1. In Rig, find the camera's card, or its row for an extra camera.
+2. Press **Check now**, and stay out of the light. Each projector in turn shows large grey squares that swap for 7 to 10
+   seconds.
+3. Read the card.
+
+| The card says | What to do |
+| --- | --- |
+| **Sees all of it** | Nothing. The camera is ready for a scan |
+| **Sees part of it** | Do the one thing the card says, such as turning the camera left or moving it back |
+| **Does not see it** | Turn the camera to the wall. If the wall showed no squares, switch the projector on and pick the input this computer is on |
+| **Cannot tell** | Close the curtains or dim the lights, then check again |
+| **Sees the wall: not checked** | Press **Check now** |
+
+A lamp, a television or light thrown back by the room does not pass for the squares: lumap looks for exactly their rhythm and
+their arrangement.
 
 ## Before a scan
 
 A scan checks the camera by itself first, unless it saw all of it already and has not moved. If the
-camera sees nothing, the scan waits: *Check again* once the camera is turned, or *Scan anyway*.
-*Scan without the check* skips it once; *Check that the camera sees the wall before a scan* in
+camera sees nothing, the scan waits: **Check again** once the camera is turned, or **Scan anyway**.
+**Scan without the check** skips it once; **Check that the camera sees the wall before a scan** in
 Settings turns it off.
 
 ## How long an answer counts
 
-An answer counts while the camera stands where it stood. Move it and the card says *Sees the wall:
-not checked* after two seconds; put it back and the answer returns. Answers are kept beside the
-show's scans.
+An answer counts while the camera stands where it stood. Move it and the card says **Sees the wall: not checked**
+after two seconds; put it back and the answer returns. Answers are kept beside the show's scans.
 
 ## What a camera is for
 
-*Looks at* says what a camera is for: *The wall*, *People in the room* or *A desk*. One that watches
-people is never told that it misses the wall, and lumap does not scan with it. *It looks elsewhere
-on purpose*, on the card or when a scan waits, sets it to *People in the room*.
+**Looks at** says what a camera is for: **The wall**, **People in the room** or **A desk**. One that watches people is
+never told that it misses the wall, and lumap does not scan with it. **It looks elsewhere on purpose**, on the card or
+when a scan waits, sets it to **People in the room**.

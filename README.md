@@ -8,6 +8,9 @@ free for noncommercial use.
 Run a show to your music, leave something calm on the wall all evening, or play games across the
 room. No projector yet? The demo plays in a preview window.
 
+**New here?** Install lumap, open it and press **Light up my wall**:
+[Light up your wall](docs/get-started/first-light.md) takes you through it, one step at a time.
+
 [Website](https://tochi-mba.github.io/lumap/) ·
 [Download for Windows](https://github.com/tochi-mba/lumap/releases/latest) ·
 [Docs](https://tochi-mba.github.io/lumap/docs.html) ·
@@ -90,7 +93,7 @@ or many projectors. It is a native Rust application (`egui` editor,
    `Space`; **Go live** (`F10`) locks the show. `Ctrl+S` saves everything to one plain-text
    `.lumap.toml`. The workspaces are described in [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html).
 
-Read the full [documentation](https://tochi-mba.github.io/lumap/docs.html). New here? Start with [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html).
+Read the full [documentation](https://tochi-mba.github.io/lumap/docs.html). New here? Start with [Light up your wall](docs/get-started/first-light.md).
 
 ## Looks
 
@@ -190,7 +193,7 @@ Every command, with its options and an example, is in
 ### Project file
 
 ```toml
-schema_version = 1
+schema_version = 2
 name = "Two projector demo"
 
 [[sources]]

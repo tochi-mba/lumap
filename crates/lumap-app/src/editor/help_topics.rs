@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 pub use lumap_core::terms::DOCS_SITE_ROOT;
 /// Main documentation entry page (`docs/nav.json`).
 pub const DOCUMENTATION_TARGET: &str = "get-started/window.md";
-/// First-show walkthrough entry (`docs/get-started/window.md#the-welcome-screen`).
-pub const FIRST_SHOW_TARGET: &str = "get-started/window.md#the-welcome-screen";
+/// Where a new person starts: the guide's page for **Light up my wall**.
+pub const FIRST_SHOW_TARGET: &str = crate::editor::panels::first_light::GUIDE;
 /// Troubleshooting reference page (`docs/reference/troubleshooting.md`).
 pub const TROUBLESHOOTING_TARGET: &str = "reference/troubleshooting.md";
 /// Explanation shown when help links are disabled under LIVE LOCK (`show_mode`).
@@ -206,6 +206,10 @@ pub fn online_url(target: &str) -> String {
 /// Returns the installed local HTML `docs` directory beside `lumap.exe`, when present.
 #[must_use]
 pub fn local_docs_dir() -> Option<PathBuf> {
+    // A test never starts a browser, whatever folder stands beside the test program.
+    if cfg!(test) {
+        return None;
+    }
     let exe = std::env::current_exe().ok()?;
     let docs = exe.parent()?.join("docs");
     docs.is_dir().then_some(docs)
@@ -838,6 +842,46 @@ mod tests {
         assert!(!is_sheet_open(&h2.ctx));
     }
 
+    /// The page a new person is sent to, written out so that a changed constant is noticed.
+    const FIRST_LIGHT_PAGE: &str = "docs/get-started/first-light.html";
+
+    /// A new person has no projector window open, so the link asks for the web page itself. The
+    /// harness keeps what the app asked for and opens nothing. A click is three events and
+    /// `step` runs a frame for each, so what is read is the frame of the release.
+    #[test]
+    fn the_newcomers_link_asks_for_the_first_light_page() {
+        use crate::editor::ui_tests::app;
+        use egui_kittest::kittest::Queryable;
+        use lumap_core::project::demo_project;
+
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::Vec2::new(1400.0, 900.0))
+            .build_ui_state(
+                |ui, app: &mut crate::editor::LumapApp| app.frame(ui),
+                app(Editor::new(demo_project(), None)),
+            );
+        crate::theme::apply(&h.ctx);
+        h.state_mut().panels.home = true;
+        h.run_steps(3);
+        h.get_by_label("New here? Follow the first show")
+            .scroll_to_me();
+        h.run_steps(6);
+        h.get_by_label("New here? Follow the first show").click();
+        h.step();
+        let asked: Vec<String> = h
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asked, [format!("{DOCS_SITE_ROOT}{FIRST_LIGHT_PAGE}")]);
+        assert!(!is_sheet_open(&h.ctx));
+    }
+
     #[test]
     fn palette_start_and_settings_help_entries_obey_projector_safety() {
         use crate::editor::ui_tests::app;
@@ -858,6 +902,12 @@ mod tests {
         h.get_by_label("New here? Follow the first show").click();
         h.run_steps(2);
         assert!(is_sheet_open(&h.ctx));
+        assert!(
+            h.query_all_by_label_contains(FIRST_LIGHT_PAGE)
+                .next()
+                .is_some(),
+            "the welcome link leads to the page about lighting up the wall"
+        );
         h.key_press(egui::Key::Escape);
         h.run_steps(2);
         assert!(!is_sheet_open(&h.ctx));
@@ -876,10 +926,10 @@ mod tests {
         h.run_steps(2);
         h.state_mut().panels.settings_open = false;
 
-        for query in [
-            "Open the documentation",
-            "Open the first-show tutorial",
-            "Troubleshooting",
+        for (query, page) in [
+            ("Open the documentation", "docs/get-started/window.html"),
+            ("Open the first-show tutorial", FIRST_LIGHT_PAGE),
+            ("Troubleshooting", "docs/reference/troubleshooting.html"),
         ] {
             h.state_mut().panels.palette.open_fresh();
             h.state_mut().panels.palette.query = query.into();
@@ -888,6 +938,10 @@ mod tests {
             h.key_press(egui::Key::Enter);
             h.run_steps(2);
             assert!(is_sheet_open(&h.ctx), "{query} should open QR sheet");
+            assert!(
+                h.query_all_by_label_contains(page).next().is_some(),
+                "{query} should lead to {page}"
+            );
             h.get_by_label("Close").click();
             h.run_steps(2);
         }

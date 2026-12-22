@@ -8,6 +8,20 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- *New here? Follow the first show* on the welcome screen, the README and the website all lead a new person to the guide's page about **Light up my wall**, and the guide says what `F1` and `?` do today.
+- `lumap validate` says where a show that cannot be read is wrong, as `show.lumap.toml:14:9: why`, and names the file on every line it prints. The guide and the examples say the current schema version.
+- A web page opened on a surface where something else took an earlier page's place uses that page's entry in the content list again, with the name and pointer setting you gave it, instead of adding another.
+- `Ctrl+V` puts a picture or files copied in another program on the selected surface on Linux too, through `wl-paste` or `xclip`; when that program is missing, lumap says which one to install.
+- For developers: `cargo xtask check-uncalled` lists public code that nothing outside tests uses. The check before a push does not run it yet. Nothing in the app changes.
+- The website and the guide say what to do when Windows stops the installer, why it does, and how to check that your download is the file on the release page.
+- For developers: lumap has a check for a shader file of your own, which names the line that is wrong. Nothing in the app calls it yet, and no shader file is drawn.
+- For developers: the guide's Developers section opens with *Build on lumap*, which says what you can make and which page to open, and its pages were corrected against the code.
+- One list inside lumap now says what kind each built-in thing is, what it is called and what it needs. Nothing on screen reads it yet, so nothing looks different.
+- For developers: during a show the log's heartbeat and slow-frame lines also say how long the graphics card took, and by which clock.
+- For developers: `cargo xtask shelf-film` films a room effect or a look on lumap's drawn practice room, always the same way: a poster and a short silent clip that loops.
+- The website has a page called the Shelf, the place where things to add to lumap will be listed. It is empty for now, and says so.
+- Each thing on the Shelf will have its own page: a film that waits for you to press play, a warning before one that flashes, what it needs, and one button for the file. No thing is listed yet.
+- *Combine into one surface* makes a true, level rectangle when the places are on one wall, so a picture on it does not lean; on several walls it makes a plain box and says so.
 - Songs are listened to as soon as you add them, and the song strip shows their parts: click to hear one, drag its edge to another bar, or press *This is one* on the beat.
 - Each app shows only its name on the wall until you choose otherwise, login codes never show, and *Friends are here* keeps every message private until morning. Notification words no longer reach the log file.
 - Starting a playlist or a new show during a party asks about your own unsaved show first, guests are sent home however the party ends, and opening another show no longer clears the games' best scores.
@@ -220,6 +234,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- For developers: `lumap-core` has one text form for a look, room effect, mask, game or Wall app somebody made (`made`). Nothing in the app opens or writes it yet.
+- The guide's pages on files and settings, the top bar, the Practice wall and troubleshooting are rewritten in plain words, with the names the buttons have now. *Platforms* moved to the developers' section.
+- The guide to Wi-Fi cameras starts with which camera you have, gives steps for each kind, lists what lumap says when one does not connect, and says that Windows keeps the camera's Wi-Fi password.
+- The Rig guides are rewritten as short steps, with tables for what the camera card says, a scan's files and the right-click menus.
+- The Ambient pages of the guide are written as steps to follow: a first evening in about five minutes, three automations to start with, and pages of their own for the smart home, Last Light, a knocked projector and what the room does by itself.
 - Every room effect now starts in a colour of its own instead of white, and Fireflies glow, light the shelves they land on, and send a ring of light across the room now and then. Shows you saved keep their colours.
 - Double-clicking a show file while lumap is already open now opens that show in the open lumap and brings its window forward (asking about unsaved changes first); during a live show, or while lumap is waiting for you to answer a question, it opens nothing and says why.
 - Game Mode now switches on and off whole from OSC (`/game/enabled`), the phone and the lab. During a show the switch lasts only until you leave show mode and is never saved, and a cue GO never ends a game the show has on. A game message lumap can't use is refused with a short reason on the status line and on OSC feedback.
@@ -241,6 +260,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A folder of numbered pictures plays in number order: `2.png` now comes before `10.png`. The *Photo frame* widget follows the same order. Shows you saved earlier change too, if their folder's numbers have no leading zeros.
+- When the room audio or the AI Companion's voice stops reaching the speakers, the status line says so by name, as it does for music. For these, the music and the ambient scene it also says, once, when the sound output will not open at all.
+- The setting *Let lumap set the camera for a scan* and the guide now give the same time for it: up to about a minute with each projector.
 - Room effects no longer speed up or stop after days of running: fireflies still circle a lamp, the wave tank's lamp still hums and Shadow portals' glow still moves after a month. Relief contours' bright lines no longer jump every 12 seconds, fireflies wander up and down as well as sideways (the same at any frame rate), and the outline round someone standing still no longer fizzes in Shadow portals or Wave tank.
 - With a camera on, lumap no longer copies each scan's camera pictures twenty times a second while it draws.
 - *Bioluminescent overgrowth* spreads over most of the wall and then breathes: each vine glows for most of a minute and withers before its place is used again, where the oldest was painted over at full glow after a few seconds and the plant stayed one patch. It also keeps growing the same however long the room is left running.

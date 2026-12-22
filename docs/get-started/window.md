@@ -18,7 +18,7 @@ only*; with no projector plugged in it plays in the Wall Sim preview), **Set up 
 each action needs beside it) and **Open a show**. It lists the displays it found once, with
 one *Rescan displays*.
 
-At the top is **Party now**: people are at the door, and the mapped room dances to your songs or to
+Above the three paths is **Party now**: people are at the door, and the mapped room dances to your songs or to
 what is playing on this computer. See [A party right now](../perform/party.md).
 
 ## The workspaces
@@ -127,7 +127,16 @@ confirm with a round-the-room chime check, and toggle **Songs all round**. Profi
 
 ## Built-in help
 
-Every workspace header has a `?` button, cards throughout Setup/Design/Perform include `?` links beside technical terms, and right-clicking a parameter slider offers a direct **Help** entry (`Help: <setting>`). Press `F1` or `?` anytime (or open **Help** in the menu bar) to jump straight to the matching guide page:
+- **The page for where you are.** The `?` after the workspace tabs opens the guide page of the workspace
+  you are in. So does the first line of **Menu > Help**. Some cards have a `?` of their own, for the page
+  about that card.
+- **The page for one setting.** Right-click a slider and choose **Help for this**. It is there when the
+  guide has a page about that setting.
+- **The keys.** Press `F1` or `?`, while you are not typing, for the list of keyboard shortcuts. Press
+  it again to close the list. **Menu > Help > Show keyboard shortcuts** opens it too. On the pages of
+  **Light up my wall**, the same keys show the tips for the page you are on.
 
-- **Offline or online.** When no projector window is open, lumap opens the bundled local HTML manual beside the app (falling back to the online guide).
-- **Projector-safe.** Whenever any projector window is open, lumap never launches a browser window over the wall -- it opens a dark Studio Help sheet instead with the clickable address, **Copy link**, and a scannable QR code for your phone. In live `Show mode`, external browser triggers are disabled cleanly so nothing interrupts the show.
+A guide page opens in your browser: the copy that was installed with lumap, so it works offline, or the
+website when that copy is not there. While a projector window is open, lumap does not start a browser, so
+that none lands on the wall. It shows the address on your own screen instead, with **Copy link** and a
+code to scan with your phone. During a live show the links to the guide are greyed out.

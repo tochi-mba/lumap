@@ -93,3 +93,17 @@ Split when taken (one change per group of pages, so each can be read by a review
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: audit C9: Starter/Studio is replaced by one switch, Show technical details (quiet-screen-until-you-ask); the 'Studio only' line now says so. Names follow D10 ('Co-Pilot', 'companion', 'Wall apps', 'Room' is the physical room) and D1 ('Beam dimming').
+
+## Left after 2026-12-22
+
+The words of all pages in `docs/rig/` are rewritten (not built or run, see the note below). Left:
+
+- A picture on each page (`docs-screenshots-five-workspaces`), and each page's steps followed once in the app.
+- `camera.md`, `scan.md`, `scan-details.md`, `controllers.md` and `action-camera.md` are over 1,200 words with the
+  folds shut: split them by task, with a page in `docs/nav.json` for each.
+- The makers' test list in `controllers.md` moves to `docs/developers/`; `docs/controllers.md` links to its heading.
+- "Studio only" becomes "with technical details on" when `quiet-screen-until-you-ask` lands: today the code still
+  has Starter and Studio.
+- `docs/ambient/room-switch.md` still names the buttons Re-fit, Redesign and Ignore.
+
+Note (2026-12-22, worktree-agent-af8dced7f55c05994): Written 2026-12-22, not built or run: see docs/plans/untested/docs-rewrite-rig-pages.md

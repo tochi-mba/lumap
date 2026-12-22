@@ -227,6 +227,38 @@ fn sanitize_fps(fps: f64) -> f64 {
     }
 }
 
+/// How two files of one folder come after each other: by name, letter by letter, with the numbers
+/// in the names compared as numbers, so `frame_9.png` is before `frame_10.png`. Names that differ
+/// only in leading zeros (`1.png` and `01.png`) keep the plain order of their letters.
+pub(crate) fn numbered_order(a: &Path, b: &Path) -> std::cmp::Ordering {
+    let mut x = a.as_os_str().as_encoded_bytes();
+    let mut y = b.as_os_str().as_encoded_bytes();
+    while let (Some(p), Some(q)) = (x.first(), y.first()) {
+        let order = if p.is_ascii_digit() && q.is_ascii_digit() {
+            let (m, after_m) = leading_number(x);
+            let (n, after_n) = leading_number(y);
+            (x, y) = (after_m, after_n);
+            // Without leading zeros the longer number is the bigger one, however long it is.
+            m.len().cmp(&n.len()).then_with(|| m.cmp(n))
+        } else {
+            (x, y) = (&x[1..], &y[1..]);
+            p.cmp(q)
+        };
+        if order.is_ne() {
+            return order;
+        }
+    }
+    x.len().cmp(&y.len()).then_with(|| a.cmp(b))
+}
+
+/// The digits `name` starts with, without their leading zeros, and what comes after them.
+fn leading_number(name: &[u8]) -> (&[u8], &[u8]) {
+    let end = name.iter().take_while(|c| c.is_ascii_digit()).count();
+    let zeros = name[..end].iter().take_while(|c| **c == b'0').count();
+    (&name[zeros..end], &name[end..])
+}
+
+/// The PNG and JPEG files of `dir` in the order they play ([`numbered_order`]).
 fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| SourceError::Image(dir.to_path_buf(), e.to_string()))?
@@ -241,7 +273,7 @@ fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
             })
         })
         .collect();
-    files.sort();
+    files.sort_by(|a, b| numbered_order(a, b));
     if files.is_empty() {
         return Err(SourceError::Image(
             dir.to_path_buf(),

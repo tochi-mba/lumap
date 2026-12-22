@@ -109,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,7 +193,9 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#see-where-it-is-sharp">See where it is sharp</a></li>
           <li class="level-2"><a href="#put-text-where-it-can-be-read">Put text where it can be read</a></li>
+          <li class="level-2"><a href="#see-it-as-the-room-will-show-it">See it as the room will show it</a></li>
           <li class="level-2"><a href="#where-the-light-cannot-reach">Where the light cannot reach</a></li>
           <li class="level-2"><a href="#focus-optics-and-room-edges">Focus, optics and room edges</a></li>
         </ul>
@@ -191,53 +204,75 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Focus map and room realism</li></ol></nav>
 <h1 id="focus-map-and-room-realism">Focus map and room realism</h1>
 <p>See where the picture is sharp enough for text before you put any there.</p>
-<p><strong>See the focus &amp; room realism</strong> (the canvas toolbar). A projector is sharp at one distance:
-a box close to the lens, or a lamp well in front of the wall, gets a softer picture than the
-wall, and the scan measures how soft. <em>Focus map</em> lays that over the canvas: clear where the
-picture is sharp, tinted in signal where it is soft (no fine text or thin lines), in the live
-colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
-scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
-pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
-reads the blur under it (&quot;12 px blur: soft: no fine text&quot;). <em><a class="term" data-term="how-sharp-it-will-look" href="#focus-optics-and-room-edges">How sharp it will look</a></em> (in
-<em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em>, off until you turn it on) draws the canvas, stage view, and <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em> view the
-way the room really shows them: blurred by the scan's focus, dimmed where objects cast shadows
-or block the beam, and lifted slightly by room light washout so you see shadows and readability
-gaps before going live. While it is on, a pill on the canvas says so. It is a preview only: the
-projectors themselves always stay sharp, and toggling it off shows the clean unshaded scene.</p>
-<h2 id="put-text-where-it-can-be-read">Put text where it can be read <a class="heading-link" href="#put-text-where-it-can-be-read" aria-label="Link to: Put text where it can be read"><span aria-hidden="true">#</span></a></h2>
-<p>Words and clock figures need a surface that is in focus, flat and dark.</p>
+<p><strong>See the focus &amp; room realism</strong> before you go live. A projector is sharp at one distance. A box
+close to the lens, or a lamp well in front of the wall, gets a softer picture than the wall. The scan
+measures how soft.</p>
+<h2 id="see-where-it-is-sharp">See where it is sharp <a class="heading-link" href="#see-where-it-is-sharp" aria-label="Link to: See where it is sharp"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Before you start:</strong> a <a href="../rig/scan.html">scan</a> of the projector.</p>
+<ol>
+<li>Open Design, and choose <em>Projector</em> under <em>View</em>.</li>
+<li>Open <em>Overlays</em> above the canvas and tick <em>Focus map</em>.</li>
+<li>Point at a place to read its blur, such as &quot;12 px blur: soft: no fine text&quot;.</li>
+</ol>
+<p><strong>You should see:</strong> colours over the canvas, with a key in the corner:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: See where it is sharp"><table class="api-table">
+<thead><tr><th scope="col">Colour</th><th scope="col">Blur in projector pixels</th><th scope="col">What reads there</th></tr></thead>
+<tbody>
+<tr><td>Clear</td><td>Under about 5</td><td>Everything</td></tr>
+<tr><td>Yellow-green</td><td>About 5 to 24</td><td>No fine text or thin lines</td></tr>
+<tr><td>Orange-red</td><td>Over about 24</td><td>Broad looks only: colour, light, big shapes</td></tr>
+<tr><td>Grey</td><td>The scan read nothing</td><td>Unknown. It does not mean sharp.</td></tr>
+</tbody></table></div>
+<p><strong>If it goes wrong:</strong></p>
 <ul>
-<li>After a scan, the <a class="term" data-term="library" href="library.html">Library</a> says <em>Best for clock/text: &lt;surface&gt;</em> (click it to select that
-surface; hover for why). It names a surface only when a line of text fits on a flat, clear part
-of it at a height you can read from across the room. It also warns in the live colour when a target surface is out of focus or read badly; hover for why.</li>
-<li>The <em>Widget gallery</em> checks the surface first. A surface smaller than 48 x 32 projector pixels,
-or one the scan found blurred, greys out every <em>Add</em> button with the reason, for example
-<em>... is too blurry for small text: pick a sharper surface, or refocus the projector and scan
-again.</em> With no scan only the size is checked.</li>
-<li>The settings of a clock, a ticker or a <a class="term" data-term="widget" href="widgets.html">widget</a> list up to five places under <em>Where this text
-reads well</em>, best first. Each is the largest upright rectangle that lies wholly on one thing: one
-of your own surfaces first, then a face the scan found, then the bare wall. It keeps clear of
-every edge, of what stands in front and of what the scan could not read. A place is named after
-its thing and says why it is good, such as &quot;On the door, upper half: sharp, bright, wide&quot;. Point
-at one to see it in the picture, and click it to put the text there, in front of what is there.
-One Undo puts it back.</li>
-<li>When no place is good enough, that list says why and what helps: scan the room, move what blocks
-the light, focus the projector, or point it at a barer stretch of wall.</li>
-<li>A widget is light on black: nothing is drawn behind it, so where it is clear the wall stays
-dark.</li>
+<li><em>Focus map</em> is grey: the scan has no sharpness in it. Scan the projector again.</li>
+<li>All of it is soft: turn the projector's focus ring, then scan again.</li>
 </ul>
+<h2 id="put-text-where-it-can-be-read">Put text where it can be read <a class="heading-link" href="#put-text-where-it-can-be-read" aria-label="Link to: Put text where it can be read"><span aria-hidden="true">#</span></a></h2>
+<p>Words and clock figures need a surface that is in focus, flat and dark. lumap helps in three places:</p>
+<ul>
+<li><strong>The Library.</strong> After a scan it says <em>Best for clock/text: &lt;surface&gt;</em>. Click it to select that
+surface. It names one only when a line of text fits on a flat, clear part of it, large
+enough to read from across the room. It also warns when the surface you chose is out of focus.</li>
+<li><strong>The <em>Widget gallery</em>.</strong> Every <em>Add</em> button is grey when the surface is smaller than 48 x 32
+projector pixels, or when the scan found it blurred. The reason stands there. With no
+scan only the size is checked.</li>
+<li><strong>The settings of a clock, a ticker or a widget.</strong> <em>Where this text reads well</em> lists up to five
+places, best first. Point at one to see it in the picture. Click it to put the text there. One Undo
+puts it back.</li>
+</ul>
+<p>Each place in that list is the largest upright rectangle on one thing: one of your own surfaces, a face
+the scan found, or the bare wall. It keeps clear of edges, of what stands in front and of what the scan
+could not read. Its name says why it is good, such as &quot;On the door, upper half: sharp, bright, wide&quot;.</p>
+<p>When no place is good enough, the list says why and what helps: scan the room, move what blocks the
+light, focus the projector, or point it at a barer stretch of wall.</p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> a <a class="term" data-term="widget" href="widgets.html">widget</a> is light on black. Nothing is drawn behind it, so the wall round the text stays dark.</p>
+</div>
+<h2 id="see-it-as-the-room-will-show-it">See it as the room will show it <a class="heading-link" href="#see-it-as-the-room-will-show-it" aria-label="Link to: See it as the room will show it"><span aria-hidden="true">#</span></a></h2>
+<p><em><a class="term" data-term="how-sharp-it-will-look" href="#focus-optics-and-room-edges">Simulate room optics</a></em>, in <em>Overlays</em>, draws the canvas, the stage view and <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em> the way the
+room really shows them: blurred where the scan found blur, dimmed where something blocks the beam, and
+a little washed out by the room's own light. It is off until you turn it on. While it is on, a small
+label on the canvas says so.</p>
+<p>It is a preview only. The projectors always get the sharp picture.</p>
 <h2 id="where-the-light-cannot-reach">Where the light cannot reach <a class="heading-link" href="#where-the-light-cannot-reach" aria-label="Link to: Where the light cannot reach"><span aria-hidden="true">#</span></a></h2>
 <p>An <strong>unreached shadow</strong> is a part of the wall that a projector cannot light, because something stands
-in the way. <em>Unreached shadows</em> in Design's <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em> menu shows them after a scan (<em>Show unreached shadows</em>
-when you right-click the canvas). Keep words and
-faces off them, or light that place with a second projector.</p>
+in the way. After a scan, <em>Unreached shadows</em> in <em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em> shows them. <em>Show unreached shadows</em> in the
+menu of a right-click on empty canvas does the same.</p>
+<p>Keep words and faces off them, or light that place with a second projector.</p>
 <h2 id="focus-optics-and-room-edges">Focus, optics and room edges <a class="heading-link" href="#focus-optics-and-room-edges" aria-label="Link to: Focus, optics and room edges"><span aria-hidden="true">#</span></a></h2>
-<p><em>Focus map</em>, <em>How sharp it will look</em>, <em>Where no light reaches</em> and <em>Edges and corners</em> are in Design's
-<em><a class="term" data-term="overlay" href="canvas.html">Overlays</a></em> menu and are described above. The scan
-results sheet has the same layers as toggles (<em>How deep</em>, <em>How sharp</em>, <em>Where no light reaches</em>,
-<em>What went wrong</em>, <em>Edges and corners</em>), and <em>Grey by depth</em> when the room has more than one depth:
-every reading's depth by the room's own rule (see <a href="../rig/scan-details.html#relief-and-the-lens-bend">How a scan works</a>). Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> lists the edges too, with a switch that lights
-each one; see <a href="room-effects.html#light-on-the-rooms-edges">Light on the room's edges</a>.</p>
+<p>The same layers have other names in the scan results sheet and in the <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a> (<kbd>Ctrl+K</kbd>):</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Focus, optics and room edges"><table class="api-table">
+<thead><tr><th scope="col">In <em>Overlays</em></th><th scope="col">In the scan results sheet</th><th scope="col">In the command palette</th></tr></thead>
+<tbody>
+<tr><td><em>Focus map</em></td><td><em>How sharp</em></td><td><em>Focus map</em></td></tr>
+<tr><td><em>Simulate room optics</em></td><td></td><td><em>How sharp it will look</em></td></tr>
+<tr><td><em><a class="term" data-term="unreached-shadow" href="#where-the-light-cannot-reach">Unreached shadows</a></em></td><td><em>Where no light reaches</em></td><td><em>Where no light reaches</em></td></tr>
+<tr><td><em>Room edges</em></td><td><em>Edges and corners</em></td><td><em>Room edges</em></td></tr>
+</tbody></table></div>
+<p>The sheet also has <em>How deep</em> and <em>What went wrong</em>, and <em>Grey by depth</em> when the room has more than one
+depth: see <a href="../rig/scan-details.html#relief-and-the-lens-bend">How a scan works</a>.</p>
+<p>Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> lists the room's edges too, with a switch that lights each one: see
+<a href="room-effects.html#light-on-the-rooms-edges">Light on the room's edges</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

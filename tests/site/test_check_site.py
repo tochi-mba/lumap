@@ -131,6 +131,21 @@ class CheckSiteTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.assertEqual([f"index.html: {message}"], self.index_problems(html))
 
+    def test_a_film_and_its_still_have_to_be_there_and_wait_for_a_press(self) -> None:
+        film = '<video src="mark.svg" poster="mark.svg" controls muted loop></video>'
+        page = GOOD.replace("</h1>", "</h1>" + film)
+        self.assertEqual([], self.index_problems(page))
+        starts = "film(s) start by themselves; the visitor has to press play."
+        cases = {
+            "asset 'gone.mp4' is referenced but missing.": page.replace('video src="mark.svg"', 'video src="gone.mp4"'),
+            "asset 'gone.jpg' is referenced but missing.": page.replace('poster="mark.svg"', 'poster="gone.jpg"'),
+            "asset 'gone.webm' is referenced but missing.": page.replace("</video>", '<source src="gone.webm"></video>'),
+            f"1 {starts}": page.replace("controls", "controls autoplay"),
+        }
+        for message, html in cases.items():
+            with self.subTest(message=message):
+                self.assertEqual([f"index.html: {message}"], self.index_problems(html))
+
     def test_unsafe_new_tabs_insecure_links_and_foreign_owners_are_named(self) -> None:
         blank = GOOD.replace('<a href="./">', '<a href="https://github.com/tochi-mba/lumap" target="_blank">')
         self.assertIn("index.html: the new-tab link to 'https://github.com/tochi-mba/lumap' lacks rel=\"noopener\".", self.index_problems(blank))
@@ -155,6 +170,28 @@ class CheckSiteTests(unittest.TestCase):
         self.assertEqual(
             ["sitemap.xml does not list other.html.", "sitemap.xml lists old.html, which does not exist."],
             check_site.check(self.site(sitemap=partial), "Thing"),
+        )
+
+    def test_a_folder_may_keep_its_own_sitemap_when_robots_names_it(self) -> None:
+        root = self.site()
+        address = "https://tochi-mba.github.io/lumap/shelf/"
+        (root / "shelf").mkdir()
+        (root / "shelf" / "index.html").write_text(OTHER, encoding="utf-8")
+        self.assertEqual(["sitemap.xml does not list shelf/."], check_site.check(root, "Thing"))
+        (root / "shelf" / "sitemap.xml").write_text(f"<urlset><url><loc>{address}</loc></url></urlset>", encoding="utf-8")
+        self.assertEqual(["robots.txt does not name shelf/sitemap.xml."], check_site.check(root, "Thing"))
+        (root / "robots.txt").write_text(f"User-agent: *\nSitemap: {address}sitemap.xml\n", encoding="utf-8")
+        self.assertEqual([], check_site.check(root, "Thing"))
+
+    def test_a_folders_sitemap_cannot_stand_in_for_the_sites_own(self) -> None:
+        address = "https://tochi-mba.github.io/lumap/"
+        root = self.site(sitemap=f"<urlset><url><loc>{address}</loc></url></urlset>")
+        (root / "shelf").mkdir()
+        (root / "shelf" / "sitemap.xml").write_text(f"<urlset><url><loc>{address}other.html</loc></url></urlset>", encoding="utf-8")
+        (root / "robots.txt").write_text(f"Sitemap: {address}shelf/sitemap.xml\n", encoding="utf-8")
+        self.assertEqual(
+            ["shelf/sitemap.xml lists other.html, which is not in its folder.", "sitemap.xml does not list other.html."],
+            check_site.check(root, "Thing"),
         )
 
     def test_pages_starting_with_an_underscore_are_skipped(self) -> None:

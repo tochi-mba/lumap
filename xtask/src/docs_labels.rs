@@ -113,7 +113,7 @@ pub fn string_literals(source: &str) -> Vec<String> {
 
 /// A normal string literal starting at `start` (just after its `"`): its text and the index of
 /// the closing `"`.
-fn cooked(chars: &[char], start: usize) -> (String, usize) {
+pub(crate) fn cooked(chars: &[char], start: usize) -> (String, usize) {
     let mut text = String::new();
     let mut j = start;
     while j < chars.len() && chars[j] != '"' {
@@ -150,7 +150,7 @@ fn cooked(chars: &[char], start: usize) -> (String, usize) {
 }
 
 /// Past a char literal (`'a'`, `'\''`, `'"'`) at `i`, or one past a lifetime's `'`.
-fn skip_char_literal(chars: &[char], i: usize) -> usize {
+pub(crate) fn skip_char_literal(chars: &[char], i: usize) -> usize {
     match (chars.get(i + 1), chars.get(i + 2)) {
         (Some('\\'), _) => {
             let mut j = i + 2;

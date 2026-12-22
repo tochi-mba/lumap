@@ -8,7 +8,9 @@ use lumap_control::web::trackpad_keyboard::TrackpadKeyboardCommand;
 use lumap_control::web::window_remote::{WindowPicture, HIDDEN_NO_YES};
 use lumap_control::web::{RemoteCommand, RemoteRole};
 use lumap_core::couch_input::TrackpadPacket;
-use lumap_core::project::{demo_project, Placement};
+use lumap_core::cues::Cue;
+use lumap_core::params::ParamValue;
+use lumap_core::project::{demo_project, Placement, Project, Source, Turns};
 use lumap_sources::live_input::input_inject::{LineHelper, OsInputInjector};
 use lumap_sources::live_input::screens::{FakeScreenBackend, ScreenRuntime, WindowEntry};
 use lumap_sources::live_input::web_page::{
@@ -220,6 +222,41 @@ impl Rig {
             .unwrap();
         self.picture_of(&id);
         id
+    }
+
+    /// The browser's next window is `hwnd`, beside the ones that are listed already.
+    fn next_page_is(&mut self, hwnd: u64) {
+        let window = vec![FakeWindow::new(hwnd, 5)];
+        let started: Arc<dyn Browser> = Arc::new(FakeBrowser::new(&self.desk, window));
+        self.e.window_remote.opener = PageOpener::new(
+            Some(self.desk.starter()),
+            Arc::new(FakeNet::default()),
+            started,
+        )
+        .with_wait(Duration::from_millis(400))
+        .with_line_wait(Duration::from_millis(300));
+        self.screens.set_windows(vec![
+            FakeScreenBackend::sample_window(OWN, 7, "notepad.exe", "Notes"),
+            page_window("Cats - YouTube"),
+            FakeScreenBackend::sample_window(hwnd, 5, "msedge.exe", "Another page"),
+        ]);
+    }
+
+    /// Opens `link` on the first surface, as a person at the computer does, and gives its screen.
+    fn page_here(&mut self, link: &str) -> String {
+        let surface = self.surface();
+        self.e.open_page_here(link, &[surface]).unwrap();
+        self.until("the page on the wall", |r| r.e.page_opening().is_none());
+        assert!(self.e.failed_page().is_none(), "{:?}", self.e.failed_page());
+        self.e.project.surfaces[0].source.clone()
+    }
+
+    /// Every screen in the show's list of content.
+    fn screens_listed(&self) -> Vec<String> {
+        let all = self.e.project.sources.iter();
+        all.filter(|s| matches!(s.kind, SourceKind::Screen(_)))
+            .map(|s| s.id.clone())
+            .collect()
     }
 
     fn act(&mut self, who: &Who, path: &str, body: &str) {
@@ -591,6 +628,113 @@ fn a_phone_lumap_does_not_know_gets_one_page_and_a_show_keeps_pages_as_they_are(
     // The next page is asked about again.
     r.open(&None);
     assert!(r.e.window_question().is_some());
+}
+
+#[test]
+fn a_page_opened_again_on_its_surface_uses_its_earlier_screen_as_it_was_set() {
+    let mut r = rig();
+    let surface = r.surface();
+    let before = r.e.project.surfaces[0].source.clone();
+    let id = r.page_here(LINK);
+    r.e.edit(|p| {
+        p.surfaces[0].crop.w = 0.5;
+        let source = p.sources.iter_mut().find(|s| s.id == id).unwrap();
+        if let SourceKind::Screen(share) = &mut source.kind {
+            share.called = "Film night".into();
+            share.fps = 24;
+            share.pointer = false;
+        }
+    });
+    let set = r.e.project.source(&id).unwrap().clone();
+    // Something else goes on the surface, so the page closes and its screen stays in the list.
+    r.e.edit(|p| {
+        p.put_on(&surface, &before);
+    });
+    r.until("the first page closed", |r| !r.desk.has(PAGE));
+    let without = r.e.project.clone();
+
+    r.next_page_is(PAGE + 1);
+    assert_eq!(r.page_here("https://example.com/"), id);
+    assert_eq!(r.screens_listed(), [id.as_str()]);
+    assert_eq!(r.e.project.source(&id), Some(&set));
+    assert_eq!(r.e.screen_info(&id).fps, 24);
+    assert!((r.e.project.surfaces[0].crop.w - 0.5).abs() < 1e-9);
+    assert!(r.desk.has(PAGE + 1));
+
+    // One step back is the show as it was, with that page closed.
+    r.e.undo();
+    assert_eq!(r.e.project, without);
+    r.until("closed by undo", |r| !r.desk.has(PAGE + 1));
+}
+
+#[test]
+fn a_page_never_takes_a_screen_that_a_surface_still_shows() {
+    let mut r = rig();
+    let first = r.page_here(LINK);
+    // Straight over the page that is on: undo can still put that one back.
+    r.next_page_is(PAGE + 1);
+    let second = r.page_here("https://example.com/");
+    assert_ne!(second, first);
+    r.until("the first page closed", |r| !r.desk.has(PAGE));
+    // The third takes the first one's, which nothing shows, and the site's name is its own.
+    r.next_page_is(PAGE + 2);
+    assert_eq!(r.page_here("https://example.org/"), first);
+    assert_eq!(r.screens_listed(), [first.as_str(), second.as_str()]);
+    assert_eq!(r.e.screen_name(&first), "example.org");
+    r.until("the second page closed", |r| !r.desk.has(PAGE + 1));
+
+    // The second goes on another surface, so the fourth finds both in use.
+    let other = r.e.project.surfaces[1].id.clone();
+    r.e.edit(|p| {
+        p.put_on(&other, &second);
+    });
+    r.next_page_is(PAGE + 3);
+    let fourth = r.page_here("https://example.net/");
+    assert_ne!(fourth, first);
+    assert_ne!(fourth, second);
+    assert_eq!(r.e.project.surfaces[1].source, second);
+}
+
+#[test]
+fn a_page_never_takes_a_screen_that_the_show_still_names() {
+    // One of the pictures that take turns on another surface.
+    let in_turns = |p: &mut Project, id: &str| {
+        let turns = Turns::new(vec![id.to_string()], 8.0, 0.0);
+        p.sources.push(Source {
+            id: "photos".into(),
+            kind: SourceKind::Turns(turns),
+        });
+        p.surfaces[1].source = "photos".into();
+    };
+    // A cue that sets its pointer.
+    let in_a_cue = |p: &mut Project, id: &str| {
+        let value = (format!("/source/{id}/pointer"), ParamValue::Bool(false));
+        p.cues.push(Cue {
+            id: "film".into(),
+            name: "Film".into(),
+            fade_seconds: 0.0,
+            follow_seconds: None,
+            wait_for_go: false,
+            role: None,
+            values: [value].into(),
+        });
+    };
+    let ways: [(&str, fn(&mut Project, &str)); 2] = [("turns", in_turns), ("cue", in_a_cue)];
+    for (what, name) in ways {
+        let mut r = rig();
+        let surface = r.surface();
+        let before = r.e.project.surfaces[0].source.clone();
+        let first = r.page_here(LINK);
+        r.e.edit(|p| {
+            name(p, &first);
+            p.put_on(&surface, &before);
+        });
+        r.until("the first page closed", |r| !r.desk.has(PAGE));
+        let kept = r.e.project.source(&first).unwrap().clone();
+        r.next_page_is(PAGE + 1);
+        assert_ne!(r.page_here("https://example.com/"), first, "{what}");
+        assert_eq!(r.e.project.source(&first), Some(&kept), "{what}");
+    }
 }
 
 #[test]

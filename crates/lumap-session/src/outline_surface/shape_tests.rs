@@ -259,3 +259,88 @@ fn a_round_place_the_scan_found_is_true_when_mapped_and_known_again() {
     assert_eq!(map_room(&mut editor, ask).unwrap_err(), ALL_IN_SHOW);
     assert_eq!(editor.project.surface(&old).unwrap().warp, warp);
 }
+
+/// The surface *Combine into one surface* makes of `places`, each an outline on its face, and what
+/// it says of it.
+fn combined(faces: &[Face], places: &[(&Face, Vec<[f64; 2]>)]) -> (String, Surface) {
+    let (mut editor, output) = scanned(faces);
+    let size = (f64::from(W), f64::from(H));
+    let found: Vec<Suggestion> = places
+        .iter()
+        .map(|(face, outline)| Suggestion {
+            kind: SuggestionKind::Polygon,
+            points: face
+                .outline(outline)
+                .iter()
+                .map(|p| Vec2::new(p.x * size.0, p.y * size.1))
+                .collect(),
+            score: 0.9,
+            label: "Place".into(),
+        })
+        .collect();
+    let before = editor.project.clone();
+    add_all_as_one(&mut editor, &output, &found, size);
+    assert_eq!(editor.project.surfaces.len(), before.surfaces.len() + 1);
+    let made = editor.project.surfaces.last().unwrap().clone();
+    let said = editor.status.clone();
+    assert!(editor.undo(), "one undo step");
+    assert_eq!(editor.project, before);
+    (said, made)
+}
+
+#[test]
+fn places_on_one_slanted_wall_combine_into_a_true_rectangle_there() {
+    let wall = slanted_wall();
+    let places = [
+        (
+            &wall,
+            vec![[-0.5, -0.3], [-0.1, -0.3], [-0.1, 0.1], [-0.5, 0.1]],
+        ),
+        (
+            &wall,
+            vec![[0.1, -0.1], [0.5, -0.1], [0.4, 0.3], [0.2, 0.3]],
+        ),
+    ];
+    let (said, s) = combined(&[slanted_wall()], &places);
+    assert!(s.masks.is_empty(), "one whole surface, nothing cut out");
+    assert_eq!(s.shape_guess(), None);
+    is_rectangle(&s, &wall, [-0.5, -0.3, 0.5, 0.3]);
+    assert!(said.contains("square and level"), "{said}");
+    // A checker of 10 by 6 on this metre by 60 cm has square fields all over, within 1 %.
+    let WarpKind::Quad(q) = &s.warp else {
+        panic!("four corners");
+    };
+    let h = q.homography().unwrap();
+    let at = |i: u32, j: u32| {
+        let uv = Vec2::new(f64::from(i) / 10.0, f64::from(j) / 6.0);
+        wall.place(h.map(uv).unwrap())
+    };
+    for (i, j) in (0..10).flat_map(|i| (0..6).map(move |j| (i, j))) {
+        let (across, down) = (at(i + 1, j) - at(i, j), at(i, j + 1) - at(i, j));
+        let ratio = across.length() / down.length();
+        assert!((ratio - 1.0).abs() < 0.01, "field {i} {j}: {ratio}");
+        let lean = across.dot(down) / (across.length() * down.length());
+        assert!(lean.abs() < 0.01, "field {i} {j} leans {lean}");
+    }
+}
+
+#[test]
+fn places_on_two_walls_combine_into_the_plain_box_and_it_says_so() {
+    let left = || Face::new([-1.5, 0.2, 4.6], 0.0, 0.0, [2.5, 3.0], 200);
+    let right = || Face::new([1.7, 0.2, 2.4], 0.0, 0.0, [1.5, 3.0], 150);
+    let (far, near) = (left(), right());
+    let places = [
+        (&far, vec![[0.5, -0.5], [1.3, -0.5], [1.3, 0.3], [0.5, 0.3]]),
+        (
+            &near,
+            vec![[-1.2, -0.3], [-0.8, -0.3], [-0.8, 0.1], [-1.2, 0.1]],
+        ),
+    ];
+    let (said, s) = combined(&[left(), right()], &places);
+    let all: Vec<Vec2> = places.iter().flat_map(|(f, o)| f.outline(o)).collect();
+    let (want, _) = bounding_quad(&all).unwrap();
+    for (a, b) in s.warp.outer_corners().iter().zip(want.corners) {
+        assert!(a.distance(b) < 1e-9, "{a:?} for {b:?}");
+    }
+    assert!(said.contains("not on one flat wall"), "{said}");
+}

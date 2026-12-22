@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,43 +174,56 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Projector colour</li></ol></nav>
 <h1 id="projector-colour">Projector colour</h1>
-<p>Match the colour and the light of your projectors.</p>
-<p>Select a projector in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> and open <strong>Colour &amp; white balance</strong> in the right rail. It has the
-brightness, contrast and gamma of that projector, its sharpness, and a gain for red, green and
-blue.</p>
+<p>Match the colour and the light of two projectors that stand side by side.</p>
+<p><strong>Before you start:</strong> both projectors are <a href="projectors.html">on their displays</a>, warm (as a rule of thumb, ten
+minutes for a lamp) and in focus.</p>
+<ol>
+<li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, click the projector that looks wrong.</li>
+<li>Open <strong>Colour &amp; white balance</strong> in the right rail.</li>
+<li>If you have <a href="scan.html">scanned</a> this projector, press <strong>Measure from white photo</strong>. lumap sets the
+three gains from the photo the scan took with the projector white.</li>
+<li>Without a scan, set the gains by eye. Too blue? Turn <strong>Blue gain</strong> down a little.</li>
+<li>Change <strong>Gamma</strong> until the middle greys match the projector beside it.</li>
+</ol>
+<p><strong>You should see:</strong> the same white and the same grey on both.</p>
+<div class="callout callout-studio" role="note"><p><strong>Studio only:</strong> this section is open by itself in Studio. In Starter, click its heading to open it.</p>
+</div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Projector colour"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th><th scope="col">Leaves the picture as it is</th></tr></thead>
+<tbody>
+<tr><td><strong>Brightness</strong></td><td>Makes the whole picture lighter or darker</td><td>1</td></tr>
+<tr><td><strong>Contrast</strong></td><td>How far apart dark and bright are</td><td>1</td></tr>
+<tr><td><strong>Gamma</strong></td><td>How fast the picture goes from dark to bright in between</td><td>1</td></tr>
+<tr><td><strong>Red gain</strong>, <strong>Green gain</strong>, <strong>Blue gain</strong></td><td>How strong each colour of light is. Setting them until white looks the same on every projector is called <strong>white balance</strong></td><td>1.00</td></tr>
+<tr><td><strong>Sharpness</strong></td><td>Crisps up a projector that is a little out of focus. Focus the lens first</td><td>0</td></tr>
+</tbody></table></div>
+<p><strong>Reset white balance</strong> sets the three gains back to 1.00 and leaves the rest. It shows once a gain is
+something else.</p>
+<p><strong>Mix in linear light</strong> adds layers up the way light does: <a class="term" data-term="crossfade" href="../perform/music.html">crossfades</a> stay even, and soft edges keep
+their colour. It is off until you switch it on, because see-through layers come out brighter. Look at
+the wall after switching it.</p>
+<p><strong>If it goes wrong:</strong></p>
 <ul>
-<li><strong>Contrast</strong> is how far apart dark and bright are. 1 leaves the picture as it is.</li>
-<li><strong>Gamma</strong> is how fast the picture goes from dark to bright in between. Change it until the middle
-greys match the projector beside it. 1 leaves the picture as it is.</li>
-<li><strong>Gain</strong> is how strong one colour of light is. Turning red, green or blue up or down until white
-looks the same on every projector is called <strong>white balance</strong>. The sliders are <em>Red gain</em>, <em>Green
-gain</em> and <em>Blue gain</em>. Too blue? Turn <em>Blue gain</em> down a little.</li>
-</ul>
-<p>Also on that card:</p>
-<ul>
-<li><strong>Measure from white photo</strong> sets the three gains from the photo the room scan took with the
-projector white, so a projector that is too blue matches the others. It needs a scan of that
-projector first.</li>
-<li><strong>Reset white balance</strong> sets the three gains back to 1.00 and leaves the rest as it is.</li>
-<li><strong>Mix in linear light</strong> adds layers up the way light does: <a class="term" data-term="crossfade" href="../perform/music.html">crossfades</a> stay even, and soft edges
-keep their colour. It is off until you switch it on, because see-through layers come out
-brighter.</li>
-<li><strong>Sharpness</strong> crisps up a projector that is a little out of focus. Focus the lens first.</li>
+<li><strong>Measure from white photo</strong> is greyed out: scan this projector first.</li>
+<li>The projectors match in the middle but not at the seam: see <a class="term" data-term="edge-blending" href="edge-blending.html">Edge blending</a>.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -214,7 +235,7 @@ brighter.</li>
             <a class="prev" rel="prev" href="stage-view.html"><span>Previous</span>Stage view</a>
             <a class="next" rel="next" href="edge-blending.html"><span>Next</span>Edge blending</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/colour.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Projector%20colour&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcolour.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/colour.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Projector%20colour&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcolour.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

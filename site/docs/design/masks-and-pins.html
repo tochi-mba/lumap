@@ -109,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,34 +174,78 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#keep-light-off-something">Keep light off something</a></li>
+          <li class="level-2"><a href="#mark-a-real-spot">Mark a real spot</a></li>
+          <li class="level-2"><a href="#what-the-right-click-menus-offer">What the right-click menus offer</a></li>
+          <li class="level-2"><a href="#how-it-works">How it works</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Masks and pins</li></ol></nav>
 <h1 id="masks-and-pins">Masks and pins</h1>
 <p>Keep light off a part of a surface, and mark real spots by name.</p>
-<p>Cut-outs and windows rasterize at your projector's own surface resolution (up to 2048 px per side,
-previewing at 512 px while you drag a point and finishing sharply the moment you release) so diagonal
-and rounded edges stay as crisp as the projector itself.</p>
-<p><strong>Masks</strong> (the <em>Masks &amp; Pins</em> tab): <em>+ cut-out</em> adds a feathered polygon. Switch it between
-<em>Cut-out</em> (hides what is inside) and <em>Window</em> (shows only what is inside), set <em>Feather</em> in
-percent, drag its points on the canvas, and double-click an edge to add a point. The tab
-also lists the surface's named <em>Pins</em>, and says how to add the first one. Right-click a
-shape's row to turn it into the other kind (<em>Turn into a window</em>, <em>Turn into a cut-out</em>), <em>Duplicate shape</em>, <em>Reset feather to 3%</em> or
-<em>Delete this shape</em>; right-click a pin's name for <em>Jump to pin</em> (the canvas centres on it),
-<em>Rename pin</em> and <em>Unpin</em>.</p>
-<p>On the canvas, right-click a point of a shape for the same choice in other words: <em>Show only inside
-this cut-out</em> or <em>Hide inside this cut-out</em>.</p>
+<p>A <strong>mask</strong> is a shape on a surface. There are two kinds: a <em>Cut-out</em> hides what is inside it, and a
+<em>Window</em> shows only what is inside it.</p>
+<h2 id="keep-light-off-something">Keep light off something <a class="heading-link" href="#keep-light-off-something" aria-label="Link to: Keep light off something"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Before you start:</strong> a <a href="surfaces.html">surface</a> that fits the wall.</p>
+<ol>
+<li>Select the surface and open the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>'s <em>Masks &amp; Pins</em> tab.</li>
+<li>Press <em>+ cut-out</em>. The shape shows on the canvas.</li>
+<li>Drag its points round the thing that must stay dark.</li>
+<li>Double-click an edge of the shape where you need one more point.</li>
+<li>Set <em>Feather</em>, in percent, for a softer edge.</li>
+</ol>
+<p><strong>You should see:</strong> the thing stay dark on the wall, with the picture all round it.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>The light is only on the thing, and the rest is dark: the shape is a window. Switch it to <em>Cut-out</em>.</li>
+<li>A point is in the way: click it and press <kbd>Delete</kbd>. A shape keeps at least three points.</li>
+<li>You cannot see the points: click the shape's row in the tab, or its edge on the canvas.</li>
+</ul>
+<p>With a scan, lumap can draw the shape for you: see
+<a href="picking-surfaces.html">Pick surfaces from the scan</a>.</p>
+<h2 id="mark-a-real-spot">Mark a real spot <a class="heading-link" href="#mark-a-real-spot" aria-label="Link to: Mark a real spot"><span aria-hidden="true">#</span></a></h2>
+<p>A <strong>pin</strong> marks a spot on the real wall, such as a light switch, and gives it a name. It stays with
+its surface.</p>
+<p><strong>Before you start:</strong> a <a href="../rig/scan.html">scan</a> of this projector, and a selected surface.</p>
+<ol>
+<li>Open <em>Tools</em> above the canvas and choose <em>Pin a point</em>.</li>
+<li>Click the spot on the canvas.</li>
+<li>Type its name in the <em>Masks &amp; Pins</em> tab.</li>
+</ol>
+<p>A corner can be a pin too: right-click it and choose <em>Pin this corner</em>.</p>
+<h2 id="what-the-right-click-menus-offer">What the right-click menus offer <a class="heading-link" href="#what-the-right-click-menus-offer" aria-label="Link to: What the right-click menus offer"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What the right-click menus offer"><table class="api-table">
+<thead><tr><th scope="col">What you right-click</th><th scope="col">What the menu offers</th></tr></thead>
+<tbody>
+<tr><td>The row of a shape, in the tab</td><td><em>Turn into a window</em> or <em>Turn into a cut-out</em>, <em>Duplicate shape</em>, <em>Reset feather to 3%</em>, <em>Delete this shape</em></td></tr>
+<tr><td>A point of a shape, on the canvas</td><td><em>Delete this cut-out point</em>, <em>Show only inside this cut-out</em> or <em>Hide inside this cut-out</em></td></tr>
+<tr><td>A pin's name, in the tab</td><td><em>Jump to pin</em> (the canvas centres on it), <em>New pin name</em> with <em>Rename pin</em>, <em>Unpin</em></td></tr>
+<tr><td>A pin, on the canvas</td><td><em>Remove this pin</em></td></tr>
+</tbody></table></div>
+<h2 id="how-it-works">How it works <a class="heading-link" href="#how-it-works" aria-label="Link to: How it works"><span aria-hidden="true">#</span></a></h2>
+<p>A mask is drawn as finely as its surface is on the projector, up to 2048 pixels a side, so slanted and
+round edges stay crisp. While you drag a point it is drawn more coarsely, and it is sharp again when
+you let go.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -204,7 +256,7 @@ this cut-out</em> or <em>Hide inside this cut-out</em>.</p>
             <a class="prev" rel="prev" href="bezier-mesh.html"><span>Previous</span>Curved surfaces</a>
             <a class="next" rel="next" href="align-lock-order.html"><span>Next</span>Align, lock and order</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/masks-and-pins.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Masks%20and%20pins&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fmasks-and-pins.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/masks-and-pins.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Masks%20and%20pins&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fmasks-and-pins.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

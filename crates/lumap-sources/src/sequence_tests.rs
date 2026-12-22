@@ -213,6 +213,102 @@ fn folder_and_gif_sources() {
     assert!(!single.is_live());
 }
 
+/// `names` as a folder's files are put in order, from the wrong end first.
+fn in_order<'a>(names: &[&'a str]) -> Vec<&'a str> {
+    let mut sorted: Vec<&str> = names.iter().rev().copied().collect();
+    sorted.sort_by(|a, b| numbered_order(Path::new(a), Path::new(b)));
+    sorted
+}
+
+#[test]
+fn numbers_in_file_names_are_put_in_order_as_numbers() {
+    let folders: [&[&str]; 10] = [
+        &["1.png", "2.png", "10.png", "11.png"],
+        &["frame_9.png", "frame_10.png", "frame_100.png"],
+        // Leading zeros, all alike or only some.
+        &["f_008.png", "f_009.png", "f_010.png"],
+        &["f_01.png", "f_2.png", "f_03.png", "f_10.png"],
+        // Two numbers in a name: the first decides, then the second.
+        &["shot2_9.png", "shot2_10.png", "shot10_1.png"],
+        // No number at all, and one name that is the start of another.
+        &["door.png", "wall.png", "window.png"],
+        &["frame.png", "frame1.png", "frame2.png"],
+        // Capitals come first and the extension last, as in the plain order.
+        &["B2.png", "B10.png", "a1.png"],
+        &["1.JPG", "1.jpg", "1.png", "2.JPG"],
+        // Longer than any number type holds.
+        &[
+            "99999999999999999999999999999999999999999.png",
+            "100000000000000000000000000000000000000000.png",
+        ],
+    ];
+    for expected in folders {
+        assert_eq!(in_order(expected), expected);
+    }
+}
+
+/// Every name against every other, both ways round: a sort may panic on an order that
+/// contradicts itself, and only a name and itself may count as the same.
+#[test]
+fn any_two_file_names_have_one_order() {
+    let names = [
+        "",
+        "0.png",
+        "00.png",
+        "1",
+        "001.png",
+        "01.png",
+        "1.png",
+        "1a.png",
+        "2 (1).png",
+        "2.png",
+        "10.png",
+        // The biggest `u128`, one more, and far more.
+        "340282366920938463463374607431768211455.png",
+        "340282366920938463463374607431768211456.png",
+        "1000000000000000000000000000000000000000000.png",
+        "B2.png",
+        "B10.png",
+        "a.png",
+        "a1.png",
+        "a01b1.png",
+        "a1b01.png",
+        "a1b1.png",
+        "a01b2.png",
+        "a1b2.png",
+        "ab.png",
+        "é2.png",
+        "é10.png",
+    ];
+    for (i, a) in names.iter().enumerate() {
+        for (j, b) in names.iter().enumerate() {
+            let order = numbered_order(Path::new(a), Path::new(b));
+            assert_eq!(order, i.cmp(&j), "{a:?} against {b:?}");
+        }
+    }
+}
+
+#[test]
+fn names_that_differ_only_in_leading_zeros_always_come_the_same_way_round() {
+    let expected = ["001.png", "01.png", "1.png", "2.png"];
+    assert_eq!(in_order(&expected), expected);
+    assert_eq!(in_order(&["1.png", "2.png", "001.png", "01.png"]), expected);
+}
+
+#[test]
+fn a_folder_of_frames_numbered_without_zeros_plays_in_number_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let numbers = [1u8, 2, 10, 11];
+    for n in numbers {
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([n * 20, 0, 0, 255]))
+            .save(dir.path().join(format!("{n}.png")))
+            .unwrap();
+    }
+    let mut s = SequenceSource::open(dir.path(), 10.0, Playback::default()).unwrap();
+    let played = [0.0, 0.15, 0.25, 0.35].map(|t| s.frame(t).unwrap().pixel(0, 0)[0] / 20);
+    assert_eq!(played, numbers);
+}
+
 #[test]
 fn oversized_frames_are_scaled_down() {
     let big = Frame::from_fn(4000, 1000, |x, _| [(x % 256) as u8, 0, 0, 255]);

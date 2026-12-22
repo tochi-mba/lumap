@@ -14,8 +14,10 @@
 //! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
 //! - [`beatmap`]: what was heard in the songs, kept so the show can be made again.
+//! - [`made`]: the one saved form of a look, effect, mask, game or Wall app somebody made.
 //! - [`camview`]: the camera's picture cropped, turned and flipped upright.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
+//! - [`library`]: what is on the Library's shelves, and which kind each thing is.
 //! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
 //! - [`project`]: the versioned, plain-text project file.
 //! - [`room_clock`]: what time it is in the room, and every minute that has passed, once.
@@ -53,8 +55,10 @@ pub mod illusion;
 pub mod inset;
 pub mod last_light;
 pub mod levels;
+pub mod library;
 pub mod light_bridge;
 pub mod looks;
+pub mod made;
 pub mod mapping;
 pub mod mask;
 pub mod memory_pins;

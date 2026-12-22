@@ -1,55 +1,62 @@
 ---
 updated: 2026-12-22
-related: [go-live.md, ../get-started/files.md]
+related: [go-live.md, recording.md, ../get-started/files.md]
 ---
 # Setlists
 
 Play several saved shows in a row.
 
-The **Setlist** card (Perform, *Show* tab) plays several saved shows in a row: each one opens, runs
-from its first cue, rests for its gap and hands over to the next, and the room returns to the
-ambient scene at the end. *Record this show* films one while it plays, unless
-*Record by itself* on the Recording card is *Never*. A
-show with a *Countdown* counts down on the projectors before it opens ("Next: finale").
-Name the list and **Save setlist** to keep it as a `name.lumap-setlist.toml` file (shows in its
-folder are written relative to it, so the folder can move to the show computer); **Open
-setlist** brings one back, and **Open last setlist** (here and in LIVE LOCK) reopens the one
-saved or opened last. During a show (live, or with a projector window open) the next show
-opens while the last one stays on the projectors: it takes over and starts its first cue once its
-films and pictures have their first picture, or after five seconds at most, so its opening never
-plays to empty surfaces. The status line says the next show is opening meanwhile, and a film or picture
-that fails to open is said after the line that names the show playing, never instead of it. Outside a show the next
-show opens at once. In LIVE LOCK the **Setlist** section lists the shows with the one
-on marked, says where it is (*Show 2 starts in 5 s*), and has **Play setlist**, **Next show**,
-**Stop setlist** and **Open a setlist**.
+Each show opens, runs from its first cue, rests for a moment and hands over to the next.
 
-A setlist that names a show on another computer (`\\computer\share`) is not opened. Copy that show to
-this computer and make the setlist again with the copy.
+## Before you start
 
-## Fill the list
+- Two or more shows, each saved in a file.
+- Each with cues that [follow by themselves](self-running-list.md), or somebody to press GO.
 
-1. Save your show, open the *Setlist* card and press *+ Current show*. *+ Add show…* picks
-   another saved one.
-2. Set *Pause between shows*, the rest after a show, and *Count down before each*, how long the projectors count down
-   before it.
-3. Tick *Return to ambient at the end* if the room should go back to its
-   [ambient scene](../ambient/room-switch.md) afterwards.
+## Make a setlist
+
+1. Open **Perform**, then the **Show** tab on the right, and find the **Setlist** card.
+2. Press **+ Current show** to add the show that is open. It must be saved.
+3. Press **+ Add show...** to pick another one.
+4. For each show, set **Pause between shows**: the rest after it.
+5. Set **Count down before each**: how long the projectors count down before it opens.
+6. Tick **Return to ambient at the end** if the room should go back to its
+   [ambient scene](../ambient/room-switch.md).
+7. Press **Play from start**.
+
+You should see "Playing show 1 of 3" and the first cue on the wall.
+
+**Play from here** on a show starts there. **Skip next** goes on to the next one, and **Stop playlist** ends it.
+
+## Keep it
+
+Type a **Setlist name** and press **Save setlist**. It becomes a `name.lumap-setlist.toml` file. If the shows are in the
+same folder, you can move the folder to another computer. **Open setlist** brings one back, and **Open last setlist**
+the one you had last.
+
+A setlist that names a show on another computer (`\\computer\share`) is not opened. Copy that show here and make the
+setlist again.
+
+## During a live show
+
+On the right of the live console, **Setlist** lists the shows with the one that is on marked, and says where it is, such
+as "Show 2 starts in 5 s". It has **Play setlist**, **Next show**, **Stop setlist** and **Open a setlist**.
+
+The last show stays on the wall while the next one opens. The next takes over when its films and pictures are ready, or
+after five seconds at most.
+
+## Record the shows
+
+Tick **Record this show** on a show to film it while it plays. When the tick is grey, the card says that
+*Record by itself* is *Never*. Change it on the **Recording** card, under "Record every show by itself". See [Record the show](recording.md).
 
 ## Change the list while it runs
 
-You can add shows, take them out and move them while the setlist plays. No show is skipped or
-played twice by it:
+You can add shows, take them out and move them. No show is skipped or played twice.
 
-- The show that is on stays where it is, and nothing moves past it. The arrows that would do that
-  are greyed out and say why. The shows above it have been; the ones below it are still to come, in
-  the order you see.
-- **Remove** on the show that is on takes it off the list. It plays on to its end, and then the next
-  one comes.
-- **Remove** on the show that is counting down brings the one after it. That one never starts sooner
-  than the countdown said.
+- The show that is on stays where it is. The ones below it are still to come, in the order you see.
+- **Remove** on the show that is on takes it off the list. It plays to its end, and then the next one comes.
+- **Remove** on the show that is counting down brings the one after it, never sooner than the countdown said.
 
-The status line says what comes next each time. To play a show again, add it once more with
-*+ Add show…*, or press *Play from here* on it.
-
-Right-click a show in the list to move it or take it out. *Record it when it plays* there is the same
-as *Record this show*.
+To play a show again, add it once more, or press **Play from here** on it. You can also right-click a show to move it,
+record it or take it off.

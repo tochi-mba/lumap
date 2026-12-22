@@ -6,138 +6,182 @@ related: [sticks-and-rumble.md, ../ambient/controller-lamps.md, ../interactive/p
 
 Connect game controllers, give each one a job, and find them in the room.
 
-Any number of controllers can be on at once, and each does what you choose for it: some are
-[played with](../interactive/players.md), some stand in the room
-[as lamps](../ambient/controller-lamps.md), some run the show. The controller card (in the
-Interactive workspace, and wherever the Game card shows) lists them under **Controllers and
-roles**, one small card each.
+Any number can be on at once. Some are [played with](../interactive/players.md), some stand in the room
+[as lamps](../ambient/controller-lamps.md), some run the show.
 
-A card shows the light the controller shows, its name, whether it is a player or a *Lamp*, and its
-battery when it is low or charging. Under that are the things people do with it: *Use as a lamp* or *Play with it*,
-*Identify*, and for a lamp *Locate*. Everything else is behind *More*: its name, its role in
-full, a lamp's own colour, brightness and buzz, how it is connected, how full its battery is,
-*Centre its sticks*, and its sticks and triggers as they move. One controller by itself gets one plain card and does
-everything.
+**Before you start:** charge the controllers and pair them with this computer, or plug them in. If you use
+DS4Windows, [set it up](#setting-up-ds4windows) first.
 
-Sticks that drift, the deadzone and rumble clips: [Sticks and rumble](sticks-and-rumble.md).
-A game of your own sets the light bar and rumble over OSC; see
-[The game kit](../developers/game-kit.md) for the engine side.
+## Give each controller a job
 
-## Which one is which
+1. Open **Interactive** and find **Controllers and roles**. Each controller has a small card.
+2. Press the PS or Xbox button on a controller. It shows up by itself.
+3. Press any button on it. Its card says "Pressed", so you know which one is in your hand.
+4. Click the name on the card to give it a name of its own, such as "Shelf".
+5. Press **Use as a lamp** or **Play with it**. For any other job, press **More** and choose a **Role**.
 
-- **Press any button on it.** Its card lights up and says *Pressed*.
-- *Identify* buzzes that controller (even with Vibration off, never in a blackout) and blinks
-  its light white while every other light goes dark. Its card says so for the two seconds it lasts.
-- Click the name on a card to give the controller a name of its own ("Shelf"). The name stays
-  with the controller on this computer, whatever show is open, and the wall, the simulator, the
-  scan results and the lab use it too. One with no name is *Pad* and a number, and keeps that
-  number when it is switched off and on.
-- Right-click a card for *Find it with the camera*, *Rumble it once* (a short buzz, to feel that it
-  answers) and *Flash its light* (a short white flash).
+**You should see:** the job on the card: a player's number, "Lamp" or "Show remote". The line at the top
+counts them.
 
-## Where controllers come from
+One controller by itself gets one plain card and does everything. For that one, a lamp is under **More**, in
+**Role**.
 
-- **PlayStation controllers** are reached directly, by USB or Bluetooth: the **DualSense** of the
-  PlayStation 5 and the **DualShock 4** of the PlayStation 4. Each has its own light and rumble and is known by its address, so it is the same
-  controller in any order and on any port. lumap keeps room for 16; how many a computer's
-  Bluetooth keeps up with has not been measured.
-- **Xbox controllers** appear by themselves, without light, touchpad or motion. They come through
-  **XInput**, the way Windows talks to Xbox controllers. Windows has four places for them, so a fifth cannot be reached: a hint under the cards says so. Windows
-  says only which place each is in, and the places can change when they are switched on again. If
-  the show has a part for one, its card asks *Is this still Shelf?* and offers *Yes* or *No, it
-  is Pad 2*, which swaps the two.
-- **DS4Windows**, if you use that program, shows each PlayStation controller a second time as an Xbox
-  one, and on its UDP server (port 26760) with its touchpad, battery and address. **UDP** is a quick
-  way for programs to send each other small messages. lumap joins them, so one controller
-  is one card. With the UDP server off nothing says that the two are the same, so lumap joins them
-  once the same three things were pressed on both. Switch the server on later and each controller
-  keeps its name, its seat and its part.
-- A controller on a cable and on Bluetooth at the same time is one card too.
-- Hints under the cards say when something is missing: no controller at all, or one that cannot
-  rumble or has no battery reading until something is switched on in DS4Windows.
+**If it goes wrong:**
 
-### Setting up DS4Windows
-
-- **Light bar colours.** Set your DS4Windows profile's Lightbar Mode to **Passthru**, so DS4Windows
-  leaves the light alone. Otherwise it paints the light bar blue again after lumap changes it.
-- **Touchpad.** Switch on the UDP Server in DS4Windows' settings (`127.0.0.1:26760`) to steer the
-  built-in game with the touchpad.
-- **Ports.** Leave DS4Windows' own OSC server and sender off, or move them away from ports 9000 and
-  9001, so lumap can use those.
+- No controller is listed: read the hint under the cards. It says what is missing.
+- A role cannot be changed: a show is running. Stop it first.
+- [Sticks that drift, the deadzone and rumble clips](sticks-and-rumble.md)
 
 ## Roles
 
 | Role | What it does |
 | --- | --- |
-| Player 1 | Plays the built-in game; game rumble (`/game/rumble`) goes to it. |
+| Player 1 | Plays the built-in game. The game's rumble goes to it. |
 | Player 2, 3, ... | As many seats as there are controllers. The [built-in games](../interactive/room-games.md#the-games) take up to eight, Room Breaker one. |
 | Room lamp | A light in the room with [a place of its own](../ambient/controller-lamps.md). Its triggers pulse the room effects. |
 | Show remote | Its buttons fire the controller rules (Automations). Several can be. |
 | Off | Ignored, and dark. |
 
-A controller with no role chosen takes the first free player seat and stays in it. With no lamp
-chosen the room follows Player 1, and with no Show remote the rules follow Player 1, so one
-controller by itself does everything.
+A controller with no role chosen takes the first free player seat and stays in it. Choosing a seat that
+another controller holds takes it from that one. With no lamp chosen the room follows Player 1, and so do the
+rules when there is no Show remote.
 
-Roles are kept with the show (`[[game.controller_roles]]`), lamps' places and settings beside
-them (`[[game.lamps]]`), and both undo like any edit. Choosing a seat another controller holds
-takes it from that one; any number can be lamps. A show made before there were several lamps
-opens with its one lamp where it stood.
+## What a card has
+
+| On the card | What it does |
+| --- | --- |
+| **Identify** | Buzzes that controller, even with **Vibration** off, and blinks its light white while every other light goes dark. Greyed out in a blackout |
+| **Locate** | Finds a lamp by its light, through the camera |
+| **Place it** | You point the controller at the spot instead |
+| **More** | Its name and role, a lamp's own colour, brightness and buzz, how it is connected, its battery, **Centre its sticks**, and its sticks and triggers as they move |
+
+Right-click a card for the same and a little more: **Its role**, **Its lamp**, **Find it with the camera**,
+**Rumble it once** (a short buzz, to feel that it answers) and **Flash its light**.
+
+The name stays with the controller on this computer, whatever show is open. One with no name is **Pad** and a
+number, and keeps that number when it is switched off and on. A controller that is part of the show but not
+switched on is listed under "Not here now", where you can **Forget it** or **Give its seat away**.
 
 ## Locate controller
 
-**What it is.** lumap finds a PlayStation controller in the room by its light: every controller's
-light goes dark, then this one's turns white for about a second while the camera watches. Games,
-the room effects and the Light Bridge use where it stands.
+lumap finds a PlayStation controller in the room by its light. Games, the room effects and the Light Bridge use
+where it stands.
 
-**Where.** *Locate* on the card of each lamp finds that one. One button for all of them is over the
-cards, on the camera card, in the scan results and on the Light Bridge: *Locate controller* with no
-lamp chosen, *Locate the lamp* with one, *Locate all lamps* with more, and *Cancel locate* while it
-runs. *Also locate controller light* on the camera card and in *Quick Scan* does it right after a
-scan. With several lamps, see [Controllers as lamps](../ambient/controller-lamps.md).
+1. Stand the controller where it will stay, with its light bar toward the camera.
+2. On its card, press **Locate**. Every controller's light goes dark, then this one turns white for about a
+   second.
 
-**What can go wrong.** The button is greyed out until the controller is on, and while a show runs.
-When the camera did not see its light, the card says so: turn the light bar toward the camera and
-locate it again, or press *Place it*. If the light stays blue, set DS4Windows' Lightbar Mode
-to Passthru. An Xbox controller has no light to look for, so you always place it yourself. Locating also
-stops when no camera is set up or the camera gives no picture.
+**You should see:** "Located" beside it.
 
-**Without a camera.** Press *Place it* on a lamp's card (*Place the controller* with no lamp chosen,
-*Place the lamps* with more), point the controller at the spot where it will stand and pull its
-trigger. One that cannot point is dragged there on the canvas. *Stop placing* leaves it.
-*Clear place*, under *More* and in the card's right-click menu, makes lumap forget where it stood; undo
-brings it back. See [Point it at its place](../ambient/controller-lamps.md#point-it-at-its-place).
+One button for all of them is over the cards, on the Camera card, in the scan's results and on the Light Bridge:
+**Locate controller**, **Locate the lamp** or **Locate all lamps**, by how many lamps there are. **Cancel locate**
+stops it. Tick **Also locate controller light** before a scan to do it right after.
 
-## Point at a wall (motion pointer & grab)
+Without a camera, or with an Xbox controller, which has no light to look for:
 
-PlayStation DualSense and DualShock 4 motion sensors let you aim straight across walls like a laser
-pointer with zero camera needed:
+1. Press **Place it** on a lamp's card, or **Place the controller** over the cards.
+2. Point the controller at the spot where it will stand and pull its trigger. For one that cannot point, click the
+   spot on the canvas.
 
-- **Point & Paint.** Under Design's Paint controls, switch input from *Camera* to **Controller**
-  (selecting a pad seat) and hold the left trigger to paint across mapped walls.
-  Point at the middle of your wall and click the stick to centre the aim again when it drifts, and
-  choose how the paint looks in *Brush*.
-- **Game Mode pointers.** When Game Mode OSC is running, aimed controllers stream normalized
-  coordinates, trigger state, and player colour to Unity/external games on `/lumap/stage/pointer/<n>`
-  (and fall back onto `/lumap/point/0` when seat 0 pulls the trigger with no camera light spot).
-- **Ambient grab & snap.** With *Grab & move in the room* enabled in Ambient, aim a motion
-  controller with `L2`/`R2` - or use any standard controller (`L1`/`R1` to pick an item, stick or
-  D-pad to hop between walls, **Cross / A** to drop, **Circle / B** to cancel) - to rearrange
-  follower screens and ambient pieces as an undoable edit.
-- **Wall controls & spatial gyro audio.** Open radial menus on walls, pins, and pieces
-  with your stick, gyro pointer, or hand dwell/pinch, and optionally turn on **Gyro pointer audio**
-  so pointing across walls plays a directional stereo/surround sound beam.
+**Stop placing** leaves it. **Clear place**, under **More**, makes lumap forget where it stood; undo brings it
+back. See [Point it at its place](../ambient/controller-lamps.md#point-it-at-its-place).
+
+**If it goes wrong:**
+
+- The button is greyed out: the controller is off, or a show is running.
+- The camera did not see the light: turn the light bar toward the camera and press **Locate again**, or press
+  **Place it**.
+- The light stays blue: set DS4Windows' Lightbar Mode to Passthru, as below.
+- Locating stops at once: no camera is set up, or it gives no picture. See [The camera](camera.md).
+
+## Where controllers come from
+
+| Controller | How it connects | What it can do |
+| --- | --- | --- |
+| **PlayStation controllers**: DualSense (PlayStation 5), DualShock 4 (PlayStation 4) | USB or Bluetooth, directly | Light, rumble, touchpad, motion and battery |
+| **Xbox controllers** | Through **XInput**, the way Windows talks to Xbox controllers | Rumble and buttons. Windows has four places, so a fifth cannot be reached |
+| Any controller through **DS4Windows** | As an Xbox one, and over DS4Windows' UDP server | What DS4Windows passes on |
+
+A PlayStation controller is the same one in any order and on any port. Xbox controllers can change places when
+they are switched on again: the card then asks "Is this still Shelf?", with **Yes** and a button that names the
+other one.
+
+<details>
+<summary>How it works</summary>
+
+A PlayStation controller is known by its address. A controller on a cable and on Bluetooth at the same time is
+one card.
+
+DS4Windows shows each PlayStation controller a second time as an Xbox one, and on its UDP server (port 26760) with
+its touchpad, battery and address. **UDP** is a quick way for programs to send each other small messages. lumap
+joins them, so one controller is one card. With the UDP server off nothing says that the two are the same, so
+lumap joins them once the same three things were pressed on both. Switch the server on later and each controller
+keeps its name, its seat and its part.
+
+lumap keeps room for 16 PlayStation controllers. How many a computer's Bluetooth keeps up with has not been
+measured.
+
+Roles are kept with the show (`[[game.controller_roles]]`), lamps' places and settings beside them
+(`[[game.lamps]]`), and both undo like any edit. A show made before there were several lamps opens with its one
+lamp where it stood.
+
+A game of your own sets the light bar and the rumble over OSC, such as `/game/rumble`. See
+[The game kit](../developers/game-kit.md).
+
+</details>
+
+### Setting up DS4Windows
+
+- **Light bar colours.** Set your profile's Lightbar Mode to **Passthru**, so DS4Windows leaves the light alone.
+  Otherwise it paints the light bar blue again after lumap changes it.
+- **Touchpad.** Switch on the UDP Server in DS4Windows' settings (`127.0.0.1:26760`) to steer the built-in game
+  with the touchpad.
+- **Ports.** Leave DS4Windows' own OSC server and sender off, or move them away from ports 9000 and 9001, so lumap
+  can use those.
+
+## Point at a wall
+
+A DualSense or a DualShock 4 feels how you turn it, so you can point at the wall with it. No camera is needed.
+
+### Paint with a controller
+
+1. In Design, open the [Library](../design/library.md) and choose **Paint with a controller**. It is greyed out until
+   such a controller is on.
+2. Lay the controller still on a table for two seconds, until its settings say "Calibrated".
+3. Hold a trigger (`L2` or `R2`) and point at the wall to draw. Let go to rest.
+4. If the drawing sits beside where you point, point at the middle of the wall and click the stick.
+
+**Degrees across wall** sets how far you turn the controller to cross the whole wall, from 10 to 90. **Brush** has
+four kinds: "Neon", "Ink", "Sparkle" and "Rainbow".
+
+### Move things between walls
+
+In Ambient, switch on **Grab & move in the room** to carry screens and ambient pieces from one wall to another. It
+needs at least one mapped wall, and pauses during a show and during a wall game.
+
+| Way | How |
+| --- | --- |
+| **Hand pinch** | Hold a pinched hand over the piece, move it to another wall, open your fingers |
+| **Controller gyro pointer** | Aim, hold `L2` or `R2` to grab, let go on the other wall |
+| **Controller stick / buttons** | `L1` or `R1` picks a piece, the stick or the D-pad hops between walls, Cross or A drops it, Circle or B cancels. Works with any controller |
+
+A game of your own gets where each player points on `/lumap/stage/pointer/<n>`: see
+[The game kit](../developers/game-kit.md).
 
 ## What only a real controller shows
 
-These were built against fake pads and recorded packets; check them on the rig:
+This list is for the people who make lumap.
 
-- Three or more controllers at once, some as lamps: each with its own card, light, rumble and
-  triggers, and each lamp found by the camera by its own light.
+<details>
+<summary>Checks to do with real controllers</summary>
+
+These were built against made-up pads and recorded packets:
+
+- Three or more controllers at once, some as lamps: each with its own card, light, rumble and triggers, and each
+  lamp found by the camera by its own light.
 - How many PlayStation controllers one Bluetooth adapter keeps up with.
-- A controller on a cable and on Bluetooth at once, and one that DS4Windows shows as well, each
-  being one card.
-- A DualSense's light bar over USB and over Bluetooth (lumap builds the report; DS4Windows
-  still gives it rumble and buttons).
-- Moving between steps without the controller helper restarting (it is kept two minutes after
-  nothing needs it).
+- A controller on a cable and on Bluetooth at once, and one that DS4Windows shows as well, each being one card.
+- A DualSense's light bar over USB and over Bluetooth.
+- Moving between workspaces without the controller helper restarting. It is kept two minutes after nothing needs it.
+
+</details>

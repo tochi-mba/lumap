@@ -4,6 +4,7 @@
 //! programs run as child processes, found the way [`Tools`] finds them.
 
 pub mod bake;
+pub mod delay;
 pub mod feed;
 pub mod listen;
 pub mod live_ear;

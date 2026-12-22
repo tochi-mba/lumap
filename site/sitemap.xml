@@ -49,16 +49,24 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/design-on-the-room.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/camera-as-content.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/screens.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/first-evening.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/room-switch.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/room-behaviors.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/atmospheres.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/pieces.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/day-parts.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/last-light.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/sound.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/notifications.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/notice-banner.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/room-lamp.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/controller-lamps.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/automations.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/automation-recipes.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/automation-undo.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/smart-home.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/presence.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/position-check.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/after-a-restart.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/ambient/power.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/interactive/phone-remote.html</loc></url>
@@ -80,6 +88,7 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/show-maker.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/control.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/go-live.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/perform/go-live-check.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/party.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/setlists.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/recording.html</loc></url>
@@ -89,7 +98,6 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/osc.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/cli.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/project-file.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/reference/platforms.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/glossary.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/requirements.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/troubleshooting.html</loc></url>
@@ -98,13 +106,16 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-14.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-13.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-12.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/developers/build-on-lumap.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/game-kit.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/developers/film-kit.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/unity.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/touchdesigner.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/developers/film-kit.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/companion.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/companion-clients.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/mcp.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/lab.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/logs.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/developers/shelf.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/reference/platforms.html</loc></url>
 </urlset>

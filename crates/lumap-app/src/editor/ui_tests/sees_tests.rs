@@ -232,6 +232,29 @@ fn a_scan_sets_the_camera_unless_the_person_says_no() {
 }
 
 #[test]
+fn the_switch_that_sets_the_camera_says_how_long_that_takes() {
+    use crate::editor::panels::settings::SET_CAMERA;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
+    let time = "takes up to about a minute with each projector";
+    // The window scrolls and lays itself out again, as in `click`.
+    h.get_by_label(SET_CAMERA).scroll_to_me();
+    h.run_steps(20);
+    h.get_by_label(SET_CAMERA).scroll_to_me();
+    h.run_steps(6);
+    assert_eq!(h.query_all_by_label_contains(time).count(), 0);
+    h.get_by_label(SET_CAMERA).hover();
+    // Half a second of a still pointer brings a tooltip up; a step is a quarter of one.
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains(time).count() >= 1,
+        "the setting does not say: {time}"
+    );
+}
+
+#[test]
 fn a_scan_started_in_the_app_sets_the_camera_and_closing_lumap_hands_it_back() {
     let _settings = settings_guard();
     let (mut h, controls, wall) = that_can_be_set("Camera set by the app (ui test)");

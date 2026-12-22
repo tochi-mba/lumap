@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -210,7 +221,7 @@ only</em>; with no projector plugged in it plays in the <a class="term" data-ter
 (projector, scan, effect, with a row that shows which steps the open show has done, and what
 each action needs beside it) and <strong>Open a show</strong>. It lists the displays it found once, with
 one <em>Rescan displays</em>.</p>
-<p>At the top is <strong>Party now</strong>: people are at the door, and the mapped room dances to your songs or to
+<p>Above the three paths is <strong>Party now</strong>: people are at the door, and the mapped room dances to your songs or to
 what is playing on this computer. See <a href="../perform/party.html">A party right now</a>.</p>
 <h2 id="the-workspaces">The workspaces <a class="heading-link" href="#the-workspaces" aria-label="Link to: The workspaces"><span aria-hidden="true">#</span></a></h2>
 <p>Every workspace has a left rail, the canvas in the middle and a right rail. Both rails can be
@@ -297,11 +308,20 @@ hardware actually supports. Use <strong>&quot;Find my speakers&quot;</strong> to
 each speaker on the top-down room diagram, swap Front/Rear or L/R channels if cables are backwards,
 confirm with a round-the-room chime check, and toggle <strong><a class="term" data-term="spread-stereo-songs-to-surround" href="../ambient/sound.html">Songs all round</a></strong>. Profiles save automatically per computer and audio device configuration.</p>
 <h2 id="built-in-help">Built-in help <a class="heading-link" href="#built-in-help" aria-label="Link to: Built-in help"><span aria-hidden="true">#</span></a></h2>
-<p>Every <a class="term" data-term="workspace" href="#the-workspaces">workspace</a> header has a <kbd>?</kbd> button, cards throughout Setup/Design/Perform include <kbd>?</kbd> links beside technical terms, and right-clicking a parameter slider offers a direct <strong>Help</strong> entry (<code>Help: &lt;setting&gt;</code>). Press <kbd>F1</kbd> or <kbd>?</kbd> anytime (or open <strong>Help</strong> in the menu bar) to jump straight to the matching guide page:</p>
 <ul>
-<li><strong>Offline or online.</strong> When no projector window is open, lumap opens the bundled local HTML manual beside the app (falling back to the online guide).</li>
-<li><strong>Projector-safe.</strong> Whenever any projector window is open, lumap never launches a browser window over the wall -- it opens a dark Studio Help sheet instead with the clickable address, <strong>Copy link</strong>, and a scannable <a class="term" data-term="qr-code" href="../interactive/phone-remote.html">QR code</a> for your phone. In live <code>Show mode</code>, external browser triggers are disabled cleanly so nothing interrupts the show.</li>
+<li><strong>The page for where you are.</strong> The <kbd>?</kbd> after the <a class="term" data-term="workspace" href="#the-workspaces">workspace</a> tabs opens the guide page of the workspace
+you are in. So does the first line of <strong>Menu &gt; Help</strong>. Some cards have a <kbd>?</kbd> of their own, for the page
+about that card.</li>
+<li><strong>The page for one setting.</strong> Right-click a slider and choose <strong>Help for this</strong>. It is there when the
+guide has a page about that setting.</li>
+<li><strong>The keys.</strong> Press <kbd>F1</kbd> or <kbd>?</kbd>, while you are not typing, for the list of keyboard shortcuts. Press
+it again to close the list. <strong>Menu &gt; Help &gt; Show keyboard shortcuts</strong> opens it too. On the pages of
+<strong><a class="term" data-term="light-up-my-wall" href="first-light.html">Light up my wall</a></strong>, the same keys show the tips for the page you are on.</li>
 </ul>
+<p>A guide page opens in your browser: the copy that was installed with lumap, so it works offline, or the
+website when that copy is not there. While a projector window is open, lumap does not start a browser, so
+that none lands on the wall. It shows the address on your own screen instead, with <strong>Copy link</strong> and a
+code to scan with your phone. During a live show the links to the guide are greyed out.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

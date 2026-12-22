@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -183,6 +194,8 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#install-lumap">Install lumap</a></li>
+          <li class="level-3"><a href="#when-windows-stops-it">When Windows stops it</a></li>
+          <li class="level-3"><a href="#check-the-download">Check the download</a></li>
           <li class="level-2"><a href="#before-you-start">Before you start</a></li>
           <li class="level-2"><a href="#light">Light</a></li>
           <li class="level-2"><a href="#look">Look</a></li>
@@ -202,8 +215,37 @@ goes one page back, and <strong>I need help</strong> opens a few tips for the pa
 <h2 id="install-lumap">Install lumap <a class="heading-link" href="#install-lumap" aria-label="Link to: Install lumap"><span aria-hidden="true">#</span></a></h2>
 <p>Download <a href="https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe">the Windows installer</a>
 and run it. It installs for you only and does not ask for an administrator.</p>
-<p>The installer is not signed, so Windows stops it with a blue box that says &quot;Windows protected your
-PC&quot; and has only a &quot;Don't run&quot; button. Click &quot;More info&quot; in that box, then &quot;Run anyway&quot;.</p>
+<h3 id="when-windows-stops-it">When Windows stops it <a class="heading-link" href="#when-windows-stops-it" aria-label="Link to: When Windows stops it"><span aria-hidden="true">#</span></a></h3>
+<p>The installer is not signed: that takes a paid <a class="term" data-term="self-signed-certificate" href="../interactive/phone-remote.html">certificate</a>, and lumap has none. So Windows does not
+know who made it, and stops it before it opens (Windows calls this SmartScreen).</p>
+<ol>
+<li>A blue box says &quot;Windows protected your PC&quot;. The only button is &quot;Don't run&quot;.</li>
+<li>Click the words &quot;More info&quot; in that box. It now names the file and says &quot;Unknown publisher&quot;.</li>
+<li>A second button appears: click &quot;Run anyway&quot;. The installer opens.</li>
+</ol>
+<p>These are Microsoft's words, and a newer Windows may say them a little differently. Leave Windows'
+protection and your antivirus on: this lets one file through and changes nothing else. If there is
+no &quot;Run anyway&quot;, that computer does not allow it, as with some from a school or a company, and
+lumap cannot be installed there this way.</p>
+<h3 id="check-the-download">Check the download <a class="heading-link" href="#check-the-download" aria-label="Link to: Check the download"><span aria-hidden="true">#</span></a></h3>
+<p>You can do this before you run it. Each release has a small text file with the installer's
+checksum: 64 letters and digits worked out from the installer, which change when the file does.</p>
+<ol>
+<li><p>Open <a href="https://github.com/tochi-mba/lumap/releases/latest">the release page</a> and download the file
+whose name starts with <code>lumap-Setup-</code> and ends in <code>.exe.sha256</code>. Open it with Notepad.</p>
+</li>
+<li><p>Open PowerShell from the Start menu, paste this line and press <kbd>Enter</kbd>. If the installer is not in
+your Downloads folder, write where it is instead.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="Get-FileHash &quot;$HOME\Downloads\lumap-Setup*.exe&quot; | Format-List">Copy</button><pre tabindex="0"><code class="language-powershell">Get-FileHash &quot;$HOME\Downloads\lumap-Setup*.exe&quot; | Format-List</code></pre></div>
+</li>
+<li><p>Compare the line that starts with <code>Hash</code> with the 64 letters and digits in Notepad. Capitals and
+small letters count as the same.</p>
+</li>
+</ol>
+<p>When they are the same, you have the file that is on the release page, whole and unchanged. It does
+not prove who made it, because both come from that page. When they differ, do not run the file. Delete
+it, download it again from the release page and compare once more: an older download also differs once
+there is a newer release.</p>
 <h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li>A projector, joined to the computer and switched on. You can also go through every page without

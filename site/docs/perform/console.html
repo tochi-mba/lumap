@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="show-maker.html">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -183,7 +194,11 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#perform">Perform</a></li>
+          <li class="level-3"><a href="#the-bar-across-the-top">The bar across the top</a></li>
+          <li class="level-3"><a href="#the-left-side-the-cues">The left side: the cues</a></li>
+          <li class="level-3"><a href="#the-right-side-two-tabs">The right side: two tabs</a></li>
           <li class="level-2"><a href="#greyed-out-buttons-and-the-countdown">Greyed-out buttons and the countdown</a></li>
+          <li class="level-3"><a href="#count-down-before-the-show">Count down before the show</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -191,50 +206,90 @@
 <h1 id="the-perform-console">The Perform console</h1>
 <p>Every button you run the show with, and why one is greyed out.</p>
 <h2 id="perform">Perform <a class="heading-link" href="#perform" aria-label="Link to: Perform"><span aria-hidden="true">#</span></a></h2>
-<p>Perform is the console. Its layout:</p>
+<p><strong>Perform</strong> is the <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> you run the show from. It has a bar across the top, the cues on the left
+and the music and controllers on the right.</p>
+<h3 id="the-bar-across-the-top">The bar across the top <a class="heading-link" href="#the-bar-across-the-top" aria-label="Link to: The bar across the top"><span aria-hidden="true">#</span></a></h3>
+<p>This is the <a class="term" data-term="safety-bus" href="../reference/glossary.html#safety-bus">safety bus</a>. It stays when you go live.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The bar across the top"><table class="api-table">
+<thead><tr><th scope="col">What</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>GO</strong></td><td>Fades to the next cue. <kbd>Space</kbd> does the same</td></tr>
+<tr><td><strong>Back</strong></td><td>Goes to the cue before</td></tr>
+<tr><td><strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong></td><td>Stops the fade, the cues that would follow, the countdown and the music. The look stays</td></tr>
+<tr><td><em>Next: 3 · Finale</em></td><td>The cue GO will fade to</td></tr>
+<tr><td>The clock</td><td>How far the show is, in a <a href="self-running-list.html">list that runs itself</a></td></tr>
+<tr><td><strong>Pause show</strong>, <strong>Show position</strong>, <strong><a class="term" data-term="from-the-top" href="self-running-list.html">From the top</a></strong></td><td>Hold the show, move it, or start it again</td></tr>
+<tr><td>The fade bar</td><td>How far the running fade is</td></tr>
+<tr><td><strong><a class="term" data-term="blackout" href="cues.html">Blackout</a></strong></td><td>The wall goes dark. The songs and the ambient sound go silent, and run on. While it is on the button says <strong>End blackout</strong>. Before you go live, this button is in the top bar</td></tr>
+<tr><td><strong>Master</strong></td><td>The brightness of everything</td></tr>
+<tr><td><strong>Music level</strong></td><td>How loud the songs are</td></tr>
+<tr><td>The meter</td><td>How loud lumap's own sound is now. It says <em>no meter</em> when the songs are played one by one by <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffplay</a>. <strong>Music level</strong> then counts from the next song</td></tr>
+<tr><td><strong><a class="term" data-term="go-guard" href="cues.html">GO guard</a></strong></td><td>Ignores a second GO that comes too soon. See <a href="cues.html#stop-a-doubled-press">Cues and GO</a></td></tr>
+</tbody></table></div>
+<p>Under it are the health pills, and before you go live a small monitor for each projector. Red means trouble.
+Point at a pill to read more. Before you go live, click one to open the <strong>Control</strong> tab.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The bar across the top"><table class="api-table">
+<thead><tr><th scope="col">Pill</th><th scope="col">What it can say</th></tr></thead>
+<tbody>
+<tr><td>Projector, only while live</td><td><em>Projector: on</em>, <em>Projector: off</em>, <em>Projector: unplugged</em>, <em>Projector: not full screen</em> or <em>Projector: in a window</em> (it is not on a display of its own)</td></tr>
+<tr><td>Camera</td><td>&quot;on&quot;, or what is wrong with it, such as &quot;frozen&quot; or &quot;not connected&quot;</td></tr>
+<tr><td><a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a></td><td>The controller's name, or <em>MIDI: off</em>, <em>MIDI: not connected</em>, <em>MIDI: did not open</em>, <em>MIDI: unplugged</em></td></tr>
+<tr><td><a class="term" data-term="osc" href="control.html#osc">OSC</a></td><td>Its port, or that it is off or not listening</td></tr>
+<tr><td>Remote</td><td>Whether the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> is on</td></tr>
+<tr><td>Sound</td><td><em>Sound: ready</em> or <em>Sound: no player</em>, when the show has songs</td></tr>
+<tr><td>Power</td><td>When power saving is on or the battery is low</td></tr>
+</tbody></table></div>
+<h3 id="the-left-side-the-cues">The left side: the cues <a class="heading-link" href="#the-left-side-the-cues" aria-label="Link to: The left side: the cues"><span aria-hidden="true">#</span></a></h3>
+<p>Three choices at the top:</p>
 <ul>
-<li>Across the top, the <strong>safety bus</strong>: <strong><a class="term" data-term="go" href="cues.html">GO</a></strong> (<kbd>Space</kbd>, which only does GO in Perform or a live
-show), <strong>Back</strong>, <strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong>, <em>Next: 3 · Finale</em> (what GO fades to), the running clock with
-pause and position when the list runs itself, <em><a class="term" data-term="from-the-top" href="self-running-list.html">From the top</a></em>, and the fade bar. On the line
-under it: <strong>Blackout</strong> in a live show (<em>End blackout</em> while on; before it, the one in the top bar), <strong>Master</strong>, <strong>Music level</strong>, the <a class="term" data-term="vu-meter" href="../design/room-widgets.html">VU
-meter</a> and the <strong><a class="term" data-term="go-guard" href="cues.html">GO guard</a></strong>. Then a small monitor of every projector that is on, and health
-pills: <em>Camera</em> (when the show has one), <em>MIDI</em>, <em>OSC</em>, <em>Remote</em>, <em>Sound</em> (when the show has
-songs) and <em>Power</em> (when power saving is on). Click a pill to open the <em>Control</em> tab.</li>
-<li>The left rail: <strong><a class="term" data-term="cue" href="cues.html">Cues</a></strong> and <strong>Layers</strong>. <em>Cues</em> holds <em>New cue</em> (<em>Cue name</em>, <em>Fade</em>, <em>Keep this
-look as a new cue</em>), <em>Countdown</em>, the <strong>Recording</strong> card and the <em>Running order</em>: one card per cue, with its
-own <em>GO</em> and a <em>live</em> pill on the one that is live. Select a card to rename it, to set when it
-<em>Goes at</em> on a timeline, <em>Save what is on now into this cue</em> or <em>Delete cue</em>.</li>
-<li>The right rail: <em><a class="term" data-term="room-ambient" href="../ambient/room-switch.html">Room ambient</a></em> (folded), then two tabs. <strong>Show</strong> has the <strong>Music</strong> card and the
-<strong>Setlist</strong> card. <strong>Control</strong> has <strong>Keyboard</strong>, <strong>Phone remote</strong>, <strong>Control from other
-apps (OSC)</strong>, <strong>Camera</strong> and <strong>MIDI</strong>.</li>
+<li><strong>Storyboard</strong>: the cues as cards with a picture. See <a href="cues.html#the-storyboard">The Storyboard</a>.</li>
+<li><strong>Cue list</strong>: the cues as a list with exact times. The <strong>Recording</strong> card and <em>Takes and beat cut</em> are
+here too.</li>
+<li><strong>Layers</strong>: the surfaces and what is on them.</li>
 </ul>
+<p><strong><a class="term" data-term="proof-sheet" href="../developers/lab.html#post-labproof-proof-sheet">Show me how it looks</a></strong>, under them, goes through the cues with the projector on, takes a photo of the
+wall for each and says what could be better.</p>
+<h3 id="the-right-side-two-tabs">The right side: two tabs <a class="heading-link" href="#the-right-side-two-tabs" aria-label="Link to: The right side: two tabs"><span aria-hidden="true">#</span></a></h3>
+<ul>
+<li><strong>Show</strong>: <strong>Party now</strong>, and the cards <strong>Music</strong>, <strong><a class="term" data-term="beat--energy" href="show-maker.html">Beat &amp; energy</a></strong>, <strong>Show maker</strong> and <strong>Setlist</strong>.</li>
+<li><strong>Control</strong>: the cards <strong>Keyboard</strong>, <strong>Phone remote</strong>, <strong>Control from other apps (OSC)</strong>, <strong>Camera</strong>,
+<strong>MIDI</strong> and <strong>Smart Home &amp; Webhooks</strong>.</li>
+</ul>
+<p><strong><a class="term" data-term="room-ambient" href="../ambient/room-switch.html">Room ambient</a></strong>, above the tabs, opens a few switches for the room, such as <strong>Evening wind-down</strong>.</p>
 <h2 id="greyed-out-buttons-and-the-countdown">Greyed-out buttons and the countdown <a class="heading-link" href="#greyed-out-buttons-and-the-countdown" aria-label="Link to: Greyed-out buttons and the countdown"><span aria-hidden="true">#</span></a></h2>
-<p><strong>What greys out and why.</strong> Hover a greyed-out button to see the reason:</p>
-<ul>
-<li><em><a class="term" data-term="go" href="cues.html">GO</a></em>: <em>No cue to fade to</em> (no <a class="term" data-term="cue" href="cues.html">cues</a>, or the last cue is live: GO a cue's own <em>GO</em> to go back),
-or <em>Held by the GO guard: a doubled press does not skip a cue</em>. The guard holds only the big GO
-and <kbd>Space</kbd>; a cue card's own <em>GO</em> and <em>Back</em> always work.</li>
-<li><em>Back</em>: <em>There is no cue before this one</em>.</li>
-<li><em><a class="term" data-term="stop-all" href="cues.html">Stop all</a></em>: <em>Nothing is running</em>. It stops the fade, the cues following on, the countdown and
-the music; the look stays, and GO carries on with the next cue.</li>
-</ul>
-<p><strong>The countdown.</strong> Tick <em>Countdown</em> on the Cues tab, set how long it is <em>lasting</em> and what it is
-<em>saying</em> (<em>Show starting</em> if left empty). The first GO then counts down on the projectors
-instead of fading: GO reads <em>GO NOW (8 s)</em>, a pill shows the message and the seconds left, and
-<em>Cancel countdown</em> stops it. Pressing <em>GO NOW</em> skips the rest of the countdown. GO of one cue,
-from the cue list, the phone or a controller, also ends the countdown, and the show stays on
-that cue.</p>
+<p>Point at a greyed-out button to see the reason:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Greyed-out buttons and the countdown"><table class="api-table">
+<thead><tr><th scope="col">Button</th><th scope="col">It says</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td><strong><a class="term" data-term="go" href="cues.html">GO</a></strong></td><td><em>No cue to fade to</em></td><td>There are no cues, or the last one is on. Press <strong>GO</strong> on a cue's own card</td></tr>
+<tr><td><strong>GO</strong></td><td><em>Held by the GO guard: a doubled press does not skip a cue</em></td><td>Wait a moment</td></tr>
+<tr><td><strong>Back</strong></td><td><em>There is no cue before this one</em></td><td>You are at the start</td></tr>
+<tr><td><strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong></td><td><em>Nothing is running</em></td><td>Nothing to stop</td></tr>
+<tr><td><strong><a class="term" data-term="go-guard" href="cues.html">GO guard</a></strong></td><td><em>Locked while the show is live</em></td><td>Unlock the editor to change it</td></tr>
+</tbody></table></div>
+<h3 id="count-down-before-the-show">Count down before the show <a class="heading-link" href="#count-down-before-the-show" aria-label="Link to: Count down before the show"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>In <strong>Perform</strong>, choose <strong>Cue list</strong>.</li>
+<li>Tick <strong>Countdown</strong>.</li>
+<li>Set how long it is <em>lasting</em>, from 1 to 120 seconds.</li>
+<li>Type what it is <em>saying</em>. <em>Show starting</em> is there at first.</li>
+<li>Press <strong>GO</strong>. The projectors count down, and then the first <a class="term" data-term="cue" href="cues.html">cue</a> comes.</li>
+</ol>
+<p>While it counts, GO says &quot;GO NOW&quot; and the seconds left. Press it to skip the rest. <strong>Cancel countdown</strong>
+stops it, and no cue goes. <strong>GO</strong> on one cue's own card never counts: it goes to that cue at once, and ends
+a countdown that is running. After the first cue has gone, GO does not count down again.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="cues.html">Cues and GO</a><span>Keep a look as a cue, and fade from one to the next.</span></li>
             <li><a href="go-live.html">Go live</a><span>Check the show, lock the editor and open the projectors.</span></li>
+            <li><a href="control.html">OSC and MIDI</a><span>Run the show from a fader box or from another program.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="../interactive/audience-view.html"><span>Previous</span>Looks right from the audience's seat</a>
             <a class="next" rel="next" href="cues.html"><span>Next</span>Cues and GO</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/console.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20Perform%20console&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fconsole.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/console.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20Perform%20console&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fconsole.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

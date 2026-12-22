@@ -109,16 +109,24 @@
             <li><a href="screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,6 +193,10 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#add-a-surface">Add a surface</a></li>
+          <li class="level-2"><a href="#set-how-it-looks">Set how it looks</a></li>
+          <li class="level-2"><a href="#give-it-other-names">Give it other names</a></li>
+          <li class="level-2"><a href="#share-one-picture">Share one picture</a></li>
           <li class="level-2"><a href="#picture-shape">Picture shape</a></li>
           <li class="level-2"><a href="#blend-modes">Blend modes</a></li>
         </ul>
@@ -190,20 +205,51 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#design">Design</a></li><li aria-current="page">Surfaces</li></ol></nav>
 <h1 id="surfaces">Surfaces</h1>
 <p>Add a surface and set how strong, how bright and how much of its content shows.</p>
-<p>A <strong>surface</strong> puts a source on an output. Add one with <em>+ surface</em> (an output must be
-selected or exist).</p>
-<p><strong>Opacity</strong> and <strong>Level</strong> (both in percent; Level is the brightness trim that <em><a class="term" data-term="even-out-bright-and-pale" href="picking-surfaces.html">Even out
-bright and pale</a></em> sets), <strong><a class="term" data-term="blend-mode" href="#blend-modes">blend mode</a></strong> and <strong>crop</strong> are in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>'s <em>Transform</em> tab. Drag the crop rectangle on the preview: what it leaves out is
-dimmed, the crop reads in percent, and <em>Reset crop</em> goes back to the whole picture.
-<em>Precise</em> has each corner by name (<em>Top left</em>, <em>Top right</em>, ...) with its X and Y in
-projector pixels.</p>
-<p><em>Crop preview</em> is that picture with the rectangle on it. Under <em>Arrange</em> are the buttons that line a
-surface up, turn it and move it in front or behind.</p>
+<p>A <strong>surface</strong> is one shape on a projector that shows content: a wall, a door, the front of a box.</p>
+<h2 id="add-a-surface">Add a surface <a class="heading-link" href="#add-a-surface" aria-label="Link to: Add a surface"><span aria-hidden="true">#</span></a></h2>
+<p><strong>Before you start:</strong> a projector in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> (see <a href="../rig/projectors.html">how to add one</a>), and Design open.</p>
+<ol>
+<li>Press <em>+ surface</em> above the <em>Layers</em> list. The new surface is selected.</li>
+<li>Drag its corners onto the real thing. <a class="term" data-term="corner-pin" href="corner-pin.html">Corner pin</a> says how.</li>
+<li>Click a tile in the <strong>Library</strong> to put content on it.</li>
+</ol>
+<p><strong>You should see:</strong> the content inside the outline, on the canvas and on the wall.</p>
+<p><strong>If it goes wrong:</strong></p>
+<ul>
+<li>Nothing is on the wall: see <a href="../reference/troubleshooting.html#nothing-on-the-wall">Nothing on the wall</a>.</li>
+<li>The corners do not move: the surface is locked. Press <kbd>L</kbd>.</li>
+</ul>
+<p>There are other ways to add one: right-click empty canvas for <em>+ Add surface here</em>, or let lumap
+<a href="picking-surfaces.html">find surfaces in the scan</a>.</p>
+<h2 id="set-how-it-looks">Set how it looks <a class="heading-link" href="#set-how-it-looks" aria-label="Link to: Set how it looks"><span aria-hidden="true">#</span></a></h2>
+<p>Select a surface. The <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> has three tabs: <em>Content</em> (what it shows), <em>Transform</em> (how it sits
+and how strong it is) and <em>Masks &amp; Pins</em> (<a href="masks-and-pins.html">Masks and pins</a>). These are in
+<em>Transform</em>:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Set how it looks"><table class="api-table">
+<thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><em>Visible</em></td><td>Shows the surface or hides it.</td></tr>
+<tr><td><em>Opacity</em></td><td>How much of it shows, in percent.</td></tr>
+<tr><td><em>Level</em></td><td>A brightness trim, in percent. <em><a class="term" data-term="even-out-bright-and-pale" href="picking-surfaces.html">Even out bright and pale</a></em> in the <em>Tools</em> menu sets it from the scan.</td></tr>
+<tr><td><em>Blend</em></td><td>How it mixes with what lies under it: see <a href="#blend-modes">Blend modes</a>.</td></tr>
+<tr><td><em>Layer order</em></td><td><em>Front</em>, <em>Up</em>, <em>Down</em> and <em>Back</em>, once the show has more than one surface.</td></tr>
+<tr><td><em>Picture shape</em></td><td>How a photo or a film fits the surface: see <a href="#picture-shape">Picture shape</a>.</td></tr>
+<tr><td><em>Crop</em></td><td>Shows only a part of the content. Drag the rectangle: what it leaves out is dimmed. <em>Reset crop</em> brings all of it back.</td></tr>
+<tr><td><em>Precise</em></td><td>Each corner by name (<em>Top left</em>, <em>Top right</em>, <em>Bottom right</em>, <em>Bottom left</em>), with X and Y in projector pixels.</td></tr>
+</tbody></table></div>
+<h2 id="give-it-other-names">Give it other names <a class="heading-link" href="#give-it-other-names" aria-label="Link to: Give it other names"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Also called</strong> takes the names people use for a surface, with commas between them, such as &quot;the
 shelf, the big wall&quot;. The <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> and the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> then know which
 one you mean.</p>
-<p>Surfaces can share one picture, so that it runs across all of them. <em>A picture of its own</em> takes a
-surface out again: it then shows the whole picture by itself.</p>
+<h2 id="share-one-picture">Share one picture <a class="heading-link" href="#share-one-picture" aria-label="Link to: Share one picture"><span aria-hidden="true">#</span></a></h2>
+<p>One picture can run across several surfaces, as the camera sees them.</p>
+<p><strong>Before you start:</strong> a <a href="../rig/scan.html">scan</a> of the projectors they are on.</p>
+<ol>
+<li>Select the surfaces: hold <kbd>Shift</kbd> and click each one.</li>
+<li>Right-click the one whose content they shall share.</li>
+<li>Choose <em>Share one picture</em>. The number after it is how many share it.</li>
+</ol>
+<p><em>A picture of its own</em> takes a surface out again: it then shows the whole picture by itself.</p>
 <h2 id="picture-shape">Picture shape <a class="heading-link" href="#picture-shape" aria-label="Link to: Picture shape"><span aria-hidden="true">#</span></a></h2>
 <p>A photo is seldom the shape of the surface it is on. <em>Picture shape</em>, in the <em>Transform</em> tab, says
 what happens then:</p>

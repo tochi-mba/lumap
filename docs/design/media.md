@@ -6,43 +6,46 @@ related: [library.md, screens.md, ../get-started/files.md]
 
 Add your own files, and know every kind of content lumap has.
 
-Drag a photo or a film from a folder onto a surface and let go: it is on that surface.
-*Add media…* in the menu does the same without the mouse, for the surface that is selected.
-
 ## Drag files onto a surface
 
-While a file is over lumap, the surface under the pointer lights up and lumap says where the
-file will go, by name. Dropping works on the canvas, in the view of all projectors, in the
-whole-room view, and in a projector's own window.
+1. Open the folder with your photo or film beside lumap.
+2. Drag the file over a surface. The surface lights up, and lumap says where the file will go.
+3. Let go.
+
+**You should see:** the photo or the film on that surface. It is one step to undo.
+
+You can drop on the canvas, in the view of all projectors, in the whole-room view and in a projector's
+own window.
 
 | Where you let go | What happens |
 |---|---|
 | On a surface | The surface shows the file. What it showed before stays in the Library |
 | In the picture, between surfaces | A new surface is made there |
 | On a projector with no surfaces | The file fills the whole picture |
-| Beside the picture, or on a panel | It goes where *Add media…* would put it |
+| Beside the picture, or on a panel | It goes where *Add media...* would put it |
 
-It is one step to undo. A locked surface takes files too: locking holds its shape, not its
+A locked surface takes files too: locking holds its shape, not its
 content. When the surface is hidden or its projector is switched off, lumap says that the wall
 does not show the file yet.
 
-On Windows the first file you drag after starting lumap can take a few seconds to light up a
-surface, because Windows does not tell a window where a dragged file is and lumap has to ask.
-You can let go before that. If lumap still cannot tell where you let go, the selected surface
-gets the file, and lumap says so.
+**If it goes wrong:**
+
+- On Windows the first file you drag can take a few seconds to light up a surface. You can let go before
+  that. If lumap cannot tell where you let go, the selected surface gets the file, and lumap says so.
+- lumap leaves the file out and says why: it cannot show that kind. Save HEIC, WebP, TIFF and BMP
+  pictures as JPEG or PNG first.
+- Nothing changes during a live show: leave the show to add files.
 
 ### Several files at once
 
 lumap asks what they should do:
 
-- *One after another*: they take turns in the place where you let go, 8 seconds each, with a
-  soft change between them. *Each is up for* in the content's settings changes the time (2
-  seconds to an hour), and *Earlier* moves one up in the order.
-- *One on each surface*: the first goes where you let go, the others on the other surfaces of
-  that projector, from left to right. The list shows which goes where. Files that are left over
-  go into the Library.
+| Choose | What happens |
+|---|---|
+| *One after another* | They take turns where you let go, 8 seconds each, with a soft change between them. *Each is up for* in the content's settings changes the time, and *Earlier* moves one up in the order. |
+| *One on each surface* | The first goes where you let go, the others on the other surfaces of that projector, from left to right. The list shows which goes where. Files that are left over go into the Library. |
 
-Escape adds none of them. lumap takes 20 files at a time. A folder counts as the photos and
+`Escape` adds none of them. lumap takes 20 files at a time. A folder counts as the photos and
 films in it, unless it holds 25 or more pictures numbered in a row: that is a film made of frames.
 
 ### Files that do something else
@@ -50,66 +53,82 @@ films in it, unless it holds 25 or more pictures numbered in a row: that is a fi
 - A song (mp3, wav, flac, m4a, ogg and the other audio files) joins the show's music. When
   nothing else was dropped with it, lumap opens Perform on the Music card.
 - A room mapping (`.lumap-map.toml`) is applied to the show.
-- A file lumap cannot show is left out, and lumap says why. HEIC, WebP, TIFF and BMP pictures
-  are such files: save them as JPEG or PNG first.
-
-During a live show nothing you drop changes the wall. Leave the show to add files.
 
 ## Add media, or paste
 
-*Add media…* opens a file dialog. The files go on the selected surfaces. With a projector
-selected they get a new surface over its whole picture, and with nothing selected they go into
-the Library. Hold the pointer over the button to read which it will be.
+| To do this | Do this | Where it goes |
+|---|---|---|
+| Choose files in a window | *Add media...* | On the selected surfaces. With a projector selected, on a new surface over its whole picture. With nothing selected, into the Library, or over the first projector's whole picture when it has no surfaces yet. |
+| Paste a picture or files you copied | `Ctrl+V`, or *Paste a picture or files* | The same. It works on Windows and Linux. It has not been tried on a Mac yet. |
+| Add a folder of numbered pictures as a film | *Add frame folder...*, also in the Library under *+ Add* > *Advanced* | The same |
+| Point content at another file | *Relink file...* in the content's menu | A photo can become a film |
 
-`Ctrl+V`, or *Paste a picture or files* in the menu, does the same with a picture or files you
-copied in another program. It takes a second or two. A pasted picture is kept as a PNG file in a
-folder named `pasted`, beside the show or, for a show that was never saved, beside lumap's
-settings. Pasting works on Windows only for now.
+Hold the pointer over *Add media...* to read where the files will go.
 
-*Add frame folder…* (also in the Library's *+ Add* ▸ *Advanced*, beside *Spout receiver*) adds a
-folder of numbered pictures as a film. *Relink file…* in a content's menu points it at another
-file, which may be another kind: a photo can become a film.
+On Linux, lumap reads what you copied through a small free program: `wl-paste` (the package
+`wl-clipboard`) on a Wayland desktop, `xclip` (the package `xclip`) on an X11 one. When it is
+missing, lumap says which one to install. Files that are not on this computer, such as those on a
+network address, are not fetched: save them here first.
 
-What *+ Add* makes goes on the selected surfaces; with none selected the status line says to
-drag it onto one. The Library's *All* view opens on its first category of looks: *Show every
-look* unfolds the rest, and a search shows every match.
+A pasted picture is kept as a PNG file in a folder named `pasted`, beside the show. For a show that was
+never saved it is beside lumap's settings.
 
 ## Where files may be
 
-Every picture, film, frame folder and song a show names must be a file on this computer. A
-path that is a web address (`http://...`), a network share (`\\server\share\...`) or a
-Windows device path is refused when the show opens, and the status line says which source it
-was; this keeps a show someone sent you from fetching anything or reaching another machine. The
-same goes for every other file or folder a show names: a widget's photo folder, to-do, calendar
-and lyric files (also when a cue or a controller sets the path live), the companion's avatar and
-rig pictures, custom clock, chime and soundboard sounds, and a projector's scan folder. Those are
-read as missing (the widget shows its placeholder, the companion its drawn face, the sound its
-built-in one). To use a file from a share, copy it onto this computer first (a mapped drive
-letter such as `Z:` still works).
+Every picture, film, frame folder and song a show names must be a file on this computer. lumap refuses:
+
+- a web address (`http://...`)
+- a network share (`\\server\share\...`)
+- a Windows device path
+
+The status line says which one it was. This keeps a show that someone sent you from fetching anything or
+reaching another machine.
+
+The same goes for every other file a show names, such as a widget's photo folder, a calendar, the
+companion's pictures, your own sounds and a projector's scan folder. Those count as missing: the widget
+shows its placeholder, the companion its drawn face, and the sound is the built-in one.
+
+To use a file from a share, copy it onto this computer first. A mapped drive letter such as `Z:` works.
 
 ## Kinds of content
 
-| Kind | Notes |
+| Kind | What it is |
 |---|---|
-| Test pattern | Grid, bars, checker, ramp. The grid has a crosshair and a circle to reveal aspect errors: it is drawn at the shape of the surface that shows it, so the circle is round on the wall when the surface is mapped true |
-| Solid | Colour with alpha |
-| Image | PNG, JPEG. A phone photo stands the way it was taken (its EXIF direction), and its thumbnail matches. A photo longer than 4096 pixels on its longest side is shrunk to 4096 on that side, keeping its shape. A still photo of up to 256 megapixels opens, so the 108 and 200 megapixel photos of today's phones do (it is shrunk to 4096 straight after it is read, and a 200 megapixel photo needs about 600 MB for that moment); a GIF or a sequence frame may have up to 100 megapixels, because its frames add up. Anything bigger is refused before it is decoded, with a sentence saying it is too big to open, so a huge file cannot use up the computer's memory. A photo added or changed during a show opens in the background: the surface keeps what it showed until the photo is ready, and one that will not open leaves the surface as it was (see [Content that cannot be shown](#content-that-cannot-be-shown)) |
-| Video | Any format `ffmpeg` decodes. The installer bundles ffmpeg; see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from) |
-| Sequence | Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate. A GIF, or a folder loaded whole, keeps at most 1 GB of frames; later frames are left out and the log says so. One opened with a show, or added or changed during one, is read in the background like a photo: its surface keeps what it showed until it is ready, and one that will not open leaves the surface as it was |
-| One after another | Photos, films or other content that take turns on one surface, with a soft change between them. Made by dropping several files |
-| Generator | 63 patterns in nine groups, speed and tint: **Scenes** (painted rooms, windows and alcoves), **Illusions** (optical illusions tuned for a wall), **Edges** (edge chase, neon outline, scanner, somebody's in there), **Facade** (breathing bricks, night windows, Tetris, wire cube, topo contours, Bauhaus grid, sun shafts, window light, CRT phosphor, kinetic moire), **Nature** (rain on glass, campfire, northern lights, starfield, hearth embers, solar nebula, ink flow), **Party** (disco floor, kaleido, laser lissajous), **Romance** (anniversary, candlelight), **Seasonal** (cherry blossoms, sky lanterns, frost crystal), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse). With `audio_reactive = true` (`/source/<id>/audio_reactive`, off when not given) a generator moves with the songs and ambient sounds that play: the laser's rays, the embers' sparks and the seasonal and architectural looks answer each beat in their own way, every other pattern dims a little between beats and comes back to full on each one; nothing changes while nothing plays, and the looks answer at most three beats a second. What a pattern does not light is true black, so the projector throws nothing there. A pattern is drawn at the shape of the surface that shows it; a scene painted from a tall photograph keeps the photograph's shape. No pattern is drawn faster than three flashes a second, because that can trigger seizures in people with photosensitive epilepsy: a speed that asks for more is held, and the inspector and `lumap validate` say so ([No look flashes too fast](looks.md#no-look-flashes-too-fast)). The strobe flashes 2.5 times a second at speed 1 and is held at speed 1.2 |
-| Spout | Windows builds: any Spout sender by name (empty = the active sender). For a picture over the whole room, see [TouchDesigner, step by step](../developers/touchdesigner.md) |
-| Room view | Other content laid over the camera's picture of the room, each scanned projector showing its share; see [Design on the room](design-on-the-room.md) |
-| Room edges | The room's edges from a projector's scan, in camera space, as content for a room view |
-| Camera | The live picture of the show's camera; see [The camera as content](camera-as-content.md) |
-| Screen or window | Live application window or whole display on Windows with one-press **Cover all** privacy; see [Screens and windows](screens.md) |
-| Room, Paint | Room effects and painting with light or a hand; see [Room effects](room-effects.md) |
-| Clock, Notifications, Notice glow, Device status, Now playing, Widget | Live panels; see [Widgets](widgets.md) |
-| Pet, Illusion | A creature that walks the room and 3D illusions; see [Mote and 3D illusions](creatures-and-illusions.md) |
+| Test pattern | Grid, bars, checker and ramp, to line things up: see [Test patterns](../rig/test-patterns.md) |
+| Solid | One colour, as clear or as strong as you like |
+| Image | A PNG or JPEG file: see [Large photos and GIFs](#large-photos-and-gifs) |
+| Video | Any film that `ffmpeg` can read. The installer has it: see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from) |
+| Sequence | A folder of numbered PNG or JPEG pictures, or a GIF, shown as a film |
+| One after another | Photos, films or other content that take turns on one surface. Made by dropping several files |
+| Generator | 63 patterns in nine groups, with speed and tint: see [Looks](looks.md) |
+| Spout | The picture of another program on Windows. No name means the active sender: see [TouchDesigner, step by step](../developers/touchdesigner.md) |
+| Room view | Other content laid over the whole room: see [Design on the room](design-on-the-room.md) |
+| Room edges | A light along the edges of your room: see [Design on the room](design-on-the-room.md#light-the-edges-of-the-room) |
+| Camera | The live picture of the show's camera: see [The camera as content](camera-as-content.md) |
+| Screen or window | A window or a whole display, live, on Windows, with **Cover all** for privacy: see [Screens and windows](screens.md) |
+| Room, Paint | Room effects, and painting with light or a hand: see [Room effects](room-effects.md) |
+| Clock, Notifications, Notice glow, Device status, Now playing, Widget | Live panels: see [Widgets](widgets.md) |
+| Pet, Illusion | A creature that walks the room, and 3D illusions: see [Mote and 3D illusions](creatures-and-illusions.md) |
 
-A photo or a film keeps its shape when you put it on a surface, also a film from a DVD, whose pixels
-are not square. [Picture
-shape](surfaces.md#picture-shape) says how, and which part of it stays in view.
+**Warning:** more than 3 flashes a second can trigger seizures in people with photosensitive epilepsy.
+lumap holds each generator below that, the strobe too, but a film, a shared
+window or another program's picture can flash faster: see
+[No look flashes too fast](looks.md#no-look-flashes-too-fast).
+
+A photo or a film keeps its shape when you put it on a surface, also a film from a DVD, whose
+pixels are not square. [Picture shape](surfaces.md#picture-shape) says how, and which part of it stays
+in view.
+
+## Large photos and GIFs
+
+- **A phone photo.** It stands the way it was taken.
+- **A large photo.** One longer than 4096 pixels is shrunk to 4096 on that side and keeps its shape. A
+  photo of up to 256 megapixels opens, so those of today's phones do.
+- **A GIF or a frame of a sequence.** It may have up to 100 megapixels. All its frames together may take
+  1 GB: later frames are left out.
+- **Anything larger.** It is refused, with a sentence that says it is too big to open.
+- **During a show.** A new photo, GIF or sequence opens in the background. The surface keeps what it
+  showed until the new one is ready.
 
 ## Content that cannot be shown
 
@@ -139,6 +158,6 @@ played goes on from where it stopped. A file that has not changed is tried again
 
 ## Play, loop and speed
 
-Video, sequences and generators share a **transport**: play/pause, loop, speed, restart. They
-are also parameters (`/source/<id>/play`, `/loop`, `/speed`, `/restart`) so cues, OSC and MIDI
-drive them.
+Films, sequences and generators can be paused, looped, sped up and started again. Together these are the
+**transport**. Cues, OSC and MIDI can drive it too: `/source/<id>/play`, `/loop`, `/speed` and
+`/restart`.

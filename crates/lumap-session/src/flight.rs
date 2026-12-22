@@ -6,6 +6,7 @@
 //! passed). Reading the processor and writing the line happen on the sampler's thread.
 
 use crate::pace::Part;
+use lumap_render::gpu_time::CardTime;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -61,6 +62,10 @@ struct Inner {
     parts: [Duration; 5],
     on_air: bool,
     slow: u32,
+    /// What the graphics card took for each projector picture of this second.
+    card_ms: Vec<f32>,
+    /// The last of them, with the clock it was taken by.
+    card_last: Option<(f32, &'static str)>,
     /// Missed pictures since the run began, by projector.
     missed_by: Vec<(String, u64)>,
     /// What [`Stats::second`] last saw of them, all projectors together.
@@ -70,6 +75,17 @@ struct Inner {
 /// The frame loop's counters, shared with the sampler.
 #[derive(Debug, Clone, Default)]
 pub struct Stats(Arc<Mutex<Inner>>);
+
+/// What the graphics card took for the projector pictures of one second.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CardMs {
+    /// A picture, on average, in milliseconds.
+    pub ms: f32,
+    /// The longest.
+    pub slowest_ms: f32,
+    /// The clock it was taken by ([`CardTime::by`]).
+    pub by: &'static str,
+}
 
 /// What one second of frames came to.
 #[derive(Debug, Clone, PartialEq)]
@@ -88,6 +104,8 @@ pub struct Second {
     pub on_air: bool,
     /// Frames over their budget.
     pub slow: u32,
+    /// What the graphics card took; `None` when nothing was measured.
+    pub card: Option<CardMs>,
     /// Pictures the projectors missed in this second.
     pub missed: u64,
     /// Pictures missed since the run began, as `left=14 right=2`; empty when none.
@@ -111,6 +129,23 @@ impl Stats {
         }
         inner.on_air = on_air;
         inner.slow += u32::from(slow);
+    }
+
+    /// The graphics card finished a projector picture.
+    pub fn card(&self, time: CardTime) {
+        let ms = time.took().as_secs_f32() * 1000.0;
+        let mut inner = self.inner();
+        if inner.card_ms.len() < TIMES {
+            inner.card_ms.push(ms);
+        }
+        inner.card_last = Some((ms, time.by()));
+    }
+
+    /// The last projector picture the card is known to have finished: its milliseconds and the
+    /// clock. `None` once a whole second went by without one.
+    #[must_use]
+    pub fn card_last(&self) -> Option<(f32, &'static str)> {
+        self.inner().card_last
     }
 
     /// A projector missed `n` pictures.
@@ -149,6 +184,14 @@ impl Stats {
             .iter()
             .map(|(id, n)| format!("{id}={n}"))
             .collect();
+        if inner.card_ms.is_empty() {
+            inner.card_last = None;
+        }
+        let card = inner.card_last.map(|(_, by)| CardMs {
+            ms: inner.card_ms.iter().sum::<f32>() / inner.card_ms.len() as f32,
+            slowest_ms: inner.card_ms.iter().copied().fold(0.0, f32::max),
+            by,
+        });
         let second = Second {
             frames,
             median_ms,
@@ -161,6 +204,7 @@ impl Stats {
             },
             on_air: inner.on_air,
             slow: inner.slow,
+            card,
             missed: total - inner.missed_seen,
             missed_by: missed_by.join(" "),
         };
@@ -168,6 +212,7 @@ impl Stats {
         inner.times_ms.clear();
         inner.parts = [Duration::ZERO; 5];
         inner.slow = 0;
+        inner.card_ms.clear();
         inner.missed_seen = total;
         second
     }
@@ -252,6 +297,30 @@ mod tests {
         assert!(!next.on_air);
         assert_eq!(next.missed_by, "left=6 right=1");
         assert_eq!(stats.second().missed, 0);
+    }
+
+    #[test]
+    fn a_second_says_what_the_card_took_and_by_which_clock() {
+        let stats = Stats::default();
+        assert_eq!((stats.second().card, stats.card_last()), (None, None));
+        stats.card(CardTime::Card(MS(4)));
+        stats.card(CardTime::Card(MS(10)));
+        let card = stats.second().card;
+        assert!(
+            card.is_some_and(|c| (c.ms - 7.0).abs() < 0.01
+                && (c.slowest_ms - 10.0).abs() < 0.01
+                && c.by == "card"),
+            "{card:?}"
+        );
+        assert!(stats.card_last().is_some(), "a slow frame may still ask");
+        // A second without a measured picture forgets the last one.
+        assert_eq!((stats.second().card, stats.card_last()), (None, None));
+        stats.card(CardTime::Wait {
+            sent: Instant::now(),
+            took: MS(20),
+        });
+        assert_eq!(stats.card_last().map(|(_, by)| by), Some("wait"));
+        assert_eq!(stats.second().card.map(|c| c.by), Some("wait"));
     }
 
     #[test]

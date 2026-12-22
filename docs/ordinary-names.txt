@@ -887,7 +887,6 @@ I heard nothing
 I see someone
 Idle
 Idle sleep (s)
-Ignore
 Illusion colour
 Illusions
 Import mapping...
@@ -1114,7 +1113,6 @@ Marble run
 Mark it busy for another app
 Mark safe spots
 Master brightness
-Master to 0%
 Master to 0% (black)
 Master to full
 Match source aspect
@@ -1228,7 +1226,6 @@ New Year's Eve show
 New zone name
 Newer docs online
 News
-Next
 Next show
 Next: 3 · Finale
 Night
@@ -1466,7 +1463,6 @@ Pop out
 Portal
 Pose
 Position
-Power
 Power & battery
 Power mode
 Power settings
@@ -1585,7 +1581,6 @@ Release
 Release it back to lumap
 Release notes
 Relink file...
-Remote
 Remote network
 Remote port
 Remote: off
@@ -1831,7 +1826,6 @@ Shortcut label
 Shortcut: 0 (zero)
 Shortcuts
 Show
-Show 2 starts in 5 s
 Show a message on the wall
 Show album art
 Show all
@@ -1904,7 +1898,6 @@ Sides of the light
 Signal
 Signs
 Silent
-Simple
 Simple thresholds
 Simulate focus blur
 Simulate room washout
@@ -2378,7 +2371,6 @@ Wi-Fi is down
 Wi-Fi lost
 Wi-Fi lost -> Wall notice
 Wi-Fi status
-Wide
 Wide digits
 Wide dual-projector
 Width
@@ -2463,7 +2455,6 @@ Protocol
 Re-test stream
 Remember it on this computer
 Remembered
-RTSP
 Save changes
 Scan nearby Wi-Fi
 Scanning Wi-Fi...
@@ -2789,16 +2780,9 @@ No app has sent anything yet
 A link for the wall
 Apply to: all 3 surfaces on P1
 Bring it to the wall
-Camera could not start
-Join
-Less sensitive
 NEXT UP
-Night stand-up path light
-Not during a show
 Phone or Wi-Fi camera looks offline
 Pointer
-Runs 640 ms behind the projectors
-Select surface S1
 The camera cannot be set
 The camera was moved, not P1: ...
 Type the place the weather is for

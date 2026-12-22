@@ -1,16 +1,20 @@
 //! A picture or files that were copied in another program, for Ctrl+V.
 //!
 //! The window library hands lumap no picture and no copied files, so they are read from the
-//! system here: on Windows through a hidden `PowerShell`, which takes a second or two, always on
-//! a thread of its own ([`read_aside`]). Elsewhere it says that it cannot.
+//! system here, always on a thread of its own ([`read_aside`]): on Windows through a hidden
+//! `PowerShell`, which takes a second or two, on the Mac through `osascript`, and on Linux through
+//! `wl-paste` or `xclip` (`linux.rs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// Said where lumap cannot read what was copied.
-pub const ONLY_WINDOWS: &str =
-    "Pasting a picture works on Windows only for now. Drag the file onto a surface instead.";
+// Built everywhere, so that its tests run everywhere.
+#[cfg_attr(
+    any(target_os = "windows", target_os = "macos"),
+    allow(dead_code, reason = "only Linux reads what was copied this way")
+)]
+mod linux;
 
 /// Said when what was copied is neither a picture nor files.
 pub const NOTHING: &str = "There is no picture or file to paste. Copy one first.";
@@ -18,6 +22,10 @@ pub const NOTHING: &str = "There is no picture or file to paste. Copy one first.
 /// Said when the system would not say what was copied.
 pub const UNREAD: &str =
     "lumap could not read what was copied. Copy it again, or drag the file onto a surface.";
+
+/// Said when files were copied, but none of them is on this computer.
+const ELSEWHERE: &str =
+    "What you copied is not on this computer. Save it here first, then copy it again.";
 
 /// What was copied.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,7 +96,6 @@ pub fn read_aside(
 }
 
 /// The first free `pasted.png`, `pasted-2.png`, ... in `dir`.
-#[cfg_attr(not(any(test, target_os = "windows")), allow(dead_code))]
 fn free_name(dir: &Path) -> PathBuf {
     std::iter::once("pasted.png".to_string())
         .chain((2..=9999).map(|n| format!("pasted-{n}.png")))
@@ -97,13 +104,52 @@ fn free_name(dir: &Path) -> PathBuf {
         .unwrap_or_else(|| dir.join("pasted.png"))
 }
 
-/// What the reader printed: a line `F <path>` for each file, or `P` once the picture is saved.
-#[cfg_attr(not(any(test, target_os = "windows")), allow(dead_code))]
+/// The path in a `file://` address, `None` for anything that is not a file on this computer: the
+/// address comes from another program, and lumap never fetches one.
+fn local_file(address: &str) -> Option<PathBuf> {
+    let (scheme, rest) = address.split_once("://")?;
+    let (host, path) = rest.split_at(rest.find('/')?);
+    let here = host.is_empty() || host.eq_ignore_ascii_case("localhost");
+    if !scheme.eq_ignore_ascii_case("file") || !here {
+        return None;
+    }
+    let path = unescape(path);
+    (!path.contains('\0')).then(|| path.into())
+}
+
+/// `%20` and the like as the bytes they stand for. A `%` that begins no such pair stays.
+fn unescape(text: &str) -> String {
+    let hex = |b: u8| char::from(b).to_digit(16).map(|d| d as u8);
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let [first, after @ ..] = rest {
+        rest = after;
+        if let (b'%', [high, low, beyond @ ..]) = (first, after) {
+            if let (Some(high), Some(low)) = (hex(*high), hex(*low)) {
+                bytes.push(high * 16 + low);
+                rest = beyond;
+                continue;
+            }
+        }
+        bytes.push(*first);
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// What the reader printed: a line `F <path>` or `U <file address>` for each file, or `P` once the
+/// picture is saved.
+#[cfg_attr(
+    not(any(test, target_os = "windows", target_os = "macos")),
+    allow(dead_code, reason = "only the Windows and Mac readers print this")
+)]
 fn parse(printed: &str, saved: PathBuf) -> Result<Copied, String> {
     let files: Vec<PathBuf> = printed
         .lines()
-        .filter_map(|line| line.trim_end().strip_prefix("F "))
-        .map(PathBuf::from)
+        .map(str::trim_end)
+        .filter_map(|line| match line.strip_prefix("U ") {
+            Some(address) => local_file(address),
+            None => line.strip_prefix("F ").map(PathBuf::from),
+        })
         .collect();
     if !files.is_empty() {
         return Ok(Copied::Files(files));
@@ -111,13 +157,57 @@ fn parse(printed: &str, saved: PathBuf) -> Result<Copied, String> {
     match printed.trim() {
         "P" => Ok(Copied::Picture(saved)),
         "N" => Err(NOTHING.into()),
+        addresses if addresses.starts_with("U ") => Err(ELSEWHERE.into()),
         _ => Err(UNREAD.into()),
     }
 }
 
-#[cfg(not(target_os = "windows"))]
-fn system_read(_keep: &Path) -> Result<Copied, String> {
-    Err(ONLY_WINDOWS.into())
+/// Makes the folder `keep` for a pasted picture.
+fn make(keep: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(keep).map_err(|e| not_kept(keep, &e))
+}
+
+/// Said when a pasted picture cannot be written.
+fn not_kept(keep: &Path, e: &std::io::Error) -> String {
+    format!(
+        "lumap could not keep the pasted picture in {}: {e}",
+        keep.display()
+    )
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn system_read(keep: &Path) -> Result<Copied, String> {
+    linux::read(keep)
+}
+
+/// Copied files win over a picture, as on Windows. Each item's address is asked for the path it
+/// stands for: Finder copies some files as a number, not a name. A picture may be there as TIFF
+/// only (a screenshot from Preview), so that is made a PNG.
+#[cfg(target_os = "macos")]
+fn system_read(keep: &Path) -> Result<Copied, String> {
+    /// The path goes in through the environment, so nothing in it is ever run.
+    const READ: &str = r"ObjC.import('AppKit');
+function run() {
+  const board = $.NSPasteboard.generalPasteboard;
+  const files = [];
+  for (const item of board.pasteboardItems.js || []) {
+    const address = item.stringForType('public.file-url');
+    if (address.isNil()) continue;
+    const named = $.NSURL.URLWithString(address).filePathURL;
+    files.push('U ' + (named.isNil() ? address : named.absoluteString).js);
+  }
+  if (files.length) return files.join('\n');
+  let picture = board.dataForType('public.png');
+  if (picture.isNil()) {
+    const tiff = board.dataForType('public.tiff');
+    if (tiff.isNil()) return 'N';
+    const png = 4;
+    picture = $.NSBitmapImageRep.imageRepWithData(tiff).representationUsingTypeProperties(png, $({}));
+  }
+  const keep = $.NSProcessInfo.processInfo.environment.objectForKey('LUMAP_PASTE');
+  return picture.writeToFileAtomically(keep, true) ? 'P' : 'not written';
+}";
+    run_script("osascript", &["-l", "JavaScript", "-e", READ], keep)
 }
 
 /// Copied files win over a picture: a program that copies a file may add a picture of it.
@@ -133,15 +223,21 @@ if ($files.Count -gt 0) { foreach ($f in $files) { 'F ' + $f }; exit }
 $picture = [System.Windows.Forms.Clipboard]::GetImage()
 if ($picture) { $picture.Save($env:LUMAP_PASTE, [System.Drawing.Imaging.ImageFormat]::Png); 'P'; exit }
 'N'";
-    std::fs::create_dir_all(keep).map_err(|e| {
-        format!(
-            "lumap could not keep the pasted picture in {}: {e}",
-            keep.display()
-        )
-    })?;
+    run_script(
+        "powershell",
+        &["-NoProfile", "-NonInteractive", "-STA", "-Command", READ],
+        keep,
+    )
+}
+
+/// Runs the system's own reader. It saves a picture where `LUMAP_PASTE` says, and prints what
+/// [`parse`] reads.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn run_script(program: &str, args: &[&str], keep: &Path) -> Result<Copied, String> {
+    make(keep)?;
     let saved = free_name(keep);
-    let out = super::background("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", READ])
+    let out = super::background(program)
+        .args(args)
         .env("LUMAP_PASTE", &saved)
         .stdin(std::process::Stdio::null())
         .output()
@@ -179,6 +275,51 @@ mod tests {
         );
         assert_eq!(parse("N\r\n", saved.clone()), Err(NOTHING.into()));
         assert_eq!(parse("", saved), Err(UNREAD.into()));
+    }
+
+    #[test]
+    fn an_address_is_only_ever_a_file_on_this_computer() {
+        let path = |address: &str| local_file(address).map(|p| p.to_string_lossy().into_owned());
+        for (address, file) in [
+            ("file:///home/me/a.png", "/home/me/a.png"),
+            ("FILE://LocalHost/home/me/a.png", "/home/me/a.png"),
+            (
+                "file:///my%20photos/caf%C3%A9%23%31.jpg",
+                "/my photos/café#1.jpg",
+            ),
+            ("file:///my photos/café.jpg", "/my photos/café.jpg"),
+            ("file:///100%25.png", "/100%.png"),
+            // Not a pair of hex digits: a program that forgot to escape its `%`.
+            ("file:///100%/a%zz%4", "/100%/a%zz%4"),
+        ] {
+            assert_eq!(path(address).as_deref(), Some(file), "{address}");
+        }
+        for address in [
+            "https://example.com/a.png",
+            "smb://nas/films/a.mp4",
+            "file://nas/films/a.mp4",
+            "file://localhost.example.com/a.png",
+            "file://",
+            "file:///a%00.png",
+            "/home/me/a.png",
+            "",
+        ] {
+            assert_eq!(path(address), None, "{address}");
+        }
+    }
+
+    #[test]
+    fn the_macs_reader_prints_addresses() {
+        let read = |printed: &str| parse(printed, "pasted.png".into());
+        assert_eq!(
+            read("U file:///Users/me/a%20b.jpg\nU file:///Users/me/c.mp4\n"),
+            Ok(Copied::Files(vec![
+                "/Users/me/a b.jpg".into(),
+                "/Users/me/c.mp4".into()
+            ]))
+        );
+        assert_eq!(read("U file://nas/c.mp4\n"), Err(ELSEWHERE.into()));
+        assert_eq!(read("not written\n"), Err(UNREAD.into()));
     }
 
     #[test]

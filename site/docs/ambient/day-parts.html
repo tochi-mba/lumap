@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details open><summary>Ambient</summary><ul>
+            <li><a href="first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="room-switch.html">The ambient scene</a></li>
+            <li><a href="room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="atmospheres.html">Atmospheres</a></li>
             <li><a href="pieces.html">Pieces and the room canvas</a></li>
             <li><a href="day-parts.html" aria-current="page">Parts of the day</a></li>
+            <li><a href="last-light.html">Last Light and the night</a></li>
             <li><a href="sound.html">Ambient sound</a></li>
             <li><a href="notifications.html">Notifications on the wall</a></li>
+            <li><a href="notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="room-lamp.html">The room lamp</a></li>
             <li><a href="controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="automations.html">Automations</a></li>
+            <li><a href="automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="smart-home.html">Connect your smart home</a></li>
             <li><a href="presence.html">Presence and the manual override</a></li>
+            <li><a href="position-check.html">If the projector is knocked</a></li>
             <li><a href="after-a-restart.html">Keep the room running</a></li>
             <li><a href="power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,15 +174,18 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
@@ -182,138 +193,98 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#look-at-another-hour">Look at another hour</a></li>
-          <li class="level-2"><a href="#the-rooms-clock">The room's clock</a></li>
+          <li class="level-2"><a href="#give-a-piece-its-hours">Give a piece its hours</a></li>
           <li class="level-2"><a href="#follow-the-real-sun">Follow the real sun</a></li>
           <li class="level-2"><a href="#see-another-hour-now">See another hour now</a></li>
           <li class="level-2"><a href="#the-day-on-one-strip">The day on one strip</a></li>
           <li class="level-2"><a href="#last-light-and-bedside-path-light">Last Light and bedside path light</a></li>
-          <li class="level-3"><a href="#when-a-show-has-the-wall">When a show has the wall</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+          <li class="level-2"><a href="#in-the-show-file">In the show file</a></li>
+          <li class="level-2"><a href="#related">Related</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#ambient">Ambient</a></li><li aria-current="page">Parts of the day</li></ol></nav>
 <h1 id="parts-of-the-day">Parts of the day</h1>
 <p>Show one thing in the morning and another at night.</p>
-<p><strong>By the time of day.</strong> Each piece has a choice beside it: <em>All day</em>, or one of eight parts
-of the day: <em>Dawn</em> (5 to 7), <em>Morning</em> (7 to 10), <em>Midday</em> (10 to 13), <em>Afternoon</em> (13 to
-16), <em>Golden hour</em> (16 to 18), <em>Dusk</em> (18 to 20), <em>Evening</em> (20 to 23) and <em>Night</em> (23 to 5).
-A daylit room needs bolder, brighter pictures than the same room at dusk or after dark, so
-put one for each on a surface and the clock picks; the swap happens on the hour, at once. A
-part of the day with no piece of its own shows only the pieces marked <em>All day</em>, such as a
-clock; with none of those either, the wall fades to black until the next part of the day that has
-one. Any other hours can be written in the show file (<code>hours = { from = 6.5, until = 9.0 }</code>
-on the piece; <code>until</code> may be past midnight).</p>
-<h2 id="look-at-another-hour">Look at another hour <a class="heading-link" href="#look-at-another-hour" aria-label="Link to: Look at another hour"><span aria-hidden="true">#</span></a></h2>
-<p><em><a class="term" data-term="preview-an-hour" href="#see-another-hour-now">Preview an hour</a></em> under <strong>Timing, style &amp; daylight</strong> draws the scene as it is at any hour in the
-picture on your screen. The wall, the automations and the room lamp keep the real time.</p>
-<h2 id="the-rooms-clock">The room's clock <a class="heading-link" href="#the-rooms-clock" aria-label="Link to: The room's clock"><span aria-hidden="true">#</span></a></h2>
-<p>The scene, the <a class="term" data-term="automation" href="automations.html">automations</a>, the lamp and the sun read one clock, the computer's, and follow summer
-time the moment it changes. For a second or two after a start, while lumap asks the computer for
-its time zone, a scene with parts of the day stays dark rather than show the wrong ones. If the
-computer does not say, the card tells you that lumap does not know the local time, and it goes by
-the last offset it was told.</p>
+<p><strong>Before you start:</strong> you need an <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> with a <a href="pieces.html">piece</a> or two.</p>
+<h2 id="give-a-piece-its-hours">Give a piece its hours <a class="heading-link" href="#give-a-piece-its-hours" aria-label="Link to: Give a piece its hours"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In the <strong>Ambient</strong> <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, find the piece under <strong>Pieces on your wall</strong>.</li>
+<li>Open the menu on its card that says <em>All day</em>, and pick a part of the day.</li>
+<li>Put a second piece on the same surface for another part of the day.</li>
+</ol>
+<p>The eight parts:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Give a piece its hours"><table class="api-table">
+<thead><tr><th scope="col">Part</th><th scope="col">Hours</th><th scope="col">Part</th><th scope="col">Hours</th></tr></thead>
+<tbody>
+<tr><td><em>Dawn</em></td><td>5 to 7</td><td><em>Golden hour</em></td><td>16 to 18</td></tr>
+<tr><td><em>Morning</em></td><td>7 to 10</td><td><em>Dusk</em></td><td>18 to 20</td></tr>
+<tr><td><em>Midday</em></td><td>10 to 13</td><td><em>Evening</em></td><td>20 to 23</td></tr>
+<tr><td><em>Afternoon</em></td><td>13 to 16</td><td><em>Night</em></td><td>23 to 5</td></tr>
+</tbody></table></div>
+<p>You should see its bar on the <strong><a class="term" data-term="day-strip" href="#the-day-on-one-strip">Day strip</a></strong> cover those hours.</p>
+<p>One piece fades into the next in the last minutes before a part ends. <em>Day-part crossfade</em>, under
+<strong>Timing, style &amp; daylight</strong>, sets how long: 5 minutes at first, and 0 swaps them at once.</p>
+<p>In a part of the day with no piece of its own, only the pieces marked <em>All day</em> show. If there are none, the
+wall is dark until the next part that has one.</p>
+<div class="callout callout-tip" role="note"><p><strong>Tip:</strong> a daylit room needs a bolder, brighter picture than the same room after dark. Make one for each.</p>
+</div>
 <h2 id="follow-the-real-sun">Follow the real sun <a class="heading-link" href="#follow-the-real-sun" aria-label="Link to: Follow the real sun"><span aria-hidden="true">#</span></a></h2>
-<p><strong>Solar day parts.</strong> Under <em><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></em>, <em>Day parts</em> can stay on <em>Fixed hours</em> or switch to
-<em>Follow real sun</em> (NOAA calculation from latitude/longitude or a timezone guess) so Dawn,
-Golden hour, Dusk and Night move with today's real sunrise and sunset.</p>
-<p>lumap needs to know roughly where you are. <em>Guess from timezone</em> works it out from this computer's
-clock, which can be out by an hour. Type your own latitude and longitude for the right minute.</p>
+<p>Fixed hours are the same all year. <em>Follow real sun</em> moves dawn, golden hour, dusk and night with the
+sunrise and sunset where you live.</p>
+<ol>
+<li>On the <strong>Day strip</strong>, set <em>Day parts</em> to <em>Follow real sun</em>.</li>
+<li>Press <em>Guess from timezone</em>, or type your own latitude and longitude for the right minute. The guess can
+be out by an hour.</li>
+</ol>
+<p>You should see the day's sunrise and sunset in a line under it.</p>
 <h2 id="see-another-hour-now">See another hour now <a class="heading-link" href="#see-another-hour-now" aria-label="Link to: See another hour now"><span aria-hidden="true">#</span></a></h2>
-<p><em>Preview an hour</em> shows how the scene looks at another time of day, without waiting for it: tick it
-and drag <em>Hour</em> from 0 to 24. Untick it to go back to the real time.</p>
+<p><em>Preview an hour</em>, on the <strong><a class="term" data-term="day-strip" href="#the-day-on-one-strip">Day strip</a></strong>, shows the scene at another time in the picture on your screen.
+Tick it, then drag the marker, or press the left and right arrow keys. Untick it, or press <kbd>Escape</kbd>, to go
+back to now.</p>
+<p>The wall, your <a class="term" data-term="automation" href="automations.html">automations</a> and the room lamp keep the real time.</p>
 <h2 id="the-day-on-one-strip">The day on one strip <a class="heading-link" href="#the-day-on-one-strip" aria-label="Link to: The day on one strip"><span aria-hidden="true">#</span></a></h2>
-<p>Under <strong>Ambient -&gt; Timing, style &amp; daylight</strong>, the <strong>Day strip</strong> lays out your entire 24-hour
-room rhythm along one interactive horizontal timeline (<code>Midnight -&gt; Dawn -&gt; Noon -&gt; Dusk -&gt; Midnight</code>):</p>
+<p>The <strong>Day strip</strong>, near the top of the left panel, shows the whole day from midnight to midnight.</p>
 <ul>
-<li><strong>Day parts and local sun markers:</strong> Shows today's sunrise and sunset ticks alongside draggable
-day-part handles so you can tune Dawn, Morning, Midday, Afternoon, Golden hour, Dusk, Evening, and
-Night hours directly with undo support.</li>
-<li><strong>Evening wind-down and Sunrise Wake:</strong> Shows the amber wind-down ramp, sleep window, and
-clickable <em>Sunrise Wake</em> indicator (wind-down end) together with <strong><a class="term" data-term="focus--do-not-disturb" href="room-switch.html#room-behaviors">Focus mode</a></strong> and chime quiet
-windows.</li>
-<li><strong>Piece bars and scrub preview:</strong> Click any piece's active span or drag its start/end edge handles
-directly, or click/scrub along the ruler (<code>Click to peek at &lt;hour&gt;</code>) to preview the room at that
-moment with one-click reset back to live time.</li>
+<li><strong>The parts of the day.</strong> There are pins for sunrise and sunset: click a pin to look at that hour.</li>
+<li><strong>A bar for each piece that has hours.</strong> Click a bar to pick the piece, or drag an end to change its
+hours.</li>
+<li><strong>The evening wind-down.</strong> Drag its ends to move its start and end hour.</li>
+<li><em>Sunrise Wake (Last Light)</em>, where the wind-down ends and the room goes back to its day look.</li>
+<li><strong>The hours a clock may chime.</strong> There is also a pin for each <a class="term" data-term="automation" href="automations.html">automation</a> that runs at a set time.</li>
+<li><strong>The time now.</strong> The marker you preview with is beside it, and the strip then says <strong>Preview</strong> and the hour.</li>
 </ul>
-<p>Look <a class="term" data-term="crossfade" href="../perform/music.html">crossfade</a> duration (<code>Crossfade parts</code> minutes) smoothly blends transitioning ambient soundscapes
-between day parts as the clock crosses boundaries.</p>
 <h2 id="last-light-and-bedside-path-light">Last Light and bedside path light <a class="heading-link" href="#last-light-and-bedside-path-light" aria-label="Link to: Last Light and bedside path light"><span aria-hidden="true">#</span></a></h2>
-<p>Add <strong>Last Light</strong> from <em>Light</em> in Design (or control its wake time from the
-<a class="term" data-term="bedside-nightstand-dock" href="../interactive/phone-remote.html#bedside-nightstand-dock">Bedside Nightstand Dock</a>) for a light to fall
-asleep by: a soft wash by day, a sunset that goes down by bedtime, a small amber night glow (<code>15 %</code> at
-most) and a slow morning. When someone gets up after dark, the <strong>Night stand-up path
-light</strong> rule preset (<a class="term" data-term="automation" href="automations.html">Automations</a>) or Nightstand Dock can bring up a dim warm amber
-60-second glow over whatever the room has on the wall; choosing the floor or doorway surfaces it
-lights is planned.</p>
-<h3 id="when-a-show-has-the-wall">When a show has the wall <a class="heading-link" href="#when-a-show-has-the-wall" aria-label="Link to: When a show has the wall"><span aria-hidden="true">#</span></a></h3>
-<p>Evening wind-down, its sleep and the Path Light belong to the room, not to a show. Live, they apply
-only while the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> has the wall, whether <em>Auto</em>, <em><a class="term" data-term="on-now" href="room-switch.html#the-switch">On Now</a></em> or the start of the room put it
-there. A scene that fades in over a show has it once the show is gone from under it. That is how a
-room started with the computer spends its evening, so it warms and dims, falls asleep after the
-stillness you set, and shows the Path Light.</p>
-<p>Anything else that is live is a show, and the night leaves it alone: no warming, no dimming, no sleep
-and no glow, even with the wind-down switched on by hand. That covers a running <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list, a list held
-on its last cue, a show of one cue, a song of the show, a show you play by hand with no cues, and a
-look with no ambient scene. While it waits, a wind-down that is on says <em>Wind-down: On, waiting for
-the show to end</em>, and the Nightstand Dock's Path Light says <em>Not during a
-show</em>. Once the ambient scene comes back by itself after a show, the room has the wall again. While
-you edit, the night shows on the wall, except while an effect is being tried on it or the cue list or
-a song of the show plays.</p>
+<p><strong>Last Light</strong> is a light to fall asleep by. It goes down like a sunset by bedtime and comes up slowly in the
+morning. The <strong>Path light</strong> is a dim amber glow for one minute, for when you get up in the night. Both have
+their own page: <a href="last-light.html">Last Light and the night</a>.</p>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>A show that starts over a sleeping room:</strong> the night lets go at once. Master and <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> are
-exactly as the show sets them, and nothing of the show is dimmed. The scene that leaves keeps the
-brightness and the <a class="term" data-term="warmth" href="../design/library.html#light-and-set-up">warmth</a> the night gave it, so it never flashes up, and a Path Light that was on fades out unseen.</li>
-<li><strong>A show that gives the wall back:</strong> the ambient scene comes in as warm and as dim as the evening has
-it, from its first frame. While you edit, the night comes back over five seconds, never at a jump. The room falls asleep only once its stillness time has passed
-from then, settling into the dark over 15 seconds as usual.</li>
-<li><strong>Somebody working the room:</strong> a click or a key in lumap or in a projector's window, a change from
-the phone or its Nightstand Dock, a <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> control, or an OSC message that moves something of the show
-starts the stillness time again, even when no
-camera sees anybody. A fader a controller sends again and again without moving it,
-notifications, other OSC messages, camera zones, rules and the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> do
-not, and neither does asking for the Path Light from the phone: the room sleeps on under it.</li>
-<li><strong>Games:</strong> a game's picture never goes dark for the night, and a live game is not warmed or dimmed
-either. While you edit, a wind-down switched on by hand still warms and dims it. A built-in game counts
-as being played for two minutes after its last input, and the room can count as asleep once nobody plays it.</li>
-<li><strong>Blackout:</strong> a Blackout you press always stays black, Path Light or not.</li>
+<li><strong>The wall is dark at some hours:</strong> no piece is set for that part of the day. Mark one <em>All day</em>.</li>
+<li><strong>The hours are wrong:</strong> lumap goes by this computer's clock, and follows summer time by itself. If
+the computer does not say what time it is, the line under the room's switch says so.</li>
+<li><strong>The wall is dark for a second after a start:</strong> lumap waits until it knows the local time, so that it
+never shows the wrong part of the day.</li>
 </ul>
-<p>Last Light goes by the computer's local time, the same clock as the parts of the day, so its evening
-comes at the bedtime you set wherever the room is and through summer time. Its card, in the library
-while the show has a Last Light, says what tonight will be in real times and shows it in six small
-pictures. They are only pictures: looking at them never changes the wall.</p>
+<h2 id="in-the-show-file">In the show file <a class="heading-link" href="#in-the-show-file" aria-label="Link to: In the show file"><span aria-hidden="true">#</span></a></h2>
+<p>Any hours can be written by hand: <code>hours = { from = 6.5, until = 9.0 }</code> on the piece. <code>until</code> may be past
+midnight.</p>
+<h2 id="related">Related <a class="heading-link" href="#related" aria-label="Link to: Related"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>The evening:</strong> with <em>Clock</em>, it is dark at the time you set and starts to go down <em>Takes</em> minutes
-before. With <em>Real sunset</em>, it starts when the sun sets outside. Without your own place the sunset is
-guessed from the time zone, and where the sun does not set today it counts as 18:00; the card says
-which.</li>
-<li><strong>The night:</strong> it stays dark, but for the night glow. Without <em>Wake me</em> it never brightens before
-sunrise or 08:00, whichever is later, and then takes as long as the sunset did. A bedtime after
-01:00, or one by day, has its morning seven hours later at the earliest.</li>
-<li><strong>Wake me:</strong> the light starts to come up <em>Takes</em> minutes before the time you set, and is all the way
-up at that time.</li>
-<li><strong>No jumps:</strong> after a start, a change of the settings, an hour looked at or a show, the light comes up
-over a minute from the dark, never at once.</li>
+<li><a href="room-behaviors.html#dim-the-room-in-the-evening">Dim the room in the evening</a></li>
+<li><a class="term" data-term="automation" href="automations.html">Automations</a></li>
 </ul>
-<p>Once the projector Last Light is on has been scanned, its sunset follows the room: the plain wall
-darkens from the floor up, and the shelves and <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> the scan found hold the last of the light, the
-highest longest. Without a scan the light goes down a plain wall, over the whole time. With
-<a href="presence.html">presence</a> on and a camera watching, an empty room brings the evening forward: in the three
-hours before its time, half an hour with nobody seen starts the sunset. When somebody comes in, the
-light is back to the clock's within a minute.</p>
-<p>Last Light in a live show goes on by the clock, and its settings are locked. With
-<a href="#the-day-on-one-strip">Evening wind-down</a> on as well, the two make one night: the wall is never dimmed
-twice, and when the wind-down has put the room to sleep, the light waits and then comes up from the
-dark. The <a href="../reference/osc.html#ambient">OSC addresses</a> under <code>/ambient/last_light</code> set its times.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="pieces.html">Pieces and the room canvas</a><span>Put a clock, a look or a picture on one surface of the scene.</span></li>
+            <li><a href="last-light.html">Last Light and the night</a><span>Fall asleep by a light that goes down like a sunset, and find your way in the dark.</span></li>
             <li><a href="automations.html">Automations</a><span>When something happens, do something: rules for the room.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="pieces.html"><span>Previous</span>Pieces and the room canvas</a>
-            <a class="next" rel="next" href="sound.html"><span>Next</span>Ambient sound</a>
+            <a class="next" rel="next" href="last-light.html"><span>Next</span>Last Light and the night</a>
           </nav>
           <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/day-parts.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Parts%20of%20the%20day&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fday-parts.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>

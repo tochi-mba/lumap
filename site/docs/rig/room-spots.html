@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="../perform/show-maker.html">The show maker</a></li>
             <li><a href="../perform/control.html">OSC and MIDI</a></li>
             <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
             <li><a href="../perform/party.html">A party right now</a></li>
             <li><a href="../perform/setlists.html">Setlists</a></li>
             <li><a href="../perform/recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,48 +174,79 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#saved-room-spots-export--import">Saved room spots, export &amp; import</a></li>
+          <li class="level-3"><a href="#save-a-spot">Save a spot</a></li>
+          <li class="level-3"><a href="#bring-a-spot-back">Bring a spot back</a></li>
+          <li class="level-3"><a href="#take-a-spot-to-another-computer">Take a spot to another computer</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Room spots</li></ol></nav>
 <h1 id="room-spots">Room spots</h1>
 <p>Save how the projectors fit a room, and bring it back later or on another computer.</p>
+<p>A room spot holds where the projectors are, their edge blends, the shapes of the surfaces, <a class="term" data-term="mask" href="../design/masks-and-pins.html">masks</a>, pins and the scans. It does not
+hold what the surfaces show.</p>
 <h2 id="saved-room-spots-export--import">Saved room spots, export &amp; import <a class="heading-link" href="#saved-room-spots-export--import" aria-label="Link to: Saved room spots, export &amp; import"><span aria-hidden="true">#</span></a></h2>
-<p>Move a projector to a second shelf or venue without losing your <a class="term" data-term="calibration" href="calibration-studio.html">calibration</a>:</p>
+<p><strong>Before you start:</strong> the show fits the room as you want it.</p>
+<h3 id="save-a-spot">Save a spot <a class="heading-link" href="#save-a-spot" aria-label="Link to: Save a spot"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>Press <strong>Menu &gt; Room mappings &gt; Save current spot...</strong>. In Design it is also under <strong>Tools &gt; Mappings</strong>, and under
+<strong>Saved room spots</strong> below the layers.</li>
+<li>Type a name, such as the name of the room, and press <strong>Save spot</strong>.</li>
+</ol>
+<p><strong>You should see:</strong> the spot in the list, with how many projectors and surfaces it has, and &quot;scanned&quot; when it holds a scan.</p>
+<h3 id="bring-a-spot-back">Bring a spot back <a class="heading-link" href="#bring-a-spot-back" aria-label="Link to: Bring a spot back"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>Put the projector back about where it stood.</li>
+<li><strong>Recall a spot</strong>: open <strong>Menu &gt; Room mappings</strong> and press it. For a new show, choose it on the welcome page, under <strong>Start from a saved spot</strong>.</li>
+<li><a href="alignment.html">Check the alignment</a>, to put every corner back on the real edges.</li>
+</ol>
+<p><strong>You should see:</strong> your surfaces on the wall again. A surface with the same name as in the spot keeps its content. A new one gets a
+grid.</p>
+<h3 id="take-a-spot-to-another-computer">Take a spot to another computer <a class="heading-link" href="#take-a-spot-to-another-computer" aria-label="Link to: Take a spot to another computer"><span aria-hidden="true">#</span></a></h3>
+<p><strong>Export &amp; Import</strong> packs a spot in a file.</p>
+<ol>
+<li>Open <strong>Menu &gt; Room mappings</strong> and press <strong>Export mapping...</strong>.</li>
+<li>Copy the <code>.lumap-map.toml</code> file and the <code>.scan</code> folder beside it. They belong together.</li>
+<li>On the other computer press <strong>Import mapping...</strong>, or drop the file onto the window.</li>
+</ol>
+<p><strong>If it goes wrong:</strong></p>
 <ul>
-<li><strong>Save spot</strong> (<em>Tools ▸ Mappings ▸ Save current spot…</em> in Design, <em>Saved room spots</em> under
-Layers, or <em>Menu ▸ Room mappings</em>) saves your projector placements, edge blends, surface shapes,
-<a class="term" data-term="mask" href="../design/masks-and-pins.html">masks</a>, pins and companion camera scans as a named <code>.lumap-map.toml</code> under lumap's config folder
-(<code>mappings/</code>).</li>
-<li><strong>Recall a spot</strong> in one click from <em>Saved room spots</em>, <em>Tools ▸ Mappings</em>, or the welcome
-screen's <em>Start from a saved spot</em> card. When applied to an open show, surfaces keep their
-existing content assignments by id; new surfaces pick up a default grid/source. The spot's
-scans are copied whole into the show: a saved show gets each in a new folder of its own in its
-scan folder, so recalling another spot brings nothing of the first along and Undo finds the
-scans the show had; a show with no file keeps its copy in a waiting folder of its
-own until its first save brings it beside the show. Whatever the show then does to its scans
-(a camera moved or turned, a <a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">close-up</a> scan) changes its copy, never the saved spot.</li>
-<li><strong>Export &amp; Import</strong> (<em>Export mapping…</em> / <em>Import mapping…</em>, dropping any <code>.lumap-map.toml</code> file onto
-the window, or <code>lumap export-mapping</code> / <code>lumap import-mapping</code> / <code>lumap mappings</code> on the CLI) packages
-a <code>.lumap-map.toml</code> alongside its <code>&lt;name&gt;.scan/</code> folder so you can back up or share room setups.
-A spot keeps each scan whole, with its error map and the extra cameras' views.
-Saving a spot again copies its scans beside the old ones and swaps them in only once the copy
-is whole. A spot is never saved over the folder holding the scans it saves, nor over the open show's own scan folder (a map exported beside its show
-under the show's own name, whatever scans it includes): lumap refuses and leaves everything
-as it was, so save it under another name, in another folder, or save the show first.
-If you put the projector back nearly where it stood, recall the spot and run <em><a class="term" data-term="alignment-check" href="alignment.html">Check alignment</a></em> to
-snap every corner back onto the real edges.</li>
+<li>lumap refuses to save a spot over the scans it is made of: choose another name or another folder, or save the show first.</li>
+<li>Nothing lands where it should: the projector stands somewhere else. <a href="scan.html">Scan the room</a> again.</li>
+<li>You deleted a spot by mistake: bring it back from the welcome page before lumap closes.</li>
 </ul>
+<details>
+<summary>How it works</summary>
+<p>Spots are kept in the <code>mappings</code> folder of lumap's settings folder, each as a <code>.lumap-map.toml</code> file with a <code>&lt;name&gt;.scan/</code> folder. A spot
+keeps each scan whole, with its error map and the extra cameras' views.</p>
+<p>Surfaces keep their content by their id. The spot's scans are copied whole into the show. A saved show gets each in a new folder of its
+own in its scan folder, so recalling another spot brings nothing of the first along, and Undo finds the scans the show had. A show with
+no file keeps its copy in a waiting folder until its first save. Whatever the show then does to its scans (a camera moved or turned, a
+<a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">close-up</a>) changes its copy, never the saved spot.</p>
+<p>Saving a spot again copies its scans beside the old ones and swaps them in only once the copy is whole. A spot is never saved over the
+folder that holds the scans it saves, nor over the open show's own scan folder.</p>
+<p>From the command line: <code>lumap export-mapping</code>, <code>lumap import-mapping</code> and <code>lumap mappings</code>.</p>
+</details>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -218,7 +257,7 @@ snap every corner back onto the real edges.</li>
             <a class="prev" rel="prev" href="alignment.html"><span>Previous</span>Check the alignment</a>
             <a class="next" rel="next" href="controllers.html"><span>Next</span>Controllers</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/room-spots.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20spots&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Froom-spots.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/room-spots.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20spots&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Froom-spots.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

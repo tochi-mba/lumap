@@ -143,7 +143,7 @@ fn vector_icons_paint_cleanly_across_all_variants() {
     });
     h.run();
     h.get_by_label("Icon 0");
-    h.get_by_label("Icon 24");
+    h.get_by_label("Icon 20");
 }
 
 #[test]

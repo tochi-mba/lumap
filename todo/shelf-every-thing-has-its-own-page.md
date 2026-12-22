@@ -4,7 +4,7 @@ title: The Shelf: every thing has its own page with a film, what it needs and on
 status: open
 priority: 2
 area: site
-files: [site/app.js, site/styles.css, scripts/check_site.py]
+files: [xtask/src/shelf/thing_page.rs, xtask/src/shelf/thing.rs, site/shelf.js, site/shelf.css, scripts/check_site.py]
 depends: [shelf-a-page-of-things-to-get, shelf-films-made-the-same-way]
 added: 2026-12-22
 ---
@@ -16,3 +16,5 @@ Owner 2026-12-22: 'a page with a bunch of lumap stuff, like library stuff and ex
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a1acd260ccfd42d31): Written 2026-12-22, not built or run: see docs/plans/untested/shelf-every-thing-has-its-own-page.md. Left: the 'Add to lumap' button (no lumap: link exists), pictures for the three steps (from the app's own screenshot test), a third step for every kind but a show (lumap cannot add one from a file yet), marks that come from check-thing instead of the maker, and removed things in index.json for lumap to read.

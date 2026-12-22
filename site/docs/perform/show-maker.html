@@ -109,16 +109,24 @@
             <li><a href="../design/screens.html">Screens and windows</a></li>
           </ul></details>
           <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
             <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
             <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
             <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
             <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
             <li><a href="../ambient/sound.html">Ambient sound</a></li>
             <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
             <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
             <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
             <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
             <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
             <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
             <li><a href="../ambient/power.html">Power and battery</a></li>
           </ul></details>
@@ -144,6 +152,7 @@
             <li><a href="show-maker.html" aria-current="page">The show maker</a></li>
             <li><a href="control.html">OSC and MIDI</a></li>
             <li><a href="go-live.html">Go live</a></li>
+            <li><a href="go-live-check.html">The go-live check</a></li>
             <li><a href="party.html">A party right now</a></li>
             <li><a href="setlists.html">Setlists</a></li>
             <li><a href="recording.html">Record the show</a></li>
@@ -155,7 +164,6 @@
             <li><a href="../reference/osc.html">OSC addresses</a></li>
             <li><a href="../reference/cli.html">Command line</a></li>
             <li><a href="../reference/project-file.html">The project file</a></li>
-            <li><a href="../reference/platforms.html">Platforms</a></li>
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
@@ -166,87 +174,102 @@
             <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
           </ul></details>
           <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
-            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
             <li><a href="../developers/companion.html">The companion API</a></li>
             <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
             <li><a href="../developers/mcp.html">MCP</a></li>
             <li><a href="../developers/lab.html">The lab</a></li>
             <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
           </ul></details>
         </nav>
       </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#make-a-show">Make a show</a></li>
+          <li class="level-2"><a href="#keep-your-own-pictures-in-it">Keep your own pictures in it</a></li>
+          <li class="level-2"><a href="#make-it-again-after-a-change">Make it again after a change</a></li>
+          <li class="level-2"><a href="#change-one-part-of-it">Change one part of it</a></li>
+          <li class="level-2"><a href="#how-the-show-maker-chooses">How the show maker chooses</a></li>
+          <li class="level-2"><a href="#the-scenes-it-picks-from">The scenes it picks from</a></li>
+          <li class="level-2"><a href="#if-it-goes-wrong">If it goes wrong</a></li>
+        </ul>
+      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">The show maker</li></ol></nav>
 <h1 id="the-show-maker">The show maker</h1>
 <p>Let lumap build a whole show from your surfaces and your songs.</p>
-<p><strong>Make the show</strong> on the Show maker card builds a whole show from what is mapped. Every surface
-gets a stack of looks, a scanned projector gets effects that follow its real room (the room's
-edges traced in light, snow that settles on them, marbles that roll down them), and a <a class="term" data-term="cue" href="cues.html">cue</a> list
-that runs itself brings them in and out, ending in the dark.</p>
-<p>A surface the scan found out of the projector's focus (a box close to the lens, say) gets
-broad looks only: chases, outlines, wireframes, windows and stars blur away there, so the show
-maker puts aurora on it instead. The surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> and Design's <strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong> say so
-in red (&quot;box is out of focus: no text or thin lines&quot;), and also name a surface the scan read
-badly over (<a class="term" data-term="clipped" href="../rig/scan-details.html#how-the-scan-checks-itself">clipped</a>, washed out by daylight, or soft); hover for the whole story.</p>
-<p>With songs in the Music card the show is a choreography. lumap listens to each song for its
-<strong>tempo</strong> (how fast it is, in beats per minute or <strong>BPM</strong>), its beats, its <strong>bars</strong> (groups of
-beats: four in most songs, three in a waltz) and how loud each stretch is. It follows a song that
-speeds up or slows down, and fast drum music is not halved. It listens to the first two hours of
-a song, so a very long mix takes no more of the computer's memory than that; past two hours the
-song plays on without beats found.</p>
-<p>lumap also finds the <strong>parts</strong> of a song: where it starts quietly, where it rises, its big part,
-where the drums stop, and that the big part comes back. The wall changes when the song does, and
-only then: every part opens with a scene of its own on the first beat of a bar, and a part that
-comes back brings its scene back. Quiet parts get slow fades and calm looks (stars, aurora, rain,
-candlelight), the big part gets a fast cut, a busy look and a hit of light on every bar, and a
-rise gathers hits before it. In a part of over a minute another look comes in slowly, so the wall
-is not one picture for a whole song; a song that never changes is one such part, with no hits. In a
-night of loud songs a gentle one stays gentle, its big part too.</p>
-<p>Looks with a pulse (the disco floor, the edge chase) keep the song's own beat: the floor changes on
-the kick, after a <a class="term" data-term="go" href="cues.html">GO</a>, a scrub and a pause too. Any look with a pulse does when <em>Keep the song's
-beat</em> is ticked in its settings.</p>
-<p>A song with no clear beat (a <a class="term" data-term="drone" href="../ambient/sound.html">drone</a>, a slow piano piece, a speech) is not given one: the Beat &amp;
-energy card says <em>No clear beat: scenes change by loudness</em>, and the show changes scene as the
-music swells and falls, with no hits.</p>
-<p>A show made with an older lumap plays as it did. Its songs were heard before lumap knew parts:
-press <em>Listen again</em> to give it scenes that follow them.</p>
-<p><em>As long as the music</em> ends the show with the last song;
-untick it for a length in minutes and the music fades out there. Without songs the show has the
-same shape: it starts quietly, builds in waves and comes down again.</p>
-<p>Everything the show maker adds is named <code>show-...</code>. Making the show again replaces the last one
-and leaves the surfaces, content and cues you made yourself alone (your cues stay after the
-made ones), and it is one undo step. <em>Remove made show</em> takes it out again. The hits are
-folded under their scene in the running order: the <strong>+</strong> on a scene lists its own, and <em>List
-hits too</em> lists them all. Folded or not, they run. The made layers and looks are driven by
-the made cues, so Design's layers and library, the <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a> and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s
-faders leave them out; tick <em>Show made show layers</em> above Design's layers to list them.</p>
-<p>Making a show never stops the one that is on. When the new show is ready while cues run, or while
-the editor is locked live, it waits, and so do songs you added: the card says &quot;The new show is
-ready. It waits until you unlock and this show is over.&quot; It goes in by itself then, or when you
-press <strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong>. <strong>Rebuild cues on this track</strong>, when you right-click a song, does not wait: the
-show plays on from the same moment.</p>
-<p>lumap listens to a song as soon as you add it, and what it heard is kept in the project, so making
-the show (or making it again after reopening the file) seldom has to wait. The <strong>Beat &amp; energy</strong> card
-draws it as <a href="music.html#the-song-strip">the song strip</a>: the song's parts as named blocks, and under them
-one column a bar, as tall as the bar is loud; click or drag it to hear the music from there
-(on the <a href="cues.html#the-storyboard">Storyboard</a> it puts the whole show there, cues and all).
-For the song selected in the Music card (or the one playing) it shows the tempo: <strong>x0.5</strong> and
-<strong>x2</strong> fix a tempo heard twice too fast or too slow, and <strong>Tap BPM</strong> takes it from four or more
-taps along with the beat. The beats lumap heard are kept too, so these keep the bars on them:
-a tap a little off does not drift away over a long song, and in a song that slows down the bars
-slow down with it. The 3/4 and 4/4 switches count the bars in three or four, and <strong>This is one</strong>,
-pressed on the first beat of a bar while the song plays, puts the bars there. The show changes at
-the parts, so a part whose edge you move on the strip moves the change with it. <em>Keep my surface content</em> makes the show put its looks on top of
-what your own surfaces show instead of turning them off. When the music, a tempo or that
-choice has changed since the show was made, the card says <em>Out of date</em>: <strong>Rebuild show</strong>
-makes it again from what is kept, <em>Listen again</em> listens afresh. A part you moved stays where you put it either way, and the status
-bar says how many did.</p>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>At least one <a href="../design/surfaces.html">surface</a>. A <a href="../rig/scan.html">scanned</a> room gives more: effects that follow
+its real edges.</li>
+<li><a href="music.html#add-songs">Songs</a>, if the show is to follow music. It works without them too.</li>
+</ul>
+<h2 id="make-a-show">Make a show <a class="heading-link" href="#make-a-show" aria-label="Link to: Make a show"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open <strong>Perform</strong>, then the <strong>Show</strong> tab on the right.</li>
+<li>On the <strong>Show maker</strong> card, leave <strong>As long as the music</strong> ticked. Or untick it and set <strong>Show length</strong>
+in minutes.</li>
+<li>Press <strong>Make the show</strong>.</li>
+<li>Press <strong>GO</strong>.</li>
+</ol>
+<p>You should see new <a class="term" data-term="cue" href="cues.html">cues</a> in the list, and the show running by itself from the first one to a dark wall at the
+end.</p>
+<p><strong>Make the show again</strong> replaces the last made show. Your own surfaces, content and cues stay.
+<strong>Remove made show</strong> takes it out. Each is one undo step.</p>
+<h2 id="keep-your-own-pictures-in-it">Keep your own pictures in it <a class="heading-link" href="#keep-your-own-pictures-in-it" aria-label="Link to: Keep your own pictures in it"><span aria-hidden="true">#</span></a></h2>
+<p>Turn on <strong>Keep my surface content</strong> on the <strong>Beat &amp; energy</strong> card. The made looks then go on top of what your
+surfaces show, instead of turning them off.</p>
+<h2 id="make-it-again-after-a-change">Make it again after a change <a class="heading-link" href="#make-it-again-after-a-change" aria-label="Link to: Make it again after a change"><span aria-hidden="true">#</span></a></h2>
+<p>When the music, a tempo or that switch has changed, the card says <em>Out of date</em>.</p>
+<ul>
+<li><strong>Rebuild show</strong> makes it again from what lumap heard before.</li>
+<li><strong>Listen again</strong> listens to every song afresh, then makes it. Use this for a show from an older lumap, whose
+songs have no parts yet.</li>
+</ul>
+<p>Parts you moved on <a href="music.html#the-song-strip">the song strip</a> stay where you put them.</p>
+<p>Making a show never stops the one that is on. The new one waits, and the card says so. It goes in when the show is
+over, or when you press <strong><a class="term" data-term="stop-all" href="cues.html">Stop all</a></strong>.</p>
+<h2 id="change-one-part-of-it">Change one part of it <a class="heading-link" href="#change-one-part-of-it" aria-label="Link to: Change one part of it"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>On the <a href="cues.html#the-storyboard">Storyboard</a>, <strong>Remix</strong> tries another look on one moment.</li>
+<li>Move the edge of a part on <a href="music.html#the-song-strip">the song strip</a>, then press <strong>Rebuild show</strong>. The change on
+the wall moves with it.</li>
+<li>The hits are folded under their scene in the <strong>Cue list</strong>. The <strong>+</strong> on a scene shows its own, and
+<strong>List hits too</strong> shows them all.</li>
+</ul>
+<h2 id="how-the-show-maker-chooses">How the show maker chooses <a class="heading-link" href="#how-the-show-maker-chooses" aria-label="Link to: How the show maker chooses"><span aria-hidden="true">#</span></a></h2>
+<p>lumap listens to each song for three things:</p>
+<ul>
+<li><strong>The tempo:</strong> how fast it is, in beats per minute, or <strong>BPM</strong>. A calm song has about 70, a dance song
+about 120.</li>
+<li><strong>The bars:</strong> a <strong>bar</strong> is a group of beats, the &quot;one, two, three, four&quot; you count along with. Most songs have
+four beats in a bar, a waltz has three.</li>
+<li><strong>The parts:</strong> where the song starts quietly, where it rises, its big part, where the drums stop, and where the
+big part comes back.</li>
+</ul>
+<p>The wall changes when the song does. Each part opens with a scene of its own, on the first beat of a bar. A part
+that comes back brings its scene back.</p>
+<ul>
+<li>Quiet parts get slow fades and calm looks.</li>
+<li>The big part gets a fast cut, a busy look and <strong>hits</strong>: short flashes of light on the beat.</li>
+<li>A rise gathers hits before it.</li>
+<li>In a part of over a minute, another look comes in slowly.</li>
+</ul>
+<p>A song with no clear beat gets no hits. The show then changes scene where the music swells and falls. Without
+songs the show has the same shape: it starts quietly, builds in waves and comes down again.</p>
+<p>A surface that the scan found out of the projector's focus gets aurora in place of a look with thin lines or stars.
+Those would blur away there.</p>
 <h2 id="the-scenes-it-picks-from">The scenes it picks from <a class="heading-link" href="#the-scenes-it-picks-from" aria-label="Link to: The scenes it picks from"><span aria-hidden="true">#</span></a></h2>
-<p>Each part of the music gets a scene, named in the running order. The show opens with <em>First light</em>, a
-soft line of light round the edges of your room.</p>
+<p>The show opens with <em>First light</em>, a soft line of light round the edges.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The scenes it picks from"><table class="api-table">
 <thead><tr><th scope="col">How loud the music is</th><th scope="col">Scenes</th></tr></thead>
 <tbody>
@@ -254,9 +277,11 @@ soft line of light round the edges of your room.</p>
 <tr><td>In between</td><td><em><a class="term" data-term="night-windows" href="../design/looks.html#edges-walls-nature-and-the-rest">Night windows</a></em>, <em>Deep water</em>, <em>Breathing bricks</em>, <em>Marble run</em>, <em>Wire cube</em>, <em>Tetris</em>, <em>Contour map</em>, <em>Bauhaus</em>, <em>Laser lines</em></td></tr>
 <tr><td>Loud</td><td><em><a class="term" data-term="disco-floor" href="../design/looks.html#edges-walls-nature-and-the-rest">Disco floor</a></em>, <em>Kaleidoscope</em>, <em>Plasma storm</em>, <em>Wildfire</em>, <em>Everything at once</em></td></tr>
 </tbody></table></div>
-<p>The names say what you see: <em>Deep water</em> is rain with slow waves of light, <em>Contour map</em> the lines of a hiking map,
-<em>Laser lines</em> thin beams, <em>Plasma storm</em> and <em>Wildfire</em> fast colour and flames, and <em>Everything at once</em>
-the peak of the show.</p>
+<h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Make the show</strong> is grey: point at it. There is no surface yet, or the show is live.</li>
+<li>The changes come at the wrong moment: see <a href="music.html#fix-the-tempo">Fix the tempo</a>.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
