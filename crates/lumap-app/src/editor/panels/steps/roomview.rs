@@ -375,7 +375,7 @@ fn hidden_strip_fields_ui(
     }
 }
 
-/// Settings card for soft-edged warm solid lights (White, Warm amber, Candlelight, Daylight).
+/// Settings card for soft-edged warm solid lights (White, Warm amber, Candle glow, Daylight).
 pub(super) fn solid_light_controls(ui: &mut egui::Ui, editor: &mut Editor) {
     use lumap_sources::borrow_colour_src::is_borrow_colour_source;
     use lumap_sources::last_light_src::is_last_light_source;

@@ -317,6 +317,7 @@ Cancel placing
 Cancel setup
 Cancel the cut
 Candle
+Candle glow
 CandleGlow
 Cannot tell
 Card
