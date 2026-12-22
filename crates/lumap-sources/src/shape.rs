@@ -2,7 +2,8 @@
 //! generator, the alignment grid) is drawn at that one, so a circle in it comes out round on a
 //! wall that is not square and its pixels are spent evenly across the surface.
 
-use lumap_core::project::{Project, Surface};
+use crate::FrameSource;
+use lumap_core::project::{FitMode, Project, Surface};
 use lumap_core::warp::WarpKind;
 
 /// The size of a picture `aspect` times as wide as it is tall with about as many pixels as a
@@ -58,13 +59,34 @@ fn takes_a_slanted_part(surface: &Surface) -> bool {
 /// 60 % of one picture make a place wider than either of them). `None` when no surface shows
 /// it, or only surfaces that take a slanted part of it and so have no one shape to give it.
 pub fn shown_aspect(project: &Project, source: &str) -> Option<f64> {
+    shown_on(project, source).map(|(_, aspect)| aspect)
+}
+
+/// The surface that speaks for `source` (see [`shown_aspect`]), and the shape it gives.
+fn shown_on<'a>(project: &'a Project, source: &str) -> Option<(&'a Surface, f64)> {
     project
         .surfaces
         .iter()
         .filter(|surface| surface.source == source && !takes_a_slanted_part(surface))
-        .filter_map(|surface| shape_of(project, surface))
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, aspect)| aspect)
+        .filter_map(|surface| shape_of(project, surface).map(|shape| (surface, shape)))
+        .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0))
+        .map(|(surface, (_, aspect))| (surface, aspect))
+}
+
+/// How a person chose that pictures sit on `surface`: by hand, or with a cue or a controller,
+/// which moves it off Stretch without saying who did. `None` when nobody has, and on a surface
+/// that shows its share of one picture, where the choice does nothing.
+fn chosen_fit(surface: &Surface) -> Option<FitMode> {
+    let fit = &surface.fit;
+    (surface.source_quad.is_none() && (fit.chosen || !fit.is_stretch())).then_some(fit.mode)
+}
+
+/// Tells `src`, the source `id`, about the place it is shown in: what was chosen for it, then
+/// its shape. True when that changes the picture it gives.
+pub(crate) fn tell(src: &mut dyn FrameSource, project: &Project, id: &str) -> bool {
+    let place = shown_on(project, id);
+    src.set_shown_fit(place.and_then(|(surface, _)| chosen_fit(surface)));
+    src.set_shown_aspect(place.map(|(_, aspect)| aspect))
 }
 
 #[cfg(test)]
@@ -192,6 +214,79 @@ mod tests {
         dish.source = "radar".into();
         p.surfaces.push(dish);
         p
+    }
+
+    #[test]
+    fn a_tall_scene_fits_itself_until_somebody_chooses_how() {
+        use lumap_core::project::{Fit, GeneratorKind, SourceKind};
+        /// The size of the picture `p` gives its dish, after a change made while it runs.
+        fn drawn(set: &mut crate::SourceSet, p: &Project, at: f64) -> (u32, u32) {
+            set.sync(p);
+            set.poll_at(at);
+            let f = set.frame("radar").unwrap();
+            (f.width, f.height)
+        }
+        let by_hand = |mode| Fit {
+            chosen: true,
+            ..Fit::of(mode)
+        };
+        let mut p = one_wall();
+        let (mut set, errors) = crate::SourceSet::open(&p, std::path::Path::new("."));
+        assert!(errors.is_empty(), "{errors:?}");
+        // A look that takes any shape has the wall's, whatever was chosen.
+        for (i, mode) in FitMode::ALL.into_iter().enumerate() {
+            p.surfaces[1].fit = by_hand(mode);
+            assert_eq!(drawn(&mut set, &p, i as f64), (341, 192), "{mode:?}");
+        }
+
+        let radar = p.sources.iter_mut().find(|s| s.id == "radar").unwrap();
+        if let SourceKind::Generator { pattern, .. } = &mut radar.kind {
+            *pattern = GeneratorKind::NeonSubway;
+        }
+        let own = (256, 456);
+        for (i, (fit, size)) in [
+            // Nobody chose: whole, with its soft sides.
+            (Fit::default(), (811, 456)),
+            // Fill and Stretch are the surface's to do, with the art as it is.
+            (by_hand(FitMode::Fill), own),
+            (by_hand(FitMode::Whole), (811, 456)),
+            (by_hand(FitMode::Stretch), own),
+            (Fit::default(), (811, 456)),
+            // A controller's Fill counts too.
+            (Fit::of(FitMode::Fill), own),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            p.surfaces[1].fit = fit;
+            assert_eq!(drawn(&mut set, &p, 5.0 + i as f64), size, "{fit:?}");
+        }
+        // With Fill the scene covers the wall in its own shape: all of its width, under a
+        // third of its height, and no bar.
+        let on = p.placed(&p.surfaces[1], (1920, 1080), own);
+        assert!(
+            (on.crop.w - 1.0).abs() < 1e-9 && on.edge.is_none(),
+            "{on:?}"
+        );
+        assert!((0.3..0.33).contains(&on.crop.h), "{on:?}");
+
+        // A place near its shape trims it by itself, and shows all of it to who asked for that.
+        p.surfaces[1].warp = WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.3, 0.0),
+                Vec2::new(0.693_75, 0.0),
+                Vec2::new(0.693_75, 1.0),
+                Vec2::new(0.3, 1.0),
+            ],
+        });
+        p.surfaces[1].fit = Fit::default();
+        assert_eq!(drawn(&mut set, &p, 20.0), (256, 366));
+        p.surfaces[1].fit = by_hand(FitMode::Whole);
+        assert_eq!(drawn(&mut set, &p, 21.0), (319, 456));
+        // One share of a picture laid across several has no choice of its own.
+        p.surfaces[1].fit = by_hand(FitMode::Fill);
+        p.surfaces[1].source_quad = Some(Quad::full_frame().corners);
+        assert_eq!(drawn(&mut set, &p, 22.0), (256, 366));
     }
 
     #[test]

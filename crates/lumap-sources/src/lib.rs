@@ -65,7 +65,7 @@ pub mod voice;
 pub mod widget;
 
 use live_input::camera::CameraBackend;
-use lumap_core::project::{Playback, Project, Source, SourceKind};
+use lumap_core::project::{FitMode, Playback, Project, Source, SourceKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -293,6 +293,10 @@ pub trait FrameSource: Send {
     fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
         false
     }
+    /// Told how a person chose that pictures sit on that place (`None` when nobody has), before
+    /// [`FrameSource::set_shown_aspect`]. A tall scene leaves Fill and Stretch to the surface,
+    /// and only without a choice fits itself. Every other source ignores it.
+    fn set_shown_fit(&mut self, _fit: Option<FitMode>) {}
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}

@@ -380,8 +380,9 @@ fn draw_media_placeholder(painter: &egui::Painter, img: Rect) {
 }
 
 /// The pixels a look's preview is drawn at, `pixels_per_point` pixels to a point: the shape the
-/// look takes in a tile's picture box (a tall photograph keeps its own shape, never squashed
-/// square), as large as fits the box. Drawn at the size it is shown at, it needs no shrinking.
+/// look takes in a tile's picture box (a tall photograph whole, with its soft sides, as a wide
+/// wall shows it), as large as fits the box. Drawn at the size it is shown at, it needs no
+/// shrinking.
 pub(super) fn preview_size(kind: GeneratorKind, pixels_per_point: f32) -> (u32, u32) {
     let ppp = f64::from(pixels_per_point.clamp(0.5, 4.0));
     let (bw, bh) = (
@@ -467,17 +468,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_look_preview_takes_the_shape_it_is_shown_in_and_a_tall_photograph_its_own() {
+    fn a_look_preview_takes_the_shape_it_is_shown_in_and_so_does_a_tall_photograph() {
         for ppp in [1.0, 2.0] {
             let (bw, bh) = ((88.0 * ppp) as u32, (46.0 * ppp) as u32);
-            // A pattern that takes any shape fills the 16:9-ish box.
-            let (w, h) = preview_size(GeneratorKind::Plasma, ppp);
-            assert!(w <= bw + 1 && h <= bh + 1, "{w}x{h} in {bw}x{bh}");
-            assert!(w + 2 >= bw && h + 2 >= bh, "{w}x{h} fills {bw}x{bh}");
-            // A tall photograph stays tall: as high as the box, far narrower than it.
-            let (w, h) = preview_size(GeneratorKind::NeonSubway, ppp);
-            assert_eq!(h, bh);
-            assert!(w * 3 < h * 2, "{w}x{h} keeps its 9:16 shape");
+            // Each fills the 16:9-ish box. A tall photograph did not until the generator drew
+            // it whole, with its reflection beside it, in a picture of the place's own shape.
+            for kind in [GeneratorKind::Plasma, GeneratorKind::NeonSubway] {
+                let (w, h) = preview_size(kind, ppp);
+                assert!(w <= bw + 1 && h <= bh + 1, "{w}x{h} in {bw}x{bh}");
+                assert!(w + 2 >= bw && h + 2 >= bh, "{w}x{h} fills {bw}x{bh}");
+            }
         }
     }
 }

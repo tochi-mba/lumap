@@ -14,7 +14,7 @@ const BAYER: [f64; 16] = [
 
 /// The dither threshold of a pixel.
 #[inline]
-fn dither(x: u32, y: u32) -> f64 {
+pub(super) fn dither(x: u32, y: u32) -> f64 {
     BAYER[(((y & 3) << 2) | (x & 3)) as usize]
 }
 

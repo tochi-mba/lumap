@@ -1,19 +1,23 @@
 //! Buffers a generator draws with, kept between frames so a show does not ask the allocator
 //! for a megabyte or two every frame of every lit generator.
 //!
-//! Each drawing thread keeps one spare of each kind. A frame takes the spare (or makes one
-//! when there is none) and gives it back when it is done with it; one still held elsewhere
-//! (a worker that has not let go yet, a frame still on screen) is simply dropped, and the
-//! next frame makes a new one. What is drawn never depends on whether a buffer was reused:
-//! every buffer is cleared or wholly overwritten before it is read.
+//! Each drawing thread keeps one spare of each kind, and two of a frame's bytes, because a
+//! scene fitted to its place (`fitted`) is drawn in one and laid into the other. A frame takes
+//! the spare (or makes one when there is none) and gives it back when it is done with it; one
+//! still held elsewhere (a worker that has not let go yet, a frame still on screen) is simply
+//! dropped, and the next frame makes a new one. What is drawn never depends on whether a buffer
+//! was reused: every buffer is cleared or wholly overwritten before it is read.
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
+/// How many frames' bytes a thread keeps.
+const SPARE_FRAMES: usize = 2;
+
 thread_local! {
     static LAYER: RefCell<Option<Vec<f64>>> = const { RefCell::new(None) };
     static DOTS: RefCell<Option<Vec<[f64; 3]>>> = const { RefCell::new(None) };
-    static RGBA: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
+    static RGBA: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
     static MADE: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -59,10 +63,10 @@ pub(super) fn give_dots(dots: Arc<Vec<[f64; 3]>>) {
     give(&DOTS, dots);
 }
 
-/// Bytes for a frame's pixels: the spare, or a new empty buffer. The caller overwrites all of
+/// Bytes for a frame's pixels: a spare, or a new empty buffer. The caller overwrites all of
 /// them.
 pub(super) fn rgba() -> Vec<u8> {
-    RGBA.with(|s| s.borrow_mut().take()).unwrap_or_else(|| {
+    RGBA.with(|s| s.borrow_mut().pop()).unwrap_or_else(|| {
         MADE.with(|m| m.set(m.get() + 1));
         Vec::new()
     })
@@ -70,7 +74,12 @@ pub(super) fn rgba() -> Vec<u8> {
 
 /// Offers the bytes of a frame nobody shows any more for the next frame drawn on this thread.
 pub(super) fn give_rgba(rgba: Vec<u8>) {
-    RGBA.with(|s| *s.borrow_mut() = Some(rgba));
+    RGBA.with(|s| {
+        let mut spares = s.borrow_mut();
+        if spares.len() < SPARE_FRAMES {
+            spares.push(rgba);
+        }
+    });
 }
 
 /// How many buffers this thread has had to make rather than reuse.
