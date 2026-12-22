@@ -303,3 +303,18 @@ WGPU_BACKEND=vulkan cargo nextest run -p lumap-app --all-features --no-fail-fast
 - **Tests that press `B` with a control focused**, in `ui_tests/live_safety_tests.rs`:
   `blackout_darkens_live_whichever_kind_of_control_has_the_keyboard` (button, slider, combo box, number
   box, checkbox) and `blackout_works_live_while_a_button_or_a_number_box_has_the_keyboard`.
+
+## The lead's reading 2026-12-22
+
+Read `blackout_key.rs` as it stood at 72cc30e4, not built or run. One change: the press that
+brought the light back excused its repeats for as long as they kept coming (each ignored repeat
+started 2 s again), so after a key-up that was lost with the focus kept, `B` pressed faster than
+every 2 s never darkened. The excuse is now counted from the lift and ends after 1.5 s
+(`LONG_PRESS`), whatever is pressed: the worst case is a `B` that does not darken for a second
+and a half after a lift whose key-up was lost, and a `B` really held that long darkens the wall
+again (it fails towards dark). `LET_GO` and the sentences above about "2 s without a key-down"
+are replaced by this. New test:
+`a_key_up_that_was_lost_cannot_keep_the_key_from_darkening_however_fast_it_is_pressed`.
+To check by hand: lift a blackout with a long press of about a second (stays lit), then hold
+`B` for two seconds after lifting (goes dark again once, no flicker).
+

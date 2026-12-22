@@ -1,7 +1,7 @@
 //! Blackout's key, `B`, in every lumap window of a live show.
 //!
 //! On a lit wall it always darkens at once, a repeat of a held key too, but for the repeats of the
-//! very press that brought the light back. A `B` that would bring the light back is ignored for
+//! very press that brought the light back, and those only for [`LONG_PRESS`]. A `B` that would bring the light back is ignored for
 //! [`HOLD`] after the wall went dark, so a key that bounces ends dark, and so is one whose key-up
 //! never came: that is a held key which another lumap window goes on hearing. Only the key is held
 //! back: the button, a phone, OSC, MIDI and a rule lift a blackout at once.
@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 /// stands still for seconds while a film or a song is waited for.
 const HOLD: Duration = Duration::from_millis(300);
 
-/// A held key repeats sooner than this. After a longer silence it was let go, heard or not.
-const LET_GO: Duration = Duration::from_secs(2);
+/// How long the press that brought the light back may be held before its repeats darken the wall
+/// again. It is counted from the lift and never starts again, so a key-up that was lost cannot
+/// keep `B` from darkening for longer than this, however fast the key is pressed.
+const LONG_PRESS: Duration = Duration::from_millis(1500);
 
 /// What is known of the key, shared by the windows.
 #[derive(Clone, Copy, Default)]
@@ -27,8 +29,8 @@ struct Heard {
     lit: bool,
     /// When the wall was seen to go dark.
     dark_since: Option<Instant>,
-    /// Set while the key is still held from the press that brought the light back: when it was
-    /// last heard. Its repeats do not take the light away again.
+    /// Set while the key is still held from the press that brought the light back: when it
+    /// lifted. Its repeats do not take the light away again for [`LONG_PRESS`].
     lifting: Option<Instant>,
 }
 
@@ -49,7 +51,8 @@ impl Heard {
 /// this for the editor's window, which is how it knows when something else darkened the wall.
 ///
 /// On a lit wall a fresh press always darkens, whatever is remembered. So does what egui takes for
-/// a repeat, unless the key is still held from the press that brought the light back.
+/// a repeat, unless the key is still held from the press that brought the light back, and that
+/// only for [`LONG_PRESS`] after the lift.
 pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
     let id = egui::Id::unique("lumap-blackout-key");
     let mut heard = ctx.data(|d| d.get_temp::<Heard>(id)).unwrap_or_default();
@@ -78,14 +81,12 @@ pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
                             }
                             presses += 1;
                             heard.lifting = None;
-                        } else if heard
-                            .lifting
-                            .is_some_and(|last| now.saturating_duration_since(last) < LET_GO)
-                        {
-                            heard.lifting = Some(now);
                         } else {
+                            let lifted = heard
+                                .lifting
+                                .is_some_and(|at| now.saturating_duration_since(at) < LONG_PRESS);
                             // After a press in the same frame it is that press, held.
-                            repeated |= presses == 0;
+                            repeated |= presses == 0 && !lifted;
                         }
                     }
                     heard.down = true;
@@ -346,6 +347,20 @@ mod tests {
         // The press and its first repeat in one slow frame are one long press.
         assert!(!room.editor_at(5.0, vec![key(true), key(true)]));
         assert!(!room.editor_at(5.1, vec![key(true)]));
+    }
+
+    #[test]
+    fn a_key_up_that_was_lost_cannot_keep_the_key_from_darkening_however_fast_it_is_pressed() {
+        // The light came back at 2.0 and the key-up was lost with the focus kept, so egui takes
+        // every press after it for a repeat. Presses faster than any silence could tell apart:
+        let mut room = lifting();
+        for press in 1..=3 {
+            let time = 2.0 + 0.4 * f64::from(press);
+            assert!(!room.editor_at(time, vec![key(true)]), "at {time}");
+        }
+        // A second and a half after the lift the next one darkens, and it stays dark.
+        assert!(room.editor_at(3.6, vec![key(true)]));
+        assert!(room.editor_at(3.7, vec![key(true)]));
     }
 
     #[test]
