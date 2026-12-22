@@ -47,6 +47,24 @@ the site; tests for code that exists; small, local fixes with an obvious test.
 
 When unsure which, it is the first kind.
 
+## So that nothing gets broken
+
+- **A restore point.** The branch `claude/lumap-todos-1f7576-r4zgil` is held at commit `6f2e24b8`,
+  the last state before any written-first code: only to-dos, plans and try-out sheets on top of
+  code that was built and tested. It does not move until the proving is done. Going back is
+  `git reset --hard origin/claude/lumap-todos-1f7576-r4zgil` on a new branch, never a force-push.
+- **One to-do, one commit, one merge.** Each change lands as its own `--no-ff` merge, so any one
+  of them can be taken out again with `git revert -m 1 <merge>` without touching the others.
+- **Nobody rewrites history.** Three crews push to the pull request's branch: fetch, merge, push;
+  never force, never rebase what is pushed.
+- **Who holds what** is said between the crews before work starts; a to-do with a file in this
+  folder is taken. Two writers are never in one file at a time.
+- **Stop the line.** If the branch stops compiling after a merge, the crew whose merge did it
+  fixes or reverts that before it lands anything else.
+- **The pull request is not merged** until this folder holds only this page and CI is green on
+  Linux, Windows and macOS. Until then its red cross is the truth, not a nuisance.
+- **The owner sees one page**: the table below. A change is real when its row says so.
+
 ## Where each change stands
 
 Kept by the proving lanes; one line a change, newest last.
