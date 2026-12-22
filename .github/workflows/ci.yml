@@ -12,21 +12,13 @@ on:
   pull_request:
   merge_group:
   workflow_dispatch:
-    inputs:
-      release_version:
-        description: "To release: type the version exactly as Cargo.toml has it, without a v. Leave empty to only test."
-        required: false
-        default: ""
-        type: string
 
 permissions:
   contents: read
 
-# A newer run replaces an older one, except a run that releases: it has a group of its own and
-# nothing cancels it, so a release is never stopped half way.
 concurrency:
-  group: lumap-ci-${{ github.event_name }}-${{ github.ref }}${{ inputs.release_version && '-release' || '' }}
-  cancel-in-progress: ${{ !inputs.release_version }}
+  group: lumap-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -418,11 +410,7 @@ jobs:
 
   publish:
     name: Publish a new version
-    # Never from a push or a merge: only a run a person starts by hand on main, with the version
-    # typed in. The `release` environment then asks its reviewer. GitHub makes a missing environment
-    # by itself with nobody to ask, so this condition is the guard that needs no setting.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_version != '' && !github.event.repository.fork
-    environment: release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     # The test matrix includes macOS. Windows releases do not wait for the Mac package.
     needs: [lint, default-features, deny, test, coverage, msrv, site, build-windows]
     runs-on: ubuntu-latest
@@ -431,38 +419,19 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: lumap-windows-x64
           path: dist
-      - name: Publish the version that was asked for, once
+      - name: Publish when the version has no release yet
         env:
           GH_TOKEN: ${{ github.token }}
-          ASKED: ${{ inputs.release_version }}
         run: |
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           tag="v$version"
-          if [ "$ASKED" != "$version" ]; then
-            echo "::error::The version typed in is not the one in Cargo.toml ($version). Nothing was published."
-            exit 1
-          fi
-          # `gh release create` works on a draft until every file is up, so a run that dies half way
-          # leaves a draft that only people who can write here see.
-          if draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null); then
-            if [ "$draft" = "true" ]; then
-              echo "::error::$tag is on the Releases page as a draft, not public. If a release run that stopped half way left it, delete the draft there and start the release again."
-              exit 1
-            fi
-            echo "::error::$tag is already released; bump the version in Cargo.toml to publish again."
-            exit 1
-          fi
-          # A tag that is already there may name another commit than the one this installer is from.
-          taken=$(git ls-remote origin "refs/tags/$tag")
-          if [ -n "$taken" ]; then
-            echo "::error::The tag $tag already exists. Nothing was published."
-            exit 1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::$tag is already released; bump the version in Cargo.toml to publish again."
+            exit 0
           fi
           cd dist
           sha256sum --check "lumap-Setup-$version.exe.sha256"

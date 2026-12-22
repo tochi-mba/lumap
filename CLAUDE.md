@@ -6,7 +6,7 @@ platform for shows; everything builds and tests on Linux too, which is how this 
 CI exercise it.
 
 Cargo root is the repository root. The workflows are `.github/workflows/ci.yml` (which also
-publishes `v<version>`, only from a run a person starts on main with the version typed in) and `release.yml` (pre-releases on demand), the Claude skills are `.claude/skills/lumap-render/` (rendering and goldens) and
+publishes `v<version>` from main when the version is new) and `release.yml` (pre-releases on demand), the Claude skills are `.claude/skills/lumap-render/` (rendering and goldens) and
 `.claude/skills/lumap-show/` (making a show on the real rig through `lumap --lab`), and the user
 guide is the pages of `docs/nav.json` (`docs/get-started/` to `docs/developers/`).
 
