@@ -15,8 +15,8 @@
 //! left over is a check. Nothing is assumed about the projector.
 //!
 //! **What this cannot see.** With only two faces, level edges that are wrong on one of them (a
-//! slanted board's taken for the wall's) satisfy the equations: they only turn that face about
-//! up. A third face with level edges shows it.
+//! slanted board's taken for the wall's) satisfy the equations: that face turns about up, its depth
+//! moves, and the answer is still [`Knows::Full`]. A third face with level edges shows it.
 
 use super::directions::{CameraIntrinsics, Direction3};
 use crate::correspondence::Correspondence;
@@ -360,7 +360,7 @@ fn direction_spread(d: &Direction3, v: [f64; 3]) -> f64 {
 }
 
 /// Where infinity is, and how sure that is.
-struct Infinity {
+struct Solved {
     infinity: [f64; 3],
     strength: f64,
     depth_sure: f64,
@@ -368,7 +368,7 @@ struct Infinity {
 }
 
 /// Solves the equations; `None` when they do not hold `q_inf` at all.
-fn solve(planes: &[Plane], up: Option<&Direction3>) -> Option<Infinity> {
+fn solve(planes: &[Plane], up: Option<&Direction3>) -> Option<Solved> {
     let rows: Vec<(&Plane, Direction3)> = planes
         .iter()
         .flat_map(|p| p.up.into_iter().chain(p.level).map(move |d| (p, d)))
@@ -409,7 +409,7 @@ fn solve(planes: &[Plane], up: Option<&Direction3>) -> Option<Infinity> {
             dot3(sub3(p.q, infinity), p.middle).abs() / error
         })
         .fold(f64::INFINITY, f64::min);
-    Some(Infinity {
+    Some(Solved {
         infinity,
         strength,
         depth_sure,

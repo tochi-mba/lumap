@@ -69,3 +69,53 @@ of the room and see that it is not.
 
 None for a person yet. Internal: lumap-vision can now say how much of a room one scan can know
 (`calib::trust`); the app does not use it yet.
+
+## Second reading
+
+Read 2026-12-22 against the source; not built. Every room of the tests was also worked out in a second
+Python copy, written apart from the writer's: the same `Rng` and seeds, `find_room_up`,
+`find_face_level_from_lines`, the 400 draws and 8 rounds of `fit_two_view_rule`, and all of `judge`.
+It is a copy, not the code: its flat-wall fit leaves the lens out and its RANSAC draws differ.
+
+**Why it goes back.** With two faces and wrong level edges on one, `judge` answers `Full`: 59 of 60 such
+rooms, every one with a face 11.7 to 24.9 degrees off, and one face's depth against the other's up to
+43 % wrong (12 rooms looked at). The equation left over is only up said twice, so it stays under 1
+error and the photo-edge test passes. Two walls are the commonest room and a board's edges taken for the
+wall's is a fault the test itself names, but `corner` always adds a third face for `Fault::WrongLevel`.
+If half of those rooms had two faces, about 16 of 115 called known would be wrong (14 %, where the to-do
+allows 2 %). The module's text admits the gap; the enum later stages read does not. To decide: what two
+faces with nothing to check their level edges are called. Then draw such rooms in the test; `full >= 80`
+and `whole.knows == Full` for seed 4 (two faces) will need another number and seed. The to-do's own table
+asks only for the fourth equation, so the plan has the same gap.
+
+Fixed:
+- `struct Infinity` had a field `infinity`: clippy's `struct_field_names` (pedantic, private struct,
+  four fields) refuses that. It is `Solved` now.
+- The to-do said a crease in the photo would show wrong level edges. It cannot: the crease is where
+  `(q1 - q2) . r = 0`, whatever `q_inf` is. Corrected, and the gap is now said to block `Full`.
+- The module's text now says the answer is still `Full` there, and that depth moves too.
+
+Checked:
+- Names, signatures, visibility, borrows and casts of all five Rust files: nothing else found.
+- `lens.rs` lines 890 to 899 are the new `off_one_plane` (a blank line after); `homography.rs` line 53
+  gained `pub(crate)`. Nothing moved, no body changed. The files are 961 and 992 lines: whoever adds
+  to `homography.rs` has 8 lines left.
+- The random numbers are `scan_bench::room::Rng` (splitmix64, in this crate, seeded): the same every
+  run, no dependency.
+- The tests' numbers, in the copy: 99 of 200 rooms known, none wrong, worst 1.1 degrees (asked: at least
+  80, at most 2 %); all of 33 or 34 rooms of each fault refused; seeds 1000 to 1009 all known, scale
+  within 0.2 % (6 % allowed; 1 % would do); a flat wall's share off the plane is 0 (40 walls); the
+  parallel faces' strength is 0.5; seed 3 leaves 47 readings; the seed 4 and leaning cases come out as
+  asserted. Wider rooms than the writer drew (15 to 75 degrees, 70 to 130 apart): 59 of 60 known, none
+  wrong, so the narrower range hides nothing.
+- `DepthUnsureTilt` is reached by a test through `last_time` and the enum is public, so clippy has
+  nothing to say of it; no caller can get it yet, and the to-do says so.
+- The sentences are plain and ASCII. `Disagrees` alone gives no next step; the to-do has a button for it.
+
+What the lane should watch, once the gap is closed:
+- Time. Guessed from the code, not measured: 20 to 45 seconds of processor time for each test of 200, on
+  every system. The flat walls all give the same 0, so 40 prove as much as 200. For the random
+  rooms 100 would do, with the count of known rooms halved.
+- Float comparisons in the tests are on `Option<[f64; 3]>`, which `clippy::float_cmp` should not see.
+
+Verdict: send back (two faces with wrong level edges on one are answered `Full`)

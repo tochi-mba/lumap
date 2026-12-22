@@ -40,8 +40,13 @@ noisy to give depth and a wrong focal length, which turns every slanted face.
    focal length is about 0.15).
 2. The sentences on screen, as below.
 3. `lenses-remembered` gives `Scan::last_time`; until then `DepthUnsureTilt` is never the answer.
-4. Not caught: with only two faces, wrong level edges on one of them satisfy the equations. A
-   crease seen in the photo between the two would show it.
+4. **Before anything reads `Full`:** with only two faces, wrong level edges on one of them satisfy the
+   equations, and `judge` answers `Full` with that face 12 to 25 degrees off (59 of 60 rooms in the
+   second reader's copy, see its notes). The random-room test does not draw this: its wrong level
+   edges always come with a third face. The crease between the two faces does not show it (it is
+   where their reliefs are equal, wherever infinity is). A third level direction does, and so may
+   two walls known to be square or where infinity was last time. Until one of them agrees, two
+   faces need an answer other than `Full`, and the test needs these rooms.
 5. On the wall: aim at one bare wall; lumap says "One flat wall: no depth here." and still makes a
    good surface.
 
