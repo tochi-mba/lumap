@@ -123,3 +123,66 @@ False or loose in the to-do, checked against the code:
 - The frame time with and without it, and a normal value on the laptop for the docs.
 - The post pass, the previews and egui's own drawing are not timed.
 - `lumap logs why` does not read `gpu_ms` yet, so the verdict never blames the card.
+
+## Second reading
+
+Read 2026-12-22 by someone who did not write it, against the vendored sources of wgpu 30.0.1,
+wgpu-core and wgpu-hal 30.0.1, egui-wgpu 0.37.0 and log 0.4.34. Nothing was built or run.
+
+Changed here:
+
+- `gpu_timing.rs`, `elapsed`: a time under a microsecond is now unknown (it was a nanosecond).
+  The log rounds to a thousandth of a millisecond, so a pass of up to 499 ns was written as
+  `gpu_ms: 0.0` with `gpu_ms_known: true`, which the docs say never happens.
+- The two tests on a real card no longer need the driver to give a pass a length. Lavapipe may
+  give one time for its beginning and its end, which is "unknown" by design. The render test now
+  proves the read-back itself (exactly two passes still waiting after six), whatever the times
+  say; the heartbeat test asks that the line agrees with what came back. Both print how many
+  passes were timed: **if the lane sees none on lavapipe, the time itself is proved only on a
+  real card.**
+- The pixel comparison first checks that its picture is not black; `elapsed` has a wrapped clock
+  and a 999 ns case.
+- The ADR and `logs.md` say that the number understates the card's work, that `frame.slow`
+  carries an older picture's time, and that a too short time is unknown.
+
+Read and found sound:
+
+- **The feature.** wgpu-core refuses a device only for features outside `adapter.features`
+  (`instance.rs:901`), and `Adapter::features` returns that same set (`:758`); what is added is
+  its intersection with one bit. egui-wgpu's own descriptor is called first and only
+  `required_features` is or-ed into, so its limits stay. The headless device keeps its limits.
+- **The frame path.** No `device.poll`, no receive, no lock of ours held over a submit. The one
+  `block_on` is on error scopes in `PassTimer::new`, whose futures are ready when made. The
+  composite is submitted before `ask` runs, so nothing after it can take the picture away. The
+  map callback only stores a number, and wgpu-core fires it with nothing locked.
+- **The Vulkan wait.** wgpu-hal copies queries with the WAIT flag, so a query never written
+  would hang the queue. wgpu-core clears instead of copying for a slot no accepted pass wrote,
+  and the write is always submitted first on the same queue.
+- **The ring.** A pushed-out buffer may be dropped with its map pending: wgpu-core holds it until
+  the copy is done, and the callback writes to an `Arc` nobody reads. A buffer is spare only
+  after `unmap`. A pair can be written again at once: its copy is already in the queue.
+- **Windows and surfaces.** The query set belongs to the renderer, not a window, so closing,
+  opening or reconfiguring one does not touch it. After a lost device the calls fail as the
+  composite's do, a few more counted error lines, until the existing restart.
+- **The pass.** `timestamp_writes` is its only changed field.
+
+**Wrong above: a refused `create_query_set` is not always caught.** Only a full memory or a bad
+request reaches the error scopes. Any other refusal makes wgpu-core lose the whole device
+(`device/resource.rs:5237`, `:712`, `:701`), and that error is dropped before the scopes
+(`wgpu_core.rs:304`). `PassTimer::new` then returns a timer with an invalid query set and nothing
+draws. It happens at start, before `take_off` listens for a lost device, so no restart follows
+either. It needs a card that says it has the clock and then refuses 64 of its times. DirectX 12
+does not leave timestamps on a direct queue optional, so it is not expected on the show machine;
+Metal has two such paths (`metal/device.rs:1960` and `:1972`), and the Mac is not released.
+To-do: `a-refused-card-clock-keeps-the-device`.
+
+What CI is most likely to reject follows from that: a macOS runner whose virtual card does this
+fails every test that draws on the card, not only the new ones. Look in its log for "Failed to
+create counter sample buffer" or "Failed to obtain timestamp counter set".
+
+Loose above: if only the second submit fails, a reused buffer is still readable and may repeat an
+older time; timing does not stop then. It is a wrong number in the log, never a wrong picture.
+
+Not proved by reading: what the extra submit costs per projector per frame.
+
+Verdict: `ready for the proving lane`. Not for a show before the rig checks above.

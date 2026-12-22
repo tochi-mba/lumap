@@ -24,6 +24,9 @@ const PAIRS: u32 = WAITING as u32;
 const TURNS: u64 = 2;
 /// The two times of a pass, eight bytes each.
 const PAIR_BYTES: u64 = 16;
+/// Shorter than this is no time at all: the log writes thousandths of a millisecond, and a pass
+/// it would write as zero is one the card did not time.
+const SHORTEST_NS: f64 = 1e3;
 /// Longer than this is a card's clock gone wrong, not a pass.
 const LONGEST_NS: f64 = 10e9;
 
@@ -103,7 +106,9 @@ impl PassTimer {
             return None;
         }
         // A pass told to write into a query set that was never made would draw nothing: what
-        // the card refuses here must be known now, not with a picture on the wall.
+        // the card refuses here must be known now, not with a picture on the wall. (A refusal
+        // that is neither a full memory nor a bad request loses the whole device, in wgpu, and
+        // no scope hears of it: to-do `a-refused-card-clock-keeps-the-device`.)
         let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
@@ -210,10 +215,10 @@ impl PassTimer {
 }
 
 /// The time between two readings of a clock that ticks every `tick_ns`; `None` when they make
-/// no sense: a clock that stood still or ran backwards, or a pass of many seconds.
+/// no sense: a clock that (almost) stood still or ran backwards, or a pass of many seconds.
 fn elapsed(from: u64, to: u64, tick_ns: f64) -> Option<Duration> {
     let ns = to.checked_sub(from)? as f64 * tick_ns;
-    (1.0..LONGEST_NS)
+    (SHORTEST_NS..LONGEST_NS)
         .contains(&ns)
         .then(|| Duration::from_nanos(ns as u64))
 }
@@ -293,7 +298,9 @@ mod tests {
             "a tick of forty"
         );
         assert_eq!(elapsed(5, 5, 1.0), None, "it stood still");
-        assert_eq!(elapsed(9, 5, 1.0), None, "it ran backwards");
+        assert_eq!(elapsed(0, 999, 1.0), None, "the log would write it as 0");
+        assert_eq!(elapsed(9_000, 5_000, 1.0), None, "it ran backwards");
+        assert_eq!(elapsed(u64::MAX - 5, 9_000, 1.0), None, "it wrapped");
         assert_eq!(elapsed(0, u64::MAX, 1.0), None, "centuries");
     }
 
@@ -334,23 +341,29 @@ mod tests {
                     .unwrap()
             };
             let (with, without) = (picture(&mut timed), picture(&mut plain));
+            assert!(
+                with.pixels().any(|p| p.0[..3] != [0; 3]),
+                "a black picture compares nothing"
+            );
             assert_eq!(with.as_raw(), without.as_raw(), "timing moved a pixel");
             times.extend(timed.pass_times());
             assert!(plain.pass_times().is_empty());
         }
         assert_eq!(timed.composite_passes(), FRAMES);
         assert_eq!(plain.composite_passes(), FRAMES);
-        if can {
-            assert_eq!(times.len() as u64, FRAMES - TURNS, "{times:?}");
-            assert!(
-                times
-                    .iter()
-                    .all(|t| *t > Duration::ZERO && *t < Duration::from_secs(1)),
-                "{times:?}"
-            );
-        } else {
-            assert!(times.is_empty(), "unknown, never zero: {times:?}");
-        }
+        // Every pass two frames old was read back, whatever the card said of it.
+        let waiting = timed.timer.as_ref().map(|t| t.waiting.held.len() as u64);
+        assert_eq!(waiting, can.then_some(TURNS));
+        // A driver may give a pass one time for its beginning and its end: that is no time.
+        eprintln!("the passes it could time: {times:?}");
+        let most = if can { FRAMES - TURNS } else { 0 };
+        assert!(times.len() as u64 <= most, "{times:?}");
+        assert!(
+            times
+                .iter()
+                .all(|t| *t > Duration::ZERO && *t < Duration::from_secs(10)),
+            "unknown, never zero: {times:?}"
+        );
         // A preview's pass is not the projector's.
         scene.draws[0].frame = Arc::new((*scene.draws[0].frame).clone());
         timed.prepare_preview("preview:right", &scene, 64, 36, COMPOSITE_FORMAT);

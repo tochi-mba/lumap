@@ -182,7 +182,7 @@ stands still, which is how a hang shows.
 | `frames` | Frames in that second |
 | `frame_ms`, `slowest_ms` | The median frame and the slowest, in milliseconds |
 | `part`, `part_ms` | The part of the frame that cost the most, and how much a frame |
-| `gpu_ms`, `gpu_ms_known` | How long the graphics card took to mix the surfaces of one projector's picture: the median of that second, in milliseconds. When no time came back, `gpu_ms` is `null` and `gpu_ms_known` is false, never zero: this card cannot tell (`run.gpu` says so once), or no projector had a new picture |
+| `gpu_ms`, `gpu_ms_known` | How long the graphics card took to mix the surfaces of one projector's picture: the median of that second, in milliseconds. When no time came back, `gpu_ms` is `null` and `gpu_ms_known` is false, never zero: this card cannot tell (`run.gpu` says so once), no projector had a new picture, or the time was too short to write (under a thousandth of a millisecond) |
 | `on_air` | True in show mode |
 | `slow_frames` | Frames over their budget |
 | `missed`, `missed_by` | Pictures the projectors did not get, in all and by projector |

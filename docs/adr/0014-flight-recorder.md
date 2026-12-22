@@ -82,7 +82,9 @@ the ten newest runs that died are never removed for size.
   Added 2026-12-22 for the projectors' composite pass alone (`lumap-render/src/gpu_timing.rs`):
   the feature is asked for only where the adapter has it, the copy is a submission of its own so
   the picture never depends on it, the result is taken two frames later and never waited for, and
-  a card without it writes `gpu_ms_known: false`.
+  a card without it writes `gpu_ms_known: false`. It understates what the card did: the colour and
+  edge blend pass, the previews and the editor's own window are not in it, and a `frame.slow` line
+  carries the time of a picture drawn before the slow one.
 - **A zip file for the report.** Would add a compression crate for one feature.
 - **Liveness by pid.** Pids are reused and a platform-neutral "is this pid alive" needs platform
   code; a file lock is held by the process and released by the system when it dies.
