@@ -185,6 +185,7 @@
           <li class="level-3"><a href="#map-the-room-in-one-press">Map the room in one press</a></li>
           <li class="level-3"><a href="#the-reveal">The reveal</a></li>
           <li class="level-2"><a href="#one-more-look-only-when-it-helps">One more look, only when it helps</a></li>
+          <li class="level-2"><a href="#keep-a-scans-photos">Keep a scan's photos</a></li>
           <li class="level-2"><a href="#put-the-scan-right">Put the scan right</a></li>
           <li class="level-2"><a href="#it-looks-wrong">It looks wrong</a></li>
           <li class="level-2"><a href="#one-model-of-the-room">One model of the room</a></li>
@@ -196,13 +197,16 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Scan the room</li></ol></nav>
 <h1 id="scan-the-room">Scan the room</h1>
 <p>Let the camera find the wall, the doors and the boxes your projectors light.</p>
-<p><strong>Scan the room</strong> (<a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> ▸ <em>Camera</em>) is the first button on the camera card. Under it, pick the
-camera and <em>Look through it</em> to aim it so every projector's picture is inside the frame, then press
-<em>Scan the room</em>. With several cameras and none picked, lumap asks each of them what it sees and
-uses the one whose picture the projector's light fills the most of. It says which, and you can pick
-another on the card. Each projector in turn
-shows white, black and stripe patterns while the others stay black: one to three minutes each,
-longer with a camera that runs behind.
+<p><strong>Scan the room</strong> is the first button in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, on a card above the projectors. On the <em>Camera</em> card,
+under the projectors, pick the camera and <em>Look through it</em> to aim it so every projector's picture
+is inside the frame, then press <em>Scan the room</em>. With several cameras and none chosen, lumap says
+so on the card, looks through each of them before the scan and uses the one that sees the
+projector's light largest. It says which and why, and you can choose another. A camera you chose is
+never changed, and a network camera that only the show names is not opened to compare. Each
+projector in turn shows white, black and stripe patterns while the others stay black. The photos of
+one projector take about a minute with a webcam and about a minute and a half with a phone, whose
+picture runs further behind. Setting the camera first, and photos that have to be taken again, come
+on top; a <a class="term" data-term="careful-scan" href="scan-daylight.html">careful scan</a> takes two or three times as long.
 Keep the camera still and stay out of the light. Lights on or off, lumap brings every photo to
 one <a class="term" data-term="exposure" href="action-camera.html">exposure</a> before reading the patterns, measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/</code>
 (<code>photo.png</code>, <code>camera.png</code>, <code>white.png</code>, <code>black.png</code>, <code>cam2proj.png</code>, <code>sharp.png</code>, <code>direct.png</code>,
@@ -224,8 +228,8 @@ Beside <em>Scan the room</em>, <em>Check &amp; fine-tune...</em> opens the <a cl
 (before any scan, on <a class="term" data-term="quick-scan" href="calibration-studio.html">Quick Scan</a>): <em><a class="term" data-term="projector-drift" href="calibration-studio.html">Check projector drift</a></em>, <em>Check
 alignment of all surfaces</em>, <em>Did it move?</em>, <em><a class="term" data-term="check-glare" href="calibration-studio.html">Check glare</a></em> and <em><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></em>, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
-results, the controller card, the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a>): <em>Located</em>, <em>Not located yet</em> or <em>Controller
-off</em>, and one <em><a class="term" data-term="locate-controller" href="controllers.html#locate-controller">Locate controller</a></em> button. With lamps in the room the row is about all of them, and
+results, the controller card, the <a class="term" data-term="light-bridge" href="../ambient/room-lamp.html#light-bridge">Light Bridge</a>): <em>Located</em>, <em>Placed by you</em>, <em>Not placed yet</em> or
+<em>Controller off</em>, with a <em><a class="term" data-term="locate-controller" href="controllers.html#locate-controller">Locate controller</a></em> and a <em>Place the controller</em> button. With lamps in the room the row is about all of them, and
 the button looks for one after another: see <a href="controllers.html#locate-controller">Controllers</a>. Making your
 own <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> or Godot game for the room: see <a href="../developers/game-kit.html">The game kit</a>.
 <em><a class="term" data-term="alignment-check" href="alignment.html">Check alignment</a></em> runs a two-second check per projector. A scan started before the camera is
@@ -388,6 +392,23 @@ only has to be turned, <em>Scan once more</em> scans again.</li>
 Design with the wall photo.</li>
 </ol>
 <p><em>Good enough</em> puts the advice away. The scan is kept whatever you choose.</p>
+<h2 id="keep-a-scans-photos">Keep a scan's photos <a class="heading-link" href="#keep-a-scans-photos" aria-label="Link to: Keep a scan's photos"><span aria-hidden="true">#</span></a></h2>
+<p>Tick <strong>Keep this scan's photos</strong> under <em>Scan carefully</em> before you scan, and lumap keeps every photo
+the scan takes. A later version of lumap that reads scans better can then read this one again,
+without the projector or the camera.</p>
+<p>They are photos of your room. They stay on this computer, in the show's own scan folder, usually
+30 to 150 MB for each projector. lumap leaves them out when you save the show under another name
+or export the room. The choice is off each time lumap starts.</p>
+<p>Once photos are kept, the camera card and the scan's result show how many there are and how big they
+are, with two buttons:</p>
+<ul>
+<li><strong>Read this scan again</strong> makes a new scan from them, with nothing on the wall. You see what it would
+move before anything changes, as after any scan, and Undo brings the old scan back.</li>
+<li><strong>Delete the photos</strong> deletes every photo kept of that projector, from earlier scans too. The scans
+stay. This cannot be undone.</li>
+</ul>
+<p>If the disk is full or too slow, lumap gives the photos up, says so in the result, and the scan goes on.
+More in <a href="scan-details.html#photos-kept-with-a-scan">How a scan works</a>.</p>
 <h2 id="put-the-scan-right">Put the scan right <a class="heading-link" href="#put-the-scan-right" aria-label="Link to: Put the scan right"><span aria-hidden="true">#</span></a></h2>
 <p>The result says where it could not read the wall, as numbered spots. Point at one to see what to do.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Put the scan right"><table class="api-table">
@@ -423,7 +444,8 @@ surfaces and names, and lets screens explain inferred boundaries (such as <code>
 missing, damaged, or written by a newer version, lumap rebuilds the model cleanly from the scan's
 photos, replays saved edits when compatible, and notes <code>&quot;remade from the photos&quot;</code>.</p>
 <h2 id="wall-directions-for-squaring">Wall directions for squaring <a class="heading-link" href="#wall-directions-for-squaring" aria-label="Link to: Wall directions for squaring"><span aria-hidden="true">#</span></a></h2>
-<p>When you choose <em>Fit to scan ▸ Square to the object</em> or <em><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Make level</a></em> on a four-corner surface,
+<p>When you choose <em>Fit to scan ▸ Square to the object</em> or <em><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Make level</a></em> on a four-corner surface (or
+<em>Fit all to scan</em> with several chosen),
 lumap reads the room's upright edges from the full-size photo (straightened for lens bend) to find
 one vertical <em>up</em> direction for the room, then finds each face's horizontal <em>level</em> direction from at
 least three non-upright edges on that face (or edges totaling at least a quarter of its width)

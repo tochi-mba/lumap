@@ -683,10 +683,11 @@ impl Editor {
             .or_else(|| self.scans.lag(camera))
             .unwrap_or(USUAL_LAG)
             .min(LONGEST_LAG);
+        let source = run.source.clone();
         let mapped = |size: (u32, u32)| {
             let scan = self.scans.get(&surface.output)?;
             let eye = scan.eye(camera)?;
-            let spot = self.borrow.told.get(&run.source)?.placed.as_ref()?.spot;
+            let spot = self.borrow.told.get(&source)?.placed.as_ref()?.spot;
             let shape = shown_aspect(&self.project, &surface.source).unwrap_or(1.0) as f32;
             let shape = shape.clamp(0.25, 4.0);
             Spots::mapped(&Lie::of(surface)?, spot, shape, &eye, size)

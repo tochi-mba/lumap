@@ -447,8 +447,8 @@ goes dark, one is lit white, the camera finds it, and its place is put on any sc
 projector and surface. With no body it is every lamp that is switched on (with no lamp chosen,
 the one controller); <code>{&quot;pad&quot;: &quot;Shelf&quot;}</code> is one, by its name, its id or its number as a lamp. It
 returns <code>{&quot;ok&quot;: true, &quot;location&quot;: ..., &quot;lamps&quot;: [...]}</code>: <code>location</code> is the place of the first
-lamp that has one, and <code>lamps</code> has every lamp with its <code>number</code>, <code>id</code>, <code>name</code>, <code>here</code> and
-<code>location</code>. Places are kept in the show (<code>[[game.lamps]]</code>, or <code>[game].controller_location</code>
+lamp that has one, and <code>lamps</code> has every lamp with its <code>number</code>, <code>id</code>, <code>name</code>, <code>here</code>,
+<code>location</code> and <code>stands</code> (what its card says of the place). Places are kept in the show (<code>[[game.lamps]]</code>, or <code>[game].controller_location</code>
 with no lamp chosen) and in <code>stage.json</code>. <code>GET /lab/state</code> has <code>game.controllers</code> (every
 controller with its name, role and battery) and <code>game.lamps</code>.</li>
 <li><code>POST /lab/preview</code> takes <code>{&quot;projector&quot;: &quot;&lt;id&gt;&quot;, &quot;png&quot;: &quot;&lt;base64 PNG&gt;&quot;, &quot;seconds&quot;: 1.2}</code>,

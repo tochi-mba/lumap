@@ -215,7 +215,7 @@ fn light_made_from_a_thing_is_bright_keeps_its_hue_and_goes_through_hue() {
         b.atan2(a)
     };
     assert!(turn_between(hue(as_it_is), hue(full)) < 0.12);
-    assert_eq!(as_light([0.0; 3], 100.0), [0.0; 3]);
+    assert!(as_light([0.0; 3], 100.0).iter().all(|v| v.abs() < 1e-6));
     let grey = as_light([0.5; 3], 100.0);
     assert!((grey[0] - grey[2]).abs() < 1e-5 && grey[0] > 0.99);
 

@@ -425,7 +425,7 @@
 "warmth":["Warmth","Colour temperature in Kelvin (1800 to 6500 K) for white and solid Light tiles, from deep candlelight to neutral daylight."],
 "tool-stage":["Tool stage","Temporary non-destructive overlay where Set up alignment patterns run over your show and exit cleanly in one click leaving measurements intact."],
 "last-light":["Last Light","A light to fall asleep by: a sunset at bedtime that rests last on your shelves, a small amber night glow, and a slow morning that starts at sunrise or 08:00, whichever is later, or ends at the time you ask to be woken."],
-"borrow-a-colour":["Borrow a Colour","Samples colour from an object or photo and spills it across your room's walls as a flowing ambient fill."],
+"borrow-a-colour":["Borrow a Colour","Light that takes its colour from a thing you hold in a ring on the wall, or from a photo or a colour you pick."],
 "match-object":["Match object","Phone camera colour sampler (with automatic LAN HTTP photo fallback) that extracts primary, accent, and shadow swatches into the room."],
 "bedside-nightstand-dock":["Bedside Nightstand Dock","Ultra-dim pure-black OLED phone screen (/dock) with zero blue light and four giant thumb quadrants for bedside control."],
 "path-light-60-s":["Path Light (60 s)","A low warm amber glow over the ambient scene, never over a live show, for 60 seconds after dark, triggerable from Nightstand Dock or stand-up automations."],

@@ -6,7 +6,7 @@ use super::super::{
     CompositeCameraBackend, FakeCamera,
 };
 use super::*;
-use crate::{FrameSource, SourceError, Standby};
+use crate::{SourceError, Standby};
 use lumap_core::project::CameraKind;
 use std::net::TcpListener;
 use std::time::{Duration, Instant};

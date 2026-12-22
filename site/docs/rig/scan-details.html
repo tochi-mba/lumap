@@ -183,6 +183,8 @@
           <li class="level-2"><a href="#when-a-new-scan-replaces-the-old-one">When a new scan replaces the old one</a></li>
           <li class="level-2"><a href="#removing-scans-nothing-uses">Removing scans nothing uses</a></li>
           <li class="level-3"><a href="#put-a-removed-scan-back">Put a removed scan back</a></li>
+          <li class="level-2"><a href="#photos-kept-with-a-scan">Photos kept with a scan</a></li>
+          <li class="level-2"><a href="#when-the-end-of-the-light-cannot-be-found">When the end of the light cannot be found</a></li>
           <li class="level-2"><a href="#how-the-scan-checks-itself">How the scan checks itself</a></li>
           <li class="level-2"><a href="#what-counts-as-an-edge">What counts as an edge</a></li>
           <li class="level-2"><a href="#relief-and-the-lens-bend">Relief and the lens bend</a></li>
@@ -311,6 +313,40 @@ copied to another drive. Nothing else in the small file beside it is believed.</
 </ul>
 <p>If a file of the scan is open in another program, Windows refuses the move. Nothing has changed then:
 close the program and press the button again.</p>
+<h2 id="photos-kept-with-a-scan">Photos kept with a scan <a class="heading-link" href="#photos-kept-with-a-scan" aria-label="Link to: Photos kept with a scan"><span aria-hidden="true">#</span></a></h2>
+<p>With <em>Keep this scan's photos</em> ticked, a scan writes each photo as it takes it, without losing any
+detail, into a folder <code>tape</code> inside the projector's scan folder. A file beside them, <code>tape.toml</code>,
+says of each photo what the projector showed, which round it belongs to (a scan starts over when
+lumap turns its light down or the camera moves), how bright the projector was, how far the camera
+had moved and what the camera was set to. Photos a scan took again and did not use are kept as well.
+A <a class="term" data-term="projector-drift" href="calibration-studio.html">drift check</a>, a <a class="term" data-term="close-up" href="#how-the-scan-checks-itself">close-up</a> and a <a class="term" data-term="walkaround" href="several-cameras.html#walkaround">walkaround</a> spot keep none, and with several cameras only the photos
+of the main one are kept.</p>
+<p><em>Read this scan again</em> gives the same readings, bit for bit, in the same version of lumap. If the
+camera was nudged or turned since, and lumap moved the scan along, the new reading is moved the same
+way. What other cameras saw is taken over from the scan the show has; close-up readings are not, so
+sharpen the unsure spots again afterwards. The new scan has the photos too. They take no more room
+where the disk can give one file two names.</p>
+<p>It is greyed, with the reason, when:</p>
+<ul>
+<li>a show runs (deleting is greyed then too);</li>
+<li>lumap was closed or the computer went off while the photos were being written, so they stop part-way;</li>
+<li>some photos are missing or damaged, or a newer lumap kept them.</li>
+</ul>
+<p>lumap also refuses, and says why, while another scan runs, when the projector has another size now, and
+when the camera was turned so that the photos do not show all it sees.</p>
+<p><strong>Where the photos go.</strong> Photos of a show that was never saved move into its scan folder with the first
+save. <em>Save As</em> leaves them with the old show and says so. An exported or saved room, and a show a room
+is loaded into, never have them. If you copy the show and its <code>.scan</code> folder yourself, the photos in it
+are copied too: delete them first when the copy is for somebody else. <em>Remove unused scans...</em> counts
+them in a scan's size and moves them with it; <em>Delete the photos</em> finds them there as well. Stopping a
+scan, or keeping the old one when it asks, deletes the new photos.</p>
+<p><strong>Room on the disk.</strong> lumap starts keeping photos only with 500 MB free. It never waits for the disk
+during a scan: when the disk refuses or falls behind, the photos are given up and the result says so.</p>
+<h2 id="when-the-end-of-the-light-cannot-be-found">When the end of the light cannot be found <a class="heading-link" href="#when-the-end-of-the-light-cannot-be-found" aria-label="Link to: When the end of the light cannot be found"><span aria-hidden="true">#</span></a></h2>
+<p><a class="term" data-term="room-effect" href="../design/room-effects.html">Room effects</a> fade out before the place where the projector's light ends. When the camera read less than
+5 % of the projector's picture, lumap cannot tell where that is and uses the whole picture, so effects
+may show its edge. The result then says so. Darken the room or face the wall more squarely, then scan
+again.</p>
 <h2 id="how-the-scan-checks-itself">How the scan checks itself <a class="heading-link" href="#how-the-scan-checks-itself" aria-label="Link to: How the scan checks itself"><span aria-hidden="true">#</span></a></h2>
 <p>When a scan ends, lumap looks over what it read before it says
 it is done. It cuts the projector's picture into squares of about 64 pixels and scores each for

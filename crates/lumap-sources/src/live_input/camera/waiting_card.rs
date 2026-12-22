@@ -72,7 +72,7 @@ mod tests {
         };
         assert!(lit(100, 170) > 2000, "the title");
         assert!(lit(195, 222) > 500 && lit(231, 258) > 300, "the lines");
-        let font = crate::banner::font().expect("it is built in");
+        let font = crate::banner::font().unwrap();
         for (words, size) in [
             ("Waiting for you", 60.0),
             (LINES[0], 21.0),

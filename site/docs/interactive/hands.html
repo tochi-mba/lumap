@@ -180,7 +180,8 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#hands">Hands</a></li>
-          <li class="level-2"><a href="#try-your-hand">Try your hand</a></li>
+          <li class="level-2"><a href="#try-your-hands">Try your hands</a></li>
+          <li class="level-2"><a href="#when-a-hand-is-not-seen">When a hand is not seen</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -198,7 +199,7 @@ moment, up to a third of a second, is still the same hand when it comes back.</p
 <p><strong>Paint with your hand</strong> (Design, the <em><a class="term" data-term="room-effect" href="../design/room-effects.html">Room FX</a></em> group of the <strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong>). Pinch thumb and finger to
 draw and open your hand to stop. Keep a fist closed for a second to wipe the paint: a ring closes
 round your hand meanwhile, and opening it stops that. Undo (<kbd>Ctrl+Z</kbd>) brings the paint back, in a live show
-too. Its panel has <em>Draw at this computer</em>: choose
+too (there the closing ring is on the wall only with <em>Show the ring in a live show</em> on). Its panel has <em>Draw at this computer</em>: choose
 a <em>Drawing webcam</em> (a webcam on the desk, facing you) and draw in its mirrored preview. The scan
 stays <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibrated</a> to the wall camera; with a separate drawing webcam its whole picture stands for
 the projector's whole picture. <em>Clear the paint</em> wipes it too, and Undo brings that back as well.</p>
@@ -206,24 +207,44 @@ the projector's whole picture. <em>Clear the paint</em> wipes it too, and Undo b
 turn on <em><a class="term" data-term="edit-on-the-wall" href="../design/canvas.html">Edit on the wall</a></em>; once the projector has a scan, <em>Hands</em> appears beside it. Pinch near a corner on the real wall to grab it, move, and open your
 hand to let go: one undo step per grab. The corner stays as far from your hand as it was, so it does
 not jump, and a pinch shorter than a fifth of a second grabs nothing. It moves the corners of four-corner surfaces only.</p>
-<h2 id="try-your-hand">Try your hand <a class="heading-link" href="#try-your-hand" aria-label="Link to: Try your hand"><span aria-hidden="true">#</span></a></h2>
-<p><em>Try your hand</em> shows the camera's picture with the points lumap follows on your hand, says whether
-it sees the hand and what to do when it does not, and names the sign you make. The button is in
-three places: in the panel of paint drawn by hand, beside <em>Hands</em> above the canvas, and on the
-<em>Camera</em> card (Perform, <em>Control</em> tab). A mark beside it says the same in a few words, while
-something follows hands.</p>
-<p><em>Follow hands</em> in that window switches all of it off: no hand draws, moves a corner or makes a sign
-until you turn it on again or start lumap anew. <em>Bring the paint back</em> is there after a wipe, and on
-the bar of a live show. Going live closes the window.</p>
-<p><strong>What it says, and what helps.</strong> With no hand seen, hold one hand up, open, where the camera can
-see it, or come closer. When your hand is small in the picture, come closer: how near depends on the
-camera's lens. When it is too dark, turn on a light. When the camera stopped, wake the phone or
-check the cable. A camera more than 0.4 seconds late still works, and everything shows that much
-later: move slowly, or use a webcam on a cable.</p>
-<p><strong>What can go wrong.</strong> If the models are missing, or the build has no hand tracking, the paint
-panel says <em>Hands cannot be followed here</em> and why (which model is missing from which folder),
-and <em><a class="term" data-term="paint-with-light" href="../design/room-effects.html">Paint with light</a></em> still works. Hands are tracked in the camera's picture, so a hand the
-camera cannot see clearly (backlit, far away, half out of frame) is not followed.</p>
+<h2 id="try-your-hands">Try your hands <a class="heading-link" href="#try-your-hands" aria-label="Link to: Try your hands"><span aria-hidden="true">#</span></a></h2>
+<p><em>Try your hands</em> is a window to practise in. Nothing in the show changes while it is open: no hand
+draws, wipes, moves a corner, plays a game or starts anything, and <em><a class="term" data-term="camera-learn" href="zones-and-gestures.html">Camera learn</a></em> waits. If you
+still make a sign as you close it, that one starts nothing either.</p>
+<p><strong>Where.</strong> In the panel of paint drawn by hand, beside <em>Hands</em> above the canvas, on the <em>Camera</em>
+card (Perform, <em>Control</em> tab), and beside the sign an <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> waits
+for. A mark beside the first three says how it goes in a few words, while something follows hands.</p>
+<p><strong>What you see.</strong> The camera's picture, with the points and bones lumap follows on each hand. Each
+hand has a number, which it keeps until it leaves the picture. A white ring marks the hand that
+draws and makes signs, and shows where it points. Under its number stand the sign it makes and a line
+that fills while you hold it: when the line is full, the sign counts. The <em>Camera</em> card and the
+<em>Drawing webcam</em> show the same marks. No picture is kept or sent.</p>
+<p><strong>Signs.</strong> Seven small drawings show how each sign is made: pinch, open hand, fist, swipe left, swipe
+right, thumbs up and point. Each gets a tick once lumap has read it from you.</p>
+<p><strong>Switches.</strong> <em>Follow hands</em> turns all of it off: no hand draws, moves a corner or makes a sign until
+you turn it on again or start lumap anew. <em>Show the ring in a live show</em> is off at first: the ring
+that marks your hand on the wall is there while you <a class="term" data-term="show-maker" href="../perform/show-maker.html">make the show</a>, and gone when you go live. Turn
+it on if you paint in front of people and want to see where your hand is. It is kept with the show,
+and Undo takes it back. <em>Bring the paint back</em> is there after a wipe, and on the bar of a live show.
+<em>Done</em> or <kbd>Escape</kbd> closes the window, and so does going live.</p>
+<h2 id="when-a-hand-is-not-seen">When a hand is not seen <a class="heading-link" href="#when-a-hand-is-not-seen" aria-label="Link to: When a hand is not seen"><span aria-hidden="true">#</span></a></h2>
+<p>One line under the picture says what is most in the way. It stays for about a second, so that you
+can read it, but a hand that is found shows at once.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: When a hand is not seen"><table class="api-table">
+<thead><tr><th scope="col">It says</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td>No hand seen</td><td>Hold one hand up, open, where the camera can see it, or come closer</td></tr>
+<tr><td>Come closer</td><td>Your palm, from the wrist to the knuckles, is too short in the picture. The line gives its length and the length it needs: a fortieth of the picture's longer side, which is 32 pixels of 1280. How near that is depends on the camera's lens</td></tr>
+<tr><td>It is too dark</td><td>Turn on a light</td></tr>
+<tr><td>The camera is late</td><td>It is more than 0.4 seconds behind, and the line says by how much. Everything your hand does shows that much later: move slowly, or use a webcam on a cable</td></tr>
+<tr><td>Not in front of the picture on the wall</td><td>The scan knows only the part of the wall that the projector lights: move your hand there</td></tr>
+<tr><td>Scan the room first</td><td>Signs work without a scan. Drawing on the wall and moving corners need one made with this camera</td></tr>
+<tr><td>The camera has moved</td><td>Put it back where it was, or scan again</td></tr>
+<tr><td>The camera stopped</td><td>Wake the phone, or check the cable</td></tr>
+<tr><td>Hands cannot be followed here</td><td>The hand files are missing, or this lumap was built without hand tracking. The line names what is missing, and <em>Get the lumap installer</em> opens the page to get it. <em><a class="term" data-term="paint-with-light" href="../design/room-effects.html">Paint with light</a></em> works without them</td></tr>
+</tbody></table></div>
+<p>Hands are tracked in the camera's picture, so a hand that is backlit, far away or half out of the
+picture may not be found.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>

@@ -462,7 +462,7 @@ pub fn shared(
         device
     };
     names::remember(device);
-    if let Some(why) = allowed::refusal(backend.scope(), device) {
+    if let Some(why) = refusal(backend.scope(), device) {
         return Err(camera_error(&redact_url(device), why));
     }
     let running = {

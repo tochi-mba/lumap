@@ -228,12 +228,12 @@ Also: ffplay, ffprobe.
 
 More about it: [Files, settings and updates](../get-started/files.md#where-ffmpeg-comes-from).
 
-Used on: [Wi-Fi cameras](../rig/action-camera.md), [Images, video and other content](../design/media.md), [Ambient sound](../ambient/sound.md), [Music](../perform/music.md), [Go live](../perform/go-live.md), [Record the show](../perform/recording.md).
+Used on: [The camera](../rig/camera.md), [Wi-Fi cameras](../rig/action-camera.md), [Images, video and other content](../design/media.md), [Ambient sound](../ambient/sound.md), [Music](../perform/music.md), [Go live](../perform/go-live.md).
 
 <details>
-<summary>and 3 more</summary>
+<summary>and 4 more</summary>
 
-[Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
+[Record the show](../perform/recording.md), [Platforms](platforms.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md).
 
 </details>
 
@@ -428,7 +428,7 @@ Also: DualShock 4, DualShock.
 
 More about it: [Controllers](../rig/controllers.md#where-controllers-come-from).
 
-Used on: [Sticks and rumble](../rig/sticks-and-rumble.md), [What's new in lumap 0.14](whats-new/0-14.md).
+Used on: [Sticks and rumble](../rig/sticks-and-rumble.md), [Controllers as lamps](../ambient/controller-lamps.md), [What's new in lumap 0.14](whats-new/0-14.md).
 
 ### DS4Windows
 
@@ -670,7 +670,7 @@ Also: Snap to edges, Make level, Square to the object, Square as I see it.
 
 More about it: [The whole room](../design/whole-room.md#map-with-the-wall).
 
-Used on: [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
+Used on: [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Align, lock and order](../design/align-lock-order.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
 ### Balance levels
 
@@ -1389,7 +1389,7 @@ A slower scan that takes each photo with more care and reads fainter stripes, fo
 
 More about it: [Scan in daylight](../rig/scan-daylight.md).
 
-Used on: [Several cameras](../rig/several-cameras.md).
+Used on: [Several cameras](../rig/several-cameras.md), [Scan the room](../rig/scan.md).
 
 ### Quick Scan
 
@@ -1456,7 +1456,7 @@ Also: Check projector drift, drift check.
 
 More about it: [The Calibration Studio](../rig/calibration-studio.md).
 
-Used on: [Scan the room](../rig/scan.md), [Platforms](platforms.md), [System requirements](requirements.md), [The lab](../developers/lab.md).
+Used on: [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Platforms](platforms.md), [System requirements](requirements.md), [The lab](../developers/lab.md).
 
 ### alignment check
 
@@ -1672,6 +1672,8 @@ Used on: [The content library](../design/library.md), [What's new in lumap 0.16]
 A room effect: fireflies settle on the shelves and in the corners, and come to flash together.
 
 More about it: [Room effects](../design/room-effects.md#settings-and-the-physics-effects).
+
+Used on: [Controllers as lamps](../ambient/controller-lamps.md).
 
 ### Letters
 
@@ -2305,9 +2307,9 @@ More about it: [Automations](../ambient/automations.md).
 Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Controllers](../rig/controllers.md), [Style packs](../design/style-packs.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md).
 
 <details>
-<summary>and 10 more</summary>
+<summary>and 11 more</summary>
 
-[The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Co-Pilot](../interactive/co-pilot.md), [Zones and gestures](../interactive/zones-and-gestures.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
+[The ambient scene](../ambient/room-switch.md), [Parts of the day](../ambient/day-parts.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Co-Pilot](../interactive/co-pilot.md), [Zones and gestures](../interactive/zones-and-gestures.md), [Paint and grab with your hand](../interactive/hands.md), [OSC addresses](osc.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -2359,7 +2361,7 @@ A web address that another service calls when something happens, so that lumap h
 
 More about it: [Automations](../ambient/automations.md#let-another-service-start-a-rule).
 
-Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [The camera](../rig/camera.md), [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### notification
 
@@ -2815,7 +2817,7 @@ Ties a place in the camera's picture, or a sign of your hand, to a control in lu
 
 More about it: [Zones and gestures](../interactive/zones-and-gestures.md).
 
-Used on: [Automations](../ambient/automations.md), [OSC and MIDI](../perform/control.md).
+Used on: [Automations](../ambient/automations.md), [Paint and grab with your hand](../interactive/hands.md), [OSC and MIDI](../perform/control.md).
 
 ### hand model
 
@@ -3024,7 +3026,7 @@ Also: Make the show.
 
 More about it: [The show maker](../perform/show-maker.md).
 
-Used on: [Automations](../ambient/automations.md), [Music](../perform/music.md), [The lab](../developers/lab.md).
+Used on: [Automations](../ambient/automations.md), [Paint and grab with your hand](../interactive/hands.md), [Music](../perform/music.md), [The lab](../developers/lab.md).
 
 ### hits
 

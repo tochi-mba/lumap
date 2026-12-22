@@ -187,6 +187,7 @@
           <li class="level-2"><a href="#when-the-camera-is-on">When the camera is on</a></li>
           <li class="level-2"><a href="#where-the-pictures-go">Where the pictures go</a></li>
           <li class="level-3"><a href="#agreed-to-on-this-computer-for-this-show">Agreed to on this computer, for this show</a></li>
+          <li class="level-3"><a href="#a-camera-at-an-address-waits-for-your-yes">A camera at an address waits for your yes</a></li>
           <li class="level-2"><a href="#standard-webcam-vs-optional-dark-room-depth-sensors">Standard webcam vs optional dark-room depth sensors</a></li>
           <li class="level-2"><a href="#use-my-phone">Use my phone</a></li>
         </ul>
@@ -342,6 +343,47 @@ still has it on at home. Only a switch you change here is saved as you set it.</
 <p>The addresses a show's rules may call are agreed to in the same way, and kept in
 <code>this-computer.toml</code> beside <code>consents.toml</code>: see
 <a class="term" data-term="automation" href="../ambient/automations.html#what-a-show-may-call-from-your-computer">Automations</a>.</p>
+<h3 id="a-camera-at-an-address-waits-for-your-yes">A camera at an address waits for your yes <a class="heading-link" href="#a-camera-at-an-address-waits-for-your-yes" aria-label="Link to: A camera at an address waits for your yes"><span aria-hidden="true">#</span></a></h3>
+<p>A network camera, a Wi-Fi camera and an <a class="term" data-term="action-camera" href="action-camera.html">action camera</a> are each an address, and a show file
+someone sent you could name any address in your home. So lumap calls none of them before
+somebody at this computer has said yes to that address.</p>
+<ul>
+<li>Opening such a show asks once, in the window <em>This show asks for your say</em>, with a box for
+each camera and its whole address. The address that wakes a camera is named there too. Tick the
+ones that are yours and press <strong>Save my choices</strong>.</li>
+<li>A yes counts for every show on this computer, and lumap does not ask about that camera
+again. It opens by itself from then on, in a room that starts with the computer too. Typing an
+address yourself, or adding a camera lumap found on your network, counts as a yes.</li>
+<li>Your own shows from before this version are asked about once, because lumap cannot tell who
+made them. Before you leave a room to start by itself, open its show once and answer.</li>
+<li>Until you answer, the camera says <em>Waiting for you</em>, with <strong>Answer now</strong>. Its content on the
+wall says so too, on a card that names neither the camera nor its address. Nothing is sent to
+the camera, and everything else in the show plays. If you say no, the content is dark and the
+camera says <em>Not allowed</em>, with <strong>Allow</strong> beside it.</li>
+<li>During a show lumap never asks. The question comes when the show is over. A room that starts by
+itself leaves a notice on the editor's screen that names the camera.</li>
+<li>The address is compared whole. If the port, the path or what follows a <kbd>?</kbd> changes, lumap
+asks again. A camera's answer that sends lumap on to another address is not followed, except by
+an RTSP camera, or with your own <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> if it is too old to be told not to. A camera that says
+where its picture is when it is woken is not taken at its word either: if that is another port or
+path, lumap asks you about it first.</li>
+<li>A playlist address, such as one ending in <code>.m3u8</code>, is not opened, because a playlist can send
+lumap to any address. The camera then says so. Give it the camera's <code>rtsp://</code> address instead, or
+the address of its MJPEG picture.</li>
+<li>To change an answer, open <strong>Smart Home &amp; Webhooks</strong> in Controllers. <em>What this show may call</em>
+lists each camera with <strong>Allow</strong> and <strong>Stop allowing</strong>, and <em>Stop allowing</em> ends its picture at
+once. For an action camera that ends the connection as well, so to have its picture back you allow
+it again and restart the camera.</li>
+<li>Only a person at the computer can answer. The lab's clicks there are refused, and so are a phone's
+while it moves this computer's pointer.</li>
+<li>If lumap cannot write your answer to the settings folder, it counts until you close the show. lumap
+says so, and asks again next time. If the file of answers is found damaged, lumap says that too and
+asks about every camera again.</li>
+<li>The answers are kept on this computer and never in the show, so a show you send on takes no
+yes with it. <code>lumap render</code> goes by the same answers: a camera you have not allowed is not
+opened, and the command says so.</li>
+</ul>
+<p>A webcam plugged into this computer has no address, so lumap never asks about it.</p>
 <h2 id="standard-webcam-vs-optional-dark-room-depth-sensors">Standard webcam vs optional dark-room depth sensors <a class="heading-link" href="#standard-webcam-vs-optional-dark-room-depth-sensors" aria-label="Link to: Standard webcam vs optional dark-room depth sensors"><span aria-hidden="true">#</span></a></h2>
 <p>Standard RGB webcams are what lumap uses, and they need no extra drivers, adapters, or sidecars on
 Windows, macOS, or Linux.</p>

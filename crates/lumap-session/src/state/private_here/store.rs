@@ -289,7 +289,8 @@ impl Here {
         let answer: Answer = Arc::new(change);
         let now = Arc::clone(&answer);
         // One wait for the file is enough: what failed a moment ago would wait again.
-        let hurry = std::mem::replace(&mut self.hurry, self.hurry || self.not_kept);
+        let hurry = self.hurry;
+        self.hurry |= self.not_kept;
         let done = self.change(move |c| now(c));
         self.hurry = hurry;
         if let Err(why) = done {

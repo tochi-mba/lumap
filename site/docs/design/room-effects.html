@@ -184,6 +184,7 @@
           <li class="level-2"><a href="#effects-fade-before-the-border-of-the-picture">Effects fade before the border of the picture</a></li>
           <li class="level-2"><a href="#light-on-the-rooms-edges">Light on the room's edges</a></li>
           <li class="level-2"><a href="#light-and-relief">Light and relief</a></li>
+          <li class="level-2"><a href="#effects-that-play-round-a-controller">Effects that play round a controller</a></li>
           <li class="level-2"><a href="#settings-and-the-physics-effects">Settings and the physics effects</a></li>
           <li class="level-2"><a href="#colour-and-big-moments">Colour and big moments</a></li>
           <li class="level-3"><a href="#big-moment-now">Big moment now</a></li>
@@ -270,13 +271,26 @@ is out of focus. Each says why.</li>
 <h2 id="light-and-relief">Light and relief <a class="heading-link" href="#light-and-relief" aria-label="Link to: Light and relief"><span aria-hidden="true">#</span></a></h2>
 <p>Four more draw light on the room's shape from the scan alone,
 no camera needed: <em>Relief contours</em> (contour lines over whatever stands off the wall, lit by a
-lamp that drifts, or by the controller once it is located), <em>Tesla arcs</em> (lightning between the
+lamp that drifts, or by a controller standing in the room), <em>Tesla arcs</em> (lightning between the
 room's corners, ledge ends and peaks, reaching for the controller, which feels a light tap when
 one strikes it), <em>Kintsugi</em> (waves of molten gold along the room's edges and depth steps, from
 the controller or one anchor after another; a trigger starts a new wave) and <em>Shadow portals</em>
 (the rims of the projector's cast shadows burn and shed embers; with none, the depth steps or
 edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with <em>Live camera
 reaction</em> on, answers to people's shadows too.</p>
+<h2 id="effects-that-play-round-a-controller">Effects that play round a controller <a class="heading-link" href="#effects-that-play-round-a-controller" aria-label="Link to: Effects that play round a controller"><span aria-hidden="true">#</span></a></h2>
+<p><em><a class="term" data-term="relief-contours" href="#light-and-relief">Relief contours</a></em>, <em>Tesla arcs</em>, <em>Kintsugi</em>, <em>Cascade and pool</em>, <em>Bioluminescent overgrowth</em>,
+<em>Room wave tank</em> and <em>Perching fireflies</em> play round a game controller that stands in the room. They
+run without one too.</p>
+<ul>
+<li><strong>Give it a place.</strong> While no controller has one, the effect's settings show <em>Place a controller</em>.
+Press it, point the controller at the spot where it will stand and pull the trigger. With no
+controller connected, or one that cannot point, click the spot on the canvas.</li>
+<li><strong>Or just point.</strong> A controller with no place is followed: hold its trigger, and the effect comes to
+where you point until you let go.</li>
+</ul>
+<p>A place the camera found always wins over pointing. See
+<a href="../ambient/controller-lamps.html">Controllers as lamps</a> for all of it.</p>
 <h2 id="settings-and-the-physics-effects">Settings and the physics effects <a class="heading-link" href="#settings-and-the-physics-effects" aria-label="Link to: Settings and the physics effects"><span aria-hidden="true">#</span></a></h2>
 <p>A room effect's source also carries four settings, in the project file and live as
 <code>/source/&lt;id&gt;/intensity</code> (0 to 1, 0.75 when not given), <code>/source/&lt;id&gt;/audio_react</code> (how far
@@ -298,7 +312,7 @@ and die in its <a class="term" data-term="blind-spot" href="../rig/several-camer
 the tops of the ledges and in the corners, the darker the wall the better, and come to flash
 together. For all four, <em>intensity</em> sets how much there is and how bright, the beat (by
 <code>audio_react</code>) sends a surge of foam, a bloom of flowers, a wave or tighter flashing, a
-controller located on the projector is a fountain, a sun the vines lean toward, a humming
+controller with a place on the projector is a fountain, a sun the vines lean toward, a humming
 subwoofer or a lantern half the fireflies circle (the <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Practice wall</a>'s light pointer stands
 in for it), and with <code>camera_react</code> on people's shadows and hands deflect the water, shed
 pollen from the vines, push waves and scatter the fireflies. With <code>respect_clutter</code> on
