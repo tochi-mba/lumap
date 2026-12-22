@@ -194,6 +194,7 @@ impl Editor {
         // What was changed live is in the file with the rest. Left waiting, it would be written
         // over what is changed and saved after this, when the show ends.
         self.kept.clear();
+        self.kept.saved_by_hand(path);
         self.dirty = false;
         self.note_what_is_in_the_file();
         self.autosave.mark_saved(Instant::now());

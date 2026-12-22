@@ -630,6 +630,8 @@ impl LumapApp {
             self.request(action);
             return self.editor.pending.is_none() && !self.party.asks();
         }
+        // A fader moved live a moment ago is not waited for: the show may have no later.
+        self.editor.write_kept(f64::MAX);
         match action {
             Pending::Close => {
                 self.leave_lights_on();
@@ -638,6 +640,13 @@ impl LumapApp {
                 true
             }
             Pending::InstallUpdate => {
+                // As closing does: installing ends this lumap, and what is only in its memory.
+                if !self.editor.show_mode {
+                    self.editor.write_kept(f64::INFINITY);
+                    if self.editor.close_would_lose() {
+                        return false;
+                    }
+                }
                 let moment = self.update_moment(Instant::now());
                 if let Some(message) = self.updater.request(
                     &mut self.settings.update,

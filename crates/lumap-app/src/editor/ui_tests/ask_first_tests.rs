@@ -180,33 +180,43 @@ fn closing_a_live_show_modal_keep_and_stop_and_dont_ask() {
     assert!(Settings::load_from(&path).unwrap().allow_close_during_show);
 }
 
-/// A show a playlist played before this one was changed live, and neither its folder nor lumap's
-/// own could be written: closing says so and waits, and the next close tries again.
-#[test]
-fn closing_says_when_what_was_changed_live_in_an_earlier_show_is_kept_nowhere() {
+/// Turns the first projector's right soft edge to 0.35 from a controller.
+fn soft_edge() -> lumap_core::params::ParamPatch {
+    lumap_core::params::ParamPatch {
+        address: lumap_core::params::ParamAddress::parse("/output/left/blend/right/width").unwrap(),
+        value: ParamValue::Number(0.35),
+    }
+}
+
+/// A live show whose playlist played `a.lumap.toml` before: that one was changed live, and neither
+/// its folder nor lumap's own could be written. With the file of that show.
+fn after_a_show_kept_nowhere(dir: &std::path::Path) -> (Editor, PathBuf) {
     use crate::autosave::safety_copies;
-    use lumap_core::params::{ParamAddress, ParamPatch};
-    let _settings = settings_guard();
-    let dir = tempfile::tempdir().unwrap();
-    let show = dir.path().join("stick").join("a.lumap.toml");
+    let show = dir.join("stick").join("a.lumap.toml");
     demo_project().save(&show).unwrap();
     let mut before = Editor::open(&show).unwrap();
     before.show_mode = true;
-    std::fs::rename(dir.path().join("stick"), dir.path().join("unplugged")).unwrap();
+    std::fs::rename(dir.join("stick"), dir.join("unplugged")).unwrap();
     for taken in safety_copies(&show) {
         std::fs::create_dir_all(taken.parent().unwrap()).unwrap();
         std::fs::write(taken, "in the way").unwrap();
     }
-    let patch = ParamPatch {
-        address: ParamAddress::parse("/output/left/blend/right/width").unwrap(),
-        value: ParamValue::Number(0.35),
-    };
-    assert!(before.handle_control(&patch, 1.0));
+    assert!(before.handle_control(&soft_edge(), 1.0));
     before.leave_the_wall();
     let mut now = Editor::new(demo_project(), None);
     now.adopt_services(&mut before);
     now.show_mode = true;
     now.go_on_in_playlist();
+    (now, show)
+}
+
+/// Closing says so and waits, and the next close tries again.
+#[test]
+fn closing_says_when_what_was_changed_live_in_an_earlier_show_is_kept_nowhere() {
+    use crate::autosave::safety_copies;
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let (now, show) = after_a_show_kept_nowhere(dir.path());
     let mut h = harness(now);
 
     close_the_window(&mut h);
@@ -227,6 +237,39 @@ fn closing_says_when_what_was_changed_live_in_an_earlier_show_is_kept_nowhere() 
     close_the_window(&mut h);
     let copy = safety_copies(&show).next().unwrap();
     let kept = lumap_core::project::Project::load(&copy).unwrap();
+    assert_eq!(kept.outputs[0].blend.right.width, 0.35);
+}
+
+#[test]
+fn installing_an_update_waits_as_closing_does_for_what_is_kept_nowhere() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let (now, _) = after_a_show_kept_nowhere(dir.path());
+    let mut h = harness(now);
+    h.state_mut().editor.exit_show_mode();
+    h.state_mut().editor.problem = None;
+    assert!(!h.state_mut().perform(Pending::InstallUpdate));
+    assert!(!h.state().close_confirmed);
+    let said = h.state().editor.problem.clone().unwrap();
+    assert!(said.contains("not kept anywhere"), "{said}");
+}
+
+#[test]
+fn another_show_opened_from_a_live_one_does_not_drop_the_last_change() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let show = dir.path().join("a.lumap.toml");
+    let other = dir.path().join("b.lumap.toml");
+    demo_project().save(&show).unwrap();
+    demo_project().save(&other).unwrap();
+    let mut h = harness(Editor::open(&show).unwrap());
+    let app = h.state_mut();
+    app.editor.show_mode = true;
+    let clock = app.editor.sources.time();
+    assert!(app.editor.handle_control(&soft_edge(), clock));
+    // Within the two seconds a fader has to settle.
+    assert!(app.perform(Pending::Open(other)));
+    let kept = lumap_core::project::Project::load(&show).unwrap();
     assert_eq!(kept.outputs[0].blend.right.width, 0.35);
 }
 

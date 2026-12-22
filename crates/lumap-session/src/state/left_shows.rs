@@ -108,15 +108,11 @@ impl Left {
 
     /// Writes the safety copy that could not be written before, under a free name.
     fn try_a_copy(&mut self) {
-        self.copy = autosave::safety_copies(&self.path)
-            .find(|copy| copy.symlink_metadata().is_err())
-            .filter(|copy| match autosave::write(&self.file, copy, &self.by) {
-                Ok(()) => true,
-                Err(e) => {
-                    log::warn!("a show that left the wall has no safety copy: {e}");
-                    false
-                }
-            });
+        let written = autosave::write_new_safety_copy(&self.file, &self.path, &self.by);
+        self.copy = written.unwrap_or_else(|e| {
+            log::warn!("a show that left the wall has no safety copy: {e}");
+            None
+        });
     }
 }
 
@@ -124,6 +120,16 @@ impl Kept {
     /// Takes along what the shows before left, for the editor that takes the place of `old`'s.
     pub(in crate::state) fn take_left(&mut self, old: &mut Self) {
         self.left.append(&mut old.left);
+    }
+
+    /// The person saved the show at `path` by hand: what an earlier round of it waits with is older
+    /// and is not put over that. It stays in its safety copy, as edits nobody saved do.
+    pub(in crate::state) fn saved_by_hand(&mut self, path: &Path) {
+        let older = |l: &&mut Left| l.path == path && l.waiting.waiting();
+        for left in self.left.iter_mut().filter(older) {
+            left.waiting.clear();
+            left.edited = true;
+        }
     }
 
     /// Takes the changes that wait out of here.
@@ -194,7 +200,10 @@ impl Editor {
             return;
         }
         let beside = autosave::autosave_path(&path);
-        let trouble = (self.kept.left.iter())
+        let trouble = self
+            .kept
+            .left
+            .iter()
             .filter(|l| l.path.parent() == path.parent())
             .find_map(|l| l.trouble.as_ref());
         self.safety = trouble.map(|t| t.for_another(beside));
@@ -229,7 +238,8 @@ impl Editor {
     /// The live session is over: what the shows that left the wall wait with goes into their
     /// files, one try each and none in a folder that has just failed (`failed`: this show's did).
     /// What does not go in stays in its safety copy, and that is said once. What is in no copy
-    /// either stays here, to be tried at the next call.
+    /// either stays here, to be tried at the next call. A show that is open again by hand has the
+    /// newer of the two in its window: its file is not written from here.
     pub(super) fn write_left(&mut self, failed: bool) {
         if self.kept.left.is_empty() {
             return;
@@ -241,10 +251,19 @@ impl Editor {
             .into_iter()
             .collect();
         let (mut in_copy, mut nowhere) = (Vec::new(), Vec::new());
+        // Before any show's folder is touched: one that does not answer can hold this thread until
+        // the watchdog starts lumap again, and what is only in memory is gone then.
+        for left in &mut self.kept.left {
+            if (left.waiting.waiting() || left.edited) && !left.copy_is_there() {
+                left.try_a_copy();
+            }
+        }
         for mut left in std::mem::take(&mut self.kept.left) {
             if left.waiting.waiting() {
                 let folder = left.path.parent().unwrap_or(Path::new("")).to_path_buf();
-                let written = if dead.contains(&folder) {
+                let written = if self.path.as_ref() == Some(&left.path) {
+                    Err(NotWritten::because("the show is open again"))
+                } else if dead.contains(&folder) {
                     Err(NotWritten::because("its folder has just failed"))
                 } else {
                     left.write()
@@ -263,9 +282,6 @@ impl Editor {
             if !unwritten && !left.edited {
                 continue;
             }
-            if !left.copy_is_there() {
-                left.try_a_copy();
-            }
             if left.copy.is_none() {
                 nowhere.push(left.name());
                 self.kept.left.push(left);
@@ -282,9 +298,10 @@ impl Editor {
         if !nowhere.is_empty() {
             said.push(format!(
                 "What was changed in {} is not kept anywhere: neither the show's folder nor \
-                 lumap's own folder can be written (or the disk is full). Bring the folder back \
-                 or make room on the disk, then close lumap: it tries again first. Closing a \
-                 second time closes without it.",
+                 lumap's own folder can be written (or the disk is full, or 20 older safety \
+                 copies of the show are there). Bring the folder back or make room, then close \
+                 lumap: it tries again first. If it still cannot, closing once more closes lumap \
+                 and those changes are lost.",
                 nowhere.join(", ")
             ));
         }

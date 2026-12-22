@@ -12,7 +12,7 @@
 //! written.
 
 use super::Editor;
-use lumap_core::params::{ParamAddress, ParamPatch};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Project, ProjectError, OWN_SOURCE};
 use lumap_core::words::count;
 use std::path::Path;
@@ -96,6 +96,15 @@ pub fn keep_ambient(show: &mut Project, from: &Project) {
 #[must_use]
 pub fn kept_when_live(patch: &ParamPatch) -> bool {
     patch.address.segments().first().map(String::as_str) == Some("output")
+}
+
+/// True when `value` is what a cue that stores `stored` ends at: a fade adds up to it, so its last
+/// digit may differ.
+fn as_stored(value: &ParamValue, stored: &ParamValue) -> bool {
+    match (value, stored) {
+        (ParamValue::Number(a), ParamValue::Number(b)) => (a - b).abs() < 1e-9,
+        _ => value == stored,
+    }
 }
 
 impl Editor {
@@ -342,7 +351,8 @@ impl Editor {
     }
 
     /// True when the show holds nothing a person would miss but what is kept as changed live: it
-    /// is its file, with that, and with the values the cues, the master and Blackout set.
+    /// is its file, with that, with the master and Blackout, and with values a cue left as it
+    /// stores them. One that no cue stores, also halfway through a fade, may be a person's.
     /// `dirty` does not say so, as every value from a controller sets it. Any difference that is
     /// not explained so counts as an edit, and so does every change outside a show.
     fn nobody_edited(&self) -> bool {
@@ -354,13 +364,15 @@ impl Editor {
         };
         let open = self.for_the_file(&self.project);
         self.kept.put_in(&mut played, &open);
-        let by_cues = open.cues.iter().flat_map(|cue| cue.values.keys());
-        let moment = ["/show/master", "/show/blackout"];
-        for address in by_cues.map(String::as_str).chain(moment) {
+        let by_cues = open.cues.iter().flat_map(|cue| &cue.values);
+        let by_cues = by_cues.map(|(address, value)| (address.as_str(), Some(value)));
+        let moment = [("/show/master", None), ("/show/blackout", None)];
+        for (address, stored) in by_cues.chain(moment) {
             let Ok(address) = ParamAddress::parse(address) else {
                 continue;
             };
-            if let Some(value) = open.get_param(&address) {
+            let left = open.get_param(&address);
+            if let Some(value) = left.filter(|v| stored.is_none_or(|s| as_stored(v, s))) {
                 // One that is refused stays different, and so counts as an edit.
                 let _ = played.apply_patch(&ParamPatch { address, value });
             }

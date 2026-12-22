@@ -3,6 +3,7 @@
 
 use crate::autosave;
 use crate::state::*;
+use lumap_core::cues::Cue;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::demo_project;
 
@@ -281,4 +282,74 @@ fn another_show_in_a_folder_that_failed_is_not_tried_before_the_show_ends() {
     e.exit_show_mode();
     assert_eq!(edge(&c), 0.4);
     assert!(!copy(&c, 1).exists());
+}
+
+#[test]
+fn a_level_a_person_set_live_is_kept_though_a_cue_stores_that_address_too() {
+    let s = shows();
+    let mut show = demo_project();
+    let address = format!("/surface/{}/opacity", show.surfaces[0].id);
+    show.cues.push(Cue {
+        id: "low".into(),
+        name: String::new(),
+        fade_seconds: 0.0,
+        follow_seconds: None,
+        wait_for_go: false,
+        role: None,
+        values: [(address.clone(), ParamValue::Number(0.2))].into(),
+    });
+    unblock(&s.a);
+    show.save(&s.a).unwrap();
+    block(&s.a);
+    let level = |file: &Path| Project::load(file).unwrap().surfaces[0].opacity;
+
+    // Where the cue left it: nobody's work.
+    let mut e = live(&s.a);
+    send(&mut e, &address, 0.2, 1.0);
+    send(&mut e, EDGE, 0.35, 1.0);
+    let _ = next(&mut e, &s.b);
+    assert_eq!(level(&copy(&s.a, 1)), show.surfaces[0].opacity);
+
+    // Where a hand left it: no cue stores that.
+    let mut e = live(&s.a);
+    send(&mut e, &address, 0.6, 1.0);
+    send(&mut e, EDGE, 0.35, 1.0);
+    let _ = next(&mut e, &s.b);
+    assert_eq!(level(&copy(&s.a, 2)), 0.6);
+}
+
+/// `a` left the wall with 0.35 waiting, and was then opened by hand with its folder back.
+fn opened_again_by_hand(s: &Shows) -> Editor {
+    let mut e = live(&s.a);
+    send(&mut e, EDGE, 0.35, 1.0);
+    let mut e = next(&mut e, &s.b);
+    unblock(&s.a);
+    let mut by_hand = Editor::open(&s.a).unwrap();
+    by_hand.adopt_services(&mut e);
+    by_hand
+}
+
+#[test]
+fn what_waited_is_never_put_over_what_was_saved_by_hand_since() {
+    let s = shows();
+    let mut by_hand = opened_again_by_hand(&s);
+    by_hand.project.outputs[0].blend.right.width = 0.5;
+    by_hand.save().unwrap();
+    let mut e = Editor::open(&s.b).unwrap();
+    e.adopt_services(&mut by_hand);
+    e.write_kept(f64::INFINITY);
+    assert_eq!(edge(&s.a), 0.5);
+    assert_eq!(edge(&copy(&s.a, 1)), 0.35, "and the older is not lost");
+}
+
+#[test]
+fn the_file_of_a_show_open_in_the_window_is_not_changed_under_it() {
+    let s = shows();
+    let mut by_hand = opened_again_by_hand(&s);
+    let before = std::fs::read(&s.a).unwrap();
+    by_hand.write_kept(f64::INFINITY);
+    assert_eq!(std::fs::read(&s.a).unwrap(), before);
+    assert_eq!(edge(&copy(&s.a, 1)), 0.35);
+    let said = by_hand.problem.take().unwrap();
+    assert!(said.contains(autosave::FALLBACK_DIR), "{said}");
 }

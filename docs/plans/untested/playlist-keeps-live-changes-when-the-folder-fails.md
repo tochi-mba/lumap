@@ -100,3 +100,48 @@ Ways a person could still lose work:
 
 The real runs, and a table row for each run. Moving the writes at the end off the draw thread is
 `files-written-off-the-draw-thread`.
+
+## Second reading 2026-12-22
+
+Read only: nothing was compiled or run, also not the changes below. This replaces what "Ways a person
+could still lose work" says where the two differ. "Copy" is a file in `safety-copies`.
+
+| Case | On the disk before | What the person does | On the disk after | Lost or replaced |
+| --- | --- | --- | --- | --- |
+| A level set by hand live that a cue also stores | old file | rides it, the show leaves the wall | before: no copy held it. Now: a copy with it | fixed: only a value that some cue stores counts as the cue's |
+| Master or Blackout set by hand live | old file | moves Master, then a soft edge | the file with the edge, not the Master | **Master is gone without a question**; before this change closing asked. The to-do's and `keep.rs`'s rule; the owner's word is wanted |
+| A cue edited, a new cue, a thing renamed, a surface moved | old file | the show leaves the wall | a copy of the whole show | nothing |
+| Opened again by hand, changed, saved; then the session ends | saved file, older copy | ends the session | before: the older live change went over the saved one. Now: the saved file, and the copy | fixed (`saved_by_hand`) |
+| The same show open in the window at the end | file, copy | ends, then saves | before: the file changed under the window, and the save turned it back. Now: the file as it was, the copy, and it is said | fixed |
+| Another show opened, or a new one, less than 2 s after a fader moved live | old file | Open, New, the lab | before: the movement was gone when nobody was asked. Now: in the file, or in a copy | fixed (`perform`) |
+| Kept nowhere, then *Install and restart* | old file | installs | before: gone without a word. Now: it is said and the install waits once | fixed |
+| Kept nowhere, closed a second time | old file | closes again | the same | **lost**, and said so in plain words. No way to save it elsewhere: `show-kept-nowhere-can-be-saved-elsewhere` |
+| Kept nowhere, and lumap is started again because a live frame is stuck 20 s, or it crashes | old file | nothing | the same | **lost**: a stuck program cannot be asked |
+| A folder that does not answer, at the end of a session | copies | ends the show | the same, once it has answered | **the wall stands still**; after 20 s lumap starts again, live. On `files-written-off-the-draw-thread` (priority 1) |
+| More than 20 rounds that differ in something not explained | 20 copies | goes on | the same 20 | later rounds are in memory only, said when the session ends |
+| Two shows of one file name in two folders | two files | both changed live | two copies | nothing: the name has a number made from the whole path |
+
+Also changed: copies that are missing are written before any show's folder is touched (`write_left`),
+so a folder that does not answer finds everything else on the disk; `try_a_copy` takes its name as
+`write_new_safety_copy` does; the notice says what a second close loses.
+
+What goes into a show's file without being asked is what went there before: settings under
+`/output/`, the ambient scene and the rules (`keep.rs`, and the settings page says so of projectors).
+New is only when: also what was changed in the last two seconds, and what waited for a folder, at the
+end of the session. A corner moved from a phone and a layer's level never go in.
+
+New tests: `a_level_a_person_set_live_is_kept_though_a_cue_stores_that_address_too`,
+`what_waited_is_never_put_over_what_was_saved_by_hand_since`,
+`the_file_of_a_show_open_in_the_window_is_not_changed_under_it`; in the app
+`installing_an_update_waits_as_closing_does_for_what_is_kept_nowhere`,
+`another_show_opened_from_a_live_one_does_not_drop_the_last_change`.
+
+The tests block a folder with folders that stand where the new files go, not with mode bits: that
+holds on Windows and as root by reading. Renaming a folder on Windows fails while a file in it is
+open: `live()` waits for the thread that writes a version, but not for `look_ahead`.
+
+For the lane, first the clippy command above, then
+`cargo nextest run -p lumap-session --all-features -E 'test(/left_shows|autosave|safety_copy|opened_copy/)'` and
+`cargo nextest run -p lumap-app --all-features -E 'test(/ask_first|playlist|update_tests/)'`.
+Most likely not to compile: the chained tuples in `nobody_edited`; the closure type in
+`saved_by_hand`; the partial moves in `go_on_from`.
