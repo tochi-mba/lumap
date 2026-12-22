@@ -201,6 +201,37 @@ pub fn made_before(editor: &Editor) -> Vec<String> {
         .collect()
 }
 
+/// What plays in a show that was closed in the middle, and on which thing (`None` for the whole
+/// wall). `None` when nothing of what can be picked is on.
+#[must_use]
+pub fn worn(editor: &Editor) -> Option<(Piece, Option<Thing>)> {
+    let p = &editor.project;
+    let piece_on = |id: &str| {
+        let shown = p.surface(id).filter(|s| s.visible)?;
+        piece_of(p, &shown.source)
+    };
+    if let Some(piece) = walls(p).iter().find_map(|(_, wall)| piece_on(wall)) {
+        return Some((piece, None));
+    }
+    things(editor).into_iter().find_map(|thing| {
+        let places = map_room::places(editor, &thing.projector);
+        let place = places.into_iter().find(|p| p.index == thing.index)?;
+        let Standing::InShow(id) = place.standing else {
+            return None;
+        };
+        piece_on(&id).map(|piece| (piece, Some(thing)))
+    })
+}
+
+/// The piece that made the content `source`.
+fn piece_of(p: &Project, source: &str) -> Option<Piece> {
+    let mut every = pieces(true, false).into_iter().chain(pieces(false, false));
+    every.find(|piece| match piece {
+        Piece::Look(name) => looks::find(name).is_some_and(|l| l.source_id() == source),
+        Piece::Room(effect) => p.outputs.iter().any(|o| room_id(*effect, &o.id) == source),
+    })
+}
+
 /// Puts `piece` on the whole wall, or on the one thing `on`, in place of whatever this put there
 /// before, and selects where it plays. `made` remembers the surfaces made for things, so that
 /// only those are ever taken away again.

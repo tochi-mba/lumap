@@ -62,6 +62,7 @@ enum CommandOp {
     ToggleFocusPreview,
     ToggleDeadZones,
     ApplySpot(PathBuf),
+    FirstLight,
     OpenSettings,
     OpenHelp,
     OpenDocs(&'static str, &'static str),
@@ -388,6 +389,7 @@ fn collect_items(
         "Scan the room (every projector)", "scan room every projector", None, no_out.clone() => ScanAll;
         "Open Room Calibration Studio", "room calibration studio scan", None, None => OpenCalibrationStudio;
         "Check projector drift / alignment", "drift alignment check", None, no_surf => AlignCheck;
+        super::first_light::words::START, "first light guided first run new show projector", None, None => CommandOp::FirstLight;
         "Go live (Show Mode)", "go live show mode", Some("F10"), no_out.clone() => GoLive;
         "Flash the names", "identify projectors flash names", Some("I"), no_out => Bus(C::Identify);
         "Send to the wall", "send to the wall push canvas edits held", None, not_held => Bus(C::PushToWall);
@@ -568,7 +570,8 @@ fn execute_bus(cmd: lumap_core::command::Command, editor: &mut Editor, state: &m
 fn stays_on_the_start_page(op: &CommandOp) -> bool {
     matches!(
         op,
-        CommandOp::OpenSettings
+        CommandOp::FirstLight
+            | CommandOp::OpenSettings
             | CommandOp::OpenHelp
             | CommandOp::OpenDocs(_, _)
             | CommandOp::OpenSaveSpot
@@ -603,6 +606,7 @@ fn execute(
             editor.selection = Selection::None;
             editor.extra_selected.clear();
         }
+        CommandOp::FirstLight => actions.first_light = true,
         CommandOp::ToggleCopilot => actions.assistant_toggle = true,
         CommandOp::ReviewScanWithCopilot(proj) => {
             if let Some(id) = proj {

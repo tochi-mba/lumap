@@ -481,8 +481,7 @@ pub enum Pending {
     NewForDisplays,
     /// Open this project.
     Open(PathBuf),
-    /// Open this project and put last night back: its projector windows, master, cue, ambient
-    /// scene and workspace, never going live by itself.
+    /// Open this project and put last night back as it was, never going live by itself.
     ContinueLastNight(PathBuf),
     /// Start a new show from this saved room.
     StartFromSpot(PathBuf),
@@ -490,6 +489,8 @@ pub enum Pending {
     Demo(usize),
     /// Play the playlist from this entry.
     Playlist(usize),
+    /// First light: the guided first run, which makes a show of its own.
+    FirstLight,
 }
 
 /// Geometry operations offered by the Align menu.

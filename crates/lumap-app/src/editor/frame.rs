@@ -787,6 +787,8 @@ impl LumapApp {
         self.editor.begin_edge_glow();
         if self.editor.show_mode {
             self.live_frame(ui, &ctx, now, clock);
+        } else if self.panels.first_light.is_some() {
+            self.first_light_frame(ui, &ctx, now);
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);
         } else {

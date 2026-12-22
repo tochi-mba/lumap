@@ -301,6 +301,10 @@ impl LumapApp {
                 }
             }
         }
+        if self.panels.first_light.is_some() && !live {
+            self.first_light_keys(k.escape && active_modal.is_none(), k.help);
+            return;
+        }
         if k.palette && !live && matches!(active_modal, None | Some(ActiveModal::Palette)) {
             self.panels.palette.toggle();
             return;

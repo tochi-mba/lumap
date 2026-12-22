@@ -427,6 +427,10 @@ fn a_run_closed_in_the_middle_goes_on_with_what_was_saved() {
     assert!(!f.practice() && f.known() && !f.lost() && !f.can_go_back());
     let practice = FirstLight::again(&[], file, vec![], false);
     assert!(practice.practice());
+    let mut f = f;
+    f.resume(Piece::Look("Campfire"), Some(door()));
+    assert_eq!(f.pieces()[f.playing()], Piece::Look("Campfire"));
+    assert_eq!(f.on(), Some(&door()));
 }
 
 #[test]
@@ -440,4 +444,16 @@ fn the_steps_only_go_forward_along_the_way() {
     ];
     let steps: Vec<usize> = way.iter().map(|p| p.step()).collect();
     assert_eq!(steps, [0, 1, 1, 2, 3]);
+}
+
+#[test]
+fn a_camera_that_was_turned_is_asked_again() {
+    let mut f = looking();
+    assert_eq!(f.press(Press::Look), [], "it looks already");
+    for blind in [false, true] {
+        let advice = "Turn it left.".to_string();
+        f.looking(Eye::Turn { advice, blind }, Instant::now());
+        assert_eq!(f.press(Press::Look), [Do::CheckAgain]);
+        assert_eq!(f.page(), Page::Looking);
+    }
 }

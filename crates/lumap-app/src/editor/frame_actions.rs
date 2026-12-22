@@ -56,6 +56,9 @@ impl LumapApp {
         if actions.new_keep_outputs {
             self.request(Pending::NewKeepOutputs);
         }
+        if actions.first_light {
+            self.request(Pending::FirstLight);
+        }
         if actions.new_for_displays {
             self.request(Pending::NewForDisplays);
         }

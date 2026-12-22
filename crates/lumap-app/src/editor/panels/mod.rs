@@ -69,6 +69,8 @@ pub struct Actions {
     pub live_close_answer: Option<LiveCloseAnswer>,
     /// Leave the start page for the editor.
     pub leave_home: bool,
+    /// Begin first light, or go on with the one that was closed in the middle.
+    pub first_light: bool,
     /// New ffmpeg path to remember and use.
     pub ffmpeg_path: Option<String>,
     /// MIDI input port to open (empty closes it).
@@ -349,6 +351,8 @@ pub struct PanelState {
     pub design_tab: DesignTab,
     /// What somebody wanted before a step that was missing, offered again when it is done.
     pub missing: Option<missing::Waiting>,
+    /// First light, the guided first run, while its pages are up.
+    pub first_light: Option<Box<first_light::Run>>,
     /// Hidden Design rails. Other workspaces keep their own panels.
     pub hide_library_rail: bool,
     /// Hide the properties rail without losing selection or panel width.
@@ -615,6 +619,7 @@ impl Default for PanelState {
             workspace: shell::Workspace::default(),
             design_tab: DesignTab::default(),
             missing: None,
+            first_light: None,
             hide_library_rail: false,
             hide_inspector: false,
             layout_revision: 0,
@@ -945,6 +950,7 @@ pub(in crate::editor::panels) fn midi_learn_button(
 pub mod assistant;
 pub mod camera_pill;
 pub mod command_palette;
+pub mod first_light;
 pub mod follow_wizard;
 pub mod golive;
 mod inspectors;

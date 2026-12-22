@@ -16,6 +16,7 @@ pub mod docs_reference;
 mod e2e_tests;
 mod event_loop;
 mod file_drop;
+mod first_light;
 mod flight;
 mod focus_view;
 mod follow_run;
@@ -701,6 +702,7 @@ impl LumapApp {
                 true
             }
             Pending::Playlist(entry) => self.play_playlist_from(entry, Instant::now()),
+            Pending::FirstLight => self.begin_first_light(),
             Pending::ContinueLastNight(path) => self.continue_last_night(&path),
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {

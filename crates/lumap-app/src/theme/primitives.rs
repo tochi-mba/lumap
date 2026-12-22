@@ -92,6 +92,18 @@ pub fn primary_button_wide(ui: &mut Ui, text: &str, width: f32) -> Response {
     )
 }
 
+/// The one large [`primary_button`] of a page that asks one thing.
+pub fn primary_button_large(ui: &mut Ui, text: &str) -> Response {
+    let words = RichText::new(text).size(18.0).color(INK);
+    ui.add(
+        egui::Button::new(words.family(strong_family()))
+            .fill(SIGNAL)
+            .stroke(Stroke::new(1.0, SIGNAL))
+            .corner_radius(CornerRadius::same(TOKENS.radius_lg))
+            .min_size(egui::vec2(180.0, 48.0)),
+    )
+}
+
 /// A primary button that dims cleanly to a raised neutral fill when `enabled` is false, and
 /// says `why_not` when the pointer rests on it then.
 pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str, why_not: &str) -> Response {

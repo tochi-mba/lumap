@@ -159,6 +159,11 @@ pub fn dialogs(
                 "Save and open",
                 "Open without saving",
             ),
+            Pending::FirstLight => (
+                "Save your current show before starting a new one?",
+                "Save and start",
+                "Start without saving",
+            ),
             Pending::Playlist(_) => (
                 "Save your current show before the playlist opens its own?",
                 "Save and play",

@@ -196,3 +196,18 @@ fn nothing_changes_in_a_live_show() {
     assert!(wear(&mut e, look, None, &mut Vec::new()).is_err());
     assert_eq!(e.project, before);
 }
+
+#[test]
+fn a_show_that_is_opened_again_says_what_plays_and_where() {
+    let mut e = seen(&[DOOR, FRAME]);
+    assert_eq!(worn(&e), None, "the warm light is nothing to pick");
+    let mut made = Vec::new();
+    for piece in [Piece::Look("Campfire"), Piece::Room(RoomEffect::Snow)] {
+        wear(&mut e, piece, None, &mut made).unwrap();
+        assert_eq!(worn(&e), Some((piece, None)));
+    }
+    let door = things(&e).into_iter().find(|t| t.name == "Door").unwrap();
+    let look = Piece::Look("Sky lanterns");
+    wear(&mut e, look, Some(&door), &mut made).unwrap();
+    assert_eq!(worn(&e), Some((look, Some(door))));
+}

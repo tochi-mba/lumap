@@ -183,6 +183,8 @@ pub enum Do {
     Practice,
     /// Look at the wall with the camera.
     Look,
+    /// Check again what the camera sees, after it was turned.
+    CheckAgain,
     /// Give the wall back: stop looking.
     StopLooking,
     /// Look with the camera as it stands.
@@ -261,6 +263,12 @@ impl FirstLight {
         first.known = known;
         first.file = Some(file);
         first
+    }
+
+    /// What plays in the show somebody came back to, found again in it.
+    pub fn resume(&mut self, piece: Piece, on: Option<Thing>) {
+        self.on = on;
+        self.playing = self.pieces().iter().position(|p| *p == piece).unwrap_or(0);
     }
 
     /// The page that is up.
@@ -501,6 +509,10 @@ impl FirstLight {
                 self.eye = Eye::Idle;
                 vec![Do::Look]
             }
+            (Page::Looking, Press::Look) => match self.eye {
+                Eye::Turn { .. } => vec![Do::CheckAgain],
+                _ => Vec::new(),
+            },
             (Page::Looking, Press::GoodEnough) => match self.eye {
                 Eye::Turn { blind: false, .. } => vec![Do::TakeAsIs],
                 _ => Vec::new(),
