@@ -35,10 +35,11 @@ A look on a wall behind a surface kept dark, and the effects that follow a scann
 
 lumap guesses the part from the surface's name, what you typed in **Also called**, its size and
 its shape. It knows English words only, and the sizes it goes by are first guesses. The last word of
-a name counts: a *light switch* stays dark, a *cable car* does not. A name with *mirror*, *cot*, *crib* or
-*exit* anywhere in it stays dark: light there dazzles somebody or hides the way out. A *clock* or a
+a name counts: a *light switch* is kept dark, a *cable car* is not. A name with *mirror*, *cot*, *crib* or
+*exit* as a word anywhere in it (but not *panel by the mirror*) is kept dark, as light there can dazzle somebody or hide the way out. This is a
+guess from a name, not a safety check: look at what the light falls on before people come in. A *clock* or a
 *radiator* is lit like any small thing and is never the Star. If every surface is one lumap keeps
-dark, it makes no show and names them. To change a
+dark, it makes no show and names them. You cannot choose a part yet. To change a
 part, change the name: call a box *the door* and it is the Star. A show you made before keeps what it has until
 you make it again.
 

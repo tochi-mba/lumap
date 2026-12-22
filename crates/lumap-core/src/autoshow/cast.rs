@@ -38,7 +38,9 @@ const DARK_WORDS: [&str; 10] = [
 /// Kept dark when one of these is anywhere in the name, because here a wrong guess hurts more
 /// than a dark surface: a mirror throws the beam back into people's eyes, a baby in a cot
 /// cannot turn away from it, and the way out has to stay easy to see.
-const NEVER_LIT: [&str; 5] = ["mirror", "mirrors", "cot", "crib", "exit"];
+const NEVER_LIT: [&str; 8] = [
+    "mirror", "mirrors", "cot", "cots", "crib", "cribs", "exit", "exits",
+];
 /// Things on a wall that nobody comes to look at: lit like any other, never the Star.
 const FITTINGS: [&str; 6] = [
     "clock",
@@ -55,6 +57,8 @@ const LEDGE_WORDS: [&str; 6] = ["ledge", "shelf", "edge", "beam", "mantelpiece",
 const PLACE_WORDS: [&str; 11] = [
     "by", "near", "next", "beside", "above", "over", "under", "below", "behind", "opposite", "of",
 ];
+/// What it is stands before one of these: "cables on the wall" are cables, not a wall.
+const SPOT_WORDS: [&str; 4] = ["on", "in", "at", "to"];
 /// After the thing's name these only tell it from another: "door left" is a door.
 const SIDE_WORDS: [&str; 9] = [
     "left", "right", "middle", "centre", "center", "big", "small", "new", "copy",
@@ -291,9 +295,13 @@ fn words(name: &str) -> Vec<String> {
         .collect()
 }
 
-/// The word of a name that says what the thing is: the last, but for [`SIDE_WORDS`].
+/// The word of a name that says what the thing is: the last before any of [`SPOT_WORDS`], but
+/// for [`SIDE_WORDS`].
 fn thing(name: &[String]) -> Option<&str> {
-    name.iter()
+    name.split(|word| SPOT_WORDS.contains(&word.as_str()))
+        .next()
+        .unwrap_or_default()
+        .iter()
         .map(String::as_str)
         .rfind(|word| !SIDE_WORDS.contains(word))
 }

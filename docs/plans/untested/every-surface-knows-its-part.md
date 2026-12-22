@@ -143,3 +143,58 @@ To check by hand: a project whose only surface is called "cables", *Make the sho
 Least sure of: the word lists are still guesses. A wall called "mirror wall" or a door called "exit door" is now dark, which some will not want.
 A Star bigger than the main surface still shows the looks for smaller surfaces, at up to full level: not a hit, and
 as slow as any scene, but look at it on the wall.
+
+## Second reading of the rework
+
+Read on 2026-12-22 against the source, not built. Only the rework commit was read, against the branch as it stands.
+The numbers of its five tests were worked by hand and should hold.
+
+Fixed:
+- "cables on the wall" was read as a wall (its last word), and "cables at the door" as the door, so the Star: both lit.
+  What stands before "on", "in", "at" or "to" now says what the thing is (`SPOT_WORDS`). `NEVER_LIT` still reads past these
+  words, so "baby in the cot" stays dark. Names added to the two name tests.
+- `NEVER_LIT` had "mirrors" but not "cots", "cribs", "exits": added.
+- The guide said such a surface "stays dark", while a look on the wall behind still crosses it. It now says "kept dark", that
+  this is a guess and not a safety check, and that a part cannot be chosen yet (`choose-a-surfaces-part` holds that).
+
+What was checked:
+- `Canvas` has one literal, and it sets `big`. It is worked out after `main`, from the same `area`, before any scene or hit is
+  made. Same project, same answer: the sort is stable, and two of equal size are both `big`. The main one is always `big`.
+- No hit is brighter than before this whole change: the biggest that may be lit is always `big` (0.2, as before), any other gets
+  0.2 or 0.55 where it got 0.55. A surface that dark ones used to crowd out is hit for the first time, at 0.55 or less.
+- No black show: `retain` drops a lit surface only after seven lit ones, so a projector with any lit surface keeps one. At most
+  one Star exists, so `main` is found, and `is_lit` is true for a main surface that is not Keep dark. If its Stage is eighth or
+  smaller it is dropped, and the biggest that is not the Star is the main one. A projector whose surfaces are all kept dark
+  gets no looks of its own (a scanned one still gets the room effects); if that is every projector, the show is refused.
+- The reasons for mirror, cot, crib and exit are written at `NEVER_LIT`. They match whole words only, capitals and a number at the
+  end aside: "Exit 2" and "fire-exit" are dark; "exited", "exitway" and "exitsign" are not, and as names of their own could even
+  be the Star. After a place word they do not count: "panel by the mirror" is lit.
+- `Canvas` has three bools, the most clippy pedantic allows: a fourth fails the lint. `autoshow/mod.rs` is at 963 lines;
+  `keep_surfaces` and `clear` are untouched.
+
+**The writer's doubt is right: the looks can be brighter over a big area than before this change.** Before, the biggest
+surface of a projector always got the `main` looks of a scene. Now, when the biggest is not the main one (a door bigger than
+all the rest, or anything bigger than the Stage), `Stage::light` gives it the `accent` looks. For the same look:
+
+| Scene | Look | Before | Now |
+|---|---|---|---|
+| Marble run | radar | 0.5 | 0.9 |
+| Wire cube | scanner | 0.5 (with the cube at 1.0) | 1.0 (alone) |
+| Everything at once | disco, which beats with the music | 0.5 (with two more) | 1.0 (alone) |
+| First light | soft outline | 0.9 | 1.0 |
+
+In most other scenes the accent looks are fewer or lower. How bright different looks are beside each other was not measured.
+The top level, 1.0, is no higher than a main surface got before in other scenes.
+
+The fix, not made here because light and people is never written-first: in `Stage::light`, choose the looks by `big`, not
+`main` (the first `self.canvases[c].main`, in `let (main, output)`). The biggest surface then shows what it showed before.
+`alone` stays right, as a big surface that is not the main one is itself another. It needs a test: with the door the biggest,
+no cue lights `show-door-radar` over 0.5.
+
+For the lane to watch:
+- That fix, built and tested, before this lands. The change of the hit (`big`) is light too: run its test, look at it on a wall.
+- `a_door_that_is_the_biggest_thing_is_never_hit_brighter_than_a_main_surface` and `surfaces_kept_dark_take_no_place...`.
+- The site's docs pages are stale until `cargo xtask docs`.
+- The refusal is one ASCII sentence, but for the surfaces' own names in it, which are not cut short.
+
+Verdict: ready for the lane, with doubts (looks on a surface bigger than the main one are brighter than before in some scenes; choose them by `big` in `Stage::light`, with a test, before it lands)

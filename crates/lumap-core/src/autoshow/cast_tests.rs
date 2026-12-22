@@ -127,16 +127,26 @@ fn a_word_inside_the_name_of_something_else_does_not_count() {
         "Cables 2",
         "cables-left",
         "socket by the door",
+        "cables on the wall",
+        "cables at the door",
     ] {
         assert_eq!(small(name), SurfacePart::KeepDark, "{name}");
     }
     assert_eq!(small("garage door-left"), SurfacePart::Star);
+    assert_eq!(small("door to the kitchen"), SurfacePart::Star);
 }
 
 #[test]
 fn what_would_dazzle_or_hide_the_way_out_is_dark_wherever_its_word_stands() {
     let small = |name| part(&room(&[WALL, (name, PANEL.1)]), name);
-    for name in ["mirror frame", "mirror above the sink", "cot", "exit sign"] {
+    for name in [
+        "mirror frame",
+        "mirror above the sink",
+        "cot",
+        "baby in the cot",
+        "exit sign",
+        "fire exits",
+    ] {
         assert_eq!(small(name), SurfacePart::KeepDark, "{name}");
     }
     assert_eq!(small("panel by the mirror"), SurfacePart::Spark);
