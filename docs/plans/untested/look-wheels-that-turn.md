@@ -18,18 +18,10 @@ checks the sums, not this code.
 - `crates/lumap-core/src/looks_tests.rs`: the count of looks, 59 to 60.
 - `crates/lumap-app/src/editor/ui_tests/looks_tests.rs`: one new test.
 
-**Two existing tests fail until their files are changed.** Both assume no Library look exists;
-any look in `library/` meets the first, any Illusion there the second. The files are other looks'
-files, so they were left alone. The change each needs:
-
-- `generator/looks.rs`, `the_look_generators_render_and_the_first_batch_kinds_do_not`: before
-  `.is_some();`, add
-  `.or_else(|| super::super::library::render(kind, 1.0, c, [1.0; 4], quiet))`.
-- `generator/illusions.rs`, `every_illusion_renders_and_honors_tint`: it unwraps
-  `illusions::render` for every kind in the category. Draw through the generator instead, which
-  still covers every illusion:
-  `let f = super::super::render_sized(kind, 1.25, [1.0; 4], 48, 48);` and
-  `let tinted = super::super::render_sized(kind, 1.25, [0.0, 1.0, 0.0, 0.5], 16, 16);`.
+**Two existing tests need `crew5/base` at `0f7acac` or later**, which this branch was cut before:
+`the_look_generators_render_and_the_first_batch_kinds_do_not` (`generator/looks.rs`) and
+`every_illusion_renders_and_honors_tint` (`generator/illusions.rs`) draw the Library's folder too
+from there on. Without that commit both fail on this look.
 
 `cargo xtask check-docs` will also ask for the new counts (64 patterns, 8 optical illusions, 60
 looks) in `docs/design/looks.md` and `docs/design/media.md`.
@@ -60,7 +52,7 @@ looks) in `docs/design/looks.md` and `docs/design/media.md`.
      differ. They do, because the return from the fade ends at 2 s; that is one reason it does.
      The cost test: one `hypot` and one `atan2` a pixel, as the radar.
    - `generator/helpers_tests.rs`: told nothing, it draws what `render_live` does.
-   - `generator/looks.rs` and `illusions.rs`: **fail**, see above.
+   - `generator/looks.rs` and `illusions.rs`: need `crew5/base` at `0f7acac`, see above.
    - `crates/lumap-render/tests/parity_all_content.rs`: lit at every moment, deterministic.
    - the app's `ui_tests/looks_tests.rs`: loops over nothing; one test added.
 
@@ -71,6 +63,7 @@ looks) in `docs/design/looks.md` and `docs/design/media.md`.
 - `the_four_levels_come_in_order_round_every_ring_and_the_next_runs_the_other_way`
 - `nothing_moves_while_the_contrast_holds`
 - `the_contrast_goes_and_comes_back_softly_once_a_minute`
+- `at_the_fastest_speed_every_step_brightens_only_once_in_six_seconds` (added by the second reader)
 - `a_fade_leaves_one_even_grey_and_as_much_light_as_before`
 - `no_part_of_it_is_full_white_and_what_is_between_the_wheels_is_black`
 - `the_shape_of_the_surface_picks_how_many_wheels`
@@ -134,3 +127,50 @@ and `cargo nextest run -p lumap-render --test parity_all_content`.
 
 **Wheels that turn**: a panel of still wheels that seem to turn slowly at the edge of your sight and
 stop when you look straight at them; film it, and nothing in the film moves.
+
+## Second reading
+
+2026-12-22, by an agent that did not write it. **Nothing was built or run**; no cargo command was
+used. The whole diff was read against the source, and the drawing's sums were copied into a Python
+script to check the numbers the tests assert.
+
+**Checked as a compiler**
+- `RINGS.windows(2).position(within)`: each item is a `&[f64]` and the closure's parameter is
+  written as one, so the types agree. The ring is found on every pixel between the rim and the last ring.
+- `flat_map(|p| &p[..3])`: `p` borrows from the frame, not from the closure, so the slice may leave
+  it; `max()` gives a `&u8`, and both asserts read it with `*`.
+- Imports, `Canvas`, `cover`, `smoothstep`, `Frame::pixel` and `AudioPulse`'s four fields are visible from
+  `library/` and called as they are defined. The kind is in the enum, `ALL` (64), `category` and
+  `label`; no other `match` over `GeneratorKind` lacks a `_` arm. The cast lints and
+  `many_single_char_names` are allowed for the whole workspace.
+- The UI test uses the same helpers in the same order as its neighbours. `design_library` unfolds
+  every category, so the tile is in the tree; choosing a look is one `edit_named`, so one Undo.
+- It merges with `crew5/base` at `0f7acac` without a conflict.
+
+**Fixed**
+- `library/wheels_that_turn.rs`: one test added,
+  `at_the_fastest_speed_every_step_brightens_only_once_in_six_seconds`. The flash test over every
+  generator looks at the first three seconds, which at speed 10 is second 0 to 30 of the minute:
+  it never reaches this look's fade. The new one draws through the source for twelve seconds.
+- This file: the two failing tests it named are already answered in `crew5/base`.
+
+**The four checks**
+1. **Flash.** `GeneratorSource` holds the speed at 10 (`safe_speed`), so a minute is never shorter
+   than 6 s. In each a step moves to the mean and back once: a dark step rises for 0.6 s on the way
+   out, a light one for 0.6 s on the way back. That is one rise in 6 s, a sixth of one a second
+   against a limit of three. Music is not read, and with no `cycle()` a song cannot take over its clock.
+2. **White.** The brightest byte by the sums is 235, and the mean light is 0.21 on a square, held
+   or faded. The test holds them at 240 and 0.35.
+3. **Easing.** The contrast follows a smooth step out and back, and is the same a minute on, half
+   way through its return, so the loop has no jump. The look itself is put up and taken off as
+   every other is, at about three quarters of its contrast at time 0: it does not fade in from black.
+4. **Loops.** Each test the writer lists was read against this look and is expected to pass, the
+   two above once `crew5/base` is in.
+
+**What a build is most likely to reject**: nothing found by reading; a pedantic lint in the new
+file is the likeliest. `check-docs` will fail on the counts until the lane changes them.
+
+**Left open**: whether the wheels seem to turn is for a person at the wall. The wheel size dial is
+still on the to-do.
+
+Verdict: `ready for the proving lane`

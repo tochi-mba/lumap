@@ -121,8 +121,9 @@ pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], _pulse: AudioPulse) -> Fr
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
-    use super::super::super::{render_live, render_sized};
+    use super::super::super::{render_live, render_sized, GeneratorSource};
     use super::*;
+    use crate::FrameSource;
     use lumap_core::project::GeneratorKind;
 
     const KIND: GeneratorKind = GeneratorKind::WheelsThatTurn;
@@ -213,6 +214,25 @@ mod tests {
             low += i32::from(now >= 0.5 && next < 0.5);
         }
         assert_eq!(low, 2, "one fade a minute");
+    }
+
+    #[test]
+    fn at_the_fastest_speed_every_step_brightens_only_once_in_six_seconds() {
+        // The test that looks at every generator stops after three seconds, before the fade.
+        let mut wheels = GeneratorSource::new(KIND, 10.0, WHITE);
+        wheels.size = (64, 64);
+        let seen: Vec<Vec<f64>> = (0..360)
+            .map(|i| round_a_ring(&wheels.frame(f64::from(i) / 30.0).unwrap(), 0))
+            .collect();
+        for k in 0..STEPS as usize {
+            // Half way between the light it holds and the grey it fades to.
+            let half = f64::midpoint(LEVELS[k % 4], MEAN);
+            let rises = seen
+                .windows(2)
+                .filter(|pair| pair[0][k] < half && pair[1][k] >= half)
+                .count();
+            assert_eq!(rises, 2, "step {k} over twelve seconds");
+        }
     }
 
     #[test]
