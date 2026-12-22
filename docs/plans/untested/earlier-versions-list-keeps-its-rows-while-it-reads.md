@@ -96,3 +96,22 @@ For the lane, first:
 Most likely not to compile: `#[cfg(test)] { ... return; }` before `self.take(news, ctx)` in
 `take_news` (a lint more than an error); `accesskit_node().id()` in the test; `same_places` with
 `self.rows.as_ref()`. Most likely to fail: `still_at` for Close, by the list's fixed height.
+
+## Last reading 2026-12-22
+
+**READY** for the lane. Read only: not built, not run. Only the 0.5 s was read. No code changed.
+
+- **The clock** is egui's `time`, which eframe sets from the computer's clock at each frame. If frames
+  stall, the time goes on, and the next frame ends the wait. `let_the_rows_rest` asks for that frame
+  itself. Nobody is stranded.
+- **Close and Undo** never look at `why_none`: they are never grey.
+- **A folder being written to** cannot keep the buttons grey. The list is read once when the window
+  opens and once after each press on *Put this one back* or *Undo*, never by itself, and each reader
+  sends one list. Each list greys the buttons once.
+- **What the person is told** in the 0.5 s, on hover: "lumap is reading the list again. This takes a
+  moment." By then it has been read. Harmless, and can wait.
+- **The test.** The harness runs one frame of 0.25 s for each event. The press is tested against the
+  buttons drawn at 0.25 s, which are grey; the release comes later and clicks nothing. Without the
+  fix they are pressable at 0.25 s, and "three" comes back. A longer harness frame makes the test
+  fail; a shorter one keeps it true. It could pass by accident only if the top row were scrolled out
+  of sight: three rows fit in the window at 1400x900 (by sum, not seen).
