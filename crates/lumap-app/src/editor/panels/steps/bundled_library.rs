@@ -135,7 +135,8 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor, query: &str) -> bool {
                 .add(egui::Button::new(item.title).min_size(egui::vec2(128.0, 28.0)))
                 .on_hover_text(item.blurb);
             btn.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, item.title));
-            if btn.clicked() {
+            // A double-click adds the film once, not twice.
+            if btn.clicked() && !btn.double_clicked() && !btn.triple_clicked() {
                 editor.put_files(
                     std::slice::from_ref(&item.path),
                     &Place::Selected,

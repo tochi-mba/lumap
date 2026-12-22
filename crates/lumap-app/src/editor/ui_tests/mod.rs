@@ -321,6 +321,7 @@ mod lamp_placing_tests;
 mod lamp_tests;
 mod layout_tests;
 mod library_menu_tests;
+mod library_press_tests;
 mod live_safety_tests;
 mod looks_tests;
 mod looks_wrong_tests;

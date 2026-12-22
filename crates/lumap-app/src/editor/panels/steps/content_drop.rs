@@ -2,18 +2,18 @@
 //! canvas drag-and-drop, and tests.
 
 use super::super::super::canvas::CanvasState;
-use super::super::super::handles::{contains, handles, Mapping};
+use super::super::super::handles::{handles, Mapping};
 use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 use super::content::{
-    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS,
-    SOLID_PRESETS, SPOUT_FOLD,
+    apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS, SOLID_PRESETS,
+    SPOUT_FOLD,
 };
 pub(super) use super::content_features::{draw_scope_tag, filters, more_looks_toggle};
 use super::content_previews::pattern_preview;
 use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText, Stroke};
-use lumap_core::project::{SourceKind, TestPattern, OWN_SOURCE};
+use lumap_core::project::{Source, SourceKind, TestPattern, OWN_SOURCE};
 use lumap_session::state::tool_stage::ToolKind;
 #[cfg(test)]
 use lumap_sources::solid_soft::SolidLightSettings;
@@ -54,7 +54,7 @@ pub(super) fn header_add_menu(
 ) {
     use lumap_core::illusion::{IllusionConfig, IllusionShape};
     use lumap_core::pet::PetConfig;
-    use lumap_core::project::{ClockFace, Source};
+    use lumap_core::project::ClockFace;
     let before = editor.project.sources.len();
     let surface_selected = matches!(editor.selection, Selection::Surface { .. });
     let add = ui.menu_button("+ Add", |ui| {
@@ -394,6 +394,21 @@ fn media_hint(desc: &str, live: bool) -> String {
     }
 }
 
+/// The content of the show that has a tile under its own name: not what lumap keeps for itself,
+/// nor what the tiles of looks, patterns and lights stand for. `show_made` adds what *Make the
+/// show* made.
+pub(super) fn own_content(editor: &Editor, show_made: bool) -> impl Iterator<Item = &Source> {
+    editor.project.sources.iter().filter(move |s| {
+        !s.id.starts_with(OWN_SOURCE)
+            && !s.id.starts_with("look-")
+            && (show_made || !lumap_core::autoshow::is_made(&s.id))
+            && !matches!(
+                s.kind,
+                SourceKind::TestPattern { .. } | SourceKind::Solid { .. }
+            )
+    })
+}
+
 /// Renders Project Media and Live input sections.
 pub(super) fn render_media_section(
     ui: &mut egui::Ui,
@@ -405,19 +420,7 @@ pub(super) fn render_media_section(
 ) -> (bool, Option<Tile>) {
     let mut shown_any = false;
     let mut clicked = None;
-    let media: Vec<(String, bool, String)> = editor
-        .project
-        .sources
-        .iter()
-        .filter(|s| {
-            !s.id.starts_with(OWN_SOURCE)
-                && !s.id.starts_with("look-")
-                && (state.show_made || !lumap_core::autoshow::is_made(&s.id))
-                && !matches!(
-                    s.kind,
-                    SourceKind::TestPattern { .. } | SourceKind::Solid { .. }
-                )
-        })
+    let media: Vec<(String, bool, String)> = own_content(editor, state.show_made)
         .filter_map(|s| {
             let desc = describe(&s.kind);
             matches_query(query, &s.id, &desc).then(|| {
@@ -672,88 +675,21 @@ pub(in crate::editor) fn surface_outline(
     }
 }
 
-/// While a tile is dragged over the canvas, lights up the surface under the pointer; on release, puts it on.
+/// While a tile is dragged over the canvas, lights up where it would go; on release, puts it
+/// there.
 pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState) {
     show_targets(ctx, editor, canvas);
-    if canvas.is_stage() || !egui::DragAndDrop::has_payload_of_type::<Tile>(ctx) {
-        return;
-    }
-    let (Some(rect), Some(pos)) = (canvas.last_rect, ctx.pointer_latest_pos()) else {
+    let (Some(tile), Some(pos)) = (
+        egui::DragAndDrop::payload::<Tile>(ctx),
+        ctx.pointer_latest_pos(),
+    ) else {
         return;
     };
-    if matches!(
-        egui::DragAndDrop::payload::<Tile>(ctx).as_deref(),
-        Some(Tile::Room(_) | Tile::Paint(_))
-    ) {
-        drop_whole_room_effect(ctx, editor, canvas, rect, pos);
-        return;
-    }
-    let sid = if canvas.is_room() {
-        let c = lumap_core::geom::Vec2::new(
-            f64::from((pos.x - rect.min.x) / rect.width().max(1.0)),
-            f64::from((pos.y - rect.min.y) / rect.height().max(1.0)),
-        );
-        let Some(sid) =
-            crate::editor::room_canvas::surface_at_in_view(editor, &canvas.seen_from, c)
-        else {
-            return;
-        };
-        ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::unique("lumap-drop-target"),
-        ))
-        .circle_stroke(pos, 16.0, Stroke::new(3.0, crate::theme::SIGNAL));
-        sid
-    } else {
-        let Some(out) = super::map::current_projector(editor, canvas) else {
-            return;
-        };
-        let map = Mapping { rect };
-        let p = map.to_norm(pos);
-        let Some((sid, warp)) = editor
-            .project
-            .surfaces_for_output(&out)
-            .iter()
-            .rev()
-            .find(|s| {
-                s.visible
-                    && !lumap_session::room::whole::is_hidden_strip_source(
-                        &editor.project,
-                        &s.source,
-                    )
-                    && !lumap_core::snow_dome::is_snow_dome_source(&editor.project, &s.source)
-                    && contains(&s.warp, p)
-            })
-            .map(|s| (s.id.clone(), s.warp.clone()))
-        else {
-            return;
-        };
-        let outline = surface_outline(&map, &warp);
-        let painter = ctx
-            .layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::unique("lumap-drop-target"),
-            ))
-            .with_clip_rect(rect);
-        painter.add(egui::Shape::closed_line(
-            outline.clone(),
-            Stroke::new(6.0, egui::Color32::from_black_alpha(190)),
-        ));
-        painter.add(egui::Shape::closed_line(
-            outline,
-            Stroke::new(3.0, crate::theme::SIGNAL),
-        ));
-        sid
-    };
-    if ctx.input(|i| i.pointer.any_released()) {
-        if let Some(tile) = egui::DragAndDrop::take_payload::<Tile>(ctx) {
-            apply_tile(editor, &Arc::unwrap_or_clone(tile), &sid);
-            editor.selection = Selection::Surface {
-                id: sid,
-                mask: None,
-            };
-            editor.extra_selected.clear();
+    match canvas.last_rect {
+        Some(rect) if matches!(*tile, Tile::Room(_) | Tile::Paint(_)) => {
+            drop_whole_room_effect(ctx, editor, canvas, rect, pos);
         }
+        _ => super::tile_drop::over_canvas(ctx, editor, canvas, &tile, pos),
     }
 }
 
@@ -764,7 +700,7 @@ fn drop_whole_room_effect(
     rect: egui::Rect,
     pos: egui::Pos2,
 ) {
-    if !rect.contains(pos) {
+    if !rect.contains(pos) || !canvas.area.is_some_and(|area| area.contains(pos)) {
         return;
     }
     let painter = ctx.layer_painter(egui::LayerId::new(
@@ -805,7 +741,7 @@ fn drop_whole_room_effect(
 #[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
-    use crate::editor::panels::steps::content::{press_tile, targets, LibraryState};
+    use crate::editor::panels::steps::content::{apply_tile, press_tile, targets, LibraryState};
     use lumap_core::looks::LOOKS;
     use lumap_core::project::{demo_project, TestPattern};
 

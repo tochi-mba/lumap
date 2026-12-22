@@ -255,7 +255,12 @@ fn on_picture(editor: &Editor, output: &str, rect: Rect, pos: Pos2) -> Option<Pl
 }
 
 /// The place at `pos` in the editor's window, whose canvas was drawn in `area`.
-fn on_canvas(editor: &Editor, canvas: &CanvasState, area: Option<Rect>, pos: Pos2) -> Place {
+pub(super) fn on_canvas(
+    editor: &Editor,
+    canvas: &CanvasState,
+    area: Option<Rect>,
+    pos: Pos2,
+) -> Place {
     let found = || {
         let rect = canvas.last_rect?;
         if !area?.contains(pos) {
@@ -569,54 +574,62 @@ impl LumapApp {
             if !here || self.panels.home || self.editor.show_mode || h.handed.media.is_empty() {
                 return;
             }
-            self.light_place(painter, h.place.as_ref());
+            if let (Some(area), Some(place)) = (self.files.canvas, &h.place) {
+                light_place(
+                    &self.editor,
+                    &self.canvas,
+                    &painter.with_clip_rect(area),
+                    place,
+                );
+            }
         });
     }
+}
 
-    /// Outlines `place` on the canvas, where the canvas shows projectors' pictures. In the
-    /// whole-room view the words by the pointer say which surface it is.
-    fn light_place(&self, painter: &egui::Painter, place: Option<&Place>) {
-        let (Some(area), Some(place)) = (self.files.canvas, place) else {
-            return;
-        };
-        if self.canvas.is_room() {
-            return;
+/// Outlines `place` on the canvas, where the canvas shows projectors' pictures. In the
+/// whole-room view the words by the pointer say which surface it is.
+pub(super) fn light_place(
+    editor: &Editor,
+    canvas: &CanvasState,
+    painter: &egui::Painter,
+    place: &Place,
+) {
+    if canvas.is_room() {
+        return;
+    }
+    let picture = |output: &str| {
+        if canvas.is_stage() {
+            (canvas.stage_rects.iter())
+                .find(|(id, _)| id == output)
+                .map(|(_, rect)| *rect)
+        } else {
+            panels::steps::map::current_projector(editor, canvas)
+                .filter(|shown| shown == output)
+                .and(canvas.last_rect)
         }
-        let picture = |output: &str| {
-            if self.canvas.is_stage() {
-                (self.canvas.stage_rects.iter())
-                    .find(|(id, _)| id == output)
-                    .map(|(_, rect)| *rect)
-            } else {
-                panels::steps::map::current_projector(&self.editor, &self.canvas)
-                    .filter(|shown| shown == output)
-                    .and(self.canvas.last_rect)
+    };
+    let project = &editor.project;
+    let light = |output: &str, warp: &lumap_core::warp::WarpKind| {
+        if let Some(rect) = picture(output) {
+            panels::file_sheet::light_up(painter, &Mapping { rect }, warp);
+        }
+    };
+    match place {
+        Place::Surface(id) => {
+            if let Some(s) = project.surface(id) {
+                light(&s.output, &s.warp);
             }
-        };
-        let painter = painter.with_clip_rect(area);
-        let project = &self.editor.project;
-        let light = |output: &str, warp: &lumap_core::warp::WarpKind| {
-            if let Some(rect) = picture(output) {
-                panels::file_sheet::light_up(&painter, &Mapping { rect }, warp);
+        }
+        Place::Between { output, at } => {
+            if let Some(warp) = editor.new_surface_at(output, *at) {
+                light(output, &warp);
             }
-        };
-        match place {
-            Place::Surface(id) => {
-                if let Some(s) = project.surface(id) {
+        }
+        Place::Selected => {
+            for id in editor.selected_surfaces() {
+                let taking = project.surface(&id).filter(|s| editor.takes_files(s));
+                if let Some(s) = taking {
                     light(&s.output, &s.warp);
-                }
-            }
-            Place::Between { output, at } => {
-                if let Some(warp) = self.editor.new_surface_at(output, *at) {
-                    light(output, &warp);
-                }
-            }
-            Place::Selected => {
-                for id in self.editor.selected_surfaces() {
-                    let taking = project.surface(&id).filter(|s| self.editor.takes_files(s));
-                    if let Some(s) = taking {
-                        light(&s.output, &s.warp);
-                    }
                 }
             }
         }

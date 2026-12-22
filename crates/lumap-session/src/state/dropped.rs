@@ -438,6 +438,41 @@ impl Editor {
         taken
     }
 
+    /// Makes a surface around `at` on projector `output` (over all of a picture that has none
+    /// yet) and lets `fill` put content on it, as one undo step named `label`: what a Library
+    /// tile let go between surfaces does. `name` starts the surface's id. Selects the surface
+    /// and returns its id; `None`, with nothing changed, in a live show (which says so), without
+    /// that projector, or when `fill` returns false.
+    pub fn put_on_new_surface(
+        &mut self,
+        label: impl Into<String>,
+        name: &str,
+        (output, at): (&str, Vec2),
+        fill: impl FnOnce(&mut Project, &str) -> bool,
+    ) -> Option<String> {
+        if !self.may_take_files() {
+            return None;
+        }
+        let warp = self.new_surface_at(output, at)?;
+        let mut made = None;
+        self.edit_named(label, |p| {
+            let before = p.clone();
+            let id = super::objects_layout::surface_for(p, name, output, warp);
+            if fill(p, &id) {
+                made = Some(id);
+            } else {
+                *p = before;
+            }
+        });
+        let id = made?;
+        self.selection = Selection::Surface {
+            id: id.clone(),
+            mask: None,
+        };
+        self.extra_selected.clear();
+        Some(id)
+    }
+
     /// Where files that were just put in went, and why the wall does not show them when it
     /// does not.
     fn where_they_went(

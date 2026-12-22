@@ -145,6 +145,8 @@ pub struct LibraryState {
     pub(super) paused: bool,
     pub(super) missing: bool,
     pressed: Option<Pressed>,
+    /// The last click, so the second half of a double-click does nothing.
+    clicked: Option<Click>,
     /// The tile pressed while the show had no projector: offered again once it has one.
     asked: Option<Tile>,
     prior_sources: HashMap<String, (String, lumap_core::project::Fit)>,
@@ -166,6 +168,36 @@ impl Pressed {
             && !editor.history.can_redo()
             && editor.selection == self.now.0
             && editor.extra_selected == self.now.1
+    }
+}
+
+/// Two clicks this close together, in seconds, are one double-click: what Windows takes for one
+/// unless it is told otherwise.
+const DOUBLE_CLICK: f64 = 0.5;
+/// How far the pointer slips between the two, in points.
+const SLIP: f32 = 8.0;
+
+/// The tile clicked last, when, and where the pointer was.
+struct Click {
+    tile: Tile,
+    at: f64,
+    pointer: Option<egui::Pos2>,
+}
+
+impl LibraryState {
+    /// Whether the click at `now` is the rest of a double-click that has done its work: on the
+    /// same `tile`, or under a pointer that stayed where it was, as a press can shift the tiles.
+    /// Never one by the keyboard or a screen reader.
+    fn rest_of_a_double_click(&self, ui: &egui::Ui, tile: Option<&Tile>, now: f64) -> bool {
+        let Some(last) = &self.clicked else {
+            return false;
+        };
+        let (by_pointer, pointer) =
+            ui.input(|i| (i.pointer.primary_clicked(), i.pointer.interact_pos()));
+        let stayed = last.pointer.zip(pointer);
+        by_pointer
+            && now - last.at < DOUBLE_CLICK
+            && (tile == Some(&last.tile) || stayed.is_some_and(|(a, b)| a.distance(b) < SLIP))
     }
 }
 
@@ -269,33 +301,9 @@ pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]
     let (mut added, mut last) = (false, String::new());
     if editor.edit_named(scope_label("Put content", surfaces), |p| {
         for (sid, kind) in pairs {
-            let fixed = match tile {
-                Tile::White => Some("light-white"),
-                Tile::SolidLight(i) => SOLID_PRESETS.get(*i).map(|p| p.0),
-                Tile::LastLight => Some("last-light"),
-                Tile::BorrowColour => Some("borrow-colour"),
-                _ => None,
-            };
-            let existing_id = p
-                .sources
-                .iter()
-                .find(|s| match tile {
-                    Tile::BorrowColour => is_borrow_colour_source(p, &s.id),
-                    _ => s.kind == kind && fixed.is_none_or(|st| s.id == st),
-                })
-                .map(|s| s.id.clone());
-            let source_id = existing_id.unwrap_or_else(|| {
-                let fresh = p.fresh_id(fixed.unwrap_or_else(|| kind.label()));
-                p.sources.push(Source {
-                    id: fresh.clone(),
-                    kind,
-                });
-                added = true;
-                fresh
-            });
-            apply_light_extra_for_tile(p, &source_id, tile);
-            last.clone_from(&source_id);
-            p.put_on(&sid, &source_id);
+            let had = p.sources.len();
+            last = put_kind(p, tile, &sid, kind);
+            added |= p.sources.len() > had;
         }
     }) {
         editor.yield_stage_for_content("content");
@@ -306,6 +314,42 @@ pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]
         }
         editor.status = scope_label(&last, surfaces);
     }
+}
+
+/// Puts `kind`, the content `tile` makes, on surface `sid`: what the show already holds of it,
+/// or a new one. Returns the content's id.
+pub(super) fn put_kind(
+    p: &mut lumap_core::Project,
+    tile: &Tile,
+    sid: &str,
+    kind: SourceKind,
+) -> String {
+    let fixed = match tile {
+        Tile::White => Some("light-white"),
+        Tile::SolidLight(i) => SOLID_PRESETS.get(*i).map(|p| p.0),
+        Tile::LastLight => Some("last-light"),
+        Tile::BorrowColour => Some("borrow-colour"),
+        _ => None,
+    };
+    let existing_id = p
+        .sources
+        .iter()
+        .find(|s| match tile {
+            Tile::BorrowColour => is_borrow_colour_source(p, &s.id),
+            _ => s.kind == kind && fixed.is_none_or(|st| s.id == st),
+        })
+        .map(|s| s.id.clone());
+    let source_id = existing_id.unwrap_or_else(|| {
+        let fresh = p.fresh_id(fixed.unwrap_or_else(|| kind.label()));
+        p.sources.push(Source {
+            id: fresh.clone(),
+            kind,
+        });
+        fresh
+    });
+    apply_light_extra_for_tile(p, &source_id, tile);
+    p.put_on(sid, &source_id);
+    source_id
 }
 
 fn apply_existing_tile(editor: &mut Editor, tile: &Tile, surfaces: &[String]) -> bool {
@@ -485,7 +529,15 @@ pub fn library_contents(
         render_library_scroll(ui, editor, state, canvas, actions, &query, now, &mut menu);
     menu.apply(editor, canvas, actions);
     if let Some(t) = clicked {
-        press_tile(editor, canvas, &mut state.library, t);
+        let rest = state.library.rest_of_a_double_click(ui, Some(&t), now);
+        state.library.clicked = Some(Click {
+            tile: t.clone(),
+            at: now,
+            pointer: ui.input(|i| i.pointer.interact_pos()),
+        });
+        if !rest {
+            press_tile(editor, canvas, &mut state.library, t);
+        }
     }
     if state.library.missing {
         ui.ctx().request_repaint();
@@ -578,6 +630,9 @@ fn render_active_bars(
             .button("Take off the last library choice")
             .on_hover_text("Restore the picture and selection from before this choice")
             .clicked()
+            && !state
+                .library
+                .rest_of_a_double_click(ui, None, ui.input(|i| i.time))
         {
             press_tile(editor, canvas, &mut state.library, tile);
             return true;
@@ -849,6 +904,31 @@ pub(in crate::editor) fn press_tile(
         now: (editor.selection.clone(), editor.extra_selected.clone()),
         steps: (before, editor.history.undo_len()),
     });
+}
+
+/// Whether tile `t` is already where a press of it would put it, so that another press takes it
+/// off.
+pub(in crate::editor) fn is_on(
+    editor: &Editor,
+    canvas: &CanvasState,
+    library: &LibraryState,
+    t: &Tile,
+) -> bool {
+    use super::library_menu::{active_tile_for_targets, hidden_strip_active, snow_dome_active};
+    if let Tile::Pattern(pattern) = t {
+        let up = editor.tool_up();
+        return up.is_some_and(|up| up.kind == ToolKind::Pattern(*pattern));
+    }
+    let pressed = library.pressed.as_ref();
+    if pressed.is_some_and(|p| p.tile == *t && p.holds(editor)) {
+        return true;
+    }
+    let ids = targets(editor, canvas);
+    match t {
+        Tile::HiddenStrip => hidden_strip_active(editor, &ids),
+        Tile::SnowDome => snow_dome_active(editor, &ids),
+        _ => !ids.is_empty() && active_tile_for_targets(editor, &ids).0.as_ref() == Some(t),
+    }
 }
 
 fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {

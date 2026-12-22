@@ -53,6 +53,9 @@ pub struct CanvasState {
     pub output: Option<String>,
     /// Screen rect of the (zoomed) output during the last frame; tests aim the pointer here.
     pub last_rect: Option<Rect>,
+    /// The part of the window the canvas was drawn in: a zoomed picture reaches past it, under
+    /// the rails, and nothing is let go on the picture there.
+    pub area: Option<Rect>,
     /// Fitted base rect (at zoom 1.0, pan 0) during the last frame; used by zoom-to-selection.
     pub base_rect: Option<Rect>,
     /// Zoom factor, 1 = fit.
@@ -176,6 +179,7 @@ impl Default for CanvasState {
             magnified: None,
             output: None,
             last_rect: None,
+            area: None,
             base_rect: None,
             zoom: 1.0,
             pan: EVec2::ZERO,
@@ -369,6 +373,7 @@ pub fn show(
     actions: &mut super::panels::Actions,
 ) {
     state.magnified = None;
+    state.area = Some(ui.available_rect_before_wrap());
     let selected_output = match &editor.selection {
         Selection::Output(id) => Some(id.clone()),
         Selection::Surface { id, .. } => editor.project.surface(id).map(|s| s.output.clone()),
