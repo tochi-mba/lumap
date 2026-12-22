@@ -27,7 +27,7 @@ On the right, from the edge inwards:
   full screen on a display), `LIVE: Disp 2`, `HOLDING WALL`, `DISCONNECTED` (a projector's display
   is unplugged) or `BLACKOUT`. Click it for *Output & Wall Routing*: *Turn the wall on* or
   *Turn the wall off*, *Rescan displays*, *Flash the names*, *Test picture*, *Hold the wall* (press it
-  again to let the wall follow you), *Send to the wall* (greyed out until you hold the wall), *Blackout*, *Simulated wall*,
+  again to let the wall follow you), *Send to the wall* (greyed out until you hold the wall), *Blackout*, *Practice wall*,
   the list of displays to put a projector on, and *Open Stage view*.
 - **Blackout** (*End blackout* while the wall is black, `B`).
 - **Studio** and **Starter**: how much of each panel opens by itself, see
@@ -43,7 +43,7 @@ As the window narrows these last items go, the last-listed first. The command pa
 and the Co-Pilot stay in **Menu**; Undo (`Ctrl+Z`), Redo (`Ctrl+Y`) and Blackout (`B`) keep
 their keys.
 
-Above the canvas, **Wall Sim** opens the [simulated wall](wall-sim.md) (`Ctrl+Shift+M`).
+Above the canvas, **Practice wall** opens a [small window that shows your room](wall-sim.md) (`Ctrl+Shift+M`).
 In Design, open Layout to hide either side panel. Focus canvas hides both panels and keeps
 the output controls in reach. Choose Show panels to restore the side panels. In a narrow window,
 choose Show browser or Show inspector in Layout. Drag the edge of either panel to resize it.

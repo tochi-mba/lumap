@@ -4,8 +4,7 @@ related: [first-light.md, ../design/surfaces.md, ../perform/cues.md, ../perform/
 ---
 # Your first show
 
-Put a moving look on your wall, store three cues, and fade between them live. It takes about ten
-minutes.
+Put a moving look on your wall, store three cues, and fade between them live.
 
 You do every part by hand here, so you learn where things are. If you only want something beautiful on
 the wall, use [Light up my wall](first-light.md) instead: it asks one question a page.
@@ -46,8 +45,10 @@ projector.
 **If you do not:**
 
 - It says `PREVIEW WINDOW`. lumap found no second display. Press the Windows key and `P` together,
-  and choose Extend. Then click `PREVIEW WINDOW` and press **Rescan displays**, **Turn the wall off** and
-  **Turn the wall on**, one after the other.
+  and choose Extend. Then click `PREVIEW WINDOW` and press **Rescan displays**: the picture moves to the
+  projector. If it does not, press **Turn the wall off**, then **Turn the wall on**.
+- The grid is on the wrong screen. Click `LIVE:` and press "Show left here" beside the projector's
+  display. Here "left" is the projector's name.
 - It says `LIVE:` and the wall is dark. Check the projector's lens cap and its Source button, then see
   [Nothing on the wall](../reference/troubleshooting.md#nothing-on-the-wall).
 
@@ -102,9 +103,10 @@ how strong each surface is, and not which look is on it. So these three cues are
 
 ## Fade between them
 
-1. Stay in Perform and press `Space`. This is [GO](../perform/cues.md): it fades to the next cue.
-2. When the fade is done, press `Space` again.
-3. Press `Space` a third time.
+1. Stay in Perform and press [GO](../perform/cues.md), the big button at the top. It fades to the next
+   cue, which is the first one now.
+2. When the fade is done, press `Space`. That key is GO too.
+3. Press `Space` once more. That was the last cue, and GO stops there.
 4. Press **Play** on the first card to go back to the start.
 
 **You should see:** the look come up, go dim, go dark, and come back. The card that is on the wall says
@@ -126,17 +128,20 @@ Show mode locks the editor, so that a stray click cannot change the wall.
 1. Press `F10`. A list of checks opens. Each line that is not ready has a button beside it or says what
    to do.
 2. Press `F10` again. You are live.
-3. Press `Space` to go through your cues.
+3. Press `Space`. The wall fades to the dim cue.
 4. Press `B`. The wall goes black at once. Press `B` again and the picture is back.
-5. Press `Escape` twice, quickly. The editor is unlocked.
-6. To turn the projector's picture off, press `Ctrl+Shift+D`.
+5. Press `Space` again. The wall fades to dark, your last cue.
+6. Press `Escape` twice, quickly. The editor is unlocked.
+7. To turn the projector's picture off, press `Ctrl+Shift+D`.
 
 **You should see:** *LIVE LOCK* at the top while you are live, and your normal window after `Escape`.
 
 **If you do not:**
 
 - A line says *left has no display yet*. Press **Place on free displays**. With no projector, go on: the
-  show opens in a window.
+  show opens in a small window that you can move.
+- The wall stays dark after `Space`. You were on the last cue already. Unlock the editor, press **Play** on
+  the first card and go live again.
 - Any other line: [The go-live check](../reference/troubleshooting.md#the-go-live-check) explains it.
 
 ## What you made

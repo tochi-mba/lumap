@@ -32,6 +32,7 @@ The labels the page names, and where each is in the code. `E` is `crates/lumap-a
 | Transform / Opacity | `E/panels/steps/map_inspector.rs` 90, 280 |
 | + Save current room as moment / Moment 1 | `E/panels/steps/storyboard.rs` 21, `S/state/cue_edits.rs`, `next_moment_name` |
 | Storyboard (tab) | `E/panels/steps/show.rs` 196 |
+| GO (the big button in Perform) | `E/panels/steps/bus.rs`, `transport` |
 | Play / live | `E/panels/steps/storyboard.rs` 560 and `card_actions_row` |
 | `Space` (GO, in Perform and live) | `E/shortcuts.rs`, `k.go` |
 | left has no display yet / Place on free displays | `S/state/readiness.rs`, `Fix::label` 134 |
@@ -89,3 +90,36 @@ and one real newcomer trying it. Different from the to-do's outline, because the
   `crates/lumap-core/src/cues.rs`), so the three cues are full, dim and dark.
 - The main button is **+ Save current room as moment**; "Keep this look as a new cue" is the small
   one beside it.
+
+## Second reading 2026-12-22
+
+By a reader who did not write it. Read against the code at the base of the change; nothing was built
+or run.
+
+Checked: every button, tab, key and message the page names, and each step in order, from the welcome
+screen to `Ctrl+Shift+D`. The names, links, headings, banned words and long dashes went through a
+hand-written copy of the rules of `check-docs` and `check-site-docs`. It is not the real check.
+
+False, and changed:
+
+- **Go live** did not work as written. "Press `Space` to go through your cues" ended on the dark cue, so
+  the next line, "Press `B` again and the picture is back", showed a dark wall. The part now goes one cue,
+  then the blackout, then the last cue, and says what to do when the wall stays dark.
+- After **Rescan displays** the picture moves to the projector by itself (`place_new_projectors`). Turning
+  the wall off and on is now only for when it does not.
+- "About ten minutes" was a guess, and is gone from the page, first-light.md and the changelog.
+- `check-site-docs` would have refused *Best looks*: the screen writes "Best looks (12)", so the name was
+  on no list. It is in `docs/ordinary-names.txt` now.
+
+Changed without being false: the first fade is started with the GO button, so that nobody presses a
+button again with `Space` after using the keyboard; "Show left here" for a grid on the wrong screen; the
+window that opens with no projector is called small and movable.
+
+Confirmed in the code, from the list above: the first GO goes to Moment 1 and GO stops after the last
+cue (`next_stop`); a click with the mouse leaves `Space` as GO; a click on the grid selects it and `Tab`
+picks a corner while the pointer is on it; the soft right side; the window with no projector is about 480
+points wide and does not cover the editor (`unzoomed_spec`); the message after saving has the file's name.
+
+Not confirmed, only a real run can: that the demo lands on the projector at the first press, that the
+picture follows **Rescan displays** when Windows has just been set to Extend, that 30% looks dim on a real
+wall, and how the page reads to somebody who has never seen lumap.

@@ -22,11 +22,12 @@ most lines have a button that fixes them. Its lines are explained in
 |---|---|
 | *Plug in your projector*, and the projector is plugged in | It shows the same as your screen. Press the Windows key and `P` together, and choose Extend. |
 | *Is your wall glowing?*, and the wall is dark | Press **No light on my wall**. Switch the projector on and wait a minute, take off its lens cap, and press Source on it to pick this computer. |
-| The light is on the wrong display | Press **No light on my wall**, then **Try another display**. |
+| The light is on the wrong display | Press **No light on my wall**, then **Try another display**. That button is there while another display is free. |
 | *Let lumap see your wall*, and there is no camera | Plug one in and press **Look for a camera again**, or press **Go on without a camera**. |
-| *Turn the camera a little* | Do what the page says. **Good enough** goes on with the camera as it is. |
+| *Turn the camera a little* | Do what the page says. **Good enough**, when the page has it, goes on with the camera as it is. |
 | *The camera does not see the light* | Turn the camera to the glowing wall and close the curtains, then press **Look again**. |
-| *The camera is not ready* or *That did not work* | The page says why. Press **Look again**, or **Go on without a camera**. |
+| *The camera is not ready* | The page says why. Press **Go on without a camera**. |
+| *That did not work* | The page says why. Press **Look again**, or **Go on without a camera**. |
 | *The projector is gone* | Switch it on, or plug it in again. lumap goes on where it was. |
 | The show could not be saved | What plays goes on. Press **Save it somewhere else** and pick a folder. |
 
@@ -419,8 +420,8 @@ See [A party right now](../perform/party.md).
 
 Likely causes, most likely first:
 
-1. The app is new. A new app shows its name only. Press **What each app may show...** and pick
-   *Words* for it.
+1. The app is new. A new app shows its name only. In Ambient, find the *Notifications* card and
+   pick *Words* for the app.
 2. **Friends are here** is on. Every app then shows its name at most, until 6:00 the next morning.
 3. It is a login code. Those are never shown.
 4. A show was running or the wall was blacked out. The line under the room's switch then says how many

@@ -29,9 +29,10 @@ PC" and has only a "Don't run" button. Click "More info" in that box, then "Run 
 
 ## Light
 
-lumap puts a warm light on the projector. The welcome screen says which display that is before you
-press: it should be the projector and not the screen you are reading. When the wall glows, press
-**Yes, it glows**.
+lumap puts a warm light on the projector. It leaves out the display its own window is on. With one
+other display, the welcome screen names it before you press. With more, you say which one is the
+projector. If Windows does not say which display lumap is on, lumap takes the first one as its own, so
+the light can come up on the wrong display. When the wall glows, press **Yes, it glows**.
 
 - **No projector is there.** Plug it in, press the Windows key and `P` together, and choose Extend.
   While the projector shows the same as your screen, Windows gives lumap only one display.
@@ -39,7 +40,7 @@ press: it should be the projector and not the screen you are reading. When the w
 - **More than one display is free.** Press the one that is the projector, or **They are all
   projectors**.
 - **The wall stays dark.** **No light on my wall** says what to try, and **Try another display**
-  moves the light when there is another.
+  moves the light when another display is free.
 - **You have no projector here.** **I have no projector here** goes on with the
   [practice wall](wall-sim.md). Plug in a projector later, and the page offers to light it up.
 
@@ -50,9 +51,10 @@ minute, and lumap learns where your things are. This is a [scan](../rig/scan.md)
 several cameras, lumap uses the one that sees the light best.
 
 - **The camera has to be turned.** The page says which way, and goes on by itself once the light is
-  well in the picture. **Good enough** goes on with it as it is.
-- **The camera does not see the light, or something went wrong.** The page says why. Press **Look
-  again**, or **Go on without a camera**.
+  well in the picture. **Good enough**, when the page has it, goes on
+  as it is.
+- **The camera does not see the light, or something went wrong.** The page says why. Press
+  **Look again** if the page has it, or **Go on without a camera**.
 - **There is no camera.** Drag the four corners of the light to where your wall ends. The light on
   the wall follows. On the keyboard, `Tab` goes to a corner and the arrow keys move it.
 
@@ -71,10 +73,10 @@ after the day, such as *Living room, 22 December*, and is in the `lumap` folder 
 A show that is there already is never written over: a second one that day gets a 2 after its name.
 If it cannot be saved there, what plays goes on and **Save it somewhere else** asks for a folder.
 
-If you close lumap before you press **Keep this one**, the welcome screen offers
-**Go on lighting up my wall** the next time. **Not now** turns the projector off. A show that was saved
-by then is kept and stays open behind the welcome screen. When nothing was saved yet, the show you had
-open before comes back.
+If you close lumap after a picture is on the wall and before you press **Keep this one**, the welcome
+screen offers **Go on lighting up my wall** the next time. **Not now** turns the projector off. A show that was saved
+by then is kept and stays open behind the welcome screen. When nothing was saved yet, the saved show
+you had open before comes back, or the demo if there was none.
 
 ## When something goes wrong
 
@@ -90,4 +92,4 @@ not saved.
 ## Next
 
 Want to do it by hand and have cues to fade between? [Your first show](first-show.md) goes through one
-show, from the welcome screen to live, in about ten minutes.
+show, from the welcome screen to live.

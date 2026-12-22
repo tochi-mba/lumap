@@ -229,6 +229,7 @@ Bell style
 Bend into a curve
 Bend it
 Best AI spot
+Best looks
 Between hours
 Bind Cancel
 Bind Confirm
@@ -2798,7 +2799,6 @@ Unmute the game sounds
 Bottom left corner
 Bottom right corner
 Drag the corners to fit
-Extend
 How far it is
 I need help
 I see it now

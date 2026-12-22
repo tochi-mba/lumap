@@ -93,3 +93,38 @@ link and long-dash rules was run over the four pages while writing; it is not th
 
 The welcome link's target, F1, terms and card help, "Why?" on errors and its check: see
 `todo/newcomer-reaches-first-light.md`.
+
+## Second reading 2026-12-22
+
+By a reader who did not write it. Read against the code at the base of the change; nothing was built
+or run.
+
+Checked: every label the changed text names, where the page says it is, each added row and entry, and
+the claims under "Least sure of". The names, links, headings, banned words and long dashes went through a
+hand-written copy of the rules of `check-docs` and `check-site-docs`. It is not the real check.
+
+False, and changed:
+
+- first-light.md, Light: "it should be the projector" left out what lumap does. It leaves out the display
+  its own window is on, names the other one when there is one, asks when there are more, and takes the
+  first display as its own when Windows does not say (`free_displays_excluding`). The page says that now.
+- first-light.md: **Go on lighting up my wall** is offered only once a picture is on the wall and saved;
+  the show that comes back after **Not now** is the saved one, or the demo.
+- first-light.md and troubleshooting.md: **Good enough**, **Try another display** and **Look again** are
+  not always there. "The camera is not ready" has only **Go on without a camera**.
+- troubleshooting.md: **What each app may show...** is not in reach of everybody. The entry sends the
+  reader to the *Notifications* card in Ambient.
+- top-bar.md: *Simulated wall* and **Wall Sim** are both **Practice wall** on the screen. They were wrong
+  before this change.
+- `docs/ordinary-names.txt`: taking out `Show on wall` was right. `Extend` had to go too, for the same
+  reason: no page sets it in italics now, and `check-site-docs` would have refused it.
+- window.md: "it is the first card" read as if it meant Your first show. The sentences changed places.
+
+Confirmed in the code: `F1` and `?` as window.md has them; the party's 20 quiet seconds and 20 seconds of
+code, the line about protected sound, and the reasons in `party_refused`; the companion's one minute; the
+quiet hours; Friends are here until 6:00; each added go-live line and its button. Nothing on the pages
+describes work that has not landed.
+
+Not confirmed: the order of the likeliest causes for a missing notification, which is a judgement; that
+each page of first light comes with the cable out, the projector duplicated or the lens cap on; and a
+guest's phone. Seen and left alone: wall-sim.md and go-live.md still call the button **Wall Sim**.
