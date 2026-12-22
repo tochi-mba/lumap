@@ -4,16 +4,20 @@
 //! at midnight there are two minutes of them.
 //!
 //! Everything is worked out from the look's clock and the hour of the show, nothing is kept
-//! between frames. The rockets of the strike go by the hour's own seconds, so there are always
-//! exactly as many as the clock strikes. All others go by the look's clock, on whole and half
-//! seconds of it, which are beats of the song when the look keeps the beat
-//! ([`GeneratorKind::cycle`]); the hour only says how far apart they are. That distance changes
-//! while no rocket of theirs is lit, so no rocket ever jumps. Told no hour, they come steadily.
+//! between frames. The rockets of the strike and of the finale go by the hour's own seconds, so
+//! there are always exactly as many as the clock strikes, and no speed brings the finale's
+//! closer. All others go by the look's clock; the hour only says how far apart they are. That
+//! distance changes while no rocket of theirs is lit, so no rocket ever jumps. Told no hour,
+//! they come steadily.
 //!
 //! Safe to be in a room with, by how it is drawn: a wash of light rises over [`WASH_RISE`],
-//! never gives more than a quarter of full light however many overlap, and bursts are never
-//! closer than [`FINALE_EVERY`] of the look's clock, which is held to one and a half times its
-//! usual speed (`flashing.rs` in `lumap-core`).
+//! never gives more than a quarter of full light however many overlap, and no two bursts start
+//! within a second of each other. Those of the hour are a second or more apart by the clock,
+//! the others two seconds of the look's clock, which is held to one and a half times its usual
+//! speed (`flashing.rs` in `lumap-core`). No song moves that clock: the look has no
+//! [`GeneratorKind::cycle`], because a look held on a beat is cut to another moment when a song
+//! starts or jumps, and each cut would be one more burst. When the dial moves it starts again
+//! ([`GeneratorKind::dial_sets_its_length`]), and it starts dim ([`FIRST_LIGHT`]).
 
 use super::super::canvas::{smoothstep, Canvas};
 use super::super::{hash, scratch};
@@ -25,9 +29,14 @@ use std::sync::Arc;
 /// How long a rocket climbs before it bursts, and how long its burst is lit, in seconds.
 const CLIMB: f64 = 1.6;
 const LIFE: f64 = 3.2;
-/// How old the first burst is when the look's clock is at nought, so that it opens on a lit
-/// picture. A whole number of beats, as every other time here.
-const HEAD_START: f64 = 1.0;
+/// How old the first burst is when the look's clock is at nought, so that it does not open on
+/// an empty wall.
+const HEAD_START: f64 = 0.5;
+/// How much of its light the look has when its clock is at nought, and how long it takes to
+/// have all of it: started again many times a second, as while its dial is dragged, it stays
+/// dim and still.
+const FIRST_LIGHT: f64 = 0.1;
+const WARM_UP: f64 = 2.0;
 
 /// How many sparks a burst has.
 const SPARKS: i64 = 80;
@@ -35,8 +44,8 @@ const SPARKS: i64 = 80;
 const ROOM: f64 = 0.34;
 /// The most light a wash gives, how long it takes to come up, and when it goes down again.
 const WASH: f64 = 0.25;
-const WASH_RISE: f64 = 0.3;
-const WASH_FADES: (f64, f64) = (0.5, 2.6);
+const WASH_RISE: f64 = 0.5;
+const WASH_FADES: (f64, f64) = (0.6, 2.6);
 /// The most light any pixel gives: a spark is never pure white.
 const BRIGHTEST: f64 = 0.9;
 
@@ -52,9 +61,9 @@ const STRIKE_EVERY: f64 = 1.5;
 /// From eleven: how far apart the rockets are in each ten minutes, as a share of the dial's
 /// seconds, and the closest that brings them.
 const HURRY: [f64; 6] = [0.8, 0.65, 0.5, 0.4, 0.3, 0.2];
-const HURRY_CLOSEST: f64 = 1.5;
+const HURRY_CLOSEST: f64 = 2.0;
 /// How long the finale lasts from the first stroke of midnight, and how far apart its rockets
-/// are.
+/// are, in seconds of the clock.
 const FINALE: f64 = 120.0;
 const FINALE_EVERY: f64 = 1.0;
 
@@ -69,6 +78,9 @@ const COLOURS: [[f64; 3]; 6] = [
 ];
 /// The colour of a rocket as it climbs.
 const TAIL: [f64; 3] = [1.0, 0.78, 0.46];
+
+/// The train of the finale's rockets.
+const FINALE_TRAIN: i64 = -1;
 
 /// What a burst opens into.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,8 +112,8 @@ struct Rocket {
     age: f64,
     /// How much of its light it has, 0 to 1.
     light: f64,
-    /// Which rockets it is one of (0 the steady ones, else the strike of an hour) and which of
-    /// them it is: its place, shape and colour come from these.
+    /// Which rockets it is one of (0 the steady ones, [`FINALE_TRAIN`], else the strike of an
+    /// hour) and which of them it is: its place, shape and colour come from these.
     train: i64,
     nth: i64,
 }
@@ -178,6 +190,9 @@ impl Rocket {
 struct Pace {
     every: f64,
     light: f64,
+    /// In the finale, the seconds since midnight struck: what its rockets go by instead of the
+    /// look's clock.
+    finale: Option<f64>,
 }
 
 /// The hour that has struck and the seconds since, [`LEAD`] late.
@@ -199,15 +214,19 @@ fn pace(seconds: f64, every: f64) -> Pace {
     // The last rocket of the strike has burst.
     let struck = strokes(hour) as f64 * STRIKE_EVERY + 1.5;
     if since < struck {
-        return Pace { every, light: 0.0 };
+        return Pace {
+            every,
+            light: 0.0,
+            finale: None,
+        };
     }
+    let finale = (hour == 0 && since < FINALE).then_some(since);
     let (from, to, every) = if hour == 23 {
         let tenth = ((since / 600.0) as usize).min(HURRY.len() - 1);
         let from = tenth as f64 * 600.0;
-        // On half seconds, as the dial's are on whole ones: the beats of a song.
         let hurried = (every * HURRY[tenth] * 2.0).round() / 2.0;
         (from.max(struck), from + 600.0, hurried.max(HURRY_CLOSEST))
-    } else if hour == 0 && since < FINALE {
+    } else if finale.is_some() {
         (struck, FINALE, FINALE_EVERY)
     } else {
         (if hour == 0 { FINALE } else { struck }, HOUR, every)
@@ -215,6 +234,7 @@ fn pace(seconds: f64, every: f64) -> Pace {
     Pace {
         every,
         light: smoothstep(from, from + EASE, since) * (1.0 - smoothstep(to - EASE, to, since)),
+        finale,
     }
 }
 
@@ -222,15 +242,26 @@ fn pace(seconds: f64, every: f64) -> Pace {
 /// seconds apart, at `seconds` since midnight (`None`: nothing has said).
 fn in_the_air(t: f64, every: f64, seconds: Option<f64>) -> Vec<Rocket> {
     let mut up = Vec::new();
-    let steady = seconds.map_or(Pace { every, light: 1.0 }, |s| pace(s, every));
+    let steady = seconds.map_or(
+        Pace {
+            every,
+            light: 1.0,
+            finale: None,
+        },
+        |s| pace(s, every),
+    );
     if steady.light > 0.0 {
-        let now = t + HEAD_START;
+        let warm = FIRST_LIGHT + (1.0 - FIRST_LIGHT) * smoothstep(0.0, WARM_UP, t.abs());
+        let (now, train, light) = match steady.finale {
+            Some(since) => (since, FINALE_TRAIN, steady.light),
+            None => (t + HEAD_START, 0, steady.light * warm),
+        };
         let first = ((now - LIFE) / steady.every).ceil() as i64;
         let last = ((now + CLIMB) / steady.every).floor() as i64;
         up.extend((first..=last).map(|nth| Rocket {
             age: now - nth as f64 * steady.every,
-            light: steady.light,
-            train: 0,
+            light,
+            train,
             nth,
         }));
     }
@@ -342,8 +373,8 @@ pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Fra
 
 /// Draws the rockets at `t` seconds on the look's own clock, with its dial at `dial` (0 to 1,
 /// `None` its default) and the `hour` of the show. The bar's swell brightens the sparks a
-/// little; the beat is in when they burst.
-pub(in crate::generator) fn light(
+/// little; when they burst has nothing to do with the music.
+pub(super) fn light(
     t: f64,
     c: Canvas,
     color: [f32; 4],

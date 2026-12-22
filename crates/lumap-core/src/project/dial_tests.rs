@@ -134,6 +134,10 @@ fn the_rockets_come_every_eight_seconds_until_somebody_says_otherwise() {
     assert_eq!(d.value(Some(1.0)), 60.0);
     assert!(GeneratorKind::MidnightOverTheShelf.knows_the_hour());
     assert!(!GeneratorKind::MidnightOverTheShelf.has_beginning());
+    // No song sets its clock, and a dial that moves starts it again: neither may bring bursts
+    // closer together.
+    assert_eq!(GeneratorKind::MidnightOverTheShelf.cycle(), None);
+    assert!(GeneratorKind::MidnightOverTheShelf.dial_sets_its_length());
     // A file names it in snake case, and its dial is a live number.
     let mut p = with_look("midnight_over_the_shelf");
     assert!(matches!(

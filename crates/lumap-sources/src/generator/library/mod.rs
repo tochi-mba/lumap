@@ -51,9 +51,21 @@ pub(super) fn render_told(
     pulse: AudioPulse,
     tuning: Tuning,
 ) -> Option<Frame> {
-    // No look here reads the hour yet: the first puts a `match kind` round this, with this
-    // line as its `_` arm.
-    tuning
-        .dial
-        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
+    match kind {
+        GeneratorKind::MidnightOverTheShelf => {
+            // As `render_live` hands it the music: nothing at all while nothing plays.
+            let pulse = if pulse.is_quiet() {
+                AudioPulse::QUIET
+            } else {
+                pulse
+            };
+            let Tuning { dial, hour } = tuning;
+            Some(midnight_over_the_shelf::light(
+                t, c, color, pulse, dial, hour,
+            ))
+        }
+        _ => tuning
+            .dial
+            .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial)),
+    }
 }

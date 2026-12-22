@@ -3,7 +3,8 @@
 use super::super::super::{render_live, render_sized, GeneratorSource};
 use super::*;
 use crate::timepiece::DEFAULT_SUN;
-use crate::FrameSource;
+use crate::{FrameSource, SongPlace};
+use lumap_core::project::SourceKind;
 
 const KIND: GeneratorKind = GeneratorKind::MidnightOverTheShelf;
 const WHITE: [f32; 4] = [1.0; 4];
@@ -97,9 +98,10 @@ fn from_eleven_they_come_faster_every_ten_minutes_until_the_finale() {
     assert_eq!(every(LEAD + FINALE - 1.0), FINALE_EVERY);
     assert_eq!(every(LEAD + FINALE + 1.0), 8.0);
     assert_eq!(every(15.5 * HOUR), 8.0);
-    // Every distance is a whole or a half second of the look's clock: a beat of the song.
-    for gap in gaps {
-        assert_eq!((gap * 2.0).fract(), 0.0);
+    // However the dial is set, those by the look's clock are two seconds of it apart or more.
+    for m in 0..1440 {
+        let p = pace(f64::from(m) * 60.0, 2.0);
+        assert!(p.finale.is_some() || p.every >= 2.0, "{m}: {p:?}");
     }
 }
 
@@ -117,25 +119,93 @@ fn the_pace_changes_only_while_its_rockets_are_dark() {
     }
 }
 
-#[test]
-fn never_more_than_two_bursts_start_in_any_second() {
-    // From before eleven to after midnight, the dial at its least and the look at its fastest.
-    for speed in [1.0, FASTEST] {
-        let step = 0.02;
-        let mut starts: Vec<f64> = Vec::new();
-        for i in 0..200_000 {
-            let clock = f64::from(i) * step;
-            let up = in_the_air(clock * speed + 0.0137, 2.0, Some(22.98 * HOUR + clock));
-            for r in up {
-                let ran = if r.train == 0 { step * speed } else { step };
-                if (0.0..ran).contains(&r.age) && r.light > 0.02 {
-                    starts.push(clock);
-                }
+/// When each burst starts over `secs` seconds with the look at `speed` and its dial at its
+/// least, `clock` giving the seconds since midnight.
+fn starts(secs: f64, speed: f64, clock: impl Fn(f64) -> f64) -> Vec<f64> {
+    let step = 0.02;
+    let (mut starts, mut seen) = (Vec::new(), std::collections::BTreeSet::new());
+    for i in 0..(secs / step) as i64 {
+        let now = i as f64 * step;
+        for r in in_the_air(now * speed + 100.0137, 2.0, Some(clock(now))) {
+            let ran = if r.train == 0 { step * speed } else { step };
+            let new = (0.0..ran).contains(&r.age) && r.light > 0.02;
+            if new && seen.insert((r.train, r.nth)) {
+                starts.push(now);
             }
         }
-        assert!(starts.len() > 1000, "{}", starts.len());
-        for three in starts.windows(3) {
-            assert!(three[2] - three[0] >= 1.0, "{three:?} at speed {speed}");
+    }
+    starts
+}
+
+/// Fails if two bursts start less than a second apart (to a step of [`starts`]).
+fn assert_a_second_apart(starts: &[f64], what: &str) {
+    for two in starts.windows(2) {
+        assert!(two[1] - two[0] > 0.97, "{two:?} {what}");
+    }
+}
+
+#[test]
+fn no_two_bursts_start_within_a_second() {
+    // From before eleven to after midnight, the dial at its least, as fast as it goes.
+    for speed in [1.0, FASTEST] {
+        let all = starts(4000.0, speed, |now| 22.98 * HOUR + now);
+        assert!(all.len() > 1000, "{}", all.len());
+        assert_a_second_apart(&all, &format!("at speed {speed}"));
+    }
+    assert!((f64::from(KIND.fastest_safe_speed()) - FASTEST).abs() < 1e-6);
+}
+
+#[test]
+fn a_clock_put_forward_or_back_an_hour_fires_no_volley() {
+    // Two in the morning becomes three, three becomes two, and where the clocks change at
+    // midnight: a minute before each to a minute after.
+    for (from, to, strikes) in [
+        (2.0, 3.0, 3),
+        (3.0, 2.0, 2),
+        (24.0, 1.0, 1),
+        (24.0, 23.0, 11),
+    ] {
+        let clock = |now: f64| {
+            if now < 60.0 {
+                from * HOUR - 60.0 + now
+            } else {
+                to * HOUR + now - 60.0
+            }
+        };
+        let what = format!("from {from} to {to}");
+        assert_a_second_apart(&starts(120.0, FASTEST, clock), &what);
+        let mut struck = std::collections::BTreeSet::new();
+        for i in 0..1200 {
+            let up = in_the_air(0.0, 8.0, Some(clock(f64::from(i) * 0.1)));
+            struck.extend(up.iter().filter(|r| r.train > 0).map(|r| r.nth));
+        }
+        assert_eq!(struck.len(), strikes, "{what}");
+    }
+}
+
+#[test]
+fn no_song_brings_the_bursts_closer_together() {
+    // A song of 210 beats a minute (the most the beat finder reports) and one far past it
+    // starts half a second in, jumps and ends: in the finale, near midnight and in the day,
+    // the pictures are those of a room with no song.
+    for bpm in [210.0, 360.0] {
+        for clock in [60.0, 23.95 * HOUR, 15.5 * HOUR] {
+            let mut alone = GeneratorSource::new(KIND, 1.5, WHITE).with_dial(Some(0.0), 0);
+            let mut held = GeneratorSource::new(KIND, 1.5, WHITE)
+                .with_dial(Some(0.0), 0)
+                .with_beats_per_cycle(Some(1.0));
+            (alone.size, held.size) = ((32, 32), (32, 32));
+            for i in 0..45 {
+                let now = f64::from(i) / 15.0;
+                let beats = now * bpm / 60.0 + if now > 1.5 { 77.3 } else { 0.0 };
+                let playing = (0.5..2.5).contains(&now);
+                held.set_song_place(playing.then_some(SongPlace { beats, bpm }));
+                for g in [&mut alone, &mut held] {
+                    g.set_hour(Some(at(clock + now)));
+                }
+                let (a, b) = (alone.frame(200.0 + now), held.frame(200.0 + now));
+                assert_eq!(a.unwrap(), b.unwrap(), "{bpm} at {clock}, {now} s in");
+            }
         }
     }
 }
@@ -146,62 +216,119 @@ fn a_wash_comes_up_softly_and_is_never_over_a_quarter_of_full_light() {
     assert_eq!(wash(LIFE), 0.0);
     let ages = || (0..320).map(|i| f64::from(i) * 0.01);
     assert!(ages().all(|age| (0.0..=0.25).contains(&wash(age))));
-    // At least a fifth of a second from dark to its brightest, even at its fastest.
+    // A third of a second from dark to its brightest, even at its fastest.
     let full = ages().find(|age| wash(*age) >= WASH - 1e-12).unwrap();
-    assert!(full / FASTEST >= 0.2 - 1e-9, "{full}");
+    assert!(full / FASTEST >= 0.33, "{full}");
 }
 
-#[test]
-fn no_place_on_the_wall_brightens_more_than_three_times_a_second_in_the_finale() {
-    // Four seconds of the finale at the look's fastest: how bright each of 8 by 8 places is.
-    const RATE: usize = 30;
-    let mut places = vec![Vec::new(); 64];
-    for i in 0..4 * RATE {
-        let clock = i as f64 / RATE as f64;
-        let f = drawn(200.0 + FASTEST * clock, 64, Some(0.0), 60.0 + clock);
-        for (n, place) in places.iter_mut().enumerate() {
-            let (left, top) = ((n % 8 * 8) as i64, (n / 8 * 8) as i64);
-            let mut sum = 0.0;
-            for y in top..top + 8 {
-                for x in left..left + 8 {
-                    let p = f.pixel(x, y);
-                    sum += f64::from(p[0].max(p[1]).max(p[2])) / 255.0;
-                }
-            }
-            place.push(sum / 64.0);
+/// Pictures a second in the tests that count rises.
+const RATE: usize = 30;
+
+/// How bright each of 8 by 8 places of a 64 by 64 picture is.
+fn places(f: &Frame) -> Vec<f64> {
+    let mut lit = vec![0.0; 64];
+    for y in 0..64 {
+        for x in 0..64 {
+            let p = f.pixel(x, y);
+            let brightest = f64::from(p[0].max(p[1]).max(p[2]));
+            lit[(y / 8 * 8 + x / 8) as usize] += brightest / 255.0 / 64.0;
         }
     }
-    let mut all = 0;
-    for place in &places {
-        // A rise is a tenth of full light up from the lowest since the last fall as big.
-        let (mut low, mut high, mut rising) = (place[0], place[0], false);
-        let mut rises: Vec<usize> = Vec::new();
-        for (i, &v) in place.iter().enumerate() {
+    lit
+}
+
+/// How often the places of `pictures` brighten by `step` of full light or more: in all, and
+/// the most one place does in any second.
+fn rises(pictures: &[Vec<f64>], step: f64) -> (usize, usize) {
+    let (mut all, mut most) = (0, 0);
+    for place in 0..64 {
+        // A rise is `step` up from the lowest since the last fall as big.
+        let (mut low, mut high, mut rising) = (pictures[0][place], 0.0_f64, false);
+        let mut at: Vec<usize> = Vec::new();
+        for (i, v) in pictures.iter().map(|p| p[place]).enumerate() {
             if rising {
                 high = high.max(v);
-                if high - v >= 0.1 {
+                if high - v >= step {
                     (rising, low) = (false, v);
                 }
             } else {
                 low = low.min(v);
-                if v - low >= 0.1 {
+                if v - low >= step {
                     (rising, high) = (true, v);
-                    rises.push(i);
+                    at.push(i);
                 }
             }
         }
-        all += rises.len();
-        for four in rises.windows(4) {
-            assert!(four[3] - four[0] >= RATE, "{four:?}");
+        all += at.len();
+        for first in &at {
+            let second = *first..*first + RATE;
+            most = most.max(at.iter().filter(|&i| second.contains(i)).count());
         }
     }
+    (all, most)
+}
+
+#[test]
+fn no_place_on_the_wall_brightens_more_than_three_times_a_second_in_the_finale() {
+    let pictures: Vec<_> = (0..8 * RATE)
+        .map(|i| {
+            let clock = i as f64 / RATE as f64;
+            places(&drawn(200.0 + FASTEST * clock, 64, Some(0.0), 60.0 + clock))
+        })
+        .collect();
+    let (all, most) = rises(&pictures, 0.1);
     assert!(all > 4, "the finale does light the wall: {all}");
+    assert!(most <= 2, "{most} in a second");
+}
+
+#[test]
+fn dragging_the_dial_end_to_end_in_a_second_flashes_nothing() {
+    // Minutes into the show, by the way the app sets it, every frame or a few times a second,
+    // in the day and in the finale, with a song it is asked to keep to.
+    for (frames_a_step, clock) in [(1, None), (7, None), (1, Some(60.0))] {
+        let look = |dial: f64| SourceKind::Generator {
+            pattern: KIND,
+            speed: 1.5,
+            color: WHITE,
+            audio_reactive: true,
+            beats_per_cycle: Some(1.0),
+            dial: Some(dial as f32),
+            restart_token: 0,
+        };
+        let mut g = GeneratorSource::new(KIND, 1.5, WHITE).with_dial(Some(0.0), 0);
+        g.size = (64, 64);
+        let mut pictures = Vec::new();
+        for i in 0..4 * RATE {
+            let now = i as f64 / RATE as f64;
+            // Up from the first second to the second.
+            let moved = i.saturating_sub(RATE).min(RATE) / frames_a_step * frames_a_step;
+            FrameSource::configure(&mut g, &look(moved as f64 / RATE as f64));
+            g.set_song_place(Some(SongPlace {
+                beats: now * 3.5,
+                bpm: 210.0,
+            }));
+            g.set_hour(clock.map(|c| at(c + now)));
+            pictures.push(places(&g.frame(200.0 + now).unwrap()));
+        }
+        // Half the step that counts as a flash.
+        let (all, most) = rises(&pictures, 0.05);
+        assert!(all > 0, "it lights the wall");
+        assert!(most <= 2, "{most} in a second, {frames_a_step} {clock:?}");
+    }
+}
+
+#[test]
+fn it_starts_dim_and_comes_up_softly() {
+    let first = render_sized(KIND, 0.0, WHITE, 64, 64);
+    assert!(brightest(&first) > 4, "not an empty wall");
+    let most = places(&first).into_iter().fold(0.0, f64::max);
+    assert!(most < 0.15, "{most}");
 }
 
 #[test]
 fn nothing_is_pure_white_and_most_of_the_wall_stays_dark() {
-    let quiet = render_sized(KIND, 0.0, WHITE, 256, 256);
-    assert!(brightest(&quiet) > 100, "a burst mid-bloom to start with");
+    let quiet = render_sized(KIND, 1.0, WHITE, 256, 256);
+    assert!(brightest(&quiet) > 100, "a burst mid-bloom");
     assert!(black_share(&quiet) > 0.4, "{}", black_share(&quiet));
     for i in 0..40 {
         let t = f64::from(i) * 0.37;
@@ -218,6 +345,10 @@ fn nothing_is_pure_white_and_most_of_the_wall_stays_dark() {
         let bright = |p: &&[u8]| p[..3].iter().any(|part| *part > 128);
         let share = f.rgba.chunks_exact(4).filter(bright).count() as f64 / f64::from(128 * 128);
         assert!(share < 0.2, "{share} of the wall is bright at {t} s");
+        // The heart of a burst, where sparks lie over each other, is near white: a speck.
+        let white = |p: &&[u8]| p[..3].iter().all(|part| *part > 200);
+        let share = f.rgba.chunks_exact(4).filter(white).count() as f64 / f64::from(128 * 128);
+        assert!(share < 0.01, "{share} of the wall is near white at {t} s");
     }
     // Between two rockets there is nothing at all.
     assert_eq!(brightest(&render_sized(KIND, 4.0, WHITE, 64, 64)), 0);
@@ -226,7 +357,7 @@ fn nothing_is_pure_white_and_most_of_the_wall_stays_dark() {
 #[test]
 fn it_is_drawn_on_any_shape_the_same_each_time_and_ends_in_black() {
     for (w, h) in [(256, 256), (362, 91), (120, 300), (2, 2)] {
-        for t in [0.0, 5.8, 7.5] {
+        for t in [0.0, 1.0, 8.2] {
             let c = Canvas::new(w, h);
             let show = |seconds| light(t, c, WHITE, AudioPulse::QUIET, None, Some(at(seconds)));
             for seconds in [40_000.0, 23.7 * HOUR, 43_210.0, 60.0] {
@@ -240,7 +371,7 @@ fn it_is_drawn_on_any_shape_the_same_each_time_and_ends_in_black() {
             }
         }
         if w > 2 {
-            let f = render_sized(KIND, 0.0, WHITE, w, h);
+            let f = render_sized(KIND, 1.0, WHITE, w, h);
             assert!(brightest(&f) > 100, "{w}x{h}: {}", brightest(&f));
         }
     }
@@ -260,24 +391,12 @@ fn a_clock_held_on_the_hour_still_has_its_steady_rockets() {
 }
 
 #[test]
-fn the_song_brightens_the_sparks_and_the_bursts_fall_on_its_beats() {
+fn the_song_brightens_the_sparks() {
     let loud = AudioPulse {
         bass: 1.0,
         ..AudioPulse::QUIET
     };
     let sum = |f: &Frame| -> u64 { f.rgba.iter().map(|b| u64::from(*b)).sum() };
-    let still = render_sized(KIND, 0.0, WHITE, 96, 96);
-    assert!(sum(&render_live(KIND, 0.0, WHITE, 96, 96, loud)) > sum(&still));
-    // A beat is half a second of the look's clock, and every burst is on one.
-    let (seconds, beats) = KIND.cycle().unwrap();
-    let beat = seconds / beats;
-    for every in [2.0, 8.0, 60.0] {
-        for i in 0..200 {
-            let t = f64::from(i) * 0.7;
-            for r in in_the_air(t, every, None) {
-                let burst = (t - r.age) / beat;
-                assert!((burst - burst.round()).abs() < 1e-6, "{burst}");
-            }
-        }
-    }
+    let still = render_sized(KIND, 1.0, WHITE, 96, 96);
+    assert!(sum(&render_live(KIND, 1.0, WHITE, 96, 96, loud)) > sum(&still));
 }

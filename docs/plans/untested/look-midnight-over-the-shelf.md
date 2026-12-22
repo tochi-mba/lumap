@@ -4,42 +4,17 @@ Written 2026-12-22 by reading. Not built, not run, not measured. The only thing 
 separate copy of the drawing's arithmetic in Python (not in the repository), used to look at a few
 frames and to choose the tests' limits. It is not proof of the Rust.
 
-**Not wired to the dial and the hour yet.** The look needs an arm in
-`crates/lumap-sources/src/generator/helpers.rs`, which this crew's writers were told not to edit.
-Until the two edits below are made, the look only sends up a rocket every eight seconds: its dial
-does nothing, it does not strike and it has no midnight. The test
-`the_source_the_show_runs_draws_for_its_dial_and_the_hour` fails until then, on purpose. Do not
-merge the look without them.
-
-1. In `crates/lumap-sources/src/generator/library/mod.rs`, `mod midnight_over_the_shelf;` becomes
-   `pub(super) mod midnight_over_the_shelf;`.
-2. In `crates/lumap-sources/src/generator/helpers.rs`, add `library` to the `use super::{...}` line,
-   and this arm to `render_tuned`, before the `_` arm:
-
-```rust
-(GeneratorKind::MidnightOverTheShelf, Tuning { dial, hour })
-    if dial.is_some() || hour.is_some() =>
-{
-    // As `render_live` hands it the music: nothing at all while nothing plays.
-    let pulse = pulse.clamped();
-    let pulse = if pulse.is_quiet() {
-        AudioPulse::QUIET
-    } else {
-        pulse
-    };
-    let c = Canvas::new(width, height);
-    library::midnight_over_the_shelf::light(t, c, color, pulse, dial, hour)
-}
-```
+Changed by its second reading (see the end): wired to the dial and the hour in
+`generator/library/mod.rs`, and no longer held on the beat of a song.
 
 ## Files changed
 
 - `crates/lumap-sources/src/generator/library/midnight_over_the_shelf.rs`: new, the drawing.
 - `crates/lumap-sources/src/generator/library/midnight_over_the_shelf_tests.rs`: new, its tests.
-- `crates/lumap-sources/src/generator/library/mod.rs`: the `mod` line and the arm.
+- `crates/lumap-sources/src/generator/library/mod.rs`: the `mod` line and the arms in `render` and `render_told`.
 - `crates/lumap-core/src/project/source_types.rs`: the variant.
 - `crates/lumap-core/src/project/generators.rs`: `ALL` (64), category Seasonal, label, dial,
-  `knows_the_hour`, and `cycle` (eight seconds, sixteen beats).
+  `dial_sets_its_length` and `knows_the_hour`.
 - `crates/lumap-core/src/project/flashing.rs`: its rate, 2 a second, which holds it to speed 1.5.
 - `crates/lumap-core/src/looks.rs`: the look, after Frost crystal.
 - `crates/lumap-core/src/looks_tests.rs`, `project/tests.rs`, `project/dial_tests.rs`: the lists and
@@ -55,17 +30,21 @@ added before.
 `cargo nextest run -p lumap-sources generator::library::midnight_over_the_shelf` runs:
 
 - `at_twelve_twelve_rockets_go_up`: counts them in the pictures, the clock running from 12:00.
-- `the_source_the_show_runs_draws_for_its_dial_and_the_hour`: fails until the two edits above.
+- `the_source_the_show_runs_draws_for_its_dial_and_the_hour`
 - `it_strikes_the_hour_as_a_clock_does`
 - `from_eleven_they_come_faster_every_ten_minutes_until_the_finale`
 - `the_pace_changes_only_while_its_rockets_are_dark`
-- `never_more_than_two_bursts_start_in_any_second`
+- `no_two_bursts_start_within_a_second`
+- `a_clock_put_forward_or_back_an_hour_fires_no_volley`
+- `no_song_brings_the_bursts_closer_together`
+- `dragging_the_dial_end_to_end_in_a_second_flashes_nothing`
+- `it_starts_dim_and_comes_up_softly`
 - `a_wash_comes_up_softly_and_is_never_over_a_quarter_of_full_light`
 - `no_place_on_the_wall_brightens_more_than_three_times_a_second_in_the_finale`
 - `nothing_is_pure_white_and_most_of_the_wall_stays_dark`
 - `it_is_drawn_on_any_shape_the_same_each_time_and_ends_in_black`
 - `a_clock_held_on_the_hour_still_has_its_steady_rockets`
-- `the_song_brightens_the_sparks_and_the_bursts_fall_on_its_beats`
+- `the_song_brightens_the_sparks`
 
 `cargo nextest run -p lumap-core dial_tests looks project::tests flashing` runs the changed lists and
 `the_rockets_come_every_eight_seconds_until_somebody_says_otherwise`.
@@ -75,21 +54,12 @@ finds the tile, puts it on a surface, finds the dial and takes it off with one u
 
 The four safety rules, by how it is drawn:
 
-1. **At most three rises a second.** The steady bursts are never closer than one second of the look's
-   clock, and its rate in `flashing.rs` holds that clock to 1.5 times: at most 1.5 bursts a second by
-   speed. The strike goes by the real clock, one every 1.5 seconds, while the steady ones are out.
-   The beat only decides when a burst comes. The song's bass, a slow swell, brightens the sparks by
-   up to 15 %, and by about 1 % as the show plays it (a look with a rate over 1 hears music softly). There is no limiter in the look.
-2. **Never white.** Every pixel stops at 0.9 of full light. A wash is at most 0.25, and where washes
-   overlap the brighter one counts, not the sum.
-3. **Eased.** A wash rises over 0.3 seconds of the look's clock (0.2 at speed 1.5). Sparks fade in and
-   out, a climbing rocket fades in at the edge, and the pace changes only while the steady rockets
-   have faded out. There is no loop.
+1. **At most three rises a second**, 2. **never white** and 3. **eased**: see "Second reading".
 4. **The tests that go over every look**, read and expected to pass:
    - `looks_tests.rs`: unique name, has a look, label is the look's name, letters and dashes in the
      id, in the list of looks that move with the music, count 60.
    - `dial_tests.rs`, `project/tests.rs`: lists and counts changed to hold it.
-   - `flashing.rs`: held at 1.5, over the 1.2 asked for; sixteen beats a cycle is exactly its fewest.
+   - `flashing.rs`: held at 1.5, over the 1.2 asked for; it has no cycle.
    - `flash_tests.rs`: at speed 10 it runs at 1.5, one burst in 5.3 seconds at the default dial.
      That test does not try the dial or the finale: the tests here do.
    - `wall_tests.rs`: at 12 and 20 seconds, where jumps are looked for, the wall is dark.
@@ -98,9 +68,9 @@ The four safety rules, by how it is drawn:
      tint and alpha kept, any shape, silence is the plain picture. The cost test compares it with the
      other looks and is the one to watch.
    - `helpers_tests.rs`: told nothing, and at the default dial, it is the plain picture. Both hold
-     with and without the arm above.
-   - `parity_all_content.rs`: drawn just after time nought, when a burst is already one second old,
-     so the picture is not blank.
+     through the arm in `render_told`.
+   - `parity_all_content.rs`: drawn just after time nought, when a burst is half a second old at a tenth
+     of its light: dim, and by the Python copy 130 of 2304 pixels are over the test's 4 of 255 (it asks for 20).
 
 ## To check by hand in the app
 
@@ -108,7 +78,8 @@ The four safety rules, by how it is drawn:
 - Its settings show "Seconds between rockets (2 to 60)" and no Start again; at 2 they come faster.
 - With the computer's clock set just before an hour, count the rockets. Then 23:09 to 23:12, and
   23:59 to 00:03: the wall goes quiet for a few seconds at each change and carries on.
-- A song the show maker has listened to: bursts on the beat, also in the finale.
+- With a song playing the rockets come as without one; only the sparks brighten a little.
+- Drag the seconds between rockets quickly: the wall goes dim until the drag ends.
 - `lumap render` at door, shelf and square shapes, and three renders of one burst.
 
 ## To check on the real rig
@@ -120,19 +91,13 @@ The four safety rules, by how it is drawn:
 
 ## Least sure of
 
-- Everything about compiling. Most likely to be refused: the `pub(in crate::generator)` function in a
-  private module, and the closures over `chunks_exact` in the tests.
+- Everything about compiling. Most likely to be refused: the closures in the tests.
 - A clock held still. The to-do asks for twelve launches with the clock held at 12:00. A held clock
   never moves on, and a look is told only the time, not that it is held. Here a held clock strikes
   nothing, and exactly on the hour it keeps the steady rockets. The test runs the clock from 12:00.
   Held within about twenty seconds after an hour, the wall can be dark or show rockets hanging still.
 - The strike is not on the beat and does not follow the speed: it goes by the clock.
 - The first rocket of the strike goes up three seconds after the hour.
-- Very fast songs. The look's clock follows the song, so over 240 beats a minute the finale starts
-  more than two bursts a second (three at 360), and a wash rises in under 0.2 seconds over 180.
-- A song starting while the look is up. `song_lock.rs` slides a look onto the beat within one beat,
-  up to four seconds of its clock with this cycle, so in the finale a few bursts could open close
-  together, once. Each wash is still at most a quarter. Every look with a cycle slides like this.
 - The rate of 2 in `flashing.rs` is reasoned, not measured. It also makes the settings warn over speed 1.5
   that the look would flash; at the default dial it would not.
 - Clocks that jump (summer time, a clock set by hand) cut from one moment to another.
@@ -143,7 +108,8 @@ The four safety rules, by how it is drawn:
 
 ## Left on the to-do
 
-- The two edits above, by whoever may touch `helpers.rs`.
+- "The burst, not the launch, is on the beat": not done, on purpose (see "Second reading"). It needs
+  a way to be told the next beats without the look's clock being cut, and the same spacing.
 - The app test that counts twelve launches with the clock held (see above).
 - The renders, the frame times and the minute with Wall Sim.
 - The words: `docs/design/looks.md`, `docs/terms.json` and the glossary, the guide's line that midnight
@@ -154,3 +120,52 @@ The four safety rules, by how it is drawn:
 
 Midnight over the shelf: rockets go up and light the wall round them, as many as the clock strikes on
 the hour, faster and faster from eleven, with a two minute finale at midnight.
+
+## Second reading
+
+Read 2026-12-22 as a compiler and as an engineer. Nothing was built or run. The numbers below come from
+a Python copy of the new arithmetic, which is not proof of the Rust.
+
+**What was wrong.** The look was held on the song's beats (`cycle`, eight seconds in sixteen beats).
+`song_lock.rs` slides a look as much as half a cycle within one beat: 4 seconds of the look's clock in
+0.29 s at 210 beats a minute (the most `audio/listen.rs` reports), four or five bursts of the finale. A song
+that starts or jumps also cuts to other rockets, and overrides starting again when the dial moves.
+Moving the dial laid every rocket out anew at each step.
+
+**What was changed** (all of it new logic of the second reader; a third agent should read it):
+- `project/generators.rs`: no `cycle`, so no song reaches the look's clock; `dial_sets_its_length`.
+- `library/midnight_over_the_shelf.rs`: the finale goes by the hour's seconds (`Pace::finale`,
+  `FINALE_TRAIN`, `in_the_air`); `HURRY_CLOSEST` 1.5 to 2; `WASH_RISE` 0.3 to 0.5, `WASH_FADES` from 0.6;
+  the look's clock starts at a tenth of its light and comes up over two seconds (`FIRST_LIGHT`,
+  `WARM_UP`, `HEAD_START` 1 to 0.5); `light` is `pub(super)`.
+- `library/mod.rs`: the arm in `render_told`, with the quiet pulse as `render_live` hands it.
+- Tests: spacing, a changed clock, a song at 210 and 360 starting, jumping and ending in the finale, the
+  dial dragged end to end in a second through `FrameSource::configure`, the dim start, the white assert.
+
+**The cost.** The to-do asks for the burst on the beat; it is no longer. The song only brightens the sparks.
+If the owner wants it back it needs the spacing kept, not `cycle`.
+
+1. FLASH. (a) Steady: two seconds of a clock held to 1.5 is 1.33 s apart, 0.75 bursts a second.
+   (b) Strike: 1.5 s of the real clock, with the steady ones faded out. (c) Finale: 1 s of the real
+   clock, whatever the speed. (d) A song changes none of these, at any tempo. (e) A dial that moves
+   starts the look again, dim. No two bursts start within a second in any of them. In the copy the most a
+   place (a 64th of the picture) rises by a tenth is once a second in the finale and in a drag;
+   for places a sixteenth across, twice. A wash takes 0.33 s to come up at the fastest.
+   **Not covered by that count:** a single pixel under passing sparks can change by a tenth up to
+   seven times a second (about one pixel in a hundred, each at its own time). At most 4 % of the
+   picture is over a tenth of full luminance at once, so no flash of a quarter of it is possible,
+   and `flashing.rs` does not count such small lights as one.
+2. WHITE. Pixels stop at 0.9, a wash at 0.25. Near white (all three over 200 of 255) is 0.4 % of the picture
+   at most in the copy; the test allows 1 %.
+3. EASING. Rockets, washes and sparks fade; pace changes in the dark; no loop. The exceptions are cuts by a
+   person: a dial moved (to a dim picture), or a clock set by hand into a strike or the finale (one cut to at
+   most four lit bursts, once). Summer time lands on a whole hour and strikes it from its first rocket.
+4. LOOPS. Read against `looks_tests`, `dial_tests`, `project/tests`, `flashing`, `flash_tests`, `wall_tests`,
+   `generator/mod.rs`, `helpers_tests`, `looks.rs`, `parity_all_content`: dark at 12 and 20 s, not blank at nought.
+
+**Left as risks.** An hour held on the wall from the lab, swept through 23:00 to 24:00, cuts at each of six
+paces. A clock held in the finale shows still rockets. Speed 0 holds the frame, the strike with it.
+
+**A build is most likely to reject:** closures and inferred numbers in the tests, a pedantic lint in them.
+
+Verdict: ready for the proving lane, after a third agent has read the new logic.

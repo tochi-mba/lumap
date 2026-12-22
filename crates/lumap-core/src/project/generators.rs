@@ -105,8 +105,6 @@ impl GeneratorKind {
             Self::Outline => Some((BREATH, 4.0)),
             Self::Radar => Some((BREATH, 8.0)),
             Self::Scan => Some((4.0, 8.0)),
-            // A beat is half a second of its clock: every burst is on a whole or a half one.
-            Self::MidnightOverTheShelf => Some((8.0, 16.0)),
             Self::Blocks | Self::Disco => Some((0.5, 1.0)),
             _ => None,
         }
@@ -153,7 +151,7 @@ impl GeneratorKind {
     /// from its beginning instead. A look named here must begin calmly.
     #[must_use]
     pub fn dial_sets_its_length(self) -> bool {
-        false
+        matches!(self, Self::MidnightOverTheShelf)
     }
 
     /// Whether the look has a beginning worth seeing again: Start again
