@@ -114,8 +114,8 @@ One line above the canvas, in every workspace, says what is on the wall and why.
 and the wall does not change, look here first:
 
 - *On the wall: cue Opening, on 3 surfaces.*
-- *The wall is black. Blackout is on.*
-- *Nothing is on the wall. No projector window is open.*
+- *The wall is black.* *Blackout is on.*
+- *Nothing is on the wall.* *No projector window is open.*
 - *The wall is dark: no piece is set for this hour.*
 
 When something is in the way, a button beside it takes it away: *Turn up Master*, *Take the pattern

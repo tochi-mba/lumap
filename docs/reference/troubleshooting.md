@@ -25,7 +25,7 @@ is on, or the master is at 0.
 1. Look at the output pill on the right of the top bar. `Output: Off` means no projector window
    is open: click it and press **Turn the wall on**. `NOT FULL SCREEN` means a window does not fill
    its display: turn the wall off and on again.
-2. If the line above the canvas says *The wall is black. Blackout is on.*, press `B` (or **End blackout**).
+2. If the line above the canvas says *The wall is black.* *Blackout is on.*, press `B` (or **End blackout**).
 3. Press `F10`. If it says *Blackout is on: the wall stays dark until it is lifted* or *The
    master is at 0: nothing will be seen*, press **Lift the blackout** or **Master to full**.
 4. Press `I` (**Identify**): each projector flashes its name on its wall. A name on the wrong
@@ -104,7 +104,7 @@ again.*
    undo (it was moved far, or something was moved with it). Scan again.
 4. *Something in the room was moved (door), not P1: nothing changed*: one object moved, not the
    projector. Put it back where it was, or fit that surface again.
-5. *The camera was moved, not P1*: the scan now fits where the camera stands; the surfaces did
+5. *The camera was moved, not P1: ...*: the scan now fits where the camera stands; the surfaces did
    not move.
 6. *The wall is blacked out* or *A show is running*: lift the blackout, or stop the show, then
    press **Put it back**.

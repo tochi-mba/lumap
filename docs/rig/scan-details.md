@@ -193,7 +193,7 @@ when it was removed. It stays open after **Move these scans away**, so a slip is
 - **Put back** moves the scan whole into the show's scan folder, by a rename, so it needs no free
   room on the disk. When a projector of the show names it, the show uses it again at once.
 - When a scan of that name is there now, lumap does not write over it: the button says the free name
-  it goes back under, such as *Put back as left.take-back*.
+  it goes back under after *Put back*, such as `left.take-back`.
 - It works also when nothing can be removed, such as when the show names a scan that is missing: that
   may be the very one to put back. During a show and while a scan runs, nothing is moved.
 - If part of a scan is gone, the window says so and leaves what is left where it is. A folder in there
@@ -264,7 +264,7 @@ When a scan ends, lumap looks over what it read, and checks the worst places aga
 says which places and how long is left. **Skip the close-up checks** stops them. To turn them off, untick
 **Check unsure places close up after a scan** in Settings.
 
-**Scan closer** in a surface's inspector checks that one surface close up whenever the room is not showing.
+**Look closer** in a surface's inspector checks that one surface close up whenever the room is not showing.
 
 <details>
 <summary>How it works</summary>
@@ -291,7 +291,7 @@ filled, and where it disagrees (a camera knocked between the two) it is flagged 
 `scan.toml` lists each place checked, why, with what settings and what it changed (`[[closeups]]`). Untick
 **Check unsure places close up after a scan** in Settings to turn it off.
 
-*Scan closer* in a surface's inspector checks that one surface close up whenever the room is not showing.
+*Look closer* in a surface's inspector checks that one surface close up whenever the room is not showing.
 
 What the projector cannot reach (the shaded shadows in the scan results and on Design's canvas) is decided by the light
 that comes straight from the projector, not by how bright a place looks: a shadow behind a chair that glows with light

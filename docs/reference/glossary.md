@@ -686,6 +686,14 @@ More about it: [The whole room](../design/whole-room.md#map-with-the-wall).
 
 Used on: [How a scan works](../rig/scan-details.md), [Align, lock and order](../design/align-lock-order.md), [The canvas](../design/canvas.md), [What's new in lumap 0.16](whats-new/0-16.md), [The lab](../developers/lab.md).
 
+### Even out bright and pale
+
+Brings pale surfaces down so they do not glare beside dark ones.
+
+More about it: [Pick surfaces from the scan](../design/picking-surfaces.md).
+
+Used on: [Surfaces](../design/surfaces.md), [The lab](../developers/lab.md).
+
 ### Wall photo
 
 Draws the photo of your wall, as the projector sees it, over the canvas, so you can drag corners onto real edges.
@@ -3001,7 +3009,7 @@ Listens to the computer's live sound output in bands with its beat so looks, the
 
 More about it: [Music](../perform/music.md).
 
-Used on: [Platforms](platforms.md).
+Used on: [What's new in lumap 0.14](whats-new/0-14.md), [Platforms](platforms.md).
 
 ### BPM
 
@@ -3559,7 +3567,7 @@ Pinned physical switches on a doorway or bedside wall triggered by pointer dwell
 
 More about it: [The ambient scene](../ambient/room-switch.md#room-behaviors).
 
-Used on: [What the room can do by itself](../ambient/room-behaviors.md), [Connect your smart home](../ambient/smart-home.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [What the room can do by itself](../ambient/room-behaviors.md), [Connect your smart home](../ambient/smart-home.md).
 
 ## The AI companion
 
@@ -3610,8 +3618,6 @@ Send web links, notes, photos, or videos from the Phone Remote onto any mapped w
 Also: Cast to wall, Flick-to-wall, Keep in room.
 
 More about it: [Phone remote](../interactive/phone-remote.md).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Gyro Aim & Dark-Room Touchpad
 
@@ -3763,7 +3769,7 @@ Also: Keep personal messages here.
 
 More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
 
-Used on: [Notifications on the wall](../ambient/notifications.md), [What's new in lumap 0.16](whats-new/0-16.md).
+Used on: [Notifications on the wall](../ambient/notifications.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### Live Wall Sketchpad
 
@@ -3792,8 +3798,6 @@ Used on: [Phone remote](../interactive/phone-remote.md), [What's new in lumap 0.
 Scan the Game QR code on up to eight phones to claim player seats, colours, tailored touch pads, and host round controls.
 
 More about it: [Players and their controllers](../interactive/players.md#phones-as-players).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ### The crowd has a say
 
@@ -3850,8 +3854,6 @@ Revocable local deep links (`/go/<slug>?k=<secret>`) for writing NFC tags or pin
 Also: NFC Stickers & Home-Screen Shortcuts.
 
 More about it: [Phone remote](../interactive/phone-remote.md#match-object-sketchpad-pocket--shortcuts).
-
-Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 
 ## The camera and the room
 

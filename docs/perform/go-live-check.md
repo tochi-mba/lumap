@@ -61,7 +61,7 @@ is ticked and holds nothing up.
 | *The master is at 0: nothing will be seen* | | **Master to full** |
 | *The laptop is on battery at 40 %: plug it in before the show* | | **Open Settings** |
 | *Eco is on (...)* | Power saving dims the ambient picture and slows the previews. | **Open Settings** |
-| *The computer is busy (running at 14 fps ...* | The picture will stutter. The line names what is heaviest. | none: close other programs |
+| *The computer is busy ...* | The picture will stutter. The line names what is heaviest. | none: close other programs |
 | *lumap is drawing without a graphics card ...* | The wall may stutter. | none: update the graphics driver, then start lumap again |
 | "... uncovered, guests will see it" | A computer screen is on the wall for all to read. | **Cover** |
 

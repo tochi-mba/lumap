@@ -2780,16 +2780,9 @@ No app has sent anything yet
 A link for the wall
 Apply to: all 3 surfaces on P1
 Bring it to the wall
-Camera could not start
-Join
-Less sensitive
 NEXT UP
-Night stand-up path light
-Not during a show
 Phone or Wi-Fi camera looks offline
 Pointer
-Runs 640 ms behind the projectors
-Select surface S1
 The camera cannot be set
 The camera was moved, not P1: ...
 Type the place the weather is for
