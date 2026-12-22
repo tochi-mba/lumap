@@ -76,6 +76,7 @@ pub mod walkaround;
 pub mod walkaround_sample;
 pub mod wall_lint;
 pub mod wand;
+pub mod warm_trail;
 
 #[cfg(test)]
 mod pixel_rule_tests;
