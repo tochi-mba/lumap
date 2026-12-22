@@ -17,7 +17,8 @@ beside RoomFields. The drawing then lives in crates/lumap-vision/src/room_fx/, a
 does.
 
 Words are a separate layer: room effects draw at a third of the projector's size, too soft for
-letters. Words and numbers go on a normal widget surface placed by suggest_text_bands, at least 90
+letters. Words and numbers go on a normal widget surface placed by the text bands (`text_bands::find`, or
+`text_bands::on_surface` for one surface, in `crates/lumap-session/src/scan/text_bands.rs`), at least 90
 projector px tall.
 
 Real things by name: "the light switch" and "the door handle" are pins the user can already set
@@ -44,8 +45,7 @@ Where it lives (seen by grep, 2026-12-22): what a room effect is handed is `Inpu
 `forecasts.rs` and others); the consent is the checkbox "Allow internet fetch (opt-in)" in
 `crates/lumap-app/src/editor/panels/steps/ambient_widget_inspector.rs` (264), whose hover
 names the Open-Meteo service. `RoomInfo` does not exist yet (grep finds none).
-`suggest_text_bands` was not found under that name: the bands are in
-`crates/lumap-session/src/scan/text_bands.rs` and `text_bands/`.
+The text bands are in `crates/lumap-session/src/scan/text_bands.rs` and `text_bands/`.
 
 UI/UX: this is groundwork, so by itself a person sees one thing only: the line "Weather data
 by Open-Meteo" in the inspector of anything that shows weather. But it sets rules that every

@@ -34,4 +34,4 @@ Detail added 2026-12-22 (checked against the code by grep, nothing run).
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
-Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D14 decided: Kinect is 'not yet' and hidden, the code stays; this to-do is the 'until then' list only. It owns the Kinect question (audit U7); wire-or-remove-what-nothing-reads leaves the depth bridge alone.
+Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: D14 decided: Kinect is 'not yet' and hidden, the code stays; this to-do is the 'until then' list only. It owns the Kinect question (audit U7): no other to-do removes the depth bridge.
