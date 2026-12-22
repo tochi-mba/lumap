@@ -49,6 +49,11 @@ and a confidence (`HeardDetail { per_bar, sure }`); production called `listen`, 
    found by `crates/lumap-sources/src/audio/parts.rs` on the thread that listens. The show maker
    (`autoshow/parts.rs`) changes scene at the parts when there are some, else as before.
 
+   *Added 2026-12-22:* `SongBeat` also has `moved_cuts`, each where a cut was heard and where a
+   person put it. It is optional and left out when empty, so there is no schema bump. Whatever
+   replaces a `SongBeat` with a fresh listen goes through `keeping_cuts_of`, which puts the moved
+   cuts back on the nearest bar.
+
 ## Alternatives Considered
 
 - **A novelty curve for the parts** (a checkerboard kernel along the self-similarity matrix, Foote

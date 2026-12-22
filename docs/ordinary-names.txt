@@ -1,4 +1,9 @@
 # a value: a choice in a list, a state, a number, a colour, a day
+Quiet
+Rising
+Big
+Break
+End
 # another product, or a word of everyday computing
 # says what it does where it stands: a button, a field, a heading, a short message
 # Studio layout and file recovery
@@ -2517,7 +2522,6 @@ A lab check is already running
 A late camera frame
 Add a song
 Aurora Portal
-Bar starts here
 Beat flashes: Off
 Beat flashes: On
 Before
@@ -2585,7 +2589,6 @@ Review surface positions
 Run this fix action now
 + Save current room as moment
 Says it, waits for a yes
-Set bar start
 Set the corners by hand
 Settings -> Live shows
 Shift bar start
@@ -2608,7 +2611,6 @@ Turn up Master
 Undo what it did tonight
 Unlock the editor to change the metre
 Unlock the editor to move bar 1
-Unlock the editor to set bar 1
 Until Evening
 Until I say
 Until next song part
@@ -2627,6 +2629,12 @@ It is right
 They are right
 Use the whole display
 # Perform: the show's music and moments
+Song strip
+This is one
+Put the part back
+Begin a bar earlier
+Begin a bar later
+Try to listen once more
 Audio and video sync
 Stay for 10 s
 Stay for 20 s

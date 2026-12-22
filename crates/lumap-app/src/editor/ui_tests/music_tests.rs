@@ -257,15 +257,11 @@ fn the_bus_says_when_the_show_waits_for_go() {
 fn the_beat_strip_shows_what_was_heard_and_puts_the_tempo_right() {
     let (mut h, _out) = on_show();
     add_songs(&mut h, &["sunrise.flac"]);
-    assert!(h.query_by_label("Not heard yet").is_some());
-    assert!(
-        h.query_by_label("x2").is_none(),
-        "no tempo before listening"
-    );
-    click(&mut h, "Make the show");
-    wait_for_maker(&mut h);
+    // Heard by itself, before any show is made.
     assert!(h.query_by_label("1 of 1 heard").is_some());
     assert!(h.query_by_label("120 BPM").is_some());
+    click(&mut h, "Make the show");
+    wait_for_maker(&mut h);
     assert!(h.query_by_label("Beat and energy: 0:00 of 1:00").is_some());
     assert!(h.query_by_label("Rebuild show").is_none(), "in step");
     // Doubled: the made show is out of date until it is rebuilt.

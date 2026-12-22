@@ -54,7 +54,7 @@ pub const DELETE_TAKE: &str = "Delete this take";
 fn locked(editor: &Editor) -> Option<&'static str> {
     if editor.show_mode {
         Some("The show is locked live: unlock it to change the music.")
-    } else if editor.maker.busy() {
+    } else if editor.maker.making() {
         Some("Listening to the music and building cues...")
     } else {
         None
@@ -100,7 +100,7 @@ pub fn song(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
     let why = locked(editor);
     let heard = editor.song_beat(i).is_some();
     let tempo_why =
-        why.or((!heard).then_some("Make the show first: lumap hears the song's tempo then."));
+        why.or((!heard).then(|| super::beat_strip::listening::not_heard_why(editor, i)));
     for (label, factor) in [(HALVE, 0.5), (DOUBLE, 2.0)] {
         if ui
             .add_enabled(tempo_why.is_none(), egui::Button::new(label))

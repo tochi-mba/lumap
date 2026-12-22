@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [show-maker.md, self-running-list.md, go-live.md]
 ---
 # Music
@@ -15,6 +15,12 @@ cue of a list that runs itself moves the music to that cue's place, so the two s
 lumap listens for where the sound really is and makes the cues wait when a song starts late, so
 pictures land on the beat they were made for.
 
+lumap listens to a song as soon as you add it, one song after another, and the *Beat & energy* card
+under the songs says how far it is ("Listening: 3 of 20"). You need not wait: a song can be played,
+moved and taken off meanwhile. When it is done the card shows the song as a picture, the
+[song strip](#the-song-strip). While a show is on, or while the editor is locked live, lumap listens
+to nothing new; it goes on by itself afterwards.
+
 You can change the list while the show plays in the editor. A change that leaves the song you
 hear where it is (moving or removing a later song, the crossfade) keeps it playing without a
 break. A change that moves it goes on from the same moment of the show, as a seek does, with the
@@ -29,7 +35,41 @@ saved or sent). lumap's own songs still take over whenever they play. If an app 
 sound from being heard while the volume meter moves, lumap shows *This app does not let its
 sound be heard* and falls back to the level meter.
 
-## The song strip and the Storyboard
+## The song strip
+
+The strip draws one song: the one selected in the list, else the one that plays. With more songs
+the whole music is drawn above it.
+
+- **The blocks on top are the song's parts**, each with its name: *Start*, *Quiet*, *Steady*,
+  *Rising*, *Big*, *Break*, *End*. The shape of a block says the same as its name: a rising part
+  climbs, a break is nearly flat. A block too narrow for its name has its number in the list below.
+- **The columns are the bars**, as tall as each is loud.
+- **The ticks at the bottom are hits of light**, once a show is made.
+- **The line** is where the music is.
+
+Click anywhere to hear the song from there. The parts are also a list of buttons under the strip:
+press one to hear it. With the keyboard, the left and right arrows go from part to part and Enter
+plays; on the strip itself, hold Shift with an arrow for steps of a second.
+
+**To move where a part begins**, drag its edge between two blocks. It lands on the first beat of a bar. Or press
+the part in the list, then *Begin a bar earlier* or *Begin a bar later*. An edge you moved has a small
+diamond on it, stays where you put it when lumap listens again or makes the show again, and
+*Put the part back* returns it to where lumap heard it.
+
+**When the bars begin on the wrong beat**, play the song and press **This is one** on the first
+beat of a bar, or go on tapping along with the beat for a surer answer. The beats lumap heard stay
+where they are; only which of them is the first moves. One undo takes back all presses of one go.
+A paused song works too: the press counts where the line is. The card says "Not sure where the bar
+starts. Tap along for four beats." only when lumap is not sure itself.
+
+**When a song cannot be listened to**, the card names it and says why: the file has moved, it is
+broken, or ffmpeg does not start. Put that right and press *Try to listen once more*. Until then
+the song still plays if it can, and a show treats it as steady. A song with no clear beat, or one
+too short to have parts, says so in place of the blocks.
+
+While the editor is locked live the strip shows the song and where it is, and changes nothing.
+
+## The strip and the Storyboard
 
 On the [Storyboard](cues.md#the-storyboard) the song strip of the *Beat & energy* card and the
 moment cards stay in step: click or drag along the strip and the show goes to that point of the
@@ -65,6 +105,7 @@ song's file has gone. Song files are stored in the project as paths, like media.
 
 If the show moves at half or twice the speed you hear, the tempo was heard wrong. Right-click the
 song and choose *Halve its tempo* or *Double its tempo*.
-If the changes come on the wrong beat, the bar was counted wrong: the Beat & energy card counts it
-in three or four and moves bar 1 (see [the show maker](show-maker.md)). A song with no clear beat
+If the changes come on the wrong beat, the bar was counted wrong: press *This is one* on
+[the song strip](#the-song-strip), or count it in three or four there
+(see [the show maker](show-maker.md)). A song with no clear beat
 changes scene where the music swells or falls.
