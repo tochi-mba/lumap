@@ -549,8 +549,8 @@ impl Project {
             .unwrap_or(first)
     }
 
-    /// Copies a surface under a fresh id, placed just above the original in draw order with
-    /// gapless integer `z` ordering on its output. Returns the new id.
+    /// Copies a surface under a fresh id, a little down and right of the original and just above
+    /// it in draw order, with gapless integer `z` ordering on its output. Returns the new id.
     pub fn duplicate_surface(&mut self, id: &str) -> Option<String> {
         let original = self.surface(id)?.clone();
         let output = original.output.clone();
@@ -569,6 +569,7 @@ impl Project {
         let mut copy = original;
         copy.id.clone_from(&new_id);
         copy.locked = false;
+        copy.warp = self.beside_the_others(&output, copy.warp);
         self.surfaces.push(copy);
         for (z, sid) in ordered.iter().enumerate() {
             if let Some(s) = self.surface_mut(sid) {
@@ -867,6 +868,7 @@ fn default_white() -> [f32; 4] {
 mod ambient;
 mod ambient_ops;
 pub mod ambient_sound;
+mod beside;
 mod camera;
 mod camera_looks;
 mod camera_slot;

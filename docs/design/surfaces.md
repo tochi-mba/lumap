@@ -7,7 +7,8 @@ related: [corner-pin.md, masks-and-pins.md, library.md]
 Add a surface and set how strong, how bright and how much of its content shows.
 
 A **surface** puts a source on an output. Add one with *+ surface* (an output must be
-selected or exist).
+selected or exist). Where another surface already has exactly that shape, a new one or a duplicate lands
+24 pixels down and right of it, so both can be seen.
 
 **Opacity** and **Level** (both in percent; Level is the brightness trim that *Balance
 levels* sets), **blend mode** and **crop** are in the inspector's *Transform* tab. Drag the crop rectangle on the preview: what it leaves out is

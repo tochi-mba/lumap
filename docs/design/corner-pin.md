@@ -12,8 +12,10 @@ that at zero and pull the corners of the surface instead.
 
 **Corner pin**: drag the four corners. Take hold of one anywhere near its middle: it moves as far
 as your pointer does and never jumps to it. Drag inside the surface, or Shift-drag, to move all of
-it. Arrow keys nudge the active handle by one output pixel; Shift ×10, Alt ×0.1. The status bar
-shows the active handle in output pixels.
+it. The arrow keys move the chosen surface by one output pixel, or only the corner or side you clicked
+last; Shift ×10, Alt ×0.1. Quick presses are one step to undo. While a field has the keyboard, a menu
+is open or the show is live they move nothing. The canvas shows where the active handle is, in output
+pixels.
 
 **Sides**: a chosen surface has a short bar in the middle of each side. Drag it and the side moves
 straight out or in with both its corners. Hold Alt to move the side any way you like. A side that is

@@ -71,6 +71,8 @@ pub struct HandleState {
     pub held: Option<lens::Held>,
     /// Who had the keyboard when this view was last drawn.
     pub(super) keyboard: Keyboard,
+    /// The surface and cut-out `active` belongs to: another one chosen lets go of it.
+    pub(super) of: Option<(String, Option<usize>)>,
 }
 
 /// Who has the keyboard, for the Tab key.
@@ -448,6 +450,13 @@ pub fn interact(
         Selection::Surface { id, mask } => Some((id.clone(), *mask)),
         _ => None,
     };
+    if state.of != selected {
+        // A drag chooses what it takes hold of, and holds it already.
+        if !state.dragging {
+            state.active = None;
+        }
+        state.of.clone_from(&selected);
+    }
     let extra = editor.extra_selected.clone();
     paint_surface_wireframes(&painter, map, &surfaces, selected.as_ref(), &extra);
 
@@ -493,8 +502,7 @@ pub fn interact(
     );
 
     if let Some((id, _, _, true, _)) = &active_surf {
-        let here = state.active.is_some() || response.contains_pointer();
-        if here && !editor.show_mode && arrows(ui, 1.0) != (0.0, 0.0) {
+        if !editor.show_mode && arrows(ui, 1.0) != (0.0, 0.0) {
             editor.refuse_locked(id);
         }
     }
@@ -647,9 +655,11 @@ fn tab_to_next(
 }
 
 /// How far the arrow keys pressed in this frame go, `step` for each; nowhere while something
-/// else has the keyboard.
+/// else has the keyboard, or a menu or a dialog is open over the picture.
 fn arrows(ui: &egui::Ui, step: f32) -> (f32, f32) {
-    if ui.ctx().egui_wants_keyboard_input() {
+    let covered =
+        egui::Popup::is_any_open(ui.ctx()) || ui.memory(|m| m.top_modal_layer().is_some());
+    if covered || ui.ctx().egui_wants_keyboard_input() {
         return (0.0, 0.0);
     }
     ui.input(|i| {
@@ -670,7 +680,8 @@ fn arrows(ui: &egui::Ui, step: f32) -> (f32, f32) {
     })
 }
 
-/// The arrow keys move what is chosen, a pixel of the projector at a time.
+/// The arrow keys move what is chosen, a pixel of the projector at a time: the corner or side
+/// that was clicked, else all of the surface (or of its cut-out). Nothing moves in a live show.
 #[allow(clippy::too_many_arguments)]
 fn nudge(
     ui: &egui::Ui,
@@ -692,7 +703,11 @@ fn nudge(
     } else {
         1.0
     };
-    let (dx, dy) = arrows(ui, step);
+    let (dx, dy) = if editor.show_mode {
+        (0.0, 0.0)
+    } else {
+        arrows(ui, step)
+    };
     let output_px = editor
         .project
         .output(output_id)
@@ -712,6 +727,7 @@ fn nudge(
                 }
             }
             editor.translate_selected_surfaces(delta);
+            state.active = Some(Handle::All);
             state.last_nudge = Some((Handle::All, now));
         } else {
             flush_expired_nudge(editor, state, now);
@@ -720,6 +736,9 @@ fn nudge(
         return Some((Handle::All, Vec2::new(c.x * output_px.0, c.y * output_px.1)));
     }
 
+    if state.active.is_none() && (dx != 0.0 || dy != 0.0) {
+        state.active = Some(Handle::All);
+    }
     let Some(h) = state.active else {
         flush_expired_nudge(editor, state, now);
         return None;

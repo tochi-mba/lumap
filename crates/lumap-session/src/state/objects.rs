@@ -182,11 +182,14 @@ impl Editor {
                 return Err("corners must be finite numbers".into());
             }
         }
-        let warp = corners.map_or_else(WarpKind::default, |c| {
-            WarpKind::Quad(Quad {
-                corners: c.map(|[x, y]| Vec2::new(x, y)),
-            })
-        });
+        let warp = corners.map_or_else(
+            || self.project.beside_the_others(output, WarpKind::default()),
+            |c| {
+                WarpKind::Quad(Quad {
+                    corners: c.map(|[x, y]| Vec2::new(x, y)),
+                })
+            },
+        );
         let id = self.fresh_id(base);
         let new_id = id.clone();
         let output = output.to_string();
@@ -239,6 +242,8 @@ impl Editor {
             id: id.clone(),
             mask: None,
         };
+        self.extra_selected.clear();
+        self.status = format!("Added {id}. Ctrl+Z takes it back.");
         Ok(id)
     }
 
@@ -519,6 +524,7 @@ impl Editor {
                 mask: None,
             };
             self.extra_selected.clear();
+            self.status = format!("Added {n}. Ctrl+Z takes it back.");
         }
         new_id
     }

@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Click a surface and the arrow keys move it, with no corner to choose first. A new or duplicated surface lands 24 pixels beside the one it would hide, and the arrow keys then move that one, not a corner chosen before.
 - **Who sees what**, on the Camera card in Rig: a small map of each scanned projector shows which part every camera sees, and says in words where no camera looks.
 - The last page of **Light up my wall** says how to see your show again tomorrow, the pill in the top bar says *Wall: on* or *Wall: off*, *Scan my room* on an empty show asks for a projector first, *Go to Rig* on a camera error goes to the camera, and *Start fresh instead* is remembered.
 - A look that is too heavy for your computer is named: the status bar and the show screen say *Aurora is slow here* instead of *Smooth*, and films and cameras keep moving beside it.

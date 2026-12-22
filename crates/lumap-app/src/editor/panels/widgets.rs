@@ -231,7 +231,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Arrows / Tab",
-                "Nudge active handle by 1 px (Shift ×10, Alt ×0.1); Tab goes round corners, then sides; Escape lets go",
+                "Move the surface, or the corner or side you clicked, by 1 px (Shift ×10, Alt ×0.1); Tab goes round corners, then sides; Escape lets go",
             ),
             (
                 "Scroll / Space+drag / middle-drag",

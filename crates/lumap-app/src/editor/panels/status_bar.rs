@@ -241,7 +241,9 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
 fn default_info_hint(workspace: Workspace, selection: &Selection) -> String {
     match (workspace, selection) {
         (Workspace::Design, Selection::Surface { id, .. }) => {
-            format!("Surface {id}: drag corners to warp, arrows nudge (Shift = 10 px)")
+            format!(
+                "Surface {id}: drag corners to warp, arrows move it (Shift = 10 px, Alt = 0.1 px)"
+            )
         }
         (Workspace::Rig, Selection::Output(id)) => {
             format!("Projector {id}: drag on stage to place, or inspect blend & calibration")

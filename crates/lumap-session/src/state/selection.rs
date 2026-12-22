@@ -282,6 +282,10 @@ impl Editor {
             id: primary,
             mask: None,
         };
+        self.status = format!(
+            "Added {surfaces}. Ctrl+Z takes it back.",
+            surfaces = count(copies.len(), "surface")
+        );
         copies
     }
 
