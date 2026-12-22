@@ -8,7 +8,6 @@
 use super::companion_runtime::PhonePrivateKind;
 use super::palette_sampler::RoomPaletteApply;
 use super::player_seats::PhoneGamePacket;
-use super::tool_stage::ToolButton;
 use super::Editor;
 use lumap_control::web::dock::{DockAction, DockState};
 use lumap_control::web::roles::RemoteRole;
@@ -63,19 +62,11 @@ impl Editor {
                 }
             }
             ["tool_stage", "button"] => {
-                let btn = match value {
-                    ParamValue::Text(s) => match s.trim().to_ascii_lowercase().as_str() {
-                        "up" => Some(ToolButton::Up),
-                        "down" => Some(ToolButton::Down),
-                        "left" => Some(ToolButton::Left),
-                        "right" => Some(ToolButton::Right),
-                        "select" => Some(ToolButton::Select),
-                        "back" => Some(ToolButton::Back),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                Some(btn.is_some_and(|b| self.tool_stage_button(b)))
+                let back = matches!(
+                    value,
+                    ParamValue::Text(s) if s.trim().eq_ignore_ascii_case("back")
+                );
+                Some(back && self.exit_tool_stage())
             }
             _ => None,
         }

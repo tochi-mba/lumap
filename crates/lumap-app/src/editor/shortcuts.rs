@@ -302,6 +302,9 @@ impl LumapApp {
         }
         let modal_open = active_modal.is_some();
         if self.panels.home {
+            if k.escape && !modal_open {
+                self.editor.exit_tool_stage();
+            }
             if !live && !modal_open {
                 if k.open {
                     self.open_dialog();
@@ -368,7 +371,8 @@ impl LumapApp {
                 self.canvas.picked = None;
                 return;
             }
-            if !live && game_active {
+            // A Set up tool covers the game and the show: it goes before them.
+            if !live && game_active && !self.editor.tool_stage_active() {
                 self.editor.stop_builtin_game();
             } else {
                 self.editor.press_escape(now, Duration::from_secs(2));

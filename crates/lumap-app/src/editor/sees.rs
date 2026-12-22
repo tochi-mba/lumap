@@ -73,6 +73,7 @@ impl LumapApp {
         if self.editor.project.blackout {
             return Err("Blackout is on: the projectors cannot show anything to look for.".into());
         }
+        self.editor.exit_tool_stage();
         if self.optical_scan_active() {
             return Err("The projectors are busy: check the camera when that is done.".into());
         }
@@ -95,6 +96,7 @@ impl LumapApp {
 
     fn start_check(&mut self, cameras: Vec<String>, projectors: &[String]) {
         self.panels.sees.ask = None;
+        self.editor.exit_tool_stage();
         self.live.sight.check = Some(Check::start(&self.editor, cameras, projectors));
     }
 
@@ -108,6 +110,7 @@ impl LumapApp {
         let Some(main) = self.camera_device() else {
             return false;
         };
+        self.editor.exit_tool_stage();
         let wait = Waiting {
             kind,
             projector: projector.map(str::to_string),

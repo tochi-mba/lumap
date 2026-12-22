@@ -271,6 +271,7 @@ impl LumapApp {
         if self.live.put_back.busy() {
             return Err(crate::editor::put_back::PUT_BACK_BUSY.into());
         }
+        self.editor.exit_tool_stage();
         let settings = align::Settings {
             tolerance: self.live.align.tolerance(),
             ..align::Settings::default()

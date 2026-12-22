@@ -279,10 +279,14 @@ pub(super) fn pattern_label(pattern: Option<Overlay>) -> &'static str {
     pattern.map_or("Off", Overlay::label)
 }
 
-/// Puts `pattern` on a projector in place of whatever is up there: another test pattern, or a
+/// Puts `pattern` on a projector in place of whatever is up there: another test pattern, a Set
+/// up tool (which blacks out every other projector, so it comes off wherever it is), or a
 /// picture a wall check or the lab left behind. Choosing what is already on changes nothing in
 /// the project, so it leaves nothing to undo.
 pub(super) fn choose_pattern(editor: &mut Editor, id: &str, pattern: Option<Overlay>) {
+    if pattern.is_some() || editor.tool_up().is_some_and(|up| up.projector == id) {
+        editor.exit_tool_stage();
+    }
     if matches!(&editor.scan_pattern, Some((on, _)) if on == id) {
         editor.scan_pattern = None;
     }
@@ -714,6 +718,7 @@ mod tests {
 
     #[test]
     fn choosing_a_pattern_replaces_a_picture_left_on_that_projector_only() {
+        use lumap_session::state::tool_stage::ToolKind;
         let frame = std::sync::Arc::new(lumap_sources::Frame::solid(4, 4, [255, 255, 255, 255]));
         let on_left = |e: &Editor| e.project.output("left").map(|o| o.overlay);
         let mut e = Editor::new(lumap_core::project::demo_project(), None);
@@ -725,5 +730,15 @@ mod tests {
         choose_pattern(&mut e, "left", None);
         assert_eq!(on_left(&e), Some(None));
         assert!(e.scan_pattern.is_none());
+        // A Set up tool on the left would keep the right one's pattern off the wall.
+        let grid = ToolKind::Pattern(lumap_core::project::TestPattern::Grid);
+        assert!(e.enter_tool_stage("left", grid));
+        choose_pattern(&mut e, "right", None);
+        assert!(
+            e.tool_stage_active(),
+            "Off on another projector is not for it"
+        );
+        choose_pattern(&mut e, "right", Some(Overlay::Checker));
+        assert!(!e.tool_stage_active() && e.scan_pattern.is_none());
     }
 }

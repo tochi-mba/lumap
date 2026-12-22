@@ -367,6 +367,7 @@ fn apply(
             if e.project.blackout && *pattern != Pattern::Clear {
                 return Err(BLACKED_OUT_PATTERN.into());
             }
+            e.exit_tool_stage();
             if !e.open_outputs.contains(projector) {
                 e.open_outputs.push(projector.clone());
             }

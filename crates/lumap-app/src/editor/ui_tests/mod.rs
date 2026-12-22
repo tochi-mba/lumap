@@ -354,6 +354,7 @@ mod switch_tests;
 mod takes_scan_tests;
 mod terms_tests;
 mod text_size_tests;
+mod tool_tests;
 mod turn_tests;
 mod unused_scans_tests;
 mod update_tests;

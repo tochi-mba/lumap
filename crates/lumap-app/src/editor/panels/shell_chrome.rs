@@ -116,7 +116,7 @@ pub fn canvas_toolbar(
 
 /// What is on the wall and why, with the button for what stands in its way.
 pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
-    use crate::editor::state::wall_says::WallTone;
+    use crate::editor::state::wall_says::{WallFix, WallTone};
     let says = editor.stage.says.clone();
     if says.line.is_empty() {
         return;
@@ -130,12 +130,31 @@ pub fn wall_line(ui: &mut egui::Ui, editor: &mut Editor) {
     if !says.why.is_empty() {
         ui.label(RichText::new(&says.why).color(crate::theme::MUTED));
     }
-    if let Some(fix) = says.fix {
-        if ui.small_button(fix.label()).clicked() {
+    for fix in says.fix.into_iter().chain(says.also) {
+        // The way out of a Set up tool is a full-size button: it is looked for in the dark.
+        let pressed = if fix == WallFix::TakeOffTool {
+            ui.button(fix.label())
+                .on_hover_text("Your show comes back as it was (Esc)")
+                .clicked()
+        } else {
+            ui.small_button(fix.label()).clicked()
+        };
+        if pressed {
             editor.fix_wall(fix);
         }
     }
     last_night_note(ui, editor);
+}
+
+/// The line about the wall on the start page, which has no canvas to say it above: only while a
+/// Set up tool is up, for its way out.
+pub fn tool_line(ui: &mut egui::Ui, editor: &mut Editor) {
+    if !editor.tool_stage_active() {
+        return;
+    }
+    egui::Panel::top("lumap-home-tool").show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| wall_line(ui, editor));
+    });
 }
 
 /// What *Put last night's show back on the wall* did, beside the line about the wall until

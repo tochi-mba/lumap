@@ -148,6 +148,7 @@ pub(super) fn start_beacon(
     pending: Pending,
     now: Instant,
 ) -> Option<Wait> {
+    app.editor.exit_tool_stage();
     if app.optical_scan_active() || app.live.put_back.busy() {
         pending.reply(Reply::Error(
             409,

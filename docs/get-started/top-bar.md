@@ -57,7 +57,7 @@ Above the canvas, in every workspace, one line says **what is on the wall and wh
 cue Opening, on 3 surfaces.*, *The wall is black. Blackout is on.*,
 *The wall is dark: no piece is set for this hour.*, *Nothing is on the wall. No
 projector window is open.* Beside it are the buttons that change it: *End blackout*, *Turn up
-Master*, *Take the pattern off*, *Hide ambient*, *Stop game mode*, or *Send to the wall* and *Let it follow again* while the wall is held. **Send to the wall** replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
+Master*, *Take the pattern off*, *Take it off* (a Set up pattern), *Hide ambient*, *Stop game mode*, or *Send to the wall* and *Let it follow again* while the wall is held. **Send to the wall** replaces the held picture immediately on each enabled projector, without a fade. Further edits stay private until you push again or resume. When several things are in the way it names the first and says how
 many more there are. A live show has the same line under **LIVE LOCK**, and the phone remote at the
 top of its page. If you are editing and the wall does not change, look here first.
 

@@ -161,7 +161,7 @@ To copy the address of something on screen, right-click its slider and choose **
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
-| `/tool_stage/button` | Press a button on the open tool stage | up, down, left, right, select or back | `/tool_stage/button select` | no |
+| `/tool_stage/button` | Take the Set up tool off the wall | back | `/tool_stage/button back` | no |
 
 ## /lumap
 

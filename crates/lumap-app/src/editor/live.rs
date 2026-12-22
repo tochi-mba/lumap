@@ -423,10 +423,11 @@ impl LumapApp {
         } else {
             Vec::new()
         };
-        // A reveal still playing gives its projectors back first: the scan remembers which
-        // windows were open, to put them back the same way. Any active controller beacon also
-        // stops and the lightbar turns off before the first stripe hits the wall.
-        self.end_reveal();
+        // A Set up tool and a reveal still playing give their projectors back first: the scan
+        // remembers which windows were open, to put them back the same way. Any active
+        // controller beacon also stops and the lightbar turns off before the first stripe hits
+        // the wall.
+        self.free_the_wall();
         self.live.beacon = None;
         self.editor.game.beacon_view = None;
         self.live.reveal_after_beacon = false;
@@ -628,6 +629,7 @@ impl LumapApp {
             && self.editor.lamps_to_look_for()
             && !self.editor.show_mode
         {
+            self.editor.exit_tool_stage();
             self.live.reveal_after_beacon = true;
             let lamps = self.editor.lamps_to_locate();
             self.live.beacon = Some(scan::beacon::BeaconScan::start(lamps, now));
@@ -643,7 +645,7 @@ impl LumapApp {
         if self.editor.show_mode {
             return;
         }
-        self.end_reveal();
+        self.free_the_wall();
         let of_scan: Option<Vec<String>> = self
             .scan
             .as_ref()
@@ -680,6 +682,13 @@ impl LumapApp {
                     .retain(|id| !reveal.opened().contains(id));
             }
         }
+    }
+
+    /// Takes off what may be left on the wall, a Set up tool or a reveal still playing, so that
+    /// something else can have it.
+    fn free_the_wall(&mut self) {
+        self.editor.exit_tool_stage();
+        self.end_reveal();
     }
 
     /// The scan sheet, while it is up.

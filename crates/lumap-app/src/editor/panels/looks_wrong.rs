@@ -534,6 +534,9 @@ fn apply_free_fix(
         CameraFreeFix::TakeOffPatterns => {
             editor.fix_wall(crate::editor::state::wall_says::WallFix::TakeOffPatterns);
         }
+        CameraFreeFix::TakeOffTool => {
+            editor.exit_tool_stage();
+        }
         CameraFreeFix::RelinkSource(sid) => {
             actions.relink_source = Some(sid);
             state.looks_wrong.open = false;

@@ -14,6 +14,7 @@ use super::content_previews::pattern_preview;
 use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::{SourceKind, TestPattern, OWN_SOURCE};
+use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::last_light_src::LastLightParams;
 #[cfg(test)]
 use lumap_sources::solid_soft::SolidLightSettings;
@@ -348,8 +349,9 @@ fn render_setup_group(
     grid(ui, |ui| {
         for (name, p) in pats {
             let lib = &mut state.library;
-            let active = lib.active_tool.as_ref().is_some_and(|t| t.pattern == p)
-                && editor.scan_pattern.is_some();
+            let active = editor
+                .tool_up()
+                .is_some_and(|up| up.kind == ToolKind::Pattern(p));
             let r = super::content::add_tagged_tile(
                 ui,
                 editor,

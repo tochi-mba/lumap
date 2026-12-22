@@ -4,7 +4,9 @@
 
 use super::super::state::Readiness;
 use super::super::{Editor, MonitorInfo};
-pub use super::shell_chrome::{canvas_toolbar, coach, live_error, toasts, wall_line, Toast};
+pub use super::shell_chrome::{
+    canvas_toolbar, coach, live_error, toasts, tool_line, wall_line, Toast,
+};
 use super::{hint_on_hover, param_slider, Actions, PanelState};
 use crate::settings::{Settings, UiMode};
 use eframe::egui::{self, Color32, RichText};

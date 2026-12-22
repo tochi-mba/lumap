@@ -2,9 +2,6 @@
 //! warm/soft solids, Last Light), and Set up calibration tools (pixel-for-pixel Tool stage).
 
 use super::super::super::canvas::CanvasState;
-use super::super::super::outputs_paint::{
-    render_tool_stage_bar, toggle_set_up_tool, ActiveToolStage,
-};
 use super::super::super::{Editor, Selection};
 use super::super::{Actions, PanelState};
 pub use super::content_drop::canvas_drop;
@@ -23,6 +20,7 @@ use lumap_core::pet::PetConfig;
 use lumap_core::project::{
     Brush, GeneratorCategory, PaintInput, RoomEffect, Source, SourceKind, TestPattern,
 };
+use lumap_session::state::tool_stage::ToolKind;
 use lumap_sources::last_light_src::mark_last_light_source;
 use lumap_sources::solid_soft::{SolidLightSettings, DEFAULT_SOFT_EDGE_PCT, DEFAULT_WARMTH_K};
 use std::collections::HashMap;
@@ -144,7 +142,6 @@ pub struct LibraryState {
     pub(super) missing: bool,
     pressed: Option<Pressed>,
     prior_sources: HashMap<String, String>,
-    pub(super) active_tool: Option<ActiveToolStage>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -562,7 +559,6 @@ fn render_active_bars(
     state: &mut PanelState,
     canvas: &CanvasState,
 ) -> bool {
-    render_tool_stage_bar(ui, editor, &mut state.library.active_tool);
     if let Some(tile) = state.library.pressed.as_ref().map(|p| p.tile.clone()) {
         if ui
             .button("Take off the last library choice")
@@ -848,7 +844,12 @@ pub(super) fn press_tile(
     if let Tile::Pattern(pattern) = t {
         let preferred = super::map::current_projector(editor, canvas);
         let projector = super::room::target_projector(editor, preferred.as_deref());
-        toggle_set_up_tool(editor, projector, &mut library.active_tool, pattern);
+        match projector {
+            Some(projector) => {
+                editor.toggle_tool_stage(&projector, ToolKind::Pattern(pattern));
+            }
+            None => editor.problem("Add a projector in Rig first."),
+        }
         return;
     }
     if let Some(last) = library.pressed.take() {

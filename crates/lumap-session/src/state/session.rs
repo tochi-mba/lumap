@@ -468,10 +468,13 @@ impl Editor {
         Ok(out_report)
     }
 
-    /// Handles an Escape press; in show mode two presses within `window` exit. Returns true
-    /// when show mode was left.
+    /// Handles an Escape press: a Set up tool comes off the wall, else the selection is let go;
+    /// in show mode two presses within `window` exit. Returns true when show mode was left.
     pub fn press_escape(&mut self, now: Instant, window: Duration) -> bool {
         if !self.show_mode {
+            if self.exit_tool_stage() {
+                return false;
+            }
             self.selection = Selection::None;
             return false;
         }

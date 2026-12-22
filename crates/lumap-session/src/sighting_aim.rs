@@ -576,9 +576,13 @@ impl Editor {
         &mut self,
         cameras: Vec<String>,
         projectors: &[String],
-        open_before: Vec<String>,
+        mut open_before: Vec<String>,
         now: Instant,
     ) {
+        // A Set up tool gives the wall back first, and the window that was opened for it.
+        if self.exit_tool_stage() {
+            open_before.retain(|o| self.open_outputs.contains(o));
+        }
         let outputs = self.project.outputs.clone();
         self.sightings
             .start_aim(open_before, projectors, cameras, &outputs, now);

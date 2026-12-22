@@ -56,6 +56,7 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
     );
     // Checker is a Set up Tool stage overlay: first click opens it without overwriting "logo",
     // second click closes it cleanly.
+    tool_tests::windows_apart(&h.ctx);
     click(&mut h, "Checker");
     assert!(h.state().editor.tool_stage_active());
     assert!(

@@ -663,7 +663,6 @@ Everything at once
 Everywhere
 Exit
 Exit to wall
-Exit tool
 Expand
 Expanded automatically in Studio mode
 Export & Import
@@ -1672,7 +1671,6 @@ Save camera
 Save clip with the show
 Save current spot...
 Save name
-Save point
 Save room spot...
 Save show
 Save spot
@@ -2008,6 +2006,7 @@ Switch to Projector view
 Sync with scene
 SYSTEM
 Take it away
+Take it off
 Take it off the room
 Take dome off
 Take off
@@ -2104,7 +2103,6 @@ Toggle wind-down schedule
 Too blurry for text
 Too bright to read (box shown)
 Too-bright
-Tool
 Tools
 Tools: Pick
 Tools: Pin

@@ -46,6 +46,7 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | `Ctrl+[` / `Ctrl+]` | Send surface backward / bring forward (Shift: back / front) |
 | `Ctrl+D` | Duplicate the selected surfaces |
 | `Delete` / `Backspace` | Delete the selection (or active mask vertex) |
+| `Escape` | Take a Set up pattern off the wall; then let go of the selection |
 
 ## Perform
 

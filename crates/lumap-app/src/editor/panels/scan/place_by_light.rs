@@ -57,6 +57,7 @@ fn start(editor: &mut Editor, st: &mut PlaceByLightState) {
         st.active = false;
         return;
     }
+    editor.exit_tool_stage();
     if editor.scan_pattern.is_some() {
         st.problem = Some("The projector is busy with a scan: wait for it to finish.".into());
         st.active = false;

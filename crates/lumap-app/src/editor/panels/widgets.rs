@@ -245,6 +245,10 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
                 "Delete / Backspace",
                 "Delete the selection (or active mask vertex)",
             ),
+            (
+                "Escape",
+                "Take a Set up pattern off the wall; then let go of the selection",
+            ),
         ],
     ),
     (

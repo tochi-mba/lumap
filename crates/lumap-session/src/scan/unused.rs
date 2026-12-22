@@ -215,7 +215,7 @@ pub fn open_of(
     if editor.show_mode {
         return Err(SHOW_RUNNING.into());
     }
-    if scanning || editor.scan_pattern.is_some() {
+    if scanning || (editor.scan_pattern.is_some() && !editor.tool_stage_active()) {
         return Err(SCANNING.into());
     }
     if editor.trying_a_rule() {

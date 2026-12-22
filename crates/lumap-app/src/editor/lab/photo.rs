@@ -155,6 +155,8 @@ impl Taker {
                 return Ok(None);
             }
             self.warming_since = None;
+            // Opened since the check began, while its camera woke up.
+            app.editor.exit_tool_stage();
             app.editor.scan_pattern =
                 pattern.map(|(projector, picture)| (projector.to_string(), Arc::new(picture())));
             self.up = Some(Up {

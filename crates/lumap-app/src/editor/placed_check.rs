@@ -49,6 +49,7 @@ impl LumapApp {
             self.live.placed_reports.clear();
         }
         self.live.placed_checked_for_show = true;
+        self.editor.exit_tool_stage();
         for out in &self.editor.project.outputs {
             if out.scan.is_some()
                 && self.editor.scans.get(&out.id).is_some()
@@ -73,9 +74,9 @@ impl LumapApp {
             && has_ready_scan
             && self.camera_device().is_some()
             && !self.editor.show_mode
-            // Something else has the projector (Place by light's patches, a test pattern):
-            // the check waits instead of putting its white over it.
-            && self.editor.scan_pattern.is_none()
+            // Something else has the projector (Place by light's patches, the lab's picture):
+            // the check waits instead of putting its white over it. A Set up tool makes way.
+            && (self.editor.scan_pattern.is_none() || self.editor.tool_stage_active())
         {
             self.queue_placed_check(false);
         }

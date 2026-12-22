@@ -177,6 +177,8 @@ impl LumapApp {
             self.put_back_said(why, Instant::now());
             return;
         }
+        // Before the open windows are counted: one may be open for the Set up tool only.
+        self.editor.exit_tool_stage();
         let open = |id: &String| {
             self.editor.open_outputs.contains(id) && self.editor.scans.get(id).is_some()
         };
@@ -337,6 +339,8 @@ impl LumapApp {
             self.live.put_back.waiting = None;
             return;
         }
+        // Asked for by somebody: a Set up tool is not waited for.
+        self.editor.exit_tool_stage();
         if let Some(what) = self.wall_taken_by() {
             if self.live.put_back.waiting != Some(what) {
                 self.live.put_back.waiting = Some(what);

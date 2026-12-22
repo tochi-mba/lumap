@@ -35,9 +35,19 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   black and warm light leaks out all round it onto the wall, with feet going past under it and a
   party when music plays. It adds a surface behind the door for the light
   ([Light round a closed door](somebodys-in-there.md)).
-- **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* open on the non-destructive **Tool
-  stage** overlay above your running show, leaving what they aligned or measured intact when you
-  click away or press `Esc`.
+- **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* go up on one projector, pixel for
+  pixel, over your show (the **Tool stage**). Nothing in the show changes and there is nothing to
+  undo. If the projector's window was closed it opens for the pattern and closes again after.
+  - **Take it off:** press `Esc` in lumap or in the projector's window, press the tile again, or
+    press *Take it off* beside the line about the wall (*On the wall: Grid, on projector left.*).
+    That line is above the canvas in every workspace, and on the start page while a pattern is up.
+  - It comes off by itself when something else needs the projector: a scan, a check with the
+    camera, a test pattern chosen in Rig, or going live. A pattern cannot be put up while a scan
+    or a check runs, or during a live show.
+  - It also comes off after 20 minutes with nobody at the controls, and lumap says so. The mouse,
+    the keys, a controller and the phone remote count as somebody; the camera and other programs
+    do not.
+  - With **Blackout** on, the wall stays black: press *End blackout* beside the line to see it.
 - **Creatures & 3D:** *Mote Pet*, *Dome over Your Mug* (a glass snow dome around one mapped
   surface that swirls when you shake the controller), and perspective-warped 3D illusions (*3D
   Globe*, *Recessed Box Hole*, *Floating 3D Sprite*).

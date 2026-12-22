@@ -295,6 +295,8 @@ pub struct Editor {
     /// While a scan runs: the projector showing a pattern, and the pattern. Every other open
     /// projector shows black.
     pub scan_pattern: Option<(String, Arc<lumap_sources::Frame>)>,
+    /// The Set up tool on the wall (see [`tool_stage`]).
+    tool: tool_stage::ToolStage,
     /// After a scan lands: the reveal playing on the scanned projectors.
     pub reveal: Option<super::scan::reveal::Reveal>,
     /// Where the wall glows for the edge of the room that is pointed at in a list.
@@ -602,6 +604,7 @@ impl Editor {
             remote: None,
             scans: super::scan::ScanStore::default(),
             scan_pattern: None,
+            tool: tool_stage::ToolStage::default(),
             reveal: None,
             edge_glow: edge_glow::EdgeGlow::default(),
             scan_generation: 0,

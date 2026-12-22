@@ -342,7 +342,9 @@ impl Editor {
                 return Err(msg);
             }
         }
-        if meta.risk == Risk::HardwareOptical && self.scan_pattern.is_some() {
+        // A Set up tool is no scan: what starts takes it off.
+        let scanning = self.scan_pattern.is_some() && !self.tool_stage_active();
+        if meta.risk == Risk::HardwareOptical && scanning {
             let msg = "a room scan is already running".to_string();
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);

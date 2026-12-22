@@ -57,6 +57,23 @@ const SHOT_FALLBACK: Duration = Duration::from_secs(3);
 /// How long the camera stays open after a lab photo, for the next one.
 pub(super) const AFTER_PHOTO: Duration = Duration::from_mins(1);
 
+/// Requests that put a picture on a projector and photograph it: a Set up tool left up would be
+/// in the photo, so it comes off first.
+fn takes_the_wall(request: &LabRequest) -> bool {
+    matches!(
+        request,
+        LabRequest::Scan { .. }
+            | LabRequest::Realign
+            | LabRequest::Closeup { .. }
+            | LabRequest::ProjectorCheck { .. }
+            | LabRequest::OutlineCheck { .. }
+            | LabRequest::GlareCheck { .. }
+            | LabRequest::Preview { .. }
+            | LabRequest::PreviewClip { .. }
+            | LabRequest::Proof { .. }
+    )
+}
+
 /// Something a request is waiting for.
 pub(super) enum Wait {
     Camera {
@@ -230,6 +247,16 @@ impl LabCore {
         }
     }
 
+    /// When a person last touched the editor's window. `this_frame` is what its events say; it
+    /// is the answer until the lab feeds the window events of its own among them.
+    pub(crate) fn person_at(&self, this_frame: Option<Instant>) -> Option<Instant> {
+        if self.plugin_installed {
+            self.plugin_state(|s| s.person_at)
+        } else {
+            this_frame
+        }
+    }
+
     /// Submits a [`LabRequest`] directly in-process, returning the channel receiving its [`Reply`].
     pub fn submit(&mut self, request: LabRequest) -> Receiver<Reply> {
         self.core.submit(request)
@@ -339,6 +366,9 @@ impl LabCore {
             return;
         }
         let busy = self.plugin_state(|s| guard::holds_up(app, s, &pending.request, now));
+        if busy.is_none() && takes_the_wall(&pending.request) {
+            app.editor.exit_tool_stage();
+        }
         if busy.is_some() {
             self.waits.push(Wait::Busy {
                 pending,

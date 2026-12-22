@@ -55,6 +55,7 @@ mod stage;
 mod startup;
 mod texture_hold;
 mod thumbs;
+mod tool;
 #[cfg(test)]
 mod ui_tests;
 mod wall;

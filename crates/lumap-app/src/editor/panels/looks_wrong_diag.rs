@@ -146,6 +146,7 @@ fn free_fix_label(fix: &CameraFreeFix) -> String {
         CameraFreeFix::OpenProjectors => "Open projectors".into(),
         CameraFreeFix::ResumeWall => "Let it follow again".into(),
         CameraFreeFix::TakeOffPatterns => "Take the pattern off".into(),
+        CameraFreeFix::TakeOffTool => "Take it off".into(),
         CameraFreeFix::RelinkSource(_) => "Find missing file...".into(),
         CameraFreeFix::OpenPracticeWall => "Open Practice wall".into(),
         CameraFreeFix::LightenContent => Fix::Map.label().into(),

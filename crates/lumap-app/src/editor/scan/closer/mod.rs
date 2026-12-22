@@ -461,6 +461,7 @@ impl LumapApp {
         if planned.is_empty() {
             return Err("There is no place to read close up.".into());
         }
+        self.editor.exit_tool_stage();
         let c = &mut self.live.closer;
         let limits = Limits {
             seconds: planned

@@ -393,6 +393,7 @@ pub fn show_output_windows(
         state.handles.wall = editor.scans.get(&id);
         let editing =
             !blackout && editor.edit_on_wall_active() && scan.is_none() && revealed.is_none();
+        let mut child_touched = false;
         let mut child_escape = false;
         let mut child_blackout = false;
         let mut child_go = false;
@@ -420,16 +421,6 @@ pub fn show_output_windows(
             // Under Blackout the pattern is not drawn either; the scan sees Blackout and stops.
             if let Some((true, frame)) = scan.as_ref().filter(|_| !blackout) {
                 paint_pattern(ui, rect, &id, frame, &mut state.pattern);
-                let tool = editor.tool_stage_snapshot();
-                if tool.active && tool.projector.as_deref() == Some(id.as_str()) {
-                    let lbl = tool.kind.map_or("Tool", |k| k.label());
-                    super::outputs_paint::paint_tool_stage_cursor(
-                        ui.painter(),
-                        rect,
-                        tool.cursor,
-                        lbl,
-                    );
-                }
                 // Tell the scan this pattern is on the wall, once the window fills its display
                 // (a window still opening or going full screen shows it somewhere else).
                 let filled =
@@ -557,6 +548,7 @@ pub fn show_output_windows(
                 ui.ctx().pixels_per_point()
             };
             ui.input_mut(|i| {
+                child_touched = super::tool::by_hand(&i.raw.events);
                 let shift_cmd = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
                 if i.consume_key(shift_cmd, egui::Key::D) {
                     child_close_all = true;
@@ -608,8 +600,13 @@ pub fn show_output_windows(
         if child_close_all {
             close_all_projector_windows(editor);
         }
+        if child_touched {
+            editor.tool_touched(now);
+        }
         if child_escape {
-            if !editor.show_mode && editor.builtin_game_active() {
+            // A Set up tool covers the game: it goes first.
+            let game = editor.builtin_game_active() && !editor.tool_stage_active();
+            if !editor.show_mode && game {
                 editor.stop_builtin_game();
             } else {
                 editor.press_escape(now, Duration::from_secs(2));

@@ -234,6 +234,7 @@ impl LumapApp {
                 n.to_string()
             }
         });
+        panels::shell::tool_line(ui, &mut self.editor);
         panels::start_page(
             ui,
             &panels::StartPageCtx {
@@ -769,6 +770,7 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
+        self.tick_tool(&ctx, now);
         self.editor.stage.says = super::state::wall_says::wall_says(&self.editor, &self.monitors);
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());

@@ -494,9 +494,9 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/tool_stage/button",
-        "Press a button on the open tool stage",
-        "up, down, left, right, select or back",
-        "/tool_stage/button select",
+        "Take the Set up tool off the wall",
+        "back",
+        "/tool_stage/button back",
     ),
     command(
         "/lumap/stage/audio/sfx_at",

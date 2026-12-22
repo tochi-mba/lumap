@@ -10,8 +10,12 @@ use lumap_core::project::{
 use lumap_core::warp::{Quad, WarpKind};
 
 impl Editor {
-    /// Sets or clears the calibration overlay of an output.
+    /// Sets or clears the calibration overlay of an output. A Set up tool would cover a new
+    /// one, so it comes off first.
     pub fn set_overlay(&mut self, id: &str, overlay: Option<Overlay>) -> bool {
+        if overlay.is_some() {
+            self.exit_tool_stage();
+        }
         let label = format!("Set overlay on {id}");
         let id = id.to_string();
         self.edit_named(label, move |p| {
