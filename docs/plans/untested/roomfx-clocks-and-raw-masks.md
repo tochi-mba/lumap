@@ -118,3 +118,9 @@ callers in `lumap-session` give real seconds. All ten new tests pass; by reading
 outline, the water and the contours fail on the old code, which was not run against them.
 
 Not proved here: the bench was not run, so the mask's cost is unknown; no film, no camera, no rig.
+
+### On CI, 2026-12-22
+
+Run 51139162472 on `96ba870a` (branch `todos/lead-batch1`): *Format, clippy, docs*, *Website* and *Licences* pass.
+Linux tests, all features: `6262 tests run: 6225 passed, 37 failed, 18 skipped`. The 37 names are the 37 that fail on
+the base; none is new. Windows and macOS were not run.

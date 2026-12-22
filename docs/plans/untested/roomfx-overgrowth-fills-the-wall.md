@@ -137,3 +137,9 @@ against them.
 
 Not proved here: the frame time with the plant full (the measurement was not run), how it looks on film, the rig. An
 open net over about two thirds of the wall is accepted for now by the lead; look at it on the real wall.
+
+### On CI, 2026-12-22
+
+Run 51139162472 on `96ba870a` (branch `todos/lead-batch1`): *Format, clippy, docs*, *Website* and *Licences* pass.
+Linux tests, all features: `6262 tests run: 6225 passed, 37 failed, 18 skipped`. The 37 names are the 37 that fail on
+the base; none is new. Windows and macOS were not run.

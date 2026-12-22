@@ -41,14 +41,15 @@ Nothing.
 - `model_default_moved`: a person who chose `claude-opus-5-5` by hand before this version cannot be told from one who
   never chose, and is moved once.
 - The notice goes through `panels.error`, so it looks like an error.
-- Anthropic refuses `claude-opus-5-6` for accounts with zero data retention; lumap does not switch back by itself.
+- Not every account with zero data retention may use `claude-opus-5-6`. Where Anthropic refuses it, lumap does not
+  switch back by itself.
 - No live request was made with `claude-opus-5-6`.
 
 ## Left on the to-do
 
 - A model picker in Settings, with a calmer place for the notice.
-- Prices: Haiku 5.5 past 100,000 prompt tokens is $0.50/$2.50, not $0.10/$0.50. `CACHE_READ_MULTIPLIER` (0.05) is
-  right for Opus and Sonnet 5.5/5.6 only; Fable 5.1/5.2 is 0.025 and the other models are 0.1.
+- Prices: Haiku 5.5 past 100,000 prompt tokens is $0.50/$2.50, not $0.10/$0.50. (Cache reads are
+  no longer on this list: `assistant_prices.rs` has each model's own price.)
 - The room photo consent (no code attaches a photo) and the lab's camera wording and self-granted camera view.
 
 ## Proved 2026-12-22
@@ -92,3 +93,68 @@ Review:
   to do.
 
 Not proved here: the two checks by hand above, and a real request to `claude-opus-5-6`.
+
+## Reading of the lane's fixes 2026-12-22
+
+By an agent who did not write them.
+
+Read only; nothing built or run. Read: 30167f10, 2a6c0f3e, 96d9a4b2, ae25372c, the hand-merged parts of 5ecdbea5
+(prices were added in the merge itself, not in a later commit), and the docs commits 424ff4d6, 17293abe (file list
+only), acb7c758.
+
+### 1. Prices (5ecdbea5, crates/lumap-session/src/assistant_prices.rs:33-58)
+USD per million tokens: input / output / 5-minute cache write / cache read.
+- fable-5-2, mythos-5-2: 8 / 40 / 10 / 0.20
+- fable-5-1, mythos-5-1: 10 / 50 / 12.50 / 0.25; other fable, mythos: 10 / 50 / 12.50 / 1.00
+- opus-5-6 (added), opus-5-5: 4 / 20 / 5 / 0.20
+- opus-4-1, 4-0, 4: 15 / 75 / 18.75 / 1.50; other opus: 5 / 25 / 6.25 / 0.50
+- haiku-5*: 0.10 / 0.50 / 0.125 / 0.01; other haiku: 1 / 5 / 1.25 / 0.10
+- sonnet-5-6 (added), sonnet-5-5: 2 / 10 / 2.50 / 0.10; other sonnet-5: 2 / 10 / 2.50 / 0.20
+- anything else: 3 / 15 / 3.75 / 0.30
+Arithmetic (lines 70-83) is right: each kind at its own rate, divided by 1,000,000 once, nothing swapped; thinking is
+in output. No slip or duplicate. In/out prices also agree with the Claude API reference bundled with this session
+(cached 2026-12-10), as do the 5.6 cache reads.
+Unknown model: never zero and never "unknown"; priced silently as Sonnet 4.6 (an unknown opus as Opus 5).
+Haiku 5.5 over 100,000 prompt tokens is counted five times too low (0.50/2.50 is right); known, on the to-do.
+
+### 2. settings.rs (30167f10; 988 lines now)
+move_old_default_model and with_current_model went to settings_model.rs with the same logic. The sentence lost "Nothing
+else in your settings changed." No default, serde attribute, field order or migration changed in the move.
+Not byte for byte, by the merged change's design: a file with [assistant] and no model_default_moved is rewritten once
+at load, with the marker and missing defaults added; unknown keys and comments go. A file with the marker, or without
+[assistant], is not written.
+Only behaviour change: settings.rs:790, the damaged-value path moves the model in the same start, before the save it
+already did. The original is still copied aside first, and a held file is still not written.
+
+### 3. The notice
+lumap scans (cli_scans.rs:69-72) prints it on standard output before the list; the editor shows it in the error banner
+(editor/mod.rs:266). It names models, setting names and the set-aside file's name only: no key and no folder. A setting
+name that is itself a map key could be any text from the person's own file. The scans listing could already rewrite an
+old settings file, since Settings::load did the same; the lane added no write.
+
+### 4. Sentences: both true now (CHANGELOG.md:240, but see the first item under "Can wait", docs/interactive/co-pilot.md:11-12).
+
+### 5. xtask
+names_tests.rs:119-125: the old test was wrong (test_shot.rs is an app card). The new rule is the one of_the_app
+filters by, so that half cannot fail by itself; is_for_tests has its own test in docs_labels_tests.rs, and the new
+"test shot" line is a real check. prints.rs:49-52: an example bench whose output is its numbers, like its neighbours.
+
+### 6. Beyond a fix: nothing.
+
+### 7. Limits: settings.rs 988 of 1000, 12 lines left.
+
+### Can wait
+- One way to lose the notice is left: editor/mod.rs:193-194 loads the settings (the move is saved there), then
+  first_show(..)? ends the run if the show file cannot be opened. The next start is quiet, so the model changed unsaid.
+- The plan's "Left on the to-do" still says CACHE_READ_MULTIPLIER is wrong for some models; per-model cache prices
+  replaced it. Its line 44 still says Anthropic refuses 5.6 for zero data retention, which line 77 corrects.
+- lumap-app tests (cli_assistant, companion_tests) are recorded as not run, and no test covers the scans notice.
+
+READY.
+
+### On CI, 2026-12-22
+
+Run 51139162472 on `96ba870a` (branch `todos/lead-batch1`): *Format, clippy, docs*, *Website* and *Licences* pass.
+Linux tests, all features: `6262 tests run: 6225 passed, 37 failed, 18 skipped`. The 37 names are the 37 that fail on
+the base; none is new. Windows and macOS were not run.
+The `lumap-app` tests of `cli_assistant` and `companion_tests` pass there; they were not run locally.

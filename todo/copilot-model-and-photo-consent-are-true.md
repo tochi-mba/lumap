@@ -18,3 +18,5 @@ Audit 2026-12-22 (the Co-Pilot, the lab and MCP), read from the code, not run. a
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
 
 Note (2026-12-22, prove): The model half is written: default claude-opus-5-6, one move of the old default, 5.6 prices and fallbacks, costs say about. Where it stands: docs/plans/untested/copilot-model-and-photo-consent-are-true.md. Left: the model picker with a calmer place for the notice, Haiku 5.5 prices past 100,000 prompt tokens, the room photo consent, the lab's camera wording and self-granted camera view.
+
+Note (2026-12-22, prove): From the reading of the lane's fixes, still to do: (a) the move is not said when the show file cannot be opened at start: run() in crates/lumap-app/src/editor/mod.rs loads the settings, which saves the move, then first_show ends the run before the notice shows, and the next start is quiet; (b) a model that is not in assistant_prices.rs is priced as Sonnet 4.6 without a word: say that the cost is a guess for a model lumap does not know; (c) no test covers the notice in lumap scans.

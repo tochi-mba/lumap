@@ -136,3 +136,9 @@ sharing tests fail if a feed copies again; the `only_told` test fails if the fla
 Not covered by a test: that the worker's `run()` sets `only_told`. The fit needs seconds of a moving look through a
 running worker, so a real test of it is not small. Not timed: `what_one_feed_costs...` was not run, so the saving is
 still arithmetic. Not tried with a camera.
+
+### On CI, 2026-12-22
+
+Run 51139162472 on `96ba870a` (branch `todos/lead-batch1`): *Format, clippy, docs*, *Website* and *Licences* pass.
+Linux tests, all features: `6262 tests run: 6225 passed, 37 failed, 18 skipped`. The 37 names are the 37 that fail on
+the base; none is new. Windows and macOS were not run.
