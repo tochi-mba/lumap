@@ -56,14 +56,8 @@ fn each_wonder_reads_the_scan_moves_with_the_music_and_never_needs_the_camera() 
         .filter(|e| e.uses_live_camera_bonus())
         .collect();
     assert_eq!(camera, [RoomEffect::Frost, RoomEffect::Peekaboo]);
-    let controller: Vec<RoomEffect> = WONDERS
-        .iter()
-        .map(|(e, _)| *e)
-        .filter(|e| e.uses_controller())
-        .collect();
-    // Every one but the window light, which has one sun for everyone.
-    assert_eq!(controller.len(), 9);
-    assert!(!controller.contains(&RoomEffect::WindowLight));
+    // Every one has something for a controller to do.
+    assert!(WONDERS.iter().all(|(e, _)| e.uses_controller()));
     assert!(RoomEffect::Frost
         .scan_tags()
         .contains(&ScanLayer::Unreached));

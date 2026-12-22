@@ -513,16 +513,15 @@ impl RoomEffect {
             | Self::Fireflies => true,
             // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
             // measured point, a laser each, what the lanterns lean to, a light behind the
-            // cobwebs, what lightning strikes.
+            // cobwebs, what lightning strikes, a hand in the sunlit dust.
             Self::Frost | Self::Peekaboo | Self::BlackHole => true,
             Self::Tide
             | Self::Blueprint
             | Self::LaserSweep
             | Self::Lanterns
             | Self::Cobwebs
+            | Self::WindowLight
             | Self::Thunderstorm => true,
-            // One sun for everyone.
-            Self::WindowLight => false,
         }
     }
 
