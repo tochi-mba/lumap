@@ -86,13 +86,16 @@ it. Where lumap can do what is missing, the reason stands under it with a button
 |---|---|
 | **Scan this projector**, **Scan the room** | Starts the scan with your camera. With no camera, it opens the *Calibration Studio*, which says what is missing |
 | **Add a projector** | Adds one and leaves you where you are. Pick its display in Rig later |
-| **Turn on Speak aloud**, **Avoid blurry zones** and others like them | Ticks the box the control waits for, in place |
+| **Add a surface** | Adds one as large as the projector's picture and leaves you where you are. Fit its corners in Design later |
+| **Unlock this surface**, **Copy the selected surface**, **Select the surface** | Does that one thing from the canvas's menus, and then offers what you were after |
+| **End blackout** | Brings the picture back on every projector |
+| **Turn on Speak aloud**, **Turn on Vibration**, **Avoid blurry zones** and others like them | Ticks the box the control waits for, in place |
 
 lumap remembers what you were about to do. When the scan is done or the projector is there, one
 line says so and offers it, for example *The scan is done.* with **Check on the wall**. A press
 takes you back to where you were and does it. Nothing happens by itself: **Not now** puts the line
 away, and so does calling the scan off. The buttons work with the keyboard and by touch. While a
-show runs they are not there.
+show runs, none of them changes it: they are not there, or are greyed out and say so.
 
 ## Starter and Studio
 

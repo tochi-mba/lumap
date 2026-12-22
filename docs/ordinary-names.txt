@@ -2730,3 +2730,20 @@ Show what it found
 Switch to Ask first
 Turn on Speak aloud
 Unmute the microphone
+
+# The button that does a missing step at once, beside a control in Ambient, Design, Interactive or the Practice wall: each says what it does
+Add a clock
+Copy the selected surface
+End blackout
+Frame the pictures
+Give it its own colour
+Mark the last spot as a seat
+Pulse 8 times a second
+Save the room spot
+Select the surface
+Show pictures
+Switch to Side by side
+Switch to Simulated
+Turn on Vibration
+Unlock this surface
+Unmute the game sounds

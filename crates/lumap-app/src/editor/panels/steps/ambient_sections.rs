@@ -1,6 +1,6 @@
 //! Tuning, piece audio, sun-schedule, and add-piece drawer sections for the Ambient card.
 
-use super::super::super::state::ambient::Put;
+use super::super::super::state::ambient::{Content, Put};
 use super::super::super::Editor;
 use super::super::Actions;
 use super::ambient::choices;

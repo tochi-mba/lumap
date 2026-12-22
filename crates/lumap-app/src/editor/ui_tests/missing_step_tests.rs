@@ -11,6 +11,7 @@ use crate::editor::panels::scan::StudioTab;
 use crate::editor::panels::shell::Workspace;
 use crate::editor::panels::steps::map::TOOLS_MENU;
 use crate::editor::panels::steps::map_views::SeenFrom;
+use egui_kittest::kittest::NodeT as _;
 use lumap_core::project::{Placement, Project};
 use lumap_session::scan::rematch::fixture::{wall_scan, Thing, PROJECTOR};
 use std::path::Path;
@@ -209,4 +210,22 @@ fn a_library_tile_pressed_too_early_is_offered_again_once_there_is_a_projector()
     );
     click(&mut h, "Put it on the wall, now there is a projector");
     assert_eq!(h.state().editor.project.surfaces.len(), 1);
+}
+
+#[test]
+fn a_spot_is_saved_with_its_scan_once_that_is_made() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = unscanned(dir.path());
+    h.state_mut().panels.open_save_mapping("Desk");
+    settle(&mut h);
+    click(&mut h, "Scan the room, to save it too");
+    assert!(h.state().scan.is_some());
+    assert!(!h.state().panels.save_mapping_open, "out of the scan's way");
+    land(&mut h, dir.path());
+    item(&mut h, "Save the room spot, now the scan is done");
+    assert!(h.state().panels.save_mapping_open);
+    assert_eq!(h.state().panels.mapping_name, "Desk");
+    let scans = "Include camera scans (wall photos & optical alignment maps)";
+    assert!(!h.get_by_label(scans).accesskit_node().is_disabled());
 }
