@@ -517,6 +517,7 @@ function applyRole(role) {
   const tag = $('role-tag');
   tag.hidden = state.role === 'full';
   tag.textContent = ROLE_NAMES[state.role] || '';
+  tag.setAttribute('aria-label', `${tag.textContent}: words on this page`);
   if (!tabs.includes(activeTab)) switchTab(tabs[0]);
 }
 

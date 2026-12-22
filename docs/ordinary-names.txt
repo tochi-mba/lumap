@@ -991,7 +991,6 @@ Last picture, 2 min ago
 Lat
 Later
 Latest releases
-Launch
 Launch ball / fire
 Launching to room
 Lay over every scanned projector
@@ -2746,6 +2745,7 @@ Recentre
 Ask the companion
 I will type
 Use my voice
+Words on this page
 Back to the remote
 Cover every screen
 Draw on the wall

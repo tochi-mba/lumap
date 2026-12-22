@@ -69,8 +69,13 @@ pub const PAGE_ROOM_WALK_JS: &str = include_str!("../../assets/remote-room-walk.
 pub const PAGE_CROWD_JS: &str = include_str!("../../assets/remote-crowd.js");
 
 /// The "?" marks on the cards: what a named thing is, from the same list as the docs, served at
-/// `/remote-terms.js`.
-pub const PAGE_TERMS_JS: &str = include_str!("../../assets/remote-terms.js");
+/// `/remote-terms.js`. It opens with lumap's version, by which the phone keeps the list.
+pub const PAGE_TERMS_JS: &str = concat!(
+    "globalThis.LUMAP_VERSION = '",
+    env!("CARGO_PKG_VERSION"),
+    "';\n",
+    include_str!("../../assets/remote-terms.js")
+);
 
 /// One term as the phone page gets it: the name, its older names, the sentence of
 /// `docs/terms.json` and the public docs address of its `goes_to`.
@@ -138,11 +143,13 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
 mod tests {
     use super::*;
 
-    /// Every name a card of the page asks to explain (`data-terms="A|B"`).
+    /// Every name the page asks to explain: a card's (`data-terms="A|B"`) and a button's of the
+    /// thumb bar (`data-word="A"`).
     fn page_terms() -> Vec<&'static str> {
-        super::super::PAGE
-            .split("data-terms=\"")
+        let page = super::super::PAGE;
+        page.split("data-terms=\"")
             .skip(1)
+            .chain(page.split("data-word=\"").skip(1))
             .filter_map(|rest| rest.split('"').next())
             .flat_map(|names| names.split('|'))
             .map(str::trim)
@@ -152,7 +159,15 @@ mod tests {
     #[test]
     fn every_name_the_page_explains_is_in_the_one_list() {
         let names = page_terms();
-        for guests_meet in ["GO", "blackout", "Room Lamp", "Game pad", "game difficulty"] {
+        for guests_meet in [
+            "GO",
+            "blackout",
+            "Room Lamp",
+            "Game pad",
+            "game difficulty",
+            "Hold to Blackout",
+            "Launch",
+        ] {
             assert!(
                 names.contains(&guests_meet),
                 "the page never explains {guests_meet}"
@@ -199,6 +214,16 @@ mod tests {
             static_asset("/remote-terms.js").map(|(_, text)| text),
             Some(PAGE_TERMS_JS)
         );
+    }
+
+    #[test]
+    fn the_phone_keeps_the_list_by_lumaps_version() {
+        let first = format!(
+            "globalThis.LUMAP_VERSION = '{}';\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        assert!(PAGE_TERMS_JS.starts_with(&first));
+        assert!(PAGE_TERMS_JS.contains("root.LUMAP_VERSION"));
     }
 
     #[test]

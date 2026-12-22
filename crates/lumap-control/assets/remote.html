@@ -23,7 +23,7 @@
     <div class="brand-row">
       <span class="wordmark">lumap</span>
       <span class="rex-tag">REX</span>
-      <span id="role-tag" class="role-tag" hidden></span>
+      <button id="role-tag" class="role-tag" type="button" aria-haspopup="dialog" hidden></button>
     </div>
     <small id="status">connecting...</small>
     <small id="awake" class="awake"></small>
@@ -56,7 +56,7 @@
 
 <main>
   <section id="tab-show" class="tab-panel">
-    <div class="card" data-terms="master|blackout">
+    <div class="card" data-terms="master|blackout" data-bar-words>
       <h2>Master level</h2>
       <div class="row">
         <label for="master">Master</label>
@@ -77,7 +77,7 @@
         <button id="stop-show" class="chip hold" data-roles="full show"><span>Hold to stop show</span></button>
       </div>
     </div>
-    <div class="card" data-terms="cue|GO|GO guard">
+    <div class="card" data-terms="cue|GO|GO guard" data-bar-words>
       <h2>Cues <span id="cue-count"></span></h2>
       <div id="cues" class="cue-list"></div>
       <div id="cues-empty" class="empty">No cues stored in this show yet.</div>
@@ -142,7 +142,7 @@
       </div>
       <div id="ambient-empty" class="empty">There is no scene in this room yet. Make one in lumap on the computer, under Ambient.</div>
     </div>
-    <div class="card" id="lamp-card" data-roles="full room guest" data-terms="Room Lamp|blackout">
+    <div class="card" id="lamp-card" data-roles="full room guest" data-terms="Room Lamp|blackout" data-bar-words>
       <h2>Room lamp <span id="lamp-state"></span></h2>
       <div id="lamp-blackout-note" class="empty" hidden>The room is blacked out, so the lamp stays off until that ends.</div>
       <div id="lamp-controls">
@@ -437,7 +437,7 @@
   </section>
 
   <section id="tab-game" class="tab-panel" hidden>
-    <div class="card" data-terms="Game pad|Game Mode|game difficulty" data-term-from="game-title">
+    <div class="card" data-terms="Game pad|Game Mode|game difficulty" data-bar-words data-term-from="game-title">
       <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
       <div id="game-wifi-hint" class="notice" hidden></div>
@@ -700,10 +700,19 @@
   <button id="window-off" class="wide window-off" hidden>Take the page off the wall</button>
 </div>
 
+<div id="words-sheet-backdrop" class="sheet-backdrop" hidden></div>
+<div id="words-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="words-title" hidden>
+  <div class="sheet-head">
+    <h2 id="words-title">Words on this page</h2>
+    <button id="words-close" class="chip sheet-close" aria-label="Close the words">Close</button>
+  </div>
+  <div id="words-list" aria-live="polite"></div>
+</div>
+
 <footer class="thumbbar" id="thumbbar">
   <div class="thumb-set" data-for="show">
     <button id="cue-back" data-roles="full show"><span class="tap-word">Back</span><small id="back-to" class="tap-more"></small></button>
-    <button id="go" class="primary" data-roles="full show"><span class="tap-word">GO</span><small id="go-next" class="tap-more"></small></button>
+    <button id="go" class="primary" data-word="GO" data-roles="full show"><span class="tap-word">GO</span><small id="go-next" class="tap-more"></small></button>
     <button id="thumb-pause" data-roles="full show">Pause show</button>
   </div>
   <div class="thumb-set" data-for="room" hidden>
@@ -717,14 +726,14 @@
   <div class="thumb-set" data-for="game" hidden>
     <button id="game-play" class="primary" hidden>Play</button>
     <button id="game-left">Left</button>
-    <button id="game-launch" class="lit">Launch</button>
+    <button id="game-launch" class="lit" data-word="Launch">Launch</button>
     <button id="game-right">Right</button>
   </div>
   <div class="thumb-set" data-for="ask" hidden>
     <button id="ask-stop" disabled>Stop</button>
     <button id="ask-undo" disabled>Undo</button>
   </div>
-  <button id="blackout" class="hold" data-roles="full show room" aria-pressed="false">
+  <button id="blackout" class="hold" data-word="Hold to Blackout" data-roles="full show room" aria-pressed="false">
     <span id="blackout-label">Hold to Blackout</span>
   </button>
 </footer>

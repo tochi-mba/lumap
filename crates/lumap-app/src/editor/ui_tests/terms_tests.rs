@@ -6,42 +6,24 @@ use super::*;
 use crate::editor::panels::term_description;
 use egui_kittest::kittest::NodeT;
 use lumap_core::haptics::LampTile;
-use serde::Deserialize;
 use std::collections::BTreeMap;
 
-const TERMS_JSON: &str = include_str!("../../../../../docs/terms.json");
-
-#[derive(Deserialize)]
-struct TermEntry {
-    name: String,
-    #[serde(default)]
-    also: Vec<String>,
-    how: String,
-    says: String,
-}
-
-fn nw_terms() -> BTreeMap<String, (&'static str, String)> {
-    let entries: Vec<TermEntry> = serde_json::from_str(TERMS_JSON).unwrap();
-    let mut map = BTreeMap::new();
-    for entry in entries {
-        if entry.how == "N" || entry.how == "W" {
-            let canon = Box::leak(entry.name.clone().into_boxed_str());
-            map.insert(
-                entry.name.to_ascii_lowercase(),
-                (&*canon, entry.says.clone()),
-            );
-            for alt in entry.also {
-                map.insert(alt.to_ascii_lowercase(), (&*canon, entry.says.clone()));
-            }
-        }
-    }
-    map
+fn nw_terms() -> BTreeMap<String, &'static str> {
+    lumap_core::terms::all()
+        .iter()
+        .filter(|term| term.how == "N" || term.how == "W")
+        .flat_map(|term| {
+            std::iter::once(&term.name)
+                .chain(&term.also)
+                .map(|spelling| (spelling.to_ascii_lowercase(), term.name.as_str()))
+        })
+        .collect()
 }
 
 fn collect_missing_nw(
     h: &Harness<'static, LumapApp>,
     at: &str,
-    terms: &BTreeMap<String, (&'static str, String)>,
+    terms: &BTreeMap<String, &'static str>,
     missing: &mut Vec<String>,
 ) {
     for node in h.root().children_recursive() {
@@ -50,7 +32,7 @@ fn collect_missing_nw(
             continue;
         };
         let key = label.trim().to_ascii_lowercase();
-        let Some((canon, _)) = terms.get(&key) else {
+        let Some(canon) = terms.get(&key) else {
             continue;
         };
         let has_desc = ak.description().is_some_and(|d| !d.trim().is_empty());

@@ -8,6 +8,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The phone remote's `?` keeps its word list on the phone, so it answers at once and with the computer away, and *Words on this page* says what **GO**, **Hold to Blackout** and **Launch** do.
 - The phone remote shows what came back from last night, or which projector is still missing, and **Noted** takes the note away there and in lumap.
 - A guest's phone has a box to ask the companion for something while it is on, and says under it why not when that link may not ask for it. The owner's phone says what became of a question it answered, or that it was too late.
 - On the phone remote, **Hold to talk** says in the page where your voice goes before it listens, and keeps it on the phone where the browser can.

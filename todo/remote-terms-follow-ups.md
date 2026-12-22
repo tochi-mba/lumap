@@ -44,3 +44,5 @@ Size: one change.
 ## Docs & ADRs to update
 
 - docs/interactive/phone-remote.md; CHANGELOG.md.
+
+Note (2026-12-22, phone-page-writer): Written 2026-12-22, not built or run: see docs/plans/untested/remote-terms-follow-ups.md

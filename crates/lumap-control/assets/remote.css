@@ -41,6 +41,10 @@ main, .topbar, .tabs, .pin-card { max-width: 680px; margin-left: auto; margin-ri
 }
 .rex-tag { color: var(--ink); background: var(--signal); }
 .role-tag { color: var(--muted); border: 1px solid var(--line); }
+/* This link's name, small to look at; ::before is the 44 px a thumb needs. */
+button.role-tag { position: relative; min-width: 0; min-height: 0; background: transparent; -webkit-touch-callout: none; }
+button.role-tag::before { content: ""; position: absolute; inset: -14px -8px; }
+button.role-tag::after { content: " ?"; color: var(--text); }
 /* The show's name and whether the screen stays on share one line. */
 .brand small { display: inline; }
 .brand { flex-flow: row wrap; column-gap: 10px; align-items: baseline; }
