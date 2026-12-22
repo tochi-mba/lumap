@@ -173,3 +173,36 @@ The lead says their side now reads `let mut k = ...;` and, before `if k.escape {
 3. The tests of 1 to 5, in that order.
 4. `cargo xtask reference`, `cargo xtask docs`, commit what they make.
 5. `cargo xtask ci`
+
+## Lint reading 2026-12-22
+
+Read against the lint gates only, from `00122e82` to `0d0c6016`. **No cargo was run**: only `rustfmt --check` on
+every changed Rust file (clean), `scripts/todo.py check`, `scripts/check_site.py` and searches of the added lines.
+
+Fixed:
+
+- **A compile error of the merge**, `ui_tests/sheet_keys_tests.rs:104`: the test built `newer_file::Ask` as the struct
+  it was before batch 2's change 5 made it an enum. Now `Ask::Newer("a part".into())`, the same question. Git saw no
+  conflict, as the two are in different files.
+- `crates/lumap-app/src/editor/blackout_key.rs:140`: the test module unwraps without the neighbours' allow line
+  (`clippy::unwrap_used`).
+- `unused_qualifications`, a `super::` the glob import makes needless, in `ui_tests/`: `newer_file_tests.rs:145`,
+  `scan_again_tests.rs:265`, `sheet_keys_tests.rs:176`, `takes_scan_tests.rs:226`, `unused_scans_tests.rs:257`,
+  `versions_tests.rs:159`.
+
+The three hand resolutions (`opening.rs`, `shortcuts.rs`, `newer_file_tests.rs`) read as sound Rust: every name is in
+scope, nothing is unused, `first_show` is only in `opening.rs`, and `Project` is still used in `editor/mod.rs`.
+
+**Not fixed here, as batch 2's `ef01c612` does**: its eleven lint fixes, the em dash in
+`docs/plans/todo-list-consistency-2026-12-22.md` among them. This branch fails those gates until that is merged.
+
+Left for the lane: no lint was found that needs a real code change. The generated pages (`cargo xtask reference`,
+`cargo xtask docs`) were not made again or compared.
+
+Could not be judged without a compiler:
+
+- `read_keys` in `shortcuts.rs` counts 97 lines by a script, `lock_bar` in `panels/show_mode.rs` 94; 100 is the most
+  allowed (`clippy::too_many_lines`). The hand edit at the top of this file is in `handle_shortcuts`, which has its allow.
+- The borrows the notes above name: `typed` in `companion_rights.rs` and `roles.rs` (moved in an arm after a look at
+  it), `take_for_frame` (`all` moved after `newest`). By reading all three pass.
+- Unused imports and dead code were looked for by name only.

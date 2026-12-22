@@ -138,6 +138,7 @@ pub(super) fn heed(ctx: &egui::Context, editor: &mut Editor, now: Instant) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};

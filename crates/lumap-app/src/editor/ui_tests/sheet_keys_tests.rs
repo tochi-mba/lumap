@@ -101,9 +101,9 @@ fn a_show_started_from_elsewhere_puts_a_sheet_away_and_keeps_its_keys() {
     // so one left open would hold Escape and the keys with nothing on the screen to close.
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    h.state_mut().panels.newer_file = Some(crate::editor::panels::newer_file::Ask {
-        lost: "a part".into(),
-    });
+    h.state_mut().panels.newer_file = Some(crate::editor::panels::newer_file::Ask::Newer(
+        "a part".into(),
+    ));
     crate::editor::panels::steps::game_kit::film_kit::open_export(&h.ctx);
     settle(&mut h);
     assert!(h.state().sheet_open(&h.ctx));
@@ -173,7 +173,7 @@ fn c_keeps_the_look_as_a_cue_in_perform_and_nowhere_else() {
     assert_eq!(cues(&h), 0);
 
     // Held down it keeps one look, not one for every repeat.
-    super::live_safety_tests::hold_key(&mut h, Key::C, 10);
+    live_safety_tests::hold_key(&mut h, Key::C, 10);
     assert_eq!(cues(&h), 1);
     h.state_mut().editor.undo();
 

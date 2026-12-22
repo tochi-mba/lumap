@@ -223,7 +223,7 @@ fn the_question_before_a_delete_holds_the_keys_and_escape_keeps_the_take() {
     let at = h.get_by_label(&line).rect().center();
     right_click_at(&mut h, at);
     item(&mut h, DELETE_TAKE);
-    super::sheet_keys_tests::holds_the_keys_and_closes_on_escape(&mut h, "Delete Take 01?");
+    sheet_keys_tests::holds_the_keys_and_closes_on_escape(&mut h, "Delete Take 01?");
     assert!(h.state().panels.cut.delete.is_none());
     assert!(film.is_file(), "Escape deleted nothing");
 }
