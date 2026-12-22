@@ -6,7 +6,7 @@ priority: 2
 area: ui
 gear: [laptop-only]
 session: laptop-5min
-todos: []
+todos: [help-f1-opens-the-page-you-are-on]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -65,4 +65,4 @@ Takes about 5 minutes. Laptop only.
   them in the browser as you would any page.
 - Not built yet: `F1` opening the guide's page for the workspace you are in. `F1` and `?` on
   the keyboard open the list of keys; the guide (The window, Built-in help) says they jump to
-  the matching page. No to-do asks for it.
+  the matching page. To-do: `help-f1-opens-the-page-you-are-on`.
