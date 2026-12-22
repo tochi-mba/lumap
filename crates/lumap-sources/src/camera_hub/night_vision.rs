@@ -76,11 +76,13 @@ impl NightVision {
             Self::No => "",
             Self::NotSure => {
                 "This camera's picture has no colour in it. It may be seeing in the dark with \
-                 infrared light, or everything in front of it may be grey: lumap cannot tell which."
+                 infrared light, or everything in front of it may be grey: lumap cannot tell which. \
+                 Hold something with a strong colour in front of it to find out."
             }
             Self::Yes => {
                 "This camera sees in the dark with infrared light now. Its picture is black and \
-                 white, so its colours are not real."
+                 white, so its colours are not real. Turn a lamp on for colours, or use it only to \
+                 find people."
             }
         }
     }
@@ -261,6 +263,8 @@ mod tests {
         assert_eq!(look(&thing), Look::Colour { broad: false });
         // A warm lamp on a grey room is colour all over.
         assert_eq!(look(&made(|_, _, v| [v, v - 6, v - 14])), COLOUR);
+        // So is a room whose only light is a projector that shows blue.
+        assert_eq!(look(&made(|_, _, v| [v / 20, v / 8, v])), COLOUR);
         // Rounding is no colour, nor is grain that is the same in every channel.
         assert_eq!(look(&made(|_, _, v| [v, v - 1, v - 2])), Look::Grey);
         let grain = |x: u32, y: u32, c: u32| ((x * 31 + y * 17 + c * 23) % 13) as u8;
@@ -375,6 +379,9 @@ mod tests {
             assert!(sight.pill().starts_with("Night vision"));
             assert!(sight.say().is_ascii() && sight.say().contains("infrared"));
         }
+        // What to do about it, not only what it is.
+        assert!(NightVision::Yes.say().contains("Turn a lamp on"));
+        assert!(NightVision::NotSure.say().contains("strong colour"));
         assert!(NightVision::No.pill().is_empty() && NightVision::No.say().is_empty());
     }
 }
