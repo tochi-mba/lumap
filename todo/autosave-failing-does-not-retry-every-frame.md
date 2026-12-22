@@ -39,7 +39,11 @@ Done looks like:
 - From the second reading (2026-12-22): a copy in `safety-copies` is found by the path the show
   was opened by. A folder moved, or opened by another spelling or drive letter, does not find it
   (it stays on the disk, never offered), and another stick with the same letter, folder and file
-  name is offered it. Keep the show's place or id in the copy and look it up by that.
+  name is offered it. The cure: the copy records
+  the show's own id from inside the file when it has one, and is offered only when that matches.
+- `write_kept` (`state/keep.rs`) puts what was changed live into another window's autosave too: it
+  reads, changes and writes it whole, so a write by that window in between is lost until its next.
+- Two shows never saved share one draft: `two-untitled-windows-share-one-draft`.
 - Docs: `docs/get-started/files.md` (troubleshooting.md is done); screenshots if the card
   shows in one.
 

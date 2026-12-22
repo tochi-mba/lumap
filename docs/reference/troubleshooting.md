@@ -399,7 +399,8 @@ the autosave in its own folder instead (`safety-copies` beside the settings). It
 same way when you open the show again. Use **Save As** and choose another folder to keep the
 show. lumap tries the show's folder again by itself, within seconds at first and then after longer
 and longer waits, up to every 5 minutes, and when it works the status line says *Safety copy
-saved*.
+saved*. During a show it leaves that folder alone until the show ends, so the picture never waits for
+it more than once; what you change live is in the safety copy and goes into the show's file then.
 
 If **Save** says the file is in use by another program, a sync tool such as OneDrive or an
 antivirus was holding it: lumap has already tried three times over about a second (once during a

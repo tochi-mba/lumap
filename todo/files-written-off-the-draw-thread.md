@@ -2,13 +2,12 @@
 id: files-written-off-the-draw-thread
 title: Saving never holds the wall: shows, autosaves and the room file are written on a thread
 status: open
-priority: 3
+priority: 1
 area: app
 files: [crates/lumap-session/src/state/session.rs, crates/lumap-session/src/state/keep.rs, crates/lumap-session/src/state/ambient_room.rs]
 depends: []
 added: 2026-12-15
 ---
-
 Split from nothing-lost-while-live. The autosave (every 10 s while something is not saved), the projector settings kept in a live show (state/keep.rs write_kept) and the ambient room file are written and flushed (sync_all) on the thread that draws the projector windows; a slow disk or a virus scanner is a missed picture. Do: take a copy of the show on the draw thread and write it on one writer thread that keeps the order, so a delete (drop_autosave after a save) never overtakes the write before it, and closing waits for it. Errors come back to the status line. Done: a test with a writer that takes a second shows frames going on, and save then delete leaves no autosave.
 
 Added 2026-12-22 (to-do review).
@@ -46,3 +45,5 @@ Size: one change.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-af24922895334f7d4): Found while reviewing autosave-failing-does-not-retry-every-frame: during a show these still write (and sync) on the draw thread. In the show's folder: autosave_now (state/ambient.rs; called on each change of the ambient scene, a rule, the companion, a palette, an undo), write_kept through put_live_into (state/keep.rs; the show's file and each autosave, after reading them), Save and Save As (state/versions.rs write_show), keep_unsaved between a playlist's shows. In the settings folder: write_safety_copy (state/safety_copy.rs), settle_private, keep_consents, keep_room_ambient, save_takeover. A network folder that went away holds the picture for as long as the system takes to answer: once per show now, as a folder that failed is left alone until the show ends (waits_for_the_show_to_end). Keep that rule when the writes move.

@@ -90,9 +90,6 @@ Fixed:
 
 Not decided by reading:
 
-- Every write here is on the draw thread, in a show too (`autosave_now`, `write_kept`): a slow or
-  vanished network folder can hold the picture for as long as the system takes to answer. A failing
-  folder now costs two writes where it cost one. `files-written-off-the-draw-thread` is the answer.
 - `write_kept` puts the live settings into another window's copy too, as it did beside the show: it
   reads, changes and writes it whole, so a write by that window in between is lost until its next.
 - How `safety-copies` finds its show (on the to-do).
@@ -106,7 +103,34 @@ For the lane, in this order:
 4. `cargo clippy -p lumap-app --all-targets -- -D warnings`, its `autosave_tests`, then
    `cargo xtask docs` (`troubleshooting.md` changed and `site/` was not rebuilt).
 
-Most likely not to compile: the loop in `keep.rs` `write_kept` (assigns `autosave_adopted` while the
-closure `put_into` borrows `self.project`; it is also 98 lines of the 100 clippy allows);
+Most likely not to compile: `put_live_into_autosaves` and `keep_live_in_own_folder` in `keep.rs`;
 `write_safety_copy` in `safety_copy.rs`; `make_way_for_autosave`'s new argument.
 Run the read-only test once as an ordinary user: as root it skips the part that matters.
+
+### A show whose folder fails (decided by the lead, 2026-12-22)
+
+Once the show's own folder has failed, before or during the show, `autosave_now` and `write_kept` do
+not touch it again until the show ends (`waits_for_the_show_to_end`). What is changed live waits in
+`Kept` and is put into the copy in `safety-copies`: one write for a change, none when `autosave_now`
+has put it there already. `exit_show_mode` and closing write it into the show's file. When that fails
+the show counts as unsaved, so closing asks. Tests: `a_folder_that_failed_in_a_show_is_left_alone_until_the_show_ends`,
+`what_was_changed_live_is_unsaved_work_when_the_folder_is_still_gone_after_the_show`.
+
+What still writes on the draw thread during a show:
+
+- In the show's folder, while it works: `autosave_now` (`autosave::write`, one file) and `write_kept`
+  (the show's file, then each autosave there is, beside the show and in `safety-copies`). The change
+  that finds the folder failing costs one failed write there and one in `safety-copies`.
+- In the show's folder, also after it failed: only what a person asks for, Save and Save As
+  (`write_show`, one try), and the last `write_kept` as the show ends or lumap closes.
+- In lumap's settings folder: the safety copy (`write_safety_copy`, from `autosave_now`, from
+  `write_kept`, and from `keep_unsaved` between a playlist's shows, which tries the show's folder
+  first if it has not failed), `settle_private` (what belongs to this computer), `keep_consents`,
+  `keep_room_ambient` and `save_takeover`. The last four are as they were.
+
+`write_kept` also reads the show's file and its autosave from the show's folder before it writes, as
+before; after a failure it reads only the copy in `safety-copies`.
+
+When there is no safety copy yet, the first one holds the whole show as it is at that moment, faders
+included, as `autosave_now` always did. A file held for a moment by a sync program during a show also
+counts as a failure: what changes after it reaches the show's file when the show ends.

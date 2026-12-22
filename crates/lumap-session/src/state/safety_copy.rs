@@ -4,7 +4,8 @@
 //! frame, and must not leave the person's work in memory only. So the copy is kept in lumap's
 //! own folder instead (`autosave::fallback_path`), the show's folder is tried again after a
 //! wait that doubles from 5 seconds to 5 minutes, and it is said once, with what to do. When
-//! the folder can be written again the copy goes back beside the show by itself.
+//! the folder can be written again the copy goes back beside the show by itself. During a show a
+//! folder that failed is not tried at all until the show ends.
 
 use super::Editor;
 use crate::autosave::{self, Backoff, LONGEST_RETRY};
@@ -176,16 +177,25 @@ impl Editor {
         kept.ok_or_else(|| trouble.notice())
     }
 
+    /// True while a show runs whose folder has failed, before or during it: `beside` and the
+    /// show's file are not tried again until it ends, as a folder that does not answer holds the
+    /// thread that draws the picture.
+    pub(super) fn waits_for_the_show_to_end(&self, beside: &Path) -> bool {
+        self.show_mode && self.safety.as_ref().is_some_and(|t| t.beside == beside)
+    }
+
     /// True while `beside` failed and is not to be tried again yet at `now`.
     pub(super) fn waits_to_retry(&self, beside: &Path, now: Instant) -> bool {
-        self.safety
-            .as_ref()
-            .is_some_and(|t| t.beside == beside && now < t.retry_at)
+        self.waits_for_the_show_to_end(beside)
+            || self
+                .safety
+                .as_ref()
+                .is_some_and(|t| t.beside == beside && now < t.retry_at)
     }
 
     /// The show's folder failed: counts it and sets the wait, with one line in the log when it
     /// starts and one when the wait has reached its longest.
-    fn safety_copy_failed(&mut self, beside: &Path, why: String, now: Instant) {
+    pub(super) fn safety_copy_failed(&mut self, beside: &Path, why: String, now: Instant) {
         let trouble = self.safety.get_or_insert_with(|| {
             log::warn!(
                 event = lumap_core::flight::AUTOSAVE_FAILED,
@@ -256,5 +266,6 @@ impl Editor {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::print_stderr)]
 #[path = "safety_copy_tests.rs"]
 mod tests;

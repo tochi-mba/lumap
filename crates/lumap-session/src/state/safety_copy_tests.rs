@@ -4,6 +4,7 @@
 use super::{save_words, CANNOT, SAVED_AGAIN};
 use crate::autosave::{self, Autosave};
 use crate::state::*;
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{demo_project, ProjectError};
 use std::time::Duration;
 
@@ -349,5 +350,86 @@ fn an_ambient_change_during_a_show_is_kept_in_lumaps_own_folder_too() {
     assert_eq!(e.autosaved.as_ref(), Some(&kept));
     assert_eq!(Project::load(&kept).unwrap().name, "unsaved work");
     assert_eq!((e.status.as_str(), &e.problem), ("live", &None));
+    e.drop_autosave();
+}
+
+/// Turns the first projector's right soft edge to `width` from a controller, at `at` seconds.
+fn soft_edge(e: &mut Editor, width: f64, at: f64) {
+    let patch = ParamPatch {
+        address: ParamAddress::parse("/output/left/blend/right/width").unwrap(),
+        value: ParamValue::Number(width),
+    };
+    assert!(e.handle_control(&patch, at));
+}
+
+/// A saved show gone live whose folder then went away: the editor, the show's file, and where
+/// its folder is meanwhile.
+fn live_with_its_folder_gone(dir: &Path) -> (Editor, PathBuf, PathBuf) {
+    let folder = dir.join("shows");
+    let path = folder.join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let mut e = Editor::open(&path).unwrap();
+    e.show_mode = true;
+    let away = dir.join("away");
+    std::fs::rename(&folder, &away).unwrap();
+    std::fs::write(&folder, "a file, not a folder").unwrap();
+    (e, path, away)
+}
+
+#[test]
+fn a_folder_that_failed_in_a_show_is_left_alone_until_the_show_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path, away) = live_with_its_folder_gone(dir.path());
+    let kept = autosave::fallback_path(&path).unwrap();
+    let width = |file: &Path| Project::load(file).unwrap().outputs[0].blend.right.width;
+    soft_edge(&mut e, 0.35, 1.0);
+    assert!(!e.write_kept(10.0));
+    assert_eq!(e.safety.as_ref().unwrap().tries, 1);
+    assert_eq!(width(&kept), 0.35, "kept in lumap's own folder");
+    assert_eq!(e.problem, None, "nothing over the show");
+
+    // The folder could be written again, but the show is not over: any try would leave a mark.
+    let folder = path.parent().unwrap().to_path_buf();
+    std::fs::remove_file(&folder).unwrap();
+    std::fs::rename(&away, &folder).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let beside = autosave::autosave_path(&path);
+    soft_edge(&mut e, 0.4, 20.0);
+    assert!(!e.write_kept(30.0));
+    assert_eq!(width(&kept), 0.4);
+    e.safety.as_mut().unwrap().retry_at = Instant::now();
+    e.autosave_now();
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert!(!beside.exists());
+    assert_eq!(e.safety.as_ref().unwrap().tries, 1);
+
+    // One write for one change: what `autosave_now` has put there is not written again.
+    let long_ago = std::time::SystemTime::UNIX_EPOCH;
+    let file = std::fs::File::options().write(true).open(&kept).unwrap();
+    file.set_modified(long_ago).unwrap();
+    drop(file);
+    e.keep_rules_live();
+    assert!(!e.write_kept(f64::MAX));
+    let written = std::fs::metadata(&kept).unwrap().modified().unwrap();
+    assert_eq!(written, long_ago);
+
+    // The show ends: everything that waited is in the show's file, and nothing is left over.
+    e.exit_show_mode();
+    assert_eq!(width(&path), 0.4);
+    assert!(e.safety.is_none() && !e.kept.waiting());
+    assert!(!kept.exists());
+}
+
+#[test]
+fn what_was_changed_live_is_unsaved_work_when_the_folder_is_still_gone_after_the_show() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut e, path, _away) = live_with_its_folder_gone(dir.path());
+    e.dirty = false;
+    soft_edge(&mut e, 0.35, 1.0);
+    e.exit_show_mode();
+    assert!(e.dirty, "closing asks before it is lost");
+    let kept = autosave::fallback_path(&path).unwrap();
+    let held = Project::load(&kept).unwrap();
+    assert_eq!(held.outputs[0].blend.right.width, 0.35);
     e.drop_autosave();
 }

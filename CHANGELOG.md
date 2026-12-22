@@ -239,7 +239,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
-- A show in a folder that cannot be written (read-only, a full disk, a share that went away) no longer loses its autosave: the safety copy is kept in lumap's own folder and offered when you open the show again, you are told once what to do, and the folder is tried again after a wait that grows from 5 seconds to 5 minutes, not on every frame. Save waits a moment and tries twice more (not during a show, where nothing may wait) when another program (OneDrive, an antivirus) holds the file, and says what to do if it still cannot.
+- A show in a folder that cannot be written (read-only, a full disk, a share that went away) no longer loses its autosave: the safety copy is kept in lumap's own folder and offered when you open the show again, you are told once what to do, and the folder is tried again after a wait that grows from 5 seconds to 5 minutes, not on every frame, and during a show only once it has ended. Save waits a moment and tries twice more (not during a show, where nothing may wait) when another program (OneDrive, an antivirus) holds the file, and says what to do if it still cannot.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.
 - The edge of the projector's light is no longer mistaken for an edge of the room, and every room effect fades out before it, so the projector's rectangle no longer shows round your effects. Shows with a scan get this when you open them. In a room with strong glare, a line can still show where the camera could not read the wall.
 - Remove unused scans works on Windows: every scan used to stay where it was with "Access is denied".
