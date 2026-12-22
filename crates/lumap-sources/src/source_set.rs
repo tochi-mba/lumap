@@ -324,7 +324,6 @@ impl SourceCore {
         }
         let started = std::time::Instant::now();
         if let Some(mut f) = src.frame(self.time) {
-            let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
             let pack = self
                 .source_style_overrides
                 .get(id)
@@ -338,7 +337,8 @@ impl SourceCore {
                 self.time,
                 memo,
             );
-            self.record_ms(id, elapsed_ms);
+            // The style and the room light are part of what it costs to show.
+            self.record_ms(id, started.elapsed().as_secs_f32() * 1000.0);
             cache.insert(id.to_string(), f);
         }
     }

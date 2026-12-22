@@ -103,6 +103,8 @@ impl Editor {
         });
         self.edit_named(label, move |p| {
             if let Some(o) = p.output_mut(&id) {
+                // The display it was on is behind it: what is remembered of that one goes.
+                o.display = None;
                 match target {
                     Some((placement, w, h)) => {
                         o.placement = Some(placement);
@@ -161,9 +163,13 @@ impl Editor {
             .iter()
             .enumerate()
             .filter(|&(i, _)| Some(i) != skip_idx)
+            .filter(|(_, m)| !self.screens.displays.is_virtual(&m.name))
             .map(|(_, m)| (m.name.clone(), m.x, m.y, m.width, m.height))
             .collect();
         if chosen.is_empty() {
+            self.status = "There is no display for a projector. Plug one in and set Windows to \
+                           Extend (Win+P)."
+                .into();
             return ids;
         }
         let ok = self.edit_named("Set up projectors", |p| {
@@ -192,6 +198,7 @@ impl Editor {
                     }),
                     overlay: None,
                     scan: None,
+                    display: None,
                 });
                 p.surfaces.push(Surface {
                     id: surface_id,

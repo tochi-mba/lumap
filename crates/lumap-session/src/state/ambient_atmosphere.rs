@@ -202,6 +202,7 @@ fn ensure_a_surface(p: &mut Project) {
             placement: None,
             overlay: None,
             scan: None,
+            display: None,
         });
     }
     if !p.surfaces.is_empty() {

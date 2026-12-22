@@ -63,6 +63,7 @@ pub mod turns;
 pub use turns::Turns;
 
 mod output;
+pub use display_mark::{same_shape, DisplayIdentity, DisplayMark, Standing};
 pub use output::{ColorAdjust, Output, Overlay, Placement};
 
 fn default_true() -> bool {
@@ -873,6 +874,7 @@ mod clockface;
 mod colour_params;
 mod demo;
 mod device;
+pub(crate) mod display_mark;
 pub mod fit;
 mod flashing;
 mod forget;

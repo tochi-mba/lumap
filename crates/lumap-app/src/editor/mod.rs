@@ -10,6 +10,7 @@ mod canvas_menu;
 mod chooser;
 mod comeback;
 mod copilot;
+mod display_ask;
 mod displays;
 pub mod docs_reference;
 #[cfg(test)]
@@ -80,7 +81,6 @@ pub use lumap_session::{
 use crate::watchdog::{Heartbeat, Watchdog};
 use eframe::egui;
 use lumap_core::project::{demo_project, Project};
-use lumap_core::words::count;
 use lumap_render::gpu::GpuRenderer;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -926,36 +926,9 @@ impl eframe::App for LumapApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         if self.rescan_displays {
             self.rescan_displays = false;
-            if let Some(window) = frame.winit_window() {
-                let (detected, ed_mon) = displays::detect_monitors_with_editor(window);
-                if ed_mon.is_some() {
-                    self.editor_monitor = ed_mon;
-                }
-                if !detected.is_empty() {
-                    self.monitors = detected;
-                    if !self.editor.open_outputs.is_empty()
-                        && !self.editor.unplaced_projectors(&self.monitors).is_empty()
-                        && !self
-                            .editor
-                            .free_displays_excluding(&self.monitors, self.editor_monitor.as_deref())
-                            .is_empty()
-                    {
-                        let moved = self.editor.place_on_free_displays_excluding(
-                            &self.monitors,
-                            self.editor_monitor.as_deref(),
-                        );
-                        if moved > 0 {
-                            self.wall.clear();
-                        }
-                    }
-                    self.editor.status = format!(
-                        "{displays} detected.",
-                        displays = count(self.monitors.len(), "display")
-                    );
-                }
-            }
+            self.rescan(frame);
         }
-        self.look_for_displays(frame, Instant::now());
+        self.look_for_displays(ui.ctx(), frame, Instant::now());
         self.note_what_is_open();
         self.frame(ui);
         self.prune_gpu_caches(frame);

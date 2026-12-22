@@ -5,7 +5,7 @@
 //! until the person picks a window/display or clicks **Show it**.
 
 use super::{Editor, Snapshot};
-use crate::displays::{placed_on_index, MonitorInfo};
+use crate::displays::{placed_on_index, DisplayBook, MonitorInfo};
 use lumap_core::project::{Fit, Project, ScreenShare, ScreenShows, Source, SourceKind};
 use lumap_sources::live_input::screens::{
     CaptureRequest, DisplayEntry, ScreenCatalog, ScreenRuntime, ScreenRuntimeInfo, ScreenTarget,
@@ -214,6 +214,8 @@ pub struct ScreensState {
     pub monitors: Vec<MonitorInfo>,
     /// Latest OS monitor hosting the editor window, recorded by [`Editor::tick_screens`].
     pub editor_monitor: Option<String>,
+    /// Which monitor each display is, and what lumap is not sure of.
+    pub displays: DisplayBook,
     /// The windows that were on the wall when the show was saved, offered again.
     pub back: super::screens_back::WindowsBack,
 }

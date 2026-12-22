@@ -2,11 +2,12 @@
 //! when the user clicks "Put last night's show back on the wall" on the welcome screen.
 
 use super::Editor;
-use crate::displays::{placed_on, MonitorInfo};
+use crate::displays::{has_a_display, in_doubt, placed_on, MonitorInfo};
 use crate::recover::{LastNight, LastWindow, LastWorkspace};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Placement, Project};
 use lumap_core::words::count;
+use std::time::Instant;
 
 /// What was open when lumap stopped answering (see `crate::recover`).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -200,6 +201,17 @@ fn match_windows_core(
                 continue;
             }
         }
+        // Its own display is known not to be here, whatever now has its name or its size; or it
+        // is just being looked for, and its window opens on it by itself.
+        if let Some(o) = output.filter(|o| in_doubt(o)) {
+            if has_a_display(o, monitors) {
+                used_monitors.extend(placed_on(o, monitors).map(|m| m.name.clone()));
+                report.open_outputs.push(win.output_id.clone());
+            } else {
+                report.missing_outputs.push(win.output_id.clone());
+            }
+            continue;
+        }
         let exact = output.and_then(|o| placed_on(o, monitors)).or_else(|| {
             win.display_name
                 .as_deref()
@@ -303,9 +315,23 @@ pub fn resume_last_night(
 ) -> LastNightOutcome {
     // Never go live by itself: always stay out of live show_mode until the user presses Go live.
     editor.show_mode = false;
+    editor.settle_displays(monitors, Instant::now());
 
-    let report =
-        match_windows_to_monitors(&last.windows, &editor.project, monitors, editor_monitor);
+    // A display a program made up is no projector, unless a person put one there.
+    let real: Vec<MonitorInfo> = monitors
+        .iter()
+        .filter(|m| {
+            let chosen = |p: &Placement| same_monitor_name(&p.monitor, &m.name);
+            !editor.screens.displays.is_virtual(&m.name)
+                || editor
+                    .project
+                    .outputs
+                    .iter()
+                    .any(|o| o.placement.as_ref().is_some_and(chosen))
+        })
+        .cloned()
+        .collect();
+    let report = match_windows_to_monitors(&last.windows, &editor.project, &real, editor_monitor);
     for (output_id, mon_name) in &report.size_remapped {
         if let (Some(out), Some(mon)) = (
             editor.project.output_mut(output_id),
@@ -316,6 +342,7 @@ pub fn resume_last_night(
                 x: mon.x,
                 y: mon.y,
             });
+            out.display = None;
         }
     }
 
@@ -327,11 +354,12 @@ pub fn resume_last_night(
             .missing_outputs
             .iter()
             .filter(|id| {
-                editor
-                    .project
-                    .output(id)
-                    .and_then(|o| o.placement.as_ref())
-                    .is_some_and(|p| {
+                let Some(o) = editor.project.output(id) else {
+                    return false;
+                };
+                // The editor's display may only have the name of the one that is not here.
+                in_doubt(o)
+                    || o.placement.as_ref().is_some_and(|p| {
                         !p.monitor.is_empty()
                             && !editor_monitor.is_some_and(|ed| same_monitor_name(&p.monitor, ed))
                     })

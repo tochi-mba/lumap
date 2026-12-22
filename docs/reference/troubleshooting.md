@@ -42,6 +42,8 @@ projector display is unplugged. Reconnect or pick another monitor.*). The go-liv
 2. In Rig, select the projector and pick its display under **Display**. A display that is not
    plugged in shows as *(not connected)*.
 3. With several projectors, **Use every display** in Rig puts one on each display.
+4. When lumap asks about a projector's display above the canvas, one press there puts it right. See
+   [A projector keeps its own display](../rig/projectors.md#a-projector-keeps-its-own-display).
 
 If the projector is missing on show day, **Open Practice wall** in the *Projector unplugged* bar
 lets you rehearse on the photo of the scanned room. See [Wall Sim](../get-started/wall-sim.md).

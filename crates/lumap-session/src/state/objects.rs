@@ -122,6 +122,7 @@ impl Editor {
                 placement: None,
                 overlay: None,
                 scan: None,
+                display: None,
             });
         });
         self.selection = Selection::Output(id);

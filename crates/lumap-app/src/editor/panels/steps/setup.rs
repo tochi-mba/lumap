@@ -419,7 +419,12 @@ fn placement_section(
                     .map(|(idx, _)| idx);
                 for (idx, m) in monitors.iter().enumerate() {
                     let on = matched_idx == Some(idx);
-                    if ui.selectable_label(on, display_label(m)).clicked() {
+                    let label = if editor.screens.displays.is_virtual(&m.name) {
+                        format!("{} (virtual)", display_label(m))
+                    } else {
+                        display_label(m)
+                    };
+                    if ui.selectable_label(on, label).clicked() {
                         choice = Some(Some(m));
                     }
                 }

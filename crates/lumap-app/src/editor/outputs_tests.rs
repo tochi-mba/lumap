@@ -13,6 +13,7 @@ fn output(placement: Option<Placement>) -> Output {
         placement,
         overlay: None,
         scan: None,
+        display: None,
     }
 }
 
@@ -313,4 +314,13 @@ fn a_projector_switched_off_during_the_show_goes_dark_and_comes_back() {
     editor.exit_show_mode();
     assert!(!dark_in_show(&editor, "right"));
     assert!(!dark_in_show(&editor, "nobody"));
+}
+
+#[test]
+fn a_display_of_another_shape_shows_the_whole_picture_between_black_bars() {
+    let window = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1024.0, 768.0));
+    let picture = in_bars(window, (1920, 1080));
+    assert_eq!(picture.center(), window.center());
+    assert!((picture.width() - 1024.0).abs() < 0.01, "{picture:?}");
+    assert!((picture.height() - 576.0).abs() < 0.01, "{picture:?}");
 }

@@ -28,6 +28,7 @@ mod film_kit_tests {
             placement: None,
             overlay: None,
             scan: None,
+            display: None,
         }];
         let door_surf = Surface {
             id: "door_upper".into(),

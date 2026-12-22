@@ -352,8 +352,8 @@ impl Editor {
     }
 
     /// Displays a projector could go on: connected, not hosting the editor window (or falling
-    /// back to skipping the first display when `editor_monitor` is unknown), and not already
-    /// holding a projector.
+    /// back to skipping the first display when `editor_monitor` is unknown), not made up by a
+    /// program, where nobody would see the show, and not already holding a projector.
     pub fn free_displays_excluding<'m>(
         &self,
         monitors: &'m [MonitorInfo],
@@ -367,6 +367,7 @@ impl Editor {
             .enumerate()
             .filter(|&(i, _)| i != editor_idx)
             .map(|(_, m)| m)
+            .filter(|m| !self.screens.displays.is_virtual(&m.name))
             .filter(|m| {
                 !self.project.outputs.iter().any(|o| {
                     super::super::displays::placed_on(o, monitors)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [room-switch.md, power.md, ../rig/projectors.md]
 ---
 # Keep the room running
@@ -22,9 +22,10 @@ and the room comes back on its own:
   live as it is.
 - **Each projector on its display.** Every enabled output opens on the display it was placed
   on. A projector often wakes after Windows has signed in: until its display is there the
-  window waits on the main screen, and lumap looks for the display every two seconds and moves
-  the window onto it, full screen, the moment it arrives. A display that Windows numbered
-  afresh (`DISPLAY3` where it was `DISPLAY2`) is found where it was on the desktop.
+  window waits, closed, and lumap looks for the display every two seconds and opens the window
+  on it, full screen, the moment it arrives. A display that Windows numbered afresh
+  (`DISPLAY3` where it was `DISPLAY2`) is found again: see
+  [A projector keeps its own display](../rig/projectors.md#a-projector-keeps-its-own-display).
 - **The camera when it answers.** The show's own camera is used. A phone camera is often
   locked or asleep for a while after a restart: nothing waits for it. Camera content is black
   until its first picture and is tried again by itself; the ambient scene, the cues and the

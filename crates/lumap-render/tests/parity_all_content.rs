@@ -55,6 +55,7 @@ fn single_surface_project(source: Source) -> Project {
         placement: None,
         overlay: None,
         scan: None,
+        display: None,
     });
     let sid = source.id.clone();
     project.sources.push(source);

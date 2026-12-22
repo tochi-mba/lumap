@@ -32,6 +32,7 @@ pub(super) fn editor_with(id: &str) -> Editor {
         placement: None,
         overlay: None,
         scan: None,
+        display: None,
     });
     Editor::new(project, None)
 }

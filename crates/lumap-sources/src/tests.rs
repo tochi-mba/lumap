@@ -703,3 +703,35 @@ fn a_refused_path_resolves_to_no_file_and_a_local_one_still_opens() {
     let (_, errors) = SourceSet::open(&p, dir.path());
     assert!(errors.is_empty(), "{errors:?}");
 }
+
+/// A new light in the room is laid over a clock, not over a photo or a pattern: throwing those
+/// away as well decoded and uploaded every one of them again.
+#[test]
+fn another_room_light_draws_only_what_it_changes_again() {
+    use lumap_core::project::{WidgetConfig, WidgetKind};
+    let mut p = Project::default();
+    for (id, kind) in [
+        (
+            "wall",
+            SourceKind::Solid {
+                color: [0.0, 0.0, 1.0, 1.0],
+            },
+        ),
+        (
+            "quote",
+            SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
+        ),
+    ] {
+        p.sources.push(Source {
+            id: id.into(),
+            kind,
+        });
+    }
+    let (mut set, _) = SourceSet::open(&p, Path::new("."));
+    set.poll();
+    let wall = Arc::clone(set.frame("wall").unwrap());
+    assert!(set.frame("quote").is_some());
+    set.set_room_light(Some(crate::room_light::LightAdaptation::for_luma(0.9)));
+    assert!(Arc::ptr_eq(&wall, set.frame("wall").unwrap()));
+    assert!(set.frame("quote").is_none(), "drawn again at the next poll");
+}
