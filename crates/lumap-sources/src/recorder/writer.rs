@@ -495,6 +495,9 @@ impl Writer {
             roll.lumas.extend(std::iter::repeat_n(roll.luma, skipped));
         }
         for _ in 0..due.min(BURST) {
+            if self.shared.alive.given_up() {
+                break;
+            }
             roll.sink.write(&roll.held)?;
             roll.slots += 1;
             self.frames += 1;
@@ -626,11 +629,12 @@ impl Writer {
         let Some(roll) = self.roll.take() else {
             return;
         };
-        *lock(&self.shared.killer) = None;
         let alive = Arc::clone(&self.shared.alive);
         if !alive.step_for(FINISH) {
             return;
         }
+        // After that sign: with no encoder to end, a writer that shows none is given up.
+        *lock(&self.shared.killer) = None;
         let take = roll.take();
         if let Err(why) = roll.sink.finish(FINISH) {
             log::warn!("the encoder of {}: {why}", roll.part.display());

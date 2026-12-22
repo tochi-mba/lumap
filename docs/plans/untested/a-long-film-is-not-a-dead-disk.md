@@ -154,3 +154,86 @@ copy's 30 s and a second for every 2 MB (in `Ffmpeg::tidy`, which `files::finish
   no longer reported as a disk that stopped answering; a disk that really did is now always said."
 - Closing lumap still waits 15 s for a film to be finished (`CLOSE_WAIT` in lumap-app), so closing
   under a long one leaves it for the next recording to finish, without its music.
+
+## Second reading
+
+Read 2026-12-22 by someone who did not write it. Nothing was built or run. What is said above under
+"Least sure of" about a computer that sleeps, and about removing the part file, is changed by this.
+
+Changed (small, but in the logic that decides, so somebody else should read these lines):
+
+- `files.rs`: a disk could hang in a look (a size, "is it there") and the writer, given up in it,
+  then removed or renamed all the same. The permit is now asked again right before each: `finish`
+  (an empty part file, the part file of a finished film), `renamed`, `give_back`, and in
+  `settle_marked` the part file, the half film with sound and the mark. `leftovers` asks for each
+  name, which is also a sign of life in a big folder.
+- `writer.rs`, `fill`: a writer that was given up in a write sends no further picture.
+- `writer.rs`, `close`: the sign is given before the encoder is let go of. The other way round, a
+  frame between the two found no encoder to end and a long quiet, and gave up a disk that had just
+  answered.
+- `alive.rs`, `Vital`: quiet is counted only since the stop and only while somebody looks, at most a
+  second a look (`GLANCE`). A sleep no longer makes a dead disk. While a recording is finished the
+  app looks ten times a second or more, minimised too, so 15 s stay 15 s.
+- `alive_tests.rs`: the tests look once a second instead of jumping; the minute-long film has a sign
+  only every ten of those looks; the growing copy is written to until it is seen (whoever looks
+  could begin after the one byte). New:
+  `a_computer_that_slept_while_a_film_was_finished_blames_no_disk`.
+
+Each step that touches the disk, and its permit:
+
+- Behind one of their own: the copy, removing the part file, renaming it, the empty file under the
+  finished name and taking it away, removing a leftover, starting and ending an encoder.
+- Several things under one permit, so the later ones still happen if the first hangs and comes back:
+  making the folder, the empty part file and its mark (`open_in`; better so, since an empty part
+  file without a mark would stay for ever); removing the part file and its mark after an encoder
+  that would not start; `FileMark::settle`, which looks whether the film is gone and then removes
+  the mark.
+- Not behind it: what ffmpeg does by itself, and `Ffmpeg::tidy` removing its copy when it failed.
+- Not in it at all: laying the music and the small files (`finish.rs`, `sound.rs`). They begin only
+  when no writer was given up and no encoder was ended.
+
+What the result can say that is not so, when one allowed step hangs and then comes back:
+
+- Hung in removing the part file: it names `... .recording.mp4`, and the film is under its finished
+  name only.
+- Hung in renaming it, after a copy that failed: the same.
+- Hung in the copy: the named file is there and plays, and there may be a whole second film, a half
+  one that ffmpeg removes, or an empty one under the finished name. The next recording in the folder
+  then finishes the named one as `(recovered)`.
+
+The frame loop: `poll_with` takes only locks that are held for work in memory, and joins only threads
+that have ended or have already said how it went. The one wait that can be long is `Killer::kill`,
+which is older; this change calls it at most once for each writer, as before.
+
+The thread that looks at the copy holds no lock while it looks and only the signs otherwise. Nobody
+joins it. It ends within a fifth of a second of its copy ending or its writer being given up, or when
+the disk lets go of it. There is one for a copy, so at most one stuck for each recording given up.
+
+`room_for`: at 16 Mbit/s, the most a 1080p film gets, 10 minutes are 1.2 GB and 600 s, and 3 hours
+are 21.6 GB and 10,800 s. No overflow. So a disk that dies in the last tenth of a three-hour film
+is said only three hours later: see `a-dead-disk-late-in-a-long-film-is-said-sooner`.
+
+Ending an encoder: one that is stuck while pictures are written is still ended 15 s after the stop.
+Not ended by force are one that hangs while it starts (given up after 115 s) and the second one of a
+recording that moved on after its first was ended (given up; it ends when its writer comes back).
+
+Tests, by reading: the minute-long film, the dead disk, the other camera and the sleep go through the
+real `Recorder`; the other three drive `Vital`, `Alive` and `files` directly and could not be compiled
+against the old code. The minute-long film, the dead disk and the other camera would fail on the old
+code (blamed after 15 s, or never over). The sleep would fail on the writer's commit: one jump of eight
+hours was all quiet. The two hung-disk tests are unchanged and hold: they never look on for 15 s, so
+the writer is ended by force and not given up. No test reaches the new permits in `files.rs` or the
+check in `fill`: that needs a disk that can hang in a look. The minute-long film takes about a second
+and a half of real time, for the looks at its copy.
+
+`recorder-leftovers-are-its-own` is not weakened: the mark is put, locked and compared as before, it
+stays when a writer was given up, and it is held until that writer's thread ends.
+
+As a compiler: `poll_with` is 94 lines by clippy's count. The closure `others` and the match in
+`line_up` (one field borrowed, another moved, `Outcome` has no `Drop`) are allowed. Most likely to be
+rejected: nothing I could name.
+
+New to-dos: `a-sleep-ends-no-encoder`, `a-stuck-recording-lets-the-camera-go`,
+`a-dead-disk-late-in-a-long-film-is-said-sooner`.
+
+Verdict: needs one more reading, of the second commit only; then ready for the proving lane.

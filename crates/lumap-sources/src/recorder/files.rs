@@ -212,7 +212,11 @@ pub fn finish(
     match std::fs::metadata(part) {
         Ok(meta) if meta.len() > 0 => {}
         Ok(_) => {
-            let _ = std::fs::remove_file(part);
+            // Asked before each thing that is taken away or renamed: the look before it may have
+            // been what hung.
+            if alive.step() {
+                let _ = std::fs::remove_file(part);
+            }
             return None;
         }
         Err(why) => {
@@ -221,26 +225,29 @@ pub fn finish(
         }
     }
     match tidied(encoders, alive, part, done) {
+        _ if !alive.step() => None,
         Ok(film) => {
             let _ = std::fs::remove_file(part);
             Some(film)
         }
-        Err(_) if alive.given_up() => None,
         Err(why) => {
             log::warn!("{} is kept as it was written: {why}", part.display());
-            Some(renamed(part, done).unwrap_or_else(|| part.to_path_buf()))
+            Some(renamed(alive, part, done).unwrap_or_else(|| part.to_path_buf()))
         }
     }
 }
 
 /// Gives the part file `part` its finished name as it is, `done` or what [`free_name`] gives
 /// instead, and returns that. `None` when it stays where it was.
-fn renamed(part: &Path, done: &Path) -> Option<PathBuf> {
+fn renamed(alive: &Alive, part: &Path, done: &Path) -> Option<PathBuf> {
     let film = free_name(done)?;
+    if !alive.step() {
+        return None;
+    }
     // Over the empty file just made under that name, so over nobody else's.
     if let Err(why) = std::fs::rename(part, &film) {
         log::warn!("{} keeps its name: {why}", part.display());
-        give_back(&film);
+        give_back(alive, &film);
         return None;
     }
     Some(film)
@@ -268,8 +275,9 @@ fn free_name(done: &Path) -> Option<PathBuf> {
 }
 
 /// Takes away the empty file [`free_name`] made, when nothing was written into it.
-fn give_back(film: &Path) {
-    if std::fs::symlink_metadata(film).is_ok_and(|m| m.is_file() && m.len() == 0) {
+fn give_back(alive: &Alive, film: &Path) {
+    let empty = std::fs::symlink_metadata(film).is_ok_and(|m| m.is_file() && m.len() == 0);
+    if empty && alive.step() {
         let _ = std::fs::remove_file(film);
     }
 }
@@ -302,7 +310,7 @@ fn tidied(
         Ok(())
     });
     if made.is_err() {
-        give_back(&film);
+        give_back(alive, &film);
     }
     made.map(|()| film)
 }
@@ -365,7 +373,7 @@ pub fn leftovers(
         .filter_map(|e| e.file_name().into_string().ok())
         .collect();
     for name in &names {
-        if alive.given_up() {
+        if !alive.step() {
             break;
         }
         if let Some(file) = name.strip_suffix(MARK_SUFFIX) {
@@ -422,7 +430,9 @@ fn settle_marked(
         return Marked::Left;
     };
     if matches!(part.try_exists(), Ok(false)) {
-        mark.settle();
+        if alive.step() {
+            mark.settle();
+        }
         return Marked::Left;
     }
     let Some(len) = at_rest(&part, now) else {
@@ -436,28 +446,33 @@ fn settle_marked(
             Marked::Left
         };
     }
+    if !alive.step() {
+        return Marked::Left;
+    }
     let mut came = Marked::Left;
     if let Some(stem) = film {
         if len == 0 {
             let _ = std::fs::remove_file(&part);
         } else {
             match tidied(encoders, alive, &part, &dir.join(format!("{stem}.mp4"))) {
+                _ if !alive.step() => return Marked::Left,
                 Ok(done) => {
                     log::info!("finished an interrupted recording: {}", done.display());
                     let _ = std::fs::remove_file(&part);
                     came = Marked::Finished;
                 }
-                Err(_) if alive.given_up() => return Marked::Left,
                 Err(why) => log::warn!("cannot finish {}: {why}", part.display()),
             }
         }
     } else if let Some(stem) = sound {
         let silent = std::fs::metadata(dir.join(format!("{stem}.mp4")));
-        if silent.is_ok_and(|m| m.is_file() && m.len() > 0) {
+        if silent.is_ok_and(|m| m.is_file() && m.len() > 0) && alive.step() {
             let _ = std::fs::remove_file(&part);
         }
     }
-    mark.settle();
+    if alive.step() {
+        mark.settle();
+    }
     came
 }
 

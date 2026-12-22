@@ -105,6 +105,12 @@ fn held_in(dir: &Path) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+/// Polls once a second from `start` until `seconds` later, or until the recording is over: only
+/// time in which somebody looks counts as quiet.
+fn poll_through(rec: &mut Recorder, start: Instant, seconds: u64) -> Option<Outcome> {
+    (0..=seconds).find_map(|s| rec.poll_with(start + Duration::from_secs(s), music))
+}
+
 /// What the show's camera's writer shares with the recorder.
 fn shared(rec: &Recorder) -> Arc<Shared> {
     Arc::clone(&rec.job.as_ref().unwrap().shared)
@@ -130,10 +136,15 @@ fn a_film_that_takes_a_minute_to_finish_gets_its_music_and_no_disk_is_blamed() {
     let mut now = start;
     for _ in 0..6 {
         let given = alive.given();
-        slow.grow.store(true, Ordering::Release);
-        assert!(eventually(|| alive.given() > given), "the copy was seen");
-        now += Duration::from_secs(10);
-        assert!(rec.poll_with(now, || music.clone()).is_none());
+        // Again until it is seen: whoever looks at the copy may only just have begun.
+        assert!(eventually(|| {
+            slow.grow.store(true, Ordering::Release);
+            alive.given() > given
+        }));
+        for _ in 0..10 {
+            now += Duration::from_secs(1);
+            assert!(rec.poll_with(now, || music.clone()).is_none());
+        }
         assert_eq!(rec.phase(), Phase::Finishing);
         assert_eq!(rec.view().pill().as_deref(), Some("REC finishing"));
     }
@@ -178,10 +189,8 @@ fn a_disk_that_never_answers_again_is_said_once_and_nothing_is_touched_afterward
         assert!(slow.is_copying());
         let music = music();
         let start = Instant::now();
-        assert!(rec.poll_with(start, || music.clone()).is_none());
         // A second short of it, it may still be a slow one.
-        let almost = start + Duration::from_secs(HANG.as_secs() - 1);
-        assert!(rec.poll_with(almost, || music.clone()).is_none());
+        assert!(poll_through(&mut rec, start, HANG.as_secs() - 1).is_none());
         assert_eq!(rec.phase(), Phase::Finishing);
         let writer = shared(&rec);
         let before = held_in(dir.path());
@@ -245,7 +254,7 @@ fn another_cameras_film_that_a_dead_disk_kept_from_being_finished_is_named() {
     assert!(eventually(|| lock(&own.report).outcome.is_some()));
     let start = Instant::now();
     assert!(rec.poll_with(start, music).is_none());
-    let outcome = rec.poll_with(start + HANG, music).unwrap();
+    let outcome = poll_through(&mut rec, start, HANG.as_secs()).unwrap();
     assert_eq!(outcome.files, vec![dir.path().join("Dream - take 01.mp4")]);
     assert_eq!(outcome.problem, None, "the show's camera's film is whole");
     assert!(outcome.angles.is_empty());
@@ -262,6 +271,33 @@ fn another_cameras_film_that_a_dead_disk_kept_from_being_finished_is_named() {
     );
     assert!(slow.fake.sounded().is_empty() && part.is_file());
     slow.held.store(false, Ordering::Release);
+}
+
+#[test]
+fn a_computer_that_slept_while_a_film_was_finished_blames_no_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let slow = SlowCopy::held("");
+    let mut rec = filmed_by(
+        Recorder::new(Arc::new(slow.clone())),
+        dir.path(),
+        &slow.fake,
+        "camera for a computer that sleeps (record test)",
+    );
+    assert!(slow.is_copying());
+    let start = Instant::now();
+    assert!(poll_through(&mut rec, start, 2).is_none());
+    // Its lid was shut for the night. The writer slept too, and has shown no sign since.
+    let woke = start + Duration::from_hours(8);
+    assert!(rec.poll_with(woke, music).is_none());
+    slow.held.store(false, Ordering::Release);
+    let mut outcome = None;
+    assert!(eventually(|| {
+        outcome = rec.poll_with(woke, music);
+        outcome.is_some()
+    }));
+    let outcome = outcome.unwrap();
+    assert_eq!(outcome.problem, None);
+    assert_eq!(outcome.files, vec![dir.path().join("Dream - take 01.mp4")]);
 }
 
 #[test]
@@ -282,8 +318,10 @@ fn an_encoder_started_long_after_the_stop_gets_its_time_and_one_not_freed_is_giv
     vital.look(&shared, opened + HANG);
     assert!(vital.killed() && !vital.dead());
     // Ending the encoder does not free it: it is ended once, and given up as long after.
-    vital.look(&shared, opened + HANG + Duration::from_secs(1));
-    assert!(!vital.dead());
+    for s in 1..HANG.as_secs() {
+        vital.look(&shared, opened + HANG + Duration::from_secs(s));
+        assert!(!vital.dead());
+    }
     vital.look(&shared, opened + HANG * 2);
     assert!(vital.dead() && shared.alive.given_up());
     assert_eq!(fake.kills(), 1);

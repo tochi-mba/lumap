@@ -24,3 +24,5 @@ Done looks like: a test in which the writer is given up during tidy sees the hal
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, read/a-long-film-is-not-a-dead-disk): Second reading, 2026-12-22: the same for an encoder. Vital::look ends one encoder by force a recording. If that writer then moves to the next folder and sticks there as well, it is given up, but its second ffmpeg is not ended; it ends by itself when the writer comes back and lets go of its pipe.

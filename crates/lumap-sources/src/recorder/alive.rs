@@ -13,6 +13,7 @@
 //! A writer that was given up may be stuck in the disk still, and come back when the disk does.
 //! Giving it up and going on to the next step are decided under one lock, so once it is given up
 //! it takes no further step ([`Alive::step`]): it writes, renames and removes nothing more.
+//! Only the one step it was allowed before that, if it hangs in it, cannot be called back.
 
 use super::writer::{lock, Shared};
 use super::HANG;
@@ -28,6 +29,11 @@ const PACE: u64 = 2_000_000;
 /// The time a copy that nobody can look at is allowed, on top of its size at [`PACE`]: what
 /// [`crate::record`] allows it as well.
 const UNSEEN: Duration = Duration::from_secs(30);
+
+/// The most that one look at a writer adds to how long it has been quiet. The recorder looks on
+/// every frame, so a longer time between two looks is one in which nobody looked: a computer that
+/// slept, where the writer did nothing either.
+const GLANCE: Duration = Duration::from_secs(1);
 
 /// The signs of life one writer gives.
 #[derive(Debug, Default)]
@@ -157,9 +163,11 @@ pub(super) fn room_for(whole: u64, len: u64) -> Duration {
 /// What the recorder has seen of one writer.
 #[derive(Debug, Default)]
 pub(super) struct Vital {
-    /// How many signs it had given when it was last looked at, and since when.
+    /// How many signs it had given when it was last looked at, and when that was.
     given: u64,
-    since: Option<Instant>,
+    seen: Option<Instant>,
+    /// How long it has been looked at without a new sign since it was told to stop.
+    quiet: Duration,
     /// Its encoder was ended by force.
     killed: bool,
     /// It was given up.
@@ -186,12 +194,15 @@ impl Vital {
             return;
         }
         let given = shared.alive.given();
-        let since = match self.since {
-            Some(since) if given == self.given => since,
-            _ => now,
-        };
-        (self.given, self.since) = (given, Some(since));
         let stop = *lock(&shared.stop_at);
+        // Pictures are no signs, so the quiet before it was told to stop says nothing.
+        self.quiet = match self.seen {
+            Some(seen) if given == self.given && stop.is_some_and(|at| seen >= at) => {
+                self.quiet + now.saturating_duration_since(seen).min(GLANCE)
+            }
+            _ => Duration::ZERO,
+        };
+        (self.given, self.seen) = (given, Some(now));
         if stop.is_none_or(|at| now < at + HANG) {
             return;
         }
@@ -202,14 +213,12 @@ impl Vital {
                     log::warn!("the recording does not finish: ending its encoder");
                     killer.kill();
                     self.killed = true;
-                    self.since = Some(now);
+                    self.quiet = Duration::ZERO;
                 }
                 return;
             }
         }
-        self.dead = shared
-            .alive
-            .give_up(given, now.saturating_duration_since(since));
+        self.dead = shared.alive.give_up(given, self.quiet);
         if self.dead {
             log::warn!("the recording's disk stopped answering: its film is left as it is");
         }
