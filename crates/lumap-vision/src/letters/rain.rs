@@ -14,7 +14,7 @@
 
 use super::face::{Draw, Face};
 use crate::paint::light::{self, Bloom};
-use crate::room_fields::RoomFields;
+use crate::room_fields::{Field, RoomFields};
 use crate::room_fx::fx_kit::{light_edges_near, swell, Afterglow, BigMoments};
 use crate::room_fx::light_kit::{unit, Drive, Rng};
 use crate::room_fx::lines::{bit, dist, lamp_tone, mixed, room_lines, turned, Ears, Heard};
@@ -136,6 +136,8 @@ pub struct LetterRain {
     h: u32,
     face: Face,
     lines: RoomFields,
+    /// Where light is allowed: the line across the wall is written clear of the clutter.
+    keep: Field,
     /// The text's words, as letters of the face.
     words: Vec<Vec<usize>>,
     shelves: Vec<Shelf>,
@@ -221,6 +223,7 @@ impl LetterRain {
             h,
             face,
             lines: room_lines(fields, |w, h, _| Gray::new(w, h), seed).0,
+            keep: fields.clutter_keep.clone(),
             words,
             shelves,
             floating,
@@ -322,7 +325,7 @@ impl LetterRain {
             life: 1.0,
             tone: [1.0; 3],
             tinted: 0.0,
-            shade: 0.05 * self.rng.signed(),
+            shade: 0.03 * self.rng.signed(),
         }
     }
 
@@ -540,18 +543,47 @@ impl LetterRain {
         }
         let mut out = Vec::new();
         let step = cap * 1.5;
-        let top = (h - (rows.len() as f32 - 1.0) * step - cap) / 2.0;
         for (r, (row, long)) in rows.iter().enumerate() {
             let mut x = (w - long) / 2.0;
             for &of in row {
                 for &l in &self.words[of] {
-                    out.push((l, [x, top + r as f32 * step], cap));
+                    out.push((l, [x, r as f32 * step], cap));
                     x += self.face.advance(l, cap);
                 }
                 x += space(cap);
             }
         }
+        let tall = (rows.len() as f32 - 1.0) * step + cap;
+        let top = self.clearest(&out, h - tall);
+        for (_, at, _) in &mut out {
+            at[1] += top;
+        }
         out
+    }
+
+    /// How far down to write `line` with `room` pixels to spare above and below it: the middle,
+    /// or the nearest to it that keeps it off the clutter best.
+    fn clearest(&self, line: &[(usize, [f32; 2], f32)], room: f32) -> f32 {
+        let dark = |x: f32, y: f32| {
+            let (x, y) = (x.max(0.0) as u32, y.max(0.0) as u32);
+            let inside = x < self.keep.width && y < self.keep.height;
+            inside && self.keep.get(x, y) < 0.5
+        };
+        let hidden = |top: f32| {
+            let of = |(letter, at, cap): &(usize, [f32; 2], f32)| {
+                let wide = self.face.advance(*letter, *cap);
+                let spots = [(0.2, 0.1), (0.8, 0.1), (0.5, 0.5), (0.2, 0.9), (0.8, 0.9)];
+                let hit = |s: &&(f32, f32)| dark(at[0] + wide * s.0, top + at[1] + cap * s.1);
+                spots.iter().filter(hit).count()
+            };
+            line.iter().map(of).sum::<usize>()
+        };
+        // From the middle outward, up and down in turn; the first of the best wins.
+        let tops = (0..9).map(|k: i32| {
+            let off = (k + 1) / 2 * if k % 2 == 0 { 1 } else { -1 };
+            room.max(0.0) * (0.5 + 0.1 * off as f32)
+        });
+        tops.min_by_key(|top| hidden(*top)).unwrap_or(room / 2.0)
     }
 
     /// Lets the line across the wall burst.
@@ -595,7 +627,9 @@ impl LetterRain {
                         d.tone = rgb;
                     }
                     d.tinted = d.tinted.max(unit(near * 1.8));
-                    let push = short * (4.2 + 4.0 * unit(lamp.held)) * near * near * dt;
+                    // One on its way to its place leans aside, and still gets there.
+                    let light = if d.doing == Doing::Sent { 0.22 } else { 1.0 };
+                    let push = light * short * (4.2 + 4.0 * unit(lamp.held)) * near * near * dt;
                     d.v = [d.v[0] + away[0] * push, d.v[1] + away[1] * push];
                 }
                 let blown = unit(1.0 - far / (short * 0.75));
@@ -801,7 +835,7 @@ impl LetterRain {
         let run = |from: f32| swell(self.called - from - 0.7 * along, 0.08, 0.3);
         let (sweep, base) = match d.doing {
             Doing::Called => (run(CALL_FLIES).max(run(CALL_FLIES + 1.5)), 0.8),
-            Doing::Home => (0.0, 0.72),
+            Doing::Home => (0.0, 0.84),
             Doing::Caught => (0.0, 0.8),
             _ => (0.0, 0.6),
         };
@@ -839,9 +873,16 @@ impl LetterRain {
             if d.v[0].hypot(d.v[1]) > self.h as f32 * 0.12 {
                 let a = 0.3 * strength * unit(d.life);
                 let shape = (d.cap, d.tilt);
-                self.face.lay(&mut self.smear, d.letter, d.p, shape, |k| {
-                    light::tint(own, a * k, 0.0)
-                });
+                // Where it is and where it was since the last frame, so the trail has no ribs.
+                let far = d.v[0].hypot(d.v[1]) / 30.0;
+                let steps = (far / 2.5).ceil().clamp(1.0, 5.0);
+                for k in 0..steps as usize {
+                    let back = k as f32 / steps / 30.0;
+                    let at = [d.p[0] - d.v[0] * back, d.p[1] - d.v[1] * back];
+                    self.face.lay(&mut self.smear, d.letter, at, shape, |k| {
+                        light::tint(own, a * k, 0.0)
+                    });
+                }
             }
             if d.doing == Doing::Home && d.flare > 0.15 {
                 let [r, g, b] = own;

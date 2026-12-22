@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [../rig/scan.md, design-on-the-room.md, looks.md]
 ---
 # Room effects
@@ -29,8 +29,18 @@ well before the edges of the picture, so no lit rectangle shows on a dark wall; 
 the middle of the projector's light to throw a shadow. Paint with your hand
 needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
 
-*Letters* lets words fall and settle on the ledges. Type your own in *Letters text*; left empty, it
-uses the one it comes with (*Default falling poem*).
+## Light along the room's lines
+
+*Trace the room* sends comets of light along every edge the scan found. They leap from one
+edge to the next and throw sparks at the corners, and every edge goes on glowing for a moment behind
+them. With no scan they race round the tracks of a drawn circuit board.
+
+*Letters* lets a poem fall letter by letter. Each word lands on a ledge of its own, flares up when
+its last letter arrives, stands for a few seconds and falls away. Loose letters land on anyone
+standing in the light. About every twenty seconds the letters fly together and write a whole line
+large across the wall. Type your own words in *Letters text*; left empty, it uses the ones it comes
+with (*Default falling poem*). Letters are always capitals. A mark the font does not have is left
+out. With no scan the words stand on rows of their own.
 
 ## Paint on the wall
 
@@ -89,15 +99,36 @@ plays or a scan is going. While the ambient scene is on the wall, it waits for
 
 ## Light and relief
 
-Four more draw light on the room's shape from the scan alone,
-no camera needed: *Relief contours* (contour lines over whatever stands off the wall, lit by a
-lamp that drifts, or by the controller once it is located), *Tesla arcs* (lightning between the
-room's corners, ledge ends and peaks, reaching for the controller, which feels a light tap when
-one strikes it), *Kintsugi* (waves of molten gold along the room's edges and depth steps, from
-the controller or one anchor after another; a trigger starts a new wave) and *Shadow portals*
-(the rims of the projector's cast shadows burn and shed embers; with none, the depth steps or
-edges stand in). Each moves with the music, keeps off keep-dark clutter, and, with *Live camera
-reaction* on, answers to people's shadows too.
+Four more draw light on the room's shape from the scan alone, with no camera needed:
+
+- *Relief contours* draws the wall as a glowing map: lines round whatever stands off the wall,
+  coloured by height. Two low hills wander over it, and now and then the whole land heaves;
+- *Tesla arcs* throws lightning between the room's corners, ledge ends and peaks. Now and then one
+  bolt sets off the next until the whole room is one web;
+- *Kintsugi* pours molten gold along the room's edges and depth steps. It cools slowly behind the
+  front, and two pours that meet flash;
+- *Shadow portals* burns the rims of the projector's cast shadows, which shed embers. With no
+  shadows, the depth steps or edges stand in.
+
+Each moves with the music, keeps off keep-dark clutter, and, with *Live camera reaction* on, answers
+to people's shadows too. With no scan, the first three draw a figure of their own; *Shadow portals*
+waits for one.
+
+## What each controller does
+
+When the camera knows where your controllers are, each one does something different at its own place,
+in the colour of its light. Several work at once.
+
+| Effect | Where the controller is | When you pull its trigger |
+| --- | --- | --- |
+| *Trace the room* | Comets start at the nearest edge | A front of light runs out over the edges |
+| *Kintsugi* | Gold in its colour flows out | A new pour starts, and the ones before it go on |
+| *Relief contours* | A hill rises under it and lights the lines | A ring of light runs out |
+| *Tesla arcs* | Lightning leaps to the other controllers and the nearest corners | It strikes them all at once |
+| *Letters* | Letters are pushed aside and take its colour | Letters are blown away, and words find their way back |
+
+A controller feels a light tap when its trigger does this, and when a bolt strikes it. A trigger
+pulled on a controller nobody has located still does something: the room answers for it.
 
 ## Settings and the physics effects
 
@@ -106,10 +137,11 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
+effects that read them (*Trace the room*, *Letters* and the eight newest effects, whose
+content panel shows them as *Intensity*,
 *Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
-learn button, under badges for the scan layers the effect reads); the first seven draw the
-same whatever they say.
+learn button, under badges for the scan layers the effect reads); the other effects draw
+the same whatever they say.
 
 Four more room effects are simulations that run from the scan alone and answer to the room:
 *Cascade and pool* (`waterfall`) rains water down the wall that pools on the scan's level

@@ -44,7 +44,7 @@ const MOST_FORKS: usize = 4;
 /// How long a bolt takes to feel its way across, in seconds.
 const LEADER: f32 = 0.06;
 /// How long the afterglow takes to fall to a third of itself, in seconds.
-const TAU: f32 = 0.24;
+const TAU: f32 = 0.38;
 /// The most bolts at once.
 const MOST_BOLTS: usize = 96;
 /// The least and most seconds between two chains of lightning, and the time from one of its
@@ -101,9 +101,9 @@ impl Bolt {
                 size * (-s / tau).exp()
             }
         };
-        let mut out = fall(LEADER, 1.0, 0.09);
+        let mut out = fall(LEADER, 1.0, 0.13);
         for at in self.again {
-            out = out.max(fall(at, 0.7, 0.07));
+            out = out.max(fall(at, 0.8, 0.1));
         }
         if self.hold > 0.0 {
             if since < self.hold {
@@ -277,19 +277,45 @@ impl RoomArcs {
     /// nearest it.
     fn own_strike(&mut self, hand: Option<[f32; 2]>, rgb: [f32; 3]) {
         let rgb = turned(rgb, 0.07 * self.rng.signed());
-        let plan = Plan::of([rgb, rgb]);
+        let mut plan = Plan {
+            hold: 0.3 * self.rng.unit() * self.rng.unit(),
+            ..Plan::of([rgb, rgb])
+        };
         if let Some(p) = hand.filter(|_| self.rng.unit() < 0.5) {
             let rank = self.rng.below(2);
             if let Some(n) = self.near(p, rank) {
                 self.strike(p, n, plan);
             }
         } else if !self.links.is_empty() {
-            let (i, j) = self.links[self.rng.below(self.links.len())];
-            let (a, b) = (self.nodes[i], self.nodes[j]);
+            // The longer of two links, so the great leaps are not lost among the small ones.
+            let long = |k: usize| {
+                let (i, j) = self.links[k];
+                dist(self.nodes[i], self.nodes[j])
+            };
+            let (p, q) = (
+                self.rng.below(self.links.len()),
+                self.rng.below(self.links.len()),
+            );
+            let mut k = if long(p) >= long(q) { p } else { q };
+            let (mut a, mut b) = self.links[k];
             if self.rng.unit() < 0.5 {
-                self.strike(a, b, plan);
-            } else {
-                self.strike(b, a, plan);
+                (a, b) = (b, a);
+            }
+            // Often it leaps on from where it struck, to a second and a third place.
+            for _ in 0..3 {
+                self.strike(self.nodes[a], self.nodes[b], plan);
+                if self.rng.unit() < 0.45 {
+                    break;
+                }
+                plan.delay += CHAIN_STEP;
+                let from = self.rng.below(self.links.len());
+                let on = (0..self.links.len())
+                    .map(|n| (n + from) % self.links.len())
+                    .find(|n| *n != k && (self.links[*n].0 == b || self.links[*n].1 == b));
+                let Some(next) = on else { break };
+                k = next;
+                let (i, j) = self.links[k];
+                (a, b) = (b, if i == b { j } else { i });
             }
         }
     }
@@ -401,7 +427,7 @@ impl RoomArcs {
     fn step(&mut self, strength: f32, dt: f32) {
         self.glow.fade(dt, TAU);
         let short = self.width.min(self.height) as f32;
-        let (reach, fall) = (short * 0.17, short * 0.06);
+        let (reach, fall) = (short * 0.3, short * 0.1);
         for k in 0..self.bolts.len() {
             self.bolts[k].age += dt;
             let bolt = self.bolts[k];
@@ -475,6 +501,40 @@ impl RoomArcs {
         }
     }
 
+    /// Between bolts the web is never quite dark: a thread of plasma writhes along each link,
+    /// coming and going in its own time.
+    fn threads(&self, out: &mut Rgba, rgb: [f32; 3], clock: f64, strength: f32) {
+        const LEGS: usize = 14;
+        let t = (clock % 3600.0) as f32;
+        for (k, &(i, j)) in self.links.iter().enumerate() {
+            let own = k as f32 * 2.399;
+            let there = (t * (0.9 + 0.13 * (k % 7) as f32) + own).sin();
+            let a = strength * (0.1 + 0.32 * there.max(0.0) * there.max(0.0));
+            let tone = turned(rgb, 0.05 * (own + t * 0.4).sin());
+            let (from, to) = (self.nodes[i], self.nodes[j]);
+            let len = dist(from, to).max(1.0);
+            let across = [-(to[1] - from[1]) / len, (to[0] - from[0]) / len];
+            let at = |leg: usize| {
+                let u = leg as f32 / LEGS as f32;
+                let bow = (u * std::f32::consts::PI).sin();
+                let wave = 0.55 * (u * 7.0 + t * 2.3 + own).sin()
+                    + 0.3 * (u * 15.0 - t * 4.1 + own * 1.7).sin()
+                    + 0.15 * (u * 31.0 + t * 9.0).sin();
+                let off = bow * wave * len.min(160.0) * 0.1;
+                let x = from[0] + (to[0] - from[0]) * u + across[0] * off;
+                let y = from[1] + (to[1] - from[1]) * u + across[1] * off;
+                Vec2::new(f64::from(x), f64::from(y))
+            };
+            for leg in 0..LEGS {
+                light::segment(out, at(leg), at(leg + 1), 4.0, leg + 1 == LEGS, |d, _| {
+                    let core = light::disc(d, 0.6);
+                    let near = 0.4 * light::glow(d, 1.8) * (1.0 - (d / 4.0) as f32);
+                    light::tint(tone, a * core.max(near), 0.25 * core)
+                });
+            }
+        }
+    }
+
     /// The crackle at every place between bolts: a spark that dances and short feelers.
     fn crackle(&mut self, out: &mut Rgba, rgb: [f32; 3], strength: f32) {
         for k in 0..self.nodes.len() {
@@ -524,7 +584,7 @@ impl RoomArcs {
             }
             // Waits between bolts are random, as lightning's are. With lamps about, most of
             // the lightning is theirs.
-            let rate = 6.5 * power * (1.0 + audio) * if lamps.is_empty() { 1.0 } else { 0.4 };
+            let rate = 9.0 * power * (1.0 + audio) * if lamps.is_empty() { 1.0 } else { 0.4 };
             self.wait -= dt;
             if self.wait <= 0.0 && dt > 0.0 {
                 now += 1;
@@ -545,6 +605,9 @@ impl RoomArcs {
         }
         self.lamp_strikes(&lamps, heard.pulled, 1.4 * power, rgb, dt);
         self.step(strength, dt);
+        if power > 0.0 {
+            self.threads(out, rgb, drive.clock(), strength * (0.4 + 0.6 * power));
+        }
         self.glow.draw(out);
         for bolt in &self.bolts {
             Self::draw(out, bolt, strength);

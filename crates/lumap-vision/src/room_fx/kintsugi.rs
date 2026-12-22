@@ -14,7 +14,7 @@
 //! and the whole room glows. A wall with no seam is mended like a broken bowl.
 
 use super::fx_kit::{light_edges_near, swell, Afterglow, BigMoments, Canvas};
-use super::light_kit::{tinted, unit, Drive, Rng};
+use super::light_kit::{blackbody, tinted, unit, Drive, Rng};
 use super::lines::{bit, cracks, dist, lamp_tone, mixed, room_lines, Ears};
 use super::{apply_clutter_mask, MAX_LAMPS};
 use crate::image::Rgba;
@@ -461,8 +461,14 @@ impl Kintsugi {
                 continue;
             }
             let poured = self.tone[s].filter(|_| own > 0.04);
-            let mut rgb = molten(heat, poured);
-            rgb = tinted(rgb, drive.rgb(), 0.3);
+            // A round bead: deep at its rims, the light along its ridge, rippling as it runs.
+            let ridge = unit(1.0 - g.d / (half + 0.5));
+            let ripple = 0.5 + 0.5 * (g.grain * 2.3 - t * 2.9).sin();
+            let round = unit(heat * 2.2 - 0.5);
+            let shade = 1.0 - round * (0.62 - 0.62 * ridge);
+            let mut rgb = tinted(molten(heat, poured), drive.rgb(), 0.3).map(|c| c * shade);
+            let shine = round * ridge * ridge * ripple * (0.35 + 0.4 * heat);
+            rgb = mixed(rgb, [1.0, 0.96, 0.82], shine);
             let mut a = strength * cover * (0.5 + 0.5 * heat);
             if g.glint > 0.0 {
                 let k = (t * (0.7 + 0.6 * g.glint) + g.glint * 40.0).sin().max(0.0);
@@ -512,7 +518,7 @@ impl Kintsugi {
             let a = strength * swell(f.age, 0.06, 0.28);
             light::radial_add(out, at, 24.0, |d, _| {
                 let near = light::glow(d, 8.0);
-                light::tint([1.0, 0.78, 0.35], a * near, near)
+                light::tint(blackbody(0.7), a * near, near)
             });
         }
         self.bloom.finish(out, 1.2);
@@ -561,12 +567,21 @@ fn veins(lines: &RoomFields, index: &[u32], rng: &mut Rng) -> Vec<Gold> {
                 continue;
             }
             let (fx, fy) = (x as f32, y as f32);
+            // A line of pixels is a flight of steps; its distances evened out are not.
+            let (mut sum, mut n) = (0.0, 0.0);
+            for ny in (y - 1).max(0)..=(y + 1).min(h - 1) {
+                for nx in (x - 1).max(0)..=(x + 1).min(w - 1) {
+                    sum += lines.edge_dt.data[(ny * w + nx) as usize];
+                    n += 1.0;
+                }
+            }
+            let even = (sum / n - 0.45).max(0.0);
             let grain = 3.0 * (fx * 0.11).sin() + 3.0 * (fy * 0.13 + fx * 0.05).sin();
             let spark = d < 0.5 && rng.unit() < 0.03;
             out.push(Gold {
                 at: i as u32,
                 seam: best.1,
-                d,
+                d: even,
                 grain,
                 glint: if spark { 0.05 + 0.95 * rng.unit() } else { 0.0 },
             });
@@ -596,8 +611,10 @@ fn molten(heat: f32, poured: Option<[f32; 3]>) -> [f32; 3] {
     }
     match poured {
         Some(rgb) => {
-            // Its own colour from the front to where it is nearly cold; the front white-hot.
-            let hot = mixed(rgb, [1.0; 3], (h - 0.86) * 5.0);
+            // Its own colour from the front to where it is nearly cold, as a metal of that
+            // colour: white-hot at the front, deeper as it cools, a little gold in it always.
+            let metal = mixed(rgb, out, 0.16).map(|c| c * (0.5 + 0.6 * h).min(1.0));
+            let hot = mixed(metal, [1.0, 0.97, 0.9], (h - 0.78) * 4.0);
             mixed(out, hot, (h - 0.12) * 5.0)
         }
         None => out,

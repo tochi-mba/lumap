@@ -147,7 +147,10 @@ impl Topography {
             } else {
                 Field::new(w, h)
             };
-            for (v, r) in g.data.iter_mut().zip(&fields.relief.data) {
+            // The scan's grain would make every line on a level face wander.
+            let smooth = fields.relief.blurred(3);
+            let top = smooth.max().max(1e-6);
+            for (v, r) in g.data.iter_mut().zip(&smooth.data) {
                 // What stands off the wall, risen out of the banks round it.
                 let r = unit(r / top);
                 *v = 1.0 - (1.0 - r) * (1.0 - BANK * *v);
@@ -417,6 +420,8 @@ impl Topography {
             // Where lines crowd closer than they are wide they share the light, never a slab.
             let crowd = (1.0 / steep).min(1.0);
             let cover = (half + 0.5 - (v - near).abs() / steep).clamp(0.0, 1.0) * crowd;
+            // Ground this level has no line, only a stain.
+            let cover = cover * ((steep - 0.004) / 0.012).clamp(0.0, 1.0);
             if cover > 0.0 {
                 let (x, y) = (i as u32 % w, i as u32 / w);
                 let keep = allowed(fields, x, y, drive.respect_clutter);
@@ -424,7 +429,7 @@ impl Topography {
                 light::blend(out, i64::from(x), i64::from(y), lit);
             }
         }
-        self.bloom.finish(out, 1.1);
+        self.bloom.finish(out, 1.3);
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 
@@ -441,7 +446,7 @@ impl Topography {
         let mut rgb = mixed(sky.shades[k], sky.shades[k + 1], step - k as f32);
         // Lines fade into the wall where the land runs out flat.
         let shore = unit((self.now[i] - 0.015) / 0.09);
-        let mut bright = if index { 0.95 } else { 0.5 } * (0.45 + 0.55 * lit);
+        let mut bright = if index { 1.0 } else { 0.66 } * (0.55 + 0.45 * lit);
         let mut white = 0.45 * glint + 0.12 * sky.audio;
         for (rise, at, tone) in &self.raised {
             if *rise > 0.01 {

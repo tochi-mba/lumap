@@ -157,7 +157,7 @@ impl Trace {
                 ..RoomFields::default()
             };
             (lines, bare) = room_lines(&bare_wall, circuit, seed);
-            chains = self::chains::chains(&edges_of(&lines));
+            chains = chains::chains(&edges_of(&lines));
         }
         let (w, h) = (lines.width, lines.height);
         let corners = chains
@@ -491,10 +491,17 @@ impl Trace {
         for s in &mut self.sparks {
             s.left -= dt;
             s.v[1] += 260.0 * dt;
-            s.p = [s.p[0] + s.v[0] * dt, s.p[1] + s.v[1] * dt];
-            let a = strength * unit(s.left * 5.0);
-            self.trail
-                .shine(s.p[0] as i64, s.p[1] as i64, light::tint(s.rgb, a, 0.5));
+            let far = [s.v[0] * dt, s.v[1] * dt];
+            let lit = light::tint(s.rgb, 0.8 * strength * unit(s.left * 5.0), 0.4);
+            // A streak from where it was, not a row of dots.
+            let steps = far[0].abs().max(far[1].abs()).ceil().clamp(1.0, 24.0);
+            for k in 1..=steps as usize {
+                let u = k as f32 / steps;
+                let p = [s.p[0] + far[0] * u, s.p[1] + far[1] * u];
+                self.trail
+                    .shine(p[0].floor() as i64, p[1].floor() as i64, lit);
+            }
+            s.p = [s.p[0] + far[0], s.p[1] + far[1]];
         }
         self.sparks.retain(|s| s.left > 0.0);
     }
