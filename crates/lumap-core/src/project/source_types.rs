@@ -170,6 +170,9 @@ pub enum GeneratorKind {
     /// What a turning mirror ball throws: soft spots of light sweeping across the wall, racing
     /// and stretching towards its ends and dimming as they do.
     MirrorBallSpots,
+    /// A lift: two metal halves that part on somewhere else every time, a needle swinging over
+    /// a half-moon of lamps above them. On a wide surface, a goods lift.
+    TheLift,
 }
 
 /// Built-in test patterns.

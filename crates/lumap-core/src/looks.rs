@@ -544,6 +544,14 @@ pub const LOOKS: &[Look] = &[
         blurb: "Two sets of fine rings drifting past each other in a slow moire. Best on a flat, sharp surface.",
     },
     Look {
+        name: "The lift",
+        kind: GeneratorKind::TheLift,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal, audio_reactive: false,
+        blurb: "A lift whose doors open on somewhere else every time. For a door or a tall panel; a wide one gets a goods lift. Now and then somebody in a hat is already standing there, which may startle.",
+    },
+    Look {
         name: "Rain on glass",
         kind: GeneratorKind::Water,
         color: [0.35, 0.7, 1.0, 1.0],

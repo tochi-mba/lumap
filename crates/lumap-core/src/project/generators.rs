@@ -164,7 +164,7 @@ impl GeneratorKind {
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 65] = [
+    pub const ALL: [Self; 66] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -222,6 +222,7 @@ impl GeneratorKind {
         Self::WindowLight,
         Self::CrtPhosphor,
         Self::KineticMoire,
+        Self::TheLift,
         Self::HearthEmbers,
         Self::SolarNebula,
         Self::InkFlow,
@@ -282,7 +283,8 @@ impl GeneratorKind {
             | Self::SunShafts
             | Self::WindowLight
             | Self::CrtPhosphor
-            | Self::KineticMoire => GeneratorCategory::Facade,
+            | Self::KineticMoire
+            | Self::TheLift => GeneratorCategory::Facade,
             Self::Water
             | Self::Fire
             | Self::Aurora
@@ -361,6 +363,7 @@ impl GeneratorKind {
             Self::SomebodysInThere => "Somebody's in there",
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
+            Self::TheLift => "The lift",
             Self::HearthEmbers => "Hearth embers",
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",

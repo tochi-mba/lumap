@@ -3,6 +3,7 @@
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
 mod mirror_ball_spots;
+mod the_lift;
 mod wheels_that_turn;
 
 use super::canvas::Canvas;
@@ -21,6 +22,7 @@ pub(super) fn render(
     Some(match kind {
         GeneratorKind::WheelsThatTurn => wheels_that_turn::draw(t, c, color, pulse),
         GeneratorKind::MirrorBallSpots => mirror_ball_spots::draw(t, c, color, pulse),
+        GeneratorKind::TheLift => the_lift::draw(t, c, color, pulse),
         _ => return None,
     })
 }
