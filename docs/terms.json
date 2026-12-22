@@ -363,6 +363,7 @@
   {"name": "hits", "also": [], "how": "H", "goes_to": "perform/show-maker.md", "group": "Running the show", "says": "Short flashes of light that the show maker puts on the strong beats of a song."},
   {"name": "Beat & energy", "also": [], "how": "N", "goes_to": "perform/show-maker.md", "group": "Running the show", "says": "The card that draws a song as columns, one for each bar, as tall as the bar is loud."},
   {"name": "recording", "also": ["Record show"], "how": "H", "goes_to": "perform/recording.md", "group": "Running the show", "says": "A film of your wall, taken through the camera while the show runs, with its music."},
+  {"name": "Test shot", "also": [], "how": "N", "goes_to": "perform/recording.md", "group": "Running the show", "says": "A look at the wall through the camera, as a film would show it, that says whether the colours come out."},
   {"name": "take", "also": [], "how": "H", "goes_to": "perform/beat-cut.md", "group": "Running the show", "says": "One recording of the show. Each one gets the next number."},
   {"name": "beat cut", "also": [], "how": "W", "goes_to": "perform/beat-cut.md", "group": "Running the show", "says": "A shorter film that lumap cuts from a recording, on the bars of the music."},
   {"name": "sync flash", "also": [], "how": "W", "goes_to": "perform/recording.md", "group": "Running the show", "says": "Half a second of light at the start of a take, by which lumap lines up the films of several cameras."},

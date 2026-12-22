@@ -19,7 +19,9 @@ use std::time::{Duration, Instant};
 /// The editor on Show with a camera that shows a lit room, a recorder that writes with fake
 /// encoders, and a folder of the test's own for the recordings. Running cameras are shared
 /// by name across the whole process, so each test names its own.
-fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfile::TempDir) {
+pub(super) fn show_step(
+    camera: &str,
+) -> (Harness<'static, LumapApp>, FakeEncoders, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let fake = FakeEncoders::default();
     let mut app = app(Editor::new(demo_project(), None));
@@ -43,7 +45,7 @@ fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfil
 
 /// Runs frames until the recorder is in `phase`, for up to ten seconds: its writer is a
 /// thread of its own on the real clock.
-fn until(h: &mut Harness<'static, LumapApp>, phase: Phase) {
+pub(super) fn until(h: &mut Harness<'static, LumapApp>, phase: Phase) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while h.state().panels.record.phase != phase {
         assert!(

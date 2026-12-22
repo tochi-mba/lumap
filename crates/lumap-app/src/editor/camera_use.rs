@@ -144,7 +144,7 @@ impl LumapApp {
             (scanning.is_some(), scanning.unwrap_or(User::Scan)),
             (filming, User::Recording),
             (soon && !filming, User::RecordingSoon),
-            (looked_at, User::Preview),
+            (looked_at || self.live.film.uses_camera(), User::Preview),
             (shown_the_room, User::CompanionView),
             (self.editor.borrow.up(), User::Borrow),
             (

@@ -22,6 +22,8 @@ pub mod camera;
 pub mod consents;
 pub mod displays;
 pub mod eyes;
+pub mod film_camera;
+pub mod film_try;
 pub mod fit_surfaces;
 pub mod flight;
 pub mod folders;

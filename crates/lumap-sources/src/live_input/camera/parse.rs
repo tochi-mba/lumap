@@ -7,7 +7,7 @@ use crate::camera_hub::health::{DENIED, GONE, HELD, WILL_NOT_START};
 
 /// Drops ffmpeg's log context (`[dshow @ 0000020a4a3b0f00] `, `[in#0 @ 0x...] `,
 /// `[AVFoundation indev @ 0x7f...] `) from the start of a line.
-fn strip_context(line: &str) -> &str {
+pub(super) fn strip_context(line: &str) -> &str {
     let line = line.trim_end_matches(['\r', '\n']);
     if let Some(rest) = line.strip_prefix('[') {
         if let Some((context, after)) = rest.split_once("] ") {
@@ -149,7 +149,7 @@ pub fn parse_v4l2(paths: &[String]) -> Vec<CameraInfo> {
 
 /// A `WIDTHxHEIGHT` token with both sides positive and written without leading zeros, so the
 /// hex codec tags in the same line (`0x41424752`) never match.
-fn parse_size(token: &str) -> Option<(u32, u32)> {
+pub(super) fn parse_size(token: &str) -> Option<(u32, u32)> {
     let (w, h) = token.split_once('x')?;
     let number = |s: &str| {
         (!s.is_empty() && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit()))

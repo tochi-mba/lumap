@@ -295,12 +295,11 @@ impl LumapApp {
             .then(|| self.forget_next_recording())
             .flatten()
             .map_or_else(String::new, |missed| format!(". {missed}"));
-        if self.live.playlist.active_recording && self.record.active() {
-            if self.record.phase() != Phase::Finishing {
-                self.record_ask(Ask::Stop, super::record::By::Hand, now);
-            }
-            self.live.playlist.active_recording = false;
+        let filming = self.record.active() && self.record.phase() != Phase::Finishing;
+        if self.live.playlist.active_recording && filming {
+            self.record_ask(Ask::Stop, super::record::By::Hand, now);
         }
+        self.live.playlist.active_recording = false;
         match cmd {
             PlaylistCommand::LoadAndPlay { path, record, .. } => {
                 let p = PathBuf::from(&path);
@@ -396,8 +395,9 @@ impl LumapApp {
         // One that is being finished is followed by this show's own.
         let free = !self.record.active() || self.record.phase() == Phase::Finishing;
         if record && !off && free {
-            self.record_ask(Ask::Start, super::record::By::Hand, now);
-            self.live.playlist.active_recording = self.record.active();
+            // Without a camera it waits for one, and ends with this show all the same.
+            self.record_show(super::record::By::Hand, now);
+            self.live.playlist.active_recording = self.record.active() || self.show_waits();
         }
         let playing = format!("Playlist: playing {}{missed}", self.editor.project.name);
         self.editor.status = match opened.trim() {

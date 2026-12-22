@@ -66,7 +66,7 @@ impl Dark {
         let seen = stream.frames_seen();
         if seen != self.seen {
             self.seen = seen;
-            let picture = stream.latest();
+            let picture = stream.full();
             if !picture
                 .as_ref()
                 .is_some_and(|f| is_dead(f.width, f.height, &f.rgba))

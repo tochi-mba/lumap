@@ -32,6 +32,7 @@ mod controls;
 mod controls_win;
 mod fake;
 mod ffmpeg;
+mod film_size;
 mod jpeg_facts;
 #[cfg(test)]
 mod list_limit_tests;
@@ -65,6 +66,7 @@ pub use allowed::{
 pub use controls::{CameraControls, Control, ControlKind, FakeControls, HelperControls};
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
+pub use film_size::{best_film_size, parse_dshow_sizes, set_film_size, Offer, FILM_SIZE};
 pub use names::without_names;
 pub use netcam::{
     clear_stream_credentials, get_stream_credentials, redact_url, set_stream_credentials,
@@ -136,10 +138,19 @@ pub trait CameraStream: Send + Sync {
     fn raw(&self) -> Option<Arc<Frame>> {
         self.latest()
     }
+    /// The newest frame for the film: upright like [`CameraStream::latest`], and bigger where
+    /// the camera was opened at a film size (see [`set_film_size`]).
+    fn full(&self) -> Option<Arc<Frame>> {
+        self.latest()
+    }
     /// How many frames have arrived so far; wait for it to grow to get a fresh frame.
     fn frames_seen(&self) -> u64;
     /// Frame size in pixels.
     fn size(&self) -> (u32, u32);
+    /// The size of the pictures of [`CameraStream::full`].
+    fn full_size(&self) -> (u32, u32) {
+        self.size()
+    }
     /// The camera's name.
     fn name(&self) -> &str;
     /// Why the camera stopped, once it has (unplugged, taken by another app, ffmpeg ended).
@@ -175,6 +186,15 @@ pub trait CameraBackend: Send + Sync {
     /// What can be set on the camera opened by `device`; `None` when this way of reaching
     /// cameras cannot set any. Asks nothing yet and returns at once.
     fn controls(&self, _device: &str) -> Option<Arc<dyn CameraControls>> {
+        None
+    }
+    /// What pictures the camera opened by `device` can send, where the system says so. It may
+    /// take seconds: ask on a thread. Empty when it is not known.
+    fn offers(&self, _device: &str) -> Vec<Offer> {
+        Vec::new()
+    }
+    /// The program that shows the camera's own settings window, where there is one.
+    fn settings_window(&self, _device: &str) -> Option<std::process::Command> {
         None
     }
 }
@@ -297,6 +317,20 @@ impl CameraBackend for CompositeCameraBackend {
             return None;
         }
         self.devices.controls(device)
+    }
+
+    fn offers(&self, device: &str) -> Vec<Offer> {
+        if is_netcam_key(device) || is_actioncam_key(device) {
+            return Vec::new();
+        }
+        self.devices.offers(device)
+    }
+
+    fn settings_window(&self, device: &str) -> Option<std::process::Command> {
+        if is_netcam_key(device) || is_actioncam_key(device) {
+            return None;
+        }
+        self.devices.settings_window(device)
     }
 }
 
@@ -497,7 +531,9 @@ pub fn shared(
     if !power::still_on(turn) {
         return Err(refused());
     }
-    let opened = view::Viewed::wrap(backend.open(device, settings)?, device);
+    let film = film_size::film_settings(device, settings);
+    let opened = backend.open(device, film.as_ref().unwrap_or(settings))?;
+    let opened = view::Viewed::wrap(opened, device, film.is_some());
     if !allowed::hand_out(backend.scope(), device, &opened) {
         return Err(camera_error(&redact_url(device), WAITING_FOR_YOU));
     }

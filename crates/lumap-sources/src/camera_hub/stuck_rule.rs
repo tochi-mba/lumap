@@ -96,7 +96,7 @@ impl Pictures {
             return Took::Nothing;
         }
         (self.seen, self.new_at) = (seen, Some(now));
-        let Some(frame) = stream.latest().filter(|_| !blank) else {
+        let Some(frame) = stream.full().filter(|_| !blank) else {
             (self.picture, self.same) = (None, 0);
             return Took::New;
         };

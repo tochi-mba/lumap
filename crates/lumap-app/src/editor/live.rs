@@ -88,6 +88,10 @@ pub struct LiveState {
     pub record_armed: Option<Instant>,
     /// The show whose recording waits for the one before it to be finished, and who asked.
     pub record_next: Option<(String, super::record::By)>,
+    /// Since when that show has waited, and for what, when it is recorded by itself.
+    pub(crate) record_waits: Option<super::record::Waits>,
+    /// The Test shot, and what the film holds of its camera.
+    pub(crate) film: super::record::Film,
     /// Since when closing lumap has waited for a recording's file.
     pub closing: Option<Instant>,
     /// How far closing lumap during a live show has got.

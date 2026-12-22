@@ -239,6 +239,80 @@ fn a_camera_that_drops_out_is_held_and_counted_and_the_one_that_comes_back_is_fo
     assert!(outcome.summary().contains("no picture for 0:04"));
 }
 
+/// `ms` more of film, with a new picture every fiftieth of a second.
+fn alive(rig: &mut Rig, cam: &Cam, ms: u64) {
+    let until = rig.now + ms;
+    while rig.now < until {
+        cam.show(room(60 + (rig.now / 20 % 100) as u8));
+        assert!(rig.run(rig.now + 20));
+    }
+}
+
+#[test]
+fn a_camera_that_freezes_for_five_seconds_is_told_of_while_it_does_and_afterwards() {
+    // A phone's webcam app that froze repeats its picture; a stream that hangs sends no more.
+    for repeats in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let cam = Cam::new(&format!(
+            "camera that freezes, repeats {repeats} (record test)"
+        ));
+        let mut rig = Rig::new(&[dir.path()]);
+        rig.feed(Some(&cam.stream));
+        cam.show(room(200));
+        assert!(rig.run(0));
+        alive(&mut rig, &cam, 12_000);
+        assert_eq!(lock(&rig.shared.report).trouble, None);
+        cam.show(room(210));
+        for _ in 0..250 {
+            if repeats {
+                cam.show(room(210));
+            }
+            assert!(rig.run(rig.now + 20));
+        }
+        // While it lasts: the pill has it from this.
+        assert_eq!(lock(&rig.shared.report).trouble, Some(Trouble::Stuck));
+        alive(&mut rig, &cam, 2000);
+        assert_eq!(lock(&rig.shared.report).trouble, None);
+        rig.stop_at(rig.now);
+        assert!(!rig.run(rig.now));
+        let outcome = rig.outcome();
+        assert_eq!(outcome.marks.len(), 1, "{outcome:?}");
+        assert!(outcome.no_picture < 0.1 && outcome.missing < 0.1);
+        assert_eq!(
+            outcome.summary(),
+            "Recorded 0:19 to Dream - take 01.mp4. The picture was stuck for 0:05, at 0:12 in \
+             the film."
+        );
+    }
+}
+
+#[test]
+fn a_camera_that_is_known_not_to_see_the_wall_is_in_the_pill() {
+    let dir = tempfile::tempdir().unwrap();
+    let cam = Cam::new("camera turned to the door (record test)");
+    let mut rig = Rig::new(&[dir.path()]);
+    rig.feed(Some(&cam.stream));
+    cam.show(room(200));
+    assert!(rig.run(0));
+    rig.shared.off_wall.store(true, Ordering::Relaxed);
+    alive(&mut rig, &cam, 2000);
+    let trouble = lock(&rig.shared.report).trouble;
+    assert_eq!(trouble, Some(Trouble::NotWall));
+    let view = View {
+        phase: Phase::Recording,
+        seconds: 724.0,
+        trouble,
+        ..View::default()
+    };
+    assert_eq!(view.pill().as_deref(), Some("REC 12:04, not the wall"));
+    assert!(
+        view.warns()
+            && view
+                .warning()
+                .is_some_and(|w| w.contains("Turn it to the wall"))
+    );
+}
+
 #[test]
 fn falling_behind_costs_slots_that_are_counted_and_never_a_backlog() {
     let dir = tempfile::tempdir().unwrap();
@@ -370,6 +444,9 @@ fn stopping_finishes_the_file_and_stopping_before_any_picture_leaves_none() {
     assert!(rig.run(0));
     // Asked to stop two and a half seconds from now: it films until then.
     rig.stop_at(3500);
+    assert!(rig.walk(1700));
+    // The room moves: one picture for three seconds and more would be a stuck camera.
+    cam.show(room(91));
     assert!(rig.walk(3400));
     assert!(!rig.run(3500));
     assert!(rig.writer.step(rig.at(9000)).is_none());
@@ -495,6 +572,29 @@ fn times_and_endings_read_plainly() {
         ..view(Phase::Finishing, 83.0)
     };
     assert_eq!(adding.pill().as_deref(), Some("REC adding the music"));
+    let stuck = View {
+        trouble: Some(Trouble::Stuck),
+        ..view(Phase::Recording, 724.0)
+    };
+    assert_eq!(stuck.pill().as_deref(), Some("REC 12:04, picture stuck"));
+    assert!(stuck.warns() && !view(Phase::Recording, 83.0).warns());
+    let waits = View {
+        wanted: true,
+        ..View::default()
+    };
+    assert_eq!(waits.pill().as_deref(), Some("REC waiting: no camera"));
+    assert!(waits.warns() && !waits.active());
+    let late = Outcome {
+        files: vec!["takes/Dream - take 01.mp4".into()],
+        seconds: 83.0,
+        late: Some((20.2, Late::Camera)),
+        ..Outcome::default()
+    };
+    assert_eq!(
+        late.summary(),
+        "Recorded 1:23 to Dream - take 01.mp4. The first 0:20 of the show is not in it: the \
+         camera came late."
+    );
     let failed = Outcome {
         problem: Some("the disk is almost full".into()),
         ..Outcome::default()

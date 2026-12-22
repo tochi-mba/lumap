@@ -120,6 +120,9 @@ pub struct Settings {
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
     pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
+    /// What each camera of this computer is set to while it films the show, by its name here.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub film_cameras: std::collections::BTreeMap<String, crate::film_camera::FilmCamera>,
     /// The built-in games' best scores, sound and rounds.
     #[serde(default)]
     pub games: crate::state::game_scores::RoomGameSettings,
@@ -686,6 +689,7 @@ impl Default for Settings {
             wall_sim: WallSimSettings::default(),
             last_setlist: None,
             stick_rests: std::collections::BTreeMap::new(),
+            film_cameras: std::collections::BTreeMap::new(),
             games: crate::state::game_scores::RoomGameSettings::default(),
             pads: PadBook::default(),
             utc_offset: None,

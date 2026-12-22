@@ -172,7 +172,7 @@ impl LumapApp {
 
     /// Starts the scan thread on `job`.
     fn start_takes(&mut self, job: Job, now: Instant) {
-        let folders = self.record_plan().folders;
+        let folders = self.record_plan(None).folders;
         let show = clean_name(&self.editor.project.name);
         let scanner = Arc::clone(&self.beat_cut.scanner);
         let deleting = match &job {

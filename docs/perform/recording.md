@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 related: [beat-cut.md, ../rig/camera.md]
 ---
 # Record the show
@@ -8,12 +8,12 @@ Film the wall through the camera, with the music, and cut the film to the beat.
 
 *Record now* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
 the wall through the show's camera into a video file that every phone and computer plays: 30
-pictures a second, the camera's own size up to 1920x1080, **with the show's music** when music
+pictures a second, at 1280x720 or, from a camera that suits, 1920x1080, **with the show's music** when music
 played. *Record by itself*, there and in Settings, chooses
 which shows are recorded without being asked: *Never*, *Ticked in the setlist* (the shows
 with *Record this show* ticked in the **Setlist**) or *Every live show* (from going live
 until the show ends, a whole playlist as one film; the check before going live then holds the
-camera open and says whether it is ready). While it records, a **REC** pill with
+camera open and says whether it is ready, or that its picture is stuck, burnt out or not of the wall). While it records, a **REC** pill with
 the running time is in the top bar and on the show-mode screen.
 
 - **Only where the projectors show.** With a scan, the film is cut to the part of the
@@ -21,10 +21,28 @@ the running time is in the top bar and on the show-mode screen.
   them in the camera's view (the projectors' light alone when no surface is mapped, which
   also takes in what spills onto the floor), with a little room round it, at the camera
   picture's own shape (a 16:9 camera gives a 16:9 film, never stretched); it follows the
-  camera when the camera has moved since the scan. Without a scan, or when the projection
+  camera when the camera has moved since the scan. Only a scan made through the camera that films counts: for
+  another camera, and without a scan, or when the projection
   fills the picture anyway, the whole picture is recorded. For a recording made before this,
   `lumap crop-recording "<video>" <show>.lumap.toml` writes `<name> - cropped.mp4` beside it,
   cut the same way, and leaves the recording as it was.
+- **Colours, not white blobs.** A camera in a dark room takes in so much light that the projection
+  comes out white. Before the show, put its brightest part on the wall and press **Test shot** on the
+  Recording card. It shows what the film would show and says how much of the lit wall is pure white.
+  From 15 % on that is *burnt out*, and *Set the camera for the film* appears: lumap turns the
+  camera's gain down and shortens its exposure, a step at a time, until the colours are back. It
+  remembers that on this computer and holds the camera there whenever it films. The camera gets its
+  own settings back after each film. *Leave the camera as it is* ends that.
+- **A camera that lumap cannot set.** The card says so and shows what else helps. On a phone, press
+  and hold on the wall in the camera app until its light locks, then slide your finger down until the
+  colours come back. *Open the camera's settings* opens the window of a webcam's own driver, where
+  there is one. *Turn Master down to 80 %* makes the wall itself less bright; Undo puts it back.
+- **A sharper film, where the camera can.** The first Test shot also tries a USB camera's 1920x1080
+  picture. Films are made from it when it comes nearly as often as the usual 1280x720 and shows the same part of
+  the room. The camera starts again for that, which takes a second or two, so a show that is live
+  and watches hands or people through the same camera keeps the usual picture. Scans, and everything
+  else that looks through the camera, go on getting 1280x720, so a scan you made before still fits.
+  If the film gets jerky or pieces of it are missing, lumap goes back to the usual size by itself.
 - **Where the files go.** `recordings` beside the show file, named `<show> - take 01.mp4`,
   `take 02` and so on. A show that is not saved yet records to `lumap` in your Videos folder.
   *Recordings folder* in Settings chooses another place for every show.
@@ -34,6 +52,20 @@ the running time is in the top bar and on the show-mode screen.
   If the camera drops out or a phone locks itself, the film runs on with the last picture (or
   the phone's own sign) until the camera is back, and the result says for how long there was no
   picture.
+- **It says when something is wrong, while you can still fix it.** The **REC** pill turns amber and
+  says what: *picture stuck* (the camera sends the same picture, or none, for three seconds),
+  *no picture* (it is down, black, or a phone locked itself), *picture jerky* (fewer than eight
+  pictures a second), *not the wall* (the camera was checked and does not see what the projectors
+  light), *burnt out* (much of the wall has been pure white for three seconds) or *disk filling up*. Point at the pill, or open the Recording card, for what helps. When the film is burnt out,
+  *Set the camera for the film* stands beside the pill, in a live show too.
+  The film runs on meanwhile. When it is finished the result says what was wrong, for how long and
+  where in the film to look: "The picture was stuck for 0:40 in all, 2 times, first at 12:04 in the
+  film". A result that says nothing of the kind means that none of these happened.
+- **A show that is to be recorded waits for its camera.** With *Every live show*, or a show ticked in
+  the setlist, and no camera when the show starts, the pill says *REC waiting: no camera*. lumap
+  looks for one every few seconds and films from the moment it is there; the result says how much of
+  the show is not in the film. **Stop waiting** gives it up. If no camera comes before the show ends,
+  the status line says that it was not recorded.
 - **A camera that runs behind.** What a phone shows is what the wall showed a moment ago, so
   after you stop, the recording goes on for that camera's delay and a second more
   (two and a half seconds when it was never measured, ten at most). The end of the show is in
