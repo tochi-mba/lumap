@@ -2,6 +2,8 @@
 use lumap_core::geom::{Homography, Mat3, Vec2};
 use serde::{Deserialize, Serialize};
 
+mod parallax;
+
 /// Deterministic RANSAC controls.
 #[derive(Debug, Clone, Copy)]
 pub struct RansacSettings {
