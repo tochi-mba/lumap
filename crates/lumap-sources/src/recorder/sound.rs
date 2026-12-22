@@ -7,7 +7,8 @@
 //! one's place only once it is complete; whatever goes wrong, the silent film stays.
 //!
 //! Sound and picture agree: the camera shows the wall as it was a moment ago (its lag), so the
-//! music belonging to a picture is the music that sounded that much earlier.
+//! music belonging to a picture is the music that sounded that much earlier. A speaker's own
+//! delay ([`crate::jukebox::Jukebox::set_delay`]) is in [`Heard`] already.
 
 use super::files;
 use crate::jukebox::Heard;
@@ -312,6 +313,39 @@ mod tests {
                 ("b.flac".into(), 11_800, 0, 8000),
             ]
         );
+    }
+
+    #[test]
+    fn the_film_has_the_sound_when_the_room_heard_it() {
+        use crate::{audio::player::FakeOut, jukebox::Jukebox};
+        // The player takes 0.1 s and the speaker 0.2 s more: played at 103, the song is heard in
+        // the room at 103.3. The camera itself is 0.75 s late, so that is 4.05 s into the film.
+        // Its measured lag holds the projector's delay as well (it is timed from the picture
+        // being sent), and the jukebox takes the same delay off, so the film agrees either way.
+        for projector in [0.0, 0.05] {
+            let out = FakeOut::new(0.1);
+            let mut jukebox = Jukebox::new(std::sync::Arc::new(out.clone()));
+            let soundtrack = Soundtrack {
+                crossfade: 0.0,
+                length: None,
+                tracks: vec![Track {
+                    path: "a.flac".into(),
+                    title: String::new(),
+                    seconds: 10.0,
+                }],
+            };
+            jukebox.set_delay(0.2 - projector);
+            jukebox.note(true);
+            jukebox.play(0.0, 103.0);
+            for now in [103.0, 103.5, 104.0] {
+                out.set_now(now);
+                jukebox.tick(&soundtrack, Path::new("shows"), now);
+            }
+            let clips = clips(&jukebox.heard(120.0), 100.0, 0.75 + projector, 60.0, &[]);
+            assert_eq!(clips.len(), 1);
+            assert!((clips[0].at - 4.05).abs() < 1e-6, "{projector}: {clips:?}");
+            assert_eq!(clips[0].from, 0.0);
+        }
     }
 
     #[test]

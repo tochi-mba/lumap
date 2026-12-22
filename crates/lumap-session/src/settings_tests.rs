@@ -314,6 +314,23 @@ fn partial_files_fill_defaults() {
 }
 
 #[test]
+fn the_sound_delays_are_kept_by_output_and_an_old_file_has_none() {
+    let old: Settings = toml::from_str("osc_port = 1").unwrap();
+    assert!(old.sound_delays_ms.is_empty() && old.projector_delay_ms == 0);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    let mut s = Settings::default();
+    // The computer's default output has no name.
+    s.sound_delays_ms.insert(String::new(), 20);
+    s.sound_delays_ms.insert("Speakers (JBL Flip)".into(), 190);
+    s.projector_delay_ms = 30;
+    s.save_to(&path).unwrap();
+    let back = Settings::load_from(&path).unwrap();
+    assert_eq!(back.sound_delays_ms, s.sound_delays_ms);
+    assert_eq!(back.projector_delay_ms, 30);
+}
+
+#[test]
 fn stick_rests_round_trip_by_pad_id() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.toml");
