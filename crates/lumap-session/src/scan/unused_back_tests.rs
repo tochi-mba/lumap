@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::takes_tests::{files, folder, named, scanned, serves};
+use super::takes_tests::{files, folder, named, scanned, serves, settle};
 use super::unused_tests::{link_folder, plant, saved};
 use super::*;
 use crate::scan::scan_root;
@@ -85,7 +85,7 @@ fn a_scan_the_show_misses_comes_back_and_loads_at_once() {
     let mut e = Editor::open(e.path.as_ref().unwrap()).unwrap();
     let base = e.base_dir();
     e.scans.sync(&e.project, &base);
-    super::takes_tests::settle(&mut e);
+    settle(&mut e);
     assert!(e.scans.error("p").is_some());
     assert!(unused::survey(&e, false, Vec::new()).is_err());
     let away = unused::away_of(&e).unwrap();
@@ -105,7 +105,7 @@ fn a_scan_whose_name_is_taken_is_refused_and_goes_back_under_another() {
     let coming = files(&hold.join("left"));
     let why = unused::put_back(&mut e, false, &hold, None).unwrap_err();
     assert!(why.contains("there is a scan called left now"), "{why}");
-    assert!(files(&hold.join("left")) == coming);
+    assert_eq!(files(&hold.join("left")), coming);
 
     let list = |e: &Editor| unused::away_of(e).unwrap().scans.remove(0).back;
     assert_eq!(list(&e), Back::Renamed("left.take-back".into()));
@@ -117,8 +117,8 @@ fn a_scan_whose_name_is_taken_is_refused_and_goes_back_under_another() {
         "{}",
         done.said()
     );
-    assert!(files(&root.join("left.take-back-2")) == coming);
-    assert!(files(&root.join("left")) == there, "the scan there changed");
+    assert_eq!(files(&root.join("left.take-back-2")), coming);
+    assert_eq!(files(&root.join("left")), there, "the scan there changed");
 }
 
 #[test]

@@ -351,7 +351,7 @@ fn a_handful_of_photos_in_a_folder_are_photos_and_numbered_frames_are_a_film() {
     assert_eq!(Handed::sort(&[holiday]).media.len(), 3);
     assert_eq!(
         Handed::sort(std::slice::from_ref(&frames)).media,
-        [frames.clone()]
+        std::slice::from_ref(&frames)
     );
     // One missing number, and they are photos: the most that are taken in one go, and it says so.
     std::fs::remove_file(frames.join("f007.png")).unwrap();

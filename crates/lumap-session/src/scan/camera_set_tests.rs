@@ -358,7 +358,7 @@ fn a_show_that_starts_hands_the_camera_back() {
 #[test]
 fn a_camera_lent_to_another_app_goes_as_it_was() {
     let mut rig = Rig::set("lent (scan test)");
-    rig.hub.lend(crate::camera::Lent {
+    rig.hub.lend(camera::Lent {
         all: true,
         ..Default::default()
     });
@@ -386,7 +386,7 @@ fn an_unplugged_camera_is_put_back_when_it_is_there_again() {
     assert!(own.is_file(), "what it was set to is not lost");
 
     rig.controls.refuse(None);
-    crate::camera::keep::put_leftovers_back(rig.hub.controls(), own);
+    camera::keep::put_leftovers_back(rig.hub.controls(), own);
     assert!(eventually(|| rig.back()));
 }
 

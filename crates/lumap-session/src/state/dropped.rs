@@ -10,6 +10,7 @@ use lumap_core::project::turns::TURN_SECONDS;
 use lumap_core::project::{Output, Project, Source, SourceKind, Surface, Turns};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_core::words::count;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// The most files taken in one go: each photo is kept whole in memory.
@@ -461,7 +462,9 @@ impl Editor {
             match rest {
                 0 => {}
                 1 => said += " The other one is in the Library.",
-                _ => said += &format!(" The other {rest} are in the Library."),
+                _ => {
+                    let _ = write!(said, " The other {rest} are in the Library.");
+                }
             }
             said
         } else {
@@ -479,7 +482,7 @@ impl Editor {
             );
         }
         if let Some(why) = self.why_not_on_the_wall(first) {
-            said += &format!(" {why}");
+            let _ = write!(said, " {why}");
         }
         said
     }

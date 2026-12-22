@@ -694,7 +694,7 @@ impl Run {
         let on = Lit {
             white: self.white.as_ref()?,
             black: self.black.as_ref()?,
-            lit: &self.framing.as_ref()?.footprint,
+            footprint: &self.framing.as_ref()?.footprint,
             wide: (self.seen_across(), self.across),
         };
         search::sharpness(photo, &on, self.stripe())

@@ -156,7 +156,7 @@ mod tests {
             cam_h: 2,
             proj_w: 100,
             proj_h: 50,
-            proj: vec![[first, 2.0], [f32::NAN, f32::NAN]].repeat(4),
+            proj: [[first, 2.0], [f32::NAN, f32::NAN]].repeat(4),
             confidence: vec![255; 8],
             band: Vec::new(),
         };

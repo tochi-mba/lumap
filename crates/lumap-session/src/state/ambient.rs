@@ -121,6 +121,16 @@ impl Command<Project> for SetAmbient {
     }
 }
 
+/// Refuses a name a piece cannot have.
+fn valid_piece_id(id: &str) -> Result<(), String> {
+    if lumap_core::project::is_valid_id(id) {
+        return Ok(());
+    }
+    Err(format!(
+        "a piece id is letters, digits, - and _ only, not {id:?}"
+    ))
+}
+
 /// How a piece put with `source` sits: the same content put again keeps how it sat, and new
 /// content comes as suits it. `made` is content that is not in the show yet.
 fn fit_of_put(p: &Project, old: Option<&Piece>, source: &str, made: Option<&SourceKind>) -> Fit {
@@ -693,11 +703,7 @@ impl Editor {
         } else {
             put.id.trim().to_string()
         };
-        if !lumap_core::project::is_valid_id(&id) {
-            return Err(format!(
-                "a piece id is letters, digits, - and _ only, not {id:?}"
-            ));
-        }
+        valid_piece_id(&id)?;
         let own = format!("{OWN_SOURCE}{id}");
         let zone = zone.or_else(|| p.ambient.piece(&id).and_then(|o| o.zone));
         // The shape of the place it is put: its surface's, or its zone's part of it.

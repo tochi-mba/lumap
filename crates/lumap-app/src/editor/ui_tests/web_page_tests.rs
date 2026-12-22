@@ -152,7 +152,7 @@ fn a_link_from_a_phone_is_asked_about_once_and_one_press_stops_the_phone() {
     let ann = Some(key.as_str());
     let film = "https://youtu.be/dQw4w9WgXcQ";
 
-    ask_to_open(&mut h, ann, film);
+    ask_to_open_now(&h, ann, film);
     wait(&mut h, "the question", |h| {
         h.query_by_label("Open it").is_some()
     });
@@ -407,6 +407,8 @@ fn a_page_that_cannot_open_offers_the_qr_code() {
         .unwrap();
     let qr = "Show the link as a QR code";
     wait(&mut h, "the offer", |h| h.query_by_label(qr).is_some());
+    // The window finds its size and its place in its first frames.
+    settle(&mut h);
     h.get_by_label(qr).click();
     settle(&mut h);
     assert!(h.query_by_label(qr).is_none());

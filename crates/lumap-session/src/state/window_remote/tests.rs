@@ -171,6 +171,8 @@ impl Rig {
 
     /// Answers the question that is up, a yes once no phone's hands are on the computer.
     fn answer(&mut self, answer: WindowAnswer) {
+        // A press that is still on its way counts as a phone's hand from the next look on.
+        self.tick();
         if answer != WindowAnswer::No && self.e.phone_hands_on() {
             self.until("the phones' hands off", |r| !r.e.phone_hands_on());
         }
@@ -320,7 +322,7 @@ fn undo_another_show_and_lumap_closing_each_close_the_page_too() {
     let id = r.page_on_wall();
     // Kept as a page of lumap's own: its window is never looked for when the show opens again.
     let app = match &r.e.project.source(&id).unwrap().kind {
-        lumap_core::project::SourceKind::Screen(share) => share.app.clone(),
+        SourceKind::Screen(share) => share.app.clone(),
         other => panic!("{other:?}"),
     };
     assert!(r.e.shared_here(&id, &app).unwrap().page);
@@ -520,21 +522,22 @@ fn a_tap_reaches_only_a_window_with_a_yes_and_says_why_when_it_does_not_land() {
 
 #[test]
 fn presses_that_wait_are_never_done_once_the_computer_says_stop() {
-    let stops: [(&str, fn(&mut Rig)); 5] = [
-        ("stop", |r| r.e.stop_window_phones()),
-        ("a cover", |r| {
+    let stops: [(&str, fn(&mut Rig, Editor)); 5] = [
+        ("stop", |r, _| r.e.stop_window_phones()),
+        ("a cover", |r, _| {
             r.e.computer_cover_all_screens();
         }),
-        ("blackout", |r| r.e.project.blackout = true),
-        ("show mode", |r| r.e.show_mode = true),
-        ("another show", |r| {
-            let mut next = Editor::new(demo_project(), None);
+        ("blackout", |r, _| r.e.project.blackout = true),
+        ("show mode", |r, _| r.e.show_mode = true),
+        ("another show", |r, mut next| {
             next.adopt_services(&mut r.e);
             r.e = next;
         }),
     ];
     for (what, stop) in stops {
         let mut r = rig();
+        // Made before the presses: making it takes longer than a press waits on a slow computer.
+        let next = Editor::new(demo_project(), None);
         let id = r.own_window_on_wall();
         let a = r.a.clone();
         let named = format!(r#"{{"screen":"{id}"}}"#);
@@ -546,7 +549,7 @@ fn presses_that_wait_are_never_done_once_the_computer_says_stop() {
             r.act(&a, "/api/window/tap", &tap);
         }
         assert_eq!(r.e.window_remote.waiting.len(), 4, "{what}");
-        stop(&mut r);
+        stop(&mut r, next);
         r.e.window_brakes();
         r.until("every answer", |r| r.e.window_remote.waiting.is_empty());
         assert_eq!(r.said(&a), Some(Err(ERR_CALLED_OFF.into())), "{what}");

@@ -47,14 +47,28 @@ fn open(dir: &Path) -> Editor {
     .unwrap()
 }
 
+/// Puts lumap's fonts and colours on in the first frame, which draws nothing: text drawn before
+/// they are there has no letters.
+fn themed(ui: &egui::Ui) -> bool {
+    let first = ui.ctx().cumulative_frame_nr() == 0;
+    if first {
+        theme::apply(ui.ctx());
+        ui.ctx().request_repaint();
+    }
+    !first
+}
+
 fn harness(editor: Editor) -> Harness<'static, Editor> {
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(640.0, 900.0))
         .build_ui_state(
-            |ui, editor: &mut Editor| ask(ui.ctx(), editor, false),
+            |ui, editor: &mut Editor| {
+                if themed(ui) {
+                    ask(ui.ctx(), editor, false);
+                }
+            },
             editor,
         );
-    theme::apply(&h.ctx);
     h.run_steps(3);
     h
 }
@@ -91,6 +105,9 @@ fn a_rule_that_waits_says_so_on_its_card_and_opens_the_question() {
         .with_size(egui::Vec2::new(560.0, 1400.0))
         .build_ui_state(
             |ui, editor: &mut Editor| {
+                if !themed(ui) {
+                    return;
+                }
                 let rule = editor.project.rules[0].clone();
                 if rule_notice(ui, editor, &rule) {
                     editor.ask_here_now();
@@ -98,7 +115,6 @@ fn a_rule_that_waits_says_so_on_its_card_and_opens_the_question() {
             },
             editor,
         );
-    theme::apply(&h.ctx);
     h.run_steps(3);
     assert!(h.query_by_label("Waiting for you").is_some());
     assert!(h.state().here_questions().is_empty());
@@ -137,11 +153,12 @@ fn the_card_keeps_a_pasted_token_here_and_takes_a_yes_back() {
         .with_size(egui::Vec2::new(560.0, 1400.0))
         .build_ui_state(
             |ui, editor: &mut Editor| {
-                super::super::controllers_smart_home::smart_home_card(ui, editor);
+                if themed(ui) {
+                    super::super::controllers_smart_home::smart_home_card(ui, editor);
+                }
             },
             editor,
         );
-    theme::apply(&h.ctx);
     h.run_steps(3);
     h.get_by_label("Access token ha").focus();
     h.run_steps(2);
@@ -169,11 +186,12 @@ fn card_with_the_lab(editor: Editor) -> (Card, Lab) {
         .with_size(egui::Vec2::new(560.0, 1400.0))
         .build_ui_state(
             |ui, editor: &mut Editor| {
-                super::super::controllers_smart_home::smart_home_card(ui, editor);
+                if themed(ui) {
+                    super::super::controllers_smart_home::smart_home_card(ui, editor);
+                }
             },
             editor,
         );
-    theme::apply(&h.ctx);
     let lab = Lab::default();
     h.ctx
         .add_plugin(plugin::LabPlugin::new(std::sync::Arc::clone(&lab)));

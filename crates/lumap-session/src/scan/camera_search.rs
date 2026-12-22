@@ -376,7 +376,7 @@ pub(super) fn stripe_for(across: u32, seen: u32) -> u32 {
 pub(super) struct Lit<'a> {
     pub(super) white: &'a Gray,
     pub(super) black: &'a Gray,
-    pub(super) lit: &'a Gray,
+    pub(super) footprint: &'a Gray,
     /// How many camera pixels wide the light is, and how many projector pixels.
     pub(super) wide: (u32, u32),
 }
@@ -387,7 +387,7 @@ pub(super) struct Lit<'a> {
 pub(super) fn sharpness(photo: &Gray, on: &Lit<'_>, stripe: u32) -> Option<f64> {
     let size = (photo.width, photo.height);
     let same = |g: &Gray| (g.width, g.height) == size && g.is_consistent();
-    if !(same(on.white) && same(on.black) && same(on.lit)) {
+    if !(same(on.white) && same(on.black) && same(on.footprint)) {
         return None;
     }
     let scale = f64::from(on.wide.0) / f64::from(on.wide.1.max(1));
@@ -401,7 +401,7 @@ pub(super) fn sharpness(photo: &Gray, on: &Lit<'_>, stripe: u32) -> Option<f64> 
         let (left, y) = (cx * long, cy * ROWS);
         let (mut least, mut most, mut full) = (255u8, 0u8, 0.0);
         for x in left..left + long {
-            if on.lit.get(x, y) == 0 {
+            if on.footprint.get(x, y) == 0 {
                 return [UNKNOWN; 4];
             }
             let v = photo.get(x, y);

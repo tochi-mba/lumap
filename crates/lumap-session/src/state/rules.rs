@@ -782,6 +782,34 @@ impl Editor {
         self.persist_held();
     }
 
+    /// Lights up what `surface` names in `rgb` from the first of `time` to the second.
+    fn flash_surface(
+        &mut self,
+        surface: &str,
+        rgb: [u8; 3],
+        time: (f64, f64),
+        notes: &mut Vec<String>,
+    ) {
+        if self.project.blackout {
+            notes.push("the room is blacked out".into());
+            return;
+        }
+        let targets = self.flash_targets(surface);
+        if targets.is_empty() {
+            notes.push(format!("there is no surface called \"{}\"", surface.trim()));
+        }
+        for id in targets {
+            self.rules.flashes.retain(|f| f.surface != id);
+            self.rules.flashes.push(SurfaceFlash {
+                surface: id,
+                rgb,
+                from: time.0,
+                until: time.1,
+            });
+        }
+        self.invalidate_frame_scenes();
+    }
+
     /// The actions that change the room's pictures: surfaces, flashes, atmospheres, pieces
     /// and the pet.
     fn execute_room_action(
@@ -825,25 +853,8 @@ impl Editor {
                 rgb,
                 duration_ms,
             } => {
-                if self.project.blackout {
-                    notes.push("the room is blacked out".into());
-                    return;
-                }
-                let targets = self.flash_targets(surface);
-                if targets.is_empty() {
-                    notes.push(format!("there is no surface called \"{}\"", surface.trim()));
-                }
                 let seconds = f64::from((*duration_ms).clamp(200, 15_000)) / 1000.0;
-                for id in targets {
-                    self.rules.flashes.retain(|f| f.surface != id);
-                    self.rules.flashes.push(SurfaceFlash {
-                        surface: id,
-                        rgb: *rgb,
-                        from: now_s,
-                        until: now_s + seconds,
-                    });
-                }
-                self.invalidate_frame_scenes();
+                self.flash_surface(surface, *rgb, (now_s, now_s + seconds), notes);
             }
             // Through the bus, so a show that has the room refuses it as it refuses the
             // companion's changes, and a manual override keeps rules away from the scene.

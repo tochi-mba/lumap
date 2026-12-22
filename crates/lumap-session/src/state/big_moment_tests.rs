@@ -2,8 +2,8 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::super::command_bus::{Actor, Command, CommandEnvelope};
 use super::*;
+use lumap_core::command::{Actor, Command, CommandEnvelope};
 use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::project::{demo_project, RoomTuning, Source};
 use lumap_core::rules::{Rule, RuleAction, RuleTrigger};

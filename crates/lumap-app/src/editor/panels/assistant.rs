@@ -114,7 +114,14 @@ pub fn show(
                         let prompt = assistant.prompt.clone();
                         assistant.start_run(editor, &settings.assistant, prompt);
                     }
-                    if ui.small_button("Pre-flight check").clicked() {
+                    if ui
+                        .small_button("Pre-flight check")
+                        .on_hover_text(
+                            "Looks for what would go wrong if you went live now, and lists it \
+                             here. It changes nothing and does not ask Claude.",
+                        )
+                        .clicked()
+                    {
                         let v = crate::editor::assistant_tools::preflight_check(editor, "");
                         assistant.record_phone_event("preflight", "Pre-flight", &v.summary);
                         assistant.steps.push(("Pre-flight check".into(), v.summary));

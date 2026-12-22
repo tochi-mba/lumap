@@ -207,7 +207,7 @@ fn sharp_stripes_keep_their_contrast_and_soft_ones_do_not() {
     let on = Lit {
         white: &white,
         black: &black,
-        lit: &lit,
+        footprint: &lit,
         wide: (128, 128),
     };
     let stripes = |light: u8, dark: u8| {

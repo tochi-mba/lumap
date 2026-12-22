@@ -177,18 +177,12 @@ fn shape(kind: SuggestionKind, outline: &[Vec2]) -> Option<(Quad, Vec<Mask>)> {
     if outline.iter().any(|p| !p.is_finite()) || polygon_area(outline) < 1e-9 {
         return None;
     }
-    match (kind, outline) {
-        (SuggestionKind::Quad, &[a, b, c, d]) => Some((
-            Quad {
-                corners: [a, b, c, d],
-            },
-            Vec::new(),
-        )),
-        _ => {
-            let (quad, local) = bounding_quad(outline)?;
-            Some((quad, vec![Mask::window(local)]))
-        }
+    if let (SuggestionKind::Quad, &[a, b, c, d]) = (kind, outline) {
+        let corners = [a, b, c, d];
+        return Some((Quad { corners }, Vec::new()));
     }
+    let (quad, local) = bounding_quad(outline)?;
+    Some((quad, vec![Mask::window(local)]))
 }
 
 /// The surface `found` becomes, still without a name of its own. With `guard` its sides that run

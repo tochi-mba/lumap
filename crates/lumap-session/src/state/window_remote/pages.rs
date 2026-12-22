@@ -400,7 +400,8 @@ impl Editor {
             surface_id: surface,
             payload: failed.page.href().to_string(),
             title: None,
-            policy_override: None,
+            // The person at the computer asked for it on this surface now: no queue, no question.
+            policy_override: Some(lumap_core::cast_rules::ConflictPolicy::AutoReplaceExisting),
             now_s,
         })?;
         self.window_remote.pages.failed = None;
@@ -515,7 +516,7 @@ impl Editor {
         );
         screens.set_picker_open(self.lists_windows());
         match put {
-            Ok(screen) => self.page_is_on(&o, screen, window),
+            Ok(screen) => self.page_is_on(&o, &screen, window),
             Err(why) => {
                 self.window_remote.close_window(window);
                 self.page_failed(o, why);
@@ -523,7 +524,7 @@ impl Editor {
         }
     }
 
-    fn page_is_on(&mut self, o: &Opening, screen: String, window: OpenedWindow) {
+    fn page_is_on(&mut self, o: &Opening, screen: &str, window: OpenedWindow) {
         let now = self.window_remote.clock;
         let page = Page {
             window,
@@ -543,14 +544,14 @@ impl Editor {
             let grant = w.grants.entry(who.clone()).or_default();
             grant
                 .windows
-                .insert(screen.clone(), (window.hwnd, window.pid));
+                .insert(screen.to_string(), (window.hwnd, window.pid));
         }
-        w.pages.open.insert(screen.clone(), page);
-        let app = match self.project.source(&screen).map(|s| &s.kind) {
+        w.pages.open.insert(screen.to_string(), page);
+        let app = match self.project.source(screen).map(|s| &s.kind) {
             Some(SourceKind::Screen(share)) => share.app.clone(),
             _ => String::new(),
         };
-        self.remember_shared(&screen, &app, true);
+        self.remember_shared(screen, &app, true);
         let text = format!("{} is on the wall.", o.page.site());
         self.status.clone_from(&text);
         if o.page.usually_protected() {

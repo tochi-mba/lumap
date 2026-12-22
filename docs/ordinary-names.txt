@@ -1358,7 +1358,9 @@ Party
 Passes
 Paste & Send Clipboard
 Paste another to replace it
+Paste its link
 Paste surface here
+Pasting what you copied...
 Path
 Path to folder or file
 Patrol speed
@@ -1450,6 +1452,8 @@ Power & battery
 Power mode
 Power settings
 Power: battery low
+Pre-flight
+Pre-flight check
 Precise
 Presence & Boundaries
 Presence changes
@@ -1822,6 +1826,7 @@ Show group
 Show inspector
 Show is running
 Show it
+Show it again
 Show it on the wall
 Show keyboard shortcuts
 Show length
@@ -1854,6 +1859,7 @@ Show the room's edges
 Show the start page when lumap opens
 Show the trouble spots
 Show the Wi-Fi
+Show them again
 Show this page when lumap opens
 Show this take in its folder
 Show track progress
