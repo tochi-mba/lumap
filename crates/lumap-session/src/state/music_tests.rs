@@ -324,6 +324,8 @@ fn making_a_show_listens_to_the_music_first_and_is_one_undo_step() {
     let (mut e, out) = editor(0.0);
     e.add_songs(&["one.flac", "two.flac"].map(PathBuf::from));
     settle(&mut e);
+    // As in a show saved before anybody listened to its songs.
+    e.project.beatmap = lumap_core::beatmap::Beatmap::default();
     let before = e.project.clone();
     assert!(!e.has_made_show());
     // Two one-minute songs crossfading over four seconds: a 90-second show cuts the music.

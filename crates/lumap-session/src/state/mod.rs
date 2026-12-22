@@ -832,7 +832,7 @@ pub mod ambient_room;
 pub mod ambient_snapshots;
 pub mod ambient_studio;
 pub mod av_sync;
-mod beat;
+pub mod beat;
 pub mod bedside_dock;
 pub mod big_moment;
 mod camera_zones;

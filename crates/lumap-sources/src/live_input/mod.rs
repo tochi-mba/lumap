@@ -32,13 +32,30 @@ pub mod web_page;
 /// a windowed app on Windows, where a console child would otherwise pop up its own black
 /// terminal, possibly over a projector.
 pub fn background(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    quiet_command(program, false)
+}
+
+/// A [`background`] command for work nobody waits for with a finger on GO, like listening to a
+/// song: on Windows the program runs below everything else, so pictures and sound go first.
+pub fn unhurried(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    quiet_command(program, true)
+}
+
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn quiet_command(program: impl AsRef<std::ffi::OsStr>, unhurried: bool) -> std::process::Command {
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut command = std::process::Command::new(program);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        let priority = if unhurried {
+            BELOW_NORMAL_PRIORITY_CLASS
+        } else {
+            0
+        };
+        command.creation_flags(CREATE_NO_WINDOW | priority);
     }
     command
 }

@@ -1,6 +1,9 @@
 //! The slow parts of a show's music, off the editor's thread: asking what a picked file is
 //! (how long, what it is called) and listening to every song for its tempo, bars, loud
 //! passages and parts. The editor starts a job and polls for its report; it never waits for a file.
+//!
+//! A song that was only just added is listened to by itself, one song at a time
+//! ([`ShowMaker::hear`]); see `showmaker/hearing.rs`.
 
 use crate::audio::listen::HeardDetail;
 use crate::audio::{Ear, Ffmpeg};
@@ -11,6 +14,10 @@ use lumap_core::soundtrack::{Soundtrack, Track};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
+
+mod hearing;
+
+use hearing::{Hearing, Turn};
 
 /// A file picked as a song: where it is, and the path the project will keep for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,11 +50,20 @@ pub enum Report {
         /// keep: the show can then be made again without listening.
         beats: Vec<SongBeat>,
     },
+    /// A song that was listened to by itself ([`ShowMaker::hear`]) and has a beat to keep. One
+    /// that could not be heard is not reported: [`ShowMaker::why_unheard`] says why.
+    Heard {
+        /// The file that was listened to.
+        file: PathBuf,
+        /// What was heard in it.
+        beat: Box<SongBeat>,
+    },
 }
 
 enum Message {
     Doing(String),
     Done(u64, Report),
+    Heard(PathBuf, Result<Box<SongBeat>, String>),
 }
 
 /// Runs the jobs and holds what they are doing for the interface.
@@ -58,6 +74,10 @@ pub struct ShowMaker {
     busy: usize,
     /// The newest listening job: an older one's score is out of date.
     listening: u64,
+    /// The songs listened to by themselves.
+    hearing: Hearing,
+    /// Whose turn it is to listen, and what was heard last.
+    turn: Turn,
     /// What is being worked on now, while something is.
     pub doing: Option<String>,
 }
@@ -78,12 +98,21 @@ impl ShowMaker {
             rx,
             busy: 0,
             listening: 0,
+            hearing: Hearing::default(),
+            turn: Turn::default(),
             doing: None,
         }
     }
 
-    /// True while a job runs.
+    /// True while anything runs, also a song that is listened to by itself: its report wants
+    /// picking up.
     pub fn busy(&self) -> bool {
+        self.making() || self.hearing.now().is_some()
+    }
+
+    /// True while songs are read or a show is made: another one has to wait. A song listened to
+    /// by itself holds nobody up.
+    pub fn making(&self) -> bool {
         self.busy > 0
     }
 
@@ -122,7 +151,19 @@ impl ShowMaker {
     /// `seconds` long. Reports [`Report::Score`]; a newer call makes an older one's report
     /// vanish.
     pub fn listen(&mut self, soundtrack: &Soundtrack, base: &Path, seconds: f64) {
-        self.listen_with(soundtrack, base, seconds, Vec::new());
+        self.listen_with(soundtrack, base, seconds, Vec::new(), true);
+    }
+
+    /// As [`ShowMaker::listen`], but only to the songs `kept` has nothing of (by track), and a
+    /// song that is being listened to by itself right now is not listened to twice.
+    pub fn listen_to_the_rest(
+        &mut self,
+        soundtrack: &Soundtrack,
+        base: &Path,
+        seconds: f64,
+        kept: Vec<Option<HeardDetail>>,
+    ) {
+        self.listen_with(soundtrack, base, seconds, kept, false);
     }
 
     /// Listens to song `track` of `soundtrack` again, taking the others as `kept` has them
@@ -140,7 +181,7 @@ impl ShowMaker {
         if let Some(slot) = kept.get_mut(track) {
             *slot = None;
         }
-        self.listen_with(soundtrack, base, seconds, kept);
+        self.listen_with(soundtrack, base, seconds, kept, true);
     }
 
     fn listen_with(
@@ -149,12 +190,14 @@ impl ShowMaker {
         base: &Path,
         seconds: f64,
         kept: Vec<Option<HeardDetail>>,
+        afresh: bool,
     ) {
         self.listening += 1;
         let job = self.listening;
         let mut whole = soundtrack.clone();
         whole.length = None;
         let base = base.to_path_buf();
+        let turn = self.turn.clone();
         self.run("Listening to the music", move |tx, ear| {
             let count = whole.tracks.len();
             let (mut heard, mut failed, mut fresh) = (Vec::new(), Vec::new(), Vec::new());
@@ -175,7 +218,7 @@ impl ShowMaker {
                     heard.push(None);
                     continue;
                 }
-                match ear.hear_detail(&crate::resolve(&track.path, &base)) {
+                match turn.hear(ear, &crate::resolve(&track.path, &base), afresh) {
                     Ok(h) => heard.push(Some(h)),
                     Err(e) => {
                         failed.push(e.to_string());
@@ -216,6 +259,7 @@ impl ShowMaker {
                         out.push(report);
                     }
                 }
+                Message::Heard(file, heard) => out.extend(self.hearing.done(file, heard)),
             }
         }
         if self.busy == 0 {
@@ -263,6 +307,7 @@ pub fn song_beat(path: &str, heard: &HeardDetail) -> SongBeat {
                 ..*p
             })
             .collect(),
+        moved_cuts: Vec::new(),
     }
 }
 
