@@ -1,6 +1,7 @@
 //! Camera learn on the Camera card: say whether it is a sign or a zone, get ready, do it three
 //! times, and say whether what lumap saw is what you meant. Only a yes ties it to anything, and
-//! nothing in the show happens meanwhile.
+//! nothing in the show happens meanwhile, but that a switch held on by a sign or a zone goes off
+//! when it is let go.
 
 use super::super::super::Editor;
 use super::try_hand::HandNews;

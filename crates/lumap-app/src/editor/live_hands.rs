@@ -40,6 +40,9 @@ pub(super) struct HandsAtWork {
     fist: Fist,
     /// How long a pinch has been held, for what it is mapped to.
     pinch: Held,
+    /// The signs and zones that began while something was taught and still go on. The show never
+    /// heard them, so it is not told either when they are let go.
+    pub(super) unheard: Vec<CamKey>,
     /// What a camera that does not date its pictures is timed from.
     since: Option<Instant>,
     /// Something follows hands in this frame.

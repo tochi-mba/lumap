@@ -10,6 +10,7 @@ use crate::editor::panels::steps::camera_learn::{
 use crate::editor::panels::steps::try_hand::HandNews;
 use egui_kittest::kittest::NodeT;
 use lumap_core::cammap::{CamKey, CamMapping, Gesture};
+use lumap_core::midimap::MidiMode;
 use lumap_core::project::Zone;
 use lumap_session::hand_sight::HandSight;
 use lumap_session::vision::Seen;
@@ -196,4 +197,104 @@ fn the_camera_is_not_taught_to_start_a_recording() {
     settle(&mut h);
     assert!(h.get_by_label(LEARN).accesskit_node().is_disabled());
     assert!(h.query_by_label(NO_RECORDING).is_some());
+}
+
+/// The card of a show in which an open hand holds the Blackout.
+fn blackout_by_hand() -> Harness<'static, LumapApp> {
+    let mut h = card();
+    let map = &mut h.state_mut().editor.project.camera.map;
+    map.learn(sign(Gesture::OpenPalm), "/show/blackout", MidiMode::Switch);
+    settle(&mut h);
+    h
+}
+
+fn black(h: &Harness<'static, LumapApp>) -> bool {
+    h.state().editor.project.blackout
+}
+
+const PALM: Option<Gesture> = Some(Gesture::OpenPalm);
+
+#[test]
+fn a_blackout_held_by_a_sign_ends_when_it_is_let_go_while_teaching() {
+    let _settings = settings_guard();
+    let mut h = blackout_by_hand();
+    // The same hand holds the brightness up, which no teaching may turn down.
+    let map = &mut h.state_mut().editor.project.camera.map;
+    map.learn(sign(Gesture::OpenPalm), "/show/master", MidiMode::Fader);
+    tell(&mut h, 10.0, 0.0, PALM);
+    assert!(black(&h));
+    click(&mut h, LEARN);
+    tell(&mut h, 10.25, 0.0, PALM);
+    assert!(black(&h), "it is still held");
+    click(&mut h, A_SIGN);
+    tell(&mut h, 10.5, 0.0, PALM);
+    assert!(black(&h), "it is still held");
+    tell(&mut h, 10.75, 0.0, None);
+    assert!(h.state().editor.cam_learn.is_some(), "still teaching");
+    assert!(!black(&h), "let go, and the wall stayed dark");
+    assert!(h.state().editor.project.master > 0.99);
+
+    // Made again while it is taught, and still made when that ends: never on by itself.
+    tell(&mut h, 11.0, 0.0, PALM);
+    assert!(!black(&h));
+    click(&mut h, CANCEL);
+    tell(&mut h, 11.25, 0.0, PALM);
+    assert!(!black(&h));
+    // Let go and made anew, it holds the Blackout as before.
+    tell(&mut h, 11.5, 0.0, None);
+    tell(&mut h, 11.75, 0.0, PALM);
+    assert!(black(&h));
+    tell(&mut h, 12.0, 0.0, None);
+    assert!(!black(&h));
+}
+
+#[test]
+fn a_sign_made_only_while_teaching_never_ends_a_blackout_somebody_pressed() {
+    let _settings = settings_guard();
+    let mut h = blackout_by_hand();
+    click(&mut h, LEARN);
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(black(&h));
+    tell(&mut h, 10.0, 0.0, PALM);
+    tell(&mut h, 10.25, 0.0, None);
+    assert!(black(&h), "let go while it is taught");
+
+    // Let go only after the teaching has ended.
+    tell(&mut h, 10.5, 0.0, PALM);
+    click(&mut h, CANCEL);
+    tell(&mut h, 10.75, 0.0, PALM);
+    tell(&mut h, 11.0, 0.0, None);
+    assert!(black(&h), "let go after it was taught");
+
+    // The camera stops while the sign is made.
+    click(&mut h, LEARN);
+    tell(&mut h, 11.25, 0.0, PALM);
+    h.state_mut().let_go(&mut Seen::default());
+    assert!(black(&h), "the camera stopped");
+
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(!black(&h));
+}
+
+#[test]
+fn b_ends_a_blackout_a_sign_still_holds_while_teaching() {
+    let _settings = settings_guard();
+    let mut h = blackout_by_hand();
+    tell(&mut h, 10.0, 0.0, PALM);
+    assert!(black(&h));
+    click(&mut h, LEARN);
+    tell(&mut h, 10.25, 0.0, PALM);
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(!black(&h));
+    // The hand is still there, while it is taught and after: the wall stays lit.
+    tell(&mut h, 10.5, 0.0, PALM);
+    assert!(!black(&h));
+    click(&mut h, CANCEL);
+    tell(&mut h, 10.75, 0.0, PALM);
+    assert!(!black(&h));
+    tell(&mut h, 11.0, 0.0, None);
+    assert!(!black(&h));
 }

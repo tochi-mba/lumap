@@ -10,6 +10,7 @@ use eframe::egui;
 use live_camera_osc::floats_text;
 use lumap_core::cammap::{CamEvent, CamKey, PRESS_AT};
 use lumap_core::geom::Vec2;
+use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::warp::WarpKind;
 use lumap_session::state::game_dev::OscDir;
 use lumap_vision::Gray;
@@ -256,6 +257,7 @@ impl LumapApp {
     }
 
     /// Zones and gestures: while one is taught it is only counted, otherwise what changed is sent.
+    /// A switch that was held on when the teaching began (a Blackout) still ends when it is let go.
     pub(super) fn camera_events(&mut self, seen: &vision::Seen) {
         let mut events: Vec<CamEvent> = seen
             .zones
@@ -272,28 +274,65 @@ impl LumapApp {
             // A live show answers people; the card that ends the teaching is not on the screen.
             self.editor.cam_learn = None;
         }
+        let clock = self.editor.sources.time();
         if let Some(learn) = &mut self.editor.cam_learn {
             let picture = self.live.hands.picture(seen, Instant::now());
             if learn.hear(&pressed, picture) {
                 self.editor.status = panels::steps::camera_learn::ASKS.into();
             }
-            self.live.previous = events;
+            let mut let_go = self.camera_patches(&events, &[]);
+            let_go.retain(|patch| patch.value == ParamValue::Bool(false));
+            self.send_camera_patches(&let_go, clock);
+            self.remember(events);
             return;
         }
-        let clock = self.editor.sources.time();
         // The automations hear of every press, tied to something with Camera learn or not.
         self.editor.dispatch_camera_rules(&pressed, clock);
         self.editor.note_room_levels(&events, clock);
-        self.send_camera_patches(&events, &pressed, clock);
-        self.live.previous = events;
+        let patches = self.camera_patches(&events, &pressed);
+        self.send_camera_patches(&patches, clock);
+        self.remember(events);
     }
 
-    /// Sends what Camera learn has tied to the zones and gestures that changed.
-    fn send_camera_patches(&mut self, events: &[CamEvent], pressed: &[CamEvent], clock: f64) {
+    /// What Camera learn has tied to the zones and gestures that changed. One the show never heard
+    /// turned no switch on, so letting go of it turns none off: a Blackout somebody pressed stays.
+    fn camera_patches(&self, events: &[CamEvent], pressed: &[CamEvent]) -> Vec<ParamPatch> {
         let map = &self.editor.project.camera.map;
-        for patch in map.patches(&self.live.previous, events, pressed) {
-            self.editor.handle_control(&patch, clock);
+        let mut patches = Vec::new();
+        for event in events {
+            let changed = map.patches(&self.live.previous, std::slice::from_ref(event), pressed);
+            let unheard = self.live.hands.unheard.contains(&event.key);
+            patches.extend(
+                changed
+                    .into_iter()
+                    .filter(|patch| !(unheard && patch.value == ParamValue::Bool(false))),
+            );
         }
+        patches
+    }
+
+    fn send_camera_patches(&mut self, patches: &[ParamPatch], clock: f64) {
+        for patch in patches {
+            self.editor.handle_control(patch, clock);
+        }
+    }
+
+    /// Keeps the readings `events` for the next report to be compared with, and which of them
+    /// began while something was taught.
+    fn remember(&mut self, events: Vec<CamEvent>) {
+        let on = |events: &[CamEvent], key: &CamKey| {
+            events.iter().any(|e| e.key == *key && e.value >= PRESS_AT)
+        };
+        let unheard = &mut self.live.hands.unheard;
+        unheard.retain(|key| on(&events, key));
+        if self.editor.cam_learn.is_some() {
+            let previous = &self.live.previous;
+            let begun = events
+                .iter()
+                .filter(|e| e.value >= PRESS_AT && !on(previous, &e.key));
+            unheard.extend(begun.map(|e| e.key.clone()));
+        }
+        self.live.previous = events;
     }
 
     /// The camera stopped, froze or is not watched any more: whatever a zone or a hand held (a
@@ -311,8 +350,9 @@ impl LumapApp {
             .collect();
         let clock = self.editor.sources.time();
         self.live.presses.let_go();
-        self.send_camera_patches(&nothing, &[], clock);
-        self.live.previous = nothing;
+        let patches = self.camera_patches(&nothing, &[]);
+        self.send_camera_patches(&patches, clock);
+        self.remember(nothing);
         if held {
             self.editor.status =
                 "The camera stopped, so what a hand or a zone was holding is let go.".into();

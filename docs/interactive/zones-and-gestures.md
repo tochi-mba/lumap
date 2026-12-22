@@ -45,7 +45,8 @@ an address such as `/cue/go` under *Details: any camera address*. Press *Learn a
    the one that names another sign it saw, or *Do it again*. Nothing is tied to anything before you
    say so, and Undo takes it back.
 
-Nothing in the show answers a zone or a sign meanwhile. *Cancel camera learn* ends it, and so does
+Nothing in the show answers a zone or a sign meanwhile. Only a switch one of them held on when you
+began, such as a blackout, still ends when it is let go. *Cancel camera learn* ends it, and so does
 going live. It also waits for your hands while *Try your hands* is open. The camera cannot be taught
 to start a recording: use R or the Recording card. Any parameter's right-click menu has *Camera
 Learn (zone / gesture)* for the same thing; you teach it on the *Camera* card. Each mapping is listed with *Forget*.
