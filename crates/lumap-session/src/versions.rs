@@ -10,7 +10,8 @@
 //!
 //! What is promised, as this is people's own work:
 //! - A copy is written whole or not at all: a file beside it first, then renamed.
-//! - A copy that cannot be made never stops a save, and is said ([`NO_COPY`]).
+//! - A copy that cannot be made never stops a save, and is said ([`NO_COPY`]). But for one: a file
+//!   that does not open is never written over before a copy of it is kept ([`NEVER_OVER`]).
 //! - Nothing is kept, listed or deleted through a link: the folder is a real one beside the show.
 //! - The copies say whose they are. A show saved over another's file starts a list of its own;
 //!   the other's stay, listed apart, as those of the show the file held before.
@@ -49,6 +50,12 @@ const ABOUT: &str = "about-this-folder.toml";
 pub const NO_COPY: &str =
     "lumap could not keep an earlier version of this show. Saving still works, but there may be \
      nothing to go back to:";
+
+/// What the refusal to save over a file that does not open, and of which no copy could be kept,
+/// starts with; why follows.
+pub const NEVER_OVER: &str =
+    "Not saved: the file on the disk does not open, and lumap could not keep a copy of it first, \
+     so it was left as it is. Save as a copy under another name.";
 
 /// Said for a show that has no file yet.
 pub const NOT_SAVED: &str = "Save the show first: lumap keeps earlier versions beside a show's \
@@ -230,24 +237,32 @@ fn picture_beside(file: &Path) -> PathBuf {
 /// may hold it. Then it is the show as lumap writes it now, without them. A file that does not
 /// read as a show and may hold one of them is refused: nothing can tell them from the rest.
 pub fn fit_to_keep(bytes: &[u8]) -> Result<String, String> {
+    looked_at(bytes).0
+}
+
+/// [`fit_to_keep`], and whether the file opens as a show.
+fn looked_at(bytes: &[u8]) -> (Result<String, String>, bool) {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let text = std::str::from_utf8(bytes).map_err(|_| "the file is not text".to_string())?;
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return (Err("the file is not text".into()), false);
+    };
     let text = without_mark(text);
     let named = text.contains("bearer_token");
     match Project::from_toml(text) {
         Ok(mut show) => {
-            if show.take_private().is_empty() && !named {
+            let fit = if show.take_private().is_empty() && !named {
                 Ok(text.to_string())
             } else {
                 show.to_toml().map_err(|e| e.to_string())
-            }
+            };
+            (fit, true)
         }
-        Err(_) if named || text.contains("smart_home") || text.contains("safety_sources") => Err(
-            "the file held before does not read as a show and may hold an access token or a home \
-             address, which lumap never copies"
-                .into(),
-        ),
-        Err(_) => Ok(text.to_string()),
+        Err(_) if named || text.contains("smart_home") || text.contains("safety_sources") => {
+            let why = "the file held before does not read as a show and may hold an access token \
+                       or a home address, which lumap never copies";
+            (Err(why.into()), false)
+        }
+        Err(_) => (Ok(text.to_string()), false),
     }
 }
 
@@ -558,6 +573,8 @@ pub struct Before {
     at: u64,
     /// The save brings another show to this file.
     arrives: bool,
+    /// The file is there and does not open: it is not written over before a copy is kept.
+    must: bool,
 }
 
 impl Before {
@@ -571,19 +588,30 @@ impl Before {
         let at = saved
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(now, |d| d.as_secs().min(now));
-        let text = match std::fs::read(show) {
+        let (text, opens) = match std::fs::read(show) {
             // What is saved again as it is leaves nothing behind.
-            Ok(old) if old == new.as_bytes() => Ok(None),
-            Ok(old) => fit_to_keep(&old).map(Some),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(store.trouble(&e)),
+            Ok(old) if old == new.as_bytes() => (Ok(None), true),
+            Ok(old) => {
+                let (fit, opens) = looked_at(&old);
+                (fit.map(Some), opens)
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => (Ok(None), true),
+            Err(e) => (Err(format!("{} ({})", in_words(&e), show.display())), false),
         };
         Self {
             store,
             text,
             at,
             arrives,
+            must: !opens,
         }
+    }
+
+    /// True when the file does not open: [`Self::keep_around`] then never writes over it before
+    /// a copy is kept, so a save has to go through that.
+    #[must_use]
+    pub fn must_be_kept(&self) -> bool {
+        self.must
     }
 
     /// Keeps what was read. The copy, when one was made.
@@ -603,14 +631,21 @@ impl Before {
     /// Keeps what was read, then runs `save`. The outer answer is how the save went, the inner
     /// one how the copy did. A save that fails takes its copy back, which may have had the last
     /// room on the disk, and is tried once more; when it then works, what the file held is kept
-    /// again from memory, so it never goes without a word.
+    /// again from memory, so it never goes without a word. A file that does not open is only
+    /// written over once its copy is on the disk: without one, `save` is not run.
     pub fn keep_around(
         &self,
         mut save: impl FnMut() -> Result<(), String>,
     ) -> Result<Result<(), String>, String> {
         let mut made = self.keep();
+        if self.must {
+            if let Err(why) = &made {
+                return Err(format!("{NEVER_OVER} Why: {why}."));
+            }
+        }
         let mut written = save();
-        if written.is_err() {
+        // The copy of a file that does not open stays while the file may still go.
+        if written.is_err() && !self.must {
             if let Ok(Some(copy)) = &made {
                 take_back(copy);
                 written = save();

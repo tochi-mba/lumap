@@ -166,7 +166,7 @@ impl Editor {
         // Edits nobody has saved wait in the autosave: bringing them back must not turn the
         // projector back to how it was before the show.
         let auto = crate::autosave::autosave_path(&path);
-        if auto.is_file() {
+        if auto.is_file() && !self.is_opened_autosave(&auto) {
             if let Err(e) = put_into(&auto) {
                 log::warn!("what was changed live is not in the autosave: {e}");
             }

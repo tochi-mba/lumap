@@ -198,6 +198,9 @@ pub struct Editor {
     /// The autosave this editor brought back, with the mark it had then: its own to delete
     /// once saved, unless another editor has written over it since.
     pub autosave_adopted: Option<(PathBuf, Option<String>)>,
+    /// The autosave opened in place of a show whose file does not open, where it is now, with
+    /// its mark: never written over, and deleted once the show is saved.
+    pub autosave_opened: Option<(PathBuf, Option<String>)>,
     /// True while this editor's autosave waits because another window's is in its place and
     /// could not be set aside (said once on the status line).
     pub autosave_held: bool,
@@ -547,6 +550,7 @@ impl Editor {
             autosaved: None,
             autosave_id: autosave::writer_id(),
             autosave_adopted: None,
+            autosave_opened: None,
             autosave_held: false,
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),

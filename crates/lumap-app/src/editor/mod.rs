@@ -810,7 +810,7 @@ impl LumapApp {
         if self.editor.path.is_some() {
             match self.editor.save() {
                 Ok(()) => self.note_recent(),
-                Err(e) => self.panels.error = Some(e),
+                Err(e) => self.could_not_save(e),
             }
         } else if self.editor.show_mode {
             self.save_live();

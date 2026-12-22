@@ -124,6 +124,43 @@ fn a_copy_that_cannot_be_made_never_stops_a_save_and_is_said_once() {
 }
 
 #[test]
+fn a_file_that_does_not_open_is_never_saved_over_without_a_copy() {
+    let private = b"[[smart_home.targets]\n".as_slice();
+    for (held, live) in [
+        (private, false),
+        (private, true),
+        (&[0xff, 0xfe, 0x00][..], false),
+    ] {
+        let (dir, path, mut e) = saved();
+        assert!(e.edit(|p| p.name = "mine".into()));
+        std::fs::write(&path, held).unwrap();
+        if live {
+            e.enter_show_mode();
+        }
+        let why = e.save().unwrap_err();
+        assert!(why.starts_with(versions::NEVER_OVER), "{why}");
+        assert_eq!(std::fs::read(&path).unwrap(), held, "left as it is");
+        settle(&e);
+        // Under another name it is saved, and the first file is still there.
+        let copy = dir.path().join("copy.lumap.toml");
+        e.save_as(&copy).unwrap();
+        assert_eq!(Project::load(&copy).unwrap().name, "mine");
+        assert_eq!(std::fs::read(&path).unwrap(), held);
+    }
+
+    // Nor when the copy could be made but there is nowhere to put it; with room for it, it is.
+    let (_dir, path, mut e) = saved();
+    std::fs::write(&path, "this is [not a show").unwrap();
+    std::fs::write(Store::of(&path).folder(), "in the way").unwrap();
+    assert!(e.edit(|p| p.name = "mine".into()));
+    assert!(e.save().unwrap_err().starts_with(versions::NEVER_OVER));
+    std::fs::remove_file(Store::of(&path).folder()).unwrap();
+    e.save().unwrap();
+    let kept = versions::body_of(&listed(&path)[0].file).unwrap();
+    assert_eq!(kept, "this is [not a show");
+}
+
+#[test]
 fn a_save_that_fails_leaves_no_copy_of_what_is_still_there() {
     let (_dir, path, mut e) = saved();
     let start = e.project.name.clone();

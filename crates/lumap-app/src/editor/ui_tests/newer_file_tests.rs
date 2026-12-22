@@ -1,7 +1,7 @@
 //! A show a newer lumap made is not saved over without a question, and a copy loses nothing.
 
 use super::*;
-use crate::editor::panels::newer_file::{COPY, LOSE, TITLE};
+use crate::editor::panels::newer_file::{COPY, LOSE, TITLE, TITLE_LEFT};
 use crate::editor::panels::FakeDialogs;
 
 /// The demo show with a setting of a surface that this lumap does not know, open and edited.
@@ -77,4 +77,34 @@ fn during_a_show_nothing_asks_and_a_copy_is_made_beside_it() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
     let now = h.state().editor.path.clone().unwrap();
     assert!(now != path && now.starts_with(dir.path()), "{now:?}");
+}
+
+#[test]
+fn a_file_that_does_not_open_and_cannot_be_copied_is_left_and_a_copy_is_offered() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("broken.lumap.toml");
+    let text = "[[smart_home.targets]\n";
+    std::fs::write(&path, text).unwrap();
+    let mut h = harness(Editor::new(demo_project(), Some(path.clone())));
+    h.state_mut().editor.edit(|p| p.name = "Friday".into());
+    let copy = dir.path().join("broken copy.lumap.toml");
+    h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+        save: Some(copy.clone()),
+        ..FakeDialogs::default()
+    });
+    h.state_mut().save();
+    settle(&mut h);
+    h.get_by_label(TITLE_LEFT);
+    assert!(
+        h.query_by_label(LOSE).is_none(),
+        "nothing here saves over it"
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    click(&mut h, COPY);
+    settle(&mut h);
+    assert!(h.query_by_label(TITLE_LEFT).is_none());
+    assert_eq!(h.state().editor.path.as_ref(), Some(&copy));
+    assert!(copy.is_file() && !h.state().editor.dirty);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
 }

@@ -315,6 +315,7 @@ impl LumapApp {
         let mut opened = Editor::with_cameras(Project::default(), Some(card.path.clone()), cameras);
         opened.offer_recovery(auto);
         if opened.recover() {
+            opened.hold_opened_autosave();
             let when = versions::words::in_a_sentence(&when);
             // What opening it turned off or put right is still said, after what it is.
             let more = opened

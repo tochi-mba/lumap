@@ -68,18 +68,20 @@ Fixed:
 - The parser quotes the broken line, which could hold a home's address or a camera's password.
   `parse_words` gives such a line by number only.
 
-To decide (lead or owner):
-- **Saving over a broken file of which no copy can be kept.** A save normally keeps what the file
-  held as an earlier version. It cannot when the broken file names a token, `smart_home` or
-  `safety_sources` and does not read, is not text, or cannot be read at all (locked: it may be whole).
-  The save goes ahead all the same and says so only afterwards. That is an existing promise of
-  `versions.rs` ("never stops a save"), but the card now leads people to it. Suggested: refuse to
-  save over a file that neither opens nor can be copied, and offer *Save as a copy*.
-- After *Open the autosave*, the next timed autosave (10 s) writes this window's state over that
-  autosave, as after *Recover*. Keep a copy first, or leave it?
-- "Which file am I saving to" is said once, on the status line, which goes after a few seconds; the
-  window title keeps the file's name with a `*`.
-- `doc.try_into()` errors in `repair.rs` may still quote one wrongly typed value.
+Decided by the lead and written in (not built, not run; nobody else has read this part):
+- **A file that does not open is never written over before a copy of it is kept.**
+  `Before::keep_around` (`versions.rs`) refuses, for the app, a live show and `lumap migrate`/`new`
+  alike; the app then offers *Save as a copy* (`newer_file.rs`, `Ask::Left`), and a live show goes
+  on in a copy beside it. This covers *Save and drop them* and Save As onto such a file too (Save
+  As says it as an error, without the question). A healthy file another program holds for a moment
+  counts as one that does not open: Save is refused until it can be read.
+- **The timer never writes over the autosave that was opened.** `hold_opened_autosave` makes it
+  nobody's to write over; the first timed autosave moves it to `<show>.other.autosave` with
+  `autosave::keep_aside`, the code that does so when an earlier version is opened. If it cannot be
+  moved, the timed autosave is skipped and the status line says why. A save deletes it.
+- Where the next Save writes: on the to-do `a-recent-show-that-will-not-open-is-marked`.
+
+Still open: `doc.try_into()` errors in `repair.rs` may quote one wrongly typed value.
 
 Judged by reading, for the lane to prove: the `way_out` closure should compile (`first` is not used
 after it); the one-time focus depends on the first frame; `Editor::recover` before `adopt_services`
@@ -88,10 +90,13 @@ touches nothing the services bring.
 Run first:
 1. `cargo check -p lumap-core -p lumap-session -p lumap-app --all-features --tests`
 2. `cargo nextest run -p lumap-core --all-features -E 'test(a_line_that_may_be_private)'`
-3. `cargo nextest run -p lumap-session --all-features -E 'test(/newer_file|two_windows|the_newest_version_that_reads/)'`
-4. `cargo nextest run -p lumap-app --all-features -E 'test(/not_opened_tests|opening::tests|autosave_tests|newer_file_tests|startup_tests/)'`
+3. `cargo nextest run -p lumap-session --all-features -E 'test(/newer_file|two_windows|versions|private_here/)'`
+4. `cargo nextest run -p lumap-app --all-features -E 'test(/not_opened_tests|opening::tests|autosave_tests|newer_file_tests|startup_tests|versions_tests/)'`, then `-E 'binary(cli_versions) + binary(cli)'`
 5. `cargo xtask docs` (`site/docs` is stale until then), then clippy for the three crates.
 
 Most likely not to compile or pass: `panels/start/not_opened.rs` (the closure in
 `horizontal_wrapped`); `not_opened_tests.rs` (label lookups, the details text, the status read after
 opening); `private_parts.rs`, the new test's line numbers, which rest on where `toml` puts its spans.
+
+After the lead's decisions, look here first too: `make_way_for_autosave` (the tuple pattern that
+borrows `self.autosave_opened` mutably) and `looked_at` in `versions.rs`.

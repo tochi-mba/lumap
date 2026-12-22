@@ -100,8 +100,9 @@ impl Versions {
 
 impl Editor {
     /// Writes `project` to `path` as the show's file, after a copy of what that file holds now.
-    /// A copy that cannot be made is said and stops nothing. During a show the copy is made on
-    /// a thread, from what was read before the file was written.
+    /// A copy that cannot be made is said and stops nothing, but for a file that does not open:
+    /// that one is not written over without a copy. During a show the copy is made on a thread,
+    /// from what was read before the file was written, but for such a file.
     pub(super) fn write_show(&self, path: &Path, project: &Project) -> Result<(), String> {
         let file = self.for_the_file(project);
         let new = file.to_toml().map_err(|e| e.to_string())?;
@@ -110,7 +111,7 @@ impl Editor {
         let arrives = open.is_none_or(|open| !versions::one_file(open, path));
         let before = Before::read(path, &new, arrives);
         let kept = self.kept.versions.clone();
-        if self.show_mode {
+        if self.show_mode && !before.must_be_kept() {
             file.save(path).map_err(|e| e.to_string())?;
             kept.make_aside(move || {
                 let made = before.keep().map(|_| ());

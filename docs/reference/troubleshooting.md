@@ -380,7 +380,9 @@ lumap says which file, and why, in a sentence. Nothing it offers changes or dele
   card has a button for each thing that is left: *Open the autosave from …* and *Open the
   earlier version from …* (each only when lumap has one for that file), *Choose another show*
   and *Start a new show*. What opens from an autosave or an earlier version is not saved yet:
-  the file that would not open stays as it is until you save over it. Nothing goes live and no
+  the file that would not open stays as it is until you save over it, and lumap first keeps a copy
+  of it with the earlier versions. When it cannot keep one, it does not save over the file and
+  offers *Save as a copy*. Nothing goes live and no
   projector window opens until a show has opened.
 - **When you open it from inside lumap** (the Menu, the recent list, a file dropped on the
   window, the playlist): a message says the same and what to do next, and the show that was
