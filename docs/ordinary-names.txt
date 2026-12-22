@@ -2217,7 +2217,6 @@ Waiting for the camera...
 Waiting for wall
 Waiting to join
 Waiting: not triggered yet
-Wake
 Wake after motion for
 Wake in zone
 Wake me

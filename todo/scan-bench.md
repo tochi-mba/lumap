@@ -165,3 +165,5 @@ Note (2026-12-15, room-parts): A drawn room with real depth exists since room-pa
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576): 2026-12-22: the first third is built (lumap-vision scan_bench, cargo xtask scan-bench): rooms with depth, fresh noise, the score. Left, in order: a saved baseline CI compares the same rooms with, and proof that a broken snap fails; the faults of a video stream (compression ghosts, sharpening, lag, frozen frames, sliding picture, following exposure); bounced light, gloss, lamp shadows; side wall, mouldings, disc, cylinder, patterned and near-black paint; size in cm, spill in mm, honesty of proven; the nightly 200 full-size rooms; pairs of scans with something moved.
+
+Note (2026-12-22, lumap-todos): The bench could not have seen either failure of the real scans (2026-12-22): it draws no burnt wall, no exposure that follows the picture, no compression, no glow and no light that fills only a tenth of the picture. Draw those first.

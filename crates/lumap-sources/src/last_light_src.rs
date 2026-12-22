@@ -378,7 +378,7 @@ fn looks_the_same(a: &LastLightMoment, b: &LastLightMoment) -> bool {
         && ends(a) == ends(b)
         && (0..3).all(|k| (a.day_rgb[k] - b.day_rgb[k]).abs() < 0.002)
         && (a.night_glow_level - b.night_glow_level).abs() < 1e-6
-        && a.night_glow_pos == b.night_glow_pos
+        && (0..2).all(|k| (a.night_glow_pos[k] - b.night_glow_pos[k]).abs() < 1e-6)
         && (a.over.dims_to - b.over.dims_to).abs() < 0.002
         && (a.over.path_light - b.over.path_light).abs() < 0.000_5
 }

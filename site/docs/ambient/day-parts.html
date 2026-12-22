@@ -185,6 +185,7 @@
           <li class="level-2"><a href="#see-another-hour-now">See another hour now</a></li>
           <li class="level-2"><a href="#the-day-on-one-strip">The day on one strip</a></li>
           <li class="level-2"><a href="#last-light-and-bedside-path-light">Last Light and bedside path light</a></li>
+          <li class="level-3"><a href="#when-a-show-has-the-wall">When a show has the wall</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -236,20 +237,71 @@ moment with one-click reset back to live time.</li>
 between day parts as the clock crosses boundaries.</p>
 <h2 id="last-light-and-bedside-path-light">Last Light and bedside path light <a class="heading-link" href="#last-light-and-bedside-path-light" aria-label="Link to: Last Light and bedside path light"><span aria-hidden="true">#</span></a></h2>
 <p>Add <strong>Last Light</strong> from <em>Light</em> in Design (or control its wake time from the
-<a class="term" data-term="bedside-nightstand-dock" href="../interactive/phone-remote.html#bedside-nightstand-dock">Bedside Nightstand Dock</a>) for a calm sunset
-climb up to bedtime, an optional faint floor night glow (capped safely below <code>15 %</code>), and a reversed
-<em><a class="term" data-term="sunrise-wake" href="#the-day-on-one-strip">Sunrise Wake</a></em> transition in the morning. When someone gets up after dark, the <strong>Night stand-up path
+<a class="term" data-term="bedside-nightstand-dock" href="../interactive/phone-remote.html#bedside-nightstand-dock">Bedside Nightstand Dock</a>) for a light to fall
+asleep by: a soft wash by day, a sunset that goes down by bedtime, a small amber night glow (<code>15 %</code> at
+most) and a slow morning. When someone gets up after dark, the <strong>Night stand-up path
 light</strong> rule preset (<a class="term" data-term="automation" href="automations.html">Automations</a>) or Nightstand Dock can bring up a dim warm amber
-60-second glow over whatever is on the wall, the show or the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a>; choosing the floor or
-doorway surfaces it lights is planned.</p>
-<p>Last Light goes by the computer's local time, the same clock as the parts of the day, so its climb
-comes at the bedtime you set wherever the room is and through summer time.</p>
-<p>Once the projector Last Light is on has been scanned, its sunset follows the room: the shelves and
-<a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> the scan found stay lit longest, the highest last, while the plain wall darkens from the floor
-up. Without a scan the light climbs a plain wall. With <a href="presence.html">presence</a> on and a camera
-watching, an empty room brings the evening forward: after half an hour with nobody seen the sunset
-starts early, a minute earlier for every further empty minute, and it goes back to the clock as soon
-as somebody comes in.</p>
+60-second glow over whatever the room has on the wall; choosing the floor or doorway surfaces it
+lights is planned.</p>
+<h3 id="when-a-show-has-the-wall">When a show has the wall <a class="heading-link" href="#when-a-show-has-the-wall" aria-label="Link to: When a show has the wall"><span aria-hidden="true">#</span></a></h3>
+<p>Evening wind-down, its sleep and the Path Light belong to the room, not to a show. Live, they apply
+only while the <a class="term" data-term="ambient-scene" href="room-switch.html">ambient scene</a> has the wall, whether <em>Auto</em>, <em><a class="term" data-term="on-now" href="room-switch.html#the-switch">On Now</a></em> or the start of the room put it
+there. A scene that fades in over a show has it once the show is gone from under it. That is how a
+room started with the computer spends its evening, so it warms and dims, falls asleep after the
+stillness you set, and shows the Path Light.</p>
+<p>Anything else that is live is a show, and the night leaves it alone: no warming, no dimming, no sleep
+and no glow, even with the wind-down switched on by hand. That covers a running <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list, a list held
+on its last cue, a show of one cue, a song of the show, a show you play by hand with no cues, and a
+look with no ambient scene. While it waits, a wind-down that is on says <em>Wind-down: On, waiting for
+the show to end</em>, and the Nightstand Dock's Path Light says <em>Not during a
+show</em>. Once the ambient scene comes back by itself after a show, the room has the wall again. While
+you edit, the night shows on the wall, except while an effect is being tried on it or the cue list or
+a song of the show plays.</p>
+<ul>
+<li><strong>A show that starts over a sleeping room:</strong> the night lets go at once. Master and <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> are
+exactly as the show sets them, and nothing of the show is dimmed. The scene that leaves keeps the
+brightness and the <a class="term" data-term="warmth" href="../design/library.html#light-and-set-up">warmth</a> the night gave it, so it never flashes up, and a Path Light that was on fades out unseen.</li>
+<li><strong>A show that gives the wall back:</strong> the ambient scene comes in as warm and as dim as the evening has
+it, from its first frame. While you edit, the night comes back over five seconds, never at a jump. The room falls asleep only once its stillness time has passed
+from then, settling into the dark over 15 seconds as usual.</li>
+<li><strong>Somebody working the room:</strong> a click or a key in lumap or in a projector's window, a change from
+the phone or its Nightstand Dock, a <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a> control, or an OSC message that moves something of the show
+starts the stillness time again, even when no
+camera sees anybody. A fader a controller sends again and again without moving it,
+notifications, other OSC messages, camera zones, rules and the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> do
+not, and neither does asking for the Path Light from the phone: the room sleeps on under it.</li>
+<li><strong>Games:</strong> a game's picture never goes dark for the night, and a live game is not warmed or dimmed
+either. While you edit, a wind-down switched on by hand still warms and dims it. A built-in game counts
+as being played for two minutes after its last input, and the room can count as asleep once nobody plays it.</li>
+<li><strong>Blackout:</strong> a Blackout you press always stays black, Path Light or not.</li>
+</ul>
+<p>Last Light goes by the computer's local time, the same clock as the parts of the day, so its evening
+comes at the bedtime you set wherever the room is and through summer time. Its card, in the library
+while the show has a Last Light, says what tonight will be in real times and shows it in six small
+pictures. They are only pictures: looking at them never changes the wall.</p>
+<ul>
+<li><strong>The evening:</strong> with <em>Clock</em>, it is dark at the time you set and starts to go down <em>Takes</em> minutes
+before. With <em>Real sunset</em>, it starts when the sun sets outside. Without your own place the sunset is
+guessed from the time zone, and where the sun does not set today it counts as 18:00; the card says
+which.</li>
+<li><strong>The night:</strong> it stays dark, but for the night glow. Without <em>Wake me</em> it never brightens before
+sunrise or 08:00, whichever is later, and then takes as long as the sunset did. A bedtime after
+01:00, or one by day, has its morning seven hours later at the earliest.</li>
+<li><strong>Wake me:</strong> the light starts to come up <em>Takes</em> minutes before the time you set, and is all the way
+up at that time.</li>
+<li><strong>No jumps:</strong> after a start, a change of the settings, an hour looked at or a show, the light comes up
+over a minute from the dark, never at once.</li>
+</ul>
+<p>Once the projector Last Light is on has been scanned, its sunset follows the room: the plain wall
+darkens from the floor up, and the shelves and <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> the scan found hold the last of the light, the
+highest longest. Without a scan the light goes down a plain wall, over the whole time. With
+<a href="presence.html">presence</a> on and a camera watching, an empty room brings the evening forward: in the three
+hours before its time, half an hour with nobody seen starts the sunset. When somebody comes in, the
+light is back to the clock's within a minute.</p>
+<p>Last Light in a live show goes on by the clock, and its settings are locked. With
+<a href="#the-day-on-one-strip">Evening wind-down</a> on as well, the two make one night: the wall is never dimmed
+twice, and when the wind-down has put the room to sleep, the light waits and then comes up from the
+dark. The <a href="../reference/osc.html#ambient">OSC addresses</a> under <code>/ambient/last_light</code> set its times.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -260,7 +312,7 @@ as somebody comes in.</p>
             <a class="prev" rel="prev" href="pieces.html"><span>Previous</span>Pieces and the room canvas</a>
             <a class="next" rel="next" href="sound.html"><span>Next</span>Ambient sound</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/day-parts.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Parts%20of%20the%20day&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fday-parts.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/day-parts.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Parts%20of%20the%20day&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fday-parts.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.0</span></p>
         </footer>
       </article>
     </div>

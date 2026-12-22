@@ -256,7 +256,11 @@
 <tr><td><code>/ambient/follower/zone</code></td><td>Switch the follower screens to a zone's layout, or leave it</td><td>a zone's name; empty or 0 leaves</td><td><code>/ambient/follower/zone &quot;desk&quot;</code></td><td>no</td></tr>
 <tr><td><code>/ambient/focus</code></td><td><a class="term" data-term="focus--do-not-disturb" href="../ambient/room-switch.html#room-behaviors">Focus / Do Not Disturb</a> on or off</td><td>0 or 1; nothing toggles</td><td><code>/ambient/focus 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/path_light</code></td><td>Start the night Path Light glow; 0 ends it</td><td>1 or 0</td><td><code>/ambient/path_light 1</code></td><td>no</td></tr>
-<tr><td><code>/ambient/last_light/wake</code></td><td>Set the nightstand dock's sunrise wake time; anything but a number turns it off</td><td>minutes after midnight, 0 to 1439</td><td><code>/ambient/last_light/wake 420</code></td><td>no</td></tr>
+<tr><td><code>/ambient/last_light/wake</code></td><td>When <a class="term" data-term="last-light" href="../ambient/day-parts.html#last-light-and-bedside-path-light">Last Light</a> is all the way up in the morning; anything but a number turns it off</td><td>minutes after midnight, 0 to 1439</td><td><code>/ambient/last_light/wake 420</code></td><td>no</td></tr>
+<tr><td><code>/ambient/last_light/bedtime</code></td><td>When Last Light is dark, in minutes after midnight; turns Real sunset off</td><td>0 to 1439</td><td><code>/ambient/last_light/bedtime 1380</code></td><td>no</td></tr>
+<tr><td><code>/ambient/last_light/real_sunset</code></td><td>Last Light starts to go down when the sun sets outside</td><td>0 or 1</td><td><code>/ambient/last_light/real_sunset 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/last_light/takes</code></td><td>How many minutes Last Light takes to go down, and to come up</td><td>5 to 90</td><td><code>/ambient/last_light/takes 30</code></td><td>no</td></tr>
+<tr><td><code>/ambient/last_light/glow</code></td><td>How bright its night glow is, in percent</td><td>0 to 15</td><td><code>/ambient/last_light/glow 12</code></td><td>no</td></tr>
 <tr><td><code>/ambient/grab</code></td><td>Enable or disable room grab-and-snap movement</td><td>0 or 1</td><td><code>/ambient/grab 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/active</code></td><td>Only sent back: 1 while the scene is on the wall</td><td>not answered</td><td><code>/ambient/active 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/enabled</code></td><td>Comes on between shows by itself</td><td>0 or 1</td><td><code>/ambient/enabled 1</code></td><td>no</td></tr>
@@ -354,7 +358,7 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /tool_stage"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/tool_stage/button</code></td><td>Press a button on the open tool stage</td><td>up, down, left, right, select or back</td><td><code>/tool_stage/button select</code></td><td>no</td></tr>
+<tr><td><code>/tool_stage/button</code></td><td>Take the Set up tool off the wall</td><td>back</td><td><code>/tool_stage/button back</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="lumap">/lumap <a class="heading-link" href="#lumap" aria-label="Link to: /lumap"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /lumap"><table class="api-table">

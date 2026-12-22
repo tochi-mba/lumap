@@ -225,7 +225,7 @@ fn sun_note(editor: &Editor, sun: SunTimes) -> String {
 
 /// The library tile's picture: the sunset part of the way down, 96 by 54.
 pub(super) fn tile_picture(ctx: &egui::Context) -> egui::TextureHandle {
-    let memory = egui::Id::new("last-light-tile");
+    let memory = egui::Id::unique("last-light-tile");
     if let Some(kept) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(memory)) {
         return kept;
     }
@@ -265,7 +265,7 @@ fn pictures(
     let scan = scan.unwrap_or_else(|| Arc::new(LastLightScan::plain()));
     let moments = plan.moments();
     let key = format!("{config:?} {sun:?} {aspect:.3} {:p}", Arc::as_ptr(&scan));
-    let memory = egui::Id::new("last-light-pictures");
+    let memory = egui::Id::unique("last-light-pictures");
     let kept: Option<Drawn> = ui.data(|d| d.get_temp(memory));
     let drawn = kept.filter(|d| d.key == key).unwrap_or_else(|| {
         let (w, h) = size_at_aspect(aspect, 96);
@@ -317,6 +317,7 @@ mod tests {
     use crate::editor::ui_tests::app;
     use crate::editor::LumapApp;
     use crate::theme;
+    use egui_kittest::kittest::NodeT;
     use egui_kittest::kittest::Queryable;
     use egui_kittest::Harness;
     use lumap_core::project::{demo_project, Source, SourceKind};

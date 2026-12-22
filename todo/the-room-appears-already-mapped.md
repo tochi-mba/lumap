@@ -8,7 +8,6 @@ files: [crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-app/src/ed
 depends: [ten-surfaces-worth-having, the-proof-pass]
 added: 2026-12-15
 ---
-
 The screen this whole pipeline is for. Build it early on today's finder after
 scan-finder-first-aid, so that each later stage only makes it better.
 
@@ -84,3 +83,5 @@ on it. Found on 2026-12-15.
   - `CHANGELOG.md` & `docs/reference/whats-new/0-16.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-22, lumap-todos): First step that can be built on today's finder: Add as separate surfaces is one undo step for each surface (add_suggestion ends in edit_named, state/objects.rs), and a finished scan leaves the show with no surfaces at all. The finder's score is about size and flatness, not about whether sides are right: do not show it as trust.
