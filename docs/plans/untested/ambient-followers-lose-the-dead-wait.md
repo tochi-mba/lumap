@@ -55,3 +55,43 @@ Nothing new: a follower moves as it did.
 ## Changelog line
 
 *Stay before switching* is gone from *Follower fine tuning*: it never did anything. Shows that hold a value for it open as before.
+
+## Second reading
+
+Read 2026-12-22 against `8f95c5cd` by someone who did not write it. Nothing was built or run but
+`rustfmt --check`, `todo.py check` and `check_site.py`, which pass.
+
+Checked:
+
+- The deleted test, `dwell_prevents_jitter_on_brief_zone_glance`, tested only the removed function.
+  At `8f95c5cd` nothing but tests called `feed_follower_position`, so in the app `focus_pos` was
+  always empty and no place ever put a follower into a camera zone: zones are entered by the preset
+  buttons and by OSC, at once, before and after. What a person meets on a brief glance is the same
+  as before: the follower moves without a wait, held only by *Switch margin*, which is untouched.
+- The three changed tests differ from `8f95c5cd` in the feeding line only; every assert is the same,
+  and the numbers hold by hand. The app feeds `tick_vision` -> `feed_presence` ->
+  `ambient.tick_presence`, then `tick_followers` in the ambient tick. `seen_at` starts at
+  `ambient.tick_presence`, one step below `feed_presence`, so its gates (no picture, too dark) are
+  not driven here.
+- No user of a removed item is left in any crate, the lab or the phone page. The `point_in_polygon`
+  functions in `lumap-vision` are its own.
+- `dwell_ms` is touched only by `sanitised` (its upper bound), `is_empty` and comparison; no
+  behaviour reads it. It never had a parameter address. `parts_lost` finds it in what is written, so
+  it stays quiet.
+- *Crossfade speed* names one node: egui 0.37 names the number box by the slider, whose own label is
+  cleared, and accesskit does not follow a name two steps, so the box has no name; kittest leaves
+  out the label itself. The kittest fails without the change, at *Stay before switching*.
+- No guide page and no screen says *Stay before switching* now, so its line in
+  `docs/ordinary-names.txt` must go in the same landing.
+
+Fixed: nothing.
+
+For the lane to watch:
+
+- `cargo xtask check-site-docs` fails until that line is deleted (first crew's file).
+- `a_wait_saved_in_an_older_show_does_not_hold_a_follower_back` passes without the change too; it is
+  a guard, as said above.
+- No session test holds *Switch margin* on the real path (a place just past the middle must not move
+  the follower). That gap is older than this change.
+
+Verdict: ready for the lane
