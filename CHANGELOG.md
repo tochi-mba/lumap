@@ -241,6 +241,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- Room effects no longer speed up or stop after days of running: fireflies still circle a lamp, the wave tank's lamp still hums and Shadow portals' glow still moves after a month. Relief contours' bright lines no longer jump every 12 seconds, fireflies wander up and down as well as sideways (the same at any frame rate), and the outline round someone standing still no longer fizzes in Shadow portals or Wave tank.
 - With a camera on, lumap no longer copies each scan's camera pictures twenty times a second while it draws.
 - *Bioluminescent overgrowth* spreads over most of the wall and then breathes: each vine glows for most of a minute and withers before its place is used again, where the oldest was painted over at full glow after a few seconds and the plant stayed one patch. It also keeps growing the same however long the room is left running.
 - The wall no longer goes dark when lumap adapts to a change of light in the room.

@@ -11,6 +11,7 @@
 //! ledges are walls (the water is held still there: a hard reflection); the unreached patches
 //! and the frame's rim are a sponge.
 
+use super::fx_kit::SteadyMask;
 use super::nature::{person_at, share, Drive};
 use crate::image::Rgba;
 use crate::paint::light;
@@ -37,6 +38,8 @@ const DAMP_RIM: f32 = 0.12;
 const RIM: usize = 6;
 /// The water never stands higher or lower than this.
 const CLAMP: f32 = 3.0;
+/// How many times a second a lamp hums.
+const HUM: f32 = 2.0;
 /// The most places the beat drops water.
 const BEAT_SPOTS: usize = 32;
 
@@ -57,6 +60,9 @@ pub struct AcousticRipples {
     keep: Vec<f32>,
     /// The walls.
     solid: Vec<bool>,
+    /// Who stands over each cell, steadied over time: a still person in a noisy camera
+    /// would otherwise push the water along their outline in every frame.
+    people: SteadyMask,
     /// Who stood over each cell last frame.
     people_was: Vec<bool>,
     /// Each column of the frame: its cell to the left and how far past it, for drawing.
@@ -65,7 +71,9 @@ pub struct AcousticRipples {
     rows: Vec<(usize, f32)>,
     spots: Vec<[f32; 2]>,
     rng: Rng,
-    time: f32,
+    /// How long the water has run, in seconds: an f64, which still counts single steps after
+    /// centuries (an f32 stops counting them on the third day).
+    time: f64,
     drop_owed: f32,
     beat_was: f32,
     cursor: usize,
@@ -146,6 +154,7 @@ impl AcousticRipples {
             c2,
             keep,
             solid,
+            people: SteadyMask::new(gw as u32, gh as u32),
             people_was: vec![false; n],
             cols: (0..w).map(|x| between(x, scale, gw)).collect(),
             rows: (0..h).map(|y| between(y, scale, gh)).collect(),
@@ -191,11 +200,11 @@ impl AcousticRipples {
         }
         let dt = dt.min(0.1);
         self.sources(drive, dt);
-        self.people(drive);
+        self.people(drive, drive.real_dt.unwrap_or(dt));
         let steps = ((dt * STEPS_PER_SECOND).round() as usize).clamp(1, MAX_STEPS);
         let loud = 0.3 * share(drive.audio);
         for _ in 0..steps {
-            self.time += 1.0 / STEPS_PER_SECOND;
+            self.time += 1.0 / f64::from(STEPS_PER_SECOND);
             for lamp in drive.lamps.iter() {
                 self.hum(lamp.pos, 0.75 * (0.15 + 0.6 * share(lamp.trigger) + loud));
             }
@@ -232,14 +241,19 @@ impl AcousticRipples {
         self.beat_was = drive.hit();
     }
 
-    /// People stepping into or out of the light over a cell push its water up or down.
-    fn people(&mut self, drive: &Drive<'_>) {
-        for i in 0..self.u.len() {
+    /// People stepping into or out of the light over a cell push its water up or down; `dt`
+    /// is in real seconds.
+    fn people(&mut self, drive: &Drive<'_>, dt: f32) {
+        let (gw, scale) = (self.gw, self.scale);
+        self.people.settle_with(dt, |i| {
             let p = [
-                ((i % self.gw) as f32 + 0.5) * self.scale,
-                ((i / self.gw) as f32 + 0.5) * self.scale,
+                ((i % gw) as f32 + 0.5) * scale,
+                ((i / gw) as f32 + 0.5) * scale,
             ];
-            let here = person_at(drive.people, p);
+            person_at(drive.people, p)
+        });
+        for i in 0..self.u.len() {
+            let here = self.people.on(i);
             if here != self.people_was[i] && !self.solid[i] {
                 // A push of the water's height, not its speed: a speed given to a whole
                 // shadow's worth of cells would carry on rising.
@@ -251,11 +265,13 @@ impl AcousticRipples {
         }
     }
 
-    /// A lamp hums at two beats a second: the cells round it are held to a swell
+    /// A lamp hums [`HUM`] times a second: the cells round it are held to a swell
     /// `amp` high (a driven source, so it never builds up past that).
     fn hum(&mut self, c: [f32; 2], amp: f32) {
         let (x0, y0) = ((c[0] / self.scale) as i64, (c[1] / self.scale) as i64);
-        let wave = amp * (std::f32::consts::TAU * 2.0 * self.time).sin();
+        // Where the hum is in its swell, in turns: wrapped before it is cut to an f32.
+        let turn = (self.time * f64::from(HUM)).fract() as f32;
+        let wave = amp * (std::f32::consts::TAU * turn).sin();
         for y in y0 - 1..=y0 + 1 {
             for x in x0 - 1..=x0 + 1 {
                 if x >= 0 && y >= 0 && x < self.gw as i64 && y < self.gh as i64 {
@@ -375,13 +391,27 @@ impl AcousticRipples {
         self.steps_taken
     }
 
+    /// Sets how long the water has run, for a test of a room left running for weeks.
+    #[cfg(test)]
+    pub(crate) fn set_clock(&mut self, seconds: f64) {
+        self.time = seconds;
+    }
+
+    /// The water's height in the cell over `p` (source pixels).
+    #[cfg(test)]
+    pub(crate) fn height_at(&self, p: [f32; 2]) -> f32 {
+        let (x, y) = ((p[0] / self.scale) as usize, (p[1] / self.scale) as usize);
+        self.u[y.min(self.gh - 1) * self.gw + x.min(self.gw - 1)]
+    }
+
     /// The capacities of every buffer: unchanged from one frame to the next once running.
     #[must_use]
-    pub fn capacities(&self) -> [usize; 6] {
+    pub fn capacities(&self) -> [usize; 7] {
         [
             self.u.capacity(),
             self.prev.capacity(),
             self.people_was.capacity(),
+            self.people.capacity(),
             self.cols.capacity(),
             self.rows.capacity(),
             self.spots.capacity(),
