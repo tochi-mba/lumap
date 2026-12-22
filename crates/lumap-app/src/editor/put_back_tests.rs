@@ -252,11 +252,14 @@ fn white_in(folder: &Path) -> Gray {
     }
 }
 
-/// True when the scan kept in `folder` is `scan` (its map, read back, at the middle of the
-/// camera's picture): a carried scan's map is where the knocked projector lands, many
-/// projector pixels from the old one.
-fn kept_is(folder: &Path, scan: &ScanData) -> bool {
-    let kept = ScanData::load(&scan.projector, folder).unwrap();
+/// The scan kept in `folder`, read back as opening the show would: seconds of work.
+fn kept(folder: &Path) -> ScanData {
+    ScanData::load("left", folder).unwrap()
+}
+
+/// True when `kept` is `scan` (its map at the middle of the camera's picture): a carried
+/// scan's map is where the knocked projector lands, many projector pixels from the old one.
+fn is(kept: &ScanData, scan: &ScanData) -> bool {
     let mid = (90 * CAM.0 + 160) as usize;
     let ([ax, ay], [bx, by]) = (kept.corr.proj[mid], scan.corr.proj[mid]);
     f64::from(ax - bx).hypot(f64::from(ay - by)) < 0.5
@@ -426,8 +429,9 @@ fn the_scan_folder_is_written_only_with_the_show_file_it_goes_with() {
     r.app.editor.save().unwrap();
     r.app.tick_put_back(Instant::now());
     written(&r.app.live.put_back.writer);
-    assert!(kept_is(&folder, &carried), "the carried scan is kept");
-    assert!(!kept_is(&folder, &scan));
+    let on_disk = kept(&folder);
+    assert!(is(&on_disk, &carried), "the carried scan is kept");
+    assert!(!is(&on_disk, &scan));
     // Undo: the old scan is back in the show, but not on disk until the show is saved again.
     assert!(r.app.editor.undo());
     r.app.tick_put_back(Instant::now());
@@ -438,12 +442,15 @@ fn the_scan_folder_is_written_only_with_the_show_file_it_goes_with() {
         r.app.editor.status
     );
     written(&r.app.live.put_back.writer);
-    assert!(kept_is(&folder, &carried), "the folder goes with the file");
+    assert!(
+        is(&kept(&folder), &carried),
+        "the folder goes with the file"
+    );
     r.app.editor.save().unwrap();
     r.app.tick_put_back(Instant::now());
     written(&r.app.live.put_back.writer);
     assert!(
-        kept_is(&folder, &scan),
+        is(&kept(&folder), &scan),
         "saved: the scan before the repair is kept"
     );
 }
@@ -469,7 +476,7 @@ fn a_repair_of_a_saved_show_saves_it_and_its_scan() {
     let carried = r.scan();
     r.app.tick_put_back(Instant::now());
     written(&r.app.live.put_back.writer);
-    assert!(kept_is(&folder, &carried));
+    assert!(is(&kept(&folder), &carried));
 }
 
 /// Two writes of one folder asked for a moment apart never mix: the newest is what is left.
