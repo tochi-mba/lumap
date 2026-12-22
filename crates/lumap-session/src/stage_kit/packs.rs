@@ -22,14 +22,10 @@ pub struct KitPacks {
     pub godot: bool,
     /// The script that builds a network in `TouchDesigner`.
     pub touchdesigner: bool,
-    /// How far the room stands out from the wall, as a picture (`depth.png`).
-    pub room_depth: bool,
-    /// The scan's photo of the room (`room.jpg`). It shows somebody's home: ask first.
-    pub room_photo: bool,
 }
 
 impl KitPacks {
-    /// Every pack, and no picture of the room: those are only ever asked for by name.
+    /// Everything.
     pub const ALL: Self = Self {
         baked_warp: true,
         unity_builtin: true,
@@ -37,8 +33,6 @@ impl KitPacks {
         unity_hdrp: true,
         godot: true,
         touchdesigner: true,
-        room_depth: false,
-        room_photo: false,
     };
     /// `stage.json` and the template only.
     pub const NONE: Self = Self {
@@ -48,8 +42,6 @@ impl KitPacks {
         unity_hdrp: false,
         godot: false,
         touchdesigner: false,
-        room_depth: false,
-        room_photo: false,
     };
 
     /// True when any Unity pipeline is chosen (the shared scripts come with each).
@@ -249,20 +241,6 @@ fn readme(packs: KitPacks, kit: &StageKit) -> String {
         parts.push(
             "- `touchdesigner/`: a script that builds the network in TouchDesigner, for this \
              folder (see `touchdesigner/README.md`)."
-                .to_string(),
-        );
-    }
-    if packs.room_depth {
-        parts.push(
-            "- `depth.png`: how far each thing stands out from the wall, on the stage canvas, in \
-             16-bit grey. The wall is 32768, nearer is brighter, and 0 is not known."
-                .to_string(),
-        );
-    }
-    if packs.room_photo {
-        parts.push(
-            "- `room.jpg`: the scan's photo of the room, on the stage canvas. It is a picture of \
-             somebody's home: think before you pass this folder on."
                 .to_string(),
         );
     }

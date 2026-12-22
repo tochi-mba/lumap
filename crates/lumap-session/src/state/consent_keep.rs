@@ -487,7 +487,6 @@ impl Editor {
     /// Takes `said` (what a draft's file turned on before this computer's book was asked) as
     /// what the show's file says from now on, with nothing changed by the person yet.
     pub(super) fn consents_from_draft(&mut self, said: ShowConsents) {
-        self.stop_sending_heard_music();
         self.consents.file_said = said;
         self.consents.touched = ShowConsents::default();
         self.consents.last = Some((self.path.clone(), ShowConsents::of(&self.project)));

@@ -5,7 +5,6 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::controllers::card;
-use super::game_dev_ui::HEAR_OTHERS;
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::autoshow::{MAX_SECONDS, MIN_SECONDS};
 use lumap_core::soundtrack::{clock, Soundtrack};
@@ -336,13 +335,9 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
             editor.set_outside_music(outside);
         }
         ui.label(
-            RichText::new(format!(
-                "lumap listens only while this is on. The sound is never saved or sent. A \
-                 connected game gets its beat and loudness only after you press '{HEAR_OTHERS}' \
-                 for it in Interactive."
-            ))
-            .weak()
-            .small(),
+            RichText::new("lumap listens only while this is on. The sound is never saved or sent.")
+                .weak()
+                .small(),
         );
         if let Some(notice) = editor.outside_music_notice() {
             ui.label(RichText::new(notice).color(crate::theme::WARNING).small());

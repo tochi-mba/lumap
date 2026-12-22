@@ -15,7 +15,6 @@
 //! equally well, and so do two scans made from one spot. Those come back as [`NotKnown`], never
 //! as a pose.
 
-use crate::calib::focal::{self, Focal};
 use crate::correspondence::{Correspondence, ProjectorMap};
 use crate::depth::{
     cross3, dot3, len3, norm3, scale3, sub3, triangulate_ray_pair, CameraPose, StereoRoomCloud,
@@ -33,7 +32,7 @@ pub const MIN_POINTS: usize = 60;
 /// The share of the points all views must agree on.
 const MIN_AGREE: f64 = 0.5;
 /// When this share of the points fits one flat plane, the plane is all there is to see.
-pub(crate) const FLAT: f64 = 0.85;
+const FLAT: f64 = 0.85;
 /// The fit's own uncertainty (one sigma) over which it is not an answer: the focal lengths as
 /// a share of themselves, the turn and the direction between the cameras in radians.
 const UNSURE_FOCAL: f64 = 0.015;
@@ -58,7 +57,7 @@ const MAX_GAP: f64 = 0.03;
 pub const GRID: (u32, u32) = (160, 90);
 
 /// Why two scans do not say where their cameras stood.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotKnown {
     /// Too few projector pixels were seen by both cameras.
     TooFew,
@@ -66,10 +65,8 @@ pub enum NotKnown {
     Disagree,
     /// Everything both cameras see is one flat plane.
     Flat,
-    /// Both scans were made from (nearly) the same spot. When one camera made both, it may
-    /// still have its focal length to show for it: whoever knows that it was one camera asks
-    /// [`same_camera`] and puts it here.
-    SameSpot(Option<Focal>),
+    /// Both scans were made from (nearly) the same spot.
+    SameSpot,
     /// A fit was found, and others fit nearly as well.
     Unsure,
 }
@@ -90,7 +87,7 @@ impl NotKnown {
                 "everything both cameras see is one flat wall, which looks the same from many \
                  places. Scan a corner of the room, or with something standing off the wall"
             }
-            Self::SameSpot(_) => {
+            Self::SameSpot => {
                 "both scans were made from almost the same spot. Move the cameras further apart"
             }
             Self::Unsure => {
@@ -290,7 +287,7 @@ pub fn pose(
         return Err(if beam.flat_share(&ap) > FLAT {
             NotKnown::Flat
         } else {
-            NotKnown::SameSpot(None)
+            NotKnown::SameSpot
         });
     }
     let (Some(tie_ab), Some(tie_ap)) = (cameras.tie(&ab), beam.tie(&ap)) else {
@@ -331,7 +328,7 @@ pub fn pose(
         let mut x = vec![0.0; CAMERAS];
         (x[0], x[1]) = (f.0.ln(), f.1.ln());
         (x[7], x[8]) = (a.lens.k1, b.lens.k1);
-        let Some(Fit { mut x, .. }) = refine(|x| alone.errors(x), x) else {
+        let Some(Fit { mut x, .. }) = refine(&alone, x) else {
             continue;
         };
         // Most seeds end in one place: once is enough.
@@ -347,7 +344,7 @@ pub fn pose(
             continue;
         };
         x.extend([0.0; PROJECTOR]);
-        let Some(fit) = refine(|x| together.errors(x), x) else {
+        let Some(fit) = refine(&together, x) else {
             continue;
         };
         if best.as_ref().is_some_and(|b| b.0 <= fit.sigma) {
@@ -380,7 +377,7 @@ fn judge(
     }
     // The cameras stand one apart.
     if median(&mut far).is_none_or(|far| far > TOO_FAR) {
-        return Err(NotKnown::SameSpot(None));
+        return Err(NotKnown::SameSpot);
     }
     let sure = fit.sigma < MAX_ERROR
         && front as f64 > IN_FRONT * points.len() as f64
@@ -449,15 +446,14 @@ pub struct Seen<'a> {
     pub lens: Option<LensDistortion>,
 }
 
-/// What both scans see of a [`GRID`] over the projector's picture, row by row, and the grid's
-/// size. `None` when they are not of one projector.
-fn matched(a: &Seen<'_>, b: &Seen<'_>) -> Option<((u32, u32), Vec<Option<Match>>)> {
+/// The room two scans of one projector show. Can take seconds: call it on a worker thread.
+pub fn room(a: &Seen<'_>, b: &Seen<'_>) -> Result<StereoRoom, NotKnown> {
     let size = (a.corr.proj_w, a.corr.proj_h);
     if size != (b.corr.proj_w, b.corr.proj_h) || size.0 == 0 || size.1 == 0 {
-        return None;
+        return Err(NotKnown::Disagree);
     }
     let (w, h) = (GRID.0.min(size.0), GRID.1.min(size.1));
-    let cells = (0..h)
+    let cells: Vec<Option<Match>> = (0..h)
         .flat_map(|y| (0..w).map(move |x| (x, y)))
         .map(|(x, y)| {
             let p = Vec2::new(
@@ -471,26 +467,6 @@ fn matched(a: &Seen<'_>, b: &Seen<'_>) -> Option<((u32, u32), Vec<Option<Match>>
             })
         })
         .collect();
-    Some(((w, h), cells))
-}
-
-/// The focal length of the one camera that made both scans, when it turned between them and the
-/// projector stood still. [`NotKnown::Disagree`] when the projector moved, the zoom changed or
-/// the pictures are not of one size. Takes a second or more: call it on a worker thread.
-pub fn same_camera(a: &Seen<'_>, b: &Seen<'_>) -> Result<Focal, NotKnown> {
-    if (a.corr.cam_w, a.corr.cam_h) != (b.corr.cam_w, b.corr.cam_h) {
-        return Err(NotKnown::Disagree);
-    }
-    let ((across, _), cells) = matched(a, b).ok_or(NotKnown::Disagree)?;
-    let eye = Eye::of(a.corr, a.lens.or(b.lens));
-    let projector = (a.corr.proj_w, a.corr.proj_h);
-    focal::from_a_turn(&eye, projector, across as usize, &cells)
-}
-
-/// The room two scans of one projector show. Can take seconds: call it on a worker thread.
-pub fn room(a: &Seen<'_>, b: &Seen<'_>) -> Result<StereoRoom, NotKnown> {
-    let ((w, h), cells) = matched(a, b).ok_or(NotKnown::Disagree)?;
-    let size = (a.corr.proj_w, a.corr.proj_h);
     let seen: Vec<Match> = cells.iter().flatten().copied().collect();
     let (eye_a, eye_b) = (Eye::of(a.corr, a.lens), Eye::of(b.corr, b.lens));
     let pose = pose(&eye_a, &eye_b, size, &seen)?;
