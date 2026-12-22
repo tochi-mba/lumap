@@ -189,9 +189,19 @@ before. One more only while a copy in `safety-copies` is still there after the f
 `put_live_into_autosaves` and `write_safety_copy` read an autosave once more than before.
 
 Left as it is: leaving the show says "editing" over the words that the live changes were not saved; the
-star in the title and the question at closing remain, and the notice comes with the second failure. A
-playlist's next show does not count as the end of the show: what waited is in the copy, not in the file.
+star in the title and the question at closing remain, and the notice comes with the second failure.
+
+A playlist's next show is not the end of the show (decided by the lead): the failed folder is tried again
+only when the whole live session ends, or the person saves. `follow_in_playlist` carries what waits from
+show to show; another round of the same show goes on with it, in the same copy, and the end writes every
+show that waits, one try each. When the first round had edits nobody saved, its copy is added to and never
+deleted by the later round, so it is offered at the next open. A folder that cannot even be read stops the
+playlist at that show, as before: the next round cannot open its file. Tests:
+`two_rounds_of_a_show_in_a_failing_folder_keep_the_live_changes_of_both` (`editor/playlist.rs`),
+`a_playlist_keeps_an_earlier_rounds_unsaved_edits_and_writes_every_show_at_the_end`. Also not compiled:
+nobody but its writer has read this part.
 
 For the lane: the commands of the second reading, then once more
 `cargo nextest run -p lumap-session --all-features -E 'test(/safety_copy|keep_tests|private_here/)'` as root
 and as an ordinary user. Most likely not to compile: the `held` filter in `keep_live_in_own_folder`.
+For the playlist: `cargo nextest run -p lumap-app -E 'test(/playlist/)'`.

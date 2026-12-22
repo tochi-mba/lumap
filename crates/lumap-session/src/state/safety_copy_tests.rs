@@ -477,3 +477,59 @@ fn an_older_copy_of_its_own_is_not_built_on_when_the_folder_fails_in_a_show() {
     assert_eq!(e.autosaved.as_ref(), Some(&kept));
     e.drop_autosave();
 }
+
+#[test]
+fn a_playlist_keeps_an_earlier_rounds_unsaved_edits_and_writes_every_show_at_the_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.lumap.toml");
+    let other = dir.path().join("b.lumap.toml");
+    demo_project().save(&path).unwrap();
+    demo_project().save(&other).unwrap();
+    // Read, never written, for any user: folders stand where the new files would go.
+    let blocks = [
+        dir.path()
+            .join(format!(".a.lumap.toml.tmp-{}", std::process::id())),
+        autosave::autosave_path(&path),
+    ];
+    for block in &blocks {
+        std::fs::create_dir_all(block.join("in the way")).unwrap();
+    }
+    let kept = autosave::fallback_path(&path).unwrap();
+    // What the app does between two shows of a playlist.
+    let next = |old: &mut Editor, path: &Path| {
+        let mut e = Editor::open(path).unwrap();
+        old.keep_unsaved();
+        e.show_mode = true;
+        e.follow_in_playlist(old);
+        e
+    };
+    let mut first = Editor::open(&path).unwrap();
+    assert!(first.edit(|p| p.name = "not saved yet".into()));
+    first.show_mode = true;
+    soft_edge(&mut first, 0.35, 1.0);
+    assert!(!first.write_kept(10.0));
+
+    let mut between = next(&mut first, &other);
+    assert!(between.safety.is_none(), "its own folder is another matter");
+    let mut second = next(&mut between, &path);
+    assert_eq!(second.project.outputs[0].blend.right.width, 0.35);
+    assert_ne!(second.project.name, "not saved yet");
+    soft_edge(&mut second, 0.4, 20.0);
+    assert!(!second.write_kept(30.0));
+    let held = Project::load(&kept).unwrap();
+    assert_eq!(held.name, "not saved yet", "the first round's edit stays");
+    assert_eq!(held.outputs[0].blend.right.width, 0.4);
+    assert_eq!(second.safety.as_ref().unwrap().tries, 1);
+
+    // The session ends on the other show, with the folder back.
+    let mut last = next(&mut second, &other);
+    for block in &blocks {
+        std::fs::remove_dir_all(block).unwrap();
+    }
+    last.exit_show_mode();
+    let file = Project::load(&path).unwrap();
+    assert_eq!(file.outputs[0].blend.right.width, 0.4);
+    assert_ne!(file.name, "not saved yet", "nobody saved it");
+    assert_eq!(autosave::recoverable(&path), Some(kept.clone()));
+    std::fs::remove_file(&kept).unwrap();
+}

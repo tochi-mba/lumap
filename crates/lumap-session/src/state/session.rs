@@ -340,7 +340,7 @@ impl Editor {
     /// Puts edits nobody saved into the autosave before this show is replaced without a
     /// question, as a playlist does between its shows. They are offered when it is opened again.
     pub fn keep_unsaved(&mut self) {
-        if self.dirty {
+        if self.dirty || self.kept.waiting() {
             if let Err(e) = self.write_autosave(Instant::now()) {
                 log::warn!("autosave before the next show: {e}");
             }

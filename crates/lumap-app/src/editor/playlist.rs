@@ -444,6 +444,7 @@ impl LumapApp {
         self.editor.keep_unsaved();
         next.adopt_services(&mut self.editor);
         next.show_mode = self.editor.show_mode;
+        next.follow_in_playlist(&mut self.editor);
         next.open_outputs.clone_from(&self.editor.open_outputs);
         self.editor = next;
         self.canvas.reset_view();
@@ -577,6 +578,78 @@ mod tests {
         // Stopped, the countdown leaves the walls.
         app.run_playlist_action(PlaylistAction::Stop, t0);
         assert_eq!(app.editor.wall_countdown(clock), None);
+    }
+
+    #[test]
+    fn two_rounds_of_a_show_in_a_failing_folder_keep_the_live_changes_of_both() {
+        use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+        let _settings = crate::editor::ui_tests::settings_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let show = write_show(dir.path(), "a.lumap.toml", "Show A", false);
+        // The show can be read and not written, for any user: folders stand where its new file
+        // and its autosave would go. (With its folder gone the next round could not open.)
+        let blocks = [
+            dir.path()
+                .join(format!(".a.lumap.toml.tmp-{}", std::process::id())),
+            crate::autosave::autosave_path(&show),
+        ];
+        for block in &blocks {
+            std::fs::create_dir_all(block.join("in the way")).unwrap();
+        }
+        let live = |app: &mut LumapApp, address: &str, value: f64| {
+            let clock = app.editor.sources.time();
+            let patch = ParamPatch {
+                address: ParamAddress::parse(address).unwrap(),
+                value: ParamValue::Number(value),
+            };
+            assert!(app.editor.handle_control(&patch, clock));
+            assert!(!app.editor.write_kept(clock + 10.0));
+        };
+        let held = |file: &std::path::Path| {
+            let p = lumap_core::project::Project::load(file).unwrap();
+            let (left, right) = (&p.outputs[0], &p.outputs[1]);
+            (left.blend.right.width, right.color.brightness)
+        };
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor.enter_show_mode();
+        for _ in 0..2 {
+            let mut entry = PlaylistEntry::new(show.display().to_string());
+            entry.gap_seconds = 0.0;
+            app.panels.playlist.playlist.add_entry(entry);
+        }
+        let t0 = Instant::now();
+        app.run_playlist_action(PlaylistAction::PlayFrom(0), t0);
+        live(&mut app, "/output/left/blend/right/width", 0.35);
+        let copy = crate::autosave::fallback_path(&show).unwrap();
+        assert_eq!(held(&copy).0.to_bits(), 0.35_f64.to_bits());
+
+        let mut clock = app.editor.sources.time();
+        for i in 1..40_u32 {
+            if app.panels.playlist.phase == (PlaylistPhase::Playing { index: 1 }) {
+                break;
+            }
+            clock += 0.1;
+            app.editor.tick_show(clock);
+            app.tick_playlist(t0 + Duration::from_millis(100) * i);
+        }
+        assert_eq!(
+            app.panels.playlist.phase,
+            PlaylistPhase::Playing { index: 1 }
+        );
+        live(&mut app, "/output/right/brightness", 0.8);
+        assert_eq!(held(&copy), (0.35, 0.8), "both rounds, in one copy");
+        assert_eq!(
+            app.editor.safety.as_ref().unwrap().tries,
+            1,
+            "the folder was tried once in the whole session"
+        );
+        assert_ne!(held(&show), (0.35, 0.8));
+
+        for block in &blocks {
+            std::fs::remove_dir_all(block).unwrap();
+        }
+        app.editor.exit_show_mode();
+        assert_eq!(held(&show), (0.35, 0.8));
     }
 
     /// A show like [`write_show`] whose first content is a picture, `pic.png`, beside it. The

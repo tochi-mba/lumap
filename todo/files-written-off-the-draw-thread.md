@@ -17,7 +17,7 @@ Where it lives: `crates/lumap-session/src/autosave.rs` (the write with `sync_all
 file in `crates/lumap-session/src/state/ambient_room.rs` (and `autosave_now` in `state/ambient.rs`). A thread
 that should show in a hang report registers with `lumap_core::flight::thread`.
 
-Also on that thread (found 2026-12-22): `save_takeover` (`state/ambient_atmosphere.rs`) writes and flushes
+Also on that thread (found 2026-12-22): `save_takeover` (`crates/lumap-session/src/state/ambient_atmosphere.rs` line 528) writes and flushes
 the override file for every message of an ambient fader while an automation is held off, so a fader being
 moved writes about once a frame, and logs a warning each time when the settings folder is full. Write it
 once the fader has settled.

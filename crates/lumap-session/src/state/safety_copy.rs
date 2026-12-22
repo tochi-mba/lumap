@@ -251,11 +251,11 @@ impl Editor {
     fn keep_in_own_folder(&self, file: &Project) -> Option<PathBuf> {
         let kept = autosave::fallback_path(self.path.as_deref()?)?;
         let taken = self.recovery.as_ref() == Some(&kept)
-            || (kept.is_file() && !self.wrote_autosave(&kept));
+            || (kept.is_file() && !self.keeps_its_copy_in(&kept));
         if taken {
             return None;
         }
-        match autosave::write(file, &kept, &self.autosave_id) {
+        match self.write_own_copy(file, &kept) {
             Ok(()) => Some(kept),
             Err(e) => {
                 log::debug!("the safety copy in lumap's own folder was not written: {e}");

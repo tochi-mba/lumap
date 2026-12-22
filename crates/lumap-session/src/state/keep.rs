@@ -11,11 +11,12 @@
 //! edited or added while live runs the room tomorrow too. Nothing else of the live show is
 //! written.
 
+use super::safety_copy::Trouble;
 use super::Editor;
 use lumap_core::params::ParamPatch;
 use lumap_core::project::{Project, ProjectError, OWN_SOURCE};
 use lumap_core::words::count;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// Seconds after the last change before it is written: a fader being moved writes once.
@@ -34,6 +35,46 @@ pub struct Kept {
     last: Option<f64>,
     /// The earlier versions being kept, and what they have to say.
     pub(super) versions: super::session::Versions,
+    /// The shows of the running playlist that left the wall with their folder failed.
+    left: Vec<Left>,
+    /// What an earlier round of this show left in the safety copy that this round lacks.
+    earlier: Option<Earlier>,
+}
+
+/// A show of a playlist whose folder has failed, as it left the wall. What waits goes into its
+/// file when the whole live session ends, or on into its next round.
+#[derive(Debug, Clone)]
+struct Left {
+    path: PathBuf,
+    waiting: Kept,
+    /// The show as it was, for its ambient scene and its rules.
+    show: Project,
+    trouble: Trouble,
+    /// Its safety copy, and the editor id that is marked with.
+    copy: Option<(String, Project)>,
+}
+
+/// The safety copy of an earlier round, when it holds more than this round began with (edits
+/// nobody saved): it is added to and never replaced, and stays that round's to offer.
+#[derive(Debug, Clone)]
+struct Earlier {
+    by: String,
+    copy: Project,
+    /// This round's show as it began.
+    start: Project,
+}
+
+impl Earlier {
+    /// `now` with everything the earlier round had changed and this one has not.
+    fn and(&self, now: &Project) -> Result<Project, serde_json::Error> {
+        let mut both = serde_json::to_value(now)?;
+        let copy = serde_json::to_value(&self.copy)?;
+        let start = serde_json::to_value(&self.start)?;
+        // A value changed in both rounds stays as this one has it.
+        let mut in_both = Vec::new();
+        crate::assistant_undo::revert_value(&copy, &start, &mut both, "", &mut in_both);
+        serde_json::from_value(both)
+    }
 }
 
 impl Kept {
@@ -63,6 +104,22 @@ impl Kept {
         if self.rules {
             show.rules.clone_from(&from.rules);
         }
+    }
+}
+
+impl Left {
+    /// Puts what waits into the show's file. One that holds what this lumap must keep first
+    /// (something of this computer's, parts of a newer lumap) is left as it is.
+    fn write(&self) -> Result<(), String> {
+        if let Some(lost) = super::newer_file::lost_by_saving_over(&self.path) {
+            return Err(super::newer_file::not_saved(&lost));
+        }
+        let mut show = Project::load(&self.path).map_err(|e| e.to_string())?;
+        if !show.take_private().is_empty() {
+            return Err(super::private_here::NOT_SAFE_YET.into());
+        }
+        self.waiting.put_in(&mut show, &self.show);
+        show.save_at_once(&self.path).map_err(|e| e.to_string())
     }
 }
 
@@ -134,6 +191,9 @@ impl Editor {
             self.keep_consents();
         }
         let ending = now.is_infinite();
+        if ending {
+            self.write_left();
+        }
         let settled = self
             .kept
             .last
@@ -265,7 +325,7 @@ impl Editor {
         // Only the copy that is this editor's latest: one left from before a later copy beside the
         // show lacks what that one holds, and would be offered in its place as the newer.
         let held = crate::autosave::fallback_path(path)
-            .filter(|kept| self.autosaved.as_ref() == Some(kept) && self.wrote_autosave(kept))
+            .filter(|kept| self.autosaved.as_ref() == Some(kept) && self.keeps_its_copy_in(kept))
             .and_then(|kept| Project::load(&kept).ok());
         let show = if let Some(held) = &held {
             let mut show = held.clone();
@@ -281,6 +341,110 @@ impl Editor {
         match self.write_safety_copy(&show, &beside, Instant::now()) {
             Ok(written) => self.autosaved = Some(written),
             Err(e) => self.live_not_saved(&e),
+        }
+    }
+
+    /// True when the safety copy `kept` is this editor's to write: its own, or the one an earlier
+    /// round of this show in the same playlist left.
+    pub(super) fn keeps_its_copy_in(&self, kept: &Path) -> bool {
+        self.wrote_autosave(kept) || self.earlier_round_in(kept).is_some()
+    }
+
+    fn earlier_round_in(&self, kept: &Path) -> Option<&Earlier> {
+        let earlier = self.kept.earlier.as_ref()?;
+        (crate::autosave::written_by(kept)? == earlier.by).then_some(earlier)
+    }
+
+    /// Writes `file` to the safety copy `kept`, with what an earlier round left there.
+    pub(super) fn write_own_copy(&self, file: &Project, kept: &Path) -> Result<(), String> {
+        let written = if let Some(earlier) = self.earlier_round_in(kept) {
+            let both = earlier.and(file).map_err(|e| e.to_string())?;
+            crate::autosave::write(&both, kept, &earlier.by)
+        } else {
+            crate::autosave::write(file, kept, &self.autosave_id)
+        };
+        written.map_err(|e| e.to_string())
+    }
+
+    /// Takes the place of `old` in a running playlist, after its unsaved edits were kept: a show
+    /// whose folder has failed is left alone until the whole live session ends, so what waits
+    /// for that comes along, and goes on here when this is another round of the same show.
+    pub fn follow_in_playlist(&mut self, old: &mut Editor) {
+        self.kept.left = std::mem::take(&mut old.kept.left);
+        self.kept.left.extend(old.leave_the_wall());
+        let here = |left: &Left| Some(&left.path) == self.path.as_ref();
+        if let Some(at) = self.kept.left.iter().position(here) {
+            let left = self.kept.left.remove(at);
+            self.go_on_from(left);
+        }
+    }
+
+    /// What this show leaves for the end of the session; `None` when its folder has not failed.
+    fn leave_the_wall(&mut self) -> Option<Left> {
+        let path = self.path.clone()?;
+        if !self.waits_for_the_show_to_end(&crate::autosave::autosave_path(&path)) {
+            return None;
+        }
+        let copy = crate::autosave::fallback_path(&path)
+            .filter(|kept| self.keeps_its_copy_in(kept))
+            .and_then(|kept| {
+                let by = crate::autosave::written_by(&kept)?;
+                Some((by, Project::load(&kept).ok()?))
+            });
+        Some(Left {
+            trouble: self.safety.take()?,
+            waiting: std::mem::take(&mut self.kept),
+            show: self.project.clone(),
+            path,
+            copy,
+        })
+    }
+
+    /// Goes on from an earlier round of this show: with what was changed live in it, as its file
+    /// would have brought back, and in the same safety copy.
+    fn go_on_from(&mut self, left: Left) {
+        let waiting = left.waiting;
+        if waiting.waiting() {
+            waiting.put_in(&mut self.project, &left.show);
+            self.dirty = true;
+            if waiting.ambient {
+                self.open_new_sources();
+            }
+            self.invalidate_frame_scenes();
+        }
+        self.kept.patches = waiting.patches;
+        (self.kept.ambient, self.kept.rules) = (waiting.ambient, waiting.rules);
+        self.safety = Some(left.trouble);
+        if let Some((by, copy)) = left.copy {
+            let start = self.for_the_file(&self.project);
+            if copy == start {
+                self.autosave_id = by;
+            } else {
+                self.kept.earlier = Some(Earlier { by, copy, start });
+            }
+            self.autosaved = crate::autosave::fallback_path(&left.path);
+        }
+    }
+
+    /// The live session ends: what the playlist's other shows left goes into their files, with
+    /// one try each. What cannot be written stays in their safety copies, offered when they are
+    /// opened; a copy that holds nothing more than the file goes then too.
+    fn write_left(&mut self) {
+        for left in std::mem::take(&mut self.kept.left) {
+            if !left.waiting.waiting() {
+                continue;
+            }
+            if let Err(why) = left.write() {
+                let name = left.path.file_name().unwrap_or_default().to_string_lossy();
+                let kept = if left.copy.is_some() {
+                    "It is in lumap's safety copy: open that show to bring it back."
+                } else {
+                    "It could not be kept anywhere else."
+                };
+                self.problem(format!(
+                    "What was changed live in {name} is not in its file: {why}. {kept}"
+                ));
+            }
         }
     }
 

@@ -41,14 +41,17 @@ Done looks like:
   (it stays on the disk, never offered), and another stick with the same letter, folder and file
   name is offered it. The cure: the copy records
   the show's own id from inside the file when it has one, and is offered only when that matches.
-- From the third reading (2026-12-22): opening a show whose folder is still away fails before
-  `recoverable` is asked, so nobody hears that `safety-copies` holds its work until the folder is
-  back (`first_show` and `Pending::Open` in `lumap-app/src/editor/mod.rs`). Say it, and offer it.
-- *Save As* over another show's file sets aside only the autosave beside that file. The other show's
-  copy in `safety-copies` has the same path in its name, so it is offered as this show's work, without
-  the words that it is another's; until answered this show has no place of its own there.
-- A playlist that comes round again to a show in a folder that fails opens a new editor, for which
-  the copy of the first round is somebody else's: what is changed in the second round is kept nowhere.
+- From the third reading (2026-12-22): *Save As* over another show's file leaves that other show's
+  copy in `safety-copies` under the same name, because the name is made from the path alone
+  (`autosave::fallback_path`); only the autosave beside the file is set aside (`autosave::set_aside`,
+  called in `write_and_adopt`, `state/session.rs`). The next open offers the other show's work as this
+  show's, without saying whose it is, and until that is answered this show has no copy of its own
+  there. The cure is the same show id: the copy records the id of the show it was made from, is
+  offered as this show's only when the id matches, and is otherwise said to be the other show's work.
+- The same kind of fault as this to-do's title, older than it: while something private (a token, a home
+  address) cannot be kept because the settings folder fails, `write_kept` (`state/keep.rs` line 220)
+  sets `kept.last` again, so `settle_private` is tried and the failure said on the status line and in
+  the log every 2 seconds. It should wait with `Backoff` and be said once.
 - `write_kept` (`state/keep.rs`) puts what was changed live into another window's autosave too: it
   reads, changes and writes it whole, so a write by that window in between is lost until its next.
 - Two shows never saved share one draft: `two-untitled-windows-share-one-draft`.
