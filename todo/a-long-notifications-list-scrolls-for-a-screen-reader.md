@@ -16,3 +16,5 @@ Found 2026-12-22 while fixing a UI test. The Ambient workspace's Notifications l
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-22, worktree-agent-a884df41fc1db082d): Written 2026-12-22, not built or run: see docs/plans/untested/a-long-notifications-list-scrolls-for-a-screen-reader.md

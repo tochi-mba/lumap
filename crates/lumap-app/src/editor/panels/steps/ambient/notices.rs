@@ -9,7 +9,8 @@ use crate::editor::state::private_here::AppManners;
 use crate::editor::web_page_ui::refuse_all_but_a_person;
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
-use eframe::egui::{self, RichText};
+use eframe::egui::style::ScrollAnimation;
+use eframe::egui::{self, Align, RichText};
 use lumap_core::notice_manners::Shows;
 
 /// The switch that drops every notification to a name.
@@ -118,7 +119,7 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
     });
     if asked(ui.ctx()).is_some() {
         ui.ctx().data_mut(|d| d.remove::<Asked>(asked_id()));
-        frame.response.scroll_to_me(Some(egui::Align::Min));
+        frame.response.scroll_to_me(Some(Align::Min));
     }
 }
 
@@ -158,18 +159,62 @@ fn list(ui: &mut egui::Ui, editor: &mut Editor, apps: &[AppManners]) {
         small(ui, "No app on the list has that in its name.");
         return;
     }
-    egui::ScrollArea::vertical()
+    let area = egui::ScrollArea::vertical()
         .id_salt("notices-list")
         .max_height(280.0)
-        .show(ui, |ui| {
+        .show_viewport(ui, |ui, shown| {
             ui.set_width(ui.available_width());
+            let mut wanted = None;
             for app in found {
-                row(ui, editor, app);
+                let asks = asks_for_view(ui);
+                let rect = row(ui, editor, app);
+                if asks_for_view(ui) < asks {
+                    wanted = Some(rect);
+                }
             }
+            wanted.map(|rect| bring_into_list(ui, rect, shown))
         });
+    // The list keeps the ask to itself, so the page is asked here.
+    if let Some(rect) = area.inner {
+        ui.scroll_to_rect_animation(rect, Some(Align::Center), ScrollAnimation::none());
+    }
 }
 
-fn row(ui: &mut egui::Ui, editor: &mut Editor, app: &AppManners) {
+/// How many asks to scroll something into view (a screen reader's) no widget has taken yet.
+fn asks_for_view(ui: &egui::Ui) -> usize {
+    let is_ask = |e: &&egui::Event| {
+        matches!(e, egui::Event::AccessKitActionRequest(r)
+            if r.action == egui::accesskit::Action::ScrollIntoView)
+    };
+    ui.input(|i| i.events.iter().filter(is_ask).count())
+}
+
+/// Scrolls the list to the row at `rect` and returns where on the page the row will then be.
+/// `shown` is the part of the rows the list shows now. egui's own answer to the ask measures
+/// the list by what the page shows of it, which is wrong while the list is off the page.
+fn bring_into_list(ui: &egui::Ui, rect: egui::Rect, shown: egui::Rect) -> egui::Rect {
+    let rows = ui.min_rect();
+    let most = (rows.height() - shown.height()).max(0.0);
+    let to = (rect.center().y - rows.top() - shown.height() / 2.0).clamp(0.0, most);
+    // egui puts this point in the middle of the visible part: the list then starts at `to`.
+    let middle = rows.top() + to + ui.clip_rect().height() / 2.0;
+    ui.scroll_to_rect_animation(
+        egui::Rect::from_pos(egui::pos2(rect.center().x, middle)),
+        Some(Align::Center),
+        ScrollAnimation::none(),
+    );
+    rect.translate(egui::vec2(0.0, shown.top() - to))
+}
+
+/// One app and its choice; returns where it is. Its ids are its own, whatever else is listed.
+fn row(ui: &mut egui::Ui, editor: &mut Editor, app: &AppManners) -> egui::Rect {
+    let own = egui::UiBuilder::new().scope_id(ui.make_persistent_id(("notice-row", &app.key)));
+    ui.scope_builder(own, |ui| choice(ui, editor, app))
+        .response
+        .rect
+}
+
+fn choice(ui: &mut egui::Ui, editor: &mut Editor, app: &AppManners) {
     ui.horizontal_wrapped(|ui| {
         if editor.focus_config().is_safety_source(&app.name) {
             ui.label(&app.name);
