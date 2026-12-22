@@ -16,6 +16,7 @@ impl RoomEffect {
             Self::ShadowVines => Some("Flowers open all over the vines."),
             Self::AcousticRipples => Some("A big drop falls into the water and sends out a wave."),
             Self::Fireflies => Some("A ring of light spreads out through the fireflies."),
+            Self::River => Some("The river turns to gold and every flower it passes opens."),
             _ => None,
         }
     }

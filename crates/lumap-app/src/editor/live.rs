@@ -771,6 +771,9 @@ impl LumapApp {
         let strikes = lumap_session::room::light_fx::take_strikes();
         self.editor
             .feel_strikes(strikes, lumap_session::room::light_fx::ARC_TAP);
+        // The river leans on the bank a controller drew.
+        let (pushed, push) = lumap_session::room_river::take_push();
+        self.editor.feel_strikes(pushed, push);
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         self.panels.desk_seen = self.live.desk.as_ref().map(Vision::seen);
         self.tell_of_the_hand(now);

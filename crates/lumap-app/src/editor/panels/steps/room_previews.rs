@@ -24,6 +24,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::RoomArcs, arcs),
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
+    (RoomEffect::River, river),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -336,6 +337,44 @@ fn portals(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+/// A stream that runs along a shelf, off its end and down a bank somebody drew, to a flower.
+fn river(img: Rect, out: &mut Vec<Shape>) {
+    let stream = [
+        (-0.3, -0.44),
+        (-0.27, -0.24),
+        (-0.22, -0.15),
+        (0.0, -0.15),
+        (0.05, -0.06),
+        (0.05, 0.08),
+        (0.13, 0.16),
+        (0.26, 0.25),
+    ];
+    out.push(line(
+        at(img, -0.4, -0.1),
+        at(img, 0.0, -0.1),
+        2.0,
+        crate::theme::MUTED,
+    ));
+    out.push(line(
+        at(img, -0.03, 0.12),
+        at(img, 0.22, 0.32),
+        2.6,
+        crate::theme::SIGNAL,
+    ));
+    let points: Vec<Pos2> = stream.iter().map(|(x, y)| at(img, *x, *y)).collect();
+    out.push(Shape::line(points, Stroke::new(1.8, crate::theme::INFO)));
+    let (foot, head) = (at(img, 0.33, 0.34), at(img, 0.33, 0.04));
+    out.push(line(foot, head, 1.2, crate::theme::INFO));
+    for (x, y) in [(-0.045, -0.02), (0.0, -0.1), (0.045, -0.02)] {
+        out.push(line(
+            head,
+            at(img, 0.33 + x, 0.04 + y),
+            1.6,
+            crate::theme::TEXT,
+        ));
+    }
+}
+
 /// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
 /// the scan it reads, and a spark for the effect.
 fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
@@ -394,6 +433,7 @@ mod tests {
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
+            RoomEffect::River,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }

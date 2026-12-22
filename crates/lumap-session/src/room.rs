@@ -537,7 +537,8 @@ fn render_room_effect(
         | RoomEffect::Waterfall
         | RoomEffect::ShadowVines
         | RoomEffect::AcousticRipples
-        | RoomEffect::Fireflies => {}
+        | RoomEffect::Fireflies
+        | RoomEffect::River => {}
     }
 }
 
@@ -840,7 +841,7 @@ impl Runtime {
                 _ => None,
             };
             let signals = LiveSignals {
-                lamps: self.lamps_on(&projector),
+                lamps: crate::room_river::hands(self.lamps_on(&projector), editor, &kind),
                 sim_pointer,
                 ..heard
             };

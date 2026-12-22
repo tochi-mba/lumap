@@ -64,7 +64,7 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["calm", "relax", "relaxing", "peaceful", "quiet", "soothing", "zen", "yoga", "meditation", "spa"],
         looks: &["Northern lights", "Water caustics", "Rain on glass", "Window light", "Ink flow", "Topo contours", "Kyoto rain window", "Starfield"],
-        effects: &["Perching fireflies", "Room wave tank"],
+        effects: &["Perching fireflies", "Room wave tank", "Steer the river"],
     },
     Occasion {
         words: &["sleep", "sleepy", "bedtime", "bedroom", "nursery"],
@@ -74,12 +74,12 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["kids", "kid", "children", "child", "playroom"],
         looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet"],
-        effects: &["Marble run", "Bouncing light", "Letters"],
+        effects: &["Marble run", "Bouncing light", "Letters", "Steer the river"],
     },
     Occasion {
         words: &["spring"],
         looks: &["Cherry blossoms"],
-        effects: &["Bioluminescent overgrowth"],
+        effects: &["Bioluminescent overgrowth", "Steer the river"],
     },
     Occasion {
         words: &["summer", "sunny", "morning"],

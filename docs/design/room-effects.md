@@ -17,7 +17,7 @@ These effects need a [scan](../rig/scan.md), and use the room features it found:
 
 **Room content** (Design ▸ *Library*, filter *Room FX*). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, Cascade and pool, Bioluminescent
-overgrowth, Room wave tank, Perching fireflies; Paint with light (a phone torch, laser
+overgrowth, Room wave tank, Perching fireflies, Steer the river; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, a fist
 held for a second to clear) and the Camera itself. Eight more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`), which Undo takes back.
@@ -102,7 +102,7 @@ reaction* on, answers to people's shadows too.
 ## Effects that play round a controller
 
 *Relief contours*, *Tesla arcs*, *Kintsugi*, *Cascade and pool*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* play round a game controller that stands in the room. They
+*Room wave tank*, *Perching fireflies* and *Steer the river* play round a game controller that stands in the room. They
 run without one too.
 
 - **Give it a place.** While no controller has one, the effect's settings show *Place a controller*.
@@ -114,6 +114,34 @@ run without one too.
 A place the camera found always wins over pointing. See
 [Controllers as lamps](../ambient/controller-lamps.md) for all of it.
 
+## Steer the river
+
+One thin stream of light finds its way down the wall. It runs along the real shelves, falls off their
+ends, fills a hollow and spills over at its lowest point. Seeds lie in dry places and breathe softly.
+Lead the water to one and it opens into a flower of light. When every seed is open, the river turns to
+gold, petals rise, and a little later new seeds lie somewhere else. There is no score and no way to
+lose.
+
+**Draw a bank** and the water has to find another way:
+
+| With | How |
+|---|---|
+| A controller that points | Hold the trigger and move. The bank has the colour of your controller, and the controller pushes back in your hand when the water runs against it |
+| A phone | *Point and draw* on the phone, then hold and move your finger |
+| Your hand | Turn on *Live camera reaction*. The water runs round people and hands the camera sees. It leaves no bank |
+| No hardware | Move your light over the Practice wall |
+
+- **Carry on.** Start at the end of a bank to make it longer.
+- **Take it away.** Start on a bank and move along it. The water washes it out.
+- **Leave it.** A bank stands for about half a minute, then crumbles by itself.
+- **Together.** Where two people's banks touch, both stand twice as long.
+- **A controller that stands on a shelf** is a round stone the water parts at. Its trigger makes the
+  stone swell for a moment.
+
+With nobody there, the spring wanders now and then and the river finds a new way by itself. With no
+shelf in the room, or no scan, it winds down the bare wall. With music, a brighter surge runs down the
+river on the beat.
+
 ## Settings and the physics effects
 
 A room effect's source also carries four settings, in the project file and live as
@@ -121,7 +149,7 @@ A room effect's source also carries four settings, in the project file and live 
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
 camera add to an effect that works without it, off when not given). They are there for the
-effects that read them (the eight newest effects, whose content panel shows them as *Intensity*,
+effects that read them (the nine newest effects, whose content panel shows them as *Intensity*,
 *Audio reactivity*, *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI
 learn button, under badges for the scan layers the effect reads); the first seven draw the
 same whatever they say.
@@ -163,7 +191,7 @@ About every twenty seconds a ring of light runs out through all of them, on the 
 You do not have to wait for the big moment. Choose a room effect that is on the wall and press **Big
 moment now** in its controls. The line under the button says what will happen, and the wall does it
 within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent overgrowth*,
-*Room wave tank* and *Perching fireflies* have the button; an effect with no such moment has none.
+*Room wave tank*, *Perching fireflies* and *Steer the river* have the button; an effect with no such moment has none.
 
 | From | How |
 |---|---|

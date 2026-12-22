@@ -1,5 +1,5 @@
 //! The physics and nature room effects (Cascade and pool, Bioluminescent overgrowth, Room wave
-//! tank, Perching fireflies) on a room source's render thread: each keeps its simulation and
+//! tank, Perching fireflies, Steer the river) on a room source's render thread: each keeps its simulation and
 //! the scan's [`RoomFields`] it was made from, and is fed the room's live signals every frame.
 //!
 //! The simulations themselves are in `lumap_vision::room_fx`. They run from the scan alone; the
@@ -11,7 +11,9 @@ use super::{fields, Inputs};
 use lumap_core::project::{RoomEffect, RoomTuning};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::fx_kit::sure_only;
-use lumap_vision::room_fx::{self, AcousticRipples, Drive, Fireflies, ShadowVines, Waterfall};
+use lumap_vision::room_fx::{
+    self, AcousticRipples, Drive, Fireflies, River, ShadowVines, Waterfall,
+};
 use lumap_vision::{Gray, Rgba};
 use std::sync::Arc;
 
@@ -21,6 +23,7 @@ enum Sim {
     Vines(ShadowVines),
     Ripples(AcousticRipples),
     Fireflies(Fireflies),
+    River(Box<River>),
 }
 
 /// A running physics and nature effect.
@@ -46,6 +49,7 @@ pub(super) fn owns(effect: RoomEffect) -> bool {
             | RoomEffect::ShadowVines
             | RoomEffect::AcousticRipples
             | RoomEffect::Fireflies
+            | RoomEffect::River
     )
 }
 
@@ -72,6 +76,7 @@ impl Nature {
             RoomEffect::Waterfall => Sim::Waterfall(Waterfall::new(&fields, 0x5eed_0001)),
             RoomEffect::ShadowVines => Sim::Vines(ShadowVines::new(&fields, 0x5eed_0002)),
             RoomEffect::AcousticRipples => Sim::Ripples(AcousticRipples::new(&fields, 0x5eed_0003)),
+            RoomEffect::River => Sim::River(Box::new(River::new(&fields, 0x5eed_0005))),
             _ => Sim::Fireflies(Fireflies::new(&fields, 0x5eed_0004)),
         };
         Self {
@@ -87,6 +92,10 @@ impl Nature {
             Sim::Vines(s) => s.step(drive, dt),
             Sim::Ripples(s) => s.step(drive, dt),
             Sim::Fireflies(s) => s.step(drive, dt),
+            Sim::River(s) => {
+                s.step(drive, dt);
+                crate::room_river::felt(s.take_push());
+            }
         }
     }
 
@@ -96,6 +105,7 @@ impl Nature {
             Sim::Vines(s) => s.render(out, color, drive),
             Sim::Ripples(s) => s.render(out, color, drive),
             Sim::Fireflies(s) => s.render(out, color, drive),
+            Sim::River(s) => s.render(out, color, drive),
         }
     }
 }
@@ -132,6 +142,12 @@ pub(super) fn render(
     let lamps = signals.lamps_px(size);
     let lamps = lamps.iter().map(|l| room_fx::Lamp {
         trigger: l.trigger.max(l.held),
+        // The Practice wall's light has no trigger: it is a hand that always draws.
+        held: if signals.lamps.is_empty() {
+            1.0
+        } else {
+            l.held
+        },
         ..*l
     });
     let fields = Arc::clone(&nature.fields);
@@ -171,11 +187,12 @@ mod tests {
     use lumap_core::project::SourceKind;
     use lumap_vision::room_features::{FeatureKind, RoomFeature};
 
-    const NATURE: [RoomEffect; 4] = [
+    const NATURE: [RoomEffect; 5] = [
         RoomEffect::Waterfall,
         RoomEffect::ShadowVines,
         RoomEffect::AcousticRipples,
         RoomEffect::Fireflies,
+        RoomEffect::River,
     ];
 
     fn kind(effect: RoomEffect, tuning: RoomTuning) -> SourceKind {
