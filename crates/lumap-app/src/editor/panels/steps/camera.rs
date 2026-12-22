@@ -159,6 +159,7 @@ fn card_body(
     seldom(ui, editor, state, &device, actions);
     controller_scan_controls(ui, editor, state, actions);
     super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, &names);
+    super::who_sees::section(ui, editor, &mut state.cameras_ui, &device);
     if !state.scan_sheet {
         // The Calibration Studio shows the same section over this card: one on screen at a time.
         super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Rig");

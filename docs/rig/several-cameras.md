@@ -60,6 +60,21 @@ Each job goes to one camera, and only a camera with a job runs:
 So drawing at a desk does not blind the wall. Zones are drawn on the show's camera and stay
 with it. Presence never starts an action camera by itself: its one picture is yours to spend.
 
+## Who sees what
+
+Under the cameras on Rig's Camera card, *Who sees what* draws a small map of each scanned
+projector's picture, with your surfaces outlined on it. Each camera's part has lines in its own
+direction, so where two cameras see the same place the lines cross. Plain grey is where no camera
+sees: hands and shadows do nothing there. The same is said in words under the map, such as *Right
+third: no camera sees this.*
+
+With more than one camera, press a camera's name to see only its part, and again to see all of
+them. A camera more than half a second behind the projectors is named too: it can tell who is there,
+but it is too late to follow a hand.
+
+The map is what the last scan saw. After moving a camera, scan again. A camera that looks
+elsewhere on purpose (*Looks at*) is left out.
+
 ## Place by light
 
 With a *Second view* or *Audience view* camera and a scanned projector, *Place by light* lights

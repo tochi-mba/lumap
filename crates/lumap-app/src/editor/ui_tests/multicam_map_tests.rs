@@ -3,11 +3,12 @@ use super::super::panels::steps::map_views::{
     aux_only_hatch_boxes, drag_surface_corner_in_view, drag_surface_handle_in_view, unplaced_words,
     SeenFrom,
 };
+use super::super::panels::steps::who_sees::{NO_SCAN, TITLE};
 use super::super::scan::multicam::AuxScanView;
 use super::super::scan::{ScanData, ScanInfo};
 use super::*;
 use lumap_core::geom::Vec2;
-use lumap_core::project::CameraRole;
+use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
 use lumap_core::warp::WarpKind;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::{Gray, Rgba};
@@ -359,4 +360,99 @@ fn many_surfaces_with_missing_corners_are_named_three_at_most() {
     let ids = ["a", "b", "c", "d", "e"].map(String::from);
     assert!(unplaced_words(&ids[..3]).starts_with("Corners missing here: a, b, c. "));
     assert!(unplaced_words(&ids).starts_with("Corners missing here: a, b, c and 2 more. "));
+}
+
+/// The show's camera is the one that scanned, and only the first projector is in use.
+fn scanned_with_main(editor: &mut Editor) {
+    editor.project.camera.device = "Main Cam".into();
+    for output in editor.project.outputs.iter_mut().skip(1) {
+        output.enabled = false;
+    }
+}
+
+/// An extra camera on the Camera card, on the system camera `device`.
+fn extra_camera(id: &str, name: &str, device: &str) -> CameraSlot {
+    CameraSlot {
+        id: id.into(),
+        name: name.into(),
+        kind: CameraKind::Device {
+            device: device.into(),
+        },
+        role: CameraRole::SecondView,
+        view: lumap_core::camview::CameraView::default(),
+        beam_dimming: false,
+        looks_at: None,
+    }
+}
+
+#[test]
+fn the_camera_card_says_where_one_camera_sees_nothing() {
+    // The camera read the left 12 of the projector's 32 columns.
+    let (mut editor, out_id, _) = multicam_editor_reading((12, 24));
+    scanned_with_main(&mut editor);
+    let mut h = harness(editor);
+    workspace(&mut h, "Rig");
+    assert!(h.query_by_label(TITLE).is_some());
+    let map = format!("Map of what each camera sees of {out_id}");
+    assert!(h.query_by_role_and_label(Role::Image, &map).is_some());
+    assert!(h
+        .query_by_label("Right third: no camera sees this.")
+        .is_some());
+    assert!(h.query_by_label_contains("Left third").is_none());
+    assert!(h.query_by_label_contains("Main Cam sees about").is_some());
+    // The scan's other view is of a camera the show no longer has, so there is nothing to choose.
+    assert!(h.query_by_label_contains("Show only what").is_none());
+
+    // The camera is late: said once it is known.
+    assert!(h.query_by_label_contains("too late to follow").is_none());
+    let how = crate::editor::scan::times::How::Scan;
+    let behind = std::time::Duration::from_millis(1600);
+    h.state_mut().editor.scans.note_lag("Main Cam", behind, how);
+    settle(&mut h);
+    assert!(h
+        .query_by_label_contains("Main Cam is 1.6 s behind")
+        .is_some());
+}
+
+#[test]
+fn a_second_camera_fills_the_map_and_can_be_shown_alone() {
+    let (mut editor, out_id, _) = multicam_editor_reading((12, 24));
+    scanned_with_main(&mut editor);
+    let views = &mut editor.project.camera.views;
+    views.push(extra_camera("side", "Side", "Side Cam"));
+    views.push(extra_camera(
+        "new",
+        "New one",
+        "Never scanned (who sees test)",
+    ));
+    let mut h = harness(editor);
+    let on_the_wall = |h: &mut Harness<'static, LumapApp>| {
+        let scene = h.state_mut().editor.output_scene(&out_id).unwrap();
+        scene.draws.len()
+    };
+    let before = on_the_wall(&mut h);
+    workspace(&mut h, "Rig");
+    assert!(h.query_by_label_contains("no camera sees").is_none());
+    assert!(h.query_by_label_contains("Side sees about").is_some());
+    let unknown = "The last scan has nothing from New one";
+    assert!(h.query_by_label_contains(unknown).is_some());
+
+    let only = |h: &Harness<'static, LumapApp>| h.state().panels.cameras_ui.who_sees_only.clone();
+    click(&mut h, "Show only what Side sees");
+    assert_eq!(only(&h).as_deref(), Some("Side Cam"));
+    assert!(
+        h.query_by_label_contains("Main Cam sees about").is_some(),
+        "the words stay"
+    );
+    assert_eq!(on_the_wall(&mut h), before, "none of it is on the wall");
+    click(&mut h, "Show only what Side sees");
+    assert_eq!(only(&h), None);
+}
+
+#[test]
+fn without_a_scan_the_camera_card_says_what_one_would_show() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Rig");
+    assert!(h.query_by_label(NO_SCAN).is_some());
+    assert!(h.query_by_label_contains("Map of what each").is_none());
 }
